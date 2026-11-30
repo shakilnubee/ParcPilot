@@ -2826,63 +2826,101 @@
   //  • Incident à PLUSIEURS lignes (déjà des factures réelles) → on AJOUTE une ligne et on la rattache
   //    (la somme de plusieurs vraies factures est légitime : carrosserie + pare-brise, etc.).
   // Le document est toujours enregistré (consultable via « Voir le document », la section Photos et le Rapport PDF).
-  async function deposeFactureSinistre(repId, groupKey){
+  // Fournisseur déduit du NOM de fichier d'un devis/facture (ex. « Devis-TJMAX-CAR WORLD CONSULTING FRANCE-
+  // D-2026-452.pdf » → « CAR WORLD CONSULTING FRANCE ») : retire le type, la référence et le nom du client.
+  function _fournDeNom(fn) {
+    try {
+      const parts = String(fn || '').replace(/\.[a-z0-9]+$/i, '').split('-').map(x => x.trim()).filter(Boolean);
+      const mid = parts.slice(1).filter(p => !/^\d{1,6}$/.test(p) && !/^[A-Z]{0,2}$/.test(p) && !/^(tjmax|pxp|pxpr|project\s*x|bpce)$/i.test(p));
+      const s = mid.join(' ').replace(/\s+/g, ' ').trim();
+      return s.length >= 3 ? s : '';
+    } catch (e) { return ''; }
+  }
+  // Formulaire ÉDITABLE de dépôt d'un devis/une facture dans un dossier sinistre — SOURCE UNIQUE utilisée par
+  // le bouton « Déposer un devis / une facture » ET par le rattachement Gmail. prefill = {type,ref,fournisseur,
+  // date,ttc,ht,tva,refMail?}. onSaved = callback optionnel après enregistrement (ex. marquer le mail traité).
+  // L'utilisateur VÉRIFIE/CORRIGE les champs (fournisseur, montant, date, référence) AVANT d'enregistrer : si
+  // l'IA a raté une valeur, elle est signalée et saisissable. Enregistre TOUJOURS une NOUVELLE ligne facture
+  // (type sinistre, fileId=PDF) rattachée au dossier + stade devis/facture → un DEVIS alimente le coût ESTIMÉ
+  // (g.cost → étape « Chiffrage »), jamais le coût facturé / la facture définitive / les remboursements / la PEC.
+  function openDepositDevisForm(g, file, prefill, onSaved) {
+    if (!(window.FP && FP.uploadScan && FP.persist)) { try { alert('Connexion requise pour enregistrer.'); } catch (e) {} return; }
+    prefill = prefill || {};
+    const rep = (g && g.rep) || {};
+    const immat = rep.vehiculeImmat || prefill.immat || '';
+    const num = v => (v != null && v !== '' && isFinite(Number(v))) ? Number(v) : null;
+    const pre = { type: (prefill.type === 'facture') ? 'facture' : 'devis', ref: prefill.ref || '', fournisseur: prefill.fournisseur || '', date: prefill.date ? String(prefill.date).slice(0, 10) : '', ttc: num(prefill.ttc), ht: num(prefill.ht), tva: num(prefill.tva) };
+    const inCss = 'width:100%;border:1px solid var(--fp-border,#e2e8f0);border-radius:8px;padding:7px 9px;font-size:13px;background:var(--fp-surface,#fff);color:inherit;margin-top:3px';
+    const miss = []; if (pre.ttc == null) miss.push('montant TTC'); if (!pre.date) miss.push('date'); if (!pre.fournisseur) miss.push('fournisseur');
+    const ov = document.createElement('div'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.45)';
+    let blobUrl = null;
+    const typeCard = (t, lbl, sub) => '<label class="dg-typ" data-t="' + t + '" style="flex:1;display:flex;align-items:center;gap:6px;border:2px solid ' + (pre.type === t ? 'var(--fp-accent,#f97316)' : 'var(--fp-border,#e2e8f0)') + ';border-radius:9px;padding:7px 9px;cursor:pointer;font-weight:700;font-size:13px"><input type="radio" name="dg-type" value="' + t + '" ' + (pre.type === t ? 'checked' : '') + '> ' + lbl + ' <span style="font-weight:500;color:var(--fp-muted,#94a3b8);font-size:11px">' + sub + '</span></label>';
+    const fld = (id, lbl, val, type) => '<label style="font-size:12px;color:var(--fp-muted,#64748b)">' + lbl + '<input id="' + id + '" type="' + type + '"' + (type === 'number' ? ' step="0.01"' : '') + ' value="' + escapeHtml(val == null ? '' : String(val)) + '" style="' + inCss + '"></label>';
+    ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;max-width:470px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:18px">'
+      + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px"><div style="font-weight:800;font-size:1.05rem">Déposer un devis / une facture</div><button type="button" class="dg-open btn btn-outline text-xs" style="flex:none;white-space:nowrap">👁 Ouvrir le PDF</button></div>'
+      + '<div style="font-size:12.5px;color:var(--fp-muted,#475569);margin-bottom:10px">Dossier <b>' + escapeHtml((rep.vehiculeImmat || immat || '') + (rep.date ? (' · ' + FP.dateNum(String(rep.date).slice(0, 10))) : '')) + '</b>' + (prefill.refMail ? (' · réf. mail ' + escapeHtml(prefill.refMail)) : '') + '</div>'
+      + '<div style="display:flex;gap:8px;margin-bottom:10px">' + typeCard('devis', 'Devis', '(coût estimé)') + typeCard('facture', 'Facture', '(définitive)') + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">' + fld('dg-ref', 'Référence', pre.ref, 'text') + fld('dg-four', 'Fournisseur / réparateur', pre.fournisseur, 'text') + fld('dg-date', 'Date', pre.date, 'date') + fld('dg-ttc', 'Montant TTC (€)', pre.ttc, 'number') + fld('dg-ht', 'HT (€)', pre.ht, 'number') + fld('dg-tva', 'TVA (€)', pre.tva, 'number') + '</div>'
+      + (miss.length ? ('<div style="margin-top:9px;font-size:12px;color:#b45309;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:7px 10px">⚠️ À vérifier / compléter : <b>' + escapeHtml(miss.join(', ')) + '</b> (non lu de façon sûre dans le document).</div>') : '')
+      + '<div class="dg-status" style="margin-top:8px;font-size:12px"></div>'
+      + '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px"><button type="button" class="dg-cancel btn btn-outline text-sm">Annuler</button><button type="button" class="dg-save btn btn-dark text-sm"><span class="dg-save-lbl">Enregistrer le devis</span></button></div>'
+      + '</div>';
+    document.body.appendChild(ov);
+    if (window.lucide) try { lucide.createIcons(); } catch (e) {}
+    const close = () => { try { if (blobUrl) URL.revokeObjectURL(blobUrl); } catch (e) {} try { ov.remove(); } catch (e) {} };
+    const typeNow = () => { const r = ov.querySelector('input[name="dg-type"]:checked'); return r ? r.value : 'devis'; };
+    const syncType = () => { const t = typeNow(); ov.querySelectorAll('.dg-typ').forEach(l => l.style.borderColor = (l.dataset.t === t) ? 'var(--fp-accent,#f97316)' : 'var(--fp-border,#e2e8f0)'); const lb = ov.querySelector('.dg-save-lbl'); if (lb) lb.textContent = (t === 'devis') ? 'Enregistrer le devis' : 'Enregistrer la facture'; };
+    ov.addEventListener('change', e => { if (e.target.name === 'dg-type') syncType(); });
+    ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+    ov.querySelector('.dg-cancel').addEventListener('click', close);
+    ov.querySelector('.dg-open').addEventListener('click', () => { try { if (!blobUrl) blobUrl = URL.createObjectURL(file); window.open(blobUrl, '_blank', 'noopener'); } catch (e) {} });
+    const saveBtn = ov.querySelector('.dg-save');
+    saveBtn.addEventListener('click', async () => {
+      if (saveBtn._busy) return;
+      const t = typeNow();
+      const ttc = num(parseFloat(String(ov.querySelector('#dg-ttc').value || '').replace(',', '.')));
+      const ht = num(parseFloat(String(ov.querySelector('#dg-ht').value || '').replace(',', '.')));
+      const tva = num(parseFloat(String(ov.querySelector('#dg-tva').value || '').replace(',', '.')));
+      const ref = (ov.querySelector('#dg-ref').value || '').trim(), four = (ov.querySelector('#dg-four').value || '').trim(), dt = (ov.querySelector('#dg-date').value || '').trim();
+      const statusEl = ov.querySelector('.dg-status');
+      if (ttc == null || !(ttc > 0)) { statusEl.innerHTML = '<span style="color:#b91c1c">Saisis le montant TTC (prévisionnel pour un devis).</span>'; ov.querySelector('#dg-ttc').focus(); return; }
+      if (ht != null && tva != null && Math.abs((ht + tva) - ttc) > 0.02 && !confirm('HT + TVA (' + FP.euroPrecis(ht + tva) + ') ≠ TTC (' + FP.euroPrecis(ttc) + '). Enregistrer quand même ?')) return;
+      if (t === 'devis') { const existing = ((g && g.cost || 0) > 0) ? g.cost : null; if (existing != null && Math.abs(existing - ttc) > 0.01 && !confirm('Un coût estimé existe déjà pour ce dossier : ' + FP.euroPrecis(existing) + '.\nNouveau devis : ' + FP.euroPrecis(ttc) + '.\n\nAjouter ce devis au dossier ?')) return; }
+      saveBtn._busy = true; saveBtn.disabled = true; statusEl.innerHTML = '<span style="color:#64748b">⏳ Enregistrement…</span>';
+      let url = ''; try { url = await FP.uploadScan(file, 'documents'); } catch (e) {}
+      if (!url) { statusEl.innerHTML = '<span style="color:#b91c1c">Échec de l\'envoi du document — réessaie.</span>'; saveBtn._busy = false; saveBtn.disabled = false; return; }
+      const nid = 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const fact = { id: nid, date: dt || null, vehiculeImmat: immat || null, fournisseur: four || null, numeroFacture: ref || null, description: (t === 'devis' ? 'Devis' : 'Facture') + (ref ? (' ' + ref) : '') + (four ? (' — ' + four) : ''), type: 'sinistre', montantHT: ht, montantTVA: tva, montantTTC: ttc, fileId: url, fileName: (file && file.name) || null };
+      try { await FP.persist.insert('factures', fact); (data.factures = data.factures || []).push(fact); sinistres = (data.factures || []).filter(x => x.type === 'sinistre'); }
+      catch (e) { statusEl.innerHTML = '<span style="color:#b91c1c">Enregistrement impossible — réessaie.</span>'; saveBtn._busy = false; saveBtn.disabled = false; return; }
+      try { if (g && g.key) associate(g.key, nid); } catch (e) {}
+      try { const ss = FP.settings.get(); ss.sinistreStage = ss.sinistreStage || {}; ss.sinistreStage[nid] = t; FP.settings.save(ss); } catch (e) {}
+      try { if (typeof loadSinDocs === 'function') loadSinDocs(); } catch (e) {}
+      try { if (typeof onSaved === 'function') onSaved(); } catch (e) {}
+      close();
+      try { refreshAll(); } catch (e) {}
+      if (FP.toast) FP.toast('✓ ' + (t === 'devis' ? 'Devis' : 'Facture') + (ttc != null ? (' : ' + FP.euroPrecis(ttc)) : '') + ' enregistré' + (t === 'devis' ? '' : 'e') + ' dans le dossier' + (t === 'devis' ? ' (coût estimé).' : '.'));
+    });
+  }
+  // Bouton « Déposer un devis / une facture » (parcours & lignes) : choisit un fichier, le lit (IA) puis ouvre
+  // le FORMULAIRE éditable prérempli → l'utilisateur complète fournisseur / montant si l'IA a raté quelque chose.
+  async function deposeFactureSinistre(repId, groupKey) {
     if (!(window.FP && FP.uploadScan && FP.persist)) { alert('Connexion requise pour déposer une facture.'); return; }
-    const inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = 'image/*,application/pdf,.pdf'; inp.style.display = 'none';
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf,.pdf'; inp.style.display = 'none';
     document.body.appendChild(inp);
     inp.addEventListener('change', async () => {
-      const f = inp.files && inp.files[0]; inp.remove();
-      if (!f) return;
+      const f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
       const g = allGroups().find(x => x.key === groupKey);
-      const rep = sinistres.find(x => x.id === repId) || (g && g.rep);
-      if (!rep) return;
-      const immat = rep.vehiculeImmat || '';
-      if (FP.toast) FP.toast('⏳ Lecture et dépôt de la facture…');
-      let det = {}; try { const ia = await FP.scanIA(f, 'facture'); if (ia) det = ia; } catch (_) {}
-      let url = ''; try { url = await FP.uploadScan(f, 'documents'); } catch (_) {}
-      if (!url) { if (FP.notifyError) FP.notifyError("Le document de la facture n'a pas pu être envoyé — réessaie (vérifie ta connexion)."); else alert("Échec de l'envoi de la facture — réessaie."); return; }
-      const montant = Number.isFinite(det.montantTTC) ? det.montantTTC : null;
-      // ⚠️ DEVIS ou FACTURE ? (l'IA propose, l'utilisateur confirme). Un DEVIS ne doit JAMAIS valider
-      // l'étape « Facture définitive » ni devenir « Coût facturé » — il alimente le coût estimé (chiffrage).
+      if (!g) { alert('Dossier introuvable.'); return; }
+      if (FP.toast) FP.toast('⏳ Lecture du document…');
+      let det = {}; try { const ia = await FP.scanIA(f, 'facture'); if (ia) det = ia; } catch (e) {}
+      const num = v => (v != null && isFinite(Number(v))) ? Number(v) : null;
       const iaDevis = /\b(devis|proforma|estimation)\b/i.test(String((det.description || '') + ' ' + (det.type || '') + ' ' + (f.name || '')));
-      const estDevis = FP.confirm
-        ? await FP.confirm('Ce document est-il un DEVIS (estimation), et non une facture définitive ?\n\n• OK = Devis → alimente le coût ESTIMÉ, ne valide pas « Facture définitive »\n• Annuler = Facture définitive → alimente le coût FACTURÉ' + (iaDevis ? '\n\n(D\'après le document, l\'IA pense que c\'est un devis.)' : ''))
-        : false;
-      const stageChoice = estDevis ? 'devis' : 'facture';
-      // Document consultable (section Photos & Rapport PDF) — toujours enregistré, quel que soit le cas.
-      try {
-        const doc = { id: 'SDF' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), vehiculeId: immat, type: 'sinistre-doc', label: 'Facture' + (det.fournisseur ? (' ' + det.fournisseur) : ''), url, driveId: null };
-        await FP.persist.insert('documents', doc);
-        if (typeof sinDocs !== 'undefined' && !sinDocs.some(x => x.url === url)) sinDocs.push(doc);
-        try { if (groupKey) setDocSub(doc.id, 'sin:' + groupKey); } catch (e) {}   // rangé dans CE sinistre (centre de documents)
-      } catch (_) {}
-      const single = !g || g.lines.length <= 1;
-      let stageTargetId = null;
-      if (single) {
-        // UNE ligne → on la complète (le montant REMPLACE l'estimation → pas de double comptage).
-        const patch = {};
-        if (montant != null) { rep.montantTTC = montant; patch.montantTTC = montant; }
-        if (det.fournisseur && !rep.fournisseur) { rep.fournisseur = det.fournisseur; patch.fournisseur = det.fournisseur; }
-        if (det.numeroFacture && !rep.numeroFacture) { rep.numeroFacture = det.numeroFacture; patch.numeroFacture = det.numeroFacture; }
-        if (det.date && !rep.date) { rep.date = det.date; patch.date = det.date; }
-        if (!rep.fileId) { rep.fileId = url; patch.fileId = url; }   // doc principal = ce document si la ligne n'en avait pas
-        const df = (data.factures || []).find(x => x.id === rep.id); if (df) Object.assign(df, patch);
-        try { if (Object.keys(patch).length) await FP.persist.update('factures', rep.id, patch); } catch (_) {}
-        stageTargetId = rep.id;
-      } else {
-        // Plusieurs lignes (déjà des documents) → on AJOUTE une ligne et on la rattache à l'incident.
-        const nid = 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-        const fact = { id: nid, date: det.date || null, vehiculeImmat: immat || null, fournisseur: det.fournisseur || null, numeroFacture: det.numeroFacture || null, description: f.name || 'Document sinistre', type: 'sinistre', montantHT: Number.isFinite(det.montantHT) ? det.montantHT : null, montantTVA: Number.isFinite(det.montantTVA) ? det.montantTVA : null, montantTTC: montant, fileId: url, fileName: f.name || null };
-        try { await FP.persist.insert('factures', fact); (data.factures = data.factures || []).push(fact); sinistres = (data.factures || []).filter(x => x.type === 'sinistre'); } catch (_) {}
-        try { associate(groupKey, nid); } catch (_) {}
-        stageTargetId = nid;
-      }
-      // Stade EXPLICITE (devis/facture) du document déposé → un devis ne valide jamais « Facture définitive ».
-      if (stageTargetId) { try { const ss = FP.settings.get(); ss.sinistreStage = ss.sinistreStage || {}; ss.sinistreStage[stageTargetId] = stageChoice; FP.settings.save(ss); } catch (_) {} }
-      if (typeof loadSinDocs === 'function') loadSinDocs();
-      refreshAll();
-      if (FP.toast) FP.toast('✓ ' + (estDevis ? 'Devis' : 'Facture') + ' déposé' + (estDevis ? '' : 'e') + (montant != null ? ' : ' + FP.euroPrecis(montant) : '') + ' — rattaché' + (estDevis ? '' : 'e') + ' à ce sinistre.' + (estDevis ? ' (Coût estimé — ne valide pas « Facture définitive ».)' : ''));
+      openDepositDevisForm(g, f, {
+        type: iaDevis ? 'devis' : 'facture', ref: det.numeroFacture || '', fournisseur: det.fournisseur || _fournDeNom(f.name),
+        date: det.date || '', ttc: num(det.montantTTC), ht: num(det.montantHT), tva: num(det.montantTVA),
+      }, null);
     });
     inp.click();
   }
@@ -4492,67 +4530,17 @@
     // rattachée à CE dossier, stade devis/facture → un DEVIS alimente le coût ESTIMÉ, jamais le coût facturé
     // ni les remboursements/PEC). Le mail passe « traité » UNIQUEMENT après enregistrement réussi.
     async function importPieceDevisGmail(g, file) {
-      if (!(window.FP && FP.uploadScan && FP.persist)) { try { alert('Connexion requise pour enregistrer le devis.'); } catch (e) {} return; }
-      const rep = (g && g.rep) || {};
-      const immat = rep.vehiculeImmat || info.plaque || '';
-      const num = v => (v != null && v !== '' && isFinite(Number(v))) ? Number(v) : null;
+      const num = v => (v != null && isFinite(Number(v))) ? Number(v) : null;
       let det = {}; try { if (FP.toast) FP.toast('⏳ Lecture du document…'); const ia = await FP.scanIA(file, 'facture'); if (ia) det = ia; } catch (e) {}
-      const pre = {
+      let four = det.fournisseur || info.fournisseur || '';
+      if (!four && typeof _fournDeNom === 'function') four = _fournDeNom(info.filename || '');
+      // Formulaire ÉDITABLE partagé (source unique avec le bouton « Déposer un devis / une facture »).
+      openDepositDevisForm(g, file, {
         type: (info.pieceType === 'Facture') ? 'facture' : 'devis',
-        ref: info.pieceRef || det.numeroFacture || '', fournisseur: det.fournisseur || info.fournisseur || '',
-        date: (det.date ? String(det.date).slice(0, 10) : ''), ttc: num(det.montantTTC), ht: num(det.montantHT), tva: num(det.montantTVA),
-      };
-      const inCss = 'width:100%;border:1px solid var(--fp-border,#e2e8f0);border-radius:8px;padding:7px 9px;font-size:13px;background:var(--fp-surface,#fff);color:inherit;margin-top:3px';
-      const miss = []; if (pre.ttc == null) miss.push('montant TTC'); if (!pre.date) miss.push('date'); if (!pre.fournisseur) miss.push('fournisseur');
-      const ov = document.createElement('div'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
-      ov.style.cssText = 'position:fixed;inset:0;z-index:82;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.45)';
-      let blobUrl = null;
-      const typeCard = (t, lbl, sub) => '<label class="dg-typ" data-t="' + t + '" style="flex:1;display:flex;align-items:center;gap:6px;border:2px solid ' + (pre.type === t ? 'var(--fp-accent,#f97316)' : 'var(--fp-border,#e2e8f0)') + ';border-radius:9px;padding:7px 9px;cursor:pointer;font-weight:700;font-size:13px"><input type="radio" name="dg-type" value="' + t + '" ' + (pre.type === t ? 'checked' : '') + '> ' + lbl + ' <span style="font-weight:500;color:var(--fp-muted,#94a3b8);font-size:11px">' + sub + '</span></label>';
-      const fld = (id, lbl, val, type) => '<label style="font-size:12px;color:var(--fp-muted,#64748b)">' + lbl + '<input id="' + id + '" type="' + type + '"' + (type === 'number' ? ' step="0.01"' : '') + ' value="' + escapeHtml(val == null ? '' : String(val)) + '" style="' + inCss + '"></label>';
-      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;max-width:470px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:18px">'
-        + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px"><div style="font-weight:800;font-size:1.05rem">Déposer un devis / une facture</div><button type="button" class="dg-open btn btn-outline text-xs" style="flex:none;white-space:nowrap">👁 Ouvrir le PDF</button></div>'
-        + '<div style="font-size:12.5px;color:var(--fp-muted,#475569);margin-bottom:10px">Dossier <b>' + escapeHtml((rep.vehiculeImmat || '') + (rep.date ? (' · ' + FP.dateNum(String(rep.date).slice(0, 10))) : '')) + '</b>' + (info.refMail ? (' · réf. mail ' + escapeHtml(info.refMail)) : '') + '</div>'
-        + '<div style="display:flex;gap:8px;margin-bottom:10px">' + typeCard('devis', 'Devis', '(coût estimé)') + typeCard('facture', 'Facture', '(définitive)') + '</div>'
-        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">' + fld('dg-ref', 'Référence', pre.ref, 'text') + fld('dg-four', 'Fournisseur', pre.fournisseur, 'text') + fld('dg-date', 'Date', pre.date, 'date') + fld('dg-ttc', 'Montant TTC (€)', pre.ttc, 'number') + fld('dg-ht', 'HT (€)', pre.ht, 'number') + fld('dg-tva', 'TVA (€)', pre.tva, 'number') + '</div>'
-        + (miss.length ? ('<div style="margin-top:9px;font-size:12px;color:#b45309;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:7px 10px">⚠️ À vérifier / compléter : <b>' + escapeHtml(miss.join(', ')) + '</b> (non lu de façon sûre dans le document).</div>') : '')
-        + '<div class="dg-status" style="margin-top:8px;font-size:12px"></div>'
-        + '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px"><button type="button" class="dg-cancel btn btn-outline text-sm">Annuler</button><button type="button" class="dg-save btn btn-dark text-sm"><span class="dg-save-lbl">Enregistrer le devis</span></button></div>'
-        + '</div>';
-      document.body.appendChild(ov);
-      const close = () => { try { if (blobUrl) URL.revokeObjectURL(blobUrl); } catch (e) {} try { ov.remove(); } catch (e) {} };
-      const typeNow = () => { const r = ov.querySelector('input[name="dg-type"]:checked'); return r ? r.value : 'devis'; };
-      const syncType = () => { const t = typeNow(); ov.querySelectorAll('.dg-typ').forEach(l => l.style.borderColor = (l.dataset.t === t) ? 'var(--fp-accent,#f97316)' : 'var(--fp-border,#e2e8f0)'); const lb = ov.querySelector('.dg-save-lbl'); if (lb) lb.textContent = (t === 'devis') ? 'Enregistrer le devis' : 'Enregistrer la facture'; };
-      ov.addEventListener('change', e => { if (e.target.name === 'dg-type') syncType(); });
-      ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
-      ov.querySelector('.dg-cancel').addEventListener('click', close);
-      ov.querySelector('.dg-open').addEventListener('click', () => { try { if (!blobUrl) blobUrl = URL.createObjectURL(file); window.open(blobUrl, '_blank', 'noopener'); } catch (e) {} });
-      const saveBtn = ov.querySelector('.dg-save');
-      saveBtn.addEventListener('click', async () => {
-        if (saveBtn._busy) return;
-        const t = typeNow();
-        const ttc = num(parseFloat(String(ov.querySelector('#dg-ttc').value || '').replace(',', '.')));
-        const ht = num(parseFloat(String(ov.querySelector('#dg-ht').value || '').replace(',', '.')));
-        const tva = num(parseFloat(String(ov.querySelector('#dg-tva').value || '').replace(',', '.')));
-        const ref = (ov.querySelector('#dg-ref').value || '').trim(), four = (ov.querySelector('#dg-four').value || '').trim(), dt = (ov.querySelector('#dg-date').value || '').trim();
-        const statusEl = ov.querySelector('.dg-status');
-        if (ttc == null || !(ttc > 0)) { statusEl.innerHTML = '<span style="color:#b91c1c">Saisis le montant TTC (prévisionnel pour un devis).</span>'; ov.querySelector('#dg-ttc').focus(); return; }
-        if (ht != null && tva != null && Math.abs((ht + tva) - ttc) > 0.02 && !confirm('HT + TVA (' + FP.euroPrecis(ht + tva) + ') ≠ TTC (' + FP.euroPrecis(ttc) + '). Enregistrer quand même ?')) return;
-        if (t === 'devis') { const existing = ((g.cost || 0) > 0) ? g.cost : null; if (existing != null && Math.abs(existing - ttc) > 0.01 && !confirm('Un coût estimé existe déjà pour ce dossier : ' + FP.euroPrecis(existing) + '.\nNouveau devis : ' + FP.euroPrecis(ttc) + '.\n\nAjouter ce devis au dossier ?')) return; }
-        saveBtn._busy = true; saveBtn.disabled = true; statusEl.innerHTML = '<span style="color:#64748b">⏳ Enregistrement…</span>';
-        let url = ''; try { url = await FP.uploadScan(file, 'documents'); } catch (e) {}
-        if (!url) { statusEl.innerHTML = '<span style="color:#b91c1c">Échec de l\'envoi du document — réessaie (le mail reste à vérifier).</span>'; saveBtn._busy = false; saveBtn.disabled = false; return; }
-        const nid = 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-        const fact = { id: nid, date: dt || null, vehiculeImmat: immat || null, fournisseur: four || null, numeroFacture: ref || null, description: (t === 'devis' ? 'Devis' : 'Facture') + (ref ? (' ' + ref) : '') + (four ? (' — ' + four) : ''), type: 'sinistre', montantHT: ht, montantTVA: tva, montantTTC: ttc, fileId: url, fileName: info.filename || null };
-        try { await FP.persist.insert('factures', fact); (data.factures = data.factures || []).push(fact); sinistres = (data.factures || []).filter(x => x.type === 'sinistre'); }
-        catch (e) { statusEl.innerHTML = '<span style="color:#b91c1c">Enregistrement impossible — réessaie.</span>'; saveBtn._busy = false; saveBtn.disabled = false; return; }
-        try { associate(g.key, nid); } catch (e) {}
-        try { const ss = FP.settings.get(); ss.sinistreStage = ss.sinistreStage || {}; ss.sinistreStage[nid] = t; FP.settings.save(ss); } catch (e) {}
-        try { if (typeof loadSinDocs === 'function') loadSinDocs(); } catch (e) {}
-        try { markApplique(); } catch (e) {}
-        close();
-        try { refreshAll(); } catch (e) {}
-        if (FP.toast) FP.toast('✓ ' + (t === 'devis' ? 'Devis' : 'Facture') + (ttc != null ? (' : ' + FP.euroPrecis(ttc)) : '') + ' enregistré' + (t === 'devis' ? '' : 'e') + ' dans le dossier' + (t === 'devis' ? ' (coût estimé).' : '.'));
-      });
+        ref: info.pieceRef || det.numeroFacture || '', fournisseur: four,
+        date: det.date || '', ttc: num(det.montantTTC), ht: num(det.montantHT), tva: num(det.montantTVA),
+        refMail: info.refMail || '',
+      }, markApplique);
     }
     const run = async () => {
       let file = null;
