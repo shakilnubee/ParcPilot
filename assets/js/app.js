@@ -6429,14 +6429,18 @@ FP.conducteurPicker = function (input, opts) {
       menu.innerHTML = html || '<div style="padding:.5rem .7rem;color:var(--fp-muted,#5A6577)">Tape un nom pour créer un conducteur</div>';
       place(); menu.style.display = 'block';
     }
-    input.addEventListener('focus', () => open(input.value));
-    input.addEventListener('input', () => open(input.value));
+    // ⚠️ La liste s'ouvre UNIQUEMENT sur une vraie interaction (clic / toucher / clavier) — JAMAIS sur un
+    // focus PROGRAMMATIQUE (ex. formulaire ouvert + champ auto-focalisé pendant un scan). Un `.focus()` seul
+    // ne déclenche ni pointerdown ni keydown → la liste reste fermée tant que l'utilisateur n'agit pas.
+    input.addEventListener('pointerdown', () => open(input.value)); // clic souris + toucher mobile
+    input.addEventListener('input', () => open(input.value));       // frappe au clavier
     input.addEventListener('keydown', e => {
       if (e.key === 'Enter') {
         // Entrée sur un nom qui n'existe pas → proposer la création.
         const v = input.value.trim(); if (!v) return;
         if (!FP.conducteurs.find(v)) { e.preventDefault(); close(); createFrom(v); }
       } else if (e.key === 'Escape') { close(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { open(input.value); } // activation clavier
     });
     // `pointerdown` (souris ET doigt) → choix fiable au tactile ; preventDefault garde le focus avant le choix.
     menu.addEventListener('pointerdown', e => {
