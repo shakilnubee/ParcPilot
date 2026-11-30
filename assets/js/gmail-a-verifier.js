@@ -47,6 +47,10 @@
     // Amende NOUVELLE (pas un justificatif) : si un PDF (avis) est joint → on annonce le SCAN (même
     // parcours que le dépôt manuel) ; sinon ouverture honnête du dossier pour saisie à la main.
     if (it && it.domaine === 'amende' && it.action !== 'amende_payee') {
+      var ref0 = it.dossier_ref || {};
+      // Amende DÉJÀ enregistrée (n° d'avis reconnu dans la base, ou fil PP) → on OUVRE le dossier existant
+      // (pas de doublon, statut de paiement inchangé). Sinon, avis PDF joint → on SCANNE le nouvel avis.
+      if (ref0.numeroAvis || ref0.dossierId) return '🅿️ Ouvrir l’amende';
       return (Array.isArray(it.pieces) && it.pieces.some(function (p) { return p && p.attachmentId; }))
         ? '🅿️ Scanner l’amende' : '↗ Ouvrir le dossier';
     }
@@ -574,6 +578,17 @@
   // n° d'avis + anti-doublon/majoration). Le mail passe « appliqué » seulement après enregistrement réel.
   // Sans PDF exploitable → ouverture honnête du dossier (saisie à la main).
   A.verifierAmende = function (host, it) {
+    var ref = it.dossier_ref || {};
+    // Amende DÉJÀ au dossier (n° d'avis reconnu, ou fil PP) → OUVRIR le dossier existant (pas de doublon,
+    // statut de paiement inchangé). Le gestionnaire peut y corriger la référence / rattacher la pièce à la
+    // main. On NE scanne PAS une nouvelle amende dans ce cas (sinon doublon).
+    if (ref.numeroAvis || ref.dossierId) {
+      try {
+        var q = ref.numeroAvis ? ('avis=' + encodeURIComponent(ref.numeroAvis)) : ('amende=' + encodeURIComponent(ref.dossierId));
+        location.href = 'amendes.html?' + q;
+      } catch (e) { err('Navigation impossible.'); }
+      return;
+    }
     var cls = A.classerPieces(it);
     if (cls.aucun || cls.factureIdx == null) return A.confirmer(host, it);
     var pj = (it.pieces || [])[cls.factureIdx];

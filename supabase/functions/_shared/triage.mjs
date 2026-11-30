@@ -27,6 +27,10 @@ T.RE_AMENDE = /(contravention|amende|avis de contravention|\bantai\b|stationneme
 T.RE_MAINT = /(rendez-?vous|\brdv\b|r[eé]vision|vidange|entretien|garage|carrosserie|pneus?|contr[oô]le technique|r[eé]paration|atelier|m[eé]canic)/i;
 T.RE_SINISTRE = /(sinistre|expertise|\bexpert\b|indemnisation|indemnit[eé]|franchise|prise en charge|\bconstat\b|accident|assurance|assureur)/i;
 T.RE_PAIEMENT = /(paiement|pay[eé]e?\b|r[eè]glement|r[eé]gl[eé]|re[çc]u\b|justificatif|quittance|acquitt|ticket de paiement|preuve de paiement)/i;
+// DEMANDE de paiement (l'amende reste À PAYER) → la pièce jointe est l'AVIS, pas une preuve de paiement.
+// Prime sur RE_PAIEMENT : « à régler », « merci d'effectuer le règlement », « transmettre le justificatif »,
+// « avis de paiement » (titre FPS)… NE PAS confondre avec un paiement RÉELLEMENT effectué.
+T.RE_A_REGLER = /(à r[eé]gler|a r[eé]gler|à payer|a payer|reste à payer|merci d'en effectuer|effectuer le r[eè]glement|proc[eé]der au r[eè]glement|veuillez (?:r[eé]gler|payer|proc[eé]der)|montant (?:d[ûu]|à r[eé]gler|à payer)|contravention à r[eé]gler|avis de paiement|avis de contravention|transmettre (?:le|votre) justificatif|à nous (?:transmettre|faire parvenir) (?:le|votre) justificatif)/i;
 T.RE_FACTURE = /(facture|facturation|\bavoir\b|note de d[eé]bit|\binvoice\b)/i;
 // Mails CLAIREMENT hors flotte (bâtiment, commission de sécurité, informatique) : écartés si aucun
 // indice fiable ne les rattache à la flotte. Ces termes priment sur un mot générique (« intervention »…).
@@ -218,9 +222,12 @@ T.classify = (msg, ctx) => {
   if (ancres.length) {
     const anc = ancres[ancres.length - 1];
     if (anc.type === 'amende') {
-      const payeA = T.RE_PAIEMENT.test(texte) || hasPdf;
+      // « payée » UNIQUEMENT si un PAIEMENT EST RÉELLEMENT PROUVÉ (reçu/justificatif), PAS une simple
+      // DEMANDE de règlement ni un PDF joint (qui est souvent l'AVIS lui-même). Appartenir à un fil PP
+      // ne suffit pas → une demande « à régler » reste « à vérifier » (ouvrir l'amende / vérifier l'avis).
+      const payeA = T.RE_PAIEMENT.test(texte) && !T.RE_A_REGLER.test(texte);
       return out({ domaine: 'amende', action: payeA ? 'amende_payee' : 'a_verifier', refs: { numeroAvis, dossierId: anc.id },
-        confidence: 'haute', bloque: !payeA, motif: payeA ? 'Justificatif de paiement (fil PP)' : 'Réponse sur l’amende — à qualifier' });
+        confidence: 'haute', bloque: !payeA, motif: payeA ? 'Justificatif de paiement (fil PP)' : 'Avis / réponse sur l’amende — à vérifier (pas un paiement prouvé)' });
     }
     if (anc.type === 'sinistre') {
       const indemn = T.RE_INDEMN.test(texte);
@@ -232,9 +239,11 @@ T.classify = (msg, ctx) => {
   }
 
   if (numeroAvis && (T.RE_AMENDE.test(texte) || hasPdf || T.RE_PAIEMENT.test(texte))) {
-    const paye = T.RE_PAIEMENT.test(texte) || hasPdf;
+    // « payée » seulement si un paiement est PROUVÉ (reçu/justificatif) et que ce n'est PAS une demande
+    // « à régler ». Un PDF joint (l'avis) ne vaut jamais preuve de paiement.
+    const paye = T.RE_PAIEMENT.test(texte) && !T.RE_A_REGLER.test(texte);
     return out({ domaine: 'amende', action: paye ? 'amende_payee' : 'a_verifier', refs: { numeroAvis }, confidence: 'haute', bloque: !paye,
-      motif: paye ? 'Reçu/justificatif pour un avis connu' : 'Avis connu — pièce manquante ou montant à vérifier' });
+      motif: paye ? 'Reçu/justificatif pour un avis connu' : 'Avis connu — à vérifier (ouvrir l’amende existante)' });
   }
   if (T.RE_AMENDE.test(texte)) {
     return out({ domaine: 'amende', action: 'a_verifier', confidence: 'faible', besoinIA: true, bloque: true, motif: 'Amende sans n° d’avis reconnu' });

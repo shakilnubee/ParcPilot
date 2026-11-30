@@ -42,6 +42,9 @@ t('bouton sinistre → « Rattacher la pièce au sinistre »', /Rattacher la pi�
 t('bouton amende nouvelle + avis PDF → « Scanner l’amende »', /Scanner l’amende/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', pieces: [{ filename: 'avis.pdf', attachmentId: 'A1' }] })));
 t('bouton amende nouvelle sans pièce → « Ouvrir le dossier »', /Ouvrir le dossier/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', pieces: [] })));
 t('A.verifierAmende branché (scan de l’amende)', typeof A.verifierAmende === 'function');
+// Amende DÉJÀ au dossier (n° d'avis reconnu OU fil PP) → « Ouvrir l'amende » (pas de scan, pas de doublon).
+t('bouton amende connue (n° d’avis) → « Ouvrir l’amende »', /Ouvrir l’amende/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', dossier_ref: { numeroAvis: '2612744314620' }, pieces: [{ filename: 'avis.pdf', attachmentId: 'A' }] })));
+t('bouton amende connue (fil PP) → « Ouvrir l’amende »', /Ouvrir l’amende/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', dossier_ref: { dossierId: 'AM-x1' }, pieces: [] })));
 t('détail facture: bouton « Vérifier la facture »', /Vérifier la facture/.test(A.detailHtml({ id: 'f1', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { plaque: 'HL724CD' }, pieces: [{ filename: 'f.pdf', attachmentId: 'Z' }] })));
 // Statut « ouvert » (non facture, finalisation manuelle) : dit « à finaliser », JAMAIS « traité », et garde un bouton d'ouverture.
 const ouv = A.detailHtml(Object.assign({}, amende, { statut: 'ouvert' }));

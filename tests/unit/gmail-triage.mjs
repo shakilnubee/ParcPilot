@@ -260,5 +260,29 @@ r = T.classify({ id: 'o-rev', from: 'jean@projectxparis.fr', fromEmail: 'jean@pr
   snippet: "D'accord pour le 14 mars à 9h30 au garage.", headers: { references: '<pp-entretien-HL724CD@parc-pilot.fr>' } }, ctxInterne);
 check('O6. réponse à une relance de révision (fil PP) → retenu maintenance', r.domaine === 'maintenance' && r.action !== 'ignore', r);
 
+// ========================================================================================
+//  BUG 3 (30/11/2026) — un AVIS À RÉGLER (demande de paiement) ≠ preuve de paiement
+//  Un PDF (= l'avis) dans un fil PP amende ne doit PAS passer l'amende « payée ».
+// ========================================================================================
+// B3a) Fil PP amende + PDF + texte « à régler » → amende a_verifier (PAS amende_payee)
+r = T.classify({ id: 'b3a', from: 'contraventions@parc-pilot.fr', subject: 'CONTRAVENTION 13 2 334 760 657 57',
+  snippet: 'Contravention a regler. Merci d en effectuer le reglement, puis de transmettre le justificatif.',
+  hasPdf: true, pdfs: [{ filename: 'avis-13 2 334 760 657 57.pdf', attachmentId: 'A' }],
+  headers: { references: '<pp-amende-AM-x1@parc-pilot.fr>' } }, ctx);
+check('B3a. avis à régler (fil PP + PDF) → amende a_verifier, PAS payee', r.domaine === 'amende' && r.action === 'a_verifier', r);
+
+// B3b) N° d'avis CONNU + PDF mais demande « à régler » → a_verifier (pas payee)
+r = T.classify({ id: 'b3b', from: 'noreply@antai.gouv.fr', subject: 'Avis de paiement 2612 744 314 620',
+  snippet: 'Votre avis de paiement : montant à régler. Avis de contravention en pièce jointe.',
+  hasPdf: true, pdfs: [{ filename: 'avis.pdf', attachmentId: 'B' }] }, ctx);
+check('B3b. avis connu « à régler » + PDF → a_verifier (pas payee)', r.domaine === 'amende' && r.action === 'a_verifier', r);
+
+// B3c) VRAI justificatif (paiement effectué) dans un fil PP amende → amende_payee (préservé)
+r = T.classify({ id: 'b3c', from: 'conducteur@tjmax.fr', subject: 'Re: Contravention — justificatif',
+  snippet: 'Bonjour, voici le reçu : paiement effectué et enregistré. Bien regle.',
+  hasPdf: true, pdfs: [{ filename: 'recu-paiement.pdf', attachmentId: 'C' }],
+  headers: { references: '<pp-amende-AM-x1@parc-pilot.fr>' } }, ctx);
+check('B3c. vrai justificatif (paiement effectué, fil PP) → amende_payee', r.domaine === 'amende' && r.action === 'amende_payee', r);
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
