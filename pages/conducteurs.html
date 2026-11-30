@@ -3529,17 +3529,26 @@
     baseName: () => 'conducteurs-' + new Date().toISOString().slice(0, 10),
     releve: () => ({ key: 'conducteurs', title: 'Relevé des conducteurs', cols: COND_FICHE_COLS.concat(cfFicheColsCond()), rows: visibleDrivers() }),   // export = conducteurs affichés (recherche + pastilles)
     // Sélection fine des lignes (centre d'export) : choisir les conducteurs à exporter (recherche par nom).
-    // Groupes = sociétés (déduites des véhicules du conducteur) → cocher toute une société puis décocher à la main.
+    // Groupes = les POOLS/GROUPES de véhicules (Siège, Commerciaux, Gov, International…) déduits des véhicules
+    // du conducteur — MÊME source que les groupes de l'onglet Véhicules (FP.vehGroupes/FP.groupeLabel) → tu
+    // peux cocher « tous les conducteurs du pool Commerciaux » puis décocher un nom. (+ société s'il y en a
+    // plusieurs.) Un conducteur sans véhicule rattaché n'a pas de groupe (section « Autres » si tu sépares).
     selection: {
       idOf: d => String(d.key || (FP.normPrenom ? FP.normPrenom(d.name) : d.name) || ''),
       labelOf: d => (FP.conducteurs && FP.conducteurs.displayName ? FP.conducteurs.displayName(d) : (d.name || d.key || '—')),
       searchText: d => [d.name, d.key].filter(Boolean).join(' '),
       groups: () => {
-        const set = new Set();
-        try { (drivers || []).forEach(d => (d.vehicules || []).forEach(v => { const s = (v.societe || '').trim(); if (s) set.add(s); })); } catch (e) {}
-        return [...set].sort((a, b) => a.localeCompare(b, 'fr')).map(s => ({ key: 's:' + s, label: s }));
+        const out = [], seen = new Set();
+        try { (drivers || []).forEach(d => (d.vehicules || []).forEach(v => (FP.vehGroupes(v) || []).forEach(k => { const key = 'g:' + k; if (!seen.has(key)) { seen.add(key); out.push({ key, label: FP.groupeLabel(k) }); } }))); } catch (e) {}
+        // Sociétés (utile seulement en multi-sociétés) — ajoutées après les pools.
+        try { const soc = new Set(); (drivers || []).forEach(d => (d.vehicules || []).forEach(v => { const s = (v.societe || '').trim(); if (s) soc.add(s); })); if (soc.size > 1) [...soc].sort((a, b) => a.localeCompare(b, 'fr')).forEach(s => { const key = 's:' + s; if (!seen.has(key)) { seen.add(key); out.push({ key, label: s }); } }); } catch (e) {}
+        return out;
       },
-      groupOf: d => { const ks = new Set(); try { (d.vehicules || []).forEach(v => { const s = (v.societe || '').trim(); if (s) ks.add('s:' + s); }); } catch (e) {} return [...ks]; },
+      groupOf: d => {
+        const ks = new Set();
+        try { (d.vehicules || []).forEach(v => { (FP.vehGroupes(v) || []).forEach(k => ks.add('g:' + k)); const s = (v.societe || '').trim(); if (s) ks.add('s:' + s); }); } catch (e) {}
+        return [...ks];
+      },
     },
     // Filtres repris dans le centre + jeu complet (bouton « Exporter toutes les données »).
     activeFilters: () => {
