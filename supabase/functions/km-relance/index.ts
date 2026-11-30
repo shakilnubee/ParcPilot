@@ -40,6 +40,8 @@
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 // ============================================================================
 
+import { buildRappelTargets } from "./rappel-veille.mjs";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
@@ -591,8 +593,9 @@ Deno.serve(async (req) => {
   //  on envoie quand l'échéance `prochain_ct` tombe DEMAIN (Europe/Paris) → au plus 1 envoi par échéance,
   //  donc pas besoin d'état anti-spam. Destinataires : le conducteur (résolu comme la relance km) + le
   //  gestionnaire (adresses d'envoi de la société : mailExpediteur + mailCopie) en copie. Isolé dans un
-  //  try/catch : ne peut JAMAIS perturber la relance km ci-dessus. (La « prochaine révision » est une
-  //  ESTIMATION mouvante — elle reste dans l'écran « Relances » manuel, pas dans ce rappel « la veille ».)
+  //  try/catch : ne peut JAMAIS perturber la relance km ci-dessus. Une révision PLANIFIÉE (rdv garage ou
+  //  tâche réelle datée) EST rappelée comme le CT ; seule la « prochaine révision » purement ESTIMÉE au km
+  //  (tâche auto, échéance mouvante) reste hors de ce rappel — elle vit dans l'écran « Relances » manuel.
   const ctSummary: Record<string, { sent: number; skipped: number; failed: number }> = {};
   const ctBump = (soc: string, k: "sent" | "skipped" | "failed") => { (ctSummary[soc] || (ctSummary[soc] = { sent: 0, skipped: 0, failed: 0 }))[k]++; };
   const ctDetails: any[] = [];
@@ -604,16 +607,13 @@ Deno.serve(async (req) => {
       if (onlySoc && soc !== onlySoc) continue;
       if (horsFlotte(veh.statut)) continue;
       const data = cfgBySoc[soc] || {};
-      const ignores = (data.ignores && typeof data.ignores === "object") ? data.ignores : {};
-      // Échéances « demain » à rappeler pour ce véhicule : (1) le CONTRÔLE TECHNIQUE (colonne prochain_ct,
-      // sauf ignoré) et (2) tout RENDEZ-VOUS GARAGE saisi (settings.vehRdvGarage[vehId] = {date, motif}).
-      // Regroupés (consigne utilisateur : « un rdv au garage = pareil ; CT et révision, regroupe ça »).
-      const targets: Array<{ motif: string }> = [];
-      const ctYmd = String((veh as any).prochain_ct ?? "").trim().slice(0, 10);
-      if (ctYmd && ctYmd === demain && !ignores["conf:ct:" + veh.id] && !ignores["veh:all:" + veh.id]) targets.push({ motif: "Contrôle technique" });
-      const rdvMap = (data.vehRdvGarage && typeof data.vehRdvGarage === "object") ? data.vehRdvGarage : {};
-      const rdv = rdvMap[veh.id];
-      if (rdv && rdv.date && String(rdv.date).slice(0, 10) === demain) targets.push({ motif: String(rdv.motif || "Rendez-vous garage").trim() || "Rendez-vous garage" });
+      // Échéances « demain » à rappeler pour ce véhicule, via la SOURCE UNIQUE partagée avec le test
+      // (rappel-veille.mjs) : (1) le CONTRÔLE TECHNIQUE (colonne prochain_ct), (2) le RENDEZ-VOUS GARAGE
+      // unique (settings.vehRdvGarage[vehId]), ET (3) les VRAIES tâches de garage datées demain
+      // (settings.taches) — car vehRdvGarage ne garde qu'1 rdv/véhicule : un véhicule avec un rdv passé
+      // (ex. pneus fait) perdait sinon le rappel de sa révision à venir, pourtant affichée à l'écran.
+      // Les tâches AUTO (échéance = estimation mouvante) sont exclues : le rappel ne part que pour un vrai rdv.
+      const targets: Array<{ motif: string }> = buildRappelTargets(veh, data, demain).map((motif) => ({ motif }));
       if (!targets.length) continue;
       const p = (data.profil && typeof data.profil === "object") ? data.profil : {};
       const condEmail = resolveEmail(String(veh.chauffeur || ""), condBySoc[soc] || []);
