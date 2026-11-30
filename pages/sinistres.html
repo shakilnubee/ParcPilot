@@ -3825,11 +3825,15 @@
       // Véhicule concerné (marque + modèle) pour bien distinguer les demandes de véhicules différents.
       const _vehObj = (data.vehicules || []).find(v => FP.immatEq ? FP.immatEq(v.immat, d.plaque || '') : (FP.normImmat(v.immat) === FP.normImmat(d.plaque || '')));
       const _vehTxt = _vehObj ? [_vehObj.marque, _vehObj.modele].filter(Boolean).join(' ') : '';
+      // Conducteur attribué au véhicule (= qui a envoyé la demande depuis le QR) — même source que le
+      // bouton SMS/WhatsApp ci-dessus (v.chauffeur). Affiché en tête pour savoir d'un coup d'œil qui c'est.
+      const _chaufTxt = (_vehObj && _vehObj.chauffeur && _vehObj.chauffeur !== '—') ? String(_vehObj.chauffeur).trim() : '';
       return `<div style="border:1px solid ${borderCol};border-left:5px solid ${isInfo ? infoBorder : (traite ? '#CBD5E1' : '#EF4444')};border-radius:12px;padding:14px 16px;background:${bgCol};box-shadow:0 2px 8px -4px rgba(15,30,61,.18)" data-decl="${FP.esc(d.id)}">
         <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
           <div class="flex items-center gap-2.5 flex-wrap">
             <span class="font-mono font-extrabold text-sm" style="background:#0F1E3D;color:#fff;padding:3px 11px;border-radius:7px;letter-spacing:.5px">${FP.esc(d.plaque || '—')}</span>
             ${_vehTxt ? `<b class="text-sm text-slate-700">${FP.esc(_vehTxt)}</b>` : ''}
+            ${_chaufTxt ? `<span class="text-sm" style="display:inline-flex;align-items:center;gap:3px;color:var(--fp-primary);font-weight:700" title="Conducteur attribué à ce véhicule"><i data-lucide="user" class="w-3.5 h-3.5" style="display:inline;vertical-align:-2px"></i>${FP.esc(_chaufTxt)}</span>` : ''}
             ${tag}<span class="text-xs text-slate-400">reçu le ${FP.esc(when)}</span>${stageChip}</div>
         </div>
         ${line('Quand', d.date_incident)}${line('Lieu', d.lieu)}
