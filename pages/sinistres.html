@@ -18,11 +18,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261130b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261130c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261130b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261130c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261130b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261130c">
 <style>
   /* Dossier assurance (mobile) : les grilles à 3 colonnes contiennent des champs date/select dont la
      largeur minimale ne rentre pas sur un petit écran → débordement. On autorise le rétrécissement
@@ -650,8 +650,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261130b"></script>
-<script src="../assets/js/supabase-client.js?v=20261130b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261130c"></script>
+<script src="../assets/js/supabase-client.js?v=20261130c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -667,12 +667,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261130b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261130c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261130b"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261130b" defer></script>
+<script src="../assets/js/app.min.js?v=20261130c"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261130c" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -4486,16 +4486,98 @@
       if (cand.length > 1) { sinPicker(cand, file); return; }
       try { alert('Aucun dossier sinistre trouvé pour ' + (info.plaque || 'ce véhicule') + '. Crée d’abord le sinistre (onglet Sinistres), puis rouvre ce mail pour y rattacher la pièce.'); } catch (e) {}
     };
+    // Données d'affichage d'un dossier (toutes via les sources UNIQUES : sinistreAssurance + rep + statut).
+    function _dossierData(g) {
+      const st = FP.settings.get();
+      const d = (st.sinistreAssurance || {})[g.key] || {};
+      const rep = g.rep || {};
+      const immat = rep.vehiculeImmat || '';
+      let cond = (d.conducteur || '').trim();
+      if (!cond) { const v = FP.vehByImmat ? FP.vehByImmat(immat) : null; cond = (v && v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : ''; }
+      let statut;
+      if (d.dateCloture) { const dc = String(d.dateCloture).slice(0, 10); statut = 'Clôturé' + (dc ? (' le ' + FP.dateNum(dc)) : ''); }
+      else { const code = (st.sinistreStatut || {})[g.key] || ''; statut = ({ '': 'En cours', 'attente': 'Remb. en attente', 'pec': 'Pris en charge', 'rembourse': 'Remboursé', 'refuse': 'Refusé' })[code] || 'En cours'; }
+      return {
+        key: g.key, immat, date: String(rep.date || '').slice(0, 10), desc: (rep.description || '').trim(),
+        garage: (rep.fournisseur || '').trim(), conducteur: cond, ref: (d.numeroDossier || '').trim(), statut,
+        police: (d.police || '').trim(), courtier: (d.courtier || '').trim(),
+        tiers: [(d.tiersNom || '').trim(), (d.tiersPlaque || '').trim()].filter(Boolean).join(' · '),
+        dateDecl: (d.dateDeclaration || '').trim(), nbDocs: (g.lines || []).length,
+        docs: (g.lines || []).map(l => [(l.date ? FP.dateNum(String(l.date).slice(0, 10)) : ''), (l.fournisseur || ''), (l.numeroFacture ? ('n° ' + l.numeroFacture) : (l.description || ''))].filter(Boolean).join(' · ')),
+      };
+    }
     function sinPicker(cands, file) {
+      const NR = '<span style="color:var(--fp-muted,#94a3b8)">Non renseigné</span>';
+      const normRef = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const infos = cands.map(_dossierData);
+      // Référence du mail (« AGH 30703900 ») → si elle correspond EXACTEMENT à UN seul dossier, on le met en
+      // 1er + badge + pré-sélection. Sinon (plaque seul lien, ou aucun match) : l'utilisateur compare et choisit.
+      const refM = normRef(info.refMail);
+      let matchIdx = -1;
+      if (refM) { const hits = infos.map((x, i) => normRef(x.ref) === refM ? i : -1).filter(i => i >= 0); if (hits.length === 1) matchIdx = hits[0]; }
+      const order = infos.map((_, i) => i);
+      if (matchIdx >= 0) { order.splice(order.indexOf(matchIdx), 1); order.unshift(matchIdx); }
+      const pieceWord = (info.pieceType === 'Devis') ? 'le devis' : (info.pieceType === 'Facture' ? 'la facture' : 'la pièce');
+      const vehLabel = (function () { try { const v = FP.vehByImmat ? FP.vehByImmat(info.plaque) : null; const im = FP.immatFmt ? FP.immatFmt(info.plaque) : (info.plaque || '—'); const mm = v ? [v.marque, v.modele].filter(Boolean).join(' ') : ''; return im + (mm ? (' · ' + mm) : ''); } catch (e) { return info.plaque || '—'; } })();
+
+      let sel = matchIdx; const expanded = new Set(); let blobUrl = null;
       const ov = document.createElement('div'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
       ov.style.cssText = 'position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.45)';
-      const rows = cands.map((g, i) => '<button type="button" data-i="' + i + '" class="sp-row" style="display:block;width:100%;text-align:left;border:1px solid var(--fp-border,#e2e8f0);border-radius:10px;padding:8px 10px;background:var(--fp-surface,#fff);cursor:pointer;color:inherit"><b>' + escapeHtml((g.rep && g.rep.vehiculeImmat) || '—') + '</b> · ' + escapeHtml(String((g.rep && g.rep.date) || '').slice(0, 10)) + '<br><span style="font-size:.75rem;color:var(--fp-muted,#64748b)">' + ((g.lines && g.lines.length) || 0) + ' doc(s) · dossier ' + escapeHtml(g.key) + '</span></button>').join('');
-      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;max-width:460px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:18px"><div style="font-weight:800;font-size:1.05rem;margin-bottom:10px">À quel dossier sinistre rattacher cette pièce ?</div><div style="display:flex;flex-direction:column;gap:7px">' + rows + '</div><div style="display:flex;justify-content:flex-end;margin-top:14px"><button type="button" class="sp-cancel btn btn-outline text-sm">Annuler</button></div></div>';
+      const close = () => { try { if (blobUrl) URL.revokeObjectURL(blobUrl); } catch (e) {} try { ov.remove(); } catch (e) {} };
+
+      function render() {
+        const header = '<div style="font-weight:800;font-size:1.05rem;margin-bottom:8px">À quel dossier sinistre rattacher cette pièce ?</div>'
+          + '<div style="border:1px solid var(--fp-border,#e2e8f0);border-radius:12px;padding:10px 12px;background:color-mix(in srgb,var(--fp-accent,#f97316) 7%,var(--fp-surface,#fff));margin-bottom:12px">'
+          + '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'
+          + '<div style="min-width:0">'
+          + '<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--fp-muted,#64748b)">Pièce à rattacher</div>'
+          + '<div style="font-weight:700;margin-top:3px">' + escapeHtml(info.pieceType || 'Pièce') + (info.pieceRef ? (' · ' + escapeHtml(info.pieceRef)) : '') + '</div>'
+          + '<div style="font-size:12.5px;color:var(--fp-muted,#475569);margin-top:2px">Véhicule <b>' + escapeHtml(vehLabel) + '</b>' + (info.fournisseur ? (' · ' + escapeHtml(info.fournisseur)) : '') + '</div>'
+          + (info.refMail ? ('<div style="font-size:12.5px;margin-top:2px">Réf. repérée dans le mail : <b>' + escapeHtml(info.refMail) + '</b></div>') : '')
+          + '<div style="font-size:11.5px;color:var(--fp-muted,#94a3b8);margin-top:3px;word-break:break-all">' + escapeHtml(info.filename || '') + '</div>'
+          + '</div>'
+          + '<button type="button" class="sp-open btn btn-outline text-xs" style="white-space:nowrap;flex:none">👁 Ouvrir le PDF</button>'
+          + '</div></div>';
+        const cards = order.map(i => {
+          const x = infos[i]; const isMatch = (i === matchIdx); const isSel = (i === sel); const isExp = expanded.has(i);
+          return '<div class="sp-card" data-i="' + i + '" style="border:2px solid ' + (isSel ? 'var(--fp-accent,#f97316)' : 'var(--fp-border,#e2e8f0)') + ';border-radius:12px;padding:10px 12px;background:var(--fp-surface,#fff);cursor:pointer">'
+            + (isMatch ? '<div style="display:inline-block;font-size:11px;font-weight:800;color:#065f46;background:#d1fae5;border-radius:999px;padding:1px 9px;margin-bottom:6px">✓ Référence du mail retrouvée dans ce dossier</div>' : '')
+            + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">'
+            + '<div style="font-weight:800">' + escapeHtml(x.date ? FP.dateNum(x.date) : '—') + ' · ' + escapeHtml(x.immat || '—') + '</div>'
+            + '<div style="font-size:12px;font-weight:700;color:var(--fp-muted,#475569);white-space:nowrap">' + escapeHtml(x.statut) + '</div></div>'
+            + '<div style="font-size:12.5px;color:var(--fp-muted,#475569);margin-top:3px">' + (x.desc ? escapeHtml(x.desc.length > 130 ? (x.desc.slice(0, 130) + '…') : x.desc) : ('Dégâts : ' + NR)) + '</div>'
+            + '<div style="display:flex;flex-wrap:wrap;gap:3px 14px;font-size:12px;margin-top:5px">'
+            + '<span>Réf. assureur : ' + (x.ref ? ('<b>' + escapeHtml(x.ref) + '</b>') : NR) + '</span>'
+            + '<span>Conducteur : ' + (x.conducteur ? escapeHtml(x.conducteur) : NR) + '</span>'
+            + '<span>Garage : ' + (x.garage ? escapeHtml(x.garage) : NR) + '</span></div>'
+            + '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:8px">'
+            + '<button type="button" class="sp-dettoggle" data-i="' + i + '" style="font-size:11.5px;color:var(--fp-accent,#f97316);background:none;border:none;cursor:pointer;font-weight:700;padding:0">Aperçu du dossier ' + (isExp ? '▴' : '▾') + '</button>'
+            + '<span style="font-size:11px;color:var(--fp-muted,#94a3b8)">' + x.nbDocs + ' doc(s) · ' + escapeHtml(x.key) + '</span></div>'
+            + (isExp ? ('<div style="margin-top:8px;border-top:1px dashed var(--fp-border,#e2e8f0);padding-top:8px;font-size:12px;color:var(--fp-muted,#475569);display:flex;flex-direction:column;gap:3px">'
+              + (x.desc ? ('<div><b>Description :</b> ' + escapeHtml(x.desc) + '</div>') : '')
+              + (x.tiers ? ('<div><b>Tiers :</b> ' + escapeHtml(x.tiers) + '</div>') : '')
+              + (x.police ? ('<div><b>N° police :</b> ' + escapeHtml(x.police) + '</div>') : '')
+              + (x.courtier ? ('<div><b>Courtier :</b> ' + escapeHtml(x.courtier) + '</div>') : '')
+              + (x.dateDecl ? ('<div><b>Déclaré le :</b> ' + escapeHtml(FP.dateNum(x.dateDecl.slice(0, 10))) + '</div>') : '')
+              + '<div><b>Documents (' + x.nbDocs + ') :</b> ' + (x.docs.length ? x.docs.map(dd => escapeHtml(dd)).join(' — ') : NR) + '</div>'
+              + '</div>') : '')
+            + '</div>';
+        }).join('');
+        const footer = '<div style="display:flex;justify-content:space-between;gap:8px;margin-top:14px">'
+          + '<button type="button" class="sp-cancel btn btn-outline text-sm">Annuler</button>'
+          + '<button type="button" class="sp-attach btn btn-dark text-sm"' + (sel < 0 ? ' disabled style="opacity:.5;pointer-events:none"' : '') + '>Rattacher ' + pieceWord + '</button></div>';
+        ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;max-width:580px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:18px"><div style="display:flex;flex-direction:column;gap:9px">' + header + cards + '</div>' + footer + '</div>';
+      }
+      render();
       document.body.appendChild(ov);
-      const close = () => { try { ov.remove(); } catch (e) {} };
       ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
-      ov.querySelector('.sp-cancel').addEventListener('click', close);
-      ov.querySelectorAll('.sp-row').forEach(b => b.addEventListener('click', () => { const g = cands[+b.dataset.i]; close(); if (g) attach(g, file); }));
+      ov.addEventListener('click', e => {
+        if (e.target.closest('.sp-cancel')) { close(); return; }
+        if (e.target.closest('.sp-open')) { try { if (!blobUrl) blobUrl = URL.createObjectURL(file); window.open(blobUrl, '_blank', 'noopener'); } catch (_) {} return; }
+        if (e.target.closest('.sp-attach')) { if (sel >= 0) { const g = cands[sel]; close(); attach(g, file); } return; }
+        const dt = e.target.closest('.sp-dettoggle'); if (dt) { const i = +dt.dataset.i; if (expanded.has(i)) expanded.delete(i); else expanded.add(i); render(); return; }
+        const card = e.target.closest('.sp-card'); if (card) { sel = +card.dataset.i; render(); return; }
+      });
     }
     if (window.FP && FP.supabase && typeof allGroups === 'function' && allGroups().length) run();
     else document.addEventListener('fp:data-ready', run, { once: true });
