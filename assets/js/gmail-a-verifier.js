@@ -36,7 +36,7 @@
     facture_saisir: 'Saisir la facture (formulaire de scan)',
     amende_payee: 'Déposer le justificatif → amende payée',
     rdv_update: 'Enregistrer le RDV de la révision',
-    sinistre_piece: 'Ouvrir le dossier sinistre (saisie manuelle)',
+    sinistre_piece: 'Rattacher la pièce au dossier sinistre',
     a_verifier: 'À qualifier manuellement'
   };
   A.DOMAINE_LABEL = DOMAINE_LABEL; A.ACTION_LABEL = ACTION_LABEL;
@@ -44,11 +44,21 @@
   // Libellé du BOUTON principal — il ANNONCE l'action (demande explicite).
   A.actionBtnLabel = function (it) {
     if (A._estCT(it)) return '🔧 Enregistrer le contrôle technique';
+    // Amende NOUVELLE (pas un justificatif) : si un PDF (avis) est joint → on annonce le SCAN (même
+    // parcours que le dépôt manuel) ; sinon ouverture honnête du dossier pour saisie à la main.
+    if (it && it.domaine === 'amende' && it.action !== 'amende_payee') {
+      var ref0 = it.dossier_ref || {};
+      // Amende DÉJÀ enregistrée (n° d'avis reconnu dans la base, ou fil PP) → on OUVRE le dossier existant
+      // (pas de doublon, statut de paiement inchangé). Sinon, avis PDF joint → on SCANNE le nouvel avis.
+      if (ref0.numeroAvis || ref0.dossierId) return '🅿️ Ouvrir l’amende';
+      return (Array.isArray(it.pieces) && it.pieces.some(function (p) { return p && p.attachmentId; }))
+        ? '🅿️ Scanner l’amende' : '↗ Ouvrir le dossier';
+    }
     switch (it && it.action) {
       case 'facture_saisir': return '🧾 Vérifier la facture';
       case 'amende_payee': return '🧾 Déposer le justificatif';
       case 'rdv_update': return '🗓️ Enregistrer le RDV';
-      case 'sinistre_piece': return '↗ Ouvrir le dossier sinistre';
+      case 'sinistre_piece': return '📎 Rattacher la pièce au sinistre';
       default: return '↗ Ouvrir le dossier';
     }
   };
@@ -522,8 +532,25 @@
   A.action = function (host, it) {
     if (it.domaine === 'facture') return A.verifierFacture(host, it);
     if (it.domaine === 'maintenance' && it.dossier_ref && it.dossier_ref.plaque) return A._estCT(it) ? A.verifierCT(host, it) : A.verifierRdv(host, it);
-    if (it.domaine === 'amende' && it.action === 'amende_payee') return A.verifierAmendeJustif(host, it);
+    if (it.domaine === 'amende') return (it.action === 'amende_payee') ? A.verifierAmendeJustif(host, it) : A.verifierAmende(host, it);
+    if (it.domaine === 'sinistre') return A.verifierSinistre(host, it);
     return A.confirmer(host, it);
+  };
+
+  // SINISTRE : ouvre sinistres.html avec la pièce (courrier/PEC/expertise) → rattachement au dossier
+  // (par clé/plaque, choix si plusieurs) via le parcours MANUEL ingestCourrier (upload + fenêtre de
+  // VALIDATION des infos lues). AUCUN versement n'est créé. Sans pièce → ouverture honnête du dossier.
+  A.verifierSinistre = function (host, it) {
+    var ref = it.dossier_ref || {};
+    var cls = A.classerPieces(it);
+    if (cls.aucun || cls.factureIdx == null) return A.confirmer(host, it);
+    var pj = (it.pieces || [])[cls.factureIdx];
+    if (!pj || !pj.attachmentId || !it.message_id) return A.confirmer(host, it);
+    var payload = { avId: it.id, societe: A.societeDe(it), plaque: ref.plaque || '', sinistreKey: ref.sinistreKey || '', messageId: it.message_id, attachmentId: pj.attachmentId, filename: pj.filename || 'courrier-assureur.pdf' };
+    try { sessionStorage.setItem('fp_gmailsin', JSON.stringify(payload)); }
+    catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+    try { location.href = 'sinistres.html?gmailsin=' + encodeURIComponent(it.id); }
+    catch (e) { err('Navigation impossible.'); }
   };
 
   // Un mail de maintenance qui parle de CONTRÔLE TECHNIQUE (PV / certificat) → parcours CT, pas RDV.
@@ -543,6 +570,35 @@
     try { sessionStorage.setItem('fp_gmailct', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }
     try { location.href = 'vehicules.html?gmailct=' + encodeURIComponent(it.id); }
+    catch (e) { err('Navigation impossible.'); }
+  };
+
+  // AMENDE (NOUVELLE, pas un justificatif) : ouvre amendes.html avec l'avis (PDF) → MÊME parcours que le
+  // dépôt manuel (openAmendeModal + handleAvis = scan IA : montant minoré/forfaitaire, date, motif, plaque,
+  // n° d'avis + anti-doublon/majoration). Le mail passe « appliqué » seulement après enregistrement réel.
+  // Sans PDF exploitable → ouverture honnête du dossier (saisie à la main).
+  A.verifierAmende = function (host, it) {
+    var ref = it.dossier_ref || {};
+    // Amende DÉJÀ au dossier (n° d'avis reconnu, ou fil PP) → OUVRIR le dossier existant (pas de doublon,
+    // statut de paiement inchangé). Le gestionnaire peut y corriger la référence / rattacher la pièce à la
+    // main. On NE scanne PAS une nouvelle amende dans ce cas (sinon doublon).
+    if (ref.numeroAvis || ref.dossierId) {
+      try {
+        var q = ref.numeroAvis ? ('avis=' + encodeURIComponent(ref.numeroAvis)) : ('amende=' + encodeURIComponent(ref.dossierId));
+        location.href = 'amendes.html?' + q;
+      } catch (e) { err('Navigation impossible.'); }
+      return;
+    }
+    var cls = A.classerPieces(it);
+    if (cls.aucun || cls.factureIdx == null) return A.confirmer(host, it);
+    var pj = (it.pieces || [])[cls.factureIdx];
+    if (!pj || !pj.attachmentId || !it.message_id) return A.confirmer(host, it);
+    var ref = it.dossier_ref || {};
+    var payload = { avId: it.id, societe: A.societeDe(it), messageId: it.message_id, attachmentId: pj.attachmentId,
+      filename: pj.filename || 'avis.pdf', numeroAvis: ref.numeroAvis || '', plaque: ref.plaque || '' };
+    try { sessionStorage.setItem('fp_gmailamende', JSON.stringify(payload)); }
+    catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+    try { location.href = 'amendes.html?gmailamende=' + encodeURIComponent(it.id); }
     catch (e) { err('Navigation impossible.'); }
   };
 
