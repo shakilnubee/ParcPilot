@@ -22319,6 +22319,8 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
       cfg.imports = imports; cfg.baseName = opts.baseName; cfg.filters = opts.filters;
       // Filtres ACTIFS de la page (affichés « Filtres repris ») + jeu COMPLET autorisé (bouton « tout »).
       cfg.activeFilters = opts.activeFilters; cfg.allRows = opts.allRows;
+      // Sélection fine des lignes à exporter (opt-in) : { idOf, labelOf, searchText, groups?, groupOf? }.
+      cfg.selection = opts.selection;
       return cfg;
     }
     wrap.querySelector('.fp-export-btn').addEventListener('click', () => { if (FP.exportCenter && FP.exportCenter.open) FP.exportCenter.open(buildCfg()); else if (releveFn && FP.fiche) FP.fiche.open(releveFn()); });
@@ -22571,9 +22573,21 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
       });
       foot = [footRow];
     }
+    // Corps du tableau : à plat, OU PAR SECTIONS si `c.groups` est fourni (« présenter les groupes
+    // séparément » depuis le centre d'export) → un en-tête de section par groupe, numérotation par groupe.
+    let _body;
+    if (Array.isArray(c.groups) && c.groups.length > 1) {
+      _body = []; let _gi = 0;
+      c.groups.forEach(g => {
+        _body.push([{ content: clean(g.label) + '  (' + g.count + ')', colSpan: cols.length + 1, styles: { fillColor: [226, 232, 240], textColor: [11, 18, 32], fontStyle: 'bold', halign: 'left' } }]);
+        for (let j = 0; j < g.count; j++) { const r = rows[_gi++]; _body.push([String(j + 1)].concat(cols.map(c2 => clean(c2.get(r))))); }
+      });
+    } else {
+      _body = rows.map((r, i) => [String(i + 1)].concat(cols.map(c2 => clean(c2.get(r)))));
+    }
     doc.autoTable({
       head: [['#'].concat(cols.map(c2 => clean(c2.label)))],
-      body: rows.map((r, i) => [String(i + 1)].concat(cols.map(c2 => clean(c2.get(r))))),
+      body: _body,
       foot: foot || undefined,
       footStyles: { fillColor: [241, 245, 249], textColor: [11, 18, 32], fontStyle: 'bold', fontSize: 9, lineColor: [203, 213, 225], lineWidth: 0.1 },
       startY: 36, margin: { top: 36, left: 10, right: 10 }, tableWidth: pageW - 20, theme: 'grid',
@@ -22728,6 +22742,48 @@ FP.ficheColsFromExport = function (cols) {
 };
 
 // ============================================================
+// FP.exportSel — SÉLECTION de lignes à exporter (fonctions PURES, partagées par FP.exportCenter ET
+// le test tests/unit/export-selection.mjs). Opt-in : une page passe `selection: { idOf, labelOf,
+// searchText, groups?, groupOf? }` à FP.makeExportMenu. idOf(row) = identifiant STABLE (id véhicule,
+// clé conducteur) ; les groupes permettent de cocher tout un groupe puis de décocher à la main.
+FP.exportSel = {
+  // Lignes RETENUES selon l'état de sélection. mode 'all' → toutes ; 'manual' → celles cochées (par id).
+  keep(rows, st) {
+    rows = Array.isArray(rows) ? rows : [];
+    if (!st || st.mode !== 'manual' || !st.ids || typeof st.idOf !== 'function') return rows;
+    return rows.filter(r => st.ids.has(st.idOf(r)));
+  },
+  // Regroupe `rows` par groupe (une ligne = SON PREMIER groupe connu, pour ne jamais la compter 2×).
+  // sel.groups() → [{key,label}] (ordre d'affichage) ; sel.groupOf(row) → [keys]. Les lignes sans
+  // groupe connu vont dans « Autres ». Retourne [{key,label,rows}] dans l'ordre de sel.groups().
+  groupize(rows, sel) {
+    rows = Array.isArray(rows) ? rows : [];
+    const order = (sel && typeof sel.groups === 'function' ? (sel.groups() || []) : []);
+    const known = {}; order.forEach(g => { known[g.key] = g.label; });
+    const buckets = new Map(); const AUTRES = '__autres__';
+    rows.forEach(r => {
+      let keys = []; try { keys = (sel && typeof sel.groupOf === 'function' ? (sel.groupOf(r) || []) : []); } catch (e) {}
+      keys = keys.filter(k => known[k] != null);
+      const k = keys.length ? keys[0] : AUTRES;
+      if (!buckets.has(k)) buckets.set(k, []);
+      buckets.get(k).push(r);
+    });
+    const out = [];
+    order.forEach(g => { if (buckets.has(g.key)) out.push({ key: g.key, label: g.label, rows: buckets.get(g.key) }); });
+    if (buckets.has(AUTRES)) out.push({ key: AUTRES, label: 'Autres', rows: buckets.get(AUTRES) });
+    return out;
+  },
+  // Identifiants (idOf) des lignes qui appartiennent au groupe `groupKey` — pour cocher/décocher tout un groupe.
+  idsOfGroup(rows, sel, groupKey) {
+    const out = [];
+    (Array.isArray(rows) ? rows : []).forEach(r => {
+      let ks = []; try { ks = (sel && typeof sel.groupOf === 'function' ? (sel.groupOf(r) || []) : []); } catch (e) {}
+      if (ks.indexOf(groupKey) >= 0) { try { out.push(sel.idOf(r)); } catch (e) {} }
+    });
+    return out;
+  },
+};
+
 // FP.exportCenter — « Centre Import / Export » (fenêtre riche validée en maquette) :
 //   cartes de format (PDF / Excel / CSV), période & filtres, titre, colonnes (recherche + cases +
 //   ↑↓ + glisser), options du rapport (totaux / logo / paysage), favoris, APERÇU en direct, onglet
@@ -22743,6 +22799,10 @@ FP.ficheColsFromExport = function (cols) {
 (function () {
   const esc = (s) => (FP.esc ? FP.esc(s) : String(s == null ? '' : s));
   let modal = null, cur = null, fmt = 'pdf', dragEl = null, showAll = false;
+  // Sélection de lignes (opt-in via cur.selection) : mode 'all' (toutes les lignes filtrées) ou 'manual'
+  // (celles cochées, par id stable). selIds = Set d'ids retenus (persiste à travers la recherche). selSep =
+  // présenter les groupes séparément dans le PDF.
+  let selMode = 'all', selIds = new Set(), selSep = false;
   function injectStyle() {
     if (document.getElementById('fp-xc-style')) return;
     const st = document.createElement('style'); st.id = 'fp-xc-style';
@@ -22821,6 +22881,20 @@ FP.ficheColsFromExport = function (cols) {
     .fp-xc-colrow .mv button{border:none;background:#f1f5f9;color:#64748b;border-radius:6px;width:22px;height:22px;cursor:pointer;font-size:12px;margin-left:2px}
     .fp-xc-colrow .mv button:hover{color:#f97316}
     .fp-xc-opts{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+    /* Sélection à exporter (opt-in) */
+    .fp-xc-selmode{display:flex;flex-direction:column;gap:5px;margin-bottom:9px}
+    .fp-xc-selmode label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#334155;cursor:pointer}
+    .fp-xc-selgroups{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+    .fp-xc-gchip{border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:700;cursor:pointer}
+    .fp-xc-gchip[aria-pressed="true"]{background:#0f172a;color:#fff;border-color:#0f172a}
+    .fp-xc-sellist{border:1px solid #eef2f7;border-radius:10px;max-height:220px;overflow-y:auto;margin-bottom:7px}
+    .fp-xc-selrow{display:flex;align-items:center;gap:9px;padding:6px 11px;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:13px}
+    .fp-xc-selrow:last-child{border-bottom:none}
+    .fp-xc-selrow:hover{background:#f8fafc}
+    .fp-xc-selrow input{flex:none}
+    .fp-xc-selfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:#64748b;margin-bottom:8px}
+    .fp-xc-selfoot .r a{color:#f97316;font-weight:700;cursor:pointer;text-decoration:none}
+    .fp-xc-selcnt{font-weight:800;color:#0f172a}
     .fp-xc-opt{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#0f172a}.fp-xc-opt input{width:15px;height:15px;accent-color:#f97316}
     .fp-xc-favs{display:flex;gap:6px;flex-wrap:wrap}
     .fp-xc-fav{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;background:#f8fafc;border:1px solid #e2e8f0;border-radius:999px;padding:4px 6px 4px 11px;cursor:pointer}
@@ -22871,6 +22945,20 @@ FP.ficheColsFromExport = function (cols) {
               <button class="fp-xc-card" data-fmt="csv" aria-pressed="false"><div class="i">🧾</div><div class="t">CSV</div><div class="d">Données brutes</div></button>
             </div>
             <div id="fp-xc-filters-wrap"><p class="fp-xc-sec">Période &amp; filtres</p><div class="fp-xc-row" id="fp-xc-filters"></div></div>
+            <div id="fp-xc-selwrap" hidden>
+              <p class="fp-xc-sec">Sélection à exporter</p>
+              <div class="fp-xc-selmode">
+                <label><input type="radio" name="fp-xc-selmode" value="all" checked> Tous les résultats filtrés</label>
+                <label><input type="radio" name="fp-xc-selmode" value="manual"> Choisir les lignes</label>
+              </div>
+              <div id="fp-xc-selbody" hidden>
+                <div class="fp-xc-selgroups" id="fp-xc-selgroups"></div>
+                <div class="fp-xc-search"><span class="i">🔎</span><input id="fp-xc-selsearch" placeholder="Rechercher…"></div>
+                <div class="fp-xc-sellist" id="fp-xc-sellist"></div>
+                <div class="fp-xc-selfoot"><span class="fp-xc-selcnt" id="fp-xc-selcnt">0 ligne retenue</span><span class="r"><a id="fp-xc-sel-all">Tout cocher</a> · <a id="fp-xc-sel-none">Tout décocher</a></span></div>
+                <label class="fp-xc-opt" id="fp-xc-sepwrap" hidden><input type="checkbox" id="fp-xc-sep"> Présenter les groupes séparément dans le relevé (PDF)</label>
+              </div>
+            </div>
             <p class="fp-xc-sec">Titre du relevé</p>
             <input id="fp-xc-title" type="text" style="margin-bottom:12px">
             <p class="fp-xc-sec">Colonnes <span class="r"><a id="fp-xc-all">Tout</a>·<a id="fp-xc-none">Rien</a>·<a id="fp-xc-reset">Réinitialiser</a></span></p>
@@ -22924,6 +23012,18 @@ FP.ficheColsFromExport = function (cols) {
     ov.querySelector('#fp-xc-fav-save').onclick = saveFav;
     ov.querySelector('#fp-xc-favs').addEventListener('click', onFavClick);
     ov.querySelector('#fp-xc-do').onclick = doExport;
+    // ── Sélection à exporter (opt-in) ──
+    ov.querySelectorAll('input[name="fp-xc-selmode"]').forEach(r => r.addEventListener('change', e => { selMode = e.target.value; renderAll(); }));
+    ov.querySelector('#fp-xc-selsearch').addEventListener('input', () => renderSel(true));
+    ov.querySelector('#fp-xc-sellist').addEventListener('change', e => {
+      const cb = e.target.closest('input[data-selid]'); if (!cb) return;
+      const id = cb.getAttribute('data-selid'); if (cb.checked) selIds.add(id); else selIds.delete(id);
+      renderSel(false); renderMain();   // maj compteur/puces/aperçu SANS refaire la liste (pas de saut)
+    });
+    ov.querySelector('#fp-xc-selgroups').addEventListener('click', e => { const b = e.target.closest('[data-gkey]'); if (b) toggleGroup(b.getAttribute('data-gkey')); });
+    ov.querySelector('#fp-xc-sel-all').onclick = () => { if (cur.selection) baseFilteredRows().forEach(r => selIds.add(cur.selection.idOf(r))); renderAll(); };
+    ov.querySelector('#fp-xc-sel-none').onclick = () => { selIds.clear(); renderAll(); };
+    ov.querySelector('#fp-xc-sep').addEventListener('change', e => { selSep = e.target.checked; renderMain(); });
     const list = ov.querySelector('#fp-xc-collist');
     list.addEventListener('dragstart', e => { const r = e.target.closest('.fp-xc-colrow'); if (!r) return; dragEl = r; r.style.opacity = '.4'; });
     list.addEventListener('dragend', () => { if (dragEl) { dragEl.style.opacity = ''; dragEl = null; } list.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
@@ -22938,12 +23038,27 @@ FP.ficheColsFromExport = function (cols) {
   function allRowsCount() { try { return (typeof cur.allRows === 'function' ? (cur.allRows() || []).length : null); } catch (e) { return null; } }
   // Filtres ACTIFS de la page (repris dans le centre) : [{label,value}] fournis par la page.
   function activeFiltersList() { try { return (typeof cur.activeFilters === 'function' ? (cur.activeFilters() || []) : []).filter(f => f && f.value != null && String(f.value) !== ''); } catch (e) { return []; } }
-  function filteredRows() {
+  // Lignes après la PÉRIODE + les filtres de la page (Société/Statut/Énergie…), AVANT la sélection manuelle.
+  // C'est le vivier des lignes « exportables » (la case à cocher ne propose que celles-là).
+  function baseFilteredRows() {
     let rows = rowsAll().slice();
     const du = modal.querySelector('#fp-xc-du'), au = modal.querySelector('#fp-xc-au');
     if (cur.date && (du || au)) { const a = du && du.value, b = au && au.value; rows = rows.filter(r => { const d = (cur.date(r) || '').slice(0, 10); if (a && d < a) return false; if (b && d > b) return false; return true; }); }
     (cur.filters || []).forEach(f => { const el = modal.querySelector('[data-xcf="' + f.k + '"]'); if (!el) return; const v = el.value; if (v == null || v === '' || /^(all|tous|toutes)$/i.test(v)) return; if (typeof f.apply === 'function') rows = rows.filter(r => f.apply(r, v)); });
     return rows;
+  }
+  // Lignes RÉELLEMENT exportées = base filtrée + sélection manuelle éventuelle (source UNIQUE : aperçu,
+  // compteur, PDF/Excel/CSV lisent tous ceci).
+  function filteredRows() {
+    const rows = baseFilteredRows();
+    if (!(cur.selection && selMode === 'manual')) return rows;
+    return FP.exportSel.keep(rows, { mode: 'manual', ids: selIds, idOf: cur.selection.idOf });
+  }
+  // Groupes à présenter SÉPARÉMENT (mode manuel + case cochée + ≥2 groupes présents parmi les lignes retenues).
+  function selGroupsOrNull() {
+    if (!(cur.selection && selMode === 'manual' && selSep && typeof cur.selection.groups === 'function')) return null;
+    const g = FP.exportSel.groupize(filteredRows(), cur.selection);
+    return g.length > 1 ? g : null;
   }
   function chosenCols() { return cur.cols.filter(c => c.on); }
   function reorderFromDom() { const ids = Array.from(modal.querySelectorAll('#fp-xc-collist .fp-xc-colrow')).map(r => r.dataset.id); cur.cols.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); }
@@ -23008,24 +23123,87 @@ FP.ficheColsFromExport = function (cols) {
     const b = host.querySelector('[data-xc-all]');
     if (b) b.onclick = () => { showAll = (b.getAttribute('data-xc-all') === '1'); renderAll(); };
   }
-  function renderAll() {
+  // ── Sélection à exporter (section opt-in) ──────────────────────────────────────────────────────────
+  // renderSel(full) : full=true reconstruit les puces de groupe + la liste à cocher ; full=false ne met à
+  // jour que les méta (puces actives, compteur, case « séparément ») sans refaire la liste (pas de saut de
+  // défilement quand on coche une ligne). selIds = la vérité : la recherche ne perd jamais les cases cochées.
+  function renderSel(full) {
+    const wrap = modal.querySelector('#fp-xc-selwrap'); if (!wrap) return;
+    const sel = cur && cur.selection;
+    if (!sel || typeof sel.idOf !== 'function') { wrap.hidden = true; return; }
+    wrap.hidden = false;
+    wrap.querySelectorAll('input[name="fp-xc-selmode"]').forEach(r => { r.checked = (r.value === selMode); });
+    const body = modal.querySelector('#fp-xc-selbody'); body.hidden = (selMode !== 'manual');
+    if (selMode !== 'manual') return;
+    const base = baseFilteredRows();
+    const groups = (typeof sel.groups === 'function') ? (sel.groups() || []) : [];
+    const gHost = modal.querySelector('#fp-xc-selgroups');
+    const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (full) {
+      if (groups.length) {
+        gHost.hidden = false;
+        gHost.innerHTML = groups.map(g => { const ids = FP.exportSel.idsOfGroup(base, sel, g.key); const all = ids.length > 0 && ids.every(id => selIds.has(id)); return `<button type="button" class="fp-xc-gchip" data-gkey="${esc(g.key)}" aria-pressed="${all}">${esc(g.label)} <span style="opacity:.7">(${ids.length})</span></button>`; }).join('');
+      } else { gHost.hidden = true; gHost.innerHTML = ''; }
+      const nq = norm((modal.querySelector('#fp-xc-selsearch').value || '').trim());
+      const shown = base.filter(r => { if (!nq) return true; let t = ''; try { t = norm(sel.searchText ? sel.searchText(r) : (sel.labelOf ? sel.labelOf(r) : '')); } catch (e) {} return t.indexOf(nq) >= 0; });
+      const MAX = 500, list = modal.querySelector('#fp-xc-sellist');
+      list.innerHTML = (shown.length
+        ? shown.slice(0, MAX).map(r => { const id = sel.idOf(r); let lbl = ''; try { lbl = sel.labelOf ? sel.labelOf(r) : String(id); } catch (e) { lbl = String(id); } return `<label class="fp-xc-selrow"><input type="checkbox" data-selid="${esc(id)}" ${selIds.has(id) ? 'checked' : ''}><span>${esc(lbl)}</span></label>`; }).join('')
+        : '<div style="padding:12px;color:#94a3b8;font-size:12px;text-align:center">Aucune ligne pour cette recherche.</div>')
+        + (shown.length > MAX ? `<div style="padding:7px 11px;color:#94a3b8;font-size:11px">… ${shown.length - MAX} autres (affine la recherche)</div>` : '');
+    } else {
+      modal.querySelectorAll('#fp-xc-selgroups [data-gkey]').forEach(b => { const ids = FP.exportSel.idsOfGroup(base, sel, b.getAttribute('data-gkey')); b.setAttribute('aria-pressed', ids.length > 0 && ids.every(id => selIds.has(id))); });
+    }
+    const kept = base.filter(r => selIds.has(sel.idOf(r))).length;
+    modal.querySelector('#fp-xc-selcnt').textContent = kept + ' ligne' + (kept > 1 ? 's' : '') + ' retenue' + (kept > 1 ? 's' : '');
+    const sepWrap = modal.querySelector('#fp-xc-sepwrap');
+    const nbG = groups.length ? groups.filter(g => FP.exportSel.idsOfGroup(base, sel, g.key).some(id => selIds.has(id))).length : 0;
+    sepWrap.hidden = !(groups.length && nbG >= 2);
+    modal.querySelector('#fp-xc-sep').checked = selSep;
+  }
+  function toggleGroup(gkey) {
+    const sel = cur && cur.selection; if (!sel) return;
+    const ids = FP.exportSel.idsOfGroup(baseFilteredRows(), sel, gkey);
+    const all = ids.length > 0 && ids.every(id => selIds.has(id));
+    if (all) ids.forEach(id => selIds.delete(id)); else ids.forEach(id => selIds.add(id));
+    renderAll();
+  }
+  function renderMain() {
     const rows = filteredRows(), cols = chosenCols();
     renderReprise(rows.length);
+    const manualEmpty = !!(cur.selection && selMode === 'manual' && !rows.length && baseFilteredRows().length);
     modal.querySelector('#fp-xc-cnt').textContent = rows.length + ' ligne' + (rows.length > 1 ? 's' : '') + ' · ' + cols.length + ' colonne' + (cols.length > 1 ? 's' : '');
     modal.querySelector('#fp-xc-info').textContent = rows.length + ' ligne' + (rows.length > 1 ? 's' : '') + ' · ' + fmt.toUpperCase();
     const btn = modal.querySelector('#fp-xc-do'); btn.textContent = fmt === 'pdf' ? 'Exporter en PDF' : (fmt === 'xlsx' ? 'Exporter en Excel' : 'Exporter en CSV'); btn.disabled = (!rows.length || !cols.length);
     const host = modal.querySelector('#fp-xc-preview');
-    if (!rows.length) { host.innerHTML = '<div style="padding:30px 14px;text-align:center;color:#64748b;font-size:13px">Aucune ligne pour ces filtres.</div>'; return; }
+    if (!rows.length) { host.innerHTML = '<div style="padding:30px 14px;text-align:center;color:#64748b;font-size:13px">' + (manualEmpty ? 'Coche au moins une ligne à exporter.' : 'Aucune ligne pour ces filtres.') + '</div>'; return; }
     if (!cols.length) { host.innerHTML = '<div style="padding:30px 14px;text-align:center;color:#64748b;font-size:13px">Sélectionne au moins une colonne.</div>'; return; }
-    const sample = rows.slice(0, 8), opts = optsOf();
-    if (fmt === 'pdf') host.innerHTML = pvPdf(cols, sample, rows, opts);
-    else if (fmt === 'xlsx') host.innerHTML = pvXls(cols, sample, rows, opts);
-    else host.innerHTML = pvCsv(cols, sample, rows);
+    // Aperçu = EXACTEMENT ce qui sortira (mêmes lignes, même ordre, mêmes sections) → via ctxFor (source unique).
+    const groups = selGroupsOrNull();
+    const gmeta = groups ? groups.map(g => ({ label: g.label, count: g.rows.length })) : null;
+    const exportRows = groups ? groups.reduce((a, g) => a.concat(g.rows), []) : rows;
+    const sample = exportRows.slice(0, 8), opts = optsOf();
+    if (fmt === 'pdf') host.innerHTML = pvPdf(cols, sample, exportRows, opts, gmeta);
+    else if (fmt === 'xlsx') host.innerHTML = pvXls(cols, sample, exportRows, opts);
+    else host.innerHTML = pvCsv(cols, sample, exportRows);
   }
+  function renderAll() { renderSel(true); renderMain(); }
   function totalsCells(cols, rows) { if (!cols.some(c => typeof c.sum === 'function')) return null; const first = cols.findIndex(c => typeof c.sum === 'function'); return cols.map((c, i) => { if (typeof c.sum === 'function') { const t = rows.reduce((s, r) => { const n = Number(c.sum(r)); return s + (isFinite(n) ? n : 0); }, 0); return { t: c.fmt ? c.fmt(t) : (FP.euro ? FP.euro(t) : String(t)), num: 1 }; } return { t: i === Math.max(0, first - 1) ? 'TOTAL' : '' }; }); }
-  function pvPdf(cols, sample, rows, opts) {
+  function pvPdf(cols, sample, rows, opts, gmeta) {
     const th = cols.map(c => `<th>${esc(c.label)}</th>`).join('');
-    const body = sample.map(r => `<tr>${cols.map(c => `<td${c.align === 'right' ? ' style="text-align:right"' : ''}>${esc(cellTxt(r, c))}</td>`).join('')}</tr>`).join('');
+    const rowHtml = r => `<tr>${cols.map(c => `<td${c.align === 'right' ? ' style="text-align:right"' : ''}>${esc(cellTxt(r, c))}</td>`).join('')}</tr>`;
+    let body;
+    if (gmeta && gmeta.length) {
+      // Aperçu groupé : en-tête de section avant chaque groupe (dans la limite de l'échantillon).
+      body = ''; let shown = 0;
+      for (const g of gmeta) {
+        if (shown >= sample.length) break;
+        body += `<tr><td colspan="${cols.length}" style="background:#e2e8f0;font-weight:800;color:#0f172a">${esc(g.label)} (${g.count})</td></tr>`;
+        for (let j = 0; j < g.count && shown < sample.length; j++) body += rowHtml(sample[shown++]);
+      }
+    } else {
+      body = sample.map(rowHtml).join('');
+    }
     let tf = ''; const tr = opts.totaux ? totalsCells(cols, rows) : null;
     if (tr) tf = `<tfoot><tr>${tr.map(x => `<td${x.num ? ' style="text-align:right"' : ''}>${esc(x.t)}</td>`).join('')}</tr></tfoot>`;
     const more = rows.length > sample.length ? `<div style="text-align:center;color:#94a3b8;font-size:8px;padding:4px">… +${rows.length - sample.length} lignes dans le PDF complet</div>` : '';
@@ -23073,7 +23251,13 @@ FP.ficheColsFromExport = function (cols) {
     favs.push({ name, fmt, title: modal.querySelector('#fp-xc-title').value, cols: ids, opts: optsOf() });
     setFavs(favs); renderFavs(); if (FP.toast) FP.toast('Configuration « ' + name + ' » enregistrée');
   }
-  function ctxFor() { return { cols: chosenCols().map(c => ({ label: c.label, get: c.get, num: c.num, align: c.align, sum: c.sum, mono: c.mono, tint: c.tint })), title: titleOf(), rows: filteredRows() }; }
+  function ctxFor() {
+    const cols = chosenCols().map(c => ({ label: c.label, get: c.get, num: c.num, align: c.align, sum: c.sum, mono: c.mono, tint: c.tint }));
+    const groups = selGroupsOrNull();
+    // Présentation séparée : lignes RÉORDONNÉES par groupe + méta {label,count} pour les en-têtes de section (PDF).
+    const rows = groups ? groups.reduce((a, g) => a.concat(g.rows), []) : filteredRows();
+    return { cols, title: titleOf(), rows, groups: groups ? groups.map(g => ({ label: g.label, count: g.rows.length })) : null };
+  }
   // Verrou de défilement de la PAGE pendant que la modale est ouverte → helper commun FP.scrollLock
   // (source unique, partagé par toutes les modales de la plateforme).
   function lockBg() { try { FP.scrollLock.on(); } catch (e) {} }
@@ -23120,6 +23304,9 @@ FP.ficheColsFromExport = function (cols) {
       cur.cols = base;
       modal.querySelector('#fp-xc-title').value = cfg.title || 'Relevé';
       fmt = 'pdf'; showAll = false; modal.querySelectorAll('.fp-xc-card').forEach(b => b.setAttribute('aria-pressed', b.dataset.fmt === 'pdf'));
+      // Sélection de lignes : on repart toujours de « Tous les résultats filtrés » (aucune case cochée).
+      selMode = 'all'; selIds = new Set(); selSep = false;
+      modal.querySelector('#fp-xc-selsearch').value = '';
       modal.querySelector('#fp-xc-opt-totaux').checked = true; modal.querySelector('#fp-xc-opt-logo').checked = true; modal.querySelector('#fp-xc-opt-paysage').checked = false;
       modal.querySelector('#fp-xc-tab-imp').style.display = (cur.imports && cur.imports.length) ? '' : 'none';
       showTab('exp');

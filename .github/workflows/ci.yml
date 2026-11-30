@@ -78,6 +78,9 @@ jobs:
       - name: Rappel « la veille » — révision planifiée (tâche réelle) rappelée, estimation exclue
         run: node tests/unit/rappel-veille.mjs
 
+      - name: Export — sélection des lignes (choisir / groupe entier / séparément)
+        run: node tests/unit/export-selection.mjs
+
       - name: Visionneuse PDF — ajustement initial fiable + netteté
         run: node tests/unit/viewer-fit.mjs
 

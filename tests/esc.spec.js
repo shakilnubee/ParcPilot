@@ -35,7 +35,10 @@ test('Échap ferme le centre d\'export et la fiche, mais PAS la surcouche de cha
     //    champ à l'intérieur a le focus (c'était le bug : le garde de champ mangeait Échap).
     FP.exportCenter.open({ key: 't', title: 'T', cols: [{ id: 'a', label: 'A', def: true, get: () => 'x' }], getRows: () => [{ a: 1 }] });
     out.xc_before = await until('fp-xc-ov', 'visible');
-    const fld = document.querySelector('#fp-xc-ov input'); if (fld) fld.focus();
+    // On met le focus sur un champ TOUJOURS visible du centre (le titre) — représentatif du bug « un champ
+    // a le focus ». (On ne prend plus le 1er <input> du DOM : la section « Sélection à exporter », masquée
+    // tant qu'une page ne l'active pas, contient des <input> cachés non focusables.)
+    const fld = document.querySelector('#fp-xc-title'); if (fld) fld.focus();
     out.xc_focused = document.activeElement && document.activeElement.tagName;
     esc(); out.xc_after = await until('fp-xc-ov', 'hidden', true);
 
