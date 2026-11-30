@@ -1374,6 +1374,7 @@
               ${SIN_DOC_CATS.map(c => `<option value="${c[0]}" ${cat === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}
             </select>
             <span style="color:#cbd5e1">→ ${escapeHtml(SIN_DOC_CAT_STEP[cat] || '')}</span>
+            ${cat === 'devis' ? `<button type="button" class="sin-chiffrer-devis" data-key="${g.key}" data-url="${safe}" data-lbl="${escapeHtml(lbl)}" title="Ce document est un devis : saisis son montant pour renseigner le coût estimé (étape « Chiffrage »). Le PDF n'est pas dupliqué." style="font-size:11px;font-weight:700;color:#fff;background:var(--fp-accent,#f97316);border:none;border-radius:7px;padding:3px 9px;cursor:pointer;margin-left:2px"><i data-lucide="calculator" class="w-3.5 h-3.5" style="display:inline;vertical-align:-2px"></i> Chiffrer ce devis</button>` : ''}
           </div>
           ${big && thumb ? `<div style="margin-top:8px">${thumb}</div>` : ''}
         </div>`;
@@ -2685,6 +2686,10 @@
     // Courrier assureur : « Scanner » (dépôt initial) → ouvre le sélecteur de fichier.
     const crbtn = e.target.closest('.sin-courrier-btn');
     if (crbtn) { _openSinFile('sin-courrier-file', crbtn.dataset.key); return; }
+    // « Chiffrer ce devis » : un courrier catégorisé « Devis de réparation » → saisir son MONTANT pour
+    // renseigner le coût estimé (étape « Chiffrage »), en réutilisant le PDF déjà attaché (pas de doublon).
+    const chif = e.target.closest('.sin-chiffrer-devis');
+    if (chif) { chiffrerCourrierDevis(chif.dataset.key, chif.dataset.url || '', chif.dataset.lbl || ''); return; }
     // Document : Voir (lien signé, bucket privé ; repli Drive pour un id hérité).
     const dView = e.target.closest('.sin-doc-view');
     if (dView) { sinDocView(dView.dataset.url || ''); return; }
@@ -2874,7 +2879,7 @@
     ov.addEventListener('change', e => { if (e.target.name === 'dg-type') syncType(); });
     ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
     ov.querySelector('.dg-cancel').addEventListener('click', close);
-    ov.querySelector('.dg-open').addEventListener('click', () => { try { if (!blobUrl) blobUrl = URL.createObjectURL(file); window.open(blobUrl, '_blank', 'noopener'); } catch (e) {} });
+    ov.querySelector('.dg-open').addEventListener('click', () => { try { if (file) { if (!blobUrl) blobUrl = URL.createObjectURL(file); window.open(blobUrl, '_blank', 'noopener'); } else if (prefill.existingUrl && typeof sinDocView === 'function') { sinDocView(prefill.existingUrl); } } catch (e) {} });
     const saveBtn = ov.querySelector('.dg-save');
     saveBtn.addEventListener('click', async () => {
       if (saveBtn._busy) return;
@@ -2888,10 +2893,13 @@
       if (ht != null && tva != null && Math.abs((ht + tva) - ttc) > 0.02 && !confirm('HT + TVA (' + FP.euroPrecis(ht + tva) + ') ≠ TTC (' + FP.euroPrecis(ttc) + '). Enregistrer quand même ?')) return;
       if (t === 'devis') { const existing = ((g && g.cost || 0) > 0) ? g.cost : null; if (existing != null && Math.abs(existing - ttc) > 0.01 && !confirm('Un coût estimé existe déjà pour ce dossier : ' + FP.euroPrecis(existing) + '.\nNouveau devis : ' + FP.euroPrecis(ttc) + '.\n\nAjouter ce devis au dossier ?')) return; }
       saveBtn._busy = true; saveBtn.disabled = true; statusEl.innerHTML = '<span style="color:#64748b">⏳ Enregistrement…</span>';
-      let url = ''; try { url = await FP.uploadScan(file, 'documents'); } catch (e) {}
+      // Réutilise le PDF DÉJÀ attaché (prefill.existingUrl, ex. un courrier « Devis de réparation ») sans
+      // nouvel upload ; sinon on envoie le fichier choisi.
+      let url = prefill.existingUrl || '';
+      if (!url) { try { url = await FP.uploadScan(file, 'documents'); } catch (e) {} }
       if (!url) { statusEl.innerHTML = '<span style="color:#b91c1c">Échec de l\'envoi du document — réessaie.</span>'; saveBtn._busy = false; saveBtn.disabled = false; return; }
       const nid = 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      const fact = { id: nid, date: dt || null, vehiculeImmat: immat || null, fournisseur: four || null, numeroFacture: ref || null, description: (t === 'devis' ? 'Devis' : 'Facture') + (ref ? (' ' + ref) : '') + (four ? (' — ' + four) : ''), type: 'sinistre', montantHT: ht, montantTVA: tva, montantTTC: ttc, fileId: url, fileName: (file && file.name) || null };
+      const fact = { id: nid, date: dt || null, vehiculeImmat: immat || null, fournisseur: four || null, numeroFacture: ref || null, description: (t === 'devis' ? 'Devis' : 'Facture') + (ref ? (' ' + ref) : '') + (four ? (' — ' + four) : ''), type: 'sinistre', montantHT: ht, montantTVA: tva, montantTTC: ttc, fileId: url, fileName: (file && file.name) || prefill.fileName || null };
       try { await FP.persist.insert('factures', fact); (data.factures = data.factures || []).push(fact); sinistres = (data.factures || []).filter(x => x.type === 'sinistre'); }
       catch (e) { statusEl.innerHTML = '<span style="color:#b91c1c">Enregistrement impossible — réessaie.</span>'; saveBtn._busy = false; saveBtn.disabled = false; return; }
       try { if (g && g.key) associate(g.key, nid); } catch (e) {}
@@ -2902,6 +2910,14 @@
       try { refreshAll(); } catch (e) {}
       if (FP.toast) FP.toast('✓ ' + (t === 'devis' ? 'Devis' : 'Facture') + (ttc != null ? (' : ' + FP.euroPrecis(ttc)) : '') + ' enregistré' + (t === 'devis' ? '' : 'e') + ' dans le dossier' + (t === 'devis' ? ' (coût estimé).' : '.'));
     });
+  }
+  // « Chiffrer ce devis » depuis un COURRIER catégorisé « Devis de réparation » : ouvre le formulaire de
+  // dépôt (type devis) en RÉUTILISANT le PDF déjà attaché (pas de nouvel upload ni doublon de fichier) →
+  // l'utilisateur saisit le montant → une ligne devis alimente le coût estimé et l'étape « Chiffrage ».
+  function chiffrerCourrierDevis(key, url, lbl) {
+    const g = (typeof allGroups === 'function') ? allGroups().find(x => x.key === key) : null;
+    if (!g) { try { alert('Dossier introuvable.'); } catch (e) {} return; }
+    openDepositDevisForm(g, null, { type: 'devis', existingUrl: url, fileName: lbl || 'Devis' }, null);
   }
   // Bouton « Déposer un devis / une facture » (parcours & lignes) : choisit un fichier, le lit (IA) puis ouvre
   // le FORMULAIRE éditable prérempli → l'utilisateur complète fournisseur / montant si l'IA a raté quelque chose.
