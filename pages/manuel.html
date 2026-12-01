@@ -18,11 +18,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261130c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261130c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261201b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261130c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261201b">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -823,6 +823,7 @@
         <div class="man-item">La page <b>Contrôle</b> (menu de gauche) regroupe TOUT le suivi des consommations : sous-onglets <b>⛽ Total Fleet</b> (relevés carburant &amp; péages), <b>🛣️ Ulys</b> (péages), <b>🛣️ Sanef</b> (péages flux libre), <b>💳 Cartes &amp; badges</b>, <b>📏 Relevé KM</b> et <b>🛡️ Contrôle</b> (les anomalies à traiter). ⚠️ <b>Total Fleet et Ulys ont déménagé ici</b> (avant : page Factures) — imports, conso par conducteur et exports s'y font désormais. La page Factures ne garde que les factures.</div>
         <div class="man-item">🛣️ <b>Sanef (péages flux libre)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — pour les péages où tu reçois un <b>justificatif à chaque passage</b>. Bouton <b>« Importer des passages »</b> : dépose tes justificatifs (photo/PDF) d'un coup. L'IA lit aussi bien <b>un reçu unique</b> qu'un <b>relevé mensuel</b> listant plusieurs passages — elle en extrait chaque passage (date, montant, plaque, section) et le <b>rattache au véhicule</b>. La vue <b>regroupe par mois</b> (sous-totaux) et <b>chaque passage compte dans le coût / TCO</b>. Filtre par <b>mois</b> ou <b>Du → Au</b> + export <b>PDF / CSV</b> de la période.</div>
         <div class="man-item"><b>Ouverture intelligente</b> : la page rouvre sur le <b>dernier sous-onglet</b> que tu as consulté (comme tu l'as laissée). Et le sous-onglet <b>Contrôle</b> s'ouvre directement sur le filtre <b>« À vérifier »</b> (les éléments à traiter), pas sur « Tous » — tu vois tout de suite ce qui te reste à faire. Les <b>Paramètres</b> rouvrent aussi sur la dernière section consultée. Tout est synchronisé sur tes appareils.</div>
+        <div class="man-item"><b>⚠️ Transactions « non contrôlables »</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — en haut du sous-onglet <b>Contrôle</b>, un encart orange signale les transactions que le contrôle « dépenses pendant congés » <b>ne peut pas encore vérifier</b>, avec la raison : <b>conducteur non rattaché</b> (carte/badge inconnu), <b>carte non attribuée à cette date</b> (il manque une période de rattachement), ou <b>date manquante</b>. Clique <b>« Rattacher dans Cartes &amp; badges → »</b> : renseigne le n° de carte/badge du bon conducteur (ou la période), et la transaction <b>redevient contrôlable automatiquement</b> — <b>sans créer de doublon</b>. Ça marche pour <b>tous les prestataires</b> (DKV, TotalEnergies, Ulys… et tout nouveau fournisseur) : dès que ses transactions datées sont enregistrées, elles passent dans le même contrôle, sans réglage de « fournisseur autorisé ». <i>(Une date vraiment absente du relevé = réimporte le relevé détaillé depuis la page Factures ou Contrôle.)</i></div>
         <div class="man-item"><b>Une personne = une seule ligne</b> : les trouvailles sont regroupées par conducteur <b>réel</b> (même identité que les fiches véhicule) — « ROMUALD », « Romuald LAMARQUE-BRUNET » et « Romuald » comptent comme une seule personne. Chaque trouvaille est <b>reliée à sa voiture</b> (colonne <b>Véhicule</b> cliquable vers la fiche) et le conducteur est cliquable aussi.</div>
         <div class="man-zone">Sous-onglet « Contrôle » — les trouvailles</div>
         <div class="man-item"><b>Un mot d'explication sur chaque ligne</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — comme le badge « congé », chaque trouvaille indique <b>pourquoi</b> elle est signalée : <b>dépassement</b> (repas/boissons au-delà du seuil), <b>gazole</b> (plein de diesel sur une flotte essence), <b>pleins multiples</b> (plusieurs pleins le même jour), <b>achat inhabituel</b> (hors carburant), et <b>après départ</b> (voir ci-dessous).</div>
@@ -1228,8 +1229,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261130c"></script>
-<script src="../assets/js/supabase-client.js?v=20261130c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261201b"></script>
+<script src="../assets/js/supabase-client.js?v=20261201b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1245,10 +1246,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261130c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261201b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261130c"></script>
+<script src="../assets/js/app.min.js?v=20261201b"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();

@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261130c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261130c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261201b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261130c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261201b">
 <style>
   /* ===== Barre d'onglets = contrôle segmenté (cohérent avec la plateforme) ===== */
   .ctrl-tabs { display:flex; gap:.3rem; flex-wrap:wrap; background:#fff; border:1px solid var(--fp-border); border-radius:.9rem; padding:.35rem; margin-bottom:1.5rem; box-shadow:0 1px 2px rgba(15,30,61,.04); }
@@ -315,8 +315,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261130c"></script>
-<script src="../assets/js/supabase-client.js?v=20261130c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261201b"></script>
+<script src="../assets/js/supabase-client.js?v=20261201b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -332,11 +332,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261130c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261201b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
 <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261130c"></script>
+<script src="../assets/js/app.min.js?v=20261201b"></script>
 <!-- ⚡ fleet-views.js (~160 Ko : Total Fleet + Ulys) N'EST PLUS chargé ici en SYNCHRONE : l'onglet
      par défaut est « Contrôle » et n'en a pas besoin. Il est injecté à la demande (1re ouverture de
      Total/Ulys) via ensureFleetViews(), et préchargé en douceur sur temps mort → l'arrivée sur
@@ -369,7 +369,7 @@
     _flPromise = new Promise(res => {
       try {
         const s = document.createElement('script');
-        s.src = '../assets/js/fleet-views.min.js?v=20261130c';
+        s.src = '../assets/js/fleet-views.min.js?v=20261201b';
         s.onload = () => res(!!(window.FP && FP.mountTotal));
         s.onerror = () => res(false);
         document.head.appendChild(s);
@@ -1084,6 +1084,7 @@
 
   // ===== Données =====
   let _tx = [], _ulys = [], _findings = [], _loaded = false;
+  let _ncExpanded = false;   // encart « transactions non contrôlables » : replié par défaut
   // _txReady = les consos sont RÉELLEMENT chargées cette session (cache local OU réseau). Sert de garde :
   // sans elles (cas « résultat serveur frais » de l'Option C), un recalcul partirait de _tx VIDE et
   // EFFACERAIT les trouvailles → on ne recalcule jamais tant que _txReady est faux (on garde le serveur).
@@ -1558,6 +1559,34 @@
         diag = '<div class="card p-3 mb-4" style="border-left:4px solid #3B82F6;background:#EFF6FF;font-size:.86rem;line-height:1.55">🔎 <b>' + _tx.length + '</b> conso datée(s) et <b>' + nConges + '</b> conducteur(s) avec congé analysés — aucune conso ne tombe dans une période de congé. Si tu en attends (ex. Romuald en juillet), vérifie que <b>ses dates de congé</b> couvrent bien ces jours et que le relevé <b>détaillé</b> de ce mois est importé.</div>';
       }
       diag += congeDiag(); // détail conducteur par conducteur (utilise _tx → seulement quand les consos sont chargées)
+      // ⚠️ TRANSACTIONS NON CONTRÔLABLES (date / carte / conducteur manquant) — rendre VISIBLE la donnée à
+      // corriger (source unique FP.consoNonControlables, tout prestataire). Une fois corrigée (n° de carte,
+      // période, date), la transaction est contrôlée automatiquement, sans doublon.
+      try {
+        const nc = FP.consoNonControlables ? FP.consoNonControlables(_tx) : [];
+        if (nc.length) {
+          const lbl = FP.consoNonControlableLabel || ((r) => r);
+          const n = (k) => nc.filter(x => x.raison === k).length;
+          const chips = [];
+          if (n('conducteur')) chips.push(n('conducteur') + ' conducteur non rattaché');
+          if (n('carte-non-attribuee')) chips.push(n('carte-non-attribuee') + ' carte non attribuée à la date');
+          if (n('date')) chips.push(n('date') + ' date manquante');
+          const show = _ncExpanded ? nc : nc.slice(0, 6);
+          const rows = show.map(x =>
+            '<div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid #FDE68A;font-size:.8rem">'
+            + '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (x.date ? dfr(x.date) : '<i>sans date</i>') + ' · ' + esc(x.produit || x.categorie || '—') + (x.carte ? ' · ' + esc(x.carte) : '') + '</span>'
+            + '<span style="white-space:nowrap;color:#92400E;flex:0 0 auto">' + esc(lbl(x.raison)) + (x.montant != null ? ' · ' + euro(x.montant) : '') + '</span></div>').join('');
+          const toggle = nc.length > 6 ? '<button type="button" data-nc-toggle class="btn btn-outline text-xs" style="margin-top:6px">' + (_ncExpanded ? 'Voir moins ↑' : 'Voir tout (' + nc.length + ') ↓') + '</button>' : '';
+          const cta = (n('conducteur') || n('carte-non-attribuee')) ? '<button type="button" data-nc-cartes class="btn btn-dark text-sm">Rattacher dans « Cartes &amp; badges » →</button>' : '';
+          diag = '<div class="card p-3 mb-4" style="border-left:4px solid #F59E0B;background:#FFFBEB">'
+            + '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">'
+            +   '<div style="font-weight:800;color:#92400E">⚠️ ' + nc.length + ' transaction(s) non contrôlable(s)</div>' + cta
+            + '</div>'
+            + '<div class="text-xs" style="color:#92400E;margin:4px 0 6px;line-height:1.5">Ces consos n\'entrent pas dans le contrôle « dépenses pendant congés » tant que la donnée manquante n\'est pas corrigée : ' + esc(chips.join(' · ')) + '. Une fois corrigée (n° de carte, période de rattachement, date), elles sont contrôlées <b>automatiquement</b> — sans doublon.</div>'
+            + rows + toggle
+            + '</div>' + diag;
+        }
+      } catch (e) {}
     }
 
     if (!all.length) { box.innerHTML = diag + '<div class="card p-6 text-center text-slate-500">Aucune trouvaille pour ce filtre. 👍</div>'; if(window.lucide)lucide.createIcons(); return; }
@@ -1876,6 +1905,9 @@
   $('ctrl-body').addEventListener('click', async (e) => {
     // Clic sur la case « cocher ce conducteur » : ne PAS plier/déplier le groupe (géré par 'change').
     if (e.target.closest('[data-grpcheck]')) return;
+    // Encart « transactions non contrôlables » : déplier/replier, ou aller rattacher dans « Cartes & badges ».
+    if (e.target.closest('[data-nc-toggle]')) { _ncExpanded = !_ncExpanded; render(); return; }
+    if (e.target.closest('[data-nc-cartes]')) { switchTab('cartes'); return; }
     const gh = e.target.closest('[data-grp]');
     if (gh) { const i = gh.getAttribute('data-grp'); const key = gh.getAttribute('data-grpkey'); const b = document.querySelector('[data-grpbody="'+i+'"]'); const ch = document.querySelector('[data-chev="'+i+'"]');
       if (b){
