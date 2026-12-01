@@ -186,7 +186,7 @@
 </script>
   <script>window.FP_PDF=1;</script>
 <script src="../assets/js/app.min.js?v=20261130c"></script>
-<script src="../assets/js/gmail-a-verifier.js?v=20261130c"></script>
+<script src="../assets/js/gmail-a-verifier.js?v=20261201a"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1715,7 +1715,7 @@
     if (which === 'relevekm') renderRelevekm();
     if (which === 'suivi') renderSuiviFlotte();
     if (which === 'relances') renderRelances();
-    if (which === 'averifier') { try { if (window.FP_AVERIFIER) FP_AVERIFIER.render(document.getElementById('suivi-averifier')); } catch (e) {} }
+    if (which === 'averifier') { try { if (window.FP_AVERIFIER) { var _mid = ''; if (!window.__gavMailConsumed) { try { _mid = new URLSearchParams(location.search).get('mail') || ''; } catch (e) {} window.__gavMailConsumed = true; } FP_AVERIFIER.render(document.getElementById('suivi-averifier'), _mid ? { selId: _mid } : null); } } catch (e) {} }
     // Cohérence navigation : surligne l'entrée correspondante du menu latéral (sous « Suivi & alertes »)
     // et reflète l'onglet courant dans l'URL (?tab=) → rechargement cohérent. Jamais en mode embed.
     try { document.querySelectorAll('.fp-subnav-item').forEach(a => { if ((a.dataset.page || '') === 'notifications.html') a.classList.toggle('active', (a.dataset.subtab || '') === which); }); } catch (e) {}

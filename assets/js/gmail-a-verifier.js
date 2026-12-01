@@ -349,7 +349,28 @@
   A.badgeHtml = function (n) {
     return '📨 À vérifier' + (n ? ' <span style="background:#EF4444;color:#fff;border-radius:9999px;padding:1px 7px;font-size:11px;font-weight:800">' + n + '</span>' : '');
   };
-  A._pending = function () { return (A._items || []).filter(function (it) { return !it.statut || it.statut === 'a_verifier'; }).length; };
+  // Règle « en attente » (SOURCE UNIQUE, testable) : statut vide/null ou 'a_verifier'. Utilisée par le
+  // compteur de l'onglet, le compteur de la carte Tableau de bord ET la pastille → cohérence garantie.
+  A._estPending = function (it) { var s = (it && it.statut) || ''; return !s || s === 'a_verifier'; };
+  A._pending = function () { return (A._items || []).filter(A._estPending).length; };
+  // Date de réception (ms) pour trier « du plus récent au plus ancien ». Repli cree_le.
+  A._recu = function (it) { var d = it && (it.recu_le || it.cree_le); var t = d ? new Date(d).getTime() : 0; return isNaN(t) ? 0 : t; };
+  // Chargement de la file « à vérifier » pour un APERÇU externe (carte Tableau de bord), sans toucher au
+  // rendu de l'onglet. MÊME source (table gmail_a_verifier) et MÊME règle que l'onglet (_estPending).
+  // cb({ count, items }, err) — items triés du plus récent au plus ancien. Réservé aux rôles autorisés
+  // (l'appelant garde l'accès, mais la RLS protège de toute façon côté serveur).
+  A.loadPending = function (cb) {
+    cb = cb || function () {};
+    if (!(window.FP && FP.supabase)) { cb(null, new Error('offline')); return; }
+    FP.supabase.from('gmail_a_verifier').select('*').or('statut.is.null,statut.eq.a_verifier')
+      .order('cree_le', { ascending: false }).limit(1000)
+      .then(function (r) {
+        if (r.error) { cb(null, r.error); return; }
+        var items = (r.data || []).filter(A._estPending);
+        items.sort(function (a, b) { return A._recu(b) - A._recu(a); });
+        cb({ count: items.length, items: items }, null);
+      }, function (e) { cb(null, e); });
+  };
   A.updateTabBadge = function (tabEl) {
     tabEl = tabEl || document.getElementById('tab-averifier');
     if (!tabEl || !(window.FP && FP.supabase)) return;
@@ -358,9 +379,12 @@
       .then(function (r) { if (r.error) return; tabEl.innerHTML = A.badgeHtml(r.count || 0); });
   };
 
-  A.render = function (host) {
+  // opts.selId : mail à présélectionner (deep-link « ?mail=… » depuis la carte Tableau de bord). On garde
+  // la navigation/sélection existantes : une fois la file chargée, on sélectionne ce mail + ouvre le détail.
+  A.render = function (host, opts) {
     if (!host) return;
     A._host = host;
+    A._wantSelId = (opts && opts.selId) || null;
     A.styleOnce();
     if (!(window.FP && FP.supabase)) { host.innerHTML = '<div class="gav-empty">Connexion indisponible.</div>'; return; }
     host.innerHTML = '<div class="gav-empty"><i data-lucide="loader" class="w-5 h-5 animate-spin" style="display:inline-block"></i><br>Chargement…</div>';
@@ -375,6 +399,12 @@
         }
         A._items = r.data || [];
         A._loaded = true;
+        // Deep-link : si le mail demandé existe et est « en attente », on le sélectionne et on ouvre le détail.
+        if (A._wantSelId) {
+          var cible = A._items.filter(function (x) { return x.id === A._wantSelId; })[0];
+          if (cible) { A._state = A._estPending(cible) ? 'a_verifier' : 'tous'; A._selId = A._wantSelId; A._showDetail = true; }
+          A._wantSelId = null;
+        }
         A.paint(host);
       });
   };
