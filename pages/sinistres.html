@@ -834,10 +834,17 @@
     by.forEach((lines, key) => {
       lines.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const nonDevis = lines.filter(l => stageOf(l.id) !== 'devis');
-      const src = nonDevis.length ? nonDevis : lines;
-      const cost = nonDevis.length
-        ? nonDevis.reduce((t, l) => t + (l.montantTTC || 0), 0)
-        : Math.max(0, ...lines.map(l => l.montantTTC || 0));
+      const src = nonDevis.length ? nonDevis : lines;   // représentant de l'incident (inchangé)
+      // COÛT — ⚠️ ne compter QUE les lignes AVEC un montant (> 0). La ligne de DÉCLARATION (photo du
+      // signalement QR, sans montant, stade non-devis) ne doit PAS « occuper » le calcul et masquer le devis
+      // (bug vécu : chiffrage « à faire » + coût estimé vide alors qu'un devis de 949,81 € était déposé).
+      // S'il existe une FACTURE payée → somme des factures (coût facturé) ; sinon le DEVIS le + élevé (coût
+      // estimé prévisionnel — jamais la somme de plusieurs devis, pour ne pas compter deux fois un doublon).
+      const facturePaid = lines.filter(l => stageOf(l.id) !== 'devis' && Number(l.montantTTC) > 0);
+      const devisPaid = lines.filter(l => stageOf(l.id) === 'devis' && Number(l.montantTTC) > 0);
+      const cost = facturePaid.length
+        ? facturePaid.reduce((t, l) => t + (l.montantTTC || 0), 0)
+        : (devisPaid.length ? Math.max(0, ...devisPaid.map(l => l.montantTTC || 0)) : 0);
       out.push({ key, lines, rep: src[0], cost });
     });
     return out;
@@ -1267,7 +1274,7 @@
       ${sinFinParcoursHTML(g, fin, dv, cur)}`}
       <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">💶 Suivi financier</div>
       <div class="grid grid-cols-2 gap-2 sin-dg">
-        <label class="text-xs text-slate-500">Coût estimé (€)${hint('coutEstime')}${money('coutEstime', fin.coutEstime)}</label>
+        <label class="text-xs text-slate-500">Coût estimé (€)${hint('coutEstime')}${money('coutEstime', fin.coutEstime)}${(fin.coutEstime == null && fin.coutFacture == null && (g.cost || 0) > 0) ? `<div style="font-size:10.5px;color:var(--fp-accent);margin-top:3px">≈ ${FP.euroPrecis(g.cost)} d'après le devis déposé</div>` : ''}</label>
         <label class="text-xs text-slate-500">Coût facturé (TTC)${hint('coutFacture')}<div style="margin-top:5px">${coutFactTxt}</div></label>
         <label class="text-xs text-slate-500">Franchise contractuelle (€)${hint('franchiseContractuelle')}${money('franchiseContractuelle', fin.franchiseContractuelle)}</label>
         <label class="text-xs text-slate-500">Franchise appliquée (€)${hint('franchiseAppliquee')}${money('franchiseAppliquee', fin.franchiseAppliquee)}</label>
@@ -1423,7 +1430,8 @@
       const open = u
         ? `<span class="sin-doc-view" data-url="${escapeHtml(u)}" data-doc-url="${escapeHtml(u)}" role="button" tabindex="0" title="Voir le document" style="display:inline-flex;align-items:center;gap:4px;color:var(--fp-accent);font-weight:600;cursor:pointer"><i data-lucide="eye" class="w-3.5 h-3.5"></i> Voir</span>${_dlBtn(u, nm)}`
         : '<span class="text-slate-300" style="font-size:11px;font-style:italic">pas de fichier joint</span>';
-      return `<div style="${_rowCss}">${bdg}<div style="min-width:0;flex:1">${name}<div class="text-slate-400" style="font-size:11px">${meta || '—'}</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0">${open}</div></div>`;
+      const del = `<button type="button" class="sin-fact-del" data-id="${escapeHtml(l.id)}" data-lbl="${escapeHtml((stg === 'devis' ? 'Devis' : 'Facture') + (l.montantTTC ? ' ' + FP.euroPrecis(l.montantTTC) : ''))}" title="Retirer cette ligne du dossier (corbeille, restaurable)" style="background:none;border:none;color:#b91c1c;cursor:pointer;font-size:14px;line-height:1;padding:0 2px"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`;
+      return `<div style="${_rowCss}">${bdg}<div style="min-width:0;flex:1">${name}<div class="text-slate-400" style="font-size:11px">${meta || '—'}</div></div><div style="display:flex;align-items:center;gap:8px;flex-shrink:0">${open}${del}</div></div>`;
     }).join('');
     const _factBlock = _lines.length
       ? `<div class="sin-det-sec" style="padding:4px 0 6px">🧾 Factures &amp; devis du dossier · ${_lines.length}</div>${_factRows}<div class="text-slate-400" style="font-size:11px;margin:6px 0 14px">Gérés dans l'onglet <b>Factures</b> (montants, suppression). Ici en lecture : consultation et téléchargement.</div>`
@@ -2690,6 +2698,22 @@
     // renseigner le coût estimé (étape « Chiffrage »), en réutilisant le PDF déjà attaché (pas de doublon).
     const chif = e.target.closest('.sin-chiffrer-devis');
     if (chif) { chiffrerCourrierDevis(chif.dataset.key, chif.dataset.url || '', chif.dataset.lbl || ''); return; }
+    // Supprimer une ligne devis/facture d'un dossier (ex. retirer un devis en double) → corbeille (restaurable)
+    // + nettoyage des rattachements (stade, groupe). Le devis/la facture disparaît du dossier et du coût.
+    const fdel = e.target.closest('.sin-fact-del');
+    if (fdel) {
+      const id = fdel.dataset.id; if (!id) return;
+      if (!confirm('Retirer « ' + (fdel.dataset.lbl || 'cette ligne') + ' » de ce dossier ?\n\n(La ligne va en corbeille, elle est restaurable. Son montant ne compte plus dans le sinistre.)')) return;
+      (async () => {
+        const _rec = (data.factures || []).find(x => x.id === id) || undefined;
+        try { if (FP.persist && FP.persist.delete) await FP.persist.delete('factures', id, _rec); } catch (err) { if (FP.notifyError) FP.notifyError('Suppression impossible — réessaie.'); return; }
+        try { data.factures = (data.factures || []).filter(x => x.id !== id); sinistres = (data.factures || []).filter(x => x.type === 'sinistre'); } catch (err) {}
+        try { const ss = FP.settings.get(); if (ss.sinistreGroupes) delete ss.sinistreGroupes[id]; if (ss.sinistreStage) delete ss.sinistreStage[id]; FP.settings.save(ss); } catch (err) {}
+        if (FP.toast) FP.toast('✓ Ligne retirée du dossier (corbeille).');
+        try { refreshAll(); } catch (err) {}
+      })();
+      return;
+    }
     // Document : Voir (lien signé, bucket privé ; repli Drive pour un id hérité).
     const dView = e.target.closest('.sin-doc-view');
     if (dView) { sinDocView(dView.dataset.url || ''); return; }
