@@ -52,6 +52,26 @@
   .widget-hide svg { width: 14px; height: 14px; }
   body.fp-dark .widget-hide { background: rgba(255,255,255,.04); }
   #dash-widgets.is-dragging .dash-widget { transition: transform .08s; }
+  /* 📱 LOT 2 — Dashboard mobile orienté action : bandeau « À traiter » en TÊTE + horloge/météo démotées.
+     100 % mobile (≤768px) → le bureau est strictement inchangé. Données = source canonique (FP.buildAlertes
+     pour urgentes/bientôt, FP.notifCounts pour « À vérifier ») : aucun calcul maison, aucune donnée inventée. */
+  #dash-mobile-todo { display: none; }
+  @media (max-width: 768px) {
+    #dash-mobile-todo { display: flex; flex-direction: column; gap: .6rem; margin: 0 0 1.1rem; }
+    .fp-clockrow { display: none !important; }
+    .mtodo { display: flex; align-items: center; gap: .85rem; padding: .9rem 1rem; border-radius: 16px; text-decoration: none; background: var(--fp-surface); border: 1px solid var(--fp-border); box-shadow: 0 8px 20px -14px rgba(0,0,0,.55); }
+    .mtodo:active { transform: scale(.99); }
+    .mtodo-ic { width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+    .mtodo-ic svg { width: 23px; height: 23px; }
+    .mtodo-n { font-size: 1.45rem; font-weight: 800; line-height: 1; color: var(--fp-text); }
+    .mtodo-t { font-size: .85rem; color: var(--fp-muted); margin-top: .18rem; }
+    .mtodo-go { margin-left: auto; color: var(--fp-muted); display: flex; }
+    .mtodo.red { border-color: color-mix(in srgb, var(--fp-danger) 42%, transparent); }
+    .mtodo-ic.red { background: color-mix(in srgb, var(--fp-danger) 15%, transparent); color: var(--fp-danger); }
+    .mtodo-ic.amb { background: color-mix(in srgb, var(--fp-warn) 16%, transparent); color: var(--fp-warn); }
+    .mtodo-ic.org { background: color-mix(in srgb, var(--fp-accent) 15%, transparent); color: var(--fp-accent); }
+    .mtodo-lb { font-size: .7rem; letter-spacing: .13em; text-transform: uppercase; color: var(--fp-muted); font-weight: 800; margin: 0 .15rem .3rem; }
+  }
   /* Titres de section renommables (clic pour éditer) */
   .dash-widget [data-edit-key]:hover { cursor: text; box-shadow: inset 0 -2px 0 0 var(--fp-accent); border-radius: 3px; }
   /* Spinner du scan de document */
@@ -229,6 +249,10 @@
 
   <!-- =============== MAIN =============== -->
   <main class="flex-1 p-6 md:p-10">
+    <!-- 📱 Bandeau « À traiter » (MOBILE uniquement, en TÊTE de page) — rempli par renderMobileTodo()
+         depuis les mêmes sources que « À traiter cette semaine » (FP.buildAlertes) et « Mails à vérifier »
+         (FP.notifCounts). Masqué sur ordinateur (CSS #dash-mobile-todo{display:none}) → bureau inchangé. -->
+    <div id="dash-mobile-todo" aria-label="À traiter"></div>
 
     <!-- Header (bandeau cockpit) -->
     <div class="fp-cockpit mb-8" style="padding:1.4rem 1.6rem">
@@ -1044,6 +1068,30 @@
       </${tag}>`;
     });
     renderAlertes();
+    // 📱 Bandeau mobile « À traiter » : urgentes (rouges) + bientôt (oranges) depuis CES alertes (source
+    // canonique FP.buildAlertes) + mails « À vérifier » (FP.notifCounts). Aucune donnée recalculée.
+    try {
+      const urg = alerts.filter(a => a.niveau === 'danger').length;
+      const bientot = alerts.filter(a => a.niveau === 'warn').length;
+      let aVer = 0; try { aVer = (FP.notifCounts && FP.notifCounts().aVerifier) || 0; } catch (e) {}
+      renderMobileTodo(urg, aVer, bientot);
+    } catch (e) {}
+  }
+  // Rempli le bandeau mobile « À traiter » (tuiles cliquables vers la bonne page). Une tuile par compteur
+  // > 0 ; si tout est à zéro, le bandeau est vide (rien à encombrer). Réutilisé à chaque refreshAlertes.
+  function renderMobileTodo(urg, aVer, bientot) {
+    const box = document.getElementById('dash-mobile-todo'); if (!box) return;
+    const tile = (n, label, cls, icon, href) =>
+      `<a class="mtodo${cls === 'red' ? ' red' : ''}" href="${href}">`
+      + `<span class="mtodo-ic ${cls}"><i data-lucide="${icon}"></i></span>`
+      + `<span><span class="mtodo-n">${n}</span><span class="mtodo-t" style="display:block">${label}</span></span>`
+      + `<span class="mtodo-go"><i data-lucide="chevron-right"></i></span></a>`;
+    const tiles = [];
+    if (urg > 0) tiles.push(tile(urg, urg > 1 ? 'alertes urgentes' : 'alerte urgente', 'red', 'alert-triangle', 'pages/notifications.html'));
+    if (aVer > 0) tiles.push(tile(aVer, aVer > 1 ? 'mails « À vérifier »' : 'mail « À vérifier »', 'amb', 'mail', 'pages/notifications.html?tab=averifier'));
+    if (bientot > 0) tiles.push(tile(bientot, bientot > 1 ? 'échéances bientôt' : 'échéance bientôt', 'org', 'clock', 'pages/notifications.html'));
+    box.innerHTML = tiles.length ? ('<div class="mtodo-lb">À traiter</div>' + tiles.join('')) : '';
+    try { if (window.lucide && lucide.createIcons) lucide.createIcons(); } catch (e) {}
   }
 
   function renderAlertes() {
