@@ -75,6 +75,16 @@
   .am-sheet.open { transform: translateY(0); }
   .am-sheet-grab { width: 42px; height: 5px; border-radius: 3px; background: var(--fp-border); margin: .4rem auto .7rem; }
   .am-sheet-title { font-weight: 800; font-size: 1.02rem; margin: 0 .2rem .7rem; }
+  .am-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .am-sheet-head .am-sheet-title { margin-bottom: .7rem; }
+  .am-sheet-x { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--fp-border); background: var(--fp-bg); color: var(--fp-muted); font-size: 1rem; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; margin-bottom: .55rem; }
+  .am-sheet-x:hover { color: var(--fp-text); border-color: var(--fp-text); }
+  /* PC : les actions secondaires vivent SOUS « Documents » (colonne droite) ; masqué sur mobile (menu « Plus d'actions »). */
+  #am-actions-pc { display: none; }
+  @media (min-width: 900px) {
+    #am-actions-pc { display: block; border-top: 1px solid var(--fp-border); margin-top: 1.1rem; padding-top: 1rem; }
+    #am-foot { display: none; }   /* sur PC : pas de barre du bas → « Payer en ligne » (section Paiement) reste l'action principale unique, pas de bouton « Plus d'actions » */
+  }
   .am-sheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
   .am-sheet-item { display: flex; align-items: center; gap: .6rem; background: var(--fp-bg); border: 1px solid var(--fp-border); border-radius: 13px; padding: .8rem .7rem; font-weight: 700; font-size: .88rem; color: var(--fp-text); cursor: pointer; text-align: left; }
   .am-sheet-item:active { background: color-mix(in srgb, var(--fp-accent) 12%, transparent); }
@@ -1795,6 +1805,8 @@
           })()}
           <div class="am-doc am-doc-add" id="piece-add" role="button" tabindex="0"><i data-lucide="paperclip" class="w-4 h-4"></i> Ajouter un document</div>
           <p class="text-xs text-slate-400 mt-1">Avis initial, <b>nouvel avis après désignation</b>, justificatif… Un appui ouvre la pièce <b>en grand</b> dans le lecteur de Parc Pilot.</p>
+          <!-- PC : actions de l'amende (remplace « Plus d'actions » sous Documents) — rempli par renderAmActionsPC -->
+          <div id="am-actions-pc"></div>
         </div>
       </div>
     `;
@@ -1930,42 +1942,89 @@
     prim.innerHTML = '<i data-lucide="' + icon + '" class="w-4 h-4"></i> ' + label;
     prim.onclick = fn;
     const mb = $('am-more-btn'); if (mb) mb.onclick = amSheetOpen;
+    renderAmActionsPC(a); // PC : actions secondaires sous « Documents » (mêmes boutons, mêmes conditions)
   }
   // Feuille « Plus d'actions » : construite depuis les boutons legacy (am-legacy-actions) APPLICABLES
   // (ceux que la logique existante n'a pas masqués), sauf celui devenu l'action principale. Chaque item
   // PROXYe le clic du vrai bouton → la suppression garde sa confirmation, la désignation/contestation/etc.
   // leur parcours. La feuille est ajoutée au body (position:fixed), z-95, au-dessus du drawer.
-  let _amScrim, _amSheet;
+  // Liste des actions SECONDAIRES applicables (SOURCE UNIQUE) : les boutons legacy visibles (la logique
+  // existante masque ceux qui ne s'appliquent pas selon type/statut) sauf celui devenu l'action principale.
+  // Réutilisée par la feuille « Plus d'actions » (mobile) ET la section « Actions de l'amende » (PC).
+  function amApplicableActions() {
+    const legacy = $('am-legacy-actions'); if (!legacy) return [];
+    return Array.prototype.slice.call(legacy.querySelectorAll('button[id^="drawer-"]'))
+      .filter(b => b.style.display !== 'none' && !(_amSkipJustif && b.id === 'drawer-justif'));
+  }
+  function _amItemHTML(b) {
+    const esc = (window.FP && FP.esc) ? FP.esc : (s => String(s == null ? '' : s));
+    const ico = b.querySelector('i,svg'); const icoHtml = ico ? ico.outerHTML : '';
+    const isDel = (b.id === 'drawer-delete');
+    const lb = isDel ? "Supprimer l'amende" : ((b.textContent || '').replace(/\s+/g, ' ').trim() || b.getAttribute('aria-label') || '');
+    return '<button type="button" class="am-sheet-item' + (isDel ? ' del' : '') + '" data-proxy="' + b.id + '"><span class="si">' + icoHtml + '</span><span>' + esc(lb) + '</span></button>';
+  }
+  function _amWireProxies(scope) {
+    Array.prototype.forEach.call(scope.querySelectorAll('[data-proxy]'), it => {
+      it.addEventListener('click', () => { const closing = scope.classList && scope.classList.contains('am-sheet'); if (closing) amSheetClose(); const real = $(it.getAttribute('data-proxy')); if (real) real.click(); });
+    });
+  }
+  // ── PC : section « Actions de l'amende » affichée SOUS « Documents » (colonne droite) ─────────────
+  function renderAmActionsPC(a) {
+    const box = document.getElementById('am-actions-pc'); if (!box) return;
+    const btns = amApplicableActions();
+    if (!btns.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="am-sec-h" style="margin-top:1.1rem"><i data-lucide="zap" class="w-4 h-4"></i> Actions de l\'amende</div>'
+      + '<div class="am-sheet-grid">' + btns.map(_amItemHTML).join('') + '</div>';
+    _amWireProxies(box);
+    try { if (window.lucide && lucide.createIcons) lucide.createIcons(); } catch (e) {}
+  }
+  // ── Mobile : feuille « Plus d'actions » ───────────────────────────────────────────────────────────
+  // La feuille vit DANS son scrim plein écran (inset:0, role=dialog, bouton ✕) → le garde global d'app.js
+  // la reconnaît comme la couche du dessus : Échap ferme LE SCRIM (via son ✕), le clic en dehors ne ferme
+  // pas la fiche (une modale est ouverte), et les flèches ne naviguent plus la fiche. Fermeture « une étape
+  // à la fois » + focus rendu au bouton « Plus d'actions ».
+  let _amScrim, _amSheet, _amOpener = null;
   function amSheetEnsure() {
     if (_amSheet) return;
     _amScrim = document.createElement('div'); _amScrim.className = 'am-sheet-scrim';
-    _amSheet = document.createElement('div'); _amSheet.className = 'am-sheet'; _amSheet.setAttribute('role', 'dialog'); _amSheet.setAttribute('aria-label', 'Plus d\'actions');
-    document.body.appendChild(_amScrim); document.body.appendChild(_amSheet);
-    _amScrim.addEventListener('click', amSheetClose);
+    _amScrim.setAttribute('role', 'dialog'); _amScrim.setAttribute('aria-modal', 'true'); _amScrim.setAttribute('aria-label', 'Plus d\'actions');
+    _amSheet = document.createElement('div'); _amSheet.className = 'am-sheet';
+    _amScrim.appendChild(_amSheet); document.body.appendChild(_amScrim);
+    // Clic/appui EN DEHORS (sur le fond) = ferme UNIQUEMENT la feuille ; stopPropagation → le garde
+    // clic-dehors global ne voit pas ce clic, la fiche derrière ne bouge pas.
+    _amScrim.addEventListener('click', (e) => { if (e.target === _amScrim) { e.stopPropagation(); amSheetClose(); } });
+    // ÉCHAP / flèches : capturés sur WINDOW (phase capture) → AVANT les gardes globaux d'app.js (dont celui,
+    // en capture sur document, qui clique le bouton de fermeture du tiroir). Quand la feuille est ouverte,
+    // ÉCHAP ferme SEULEMENT la feuille (stopImmediatePropagation empêche la fermeture de la fiche), et les
+    // flèches ne naviguent pas la fiche derrière. La fenêtre au premier plan gère sa propre fermeture.
+    window.addEventListener('keydown', (e) => {
+      if (!_amSheet || !_amSheet.classList.contains('open')) return;
+      if (e.key === 'Escape' || e.keyCode === 27) { e.preventDefault(); e.stopImmediatePropagation(); amSheetClose(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.stopImmediatePropagation(); }
+    }, true);
   }
   function amSheetOpen() {
     amSheetEnsure();
-    const legacy = $('am-legacy-actions'); if (!legacy) return;
-    const btns = Array.prototype.slice.call(legacy.querySelectorAll('button[id^="drawer-"]'))
-      .filter(b => b.style.display !== 'none' && !(_amSkipJustif && b.id === 'drawer-justif'));
-    const esc = (window.FP && FP.esc) ? FP.esc : (s => String(s == null ? '' : s));
-    let html = '<div class="am-sheet-grab"></div><div class="am-sheet-title">Plus d\'actions</div><div class="am-sheet-grid">';
-    btns.forEach(b => {
-      const ico = b.querySelector('i,svg'); const icoHtml = ico ? ico.outerHTML : '';
-      const isDel = (b.id === 'drawer-delete');
-      const lb = isDel ? "Supprimer l'amende" : ((b.textContent || '').replace(/\s+/g, ' ').trim() || b.getAttribute('aria-label') || '');
-      html += '<button type="button" class="am-sheet-item' + (isDel ? ' del' : '') + '" data-proxy="' + b.id + '"><span class="si">' + icoHtml + '</span><span>' + esc(lb) + '</span></button>';
-    });
-    html += '</div>';
-    _amSheet.innerHTML = html;
-    Array.prototype.forEach.call(_amSheet.querySelectorAll('[data-proxy]'), it => {
-      it.addEventListener('click', () => { const id = it.getAttribute('data-proxy'); amSheetClose(); const real = $(id); if (real) real.click(); });
-    });
+    _amOpener = $('am-more-btn');
+    const btns = amApplicableActions();
+    _amSheet.innerHTML = '<div class="am-sheet-grab"></div><div class="am-sheet-head"><div class="am-sheet-title">Plus d\'actions</div>'
+      + '<button type="button" class="am-sheet-x" aria-label="Fermer">✕</button></div>'
+      + '<div class="am-sheet-grid">' + btns.map(_amItemHTML).join('') + '</div>';
+    _amWireProxies(_amSheet);
+    const xb = _amSheet.querySelector('.am-sheet-x'); if (xb) xb.addEventListener('click', (e) => { e.stopPropagation(); amSheetClose(); });
     try { if (window.lucide && lucide.createIcons) lucide.createIcons(); } catch (e) {}
     requestAnimationFrame(() => { _amScrim.classList.add('open'); _amSheet.classList.add('open'); });
   }
-  function amSheetClose() { if (_amSheet) { _amScrim.classList.remove('open'); _amSheet.classList.remove('open'); } }
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && _amSheet && _amSheet.classList.contains('open')) { e.stopPropagation(); amSheetClose(); } }, true);
+  function amSheetClose() {
+    if (!_amSheet || !_amSheet.classList.contains('open')) return; // no-op si la feuille n'était pas ouverte (ex. appelée par closeDrawer)
+    _amScrim.classList.remove('open'); _amSheet.classList.remove('open');
+    // Focus rendu au bouton « Plus d'actions » qui a ouvert la feuille. On le pose au prochain frame : quand
+    // Échap passe par le garde global, celui-ci rappelle _fpRestoreFocus() (déclencheur de la fiche) JUSTE
+    // après ce clic ✕ → en différant, notre focus (am-more-btn) l'emporte, comme demandé.
+    const opener = _amOpener; _amOpener = null;
+    const focusBack = () => { try { if (opener && document.body.contains(opener) && getComputedStyle(opener).display !== 'none') opener.focus({ preventScroll: true }); } catch (e) {} };
+    focusBack(); try { requestAnimationFrame(focusBack); } catch (e) {}
+  }
 
   function nextAmendeId() {
     // ⚠️ `id` = clé primaire GLOBALE (toutes sociétés). Un compteur séquentiel filtré par société entrait
