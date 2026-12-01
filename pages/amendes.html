@@ -39,6 +39,49 @@
   .motif-autre { background: #F1F5F9; color: #475569; }
   .drawer { position: fixed; top: 0; right: 0; height: 100vh; height: 100dvh; width: 100%; max-width: 600px; background: white; box-shadow: -20px 0 60px -20px rgba(15,30,61,.25); transform: translateX(100%); transition: transform .25s ease; z-index: 60; overflow-y: auto; overflow-x: hidden; }
   .drawer.open { transform: translateX(0); }
+  /* 🧾 FICHE AMENDE REFONTE — en-tête synthétique, 2 colonnes sur PC, liste de documents, barre d'action
+     unique + « Plus d'actions ». Sur grand écran, on élargit le panneau pour afficher les 2 colonnes
+     (références à gauche, aperçu de l'avis à droite → comparer sans défiler). Mobile = 1 colonne. */
+  @media (min-width: 900px) { .drawer { max-width: 980px; } }
+  .am-cols { display: flex; flex-direction: column; gap: 1.1rem; }
+  @media (min-width: 900px) { .am-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.3rem; align-items: start; } }
+  .am-sec-h { font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: var(--fp-muted); font-weight: 800; margin: 0 0 .55rem; display: flex; align-items: center; gap: 6px; }
+  .am-estimee { display: inline-block; margin-left: .4rem; font-size: .62rem; font-weight: 800; color: #B45309; background: #FEF3C7; border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
+  body.fp-dark .am-estimee { background: rgba(245,158,11,.18); color: #fcd27f; }
+  /* ligne de référence : libellé + valeur + bouton copier (chacun sa valeur) */
+  .am-ref { display: flex; align-items: center; gap: .6rem; background: var(--fp-surface); border: 1px solid var(--fp-border); border-radius: .6rem; padding: .55rem .7rem; margin-bottom: .5rem; }
+  .am-ref .k { font-size: .66rem; color: var(--fp-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+  .am-ref .v { font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: .9rem; margin-top: 2px; word-break: break-all; color: var(--fp-text); cursor: pointer; }
+  /* liste de documents compacte (un appui = lecteur PDF partagé en grand) */
+  .am-doc { display: flex; align-items: center; gap: .7rem; background: var(--fp-surface); border: 1px solid var(--fp-border); border-radius: .65rem; padding: .6rem .7rem; margin-bottom: .5rem; cursor: pointer; }
+  .am-doc:hover { border-color: var(--fp-accent); }
+  .am-doc-ic { width: 38px; height: 38px; border-radius: 10px; background: color-mix(in srgb, var(--fp-accent) 13%, transparent); color: var(--fp-accent); display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+  .am-doc-n { font-weight: 700; font-size: .9rem; color: var(--fp-text); }
+  .am-doc-s { color: var(--fp-muted); font-size: .74rem; margin-top: 1px; }
+  .am-doc-go { color: var(--fp-muted); display: flex; margin-left: auto; }
+  .am-doc-del { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--fp-border); background: transparent; color: #dc2626; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .am-doc-add { justify-content: center; color: var(--fp-accent); font-weight: 700; border-style: dashed; }
+  /* barre d'action : action principale (large) + « Plus d'actions ». La barre réserve la place en bas (le FAB ne chevauche plus). */
+  #am-foot { align-items: center; }
+  #am-primary { flex: 1 1 auto; }
+  #am-primary.pay { background: linear-gradient(135deg, var(--fp-accent), var(--fp-accent-2)); border: none; color: #fff; }
+  #am-primary.pay i { color: #fff; }
+  #am-more-btn { flex: 0 0 auto; }
+  /* feuille « Plus d'actions » (ajoutée au body, z-95) */
+  .am-sheet-scrim { position: fixed; inset: 0; background: rgba(11,18,32,.5); z-index: 94; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .am-sheet-scrim.open { opacity: 1; pointer-events: auto; }
+  .am-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 95; background: var(--fp-surface); color: var(--fp-text); border-radius: 22px 22px 0 0; box-shadow: 0 -14px 40px rgba(11,18,32,.3); padding: .5rem 1rem calc(1.1rem + env(safe-area-inset-bottom)); transform: translateY(110%); transition: transform .26s cubic-bezier(.22,1,.36,1); max-height: 82vh; overflow: auto; }
+  @media (min-width: 900px) { .am-sheet { left: auto; right: 24px; bottom: 24px; width: 380px; border-radius: 16px; } }
+  .am-sheet.open { transform: translateY(0); }
+  .am-sheet-grab { width: 42px; height: 5px; border-radius: 3px; background: var(--fp-border); margin: .4rem auto .7rem; }
+  .am-sheet-title { font-weight: 800; font-size: 1.02rem; margin: 0 .2rem .7rem; }
+  .am-sheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+  .am-sheet-item { display: flex; align-items: center; gap: .6rem; background: var(--fp-bg); border: 1px solid var(--fp-border); border-radius: 13px; padding: .8rem .7rem; font-weight: 700; font-size: .88rem; color: var(--fp-text); cursor: pointer; text-align: left; }
+  .am-sheet-item:active { background: color-mix(in srgb, var(--fp-accent) 12%, transparent); }
+  .am-sheet-item .si { width: 32px; height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--fp-accent) 14%, transparent); color: var(--fp-accent); display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+  .am-sheet-item .si svg { width: 17px; height: 17px; }
+  .am-sheet-item.del { grid-column: 1 / -1; justify-content: center; color: #dc2626; background: color-mix(in srgb, #ef4444 10%, transparent); border-color: color-mix(in srgb, #ef4444 34%, transparent); margin-top: .2rem; }
+  .am-sheet-item.del .si { background: color-mix(in srgb, #ef4444 16%, transparent); color: #dc2626; }
   .drawer-backdrop { position: fixed; inset: 0; background: rgba(15,30,61,.4); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 55; }
   .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
   /* Plaque d'immatriculation dans l'en-tête sombre du détail — même composant que les cartes Véhicules
@@ -440,14 +483,21 @@
   <div class="p-6 space-y-5" id="drawer-body" data-no-fp-drop></div>
   <input type="file" id="justif-file" accept="image/*,application/pdf" class="hidden" />
   <input type="file" id="piece-file" accept="image/*,application/pdf" class="hidden" />
-  <div class="p-6 border-t border-slate-200 flex flex-wrap gap-2 sticky bottom-0 bg-white z-10" style="box-shadow:0 -6px 16px -10px rgba(15,30,61,.25)">
-    <button class="btn btn-dark text-sm flex-1 justify-center" id="drawer-pay"><i data-lucide="check" class="w-4 h-4"></i> Marquer payée</button>
-    <button class="btn btn-outline text-sm justify-center" id="drawer-justif" title="Joindre le justificatif de paiement (ouvre le sélecteur de fichiers · passe l'amende en payée)"><i data-lucide="paperclip" class="w-4 h-4"></i> Justificatif</button>
-    <button class="btn btn-outline text-sm justify-center" id="drawer-designer" title="Conducteur désigné — l'amende n'est plus à votre charge"><i data-lucide="user-check" class="w-4 h-4"></i> Désigner</button>
-    <button class="btn btn-outline text-sm" id="drawer-relance" title="Envoyer un email de relance au conducteur"><i data-lucide="mail" class="w-4 h-4"></i> Relancer</button>
-    <button class="btn btn-outline text-sm" id="drawer-sms" title="Prévenir le conducteur par SMS / WhatsApp (envoi manuel gratuit)"><i data-lucide="message-circle" class="w-4 h-4"></i> SMS / WhatsApp</button>
-    <button class="btn btn-outline text-sm" id="drawer-conteste" title="Marquer cette amende comme contestée"><i data-lucide="gavel" class="w-4 h-4"></i> Contester</button>
-    <button aria-label="Supprimer" class="btn text-sm text-red-600 hover:bg-red-50" id="drawer-delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+  <!-- Barre d'action : UNE action principale (adaptée au statut, remplie par setupAmActions) + « Plus d'actions ».
+       Les boutons d'origine sont conservés (handlers inchangés), masqués, et PROXYés par la feuille → aucune
+       logique dupliquée. La barre réserve sa place en bas (le FAB « + » ne chevauche plus). -->
+  <div id="am-foot" class="p-6 border-t border-slate-200 flex gap-2 sticky bottom-0 bg-white z-10" style="box-shadow:0 -6px 16px -10px rgba(15,30,61,.25)">
+    <button type="button" id="am-primary" class="btn btn-dark text-sm justify-center"><i data-lucide="check" class="w-4 h-4"></i> Action</button>
+    <button type="button" id="am-more-btn" class="btn btn-outline text-sm justify-center" aria-label="Plus d'actions"><i data-lucide="more-horizontal" class="w-4 h-4"></i> Plus d'actions</button>
+    <div id="am-legacy-actions" hidden>
+      <button class="btn btn-dark text-sm flex-1 justify-center" id="drawer-pay"><i data-lucide="check" class="w-4 h-4"></i> Marquer payée</button>
+      <button class="btn btn-outline text-sm justify-center" id="drawer-justif" title="Joindre le justificatif de paiement (ouvre le sélecteur de fichiers · passe l'amende en payée)"><i data-lucide="paperclip" class="w-4 h-4"></i> Justificatif</button>
+      <button class="btn btn-outline text-sm justify-center" id="drawer-designer" title="Conducteur désigné — l'amende n'est plus à votre charge"><i data-lucide="user-check" class="w-4 h-4"></i> Désigner</button>
+      <button class="btn btn-outline text-sm" id="drawer-relance" title="Envoyer un email de relance au conducteur"><i data-lucide="mail" class="w-4 h-4"></i> Relancer</button>
+      <button class="btn btn-outline text-sm" id="drawer-sms" title="Prévenir le conducteur par SMS / WhatsApp (envoi manuel gratuit)"><i data-lucide="message-circle" class="w-4 h-4"></i> SMS / WhatsApp</button>
+      <button class="btn btn-outline text-sm" id="drawer-conteste" title="Marquer cette amende comme contestée"><i data-lucide="gavel" class="w-4 h-4"></i> Contester</button>
+      <button aria-label="Supprimer" class="btn text-sm text-red-600 hover:bg-red-50" id="drawer-delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+    </div>
   </div>
 </aside>
 
@@ -1672,123 +1722,80 @@
       <hr style="border:0; border-top:2px dashed var(--fp-border); margin:.2rem 0">
 
 
-      <div class="grid grid-cols-2 gap-3">
+      <div class="am-cols">
+        <!-- ══ COLONNE GAUCHE : détails + références + paiement + suivi ══ -->
         <div>
-          <div class="field-label">Conducteur</div>
-          <input class="field-input" id="am-cond-input" value="${escAmende(a.prenom || '')}" placeholder="Rechercher ou créer…" autocomplete="off" style="font-size:.9rem" />
-        </div>
-        <div>
-          <div class="field-label">Date de l'amende</div>
-          <div id="am-date-val" class="text-sm bg-slate-50 p-2.5 rounded-lg cursor-pointer hover:bg-slate-100" title="Cliquer pour modifier">${a.date ? FP.date(a.date) : '<span class="text-slate-400">— ajouter</span>'}</div>
-        </div>
-      </div>
-
-      <div>
-        <div class="field-label">Motif</div>
-        <div id="am-motif-val" class="text-sm bg-slate-50 p-2.5 rounded-lg cursor-pointer hover:bg-slate-100" title="Cliquer pour modifier">${escAmende(a.motif) || '<span class="text-slate-400">— ajouter</span>'}</div>
-      </div>
-
-      <div>
-        <div class="field-label">Numéro d'avis</div>
-        <div class="flex items-center gap-1">
-          <div id="am-avis-val" class="flex-1 min-w-0 font-mono text-sm bg-slate-50 p-3 rounded-lg cursor-pointer hover:bg-slate-100" style="word-break:break-all" title="Cliquer pour modifier">${escAmende(a.numeroAvis) || '<span class="text-slate-400">— ajouter</span>'}</div>
-          ${a.numeroAvis ? `<button type="button" id="am-avis-copy" class="btn btn-outline !p-2 flex-shrink-0" title="Copier le n° d'avis"><i data-lucide="copy" class="w-4 h-4"></i></button>` : ''}
-        </div>
-      </div>
-
-      <div>
-        <div class="field-label">Paiement en ligne</div>
-        <div class="grid grid-cols-1 gap-3 text-sm">
-          <div>
-            <div class="text-xs text-slate-400 mb-0.5">N° de télépaiement</div>
-            <div class="flex items-center gap-1">
-              <div id="am-tel-val" class="flex-1 min-w-0 font-mono bg-slate-50 p-2.5 rounded-lg cursor-pointer hover:bg-slate-100" style="word-break:break-all" title="Cliquer pour saisir / modifier">${fmtTel(a.numeroTelepaiement) || '<span class="text-slate-400">— ajouter</span>'}</div>
-              ${a.numeroTelepaiement ? `<button type="button" id="am-tel-copy" class="btn btn-outline !p-2 flex-shrink-0" title="Copier le n° de télépaiement"><i data-lucide="copy" class="w-4 h-4"></i></button>` : ''}
+          <div class="am-sec-h"><i data-lucide="clipboard-list" class="w-4 h-4"></i> Détails du dossier</div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="field-label">Conducteur</div>
+              <input class="field-input" id="am-cond-input" value="${escAmende(a.prenom || '')}" placeholder="Rechercher ou créer…" autocomplete="off" style="font-size:.9rem" />
+            </div>
+            <div>
+              <div class="field-label">Date de l'amende</div>
+              <div id="am-date-val" class="text-sm bg-slate-50 p-2.5 rounded-lg cursor-pointer hover:bg-slate-100" title="Cliquer pour modifier">${a.date ? FP.date(a.date) : '<span class="text-slate-400">— ajouter</span>'}</div>
             </div>
           </div>
-          <div>
-            <div class="text-xs text-slate-400 mb-0.5">Clé</div>
-            <div class="flex items-center gap-1">
-              <div id="am-cle-val" class="flex-1 min-w-0 font-mono bg-slate-50 p-2.5 rounded-lg cursor-pointer hover:bg-slate-100 truncate" title="Cliquer pour saisir / modifier">${escAmende(a.cle) || '<span class="text-slate-400">— ajouter</span>'}</div>
-              ${a.cle ? `<button type="button" id="am-cle-copy" class="btn btn-outline !p-2 flex-shrink-0" title="Copier la clé"><i data-lucide="copy" class="w-4 h-4"></i></button>` : ''}
-            </div>
+          <div class="mt-3">
+            <div class="field-label">Motif</div>
+            <div id="am-motif-val" class="text-sm bg-slate-50 p-2.5 rounded-lg cursor-pointer hover:bg-slate-100" title="Cliquer pour modifier">${escAmende(a.motif) || '<span class="text-slate-400">— ajouter</span>'}</div>
           </div>
+
+          <!-- RÉFÉRENCES : 3 champs distincts, chacun son libellé + sa copie (valeur enregistrée) -->
+          <div class="am-sec-h" style="margin-top:1.1rem"><i data-lucide="hash" class="w-4 h-4"></i> Références</div>
+          <div class="am-ref">
+            <div class="min-w-0" style="flex:1"><div class="k">N° d'avis</div><div class="v" id="am-avis-val" title="Cliquer pour modifier">${escAmende(a.numeroAvis) || '<span style="color:var(--fp-muted);font-weight:600">— ajouter</span>'}</div></div>
+            ${a.numeroAvis ? `<button type="button" id="am-avis-copy" class="btn btn-outline !p-2 flex-shrink-0" title="Copier le n° d'avis"><i data-lucide="copy" class="w-4 h-4"></i></button>` : ''}
+          </div>
+          <div class="am-ref">
+            <div class="min-w-0" style="flex:1"><div class="k">N° de télépaiement</div><div class="v" id="am-tel-val" title="Cliquer pour saisir / modifier">${fmtTel(a.numeroTelepaiement) || '<span style="color:var(--fp-muted);font-weight:600">— ajouter</span>'}</div></div>
+            ${a.numeroTelepaiement ? `<button type="button" id="am-tel-copy" class="btn btn-outline !p-2 flex-shrink-0" title="Copier le n° de télépaiement"><i data-lucide="copy" class="w-4 h-4"></i></button>` : ''}
+          </div>
+          <div class="am-ref">
+            <div class="min-w-0" style="flex:1"><div class="k">Clé</div><div class="v" id="am-cle-val" title="Cliquer pour saisir / modifier">${escAmende(a.cle) || '<span style="color:var(--fp-muted);font-weight:600">— ajouter</span>'}</div></div>
+            ${a.cle ? `<button type="button" id="am-cle-copy" class="btn btn-outline !p-2 flex-shrink-0" title="Copier la clé"><i data-lucide="copy" class="w-4 h-4"></i></button>` : ''}
+          </div>
+
+          <!-- PAIEMENT : un SEUL accès (le site officiel reste visible sur le bouton — pas de doublon). -->
+          <div class="am-sec-h" style="margin-top:1.1rem"><i data-lucide="credit-card" class="w-4 h-4"></i> Paiement</div>
           ${(() => { const isFps = FP.estFps ? FP.estFps(a) : /stationnement/i.test(a.motif || ''); return `
-          <button type="button" id="am-payer-online" data-fps="${isFps ? '1' : '0'}" class="btn btn-dark text-sm w-full justify-center mt-1">
+          <button type="button" id="am-payer-online" data-fps="${isFps ? '1' : '0'}" class="btn btn-dark text-sm w-full justify-center">
             <i data-lucide="external-link" class="w-4 h-4"></i> Payer en ligne ${isFps ? '(FPS · stationnement.gouv.fr)' : '(amendes.gouv.fr)'}
           </button>
-          <p class="text-xs text-slate-400 mt-1">Ouvre le site officiel de télépaiement${a.numeroTelepaiement ? ' et copie automatiquement le n° de télépaiement' : ''}. ${isFps ? 'FPS = forfait post-stationnement (payé sur stationnement.gouv.fr).' : 'Avis de contravention (payé sur amendes.gouv.fr).'}</p>`; })()}
-        </div>
-        <!-- Accès direct au site officiel PERTINENT selon le type (FPS vs contravention) -->
-        ${(() => { const isFps = FP.estFps ? FP.estFps(a) : /stationnement/i.test(a.motif || ''); return `
-        <div class="mt-3">
-          <div class="text-xs text-slate-400 mb-1.5">Site officiel (nouvel onglet)</div>
-          <div class="flex flex-col gap-2">
-            ${isFps
-              ? `<a href="https://www.stationnement.gouv.fr" target="_blank" rel="noopener" class="btn btn-outline text-sm" style="justify-content:space-between"><span class="inline-flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4"></i> Payer un FPS (stationnement)</span><span class="text-xs text-slate-400">stationnement.gouv.fr</span></a>`
-              : `<a href="https://www.amendes.gouv.fr" target="_blank" rel="noopener" class="btn btn-outline text-sm" style="justify-content:space-between"><span class="inline-flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4"></i> Télépaiement des amendes</span><span class="text-xs text-slate-400">amendes.gouv.fr</span></a>
-            <a href="https://www.antai.gouv.fr" target="_blank" rel="noopener" class="btn btn-outline text-sm" style="justify-content:space-between"><span class="inline-flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4"></i> Désigner un conducteur (ANTAI)</span><span class="text-xs text-slate-400">antai.gouv.fr</span></a>`}
+          <p class="text-xs text-slate-400 mt-1">Ouvre le site officiel de télépaiement${a.numeroTelepaiement ? ' et copie automatiquement le n° de télépaiement' : ''} — le statut reste « à payer » tant que tu n'as pas joint le justificatif. ${isFps ? 'FPS = forfait post-stationnement (stationnement.gouv.fr).' : 'Avis de contravention (amendes.gouv.fr).'}</p>`; })()}
+          ${(FP.estFps && FP.estFps(a)) ? '' : `
+          <button type="button" id="am-antai-designer" class="btn btn-outline text-sm w-full justify-center mt-2"><i data-lucide="external-link" class="w-4 h-4"></i> Désigner sur ANTAI (antai.gouv.fr)</button>
+          <p class="text-xs text-slate-400 mt-1">Désignation en ligne (« représentant légal »)${a.numeroAvis ? " — copie le n° d'avis" : ''}. Prévois l'identité et le <b>n° de permis</b> du conducteur. Délai légal : <b>45 jours</b>.</p>`}
+
+          <!-- SUIVI : contact + envois + commentaire -->
+          <div class="am-sec-h" style="margin-top:1.1rem"><i data-lucide="contact" class="w-4 h-4"></i> Suivi</div>
+          ${(() => { const c = (FP.contactChips && FP.contactChips(a.prenom)) || ''; return c ? `<div class="mb-2">${c}</div>` : ''; })()}
+          <div class="grid gap-2">
+            <button type="button" id="mail-paiement" class="btn btn-outline text-sm justify-center"><i data-lucide="mail" class="w-4 h-4"></i> Demande de paiement</button>
+            <button type="button" id="mail-designation" class="btn btn-outline text-sm justify-center"><i data-lucide="user-check" class="w-4 h-4"></i> Demande de désignation</button>
           </div>
-        </div>`; })()}
-      </div>
+          <div class="mt-3">
+            <div class="field-label">Commentaire</div>
+            <textarea id="am-comment-edit" rows="3" placeholder="Ajouter un commentaire…" class="text-sm" style="width:100%;border:1px solid var(--fp-border);border-radius:.55rem;padding:.6rem .8rem;resize:vertical;background:#fff;font-family:inherit;color:var(--fp-text)">${a.commentaire ? escAmende(a.commentaire) : ''}</textarea>
+            <p class="text-xs text-slate-400 mt-1">Modifiable directement — enregistré quand tu cliques ailleurs. <span style="opacity:.7">Année ${escAmende(a.annee)}</span></p>
+          </div>
+        </div>
 
-      ${(() => { const c = (FP.contactChips && FP.contactChips(a.prenom)) || ''; return c ? `<div><div class="field-label">Contacter le conducteur</div>${c}</div>` : ''; })()}
-
-      ${a.avisUrl ? `
+        <!-- ══ COLONNE DROITE : documents (liste compacte → lecteur PDF partagé) ══ -->
         <div>
-          <div class="field-label">Scan de l'avis</div>
-          ${scanPreview(a.avisUrl)}
-          <div class="flex gap-2 mt-2">
-            <a ${openScanAttr(a.avisUrl)} class="btn btn-outline text-sm flex-1 justify-center">
-              <i data-lucide="external-link" class="w-4 h-4"></i> Ouvrir en grand
-            </a>
-            <button type="button" id="avis-del" class="btn btn-outline text-sm !px-2.5" title="Supprimer le scan de l'avis"><i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i></button>
-          </div>
-        </div>` : ''}
-
-      <div>
-        <div class="field-label">Justificatif de paiement</div>
-        ${a.justifUrl ? `
-          ${scanPreview(a.justifUrl)}
-          <div class="flex gap-2 mt-2">
-            <a ${openScanAttr(a.justifUrl)} class="btn btn-outline text-sm flex-1 justify-center">
-              <i data-lucide="external-link" class="w-4 h-4"></i> Ouvrir en grand
-            </a>
-            <button type="button" id="justif-del" class="btn btn-outline text-sm !px-2.5" title="Supprimer le justificatif"><i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i></button>
-          </div>
-          <p class="text-xs text-emerald-700 mt-1.5 flex items-center gap-1"><i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Payée</p>
-        ` : `
-          <button type="button" id="justif-btn" class="btn btn-dark text-sm w-full justify-center"><i data-lucide="upload" class="w-4 h-4"></i> Joindre un justificatif</button>
-          <p class="text-xs text-slate-400 mt-1.5">Joindre la preuve de paiement passe l'amende en <b>payée</b> automatiquement.</p>
-        `}
-      </div>
-
-      ${piecesSectionHTML(a)}
-
-      <div>
-        <div class="field-label">Envoyer un email au conducteur</div>
-        <div class="grid gap-2">
-          <button type="button" id="mail-paiement" class="btn btn-outline text-sm justify-center"><i data-lucide="mail" class="w-4 h-4"></i> Demande de paiement</button>
-          <button type="button" id="mail-designation" class="btn btn-outline text-sm justify-center"><i data-lucide="user-check" class="w-4 h-4"></i> Demande de désignation</button>
+          <div class="am-sec-h"><i data-lucide="paperclip" class="w-4 h-4"></i> Documents</div>
+          ${(() => {
+            const esc = escAmende;
+            const rowOpen = (label, sub, url) => { const s = (typeof safeUrl === 'function') ? safeUrl(url) : url; const pdf = /\.pdf(\?|#|$)/i.test(url || ''); return `<div class="am-doc-open" role="button" tabindex="0" data-doc-url="${s}" style="display:flex;align-items:center;gap:.7rem;flex:1;min-width:0;cursor:pointer"><span class="am-doc-ic"><i data-lucide="${pdf ? 'file-text' : 'image'}" class="w-4 h-4"></i></span><div class="min-w-0"><div class="am-doc-n">${esc(label)}</div><div class="am-doc-s">${esc(sub)}</div></div><span class="am-doc-go"><i data-lucide="maximize-2" class="w-4 h-4"></i></span></div>`; };
+            const rows = [];
+            if (a.avisUrl) rows.push(`<div class="am-doc">${rowOpen('Avis initial (ANTAI)', 'Appuyer pour ouvrir en grand', a.avisUrl)}<button type="button" id="avis-del" class="am-doc-del" title="Supprimer le scan de l'avis"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>`);
+            if (a.justifUrl) rows.push(`<div class="am-doc">${rowOpen('Justificatif de paiement', 'Appuyer pour ouvrir en grand', a.justifUrl)}<button type="button" id="justif-del" class="am-doc-del" title="Supprimer le justificatif"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>`);
+            (Array.isArray(a.pieces) ? a.pieces : []).forEach(p => { rows.push(`<div class="am-doc">${rowOpen(p.label || 'Document', p.date ? ('Ajouté le ' + FP.date(p.date)) : 'Appuyer pour ouvrir', p.url || '')}<button type="button" class="am-doc-del" data-piece-del="${esc(p.id || '')}" title="Supprimer ce document"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div>`); });
+            return rows.join('') || '<div class="text-xs text-slate-400" style="padding:.1rem 0 .5rem">Aucun document pour l\'instant — ajoute l\'avis, le justificatif…</div>';
+          })()}
+          <div class="am-doc am-doc-add" id="piece-add" role="button" tabindex="0"><i data-lucide="paperclip" class="w-4 h-4"></i> Ajouter un document</div>
+          <p class="text-xs text-slate-400 mt-1">Avis initial, <b>nouvel avis après désignation</b>, justificatif… Un appui ouvre la pièce <b>en grand</b> dans le lecteur de Parc Pilot.</p>
         </div>
-      </div>
-
-      ${(FP.estFps && FP.estFps(a)) ? '' : `
-      <div>
-        <div class="field-label">Désigner le conducteur (ANTAI)</div>
-        <button type="button" id="am-antai-designer" class="btn btn-dark text-sm w-full justify-center"><i data-lucide="external-link" class="w-4 h-4"></i> Désigner sur ANTAI (site officiel)</button>
-        <p class="text-xs text-slate-400 mt-1">Ouvre <b>antai.gouv.fr</b> — désignation en ligne (cas « représentant légal »)${a.numeroAvis ? " et copie le n° d'avis" : ''}. Prévois l'avis de contravention, l'identité et le <b>n° de permis</b> du conducteur. Délai légal : <b>45 jours</b>.</p>
-      </div>`}
-
-      <div>
-        <div class="field-label">Année</div>
-        <div>${escAmende(a.annee)}</div>
-      </div>
-
-      <div>
-        <div class="field-label">Commentaire</div>
-        <textarea id="am-comment-edit" rows="3" placeholder="Ajouter un commentaire…" class="text-sm" style="width:100%;border:1px solid var(--fp-border);border-radius:.55rem;padding:.6rem .8rem;resize:vertical;background:#fff;font-family:inherit;color:var(--fp-text)">${a.commentaire ? escAmende(a.commentaire) : ''}</textarea>
-        <p class="text-xs text-slate-400 mt-1">Modifiable directement — enregistré quand tu cliques ailleurs.</p>
       </div>
     `;
 
@@ -1887,9 +1894,78 @@
       renderTable();
       FP.persist.update('amendes', aa.id, { commentaire: val || null });
     };
+    setupAmActions(a);
     lucide.createIcons();
   }
-  function closeDrawer() { $('drawer').classList.remove('open'); $('drawer-backdrop').classList.remove('open'); }
+  function closeDrawer() { $('drawer').classList.remove('open'); $('drawer-backdrop').classList.remove('open'); amSheetClose(); }
+
+  // ── Barre d'action : UNE action principale adaptée au statut + feuille « Plus d'actions » ─────────────
+  // L'action principale est câblée sur les VRAIS boutons/parcours existants (am-payer-online, justif-file,
+  // ouverture de pièce via le lecteur partagé) → aucune logique dupliquée. Ouvrir le site de paiement ne
+  // change pas le statut ; joindre un justificatif passe en « payée » (comportement existant conservé).
+  let _amSkipJustif = false;
+  function _amDocRow(delId) { const d = $(delId); return d ? d.closest('.am-doc') : null; }
+  function _amOpenDoc(row) { const o = row && row.querySelector('.am-doc-open'); if (o) o.click(); }
+  function _amNouvelAvisRow() { let found = null; document.querySelectorAll('#drawer-body .am-doc').forEach(r => { const n = (r.querySelector('.am-doc-n') || {}).textContent || ''; if (/d[ée]sign|nouvel avis/i.test(n)) found = r; }); return found; }
+  function setupAmActions(a) {
+    const prim = $('am-primary'); if (!prim) return;
+    const st = String(a.statut || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+    const paid = FP.estPayee(a); const designee = (st === 'designee');
+    let label, icon, cls = '', fn; _amSkipJustif = false;
+    if (!paid && !designee) {
+      label = 'Payer en ligne'; icon = 'external-link'; cls = 'pay';
+      fn = () => { const b = $('am-payer-online'); if (b) b.click(); };
+    } else if (paid && a.justifUrl) {
+      label = 'Voir le justificatif'; icon = 'file-text';
+      fn = () => _amOpenDoc(_amDocRow('justif-del'));
+    } else if (paid && !a.justifUrl) {
+      label = 'Joindre un justificatif'; icon = 'upload'; cls = 'pay'; _amSkipJustif = true;
+      fn = () => { try { justifIntent = 'pay'; } catch (e) {} const f = $('justif-file'); if (f) f.click(); };
+    } else { // désignée
+      const na = _amNouvelAvisRow(); const row = na || _amDocRow('avis-del');
+      if (row) { label = na ? 'Voir le nouvel avis' : "Voir l'avis"; icon = 'file-text'; fn = () => _amOpenDoc(row); }
+      else { label = 'Relancer'; icon = 'mail'; fn = () => { const b = $('drawer-relance'); if (b) b.click(); }; }
+    }
+    prim.className = 'btn btn-dark text-sm justify-center' + (cls === 'pay' ? ' pay' : '');
+    prim.innerHTML = '<i data-lucide="' + icon + '" class="w-4 h-4"></i> ' + label;
+    prim.onclick = fn;
+    const mb = $('am-more-btn'); if (mb) mb.onclick = amSheetOpen;
+  }
+  // Feuille « Plus d'actions » : construite depuis les boutons legacy (am-legacy-actions) APPLICABLES
+  // (ceux que la logique existante n'a pas masqués), sauf celui devenu l'action principale. Chaque item
+  // PROXYe le clic du vrai bouton → la suppression garde sa confirmation, la désignation/contestation/etc.
+  // leur parcours. La feuille est ajoutée au body (position:fixed), z-95, au-dessus du drawer.
+  let _amScrim, _amSheet;
+  function amSheetEnsure() {
+    if (_amSheet) return;
+    _amScrim = document.createElement('div'); _amScrim.className = 'am-sheet-scrim';
+    _amSheet = document.createElement('div'); _amSheet.className = 'am-sheet'; _amSheet.setAttribute('role', 'dialog'); _amSheet.setAttribute('aria-label', 'Plus d\'actions');
+    document.body.appendChild(_amScrim); document.body.appendChild(_amSheet);
+    _amScrim.addEventListener('click', amSheetClose);
+  }
+  function amSheetOpen() {
+    amSheetEnsure();
+    const legacy = $('am-legacy-actions'); if (!legacy) return;
+    const btns = Array.prototype.slice.call(legacy.querySelectorAll('button[id^="drawer-"]'))
+      .filter(b => b.style.display !== 'none' && !(_amSkipJustif && b.id === 'drawer-justif'));
+    const esc = (window.FP && FP.esc) ? FP.esc : (s => String(s == null ? '' : s));
+    let html = '<div class="am-sheet-grab"></div><div class="am-sheet-title">Plus d\'actions</div><div class="am-sheet-grid">';
+    btns.forEach(b => {
+      const ico = b.querySelector('i,svg'); const icoHtml = ico ? ico.outerHTML : '';
+      const isDel = (b.id === 'drawer-delete');
+      const lb = isDel ? "Supprimer l'amende" : ((b.textContent || '').replace(/\s+/g, ' ').trim() || b.getAttribute('aria-label') || '');
+      html += '<button type="button" class="am-sheet-item' + (isDel ? ' del' : '') + '" data-proxy="' + b.id + '"><span class="si">' + icoHtml + '</span><span>' + esc(lb) + '</span></button>';
+    });
+    html += '</div>';
+    _amSheet.innerHTML = html;
+    Array.prototype.forEach.call(_amSheet.querySelectorAll('[data-proxy]'), it => {
+      it.addEventListener('click', () => { const id = it.getAttribute('data-proxy'); amSheetClose(); const real = $(id); if (real) real.click(); });
+    });
+    try { if (window.lucide && lucide.createIcons) lucide.createIcons(); } catch (e) {}
+    requestAnimationFrame(() => { _amScrim.classList.add('open'); _amSheet.classList.add('open'); });
+  }
+  function amSheetClose() { if (_amSheet) { _amScrim.classList.remove('open'); _amSheet.classList.remove('open'); } }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && _amSheet && _amSheet.classList.contains('open')) { e.stopPropagation(); amSheetClose(); } }, true);
 
   function nextAmendeId() {
     // ⚠️ `id` = clé primaire GLOBALE (toutes sociétés). Un compteur séquentiel filtré par société entrait
@@ -1979,6 +2055,13 @@
     if (!file || !state.currentId) return;
     const a = data.amendes.find(x => x.id === state.currentId);
     if (!a) return;
+    // ⚠️ ANNONCE AVANT VALIDATION : joindre une preuve de PAIEMENT passe l'amende en « payée ». On prévient
+    // AVANT d'envoyer le fichier, mais UNIQUEMENT quand le statut va réellement changer (intention = paiement
+    // ET amende encore à payer). Les justificatifs de désignation/contestation ont leur propre statut.
+    if (justifIntent === 'pay' && (FP.estAPayer ? FP.estAPayer(a) : (a.statut !== 'payée'))) {
+      const ok = FP.confirm ? await FP.confirm('Joindre ce justificatif marquera l\'amende comme PAYÉE. Continuer ?') : true;
+      if (!ok) return;
+    }
     let url = '';
     try { url = await FP.uploadScan(file, 'justificatifs', { name: a.numeroAvis ? 'justif-' + a.numeroAvis : '' }) || ''; }
     catch (e) { console.error(e); alert("Le justificatif n'a pas pu être envoyé. Réessaie."); return; }
