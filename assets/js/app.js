@@ -9374,6 +9374,10 @@ FP.docReview = {
       try {
         pane = self.build(file, { label: opts.label || '📄 Document', alt: opts.title || 'Document', showName: opts.showName === true });
         body.innerHTML = pane.html; pane.wire(body);
+        // Overlay = fenêtre modale : on donne le focus au stage du PDF dès l'ouverture (comme le plein écran),
+        // pour que les flèches pilotent le document TOUT DE SUITE (mode clavier 'element' → focus dans le
+        // visualiseur) et ne se propagent jamais à l'écran derrière (cf. onKey capture + stopImmediatePropagation).
+        try { const stg = body.querySelector('.fpdr-stage'); if (stg) stg.focus({ preventScroll: true }); } catch (e) {}
       } catch (e) { body.innerHTML = '<div class="fpdr-ov-load">Impossible d’ouvrir le document.</div>'; }
     };
     const setFile = function (file) { if (file) mount(file); };
@@ -9472,19 +9476,31 @@ FP.docReview = {
     // Clavier : flèches / PageUp-Down / +/- ; jamais pendant la saisie d'un champ. 'element' = quand le
     // focus est dans le visualiseur (scanner/factures/sinistres côte-à-côte avec les champs) ; 'document' = plein écran.
     const inField = (t) => t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || '') || t.isContentEditable);
+    // ⚠️ LECTEUR AU PREMIER PLAN — les flèches / PageUp-Down / zoom pilotent le PDF et NE DOIVENT JAMAIS
+    // atteindre l'écran DERRIÈRE. Régression vécue : un PDF ouvert depuis une fiche véhicule, ← → passait à
+    // la page suivante MAIS changeait AUSSI de véhicule (handler `document` de pages/vehicules.html, qui
+    // écoute en BULLE). Correctif racine, source unique (profite à toutes les entrées : fiche véhicule,
+    // Sinistres, Amendes, Factures, « À vérifier », scanner…) :
+    //   • on écoute en phase CAPTURE → on passe AVANT les handlers de l'arrière-plan (qui écoutent en bulle) ;
+    //   • dès qu'on gère la touche, `stopImmediatePropagation()` → l'événement ne redescend/remonte plus
+    //     vers l'arrière-plan — Y COMPRIS à la 1re/dernière page où `go()` est un no-op (la flèche reste
+    //     alors SANS EFFET derrière, comme demandé).
+    // En mode 'element' (visualiseur inline côte-à-côte avec des champs), on n'agit que si le focus est DANS
+    // le visualiseur → les champs gardent leurs flèches ; capture sur `o.wrap` suffit à bloquer la remontée
+    // vers `document`. Échap n'est PAS géré ici (plein écran = st.fullKey ; overlay = okey ; tous deux
+    // capture + stopImmediatePropagation → fermeture « une couche à la fois » inchangée).
     const onKey = (e) => {
       if (S.dead) return;
       if (o.keyboard === 'element' && !(o.wrap.contains(document.activeElement))) return;
       if (inField(e.target)) return;
       const k = e.key;
-      if (k === 'ArrowRight' || k === 'PageDown') { e.preventDefault(); go(1); }
-      else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); go(-1); }
-      else if (k === '+' || k === '=') { e.preventDefault(); zoomBy(0.2); }
-      else if (k === '-' || k === '_') { e.preventDefault(); zoomBy(-0.2); }
-      else if (k === 'Escape' && o.onEscape) { o.onEscape(); }
+      if (k === 'ArrowRight' || k === 'PageDown') { e.preventDefault(); e.stopImmediatePropagation(); go(1); }
+      else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); e.stopImmediatePropagation(); go(-1); }
+      else if (k === '+' || k === '=') { e.preventDefault(); e.stopImmediatePropagation(); zoomBy(0.2); }
+      else if (k === '-' || k === '_') { e.preventDefault(); e.stopImmediatePropagation(); zoomBy(-0.2); }
     };
     const keyTarget = o.keyboard === 'document' ? document : o.wrap;
-    keyTarget.addEventListener('keydown', onKey);
+    keyTarget.addEventListener('keydown', onKey, true);
     // Re-fit au redimensionnement (rotation mobile, fenêtre PC) — seulement en mode ajusté (pas zoom manuel).
     let rAf = 0; const onResize = () => { if (S.dead) return; cancelAnimationFrame(rAf); rAf = requestAnimationFrame(() => { if (S.zoom === 1) render(); }); };
     window.addEventListener('resize', onResize);
@@ -9510,7 +9526,7 @@ FP.docReview = {
     render();
     return {
       render: render,
-      cancel: function () { S.dead = true; try { if (S.task && S.task.cancel) S.task.cancel(); } catch (e) {} try { if (ro) ro.disconnect(); } catch (e) {} try { keyTarget.removeEventListener('keydown', onKey); } catch (e) {} try { window.removeEventListener('resize', onResize); } catch (e) {} }
+      cancel: function () { S.dead = true; try { if (S.task && S.task.cancel) S.task.cancel(); } catch (e) {} try { if (ro) ro.disconnect(); } catch (e) {} try { keyTarget.removeEventListener('keydown', onKey, true); } catch (e) {} try { window.removeEventListener('resize', onResize); } catch (e) {} }
     };
   },
 
