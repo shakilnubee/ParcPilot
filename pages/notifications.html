@@ -18,11 +18,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261201b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261201c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261201b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261201c">
 <style>
   .notif { display: flex; gap: .8rem; align-items: flex-start; padding: .85rem 1rem; border-radius: 14px; border: 1px solid var(--fp-border); background: var(--fp-surface, #fff); text-decoration: none; transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease; box-shadow: 0 1px 2px rgba(15,30,61,.04); }
   .notif + .notif { margin-top: .55rem; }
@@ -164,8 +164,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261201b"></script>
-<script src="../assets/js/supabase-client.js?v=20261201b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261201c"></script>
+<script src="../assets/js/supabase-client.js?v=20261201c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -181,12 +181,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261201b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261201c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261201b"></script>
-<script src="../assets/js/gmail-a-verifier.js?v=20261201b"></script>
+<script src="../assets/js/app.min.js?v=20261201c"></script>
+<script src="../assets/js/gmail-a-verifier.js?v=20261201c"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1019,6 +1019,8 @@
     // Pastille sur l'onglet « 📝 À compléter » (comme « 📣 Relances ») → l'utilisateur voit qu'il reste des
     // infos à saisir sans avoir à ouvrir l'onglet. Mise à jour à chaque rendu (source unique = ce total).
     try { const _tc = document.getElementById('tab-complet'); if (_tc) _tc.innerHTML = '📝 À compléter' + (total ? ' <span style="background:#EF4444;color:#fff;border-radius:9999px;padding:1px 7px;font-size:11px;font-weight:800">' + total + '</span>' : ''); } catch (e) {}
+    // SOURCE UNIQUE : alimente le compteur « à compléter » lu par la pastille du menu + le sous-onglet (app.js).
+    try { if (FP.notifCountsCache) FP.notifCountsCache.set({ aCompleter: total }); } catch (e) {}
     const rafN = buildRaf().length;
     const intro = total ? `<div class="mb-5 flex items-center gap-3 flex-wrap">
         <p class="text-sm text-slate-500" style="margin:0">${total} élément(s) à compléter. Clique une ligne pour la remplir, ou enchaîne-les toutes :</p>
@@ -1693,6 +1695,13 @@
       var ok = (_r === 'ceo' || _r === 'admin');
       if (tabV) tabV.style.display = ok ? '' : 'none';
       if (ok && window.FP_AVERIFIER && FP_AVERIFIER.updateTabBadge) FP_AVERIFIER.updateTabBadge(tabV);
+      // SOURCE UNIQUE : alimente le compteur « à vérifier » lu par la pastille du menu + le sous-onglet.
+      // Non autorisé (gestionnaire/chauffeur) → 0 (pas d'accès aux mails) pour ne pas garder un reliquat.
+      try {
+        if (!FP.notifCountsCache) return;
+        if (ok && window.FP_AVERIFIER && FP_AVERIFIER.loadPending) FP_AVERIFIER.loadPending(function (res) { if (res) FP.notifCountsCache.set({ aVerifier: res.count }); });
+        else if (!ok) FP.notifCountsCache.set({ aVerifier: 0 });
+      } catch (e) {}
     } catch (e) {}
   }
   gateAVerifierTab();
@@ -2120,7 +2129,7 @@
   const isCompletVisible = () => !document.getElementById('suivi-complet').classList.contains('hidden');
   const isDecisionsVisible = () => !document.getElementById('suivi-decisions').classList.contains('hidden');
   // Pastille du compteur de relances sur l'onglet (sans reconstruire toute la carte).
-  function updateRelBadge() { try { if (!tabR || !(window.FP && FP.relances)) return; const n = FP.relances.count(); tabR.innerHTML = '📣 Relances' + (n ? ' <span style="background:#EF4444;color:#fff;border-radius:9999px;padding:1px 7px;font-size:11px;font-weight:800">' + n + '</span>' : ''); } catch (e) {} }
+  function updateRelBadge() { try { if (!tabR || !(window.FP && FP.relances)) return; const n = FP.relances.count(); tabR.innerHTML = '📣 Relances' + (n ? ' <span style="background:#EF4444;color:#fff;border-radius:9999px;padding:1px 7px;font-size:11px;font-weight:800">' + n + '</span>' : ''); try { if (FP.notifCountsCache) FP.notifCountsCache.set({ relances: n }); } catch (e) {} } catch (e) {} }
   window.__fpSetTab = showTab; // aiguilleur pour le menu déroulant sidebar (bascule en place, sans rechargement)
   // ⚡ PERF « coquille d'abord » : on laisse la page s'afficher, puis on construit les alertes/listes.
   (window.FP && FP.afterPaint ? FP.afterPaint : function(f){f();})(function(){ try{render();}catch(e){} try{updateRelBadge();}catch(e){} });
