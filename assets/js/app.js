@@ -11153,6 +11153,54 @@ FP.refreshProspectsBadge = async () => {
 // Rafraîchit le badge quand les données Supabase sont prêtes (le menu peut être bâti avant).
 try { window.addEventListener('fp:data-ready', () => { if (FP.refreshProspectsBadge) FP.refreshProspectsBadge(); }); } catch (e) {}
 
+// ===== COMPTEURS DE NOTIFICATION — SOURCE UNIQUE (pastille « Suivi & alertes » + sous-onglets + barre du haut) =====
+// `relances` est calculé en direct partout (FP.relances) ; `aCompleter` et `aVerifier` sont calculés par la
+// page « Suivi & alertes » (seule à connaître la checklist et la file Gmail) et mis en CACHE par société —
+// même modèle que les autres caches d'affichage du projet (localStorage, rafraîchi à chaque visite). Ainsi la
+// pastille du menu (rendue sur TOUTES les pages) affiche le MÊME nombre que les onglets du haut. Le cache se
+// remet à jour dès qu'on ouvre « Suivi & alertes » ; `relances` reste toujours frais (composante principale).
+FP.notifCountsCache = {
+  _key() { let s = '__all__'; try { s = (FP.activeSociete && FP.activeSociete()) || '__all__'; } catch (e) {} return 'fp_notifcounts_' + s; },
+  get() { try { return JSON.parse(localStorage.getItem(this._key()) || 'null') || {}; } catch (e) { return {}; } },
+  // Écrit les composantes fournies (aCompleter / aVerifier / relances) et rafraîchit la pastille du menu.
+  set(obj) {
+    try { const next = Object.assign({}, this.get(), obj, { ts: Date.now() }); localStorage.setItem(this._key(), JSON.stringify(next)); } catch (e) {}
+    // Réapplique les pastilles SANS re-requêter les déclarations (léger) : le cache a juste changé.
+    try { if (FP.applyNotifBadges) FP.applyNotifBadges(); } catch (e) {}
+  }
+};
+// Renvoie { relances, aVerifier, aCompleter, aTraiter, nouveautes } — « aTraiter » = ce qu'il reste à TRAITER
+// (relances + à compléter + à vérifier) = le nombre de la pastille « Suivi & alertes » ; « nouveautes » = les
+// réceptions non vues (demandes conducteur, signatures, scans QR…) → affichées en POINT, jamais additionnées.
+FP.notifCounts = function () {
+  let relances = 0; try { if (FP.relances && FP.relances.count) relances = FP.relances.count() || 0; } catch (e) {}
+  const c = FP.notifCountsCache.get();
+  const aVerifier = Number(c.aVerifier) || 0;
+  const aCompleter = Number(c.aCompleter) || 0;
+  const nouveautes = Number(FP._notifNouveautes) || 0;
+  return { relances, aVerifier, aCompleter, nouveautes, aTraiter: relances + aVerifier + aCompleter };
+};
+// Calcule et applique les pastilles du menu SANS requête réseau (à partir de notifCounts + les derniers
+// nouveautes/sinistres déjà connus). VERSION DÉTAILLÉE (maquette validée) : « Suivi & alertes » = NOMBRE à
+// traiter (relances + à compléter + à vérifier) ; si rien à traiter mais des nouveautés → simple POINT.
+// « Sinistres » = NOMBRE de déclarations en attente. Sous-onglets = mêmes compteurs que la barre du haut.
+FP.applyNotifBadges = function () {
+  const nc = FP.notifCounts();
+  const sinN = FP.declCondSinCount || 0;
+  FP._navBadgeVals = {
+    'sinistres.html': sinN > 0
+      ? [sinN, sinN + ' déclaration(s) sinistre/problème en attente', 'num']
+      : [0, '', 'num'],
+    'notifications.html': nc.aTraiter > 0
+      ? [nc.aTraiter, nc.aTraiter + ' à traiter (relances + à compléter + à vérifier)', 'num']
+      : [(nc.nouveautes > 0 ? 1 : 0), 'Nouveautés à traiter', 'dot'],
+  };
+  FP._subnavBadgeVals = {
+    'notifications.html': { relances: nc.relances, complet: nc.aCompleter, averifier: nc.aVerifier }
+  };
+  try { FP.reapplyNavBadges(); } catch (e) {}
+};
+
 // Badge rouge « demandes conducteur » (déclarations envoyées depuis le QR véhicule, statut 'nouveau')
 // sur le lien Sinistres du menu. Isolation société = RLS (le compte ne compte que sa société).
 FP.declCondCount = 0; FP.declCondSinCount = 0; FP.declCondEdlCount = 0; FP.declCondKmCount = 0; FP.declCondQuestionCount = 0; FP.declCondAutreCount = 0;
@@ -11205,45 +11253,47 @@ FP.refreshDeclCondBadge = async () => {
     try { if (FP.reservations && FP.reservations.load) { await FP.reservations.load(); resaUnseen = FP.reservations._unseen || 0; } } catch (e) {}
     // BADGE « Sinistres » = uniquement les déclarations de type sinistre/problème (pas km/état des lieux).
     // BADGE « Suivi & alertes » = demandes conducteur (km, état des lieux, question) + signatures reçues + scans QR.
-    const notifCount = FP.declCondKmCount + FP.declCondEdlCount + FP.declCondQuestionCount + FP.declCondAutreCount + edlUnseen + scanUnseen + offreUnseen + resaUnseen;
-    // Mémorise les valeurs → réappliquées après chaque reconstruction du menu (sinon la pastille
-    // « disparaissait » quand la sidebar était rebâtie après le calcul du badge).
-    FP._navBadgeVals = {
-      'sinistres.html': [FP.declCondSinCount, FP.declCondSinCount + ' déclaration(s) sinistre/problème en attente'],
-      'notifications.html': [notifCount, notifCount + ' nouveauté(s) : demande conducteur, signature, scan QR, demande d\'achat ou de réservation'],
-    };
-    FP.reapplyNavBadges();
+    // NOUVEAUTÉS (réceptions non vues) = point sur « Suivi & alertes », jamais additionnées au travail.
+    FP._notifNouveautes = FP.declCondKmCount + FP.declCondEdlCount + FP.declCondQuestionCount + FP.declCondAutreCount + edlUnseen + scanUnseen + offreUnseen + resaUnseen;
+    FP.applyNotifBadges();
   } catch (e) {}
 };
 // Réapplique les derniers compteurs connus sur la sidebar (après un rebuild du menu).
 FP.reapplyNavBadges = function () {
-  try { const v = FP._navBadgeVals || {}; Object.keys(v).forEach(k => FP.setNavBadge(k, v[k][0], v[k][1])); } catch (e) {}
+  try { const v = FP._navBadgeVals || {}; Object.keys(v).forEach(k => FP.setNavBadge(k, v[k][0], v[k][1], v[k][2])); } catch (e) {}
+  try {
+    const sv = FP._subnavBadgeVals || {};
+    Object.keys(sv).forEach(navFile => { const m = sv[navFile] || {}; Object.keys(m).forEach(tab => FP.setSubnavBadge(navFile, tab, m[tab])); });
+  } catch (e) {}
 };
 // Pose/retire une pastille rouge sur un lien de la sidebar (par data-nav ou href), sur toutes ses occurrences.
-FP.setNavBadge = function (navFile, count, title) {
+FP.setNavBadge = function (navFile, count, title, mode) {
   try {
+    // mode 'num' = pastille AVEC le nombre (version détaillée : nombre cohérent = relances + à compléter +
+    // à vérifier, identique aux sous-onglets et à la barre du haut) ; sinon POINT rouge « il y a du nouveau ».
+    const asNum = (mode === 'num');
     const sel = 'a[data-nav="' + navFile + '"], .fp-sidebar a[href*="' + navFile + '"], aside a[href*="' + navFile + '"]';
     document.querySelectorAll(sel).forEach(a => {
-      // ⚠️ NE PAS badger les SOUS-ONGLETS (Alertes, Renouvellements, À compléter, Décisions) : leur href
-      // contient « notifications.html?tab=… » → le sélecteur href*= les attrapait et affichait le MÊME
-      // compteur « 1 » partout. Le badge ne va que sur le lien PARENT du menu (data-nav) et ses alias.
+      // ⚠️ NE PAS badger les SOUS-ONGLETS ici (gérés par setSubnavBadge) : leur href contient
+      // « notifications.html?tab=… » → le sélecteur href*= les attrapait et mettait le badge parent dessus.
       if (a.classList.contains('fp-subnav-item')) return;
       let b = a.querySelector('.fp-decl-badge');
       if (!count || count < 1) { if (b) b.remove(); return; }
       if (!b) {
         b = document.createElement('span');
         b.className = 'fp-decl-badge';
-        // ⚠️ POINT ROUGE SANS CHIFFRE (demande utilisateur) : un nombre dans la pastille paraissait
-        // « faux » (il compte les nouveautés à traiter — demandes conducteur, signatures, scans QR… —
-        // pas les colonnes d'alertes affichées, d'où le décalage visuel) et pouvait sembler périmé. Un
-        // simple point « il y a du nouveau » ne peut jamais être un chiffre erroné. (La barre du bas
-        // mobile utilise déjà un point identique → cohérent.)
-        b.style.cssText = 'width:9px;height:9px;border-radius:50%;background:#EF4444;margin-left:auto;box-shadow:0 0 0 2px rgba(239,68,68,.25)';
         // Placé AVANT le chevron du sous-menu (sinon il se retrouve après la flèche → mal aligné).
         const chev = a.querySelector('.fp-nav-chev');
         if (chev) a.insertBefore(b, chev); else a.appendChild(b);
       }
-      b.title = 'Nouveautés à traiter';   // générique : jamais de chiffre (évite tout nombre « faux »)
+      if (asNum) {
+        b.textContent = (count > 99 ? '99+' : String(count));
+        b.style.cssText = 'margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#EF4444;color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px rgba(239,68,68,.25)';
+      } else {
+        b.textContent = '';
+        b.style.cssText = 'width:9px;height:9px;border-radius:50%;background:#EF4444;margin-left:auto;box-shadow:0 0 0 2px rgba(239,68,68,.25)';
+      }
+      b.title = title || (asNum ? (count + ' à traiter') : 'Nouveautés à traiter');
     });
     // 📱 MOBILE : petite pastille rouge sur l'onglet correspondant de la barre du bas (fp-tabbar) →
     // « comme ça je vois que j'en ai » (demande utilisateur). Même source que le badge sidebar.
@@ -11259,6 +11309,23 @@ FP.setNavBadge = function (navFile, count, title) {
         }
       });
     } catch (e) {}
+  } catch (e) {}
+};
+// Compteur (nombre) sur un SOUS-ONGLET de la sidebar (ex. Suivi & alertes → Relances / À compléter / À
+// vérifier). Mêmes chiffres que la barre du haut. Visible quand le menu déroulant est ouvert.
+FP.setSubnavBadge = function (navFile, tab, count) {
+  try {
+    const items = document.querySelectorAll('.fp-subnav-item[data-page="' + navFile + '"][data-subtab="' + tab + '"]');
+    items.forEach(a => {
+      let b = a.querySelector('.fp-subnav-badge');
+      if (!count || count < 1) { if (b) b.remove(); return; }
+      if (!b) {
+        b = document.createElement('span'); b.className = 'fp-subnav-badge';
+        b.style.cssText = 'margin-left:auto;min-width:16px;height:16px;padding:0 5px;border-radius:999px;background:#EF4444;color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums';
+        a.appendChild(b);
+      }
+      b.textContent = (count > 99 ? '99+' : String(count));
+    });
   } catch (e) {}
 };
 try { window.addEventListener('fp:data-ready', () => { if (FP.refreshDeclCondBadge) FP.refreshDeclCondBadge(); }); } catch (e) {}

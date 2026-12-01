@@ -18,11 +18,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261201b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261201c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261201b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261201c">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -278,7 +278,7 @@
         <div class="man-item"><b>🅿️ Amende « À vérifier » : scanner l'avis ou ouvrir l'amende</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Mis à jour</span> — pour un mail d'amende, le bouton s'adapte au dossier : si <b>l'amende existe déjà</b> (n° d'avis reconnu ou fil Parc Pilot), c'est <b>« 🅿️ Ouvrir l'amende »</b> → on ouvre le dossier existant (aucun doublon, le <b>statut de paiement n'est pas modifié</b>, tu peux y <b>corriger la référence</b> à la main). Sinon, si un <b>avis PDF</b> est joint, c'est <b>« 🅿️ Scanner l'amende »</b> → le formulaire d'ajout s'ouvre et <b>lit l'avis</b> comme un dépôt manuel ; le <b>numéro imprimé sur le PDF fait foi</b> (il n'est plus écrasé par celui de l'e-mail), avec le n° d'avis, le n° de télépaiement et la clé dans leurs champs. ⚠️ Un mail qui <b>demande de payer</b> (« contravention à régler », avis joint) n'est <b>plus pris pour une preuve de paiement</b> : « Déposer le justificatif → payée » n'apparaît que pour une <b>vraie preuve de règlement</b>. <i>La liste « Conducteur » reste fermée tant que tu ne cliques/touches pas le champ (plus d'ouverture automatique pendant l'analyse).</i></div>
         <p>Tout ce qui demande votre attention. Onglets : <b>🔔 Alertes</b> (ouvert par défaut), <b>🔄 Renouvellements</b>, <b>📝 À compléter</b>, puis <b>💡 Décisions</b>. Un véhicule sorti de la flotte (vendu, cédé, hors service…) ne génère <b>aucune</b> alerte. <i>(Les anomalies de consommation — conso pendant un congé, après un départ, carte carburant inhabituelle — sont désormais <b>toutes centralisées dans l'onglet Contrôle</b>, source unique.)</i></p>
         <div class="man-item"><b>🧾 Factures à vérifier (HT + TVA ≠ TTC)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — l'onglet <b>📝 À compléter</b> liste désormais aussi les <b>factures incohérentes</b> : celles dont <b>HT + TVA ne fait pas le TTC</b> (tolérance 2 centimes). Avant, l'incohérence n'était visible que sur la page Factures (petite pastille) ; elle remonte maintenant <b>ici aussi</b>, chaque ligne cliquable vers la facture pour corriger. (Une facture dont un montant est simplement <b>manquant</b> n'est pas comptée comme « incohérente » — juste à compléter.)</div>
-        <div class="man-item">🔴 <b>Pastille sur le menu « Suivi &amp; alertes »</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — une <b>pastille rouge</b> (avec un chiffre) apparaît sur le menu <b>Suivi &amp; alertes</b> dès qu'il y a quelque chose de <b>nouveau à traiter</b> venant des conducteurs ou des signatures : <b>relevé km</b> envoyé, <b>photos d'état des lieux</b> reçues, <b>question</b> posée depuis le QR, ou un <b>état des lieux en attente de signature</b>. Elle se met à jour <b>toute seule</b>, même quand tu es sur une autre page — tu sais donc en un coup d'œil qu'il y a du nouveau. (La pastille du menu <b>Sinistres</b>, elle, ne compte que les <b>sinistres/problèmes</b> déclarés au QR.)</div>
+        <div class="man-item">🔢 <b>Pastille « Suivi &amp; alertes » = un chiffre clair</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Mis à jour</span> — le menu <b>Suivi &amp; alertes</b> affiche désormais un <b>nombre</b> = tout ce qu'il reste <b>à traiter</b> : <b>relances</b> + <b>à compléter</b> + <b>à vérifier</b> (mails). C'est <b>exactement</b> la somme des onglets du haut, et quand tu déplies le menu, chaque <b>sous-onglet</b> (Relances, À compléter, À vérifier) porte son <b>propre compteur</b> — même chiffre que la barre du haut. Fini le décalage « menu vide alors que les onglets sont pleins ». ✨ Les <b>nouveautés</b> reçues des conducteurs (relevé km, photos d'état des lieux, question au QR, signature en attente) restent signalées par un <b>point rouge</b> (pas un chiffre) tant qu'elles ne demandent pas d'action — on ne mélange pas « nouveau » et « à faire ». Tout se met à jour <b>tout seul</b>, même sur une autre page. La pastille du menu <b>Sinistres</b> affiche le <b>nombre</b> de sinistres/problèmes déclarés au QR en attente.</div>
         <div class="man-item">🔎 <b>Anomalies de consommation → dans l'onglet « Contrôle »</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Mis à jour</span> — l'ancien onglet « Points à vérifier » a été retiré pour éviter le doublon. Toutes les anomalies sont maintenant <b>au même endroit, dans l'onglet Contrôle</b> : (1) <b>dépenses inhabituelles de la carte carburant</b> (repas élevés, achats hors carburant, plusieurs pleins/jour, <b>gazole/diesel</b>…), (2) <b>conso pendant un congé</b> (avec les dates), (3) <b>conso après le départ d'un salarié</b> (carte/badge restée active). Chaque ligne renvoie vers la fiche concernée pour vérifier / classer. <b>Une seule liste, un seul endroit.</b> <b>Traiter en lot</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — au lieu de changer chaque ligne une par une : une barre en haut permet de <b>« Marquer tout »</b> ce qui est affiché d'un coup (choisis le statut Justifié / Classé / Fraude / À vérifier), ou de cliquer <b>« ☑️ Sélectionner »</b> pour <b>cocher plusieurs lignes</b> (bouton « Tout cocher », ou <b>cocher un conducteur entier</b> via la case sur son en-tête en vue groupée) et leur appliquer le statut ensemble. Astuce : filtre d'abord sur « À vérifier », puis « Marquer tout comme Justifié ».</div>
 
         <div class="man-zone">Onglet « 🔔 Alertes »</div>
@@ -1229,8 +1229,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261201b"></script>
-<script src="../assets/js/supabase-client.js?v=20261201b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261201c"></script>
+<script src="../assets/js/supabase-client.js?v=20261201c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1246,10 +1246,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261201b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261201c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261201b"></script>
+<script src="../assets/js/app.min.js?v=20261201c"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
