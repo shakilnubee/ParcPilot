@@ -5367,6 +5367,58 @@ FP.consoPendantConge = (txList, opts) => {
   return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 };
 
+// ── TRANSACTIONS « NON CONTRÔLABLES » (ce que le contrôle « dépenses pendant congés » ne peut PAS vérifier) ──
+// Rend VISIBLE la donnée manquante, pour TOUTE source alimentant total_conso_tx (DKV, Total, Ulys, futur
+// prestataire — AUCUNE liste de fournisseurs). Raisons : 'date' = pas de date de transaction ;
+// 'carte-non-attribuee' = la carte/badge a des périodes de rattachement mais AUCUNE ne couvre la date ;
+// 'conducteur' = ni carte reconnue, ni nom lu (→ impossible de savoir à qui rattacher le congé).
+// ⚠️ La résolution carte/badge est le MIROIR EXACT de FP.consoPendantConge (mêmes helpers, mêmes règles) :
+// garder les deux synchrones. FRAIS fournisseur (estFraisConso) exclus (jamais une conso à contrôler).
+// Dédoublonné (FP.dedupeConsoTx). Une fois la donnée corrigée (date, rattachement carte, période), la
+// transaction sort de cette liste et devient contrôlable — sans doublon (ids déterministes + dédoublonnage).
+FP.consoNonControlables = (txList) => {
+  const out = [];
+  FP.dedupeConsoTx(txList || []).forEach(t => {
+    if (!t) return;
+    if (FP.estFraisConso && FP.estFraisConso(t)) return;
+    const dtx = t.dateTx || t.date_tx;
+    let carteKey = null, carteDateeNonCouverte = false;
+    try {
+      const carte = t.carte || t.badge;
+      if (carte) {
+        const sC = String(carte); const isU = /^ULYS/i.test(sC); const numC = sC.replace(/^ULYS[-_\s]*/i, '');
+        const mapKey = isU ? 'condBadgeUlys' : 'condCarteTotal';
+        if (dtx && FP.cartePeriodesGet && FP.titulaireCarteALaDate && FP.cartePeriodesGet(mapKey, sC).length) {
+          const tt = FP.titulaireCarteALaDate(mapKey, sC, dtx);
+          if (tt && tt.key) carteKey = tt.key; else carteDateeNonCouverte = true;
+        } else {
+          const cc = isU ? (FP.conducteurParBadgeUlys && FP.conducteurParBadgeUlys(numC))
+                         : ((FP.conducteurParCarteTotal && FP.conducteurParCarteTotal(sC)) || (FP.conducteurParBadgeUlys && FP.conducteurParBadgeUlys(sC)));
+          if (cc && cc.key) carteKey = cc.key;
+        }
+      }
+    } catch (e) {}
+    // Nom RÉELLEMENT lu (≠ sentinelles « À identifier » / « — » / vide) : sans carte ni nom, non rattachable.
+    const nom = (t.conducteur == null ? '' : String(t.conducteur)).trim();
+    const nomReel = !!nom && !/^(—|-|à identifier|a identifier)$/i.test(nom);
+    let raison = null;
+    if (!dtx) raison = 'date';
+    else if (carteDateeNonCouverte) raison = 'carte-non-attribuee';
+    else if (!carteKey && !nomReel) raison = 'conducteur';
+    if (!raison) return;
+    const mtt = (t.montantTtc != null ? t.montantTtc : t.montant_ttc);
+    out.push({ raison, date: dtx || '', carte: t.carte || t.badge || '', conducteur: nom, plaque: t.plaque || '',
+      montant: mtt, categorie: t.categorie || '', produit: t.produit || '', facnum: t.facnum || t.facNum || '', id: (t.id != null ? t.id : null) });
+  });
+  return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+};
+// Libellé lisible d'une raison « non contrôlable » (source unique UI).
+FP.consoNonControlableLabel = (r) => ({
+  'date': 'Date de transaction manquante',
+  'carte-non-attribuee': 'Carte non rattachée à cette date',
+  'conducteur': 'Conducteur non rattaché (carte inconnue)'
+}[r] || 'À compléter');
+
 // ── UNE SEULE « BRANCHE » pour les trouvailles de contrôle conso ─────────────────────────────
 // Même IDENTITÉ + même STATUT partagés par la page Contrôle ET l'onglet « Suivi & alertes → Points
 // à vérifier ». Ainsi, résoudre une trouvaille d'un côté (justifiée / fraude / classée) la retire
