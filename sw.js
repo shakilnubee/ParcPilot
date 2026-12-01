@@ -6,7 +6,7 @@
    • NAVIGATIONS HTML → NETWORK-FIRST (en ligne = toujours la version fraîche ; le cache ne
      sert qu'en secours hors-ligne). Évite toute « page périmée ».
    On NE touche PAS aux autres origines (Supabase, Google Fonts, CDN) : réseau direct. */
-const CACHE = 'parcpilot-v20261126i';
+const CACHE = 'parcpilot-v20261201c';
 
 // PRÉ-CHARGEMENT hors ligne : à l'installation du SW (après un déploiement), on met en cache les
 // pages principales pour qu'elles soient consultables SANS réseau MÊME si l'utilisateur ne les a
@@ -77,11 +77,13 @@ self.addEventListener('notificationclick', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil((async () => {
+    // Navigation Preload : démarre la requête réseau de la PAGE en parallèle du réveil du SW
+    // (gagne le temps de démarrage du worker sur chaque navigation). Sans incidence si non supporté.
+    try { if (self.registration.navigationPreload) await self.registration.navigationPreload.enable(); } catch (_) {}
+    try { const keys = await caches.keys(); await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))); } catch (_) {}
+    try { await self.clients.claim(); } catch (_) {}
+  })());
 });
 
 function isHtml(req) {
@@ -103,18 +105,27 @@ self.addEventListener('fetch', (e) => {
   }
 
   if (isHtml(req)) {
-    // NETWORK-FIRST + `cache: 'no-store'` : on court-circuite le cache HTTP du navigateur
-    // (GitHub Pages renvoie max-age=600 = 10 min) pour TOUJOURS obtenir la page fraîche en
-    // ligne → plus besoin de Ctrl+Maj+R après un déploiement. Le cache ne sert qu'hors-ligne.
-    e.respondWith(
-      fetch(req, { cache: 'no-store' })
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match(req).then((r) => r || caches.match('./dashboard.html')))
-    );
+    // NETWORK-FIRST (fraîcheur préservée : en ligne sur bon réseau, on sert TOUJOURS la version fraîche →
+    // plus besoin de Ctrl+Maj+R après un déploiement), MAIS avec deux accélérateurs :
+    //  • Navigation Preload (e.preloadResponse) : la requête réseau de la page a démarré en parallèle du SW.
+    //  • Repli cache si le réseau TRAÎNE (> 1,5 s) ou échoue : on sert la coquille en cache tout de suite
+    //    (navigation instantanée sur réseau lent/mobile/hors-ligne), et le réseau met le cache à jour en
+    //    arrière-plan → la navigation suivante est fraîche. On ne sert donc le cache QUE là où l'utilisateur
+    //    aurait de toute façon attendu. `no-store` garde la main sur le cache HTTP de GitHub Pages (max-age=600).
+    e.respondWith((async () => {
+      const keep = (res) => { try { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); } catch (_) {} return res; };
+      // 1) Réponse de navigation-preload si disponible (déjà en vol) → fraîche, on la garde.
+      try { if (e.preloadResponse) { const pre = await e.preloadResponse; if (pre) return keep(pre); } } catch (_) {}
+      const net = fetch(req, { cache: 'no-store' }).then(keep);
+      const cached = await caches.match(req);
+      // Pas de coquille en cache (1ʳᵉ visite de cette page) → on attend le réseau, repli dashboard hors-ligne.
+      if (!cached) { try { return await net; } catch (_) { return (await caches.match('./dashboard.html')) || Response.error(); } }
+      // Coquille en cache : on sert la 1ʳᵉ réponse — réseau s'il répond sous 1,5 s, sinon le cache.
+      return Promise.race([
+        net.catch(() => cached),
+        new Promise((resolve) => setTimeout(() => resolve(cached), 1500)),
+      ]);
+    })());
     return;
   }
 
