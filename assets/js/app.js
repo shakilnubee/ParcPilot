@@ -8211,6 +8211,43 @@ FP.clampDropdowns = () => {
 document.addEventListener('click', () => setTimeout(FP.clampDropdowns, 0), true);
 window.addEventListener('resize', () => { try { FP.clampDropdowns(); } catch (e) {} });
 
+// === 📱 CLAVIER MOBILE — le champ actif ET le bouton de validation restent visibles (source unique) ====
+// Problème : quand le clavier s'ouvre, il recouvre le bas de l'écran → le champ qu'on saisit et le bouton
+// « Enregistrer » d'une fenêtre peuvent passer dessous. On publie la hauteur RÉELLEMENT visible via
+// `window.visualViewport` dans des variables CSS (--fp-vvh / --fp-vvtop / --fp-kb) et un drapeau
+// `body.fp-kb-open` ; le CSS (styles.css) recadre alors les fenêtres sur la zone visible et masque la barre
+// du bas. En plus, on fait défiler le champ focalisé au centre. Aucun impact bureau (pas de clavier logiciel).
+(function fpKeyboardSafe() {
+  try {
+    const vv = window.visualViewport; if (!vv) return;
+    const root = document.documentElement;
+    const isField = (el) => el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '') || el.isContentEditable);
+    let active = null;
+    const apply = () => {
+      const kb = Math.max(0, (window.innerHeight || 0) - vv.height - vv.offsetTop);
+      root.style.setProperty('--fp-vvh', vv.height + 'px');
+      root.style.setProperty('--fp-vvtop', vv.offsetTop + 'px');
+      root.style.setProperty('--fp-kb', kb + 'px');
+      const open = kb > 120;                 // seuil : un vrai clavier logiciel fait > 120px
+      document.body.classList.toggle('fp-kb-open', open);
+      if (open && active && document.activeElement === active) { try { active.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
+    };
+    vv.addEventListener('resize', apply);
+    vv.addEventListener('scroll', apply);
+    document.addEventListener('focusin', (e) => {
+      if (!isField(e.target)) return;
+      active = e.target;
+      // le clavier met ~250-350 ms à s'ouvrir : on recadre puis on centre le champ.
+      setTimeout(apply, 250);
+      setTimeout(() => { if (document.activeElement === active) { try { active.scrollIntoView({ block: 'center' }); } catch (e) {} } }, 380);
+    });
+    document.addEventListener('focusout', () => {
+      active = null;
+      setTimeout(() => { if (!isField(document.activeElement)) { document.body.classList.remove('fp-kb-open'); } }, 120);
+    });
+  } catch (e) {}
+})();
+
 // ⚠️ ICÔNES JAMAIS VIDES — Lucide est chargé en `defer` : il s'exécute APRÈS app.js et les scripts
 // inline de bas de page. Tout ce qui a été peint avec le stub `createIcons` (icônes statiques du HTML,
 // ou 1er rendu synchrone) reste alors VIDE tant que rien ne redessine (bug réel : bouton « Voir » de
