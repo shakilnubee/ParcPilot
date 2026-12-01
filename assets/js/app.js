@@ -8075,26 +8075,19 @@ FP.qrScans = {
         return P + key;
       };
       const cur = (location.pathname.split('/').pop() || 'dashboard.html');
-      // Ouvre le MÊME tiroir latéral que le hamburger (réutilise le backdrop de mobileNav, ou le crée).
-      const drawerOpen = () => {
-        let bd = document.querySelector('.fp-sidebar-backdrop');
-        if (!bd) {
-          bd = document.createElement('div'); bd.className = 'fp-sidebar-backdrop'; document.body.appendChild(bd);
-          bd.addEventListener('click', () => { sb.classList.remove('fp-open'); bd.classList.remove('fp-open'); });
-        }
-        sb.classList.add('fp-open'); bd.classList.add('fp-open');
-      };
 
       const bar = document.createElement('nav');
       bar.className = 'fp-tabbar'; bar.setAttribute('aria-label', 'Navigation principale');
+      // 📱 BARRE À 5 SLOTS (refonte mobile « vraie app ») : les 3 accès les plus utiles + ➕ + « Plus ».
+      // « Plus » ouvre une feuille vers TOUTES les autres rubriques (construite depuis les liens de la
+      // sidebar = source unique → rôles, libellés perso, ordre et nouveautés suivis automatiquement).
+      // Le menu COMPLET (réordonner, déconnexion…) reste accessible par le hamburger en haut (mobileNav).
       const tabs = [
-        { key: 'dashboard.html',     ic: 'home',   lb: 'Accueil'     },
-        { key: 'vehicules.html',     ic: 'car',    lb: 'Véhicules'   },
-        { key: 'conducteurs.html',   ic: 'users',  lb: 'Conducteurs' },
-        { key: '__add__',            ic: 'plus',   lb: 'Ajouter'     },
-        { key: 'amendes.html',       ic: 'ticket', lb: 'Amendes'     },
-        { key: 'notifications.html', ic: 'bell',   lb: 'Alertes'     },
-        { key: '__menu__',           ic: 'menu',   lb: 'Menu'        },
+        { key: 'dashboard.html',     ic: 'home',        lb: 'Accueil'   },
+        { key: 'vehicules.html',     ic: 'car',         lb: 'Véhicules' },
+        { key: '__add__',            ic: 'plus',        lb: 'Ajouter'   },
+        { key: 'notifications.html', ic: 'bell',        lb: 'Alertes'   },
+        { key: '__plus__',           ic: 'layout-grid', lb: 'Plus'      },
       ];
       tabs.forEach(t => {
         if (t.key === '__add__') {
@@ -8105,15 +8098,15 @@ FP.qrScans = {
           b.addEventListener('click', () => { try { FP.haptic && FP.haptic('tap'); } catch (e) {} openQuickAdd(); });
           bar.appendChild(b); return;
         }
-        if (t.key === '__menu__') {
+        if (t.key === '__plus__') {
           const b = document.createElement('button');
-          // « Menu » est actif quand la page courante n'est AUCUN des 4 onglets directs → l'utilisateur
+          // « Plus » est actif quand la page courante n'est AUCUN des onglets directs → l'utilisateur
           // garde toujours un repère « où suis-je » sur les pages hors barre (Factures, Contrats…).
-          const directs = ['dashboard.html', 'vehicules.html', 'conducteurs.html', 'amendes.html', 'notifications.html'];
-          const menuActive = directs.indexOf(cur) === -1;
-          b.type = 'button'; b.className = 'fp-tab' + (menuActive ? ' active' : ''); b.setAttribute('aria-label', 'Menu');
+          const directs = ['dashboard.html', 'vehicules.html', 'notifications.html'];
+          const plusActive = directs.indexOf(cur) === -1;
+          b.type = 'button'; b.className = 'fp-tab fp-tab-more' + (plusActive ? ' active' : ''); b.setAttribute('aria-label', 'Plus');
           b.innerHTML = '<i data-lucide="' + t.ic + '"></i><span class="fp-tab-lb">' + t.lb + '</span>';
-          b.addEventListener('click', () => { try { FP.haptic && FP.haptic('tap'); } catch (e) {} drawerOpen(); });
+          b.addEventListener('click', () => { try { FP.haptic && FP.haptic('tap'); } catch (e) {} openPlus(); });
           bar.appendChild(b); return;
         }
         const a = document.createElement('a');
@@ -8148,6 +8141,42 @@ FP.qrScans = {
       function closeQuickAdd() { scrim.classList.remove('open'); sheet.classList.remove('open'); }
       scrim.addEventListener('click', closeQuickAdd);
       addEventListener('keydown', (e) => { if (e.key === 'Escape') closeQuickAdd(); });
+
+      // ── Feuille « Plus » : toutes les autres rubriques ───────────────────────
+      // SOURCE UNIQUE = les liens de la sidebar (`aside nav a[data-nav]`) → respecte d'office les RÔLES
+      // (liens masqués = non listés), les LIBELLÉS personnalisés, l'ORDRE et toute NOUVELLE rubrique. On
+      // exclut les onglets déjà dans la barre + les pages commerciales (target=_blank). Reconstruite à
+      // CHAQUE ouverture → reflète l'état courant (rôle, onglet actif, nouveautés).
+      const plusScrim = document.createElement('div'); plusScrim.className = 'fp-qa-scrim fp-plus-scrim';
+      const plusSheet = document.createElement('div'); plusSheet.className = 'fp-qa-sheet fp-plus-sheet';
+      const BAR_KEYS = { 'dashboard.html': 1, 'vehicules.html': 1, 'notifications.html': 1 };
+      const buildPlusGrid = () => {
+        const links = Array.prototype.slice.call(document.querySelectorAll('aside nav a[data-nav]'));
+        const parts = links.filter(a => {
+          const k = a.getAttribute('data-nav'); if (!k || BAR_KEYS[k]) return false;
+          if (a.getAttribute('target') === '_blank') return false;           // Brochure / Tarifs (commercial)
+          try { if (a.hidden || getComputedStyle(a).display === 'none') return false; } catch (e) {} // masqué par rôle
+          return true;
+        }).map(a => {
+          const k = a.getAttribute('data-nav');
+          const icoEl = a.querySelector('i[data-lucide],svg'); const ico = icoEl ? icoEl.outerHTML : '';
+          const cl = a.cloneNode(true);
+          Array.prototype.forEach.call(cl.querySelectorAll('i,svg,[class*="badge"],.fp-nav-chev,.fp-subnav'), n => n.remove());
+          const lb = FP.esc ? FP.esc((cl.textContent || '').replace(/\s+/g, ' ').trim()) : (cl.textContent || '').replace(/\s+/g, ' ').trim();
+          const act = (cur === k) ? ' active' : '';
+          return '<a class="fp-qa-item fp-plus-item' + act + '" href="' + a.getAttribute('href') + '" data-nav="' + k + '">'
+            + '<span class="fp-qa-ic fp-plus-ic">' + ico + '</span><span class="fp-plus-lb">' + lb + '</span></a>';
+        }).join('');
+        plusSheet.innerHTML = '<div class="fp-qa-grab"></div><div class="fp-qa-title">Plus</div><div class="fp-qa-grid fp-plus-grid">' + parts + '</div>';
+        if (window.lucide && lucide.createIcons) { try { lucide.createIcons(); } catch (e) {} }
+        try { if (FP.refreshPlusBadges) FP.refreshPlusBadges(); } catch (e) {}
+      };
+      document.body.appendChild(plusScrim); document.body.appendChild(plusSheet);
+      function openPlus() { buildPlusGrid(); plusScrim.classList.add('open'); plusSheet.classList.add('open'); }
+      function closePlus() { plusScrim.classList.remove('open'); plusSheet.classList.remove('open'); }
+      plusScrim.addEventListener('click', closePlus);
+      plusSheet.addEventListener('click', (e) => { if (e.target.closest('.fp-plus-item')) closePlus(); });
+      addEventListener('keydown', (e) => { if (e.key === 'Escape') closePlus(); });
 
       if (window.lucide && lucide.createIcons) { try { lucide.createIcons(); } catch (e) {} }
     } catch (e) {}
@@ -11343,6 +11372,37 @@ FP.reapplyNavBadges = function () {
   try {
     const sv = FP._subnavBadgeVals || {};
     Object.keys(sv).forEach(navFile => { const m = sv[navFile] || {}; Object.keys(m).forEach(tab => FP.setSubnavBadge(navFile, tab, m[tab])); });
+  } catch (e) {}
+  try { FP.refreshPlusBadges(); } catch (e) {}
+};
+// 📱 Pastilles de la barre mobile « Plus » : point AGRÉGÉ sur l'onglet Plus (il y a du travail dans
+// une rubrique qui vit sous « Plus »), + compteur par rubrique dans la feuille ouverte. Même source
+// que la sidebar (`_navBadgeVals`), donc rien à recalculer. Les onglets déjà dans la barre (Alertes…)
+// gardent leur propre pastille via setNavBadge → ils ne comptent PAS dans l'agrégat de Plus.
+FP.refreshPlusBadges = function () {
+  try {
+    const v = FP._navBadgeVals || {};
+    const BAR = { 'dashboard.html': 1, 'vehicules.html': 1, 'notifications.html': 1 };
+    const sheet = document.querySelector('.fp-plus-sheet');
+    let agg = 0;
+    Object.keys(v).forEach(k => {
+      const cnt = (v[k] && v[k][0]) || 0; if (!cnt || BAR[k]) return;
+      agg += cnt;
+      if (sheet) sheet.querySelectorAll('.fp-plus-item[data-nav="' + k + '"]').forEach(a => {
+        let d = a.querySelector('.fp-plus-badge');
+        if (!d) { d = document.createElement('span'); d.className = 'fp-plus-badge'; a.appendChild(d); }
+        d.textContent = cnt > 99 ? '99+' : String(cnt);
+      });
+    });
+    const tab = document.querySelector('.fp-tabbar .fp-tab-more');
+    if (tab) {
+      let d = tab.querySelector('.fp-tab-dot');
+      if (agg > 0) {
+        if (getComputedStyle(tab).position === 'static') tab.style.position = 'relative';
+        if (!d) { d = document.createElement('span'); d.className = 'fp-tab-dot'; d.setAttribute('aria-hidden', 'true'); d.style.cssText = 'position:absolute;top:4px;left:calc(50% + 6px);width:9px;height:9px;border-radius:50%;background:#EF4444;box-shadow:0 0 0 2px #0b1424'; tab.appendChild(d); }
+        tab.title = agg + ' à traiter dans « Plus »';
+      } else if (d) { d.remove(); tab.removeAttribute('title'); }
+    }
   } catch (e) {}
 };
 // Pose/retire une pastille rouge sur un lien de la sidebar (par data-nav ou href), sur toutes ses occurrences.

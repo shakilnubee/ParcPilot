@@ -869,7 +869,7 @@ body.fp-dark .ac-item:hover, body.fp-dark .ac-item.ac-active { background: #2a3a
 .fp-qa-scrim, .fp-qa-sheet { display: none; }
 @media (max-width: 768px), (max-width: 950px) and (max-height: 480px) {
   .fp-tabbar {
-    display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: end;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end;
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 58;
     background: color-mix(in srgb, var(--fp-primary) 96%, transparent);
     -webkit-backdrop-filter: saturate(1.4) blur(12px); backdrop-filter: saturate(1.4) blur(12px);
@@ -940,6 +940,18 @@ body.fp-dark .ac-item:hover, body.fp-dark .ac-item.ac-active { background: #2a3a
   .fp-qa-r { background: #fdeaea; color: #dc2626; }
   .fp-qa-g { background: #e7f6ec; color: #16a34a; }
   .fp-qa-o { background: #fdf1e0; color: #d97706; }
+
+  /* Feuille « Plus » : réutilise la feuille d'ajout rapide (dark-aware via les tokens). Liste
+     défilable (beaucoup de rubriques), icône à l'accent, onglet actif surligné, compteur par item. */
+  .fp-plus-sheet { max-height: 82vh; display: flex; flex-direction: column; }
+  .fp-plus-grid { overflow: auto; -webkit-overflow-scrolling: touch; padding-bottom: .2rem; }
+  .fp-plus-item { position: relative; min-height: 56px; }
+  .fp-plus-ic { background: color-mix(in srgb, var(--fp-accent) 14%, transparent); color: var(--fp-accent); }
+  .fp-plus-ic svg, .fp-plus-ic i[data-lucide] { color: var(--fp-accent); stroke: var(--fp-accent); }
+  .fp-plus-lb { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fp-plus-item.active { border-color: var(--fp-accent); background: color-mix(in srgb, var(--fp-accent) 10%, transparent); }
+  .fp-plus-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #EF4444; color: #fff; font-size: .72rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+  .fp-tab-more { position: relative; }
 }
 @media (min-width: 769px) and (min-height: 481px) { .fp-tabbar, .fp-qa-scrim, .fp-qa-sheet { display: none !important; } }
 
