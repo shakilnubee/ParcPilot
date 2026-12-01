@@ -543,16 +543,30 @@
             <div id="dash-podium" class="space-y-1" hidden></div>
             <div id="dash-podium-galerie"></div>
           </div>
-          <!-- Tâches à faire (à droite du podium) -->
-          <div class="card p-6">
-            <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
-              <div>
-                <h3 class="font-bold text-slate-900"><span data-edit-key="dashboard.w_taches">📋 Tâches à faire</span> <span id="dash-taches-count" class="text-sm font-semibold" style="color:var(--fp-muted)"></span></h3>
-                <p class="text-xs text-slate-500">Les prochaines tâches à traiter (dont celles créées automatiquement)</p>
+          <!-- Colonne droite : Tâches à faire + Mails à vérifier (empilés ; ils passent sous le podium sur mobile) -->
+          <div style="display:flex;flex-direction:column;gap:1.5rem">
+            <!-- Tâches à faire -->
+            <div class="card p-6">
+              <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+                <div>
+                  <h3 class="font-bold text-slate-900"><span data-edit-key="dashboard.w_taches">📋 Tâches à faire</span> <span id="dash-taches-count" class="text-sm font-semibold" style="color:var(--fp-muted)"></span></h3>
+                  <p class="text-xs text-slate-500">Les prochaines tâches à traiter (dont celles créées automatiquement)</p>
+                </div>
+                <a href="pages/taches.html" class="text-xs font-semibold flex-shrink-0 whitespace-nowrap" style="color:var(--fp-accent)">Voir tout →</a>
               </div>
-              <a href="pages/taches.html" class="text-xs font-semibold flex-shrink-0 whitespace-nowrap" style="color:var(--fp-accent)">Voir tout →</a>
+              <div id="dash-taches-list" class="text-sm"></div>
             </div>
-            <div id="dash-taches-list" class="text-sm"></div>
+            <!-- Mails à vérifier (aperçu cliquable ; traitement dans Suivi & alertes → À vérifier). CEO/Admin only. -->
+            <div class="card p-6" id="dash-mails-card" hidden>
+              <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+                <div>
+                  <h3 class="font-bold text-slate-900">📨 Mails à vérifier <span id="dash-mails-count" class="text-sm font-semibold" style="color:var(--fp-muted)"></span></h3>
+                  <p class="text-xs text-slate-500">Les derniers mails de flotte en attente de vérification</p>
+                </div>
+                <a href="pages/notifications.html?tab=averifier" class="text-xs font-semibold flex-shrink-0 whitespace-nowrap" style="color:var(--fp-accent)">Voir tout →</a>
+              </div>
+              <div id="dash-mails-list" class="text-sm"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -641,6 +655,8 @@
 })();
 </script>
 <script src="assets/js/app.min.js?v=20261130c"></script>
+<!-- Carte « Mails à vérifier » du Tableau de bord : SOURCE UNIQUE = module « À vérifier » (FP_AVERIFIER.loadPending). -->
+<script src="assets/js/gmail-a-verifier.js?v=20261201a"></script>
 <!-- Upsell gestion déléguée : visible uniquement pour les ADMINS clients (ni CEO, ni gestionnaire, ni salarié), masquable -->
 <script>
 (function(){
@@ -806,6 +822,75 @@
   // Filet de sécurité : si « fp:data-ready » n'arrive jamais (hors-ligne, cache vide, aucune donnée à
   // charger), on débloque quand même l'affichage pour ne jamais rester figé sur « Chargement… ».
   setTimeout(function () { _dashTachesReady = true; renderDashTaches(); }, 1500);
+
+  // ===== Carte « Mails à vérifier » — APERÇU cliquable (SOURCE UNIQUE = onglet « À vérifier », FP_AVERIFIER) =====
+  // Réservée CEO/Admin (mêmes droits que l'onglet, cf. gateAVerifierTab). Le compteur = TOTAL de la file (même
+  // règle _estPending que l'onglet et la pastille) ; la carte n'affiche que les 3 plus récents. AUCUN traitement
+  // ici : chaque ligne OUVRE le mail dans Suivi & alertes → À vérifier (une seule file de traitement partagée).
+  // Rafraîchi par le MÊME mécanisme que le reste du dashboard (fp:data-ready + focus + visibilitychange).
+  (function () {
+    const card = document.getElementById('dash-mails-card');
+    const list = document.getElementById('dash-mails-list');
+    const cnt = document.getElementById('dash-mails-count');
+    if (!card || !list) return;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const autorise = () => { try { const r = (window.FP && FP.role) ? (FP.role() || '') : ''; return r === 'ceo' || r === 'admin'; } catch (e) { return false; } };
+    const AV = () => window.FP_AVERIFIER || null;
+    const typeLabel = it => { const A = AV(); const m = (A && A.DOMAINE_LABEL) || {}; return m[it && it.domaine] || m.inconnu || '❓ À qualifier'; };
+    // Véhicule concerné si identifié, sinon dossier (avis/sinistre) si renseigné — sinon rien (on n'invente pas).
+    const dossierLabel = it => {
+      const A = AV();
+      const v = (A && A.vehLabel) ? A.vehLabel(it) : '';
+      if (v) return '🚗 ' + v;
+      const ref = (it && it.dossier_ref) || {};
+      if (ref.numeroAvis || ref.sinistreKey || ref.dossierId) return '📂 ' + ((A && A.refSummary) ? A.refSummary(ref) : '');
+      return '';
+    };
+    let _busy = false;
+    function renderMails() {
+      if (!autorise()) { card.hidden = true; return; }        // gestionnaire/chauffeur : pas d'accès aux mails → pas de carte
+      const A = AV();
+      if (!A || !A.loadPending) { card.hidden = true; return; }
+      card.hidden = false;
+      if (_busy) return; _busy = true;
+      A.loadPending(function (res, err) {
+        _busy = false;
+        if (err) { // jamais d'échec silencieux : on dit que c'est indisponible (le compteur reste vide)
+          const h = '<span class="text-slate-500">Mails indisponibles pour le moment.</span>';
+          if (list._lastHtml !== h) { list._lastHtml = h; list.innerHTML = h; } if (cnt) cnt.textContent = '';
+          return;
+        }
+        const items = (res && res.items) || [];
+        const total = (res && res.count) || 0;
+        if (cnt) cnt.textContent = total ? '· ' + total : '';
+        if (!total) {
+          const h = '<span class="text-slate-500">Aucun mail à vérifier 🎉</span>';
+          if (list._lastHtml !== h) { list._lastHtml = h; list.innerHTML = h; }
+          return;
+        }
+        const shown = items.slice(0, 3);
+        const fmt = it => (A.fmtDate ? A.fmtDate(it.recu_le || it.cree_le) : '');
+        let html = shown.map(it => {
+          const dl = dossierLabel(it);
+          const sub = esc(typeLabel(it)) + (dl ? ' · ' + esc(dl) : '');
+          return `<a href="pages/notifications.html?tab=averifier&mail=${encodeURIComponent(it.id)}" class="flex items-center justify-between gap-3 py-1.5 border-b border-slate-100 last:border-0 hover:bg-slate-50 rounded px-1" style="text-decoration:none;color:inherit">
+            <span class="min-w-0" style="flex:1 1 auto;overflow:hidden">
+              <span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600">${esc(it.objet || '(sans objet)')}</span>
+              <span class="text-xs" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fp-muted)">${sub}</span>
+            </span>
+            <span class="text-xs text-slate-400 flex-shrink-0" style="align-self:flex-start;padding-top:1px;white-space:nowrap">${esc(fmt(it))}</span>
+          </a>`;
+        }).join('');
+        if (total > shown.length) html += `<a href="pages/notifications.html?tab=averifier" class="block text-center text-xs font-semibold mt-2" style="color:var(--fp-accent)">Voir les ${total} mails →</a>`;
+        if (list._lastHtml === html) return;
+        list._lastHtml = html; list.innerHTML = html;
+      });
+    }
+    renderMails();
+    window.addEventListener('fp:data-ready', renderMails);
+    window.addEventListener('focus', renderMails);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) renderMails(); });
+  })();
 
   // Amendes restant à payer (statut « à payer ») — TOUTES années (l'argent dû reste dû, 2026 comme 2027).
   const amendesAPayer = (data.amendes || []).filter(a => FP.estAPayer(a)).length;

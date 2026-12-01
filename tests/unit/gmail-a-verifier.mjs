@@ -131,5 +131,34 @@ t('aucun PDF → aucun=true, factureIdx null', (function(){ const c = A.classerP
 const detDkv = A.detailHtml(dkv);
 t('détail DKV : « Facture · sélectionnée pour l’import » + « Relevé · exclu »', /Facture · sélectionnée pour l’import/.test(detDkv) && /Relevé · exclu de l’import/.test(detDkv));
 
+// --- Règle « en attente » (source unique) + tri + loadPending (aperçu Tableau de bord) ---
+t('_estPending : statut vide → en attente', A._estPending({}) === true && A._estPending({ statut: '' }) === true && A._estPending({ statut: null }) === true);
+t('_estPending : a_verifier → en attente', A._estPending({ statut: 'a_verifier' }) === true);
+t('_estPending : traités/ignorés/retirés → PAS en attente', !A._estPending({ statut: 'applique' }) && !A._estPending({ statut: 'ignore' }) && !A._estPending({ statut: 'confirme' }) && !A._estPending({ statut: 'retire' }) && !A._estPending({ statut: 'ouvert' }));
+t('_recu : recu_le prioritaire, repli cree_le', A._recu({ recu_le: '2026-11-25T09:00:00Z' }) > A._recu({ recu_le: '2026-11-20T09:00:00Z' }) && A._recu({ cree_le: '2026-11-22T09:00:00Z' }) > 0 && A._recu({}) === 0);
+
+// loadPending : stub minimal de FP.supabase (thenable chaînable). Vérifie filtrage (en attente seulement),
+// comptage (= total de la file, même règle que l'onglet) et tri (plus récent d'abord).
+const ROWS = [
+  { id: 'a', statut: 'a_verifier', recu_le: '2026-11-20T08:00:00Z', objet: 'vieux' },
+  { id: 'b', statut: 'applique',   recu_le: '2026-11-28T08:00:00Z', objet: 'traité (exclu)' },
+  { id: 'c', statut: null,         cree_le: '2026-11-27T08:00:00Z', objet: 'sans statut → en attente' },
+  { id: 'd', statut: 'a_verifier', recu_le: '2026-11-25T08:00:00Z', objet: 'récent' },
+  { id: 'e', statut: 'ignore',     recu_le: '2026-11-29T08:00:00Z', objet: 'ignoré (exclu)' },
+];
+globalThis.window.FP.supabase = { from: () => ({ select: () => ({ or: () => ({ order: () => ({ limit: () => ({
+  then: (onF) => { try { onF({ data: ROWS, error: null }); } catch (e) {} return { catch: () => {} }; }
+}) }) }) }) }) };
+let _lp = null; A.loadPending((res) => { _lp = res; });
+t('loadPending : compteur = file en attente (3), exclut traités/ignorés', _lp && _lp.count === 3, _lp && _lp.count);
+t('loadPending : items ne contiennent que les « en attente »', _lp && _lp.items.every(A._estPending) && !_lp.items.some(x => x.id === 'b' || x.id === 'e'));
+t('loadPending : tri du plus récent au plus ancien (c=27 > d=25 > a=20)', _lp && _lp.items.map(x => x.id).join('') === 'cda', _lp && _lp.items.map(x => x.id).join(''));
+// erreur → cb(null, err) : jamais d'échec silencieux côté appelant
+globalThis.window.FP.supabase = { from: () => ({ select: () => ({ or: () => ({ order: () => ({ limit: () => ({
+  then: (onF) => { onF({ data: null, error: { message: 'boom' } }); return { catch: () => {} }; }
+}) }) }) }) }) };
+let _lperr = 'none'; A.loadPending((res, e) => { _lperr = e ? 'err' : 'ok'; });
+t('loadPending : erreur de lecture remontée (cb err)', _lperr === 'err');
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
