@@ -11187,6 +11187,7 @@ FP.notifCounts = function () {
 FP.applyNotifBadges = function () {
   const nc = FP.notifCounts();
   const sinN = FP.declCondSinCount || 0;
+  const supN = FP._supportCount || 0;   // Aide & questions : CEO = demandes à traiter ; client = réponses non lues.
   FP._navBadgeVals = {
     'sinistres.html': sinN > 0
       ? [sinN, sinN + ' déclaration(s) sinistre/problème en attente', 'num']
@@ -11194,11 +11195,71 @@ FP.applyNotifBadges = function () {
     'notifications.html': nc.aTraiter > 0
       ? [nc.aTraiter, nc.aTraiter + ' à traiter (relances + à compléter + à vérifier)', 'num']
       : [(nc.nouveautes > 0 ? 1 : 0), 'Nouveautés à traiter', 'dot'],
+    'aide.html': supN > 0 ? [supN, supN + ' demande(s) de support', 'num'] : [0, '', 'num'],
   };
   FP._subnavBadgeVals = {
     'notifications.html': { relances: nc.relances, complet: nc.aCompleter, averifier: nc.aVerifier }
   };
   try { FP.reapplyNavBadges(); } catch (e) {}
+};
+
+// ===== SUPPORT « Aide & questions » — fil de conversation multi-sociétés (SOURCE UNIQUE) ==============
+// Données : table `messages` (la demande) + `support_messages` (le fil). Cloisonnement = RLS (l'auteur voit
+// SA demande, le support = CEO voit tout) → vrai même si on ouvre l'URL d'une demande. Tout rendu passe par
+// FP.esc côté UI. Un seul helper par concept (réf, statut, non-lu), réutilisé par la page ET la pastille.
+FP.support = {
+  CATS: [{ k: 'question', l: 'Question' }, { k: 'probleme', l: 'Problème technique' }, { k: 'suggestion', l: 'Suggestion' }],
+  catLabel(k) { const c = (this.CATS || []).find(x => x.k === k); return c ? c.l : ''; },
+  // Référence lisible et stable, déduite de l'id (cherchable). Ex. #AQ-3F9C2A.
+  ref(m) { return '#AQ-' + String((m && m.id) || '').replace(/[^0-9a-f]/gi, '').slice(0, 6).toUpperCase(); },
+  statutLabel(s) { return ({ nouveau: 'Nouveau', en_cours: 'En cours', repondu: 'Répondu', resolu: 'Résolu', ouvert: 'Nouveau', clos: 'Résolu' })[s] || s || 'Nouveau'; },
+  _lastMsgAt(m) { return (m && (m.last_msg_at || m.created_at)) || null; },
+  // Réponse du support NON LUE par le client (indicateur côté « Mes demandes »).
+  unreadClient(m) {
+    if (!m || m.last_msg_role !== 'support') return false;
+    const last = this._lastMsgAt(m); if (!last) return false;
+    return !m.vu_client_at || new Date(m.vu_client_at).getTime() < new Date(last).getTime();
+  },
+  // Demande « à traiter » côté support (nouvelle, ou le client a répondu, et pas encore résolue).
+  aTraiterSupport(m) { const s = m && m.statut; if (s === 'resolu' || s === 'clos') return false; return s === 'nouveau' || s === 'ouvert' || (m && m.last_msg_role === 'client'); },
+  // Nouveauté NON LUE côté support (pour l'indicateur de ligne), même logique que la pastille.
+  unreadSupport(m) {
+    if (!m) return false; if (!this.aTraiterSupport(m)) return false;
+    const last = this._lastMsgAt(m); if (!last) return false;
+    return !m.vu_support_at || new Date(m.vu_support_at).getTime() < new Date(last).getTime();
+  },
+  async listeDemandes() {
+    try {
+      const r = await FP.supabase.from('messages').select('*').order('last_msg_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(1000);
+      return r.error ? { error: r.error } : { data: r.data || [] };
+    } catch (e) { return { error: e }; }
+  },
+  async fil(messageId) {
+    try {
+      const r = await FP.supabase.from('support_messages').select('*').eq('message_id', messageId).order('created_at', { ascending: true });
+      return r.error ? { error: r.error } : { data: r.data || [] };
+    } catch (e) { return { error: e }; }
+  },
+  async nouvelleDemande(d) {
+    d = d || {};
+    const rec = { sujet: (d.sujet || '').trim() || null, body: (d.body || '').trim(), categorie: d.categorie || null,
+      societe: (FP.activeSociete && FP.activeSociete() !== '__all__') ? FP.activeSociete() : null,
+      email: (FP.profile && FP.profile.email) || null };
+    return FP.supabase.from('messages').insert(rec).select().single();
+  },
+  async envoyer(messageId, body) { return FP.supabase.from('support_messages').insert({ message_id: messageId, body: (body || '').trim() }).select().single(); },
+  async marquerVu(messageId) { try { return await FP.supabase.rpc('fp_support_vu', { p_message_id: messageId }); } catch (e) { return { error: e }; } },
+  async clore(messageId) { return FP.supabase.from('messages').update({ statut: 'resolu', updated_at: new Date().toISOString() }).eq('id', messageId); },
+  // Compteur de la pastille (sidebar « Aide ») : support(CEO)=à traiter non lues ; client=réponses non lues.
+  async count() {
+    try {
+      if (!FP.supabase) return 0;
+      const r = await FP.supabase.from('messages').select('statut,last_msg_role,last_msg_at,created_at,vu_client_at,vu_support_at,user_id').limit(1000);
+      if (r.error) return 0;
+      const isCEO = !!(FP.isCEO && FP.isCEO());
+      return (r.data || []).filter(m => isCEO ? FP.support.unreadSupport(m) : FP.support.unreadClient(m)).length;
+    } catch (e) { return 0; }
+  }
 };
 
 // Badge rouge « demandes conducteur » (déclarations envoyées depuis le QR véhicule, statut 'nouveau')
@@ -11255,6 +11316,8 @@ FP.refreshDeclCondBadge = async () => {
     // BADGE « Suivi & alertes » = demandes conducteur (km, état des lieux, question) + signatures reçues + scans QR.
     // NOUVEAUTÉS (réceptions non vues) = point sur « Suivi & alertes », jamais additionnées au travail.
     FP._notifNouveautes = FP.declCondKmCount + FP.declCondEdlCount + FP.declCondQuestionCount + FP.declCondAutreCount + edlUnseen + scanUnseen + offreUnseen + resaUnseen;
+    // Support « Aide & questions » : compteur de la pastille (ne bloque jamais le reste du badge).
+    try { if (FP.support && FP.support.count) FP._supportCount = await FP.support.count(); } catch (e) {}
     FP.applyNotifBadges();
   } catch (e) {}
 };

@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261201d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261201c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261201d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261201c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261201d">
 <style>
   .chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -108,39 +108,13 @@
   <main class="flex-1 p-6 md:p-10 max-w-4xl">
     <div class="mb-6">
       <h1 class="text-2xl font-extrabold" style="color:var(--fp-primary)">Aide &amp; questions</h1>
-      <p class="text-slate-500 text-sm mt-1" id="aide-sub">Une question, une demande ? Écris-la ici, la réponse apparaîtra sur cette page.</p>
+      <p class="text-slate-500 text-sm mt-1" id="aide-sub">Une question, une demande ? Pose-la ici — tu suis la réponse dans ton espace.</p>
     </div>
-
-    <!-- Vue utilisateur : poser une question -->
-    <div id="aide-user" class="hidden">
-      <div class="card p-6 mb-6">
-        <div class="field-label">Sujet</div>
-        <input id="q-sujet" class="field-input mb-3" placeholder="ex. Problème avec ma carte carburant" />
-        <div class="field-label">Ta question / demande</div>
-        <textarea id="q-body" class="field-input" rows="5" placeholder="Décris ta demande…" style="resize:vertical;font-family:inherit"></textarea>
-        <div class="flex items-center gap-3 mt-3">
-          <button id="q-send" class="btn btn-dark"><i data-lucide="send" class="w-4 h-4"></i> Envoyer</button>
-          <span id="q-status" class="text-sm"></span>
-        </div>
-      </div>
-      <h2 class="font-bold text-slate-900 mb-3">Mes questions</h2>
-      <div id="q-list" class="space-y-3"></div>
-    </div>
-
-    <!-- Vue CEO : boîte de réception -->
-    <div id="aide-ceo" class="hidden">
-      <div class="flex items-center gap-2 mb-4 flex-wrap" id="ceo-filters">
-        <button class="chip active" data-f="all">Toutes</button>
-        <button class="chip" data-f="ouvert">En attente</button>
-        <button class="chip" data-f="repondu">Répondues</button>
-        <button class="chip" data-f="clos">Closes</button>
-      </div>
-      <div id="inbox-list" class="space-y-3"></div>
-    </div>
+    <div id="aide-root"><p class="text-sm text-slate-400">Chargement…</p></div>
   </main>
 </div>
 
-<script src="../assets/js/supabase-client.js?v=20261201c"></script>
+<script src="../assets/js/supabase-client.js?v=20261201d"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -156,135 +130,181 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261201c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261201d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261201c"></script>
+<script src="../assets/js/app.min.js?v=20261201d"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
-  const nl2br = s => esc(s).replace(/\n/g, '<br>');
-  let ME = null;
+  const norm = s => (window.FP && FP.norm) ? FP.norm(s) : String(s==null?'':s).toLowerCase();
+  const S = () => (window.FP && FP.support) || null;
+  let ME=null, isCEO=false, DEMANDES=[], OPEN=null, FIL=[];
+  let cTab='nouvelle', cStatut='all', cSoc='all', cQ='';
+  let draft={ sujet:'', body:'', cat:'probleme' };
 
-  function ready(cb, n){ n = n || 0; if (window.FP && FP.supabase) return cb(); if (n > 60) return; setTimeout(() => ready(cb, n + 1), 120); }
+  (function style(){ if (document.getElementById('sup-style')) return; const s=document.createElement('style'); s.id='sup-style';
+    s.textContent=[
+      '.sup-tabs{display:flex;gap:8px;margin-bottom:14px}',
+      '.sup-tab{flex:1;border:1px solid var(--fp-border,#E2E8F0);border-radius:10px;padding:10px;text-align:center;font-weight:700;font-size:.9rem;background:var(--fp-card,#fff);color:var(--fp-muted,#64748B);cursor:pointer}',
+      '.sup-tab.on{background:var(--fp-primary,#0B1E3D);border-color:var(--fp-primary,#0B1E3D);color:#fff}',
+      '.sup-row{border:1px solid var(--fp-border,#E2E8F0);border-radius:12px;padding:11px 13px;background:var(--fp-card,#fff);cursor:pointer;margin-bottom:8px}',
+      '.sup-row:hover{border-color:var(--fp-primary,#2563EB)}',
+      '.sup-row.unread{border-left:3px solid var(--fp-accent,#F97316)}',
+      'body.fp-dark .sup-row{background:#0b1220;border-color:#243044}',
+      '.sup-ref{font-family:ui-monospace,Menlo,monospace;font-size:.72rem;color:var(--fp-muted,#64748B)}',
+      '.sup-msgs{display:flex;flex-direction:column;gap:8px;margin:8px 0 12px}',
+      '.sup-b{max-width:84%;padding:8px 11px;border-radius:12px;font-size:.88rem;white-space:pre-wrap;word-break:break-word}',
+      '.sup-b.them{align-self:flex-start;background:var(--fp-bg,#F1F5F9);border:1px solid var(--fp-border,#E2E8F0);border-bottom-left-radius:4px}',
+      '.sup-b.me{align-self:flex-end;background:#FFF1E6;border:1px solid var(--fp-accent,#F97316);border-bottom-right-radius:4px}',
+      'body.fp-dark .sup-b.them{background:#0b1220;border-color:#243044}body.fp-dark .sup-b.me{background:#2a1c0e}',
+      '.sup-who{font-size:.68rem;font-weight:700;opacity:.75;margin-bottom:2px}',
+      '.sup-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--fp-accent,#F97316);box-shadow:0 0 0 3px rgba(249,115,22,.18);margin-left:4px;vertical-align:middle}'
+    ].join(''); document.head.appendChild(s); })();
+
+  function ready(cb,n){ n=n||0; if (window.FP && FP.supabase && FP.support) return cb(); if (n>80) return cb(); setTimeout(()=>ready(cb,n+1),120); }
   ready(async () => {
-    try { const u = await FP.supabase.auth.getUser(); ME = u && u.data && u.data.user; } catch (e) {}
-    const isCEO = !!(FP.isCEO && FP.isCEO());
-    if (isCEO) { $('aide-ceo').classList.remove('hidden'); $('aide-sub').textContent = 'Boîte de réception — les questions et demandes des utilisateurs.'; initCeo(); }
-    else { $('aide-user').classList.remove('hidden'); initUser(); }
-    if (window.lucide) lucide.createIcons();
+    try { const u = await FP.supabase.auth.getUser(); ME = u && u.data && u.data.user; } catch(e){}
+    isCEO = !!(FP.isCEO && FP.isCEO());
+    await load(); render();
   });
 
-  async function fetchMessages(){
-    const { data, error } = await FP.supabase.from('messages').select('*').order('created_at', { ascending: false });
-    return error ? { error } : { data: data || [] };
+  async function load(){ const s=S(); if(!s){ DEMANDES=[]; return; } const r=await s.listeDemandes(); DEMANDES = r.error ? {_err:r.error} : r.data; }
+  function fmt(d){ try{ const dt=new Date(d); if(isNaN(dt.getTime())) return ''; return dt.toLocaleString('fr-FR',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
+  function statutBadge(s){ const map={ nouveau:['Nouveau','#3730A3','#E0E7FF'], en_cours:['En cours','#92400E','#FEF3C7'], repondu:['Répondu','#166534','#DCFCE7'], resolu:['Résolu','#475569','#E2E8F0'], ouvert:['Nouveau','#3730A3','#E0E7FF'], clos:['Résolu','#475569','#E2E8F0'] }; const [l,c,b]=map[s]||map.nouveau; return `<span style="font-size:11px;font-weight:700;padding:2px 9px;border-radius:9999px;color:${c};background:${b}">${l}</span>`; }
+  function mapStatut(s){ return s==='ouvert'?'nouveau':(s==='clos'?'resolu':s); }
+  function dem(m){ return (m.email||'Client')+(m.societe?` (${m.societe})`:''); }
+  function errBox(e){ const msg=(e&&e.message)||''; const t=/does not exist|schema cache|relation .* does not/i.test(msg)?'Support pas encore activé — la migration support_messages doit être appliquée (staging puis prod).':(msg||'Erreur.'); return `<div class="card p-4 text-sm" style="color:#B45309;background:#FFFBEB;border-color:#FDE68A">${esc(t)}</div>`; }
+
+  function render(){ const root=$('aide-root'); if(!root) return; if(DEMANDES && DEMANDES._err) return void(root.innerHTML=errBox(DEMANDES._err)); if(OPEN) return renderDetail(root); return isCEO?renderCeo(root):renderClient(root); }
+  function arr(){ return Array.isArray(DEMANDES)?DEMANDES:[]; }
+
+  // ---------- CLIENT ----------
+  function renderClient(root){
+    const s=S(); $('aide-sub').textContent='Une question, une demande ? Pose-la ici — tu suis la réponse dans ton espace.';
+    const n=arr().length, unread=arr().filter(m=>s.unreadClient(m)).length;
+    root.innerHTML=`<div class="sup-tabs">
+        <div class="sup-tab ${cTab==='nouvelle'?'on':''}" data-tab="nouvelle">✍️ Nouvelle demande</div>
+        <div class="sup-tab ${cTab==='mes'?'on':''}" data-tab="mes">📂 Mes demandes${unread?' <span class="sup-dot"></span>':(n?` <span style="opacity:.7">(${n})</span>`:'')}</div>
+      </div><div id="sup-body"></div>`;
+    root.querySelectorAll('[data-tab]').forEach(t=>t.addEventListener('click',()=>{ cTab=t.dataset.tab; render(); }));
+    if (cTab==='nouvelle') renderForm(); else renderMes();
+  }
+  function renderForm(){
+    const s=S(); const cats=s.CATS.map(c=>`<button type="button" class="chip ${draft.cat===c.k?'active':''}" data-cat="${c.k}">${esc(c.l)}</button>`).join('');
+    $('sup-body').innerHTML=`<div class="card p-6">
+      <div class="field-label">Catégorie</div><div class="flex items-center gap-2 mb-3 flex-wrap" id="sup-cats">${cats}</div>
+      <div class="field-label">Sujet</div><input id="sup-sujet" class="field-input mb-3" placeholder="ex. Facture DKV absente de « À vérifier »" value="${esc(draft.sujet)}" />
+      <div class="field-label">Votre message</div><textarea id="sup-body-in" class="field-input" rows="5" placeholder="Décris ta demande…" style="resize:vertical;font-family:inherit">${esc(draft.body)}</textarea>
+      <div class="flex items-center gap-3 mt-3"><button id="sup-send" class="btn btn-dark"><i data-lucide="send" class="w-4 h-4"></i> Envoyer la demande</button><span id="sup-status" class="text-sm"></span></div></div>`;
+    if (window.lucide) lucide.createIcons();
+    $('sup-cats').querySelectorAll('[data-cat]').forEach(b=>b.addEventListener('click',()=>{ draft.cat=b.dataset.cat; $('sup-cats').querySelectorAll('[data-cat]').forEach(x=>x.classList.toggle('active',x===b)); }));
+    $('sup-sujet').addEventListener('input',e=>draft.sujet=e.target.value);
+    $('sup-body-in').addEventListener('input',e=>draft.body=e.target.value);
+    $('sup-send').addEventListener('click', sendNouvelle);
+  }
+  async function sendNouvelle(){
+    const s=S(); const sujet=($('sup-sujet').value||'').trim(), body=($('sup-body-in').value||'').trim(); const st=$('sup-status');
+    if(!body){ st.textContent='Écris ton message avant d’envoyer.'; st.style.color='#DC2626'; return; }
+    const btn=$('sup-send'); btn.disabled=true; st.textContent='Envoi…'; st.style.color='#059669';
+    const { data, error } = await s.nouvelleDemande({ sujet, body, categorie:draft.cat });
+    if(error){ btn.disabled=false; st.textContent=(error.message||'Échec de l’envoi.'); st.style.color='#DC2626'; return; } // texte conservé
+    draft={ sujet:'', body:'', cat:draft.cat };
+    await load(); try{ FP.refreshDeclCondBadge&&FP.refreshDeclCondBadge(); }catch(e){}
+    OPEN=data; FIL=[]; cTab='mes'; render();
+  }
+  function renderMes(){
+    const s=S(); let list=arr().slice();
+    if(cStatut!=='all') list=list.filter(m=>mapStatut(m.statut)===cStatut);
+    if(cQ){ const q=norm(cQ); list=list.filter(m=>norm(m.sujet).includes(q)||norm(m.body).includes(q)||norm(s.ref(m)).includes(q)||norm(s.catLabel(m.categorie)).includes(q)); }
+    const chips=['all|Toutes','en_cours|En cours','repondu|Répondues','resolu|Résolues'].map(o=>{const p=o.split('|');return `<button class="chip ${cStatut===p[0]?'active':''}" data-st="${p[0]}">${p[1]}</button>`;}).join('');
+    const rows=list.length?list.map(rowMes).join(''):(cQ?emptySearch():`<div class="card p-6 text-center text-slate-500 text-sm">Tu n’as pas encore de demande.<br><span class="text-xs">Pose ta première question dans « Nouvelle demande ».</span></div>`);
+    $('sup-body').innerHTML=`<div style="display:flex;gap:6px;align-items:center;border:1px solid var(--fp-border);border-radius:10px;padding:8px 11px;margin-bottom:10px;color:var(--fp-muted)">🔎 <input id="sup-q" placeholder="Rechercher un sujet, une référence (#AQ-…), un mot…" value="${esc(cQ)}" style="flex:1;border:none;background:transparent;outline:none;color:inherit;font-size:.86rem"></div><div class="flex items-center gap-2 mb-3 flex-wrap">${chips}</div>${rows}`;
+    wireSearch(renderMes); $('sup-body').querySelectorAll('[data-st]').forEach(b=>b.addEventListener('click',()=>{ cStatut=b.dataset.st; renderMes(); }));
+    $('sup-body').querySelectorAll('[data-open]').forEach(r=>r.addEventListener('click',()=>openDemande(r.dataset.open)));
+  }
+  function rowMes(m){ const s=S(); const u=s.unreadClient(m);
+    return `<div class="sup-row ${u?'unread':''}" data-open="${esc(m.id)}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="font-weight:700;font-size:.9rem">${esc(m.sujet||'(sans sujet)')}${u?'<span class="sup-dot" title="réponse non lue"></span>':''}</div>${statutBadge(m.statut)}</div><div style="font-size:.74rem;color:var(--fp-muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap"><span class="sup-ref">${esc(s.ref(m))}</span>${m.categorie?`<span>${esc(s.catLabel(m.categorie))}</span>`:''}<span>${u?'Support a répondu':'Dernier échange'} · ${fmt(s._lastMsgAt(m))}</span></div></div>`;
+  }
+  function emptySearch(){ return `<div class="card p-6 text-center text-slate-500 text-sm">🔎 Aucun résultat pour « ${esc(cQ)} »<br><span class="text-xs">Essaie un autre mot ou retire les filtres.</span></div>`; }
+
+  // ---------- SUPPORT (CEO) ----------
+  function renderCeo(root){
+    const s=S(); const aTraiter=arr().filter(m=>s.aTraiterSupport(m)).length;
+    $('aide-sub').textContent=aTraiter?`${aTraiter} demande(s) à traiter.`:'Support — tout est traité 🎉';
+    let list=arr().slice();
+    if(cStatut==='atraiter') list=list.filter(m=>s.aTraiterSupport(m)); else if(cStatut!=='all') list=list.filter(m=>mapStatut(m.statut)===cStatut);
+    if(cSoc!=='all') list=list.filter(m=>(m.societe||'')===cSoc);
+    if(cQ){ const q=norm(cQ); list=list.filter(m=>norm(m.sujet).includes(q)||norm(m.body).includes(q)||norm(m.email).includes(q)||norm(m.societe).includes(q)||norm(s.ref(m)).includes(q)); }
+    const socs=[...new Set(arr().map(m=>m.societe).filter(Boolean))];
+    const socChips=socs.map(x=>`<button class="chip ${cSoc===x?'active':''}" data-soc="${esc(x)}">🏢 ${esc(x)}</button>`).join('');
+    const stChips=[`atraiter|À traiter (${aTraiter})`,'all|Toutes','en_cours|En cours','repondu|Répondues','resolu|Résolues'].map(o=>{const p=o.split('|');return `<button class="chip ${cStatut===p[0]?'active':''}" data-st="${p[0]}">${p[1]}</button>`;}).join('');
+    const rows=list.length?list.map(rowCeo).join(''):(cQ?emptySearch():`<div class="card p-6 text-center text-slate-500 text-sm">Aucune demande dans cette vue.</div>`);
+    root.innerHTML=`<div style="display:flex;gap:6px;align-items:center;border:1px solid var(--fp-border);border-radius:10px;padding:8px 11px;margin-bottom:10px;color:var(--fp-muted)">🔎 <input id="sup-q" placeholder="Rechercher (société, demandeur, sujet, #réf)…" value="${esc(cQ)}" style="flex:1;border:none;background:transparent;outline:none;color:inherit;font-size:.86rem"></div><div class="flex items-center gap-2 mb-2 flex-wrap">${stChips}</div>${socChips?`<div class="flex items-center gap-2 mb-3 flex-wrap"><button class="chip ${cSoc==='all'?'active':''}" data-soc="all">Toutes sociétés</button>${socChips}</div>`:''}${rows}`;
+    wireSearch(()=>renderCeo($('aide-root')));
+    root.querySelectorAll('[data-st]').forEach(b=>b.addEventListener('click',()=>{ cStatut=b.dataset.st; renderCeo(root); }));
+    root.querySelectorAll('[data-soc]').forEach(b=>b.addEventListener('click',()=>{ cSoc=b.dataset.soc; renderCeo(root); }));
+    root.querySelectorAll('[data-open]').forEach(r=>r.addEventListener('click',()=>openDemande(r.dataset.open)));
+  }
+  function rowCeo(m){ const s=S(); const u=s.unreadSupport(m);
+    return `<div class="sup-row ${u?'unread':''}" data-open="${esc(m.id)}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="font-weight:700;font-size:.9rem">${esc(m.sujet||'(sans sujet)')}${u?'<span class="sup-dot"></span>':''}</div>${statutBadge(m.statut)}</div><div style="font-size:.74rem;color:var(--fp-muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap"><span class="sup-ref">${esc(s.ref(m))}</span>${m.societe?`<span>🏢 ${esc(m.societe)}</span>`:''}${m.email?`<span>👤 ${esc(m.email)}</span>`:''}<span>${fmt(s._lastMsgAt(m))}</span></div></div>`;
   }
 
-  // ---------- Utilisateur ----------
-  function initUser(){ $('q-send').addEventListener('click', sendQ); loadMine(); }
-  async function sendQ(){
-    const sujet = $('q-sujet').value.trim(), body = $('q-body').value.trim();
-    if (!body) return setStatus('q-status', 'Écris ta question avant d’envoyer.', false);
-    $('q-send').disabled = true; setStatus('q-status', 'Envoi…', true);
-    const rec = { sujet: sujet || null, body: body, societe: (FP.activeSociete ? FP.activeSociete() : null), email: (ME && ME.email) || null };
-    const { error } = await FP.supabase.from('messages').insert(rec);
-    $('q-send').disabled = false;
-    if (error) return setStatus('q-status', errMsg(error), false);
-    $('q-sujet').value = ''; $('q-body').value = ''; setStatus('q-status', '✓ Envoyé ! Tu verras la réponse ici.', true);
-    loadMine();
-  }
-  async function loadMine(){
-    const r = await fetchMessages(); const box = $('q-list');
-    if (r.error) return void (box.innerHTML = tableMissing(r.error));
-    if (!r.data.length) return void (box.innerHTML = '<p class="text-sm text-slate-400">Aucune question envoyée pour l’instant.</p>');
-    box.innerHTML = r.data.map(cardMine).join(''); if (window.lucide) lucide.createIcons();
-  }
-  function cardMine(m){
-    return `<div class="card p-4">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div class="font-semibold text-slate-900">${esc(m.sujet || '(sans sujet)')}</div>${statutBadge(m.statut)}
-      </div>
-      <div class="text-sm text-slate-600 mt-1">${nl2br(m.body)}</div>
-      <div class="text-xs text-slate-400 mt-1">${fmt(m.created_at)}</div>
-      ${m.reponse ? `<div class="mt-3 p-3 rounded-lg" style="background:#F0FDF4;border:1px solid #BBF7D0"><div class="text-xs font-bold" style="color:#166534">Réponse</div><div class="text-sm text-slate-700 mt-1">${nl2br(m.reponse)}</div></div>` : ''}
-    </div>`;
-  }
+  // Recherche : garde le focus + la position du curseur au re-render.
+  function wireSearch(rerender){ const q=$('sup-q'); if(!q) return; q.addEventListener('input',()=>{ cQ=q.value; const p=q.selectionStart; rerender(); const q2=$('sup-q'); if(q2){ q2.focus(); try{ q2.setSelectionRange(p,p); }catch(e){} } }); }
 
-  // ---------- CEO ----------
-  let allMsg = [], curFilter = 'all';
-  function initCeo(){
-    document.querySelectorAll('#ceo-filters [data-f]').forEach(b => b.addEventListener('click', () => {
-      curFilter = b.dataset.f;
-      document.querySelectorAll('#ceo-filters [data-f]').forEach(x => x.classList.toggle('active', x === b));
-      renderInbox();
-    }));
-    $('inbox-list').addEventListener('click', onInboxClick);
-    loadInbox();
+  // ---------- DÉTAIL (fil) ----------
+  async function openDemande(id){
+    const s=S(); OPEN=arr().find(m=>String(m.id)===String(id))||null; if(!OPEN) return; FIL=[]; render();
+    const r=await s.fil(id); FIL=r.error?[]:r.data;
+    try{ await s.marquerVu(id); }catch(e){}
+    const now=new Date().toISOString(); if(isCEO) OPEN.vu_support_at=now; else OPEN.vu_client_at=now;
+    try{ FP.refreshDeclCondBadge&&FP.refreshDeclCondBadge(); }catch(e){}
+    renderDetail($('aide-root'));
   }
-  async function loadInbox(){
-    const r = await fetchMessages();
-    if (r.error) return void ($('inbox-list').innerHTML = tableMissing(r.error));
-    allMsg = r.data; renderInbox();
-  }
-  function renderInbox(){
-    const list = allMsg.filter(m => curFilter === 'all' ? true : (m.statut === curFilter));
-    const box = $('inbox-list');
-    const nOuvert = allMsg.filter(m => m.statut === 'ouvert').length;
-    $('aide-sub').textContent = nOuvert ? `${nOuvert} question(s) en attente de réponse.` : 'Boîte de réception — tout est traité 🎉';
-    if (!list.length) return void (box.innerHTML = '<p class="text-sm text-slate-400">Aucun message dans cette catégorie.</p>');
-    box.innerHTML = list.map(cardCeo).join(''); if (window.lucide) lucide.createIcons();
-  }
-  function cardCeo(m){
-    return `<div class="card p-4" data-id="${esc(m.id)}">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <div><div class="font-semibold text-slate-900">${esc(m.sujet || '(sans sujet)')}</div>
-        <div class="text-xs text-slate-500">${esc(m.email || '—')}${m.societe ? ' · ' + esc(m.societe) : ''} · ${fmt(m.created_at)}</div></div>
-        ${statutBadge(m.statut)}
-      </div>
-      <div class="text-sm text-slate-700 mt-2" style="white-space:normal">${nl2br(m.body)}</div>
-      <div class="mt-3">
-        <textarea class="field-input" data-reply rows="3" placeholder="Ta réponse…" style="resize:vertical;font-family:inherit">${esc(m.reponse || '')}</textarea>
-        <div class="flex items-center gap-2 mt-2 flex-wrap">
-          <button class="btn btn-dark text-sm" data-act="reply"><i data-lucide="send" class="w-4 h-4"></i> Répondre</button>
-          <button class="btn btn-outline text-sm" data-act="clos"><i data-lucide="check" class="w-4 h-4"></i> Clore</button>
-          <button class="btn btn-outline text-sm" data-act="del" title="Supprimer"><i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i></button>
-          <span class="text-sm" data-msg></span>
+  function backToList(){ OPEN=null; FIL=[]; render(); }
+  function renderDetail(root){
+    const s=S(); const m=OPEN; $('aide-sub').textContent=isCEO?'Support — fil de la demande.':'Suivi de ta demande.';
+    const first=`<div class="sup-b them"><div class="sup-who">${isCEO?esc(dem(m)):'Vous'} · ${fmt(m.created_at)}</div>${esc(m.body)}</div>`;
+    const msgs=(FIL||[]).map(x=>{ const mine=isCEO?(x.author_role==='support'):(x.author_role==='client'); const who=x.author_role==='support'?'Support Parc Pilot':(isCEO?dem(m):'Vous'); return `<div class="sup-b ${mine?'me':'them'}"><div class="sup-who">${esc(who)} · ${fmt(x.created_at)}</div>${esc(x.body)}</div>`; }).join('');
+    const canClose=isCEO && m.statut!=='resolu';
+    root.innerHTML=`<button class="btn btn-outline text-sm mb-3" id="sup-back"><i data-lucide="arrow-left" class="w-4 h-4"></i> Retour</button>
+      <div class="card p-5">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+          <div><div style="font-weight:800">${esc(m.sujet||'(sans sujet)')}</div>
+          <div style="font-size:.74rem;color:var(--fp-muted);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap"><span class="sup-ref">${esc(s.ref(m))}</span>${m.categorie?`<span>${esc(s.catLabel(m.categorie))}</span>`:''}${isCEO&&m.societe?`<span>🏢 ${esc(m.societe)}</span>`:''}${isCEO&&m.email?`<span>👤 ${esc(m.email)}</span>`:''}</div></div>
+          ${statutBadge(m.statut)}
         </div>
-      </div>
-    </div>`;
+        <div class="sup-msgs">${first}${msgs}</div>
+        ${m.statut==='resolu'&&!isCEO?'<div class="text-xs text-slate-500 mb-2">Cette demande est résolue. Si tu réponds, elle sera rouverte.</div>':''}
+        <div style="display:flex;gap:8px;align-items:flex-end"><textarea id="sup-reply" class="field-input" rows="2" placeholder="${isCEO?'Ta réponse…':'Écrire une réponse…'}" style="flex:1;resize:vertical;font-family:inherit"></textarea><button class="btn btn-dark" id="sup-sendreply"><i data-lucide="send" class="w-4 h-4"></i></button></div>
+        <div class="flex items-center gap-2 mt-2 flex-wrap">${canClose?'<button class="btn btn-outline text-sm" id="sup-clore"><i data-lucide="check" class="w-4 h-4"></i> Marquer résolu</button>':''}<span class="text-sm" id="sup-rmsg"></span></div>
+      </div>`;
+    if (window.lucide) lucide.createIcons();
+    $('sup-back').addEventListener('click', backToList);
+    $('sup-sendreply').addEventListener('click', sendReply);
+    const cl=$('sup-clore'); if(cl) cl.addEventListener('click', cloreDemande);
   }
-  async function onInboxClick(e){
-    const btn = e.target.closest('[data-act]'); if (!btn) return;
-    const card = btn.closest('[data-id]'); if (!card) return;
-    const id = card.dataset.id, act = btn.dataset.act, msgEl = card.querySelector('[data-msg]');
-    if (act === 'del') {
-      if (!await FP.confirm('Supprimer ce message ?')) return;
-      const { error } = await FP.supabase.from('messages').delete().eq('id', id);
-      if (error) return setMsg(msgEl, errMsg(error), false);
-      return loadInbox();
-    }
-    const reponse = (card.querySelector('[data-reply]').value || '').trim();
-    if (act === 'reply' && !reponse) return setMsg(msgEl, 'Écris une réponse.', false);
-    const patch = act === 'clos'
-      ? { statut: 'clos', updated_at: new Date().toISOString() }
-      : { reponse: reponse, statut: 'repondu', updated_at: new Date().toISOString() };
-    const { error } = await FP.supabase.from('messages').update(patch).eq('id', id);
-    if (error) return setMsg(msgEl, errMsg(error), false);
-    setMsg(msgEl, '✓ Enregistré', true); loadInbox();
+  async function sendReply(){
+    const s=S(); const ta=$('sup-reply'); const body=(ta.value||'').trim(); const rmsg=$('sup-rmsg');
+    if(!body){ rmsg.textContent='Écris une réponse.'; rmsg.style.color='#DC2626'; return; }
+    const btn=$('sup-sendreply'); btn.disabled=true; rmsg.textContent='Envoi…'; rmsg.style.color='#059669';
+    const { error } = await s.envoyer(OPEN.id, body);
+    if(error){ btn.disabled=false; rmsg.textContent=(error.message||'Échec.'); rmsg.style.color='#DC2626'; return; }
+    ta.value=''; const r=await s.fil(OPEN.id); FIL=r.error?FIL:r.data;
+    await load(); OPEN=arr().find(m=>String(m.id)===String(OPEN.id))||OPEN;
+    try{ await s.marquerVu(OPEN.id); }catch(e){}
+    try{ FP.refreshDeclCondBadge&&FP.refreshDeclCondBadge(); }catch(e){}
+    renderDetail($('aide-root'));
   }
-
-  // ---------- helpers ----------
-  function statutBadge(s){
-    const map = { ouvert:['En attente','#B45309','#FEF3C7'], repondu:['Répondu','#166534','#DCFCE7'], clos:['Clos','#475569','#E2E8F0'] };
-    const [l, c, b] = map[s] || map.ouvert;
-    return `<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:9999px;color:${c};background:${b}">${l}</span>`;
+  async function cloreDemande(){
+    const s=S(); const btn=$('sup-clore'); if(btn) btn.disabled=true;
+    const { error } = await s.clore(OPEN.id);
+    if(error){ if(btn)btn.disabled=false; const r=$('sup-rmsg'); r.textContent=(error.message||'Échec.'); r.style.color='#DC2626'; return; }
+    OPEN.statut='resolu'; await load(); try{ FP.refreshDeclCondBadge&&FP.refreshDeclCondBadge(); }catch(e){}
+    renderDetail($('aide-root'));
   }
-  function fmt(d){ try { return FP.date ? FP.date(String(d).slice(0, 10)) : String(d).slice(0, 10); } catch (e) { return ''; } }
-  function setStatus(id, m, ok){ const el = $(id); if (el) { el.textContent = m; el.style.color = ok ? '#059669' : '#DC2626'; } }
-  function setMsg(el, m, ok){ if (el) { el.textContent = m; el.style.color = ok ? '#059669' : '#DC2626'; } }
-  function errMsg(e){ const m = (e && e.message) || ''; if (/messages.*does not exist|could not find the table|schema cache|relation .* does not exist/i.test(m)) return 'Messagerie pas encore activée — exécute le SQL supabase/messages-aide.sql dans Supabase.'; return m || 'Erreur.'; }
-  function tableMissing(e){ return `<div class="card p-4 text-sm" style="color:#B45309;background:#FFFBEB;border-color:#FDE68A">${esc(errMsg(e))}</div>`; }
 })();
 </script>
 </body>
