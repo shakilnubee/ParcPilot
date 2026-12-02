@@ -153,6 +153,27 @@ for (const h of htmlFiles()) {
   });
 }
 
+// 10) RÉFÉRENTIEL — COHÉRENCE UI : pas de confirm() NATIF sur un écran chargeant app.js (CLAUDE.md
+//     § « MÊME ACTION = MÊME COMPOSANT »). window.confirm = vilaine boîte navigateur, non brandée, bloquante.
+//     Utilise FP.confirm (modale brandée, asynchrone : « if (!(await FP.confirm('…'))) return; », handler async).
+//     ⚠️ Ciblé pour ZÉRO faux positif : on ne scanne QUE les pages avec app.js (les pages PUBLIQUES
+//     onboarding/contrat/devis/promo/prospects gardent leur natif, non scannées), on ignore le repli
+//     « FP.confirm ? … : confirm(…) » (FP.confirm sur la ligne) et on NE cible PAS alert() (déjà redirigé
+//     vers FP.alert par app.js, + replis légitimes « else alert »/gardes window.FP). Exception justifiée →
+//     « pp-allow:confirm-natif » SUR la ligne (avec commentaire).
+const CONFIRM_NATIF = /(?:^|[^.\w])confirm\s*\(/;
+for (const h of htmlFiles()) {
+  const txt = readFileSync(h, 'utf8');
+  if (!/assets\/js\/app(\.min)?\.js/.test(txt)) continue;      // uniquement les écrans applicatifs (app.js chargé)
+  const rel = h.replace(ROOT + '/', '');
+  txt.split('\n').forEach((ln, i) => {
+    if (!CONFIRM_NATIF.test(ln)) return;
+    if (/FP\.confirm/.test(ln)) return;                         // repli/ternaire « FP.confirm ? … : confirm(…) »
+    if (/pp-allow:\s*confirm-natif/i.test(ln)) return;          // exception documentée
+    errors.push(`confirm() natif dans ${rel}:${i + 1} — remplace par FP.confirm (modale brandée async : « if (!(await FP.confirm('…'))) return; », passe le handler en async). Repli légitime ? ajoute « pp-allow:confirm-natif » sur la ligne.`);
+  });
+}
+
 // 9) BALISES E-MAIL INCONNUES (classe du bug {revision} parti littéralement) : toute balise {xxx} présente
 //    dans les modèles canoniques FP.MAIL_DEFAUT / FP.MAIL_OBJET_DEFAUT (app.js) DOIT être résolue par
 //    FP.fillTags (sa `map`) — sinon elle partirait telle quelle dans l'e-mail. L'allowlist se DÉDUIT
@@ -194,4 +215,4 @@ if (errors.length) {
   console.error('\nCorrige avant de déployer.');
   process.exit(1);
 }
-console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, RGPD data.js, identité 2 champs, Voir-tout).');
+console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, RGPD data.js, identité 2 champs, Voir-tout, confirm natif).');
