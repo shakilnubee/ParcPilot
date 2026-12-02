@@ -11391,16 +11391,58 @@ FP.support = {
       return r.error ? { error: r.error } : { data: r.data || [] };
     } catch (e) { return { error: e }; }
   },
+  // E-mail du demandeur : profil, puis l'e-mail de connexion (FP.userEmail / cache) — jamais null si connecté
+  // (sert à lui renvoyer l'accusé de réception ET la notification de réponse).
+  _monEmail() { try { return (FP.profile && FP.profile.email) || FP.userEmail || localStorage.getItem('fp_email') || null; } catch (e) { return (FP.profile && FP.profile.email) || null; } },
   async nouvelleDemande(d) {
     d = d || {};
     const rec = { sujet: (d.sujet || '').trim() || null, body: (d.body || '').trim(), categorie: d.categorie || null,
       societe: (FP.activeSociete && FP.activeSociete() !== '__all__') ? FP.activeSociete() : null,
-      email: (FP.profile && FP.profile.email) || null };
+      email: this._monEmail() };
     return FP.supabase.from('messages').insert(rec).select().single();
   },
   async envoyer(messageId, body) { return FP.supabase.from('support_messages').insert({ message_id: messageId, body: (body || '').trim() }).select().single(); },
   async marquerVu(messageId) { try { return await FP.supabase.rpc('fp_support_vu', { p_message_id: messageId }); } catch (e) { return { error: e }; } },
   async clore(messageId) { return FP.supabase.from('messages').update({ statut: 'resolu', updated_at: new Date().toISOString() }).eq('id', messageId); },
+  // ── E-MAILS « Aide & questions » (réutilisent le système d'envoi existant FP.sendEmail + gabarit FP.mailBrand) ──
+  // Lien PUBLIC EN DUR vers la demande (comme QR/amendes) : ouvre « Mes demandes » sur CETTE demande après connexion.
+  lienDemande(id) { return 'https://parc-pilot.fr/pages/aide.html?demande=' + encodeURIComponent(id); },
+  _mailShell(o) {
+    const esc = FP.esc || (x => String(x == null ? '' : x));
+    const btn = (o.buttonUrl && o.buttonLabel)
+      ? '<a href="' + esc(o.buttonUrl) + '" style="display:inline-block;background:#F97316;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px;font-size:14px">' + esc(o.buttonLabel) + '</a>'
+      : '';
+    try { return FP.mailBrand({ lang: 'fr', title: o.title, nomSoc: 'Parc Pilot', bodyHtml: o.bodyHtml, buttonHtml: btn }); }
+    catch (e) { return '<div style="font-family:Arial,sans-serif">' + (o.bodyHtml || '') + (btn ? '<p style="margin-top:18px">' + btn + '</p>' : '') + '</div>'; }
+  },
+  // Accusé de réception au demandeur (après enregistrement réussi d'une demande). Best-effort : n'échoue
+  // JAMAIS l'enregistrement (la demande est déjà en base) ; renvoie {ok,error} pour l'affichage éventuel.
+  async notifierAccuse(row) {
+    try {
+      if (!(row && window.FP && FP.sendEmail)) return { ok: false, error: 'envoi indisponible' };
+      const to = row.email || this._monEmail(); if (!to) return { ok: false, error: 'aucune adresse e-mail' };
+      const ref = this.ref(row), sujet = (row.sujet || '').trim(), url = this.lienDemande(row.id), esc = FP.esc || (x => x);
+      const body = '<p style="margin:0 0 12px">Bonjour,</p>'
+        + '<p style="margin:0 0 12px">Votre demande a bien été enregistrée' + (sujet ? ' : <b>' + esc(sujet) + '</b>' : '') + '.</p>'
+        + '<p style="margin:0 0 12px">Référence : <b>' + esc(ref) + '</b>. Vous recevrez un e-mail dès qu\'une réponse sera publiée, et vous pouvez suivre votre demande à tout moment dans Parc Pilot (onglet « Mes demandes »).</p>';
+      await FP.sendEmail({ to, subject: 'Votre demande a bien été reçue — ' + ref, html: this._mailShell({ title: 'Demande bien reçue', bodyHtml: body, buttonLabel: 'Voir ma demande', buttonUrl: url }), text: 'Votre demande ' + ref + (sujet ? ' « ' + sujet + ' »' : '') + ' a bien été enregistrée. Suivi : ' + url });
+      return { ok: true, to: to };
+    } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
+  },
+  // Notification au demandeur quand le SUPPORT publie une réponse visible (appelée après un envoi support réussi).
+  // Un brouillon / une note interne n'appelle pas cette méthode → aucun envoi. Best-effort.
+  async notifierReponse(row) {
+    try {
+      if (!(row && window.FP && FP.sendEmail)) return { ok: false, error: 'envoi indisponible' };
+      const to = row.email; if (!to) return { ok: false, error: 'aucune adresse e-mail' };
+      const ref = this.ref(row), sujet = (row.sujet || '').trim(), url = this.lienDemande(row.id), esc = FP.esc || (x => x);
+      const body = '<p style="margin:0 0 12px">Bonjour,</p>'
+        + '<p style="margin:0 0 12px">Le support a répondu à votre demande' + (sujet ? ' : <b>' + esc(sujet) + '</b>' : '') + ' (' + esc(ref) + ').</p>'
+        + '<p style="margin:0 0 12px">Connectez-vous à Parc Pilot pour consulter la réponse dans l\'onglet « Mes demandes ».</p>';
+      await FP.sendEmail({ to, subject: 'Nouvelle réponse à votre demande — ' + ref, html: this._mailShell({ title: 'Nouvelle réponse', bodyHtml: body, buttonLabel: 'Consulter la réponse', buttonUrl: url }), text: 'Le support a répondu à votre demande ' + ref + '. Consultez-la : ' + url });
+      return { ok: true, to: to };
+    } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
+  },
   // Compteur de la pastille (sidebar « Aide ») : support(CEO)=à traiter non lues ; client=réponses non lues.
   async count() {
     try {

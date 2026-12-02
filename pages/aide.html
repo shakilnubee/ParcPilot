@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202c">
 <style>
   .chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -108,14 +108,14 @@
   <main class="flex-1 p-6 md:p-10 max-w-4xl">
     <div class="mb-6">
       <h1 class="text-2xl font-extrabold" style="color:var(--fp-primary)">Aide &amp; questions</h1>
-      <p class="text-slate-500 text-sm mt-1" id="aide-sub">Une question, une demande ? Pose-la ici — tu suis la réponse dans ton espace.</p>
+      <p class="text-slate-500 text-sm mt-1" id="aide-sub">Posez votre question à votre gestionnaire et retrouvez sa réponse dans Mes demandes.</p>
     </div>
     <div id="aide-root"><p class="text-sm text-slate-400">Chargement…</p></div>
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202b"></script>
-<script src="../assets/js/supabase-client.js?v=20261202b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202c"></script>
+<script src="../assets/js/supabase-client.js?v=20261202c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -131,10 +131,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261202b"></script>
+<script src="../assets/js/app.min.js?v=20261202c"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -155,13 +155,25 @@
       '.sup-row.unread{border-left:3px solid var(--fp-accent,#F97316)}',
       'body.fp-dark .sup-row{background:#0b1220;border-color:#243044}',
       '.sup-ref{font-family:ui-monospace,Menlo,monospace;font-size:.72rem;color:var(--fp-muted,#64748B)}',
-      '.sup-msgs{display:flex;flex-direction:column;gap:8px;margin:8px 0 12px}',
-      '.sup-b{max-width:84%;padding:8px 11px;border-radius:12px;font-size:.88rem;white-space:pre-wrap;word-break:break-word}',
+      '.sup-msgs{display:flex;flex-direction:column;gap:10px;margin:10px 0 14px}',
+      '.sup-b{max-width:88%;padding:11px 14px;border-radius:14px;font-size:.9rem;line-height:1.55;white-space:pre-wrap;word-break:break-word}',
       '.sup-b.them{align-self:flex-start;background:var(--fp-bg,#F1F5F9);border:1px solid var(--fp-border,#E2E8F0);border-bottom-left-radius:4px}',
       '.sup-b.me{align-self:flex-end;background:#FFF1E6;border:1px solid var(--fp-accent,#F97316);border-bottom-right-radius:4px}',
       'body.fp-dark .sup-b.them{background:#0b1220;border-color:#243044}body.fp-dark .sup-b.me{background:#2a1c0e}',
       '.sup-who{font-size:.68rem;font-weight:700;opacity:.75;margin-bottom:2px}',
-      '.sup-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--fp-accent,#F97316);box-shadow:0 0 0 3px rgba(249,115,22,.18);margin-left:4px;vertical-align:middle}'
+      '.sup-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--fp-accent,#F97316);box-shadow:0 0 0 3px rgba(249,115,22,.18);margin-left:4px;vertical-align:middle}',
+      /* « Nouvelle demande » : formulaire centré et confortable sur PC, pleine largeur sur mobile. */
+      '.sup-form{max-width:680px;margin:0 auto}',
+      '.sup-form .field-input{width:100%;max-width:none;display:block;box-sizing:border-box}',
+      '.sup-msg-in{min-height:170px;line-height:1.5}',
+      '.sup-send-row{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}',
+      '@media(max-width:640px){',
+      '  .sup-msg-in{min-height:120px}',
+      /* Clavier ouvert : la barre d\'envoi colle en bas de la carte pour rester accessible au pouce. */
+      '  .sup-send-row{position:sticky;bottom:0;background:var(--fp-card,#fff);padding:10px 0 2px;margin-top:10px;z-index:2}',
+      '  body.fp-dark .sup-send-row{background:#0b1220}',
+      '  .sup-send-row .btn{flex:1;justify-content:center}',
+      '}'
     ].join(''); document.head.appendChild(s); })();
 
   function ready(cb,n){ n=n||0; if (window.FP && FP.supabase && FP.support) return cb(); if (n>80) return cb(); setTimeout(()=>ready(cb,n+1),120); }
@@ -169,6 +181,11 @@
     try { const u = await FP.supabase.auth.getUser(); ME = u && u.data && u.data.user; } catch(e){}
     isCEO = !!(FP.isCEO && FP.isCEO());
     await load(); render();
+    // Lien profond depuis un e-mail (accusé / réponse) : aide.html?demande=<id> ouvre directement CETTE demande.
+    try {
+      const want = new URLSearchParams(location.search).get('demande');
+      if (want) { cTab = 'mes'; await openDemande(want); }
+    } catch (e) {}
   });
 
   async function load(){ const s=S(); if(!s){ DEMANDES=[]; return; } const r=await s.listeDemandes(); DEMANDES = r.error ? {_err:r.error} : r.data; }
@@ -183,7 +200,7 @@
 
   // ---------- CLIENT ----------
   function renderClient(root){
-    const s=S(); $('aide-sub').textContent='Une question, une demande ? Pose-la ici — tu suis la réponse dans ton espace.';
+    const s=S(); $('aide-sub').textContent='Posez votre question à votre gestionnaire et retrouvez sa réponse dans Mes demandes.';
     const n=arr().length, unread=arr().filter(m=>s.unreadClient(m)).length;
     root.innerHTML=`<div class="sup-tabs">
         <div class="sup-tab ${cTab==='nouvelle'?'on':''}" data-tab="nouvelle">✍️ Nouvelle demande</div>
@@ -194,11 +211,11 @@
   }
   function renderForm(){
     const s=S(); const cats=s.CATS.map(c=>`<button type="button" class="chip ${draft.cat===c.k?'active':''}" data-cat="${c.k}">${esc(c.l)}</button>`).join('');
-    $('sup-body').innerHTML=`<div class="card p-6">
+    $('sup-body').innerHTML=`<div class="card p-6"><div class="sup-form">
       <div class="field-label">Catégorie</div><div class="flex items-center gap-2 mb-3 flex-wrap" id="sup-cats">${cats}</div>
-      <div class="field-label">Sujet</div><input id="sup-sujet" class="field-input mb-3" placeholder="ex. Facture DKV absente de « À vérifier »" value="${esc(draft.sujet)}" />
-      <div class="field-label">Votre message</div><textarea id="sup-body-in" class="field-input" rows="5" placeholder="Décris ta demande…" style="resize:vertical;font-family:inherit">${esc(draft.body)}</textarea>
-      <div class="flex items-center gap-3 mt-3"><button id="sup-send" class="btn btn-dark"><i data-lucide="send" class="w-4 h-4"></i> Envoyer la demande</button><span id="sup-status" class="text-sm"></span></div></div>`;
+      <div class="field-label">Sujet</div><input id="sup-sujet" class="field-input mb-3" placeholder="Sur quoi porte votre demande ?" value="${esc(draft.sujet)}" />
+      <div class="field-label">Votre message</div><textarea id="sup-body-in" class="field-input sup-msg-in" rows="7" placeholder="Décrivez votre demande…" style="resize:vertical;font-family:inherit">${esc(draft.body)}</textarea>
+      <div class="sup-send-row"><button id="sup-send" class="btn btn-dark"><i data-lucide="send" class="w-4 h-4"></i> Envoyer la demande</button><span id="sup-status" class="text-sm"></span></div></div></div>`;
     if (window.lucide) lucide.createIcons();
     $('sup-cats').querySelectorAll('[data-cat]').forEach(b=>b.addEventListener('click',()=>{ draft.cat=b.dataset.cat; $('sup-cats').querySelectorAll('[data-cat]').forEach(x=>x.classList.toggle('active',x===b)); }));
     $('sup-sujet').addEventListener('input',e=>draft.sujet=e.target.value);
@@ -207,10 +224,12 @@
   }
   async function sendNouvelle(){
     const s=S(); const sujet=($('sup-sujet').value||'').trim(), body=($('sup-body-in').value||'').trim(); const st=$('sup-status');
-    if(!body){ st.textContent='Écris ton message avant d’envoyer.'; st.style.color='#DC2626'; return; }
+    if(!body){ st.textContent='Écrivez votre message avant d’envoyer.'; st.style.color='#DC2626'; return; }
     const btn=$('sup-send'); btn.disabled=true; st.textContent='Envoi…'; st.style.color='#059669';
     const { data, error } = await s.nouvelleDemande({ sujet, body, categorie:draft.cat });
     if(error){ btn.disabled=false; st.textContent=(error.message||'Échec de l’envoi.'); st.style.color='#DC2626'; return; } // texte conservé
+    // Accusé de réception au demandeur (best-effort : la demande est déjà enregistrée, l'e-mail ne la bloque pas).
+    try{ const a=await s.notifierAccuse(data); st.textContent = a && a.ok ? 'Demande envoyée ✓ — accusé de réception envoyé par e-mail.' : 'Demande envoyée ✓'; st.style.color='#059669'; }catch(e){ st.textContent='Demande envoyée ✓'; }
     draft={ sujet:'', body:'', cat:draft.cat };
     await load(); try{ FP.refreshDeclCondBadge&&FP.refreshDeclCondBadge(); }catch(e){}
     OPEN=data; FIL=[]; cTab='mes'; render();
@@ -220,7 +239,7 @@
     if(cStatut!=='all') list=list.filter(m=>mapStatut(m.statut)===cStatut);
     if(cQ){ const q=norm(cQ); list=list.filter(m=>norm(m.sujet).includes(q)||norm(m.body).includes(q)||norm(s.ref(m)).includes(q)||norm(s.catLabel(m.categorie)).includes(q)); }
     const chips=['all|Toutes','en_cours|En cours','repondu|Répondues','resolu|Résolues'].map(o=>{const p=o.split('|');return `<button class="chip ${cStatut===p[0]?'active':''}" data-st="${p[0]}">${p[1]}</button>`;}).join('');
-    const rows=list.length?list.map(rowMes).join(''):(cQ?emptySearch():`<div class="card p-6 text-center text-slate-500 text-sm">Tu n’as pas encore de demande.<br><span class="text-xs">Pose ta première question dans « Nouvelle demande ».</span></div>`);
+    const rows=list.length?list.map(rowMes).join(''):(cQ?emptySearch():`<div class="card p-6 text-center text-slate-500 text-sm">📭 Vous n’avez pas encore de demande.<br><span class="text-xs">Posez votre première question dans « Nouvelle demande ».</span></div>`);
     $('sup-body').innerHTML=`<div style="display:flex;gap:6px;align-items:center;border:1px solid var(--fp-border);border-radius:10px;padding:8px 11px;margin-bottom:10px;color:var(--fp-muted)">🔎 <input id="sup-q" placeholder="Rechercher un sujet, une référence (#AQ-…), un mot…" value="${esc(cQ)}" style="flex:1;border:none;background:transparent;outline:none;color:inherit;font-size:.86rem"></div><div class="flex items-center gap-2 mb-3 flex-wrap">${chips}</div>${rows}`;
     wireSearch(renderMes); $('sup-body').querySelectorAll('[data-st]').forEach(b=>b.addEventListener('click',()=>{ cStatut=b.dataset.st; renderMes(); }));
     $('sup-body').querySelectorAll('[data-open]').forEach(r=>r.addEventListener('click',()=>openDemande(r.dataset.open)));
@@ -266,7 +285,7 @@
   }
   function backToList(){ OPEN=null; FIL=[]; render(); }
   function renderDetail(root){
-    const s=S(); const m=OPEN; $('aide-sub').textContent=isCEO?'Support — fil de la demande.':'Suivi de ta demande.';
+    const s=S(); const m=OPEN; $('aide-sub').textContent=isCEO?'Support — fil de la demande.':'Suivi de votre demande.';
     const first=`<div class="sup-b them"><div class="sup-who">${isCEO?esc(dem(m)):'Vous'} · ${fmt(m.created_at)}</div>${esc(m.body)}</div>`;
     const msgs=(FIL||[]).map(x=>{ const mine=isCEO?(x.author_role==='support'):(x.author_role==='client'); const who=x.author_role==='support'?'Support Parc Pilot':(isCEO?dem(m):'Vous'); return `<div class="sup-b ${mine?'me':'them'}"><div class="sup-who">${esc(who)} · ${fmt(x.created_at)}</div>${esc(x.body)}</div>`; }).join('');
     const canClose=isCEO && m.statut!=='resolu';
@@ -278,7 +297,7 @@
           ${statutBadge(m.statut)}
         </div>
         <div class="sup-msgs">${first}${msgs}</div>
-        ${m.statut==='resolu'&&!isCEO?'<div class="text-xs text-slate-500 mb-2">Cette demande est résolue. Si tu réponds, elle sera rouverte.</div>':''}
+        ${m.statut==='resolu'&&!isCEO?'<div class="text-xs text-slate-500 mb-2">Cette demande est résolue. Si vous répondez, elle sera rouverte.</div>':''}
         <div style="display:flex;gap:8px;align-items:flex-end"><textarea id="sup-reply" class="field-input" rows="2" placeholder="${isCEO?'Ta réponse…':'Écrire une réponse…'}" style="flex:1;resize:vertical;font-family:inherit"></textarea><button class="btn btn-dark" id="sup-sendreply"><i data-lucide="send" class="w-4 h-4"></i></button></div>
         <div class="flex items-center gap-2 mt-2 flex-wrap">${canClose?'<button class="btn btn-outline text-sm" id="sup-clore"><i data-lucide="check" class="w-4 h-4"></i> Marquer résolu</button>':''}<span class="text-sm" id="sup-rmsg"></span></div>
       </div>`;
@@ -289,10 +308,13 @@
   }
   async function sendReply(){
     const s=S(); const ta=$('sup-reply'); const body=(ta.value||'').trim(); const rmsg=$('sup-rmsg');
-    if(!body){ rmsg.textContent='Écris une réponse.'; rmsg.style.color='#DC2626'; return; }
+    if(!body){ rmsg.textContent=isCEO?'Écris une réponse.':'Écrivez une réponse.'; rmsg.style.color='#DC2626'; return; }
     const btn=$('sup-sendreply'); btn.disabled=true; rmsg.textContent='Envoi…'; rmsg.style.color='#059669';
     const { error } = await s.envoyer(OPEN.id, body);
     if(error){ btn.disabled=false; rmsg.textContent=(error.message||'Échec.'); rmsg.style.color='#DC2626'; return; }
+    // Réponse du SUPPORT (CEO) = visible par le client → on le notifie par e-mail (best-effort, 1 envoi par réponse
+    // publiée ; un brouillon/une note interne n'appellerait pas cette méthode). Côté client, aucune notification.
+    if(isCEO){ try{ const n=await s.notifierReponse(OPEN); rmsg.textContent = n && n.ok ? 'Réponse envoyée ✓ — e-mail envoyé au demandeur.' : (n && n.error==='aucune adresse e-mail' ? 'Réponse envoyée ✓ (pas d’e-mail du demandeur → pas de notification).' : 'Réponse envoyée ✓'); rmsg.style.color='#059669'; }catch(e){ rmsg.textContent='Réponse envoyée ✓'; } }
     ta.value=''; const r=await s.fil(OPEN.id); FIL=r.error?FIL:r.data;
     await load(); OPEN=arr().find(m=>String(m.id)===String(OPEN.id))||OPEN;
     try{ await s.marquerVu(OPEN.id); }catch(e){}
