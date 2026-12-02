@@ -1421,7 +1421,7 @@
     if (noMail.length) msg += `\n\n${noMail.length} sans e-mail conducteur (ignorée·s) : ${noMail.slice(0, 8).map(lbl).join(', ')}${noMail.length > 8 ? '…' : ''}`;
     if (noPdf.length) msg += `\n\n${noPdf.length} sans avis PDF joint (ignorée·s — on n'envoie jamais sans pièce jointe) : ${noPdf.slice(0, 8).map(lbl).join(', ')}${noPdf.length > 8 ? '…' : ''}`;
     if (errs.length) msg += `\n\n${errs.length} échec·s d'envoi : ${errs.slice(0, 8).map(lbl).join(', ')}${errs.length > 8 ? '…' : ''}`;
-    alert(msg);
+    if (FP.alert) FP.alert(msg); else alert(msg);
   }
 
   // ---------- Charts ----------
