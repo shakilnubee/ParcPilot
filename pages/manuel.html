@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202d">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -297,6 +297,8 @@
         <div class="man-item"><b>📋 État des lieux d'entrée manquant</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — quand un <b>conducteur a changé</b> sur un véhicule et que le <b>nouveau</b> n'a <b>aucun état des lieux de prise en main</b> enregistré, une alerte le signale (liste dépliable, chaque véhicule cliquable). Objectif : ne jamais oublier l'état des lieux d'entrée (protection en cas de litige / facturation).</div>
         <div class="man-item"><b>👤 Conducteur sans e-mail</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — colonne <b>Conducteurs</b> : une alerte dépliable liste les conducteurs (rattachés à un véhicule) qui n'ont <b>pas d'e-mail</b> — indispensable pour le <b>relevé km par mail</b> et l'<b>envoi d'amendes</b>. Chaque ligne ouvre la fiche du conducteur. Ignorable comme les autres.</div>
         <div class="man-item"><b>Relevé km</b> — rappel <b>périodique</b> de relever le compteur des véhicules. Une alerte apparaît par véhicule quand le dernier relevé date de plus longtemps que la période choisie (par défaut <b>45 jours = 1 mois et demi</b>), réglable dans <b>Paramètres → Notifications → « Rappel relevé km »</b>. Tu peux aussi fixer une <b>date de début de cycle</b> : les échéances tombent alors tous les X jours à partir de cette date pour <b>toute la flotte</b> (sinon chaque véhicule est compté depuis son propre dernier relevé). Quand cette colonne a des alertes, elle <b>remonte tout en haut</b> ; vide, elle redescend avec les autres. Tu peux <b>ignorer</b> certains véhicules un par un. L'alerte disparaît dès que tu mets le km à jour.</div>
+        <div class="man-item"><b>Collecte mensuelle des relevés km</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — dans <b>Contrôle → Relevé KM</b> (bloc « Réglages des rappels km »), tu choisis le <b>jour du mois</b> où la collecte part (ex. le 28) et la <b>date à partir de laquelle</b> elle est active. Chaque mois, ce jour-là, <b>tous les véhicules suivis</b> qui ont un conducteur <b>joignable par e-mail</b> reçoivent une demande de relevé — <b>même ceux « à jour »</b> (la validité de 31 jours sert juste à l'affichage, elle n'exempte pas de la collecte). Ceux qui ne répondent pas sont <b>relancés automatiquement à J+1</b>. La ligne « <b>Prochaine collecte : …</b> » te rappelle la date. ⚠️ Une mise à jour du km par une <b>facture</b> ou un relevé spontané <b>avant</b> la collecte ne compte <b>pas</b> comme réponse : seul un relevé transmis <b>en réponse à la demande</b> valide la collecte pour ce véhicule.</div>
+        <div class="man-item"><b>Aperçu de la collecte (simulation)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — juste au-dessus du « Suivi des relevés », un encadré <b>« Aperçu de la collecte »</b> te montre, <b>avant tout envoi</b>, exactement <b>qui recevrait quoi</b> si la collecte partait maintenant : <b>1re demande</b>, <b>relance prévue</b> (déjà demandé, sans réponse), <b>en attente</b> (demandé, relance à venir), <b>relance envoyée</b>, <b>reçu</b> (a répondu), ou <b>envoi impossible</b> avec le <b>motif</b> (pas de conducteur, pas d'e-mail, prénom ambigu…). Chaque ligne explique <b>pourquoi</b>. C'est une <b>simulation</b> : <b>rien n'est envoyé</b> tant que tu n'as pas validé — pratique pour vérifier que personne ne va recevoir une demande à tort.</div>
         <div class="man-item"><b>Contrôle technique</b> : dépassé ou &lt; 30 j → rouge ; 30-60 j → orange ; 60-90 j → info.</div>
         <div class="man-item"><b>Factures Total sans PDF</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — filet de sécurité : si des relevés Total ont été importés mais que leur <b>PDF n'a pas pu être stocké</b>, une alerte bleue les liste (dépliable). Il suffit de <b>ré-importer</b> les relevés pour rattacher les PDF manquants. Tu vois donc tout de suite s'il manque un justificatif, au lieu de le découvrir en ouvrant la facture.</div>
         <div class="man-item"><b>Amendes à payer</b> : une alerte globale « X à payer » ; orange si le total dû dépasse <b>500 €</b>. Aussi : « payée sans justificatif » (orange) et « bientôt majorée » (limite estimée 90 j pour un stationnement, 45 j sinon → alerte à moins de 30 j).</div>
@@ -1240,8 +1242,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202c"></script>
-<script src="../assets/js/supabase-client.js?v=20261202c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202d"></script>
+<script src="../assets/js/supabase-client.js?v=20261202d"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1257,10 +1259,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261202c"></script>
+<script src="../assets/js/app.min.js?v=20261202d"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
