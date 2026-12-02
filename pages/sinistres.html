@@ -2442,6 +2442,9 @@
     const pop = document.createElement('div'); pop.id = 'sin-doc-pop'; pop.className = 'sin-doc-pop'; pop.dataset.for = (d.key + '|' + d.kind);
     const items = [];
     items.push({ ic: 'download', txt: 'Télécharger', fn: () => sinDocDownload(d.url || '', (window.FP && FP.nomFichierDoc) ? FP.nomFichierDoc(d.kind === 'constat' ? 'constat' : 'courrier', { immat: d.immat || '', date: d.sindate || '' }) : (d.name || 'document')) });
+    // « Associer comme facture » : promeut CE document (ex. une vraie facture de réparation arrivée dans le
+    // dossier) en ligne devis/facture chiffrée → alimente le coût du sinistre (réutilise openDepositDevisForm).
+    items.push({ ic: 'receipt', txt: 'Associer comme facture', fn: () => associerDocCommeFacture(d.key, d.url || '', d.lbl || '') });
     if (d.rescan === '1') items.push({ ic: 'sparkles', txt: 'Relire (IA)', fn: () => rescanCourrier(d.key, d.immat || '', d.url || '', d.sindate || '') });
     items.push({ ic: 'refresh-cw', txt: 'Remplacer', fn: () => openFileFn(d.kind === 'constat' ? 'sin-constat-file' : 'sin-courrier-file', d.key, d.url || '') });
     items.push({ ic: 'trash-2', txt: 'Supprimer', danger: true, fn: () => sinDocDelete(d.key, d.kind, d.url || '') });
@@ -3120,6 +3123,17 @@
     const g = (typeof allGroups === 'function') ? allGroups().find(x => x.key === key) : null;
     if (!g) { try { FP.notifyError('Dossier introuvable.'); } catch (e) {} return; }
     openDepositDevisForm(g, null, { type: 'devis', existingUrl: url, fileName: lbl || 'Devis' }, null);
+  }
+  // « Associer comme facture définitive » (ou devis) depuis N'IMPORTE QUEL document DÉJÀ rattaché au dossier
+  // (courrier, PDF arrivé par « À vérifier », pièce jointe…) : réutilise le MÊME formulaire de dépôt
+  // (openDepositDevisForm) en REPRENANT le PDF déjà stocké (prefill.existingUrl → PAS de nouvel upload ni
+  // doublon de fichier). type='facture' par défaut (définitive, alimente le coût facturé) ; le toggle
+  // devis/facture reste dispo. Le montant est lu/complété dans le formulaire (contrôle HT+TVA=TTC).
+  function associerDocCommeFacture(key, url, lbl) {
+    const g = (typeof allGroups === 'function') ? allGroups().find(x => x.key === key) : null;
+    if (!g) { try { FP.notifyError('Dossier introuvable.'); } catch (e) {} return; }
+    if (!url) { try { FP.notifyError('Document introuvable — rouvre le dossier et réessaie.'); } catch (e) {} return; }
+    openDepositDevisForm(g, null, { type: 'facture', existingUrl: url, fileName: lbl || 'Facture' }, null);
   }
   // Bouton « Déposer un devis / une facture » (parcours & lignes) : choisit un fichier, le lit (IA) puis ouvre
   // le FORMULAIRE éditable prérempli → l'utilisateur complète fournisseur / montant si l'IA a raté quelque chose.
