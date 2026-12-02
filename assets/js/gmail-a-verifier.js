@@ -30,7 +30,7 @@
   function toast(m, t) { try { (FP.toast || function () {})(m, t); } catch (e) {} }
   function err(m) { try { (FP.notifyError || FP.toast || function () {})(m); } catch (e) {} }
 
-  var DOMAINE_LABEL = { facture: '🧾 Facture', amende: '🅿️ Amende', maintenance: '🔧 Maintenance', sinistre: '💥 Sinistre', assurance: '🛡️ Assurance', relance: '📣 Relance', inconnu: '❓ À qualifier' };
+  var DOMAINE_LABEL = { facture: '🧾 Facture', amende: '🅿️ Amende', maintenance: '🔧 Maintenance', sinistre: '💥 Sinistre', assurance: '🛡️ Assurance', relance: '📣 Relance', relevekm: '📏 Relevé km', edl: '📋 État des lieux', inconnu: '❓ À qualifier' };
   // Libellé DÉTAILLÉ de l'action (ligne « Action : … » du détail).
   var ACTION_LABEL = {
     facture_saisir: 'Saisir la facture (formulaire de scan)',
@@ -553,6 +553,8 @@
       case 'maintenance': return vehLien || 'entretiens.html';
       case 'sinistre': return vehLien || 'sinistres.html';
       case 'relance': return vehLien || 'conducteurs.html';
+      case 'relevekm': return 'controle.html';
+      case 'edl': return vehLien || 'notifications.html?tab=suivi';
       default: return vehLien;
     }
   };
@@ -908,23 +910,178 @@
     try { A.updateTabBadge(); } catch (e) {}
   };
 
-  // Correction simple du rattachement : plaque / n° d'avis / clé sinistre.
+  // ─── FENÊTRE « Corriger le type et le rattachement » (modale Parc Pilot, PC + mobile) ───────────────
+  //  Remplace l'ancien prompt() navigateur. Choix du MODULE de destination, champs adaptés au module,
+  //  et TYPE par PIÈCE (modifiable) + sélection. « Enregistrer et continuer » persiste le rattachement
+  //  (domaine + action + dossier_ref + pièces typées), met à jour la catégorie/le bouton, puis ouvre le
+  //  bon parcours métier prérempli. Fermeture Échap/clic fond via le garde global (role="dialog" + bouton ✕).
+  A.DEST_MODULES = [
+    { v: 'sinistre', label: '💥 Sinistres' }, { v: 'facture', label: '🧾 Factures' },
+    { v: 'maintenance', label: '🔧 Entretien' }, { v: 'amende', label: '🅿️ Amendes' },
+    { v: 'relevekm', label: '📏 Relevés km' }, { v: 'edl', label: '📋 États des lieux' }
+  ];
+  A.PIECE_TYPES = [
+    { v: '', label: '— type —' }, { v: 'facture', label: 'Facture' }, { v: 'devis', label: 'Devis' },
+    { v: 'prise_en_charge', label: 'Prise en charge' }, { v: 'constat', label: 'Constat' },
+    { v: 'avis_amende', label: 'Avis d’amende' }, { v: 'carte_grise', label: 'Carte grise' },
+    { v: 'assurance', label: 'Attestation assurance' }, { v: 'autre', label: 'Autre document' }
+  ];
+  A._actionPourDomaine = function (dom) {
+    return { sinistre: 'sinistre_piece', facture: 'facture_saisir', maintenance: 'rdv_update' }[dom] || 'a_verifier';
+  };
+  // Référence « assureur » détectée dans l'objet (ex. « N°AGH 30703900 ») — pré-remplissage sinistre.
+  A._refDetectee = function (it) {
+    var m = String((it && it.objet) || '').match(/\b([A-Z]{2,4}\s?\d{6,})\b/i);
+    return m ? m[1].replace(/\s+/g, ' ').trim() : '';
+  };
+  // Champs de destination adaptés au module choisi (HTML). Préremplis depuis la référence connue.
+  A._destFieldsHtml = function (dom, ref, it) {
+    ref = ref || {};
+    var plaque = esc(ref.plaque || '');
+    var inpPlaque = '<label class="gcr-f"><span>Véhicule (plaque)</span><input type="text" id="gcr-plaque" value="' + plaque + '" placeholder="ex. HL-832-TL" autocomplete="off"></label>';
+    if (dom === 'amende') {
+      return '<label class="gcr-f"><span>N° d’avis</span><input type="text" id="gcr-avis" value="' + esc(ref.numeroAvis || '') + '" placeholder="ex. 26127443146" autocomplete="off"></label>' + inpPlaque;
+    }
+    if (dom === 'sinistre') {
+      var refPre = ref.sinistreKey || A._refDetectee(it) || '';
+      return '<label class="gcr-f"><span>Référence / dossier sinistre</span><input type="text" id="gcr-ref" value="' + esc(refPre) + '" placeholder="ex. AGH 30703900" autocomplete="off"></label>' + inpPlaque
+        + '<div class="gcr-hint">Le dossier sera retrouvé par sa <b>référence assureur</b> ou par le <b>véhicule</b>. Si plusieurs dossiers correspondent, Parc Pilot te les proposera à l’ouverture.</div>';
+    }
+    // facture / maintenance / relevekm / edl → véhicule
+    return inpPlaque;
+  };
   A.openCorrect = function (host, id) {
     var it = (A._items || []).find(function (x) { return x.id === id; }); if (!it) return;
     var ref = it.dossier_ref || {};
-    var cur = A.refSummary(ref);
-    var saisie = (window.prompt
-      ? window.prompt('Corriger le rattachement (plaque, n° d’avis ou clé sinistre) pour :\n' + (it.objet || '') + '\n\nActuel : ' + cur, (ref.plaque || ref.numeroAvis || ref.sinistreKey || ''))
-      : null);
-    if (saisie == null) return;
-    saisie = String(saisie).trim();
-    var nref = Object.assign({}, ref);
-    if (/^\d[\d\s]{6,}$/.test(saisie)) nref.numeroAvis = saisie.replace(/\s/g, '');
-    else if (/^[A-Za-z0-9-]{2,}$/.test(saisie) && /[a-zA-Z]/.test(saisie) && /sin/i.test(saisie)) nref.sinistreKey = saisie;
-    else nref.plaque = (FP.normImmat ? FP.normImmat(saisie) : saisie.toUpperCase());
-    A.majStatut(id, 'corrige', { dossier_ref: nref }).then(function () {
-      toast('Rattachement corrigé.'); if (it) it.dossier_ref = nref; A._after(host, id, 'corrige');
-    }).catch(function (e) { err('Correction impossible : ' + (e.message || e)); });
+    var curDom = it.domaine || 'inconnu';
+    var pieces = Array.isArray(it.pieces) ? it.pieces : [];
+    var cls = A.classerPieces(it);
+
+    var ov = document.createElement('div');
+    ov.className = 'gcr-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    var modOpts = A.DEST_MODULES.map(function (m) { return '<option value="' + m.v + '"' + (m.v === curDom ? ' selected' : '') + '>' + m.label + '</option>'; }).join('');
+    var piecesHtml = pieces.length ? pieces.map(function (p, i) {
+      var t = (p && p.type) || A.typeDePiece(p && p.filename) || '';
+      var selDefault = (cls.factureIdx == null) ? (p && p.attachmentId) : (i === cls.factureIdx);
+      var topts = A.PIECE_TYPES.map(function (o) { return '<option value="' + o.v + '"' + (o.v === t ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('');
+      return '<div class="gcr-pc">'
+        + '<label class="gcr-pc-chk"><input type="checkbox" class="gcr-pc-sel" data-i="' + i + '"' + (selDefault ? ' checked' : '') + (p && p.attachmentId ? '' : ' disabled') + '></label>'
+        + '<div class="gcr-pc-main"><div class="gcr-pc-name">' + esc((p && p.filename) || ('pièce ' + (i + 1))) + '</div>'
+        + '<select class="gcr-pc-type" data-i="' + i + '">' + topts + '</select></div>'
+        + (p && p.attachmentId ? '<button type="button" class="gcr-pc-open" data-i="' + i + '">👁 Ouvrir</button>' : '<span class="gcr-pc-no">pas de PDF</span>')
+        + '</div>';
+    }).join('') : '<div class="gcr-hint">Aucune pièce jointe PDF dans ce mail.</div>';
+
+    ov.innerHTML = '<div class="gcr-box">'
+      + '<div class="gcr-head"><div class="gcr-title">✎ Corriger le type et le rattachement</div>'
+      + '<button type="button" class="gcr-x" aria-label="Fermer">✕</button></div>'
+      + '<div class="gcr-body">'
+      + '<div class="gcr-obj">' + esc(it.objet || '(sans objet)') + '</div>'
+      + '<div class="gcr-cur">Proposition actuelle : <b>' + esc((DOMAINE_LABEL[curDom] || DOMAINE_LABEL.inconnu)) + '</b> · ' + esc(A.refSummary(ref)) + '</div>'
+      + '<label class="gcr-f"><span>Module de destination</span><select id="gcr-module">' + modOpts + '</select></label>'
+      + '<div id="gcr-dest">' + A._destFieldsHtml(curDom, ref, it) + '</div>'
+      + '<div class="gcr-pc-t">Pièces jointes <span class="gcr-muted">— coche celles à importer et vérifie leur type</span></div>'
+      + '<div class="gcr-pc-list">' + piecesHtml + '</div>'
+      + '</div>'
+      + '<div class="gcr-foot"><button type="button" class="btn btn-outline gcr-cancel">Annuler</button>'
+      + '<button type="button" class="btn btn-dark gcr-save">Enregistrer et continuer →</button></div>'
+      + '</div>';
+    document.body.appendChild(ov);
+    A._styleModalOnce();
+    try { var mo = ov.querySelector('#gcr-module'); if (mo) mo.focus(); } catch (e) {}
+
+    var close = function () { try { ov.remove(); } catch (e) {} };
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    ov.querySelector('.gcr-x').addEventListener('click', close);
+    ov.querySelector('.gcr-cancel').addEventListener('click', close);
+    // Changement de module → champs de destination adaptés (on garde la plaque/ref déjà saisie).
+    var moduleSel = ov.querySelector('#gcr-module');
+    moduleSel.addEventListener('change', function () {
+      var cur = { plaque: (ov.querySelector('#gcr-plaque') || {}).value, numeroAvis: (ov.querySelector('#gcr-avis') || {}).value, sinistreKey: (ov.querySelector('#gcr-ref') || {}).value };
+      ov.querySelector('#gcr-dest').innerHTML = A._destFieldsHtml(moduleSel.value, { plaque: cur.plaque || ref.plaque, numeroAvis: cur.numeroAvis || ref.numeroAvis, sinistreKey: cur.sinistreKey || ref.sinistreKey }, it);
+    });
+    ov.querySelectorAll('.gcr-pc-open').forEach(function (b) {
+      b.addEventListener('click', function () { A.openPdf(it, Number(b.dataset.i) || 0); });
+    });
+    ov.querySelector('.gcr-save').addEventListener('click', function () {
+      var btn = this; btn.disabled = true;
+      var dom = moduleSel.value;
+      var plaqueRaw = (ov.querySelector('#gcr-plaque') || {}).value || '';
+      var nref = {};
+      if (plaqueRaw.trim()) nref.plaque = (window.FP && FP.normImmat) ? FP.normImmat(plaqueRaw) : plaqueRaw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (dom === 'amende') { var av = (ov.querySelector('#gcr-avis') || {}).value || ''; if (av.trim()) nref.numeroAvis = av.replace(/\s/g, ''); }
+      if (dom === 'sinistre') { var rf = (ov.querySelector('#gcr-ref') || {}).value || ''; if (rf.trim()) nref.sinistreKey = rf.trim(); }
+      // Pièces : type choisi + sélection. 1re pièce cochée = pièce « à importer » du parcours métier.
+      var newPieces = pieces.map(function (p, i) {
+        var tsel = ov.querySelector('.gcr-pc-type[data-i="' + i + '"]');
+        var csel = ov.querySelector('.gcr-pc-sel[data-i="' + i + '"]');
+        return { filename: (p && p.filename) || null, attachmentId: (p && p.attachmentId) || null,
+          type: (tsel && tsel.value) || (p && p.type) || null, selected: !!(csel && csel.checked) };
+      });
+      var firstSel = -1; for (var k = 0; k < newPieces.length; k++) { if (newPieces[k].selected && newPieces[k].attachmentId) { firstSel = k; break; } }
+      if (firstSel >= 0) A._pieceSel[it.id] = firstSel;
+      var action = A._actionPourDomaine(dom);
+      A.majStatut(it.id, 'a_verifier', { domaine: dom, action: action, dossier_ref: nref, pieces: newPieces, motif_blocage: null })
+        .then(function () {
+          it.domaine = dom; it.action = action; it.dossier_ref = nref; it.pieces = newPieces; it.statut = 'a_verifier'; it.motif_blocage = null;
+          close();
+          toast('Rattachement enregistré — ouverture du parcours ' + (dom === 'maintenance' ? 'Entretien' : dom) + '…');
+          A.paint(host);
+          // Ouvre le bon parcours métier prérempli (sinistre/facture/amende/entretien) ; autres → dossier.
+          try { A.action(host, it); } catch (e) {}
+        })
+        .catch(function (e) { btn.disabled = false; err('Enregistrement impossible : ' + (e.message || e)); });
+    });
+  };
+  // Type suggéré d'une pièce côté client (repli quand le serveur n'a pas encore le champ `type`).
+  A.typeDePiece = function (filename) {
+    var n = A._norm(filename); if (!n) return '';
+    if (/\bdevis\b|quote|chiffrage|estimation|proforma/.test(n)) return 'devis';
+    if (/prise en charge|\bpec\b|\bead\b|accord.*prise/.test(n)) return 'prise_en_charge';
+    if (/\bconstat\b|amiable/.test(n)) return 'constat';
+    if (/factur|invoice|\bfac\b/.test(n)) return 'facture';
+    if (/carte ?grise|certificat.?immat/.test(n)) return 'carte_grise';
+    if (/avis|contravention|amende|antai|\bfps\b/.test(n)) return 'avis_amende';
+    if (/attestation.?assur|carte ?verte/.test(n)) return 'assurance';
+    return '';
+  };
+  A._styleModalOnce = function () {
+    if (document.getElementById('gcr-style')) return;
+    var s = document.createElement('style'); s.id = 'gcr-style';
+    s.textContent = [
+      '.gcr-ov{position:fixed;inset:0;z-index:2147483100;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px}',
+      '.gcr-box{background:var(--fp-card,#fff);color:inherit;border-radius:16px;width:100%;max-width:560px;max-height:90vh;max-height:90dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px -20px rgba(15,30,61,.5)}',
+      'body.fp-dark .gcr-box{background:#0b1220}',
+      '.gcr-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px 18px;border-bottom:1px solid var(--fp-border,#E2E8F0)}',
+      '.gcr-title{font-weight:800;font-size:1rem}',
+      '.gcr-x{border:none;background:var(--fp-bg,#F1F5F9);width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:1rem;line-height:1;color:inherit;flex:0 0 auto}',
+      '.gcr-body{padding:14px 18px;overflow:auto;display:flex;flex-direction:column;gap:12px}',
+      '.gcr-obj{font-weight:700;font-size:.9rem;word-break:break-word}',
+      '.gcr-cur{font-size:.8rem;color:var(--fp-muted,#64748B)}',
+      '.gcr-f{display:flex;flex-direction:column;gap:5px}',
+      '.gcr-f>span{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--fp-muted,#64748B)}',
+      '.gcr-f input,.gcr-f select,#gcr-module{border:1px solid var(--fp-border,#E2E8F0);border-radius:10px;padding:9px 11px;font-size:.9rem;background:#fff;color:inherit;width:100%;box-sizing:border-box}',
+      'body.fp-dark .gcr-f input,body.fp-dark .gcr-f select,body.fp-dark #gcr-module{background:#0b1220;border-color:#243044}',
+      '#gcr-dest{display:flex;flex-direction:column;gap:12px}',
+      '.gcr-hint{font-size:.76rem;color:#92400E;background:#FEF3C7;border-radius:8px;padding:7px 10px}',
+      'body.fp-dark .gcr-hint{background:#78350F;color:#FDE68A}',
+      '.gcr-pc-t{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--fp-muted,#64748B);margin-top:4px}',
+      '.gcr-muted{font-weight:500;text-transform:none;letter-spacing:0}',
+      '.gcr-pc-list{display:flex;flex-direction:column;gap:8px}',
+      '.gcr-pc{display:flex;align-items:center;gap:10px;border:1px solid var(--fp-border,#E2E8F0);border-radius:10px;padding:8px 10px;background:var(--fp-bg,#F8FAFC)}',
+      'body.fp-dark .gcr-pc{background:#0b1220;border-color:#243044}',
+      '.gcr-pc-chk input{width:18px;height:18px;accent-color:var(--fp-primary,#2563EB)}',
+      '.gcr-pc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}',
+      '.gcr-pc-name{font-size:.8rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gcr-pc-type{border:1px solid var(--fp-border,#E2E8F0);border-radius:8px;padding:5px 8px;font-size:.78rem;background:#fff;color:inherit}',
+      'body.fp-dark .gcr-pc-type{background:#0b1220;border-color:#243044}',
+      '.gcr-pc-open{border:1px solid var(--fp-border,#E2E8F0);background:#fff;border-radius:8px;padding:5px 9px;cursor:pointer;font-size:.76rem;font-weight:600;color:inherit;flex:0 0 auto}',
+      'body.fp-dark .gcr-pc-open{background:#0b1220;border-color:#243044}',
+      '.gcr-pc-no{font-size:.72rem;color:var(--fp-muted,#64748B)}',
+      '.gcr-foot{display:flex;justify-content:flex-end;gap:10px;padding:13px 18px;border-top:1px solid var(--fp-border,#E2E8F0)}',
+      '@media(max-width:560px){.gcr-foot{flex-direction:column-reverse}.gcr-foot .btn{width:100%}}'
+    ].join('\n');
+    document.head.appendChild(s);
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
