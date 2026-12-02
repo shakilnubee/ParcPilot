@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202b">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -919,8 +919,9 @@
         <button class="btn btn-outline text-sm" id="btn-acct-logout"><i data-lucide="log-out" class="w-4 h-4"></i> Se déconnecter</button>
       </div>
 
-      <!-- Gestion des comptes (CEO / Admin uniquement) -->
-      <div id="users-admin" class="set-sub" style="display:none">
+      <!-- Gestion des comptes (CEO / Admin uniquement). data-collapse-keep : le pli/dépli de la carte ne force
+           JAMAIS son affichage (sinon il ressusciterait ce bloc réservé) → visibilité pilotée par le rôle (JS). -->
+      <div id="users-admin" class="set-sub" style="display:none" data-collapse-keep>
         <div class="set-sub-h"><i data-lucide="users-round"></i> Utilisateurs &amp; accès</div>
         <p class="set-sub-d" style="margin-bottom:.4rem">Crée et gère les accès à la plateforme. Tout est appliqué automatiquement (aucune manipulation Supabase).</p>
         <ul class="text-xs text-slate-500 mb-4" style="line-height:1.75;list-style:disc;padding-left:1.1rem">
@@ -958,10 +959,8 @@
           </div>
         </div>
       </div>
-      <div id="users-admin-denied" class="set-sub" style="display:none">
-        <div class="set-sub-h"><i data-lucide="users-round"></i> Utilisateurs &amp; accès</div>
-        <p class="set-sub-d" style="margin-bottom:0">La gestion des comptes est réservée au CEO et aux administrateurs de la société.</p>
-      </div>
+      <!-- « Mes accès » (rôle non-admin) — rempli et affiché par JS (gate). data-collapse-keep : idem ci-dessus. -->
+      <div id="users-admin-denied" class="set-sub" style="display:none" data-collapse-keep></div>
     </div>
 
     <!-- Intégration Gmail (CEO/Admin) — Paramètres → Intégrations. DORMANT tant que l'accès Google n'est pas configuré. -->
@@ -1028,8 +1027,8 @@
 <!-- Toast -->
 <div class="toast" id="toast">Enregistré ✓</div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202a"></script>
-<script src="../assets/js/supabase-client.js?v=20261202a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202b"></script>
+<script src="../assets/js/supabase-client.js?v=20261202b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1045,10 +1044,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261202a"></script>
+<script src="../assets/js/app.min.js?v=20261202b"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -2995,9 +2994,35 @@
 
   // ===== Gestion des comptes / accès (CEO · Admin) via la fonction serveur manage-users =====
   (function initUsers() {
-    const canManage = window.FP && FP.canManageUsers && FP.canManageUsers();
-    if (!canManage) return; // gestionnaire : la section « Utilisateurs & accès » reste masquée
-    const wrap = document.getElementById('users-admin'); if (wrap) wrap.style.display = 'block';
+    const usersWrap = document.getElementById('users-admin');
+    const mesAcces = document.getElementById('users-admin-denied'); // repurposé en « Mes accès » (non-admin)
+    const esc0 = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+    // Gestionnaire (ou tout rôle non-admin) : un SEUL bloc « Mes accès » (rôle + société), lecture seule.
+    function fillMesAcces() {
+      if (!mesAcces) return;
+      const role = (window.FP && FP.roleLabel) ? FP.roleLabel() : 'Gestionnaire';
+      let soc = ''; try { soc = (FP.profile && FP.profile.societe) || (FP.activeSociete && FP.activeSociete() !== '__all__' ? FP.activeSociete() : '') || ''; } catch (e) {}
+      mesAcces.innerHTML = '<div class="set-sub-h"><i data-lucide="user-check"></i> Mes accès</div>'
+        + '<p class="set-sub-d" style="margin-bottom:.5rem">Votre rôle et votre société sur Parc Pilot.</p>'
+        + '<div class="flex items-center gap-2 flex-wrap text-sm">'
+        + '<span class="px-2.5 py-1 rounded-lg" style="background:#EEF2FF;color:#3730A3;font-weight:700">' + esc0(role) + '</span>'
+        + (soc ? '<span class="px-2.5 py-1 rounded-lg" style="background:#F1F5F9;color:#334155;font-weight:700">🏢 ' + esc0(soc) + '</span>' : '')
+        + '</div>'
+        + '<p class="text-xs text-slate-400 mt-3">Le rôle <b>Gestionnaire</b> gère les <b>données du quotidien</b> (véhicules, amendes, factures, sinistres, relevés km, tâches…) — ajouter, modifier et supprimer. La <b>gestion des comptes</b> et la <b>configuration de la société</b> sont réservées au CEO / Admin.</p>';
+      try { window.lucide && lucide.createIcons && lucide.createIcons(); } catch (e) {}
+    }
+    // Aiguillage PILOTÉ PAR LE RÔLE (fail-closed), rejoué quand le profil se confirme (fp:data-ready) :
+    //  • admin/CEO → bloc « Utilisateurs & accès » (liste + invitation), « Mes accès » masqué ;
+    //  • gestionnaire / profil non confirmé → « Mes accès » seul (aucune liste chargée, aucun formulaire).
+    // ⚠️ collapseCards ne ressuscite plus ces blocs (data-collapse-keep) : leur affichage dépend UNIQUEMENT d'ici.
+    let _built = false;
+    function gate() {
+      const canManage = !!(window.FP && FP.canManageUsers && FP.canManageUsers());
+      if (usersWrap) usersWrap.style.display = canManage ? 'block' : 'none';
+      if (mesAcces) { mesAcces.style.display = canManage ? 'none' : 'block'; if (!canManage) fillMesAcces(); }
+      if (canManage && !_built) { _built = true; build(); }   // la liste n'est chargée QUE pour un admin
+    }
+    function build() {
     const listEl = document.getElementById('users-list');
     const accesSel = document.getElementById('nu-acces');
     const socSel = document.getElementById('nu-societe');
@@ -3170,6 +3195,9 @@
     }
 
     load();
+    }
+    gate();
+    document.addEventListener('fp:data-ready', gate); // re-aiguille quand le rôle/société se confirment
   })();
 
   // ===== Onglet Notifications : seuils réglables + récap e-mail =====

@@ -24855,7 +24855,11 @@ FP.share = function (opts) {
         // Accessibilité (clavier déjà OK : le chevron EST un <button> → Entrée/Espace + focus natifs).
         // On ajoute l'état annoncé aux lecteurs d'écran (aria-expanded) + un libellé dynamique.
         const apply = () => {
-          bodies.forEach(b => { b.style.display = collapsed ? 'none' : ''; });
+          // ⚠️ Un corps marqué [data-collapse-keep] a sa visibilité pilotée AILLEURS (ex. blocs réservés à un
+          // rôle : « Utilisateurs & accès » vs « Mes accès »). Le pli/dépli ne doit PAS forcer son display à ''
+          // (sinon il « ressuscite » un bloc volontairement masqué). On le cache quand la carte est pliée, et on
+          // LE LAISSE à son propre état quand elle est dépliée.
+          bodies.forEach(b => { if (collapsed) { b.style.display = 'none'; } else if (!(b.hasAttribute && b.hasAttribute('data-collapse-keep'))) { b.style.display = ''; } });
           chev.style.transform = collapsed ? 'rotate(-90deg)' : '';
           chev.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
           const lbl = collapsed ? 'Déplier cette carte' : 'Replier cette carte';
