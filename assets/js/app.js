@@ -18301,6 +18301,8 @@ FP.courrierAssureurPrompt = function (plaque) {
     '  "conducteur": "<nom du CONDUCTEUR mentionné dans le courrier si présent, sinon chaîne vide>",',
     '  "plaque": "<plaque d\'immatriculation mentionnée dans le courrier, format AB-123-CD, sinon chaîne vide>",',
     '  "dateSinistre": "<date du SINISTRE / de l\'accident au format AAAA-MM-JJ si présente (≠ date du courrier), sinon chaîne vide>",',
+    '  "paiementGarage": <montant en euros (nombre) d\'un règlement DÉJÀ EFFECTUÉ par l\'assureur DIRECTEMENT AU GARAGE / RÉPARATEUR, UNIQUEMENT si le courrier CONFIRME un paiement FAIT (verbe au PASSÉ : « réglé / versé / payé au garage », « règlement effectué au réparateur »). null sinon.>,',
+    '  "datePaiementGarage": "<date AAAA-MM-JJ de ce règlement au garage si présente, sinon chaîne vide>",',
     '  "justification": "<une phrase courte en français expliquant la conclusion>"',
     '}',
     'Définitions : "responsable" = NOTRE véhicule/conducteur est en tort ; "non-responsable" = l\'autre',
@@ -18313,6 +18315,11 @@ FP.courrierAssureurPrompt = function (plaque) {
     '⚠️ POLICE ≠ DOSSIER : la POLICE est le n° du CONTRAT d\'assurance ; le DOSSIER est la référence du',
     'sinistre. Ne les confonds pas. Le COURTIER est le cabinet/gestionnaire (en-tête ou signature du courrier).',
     'Recopie conducteur / plaque / dates UNIQUEMENT s\'ils sont écrits ; sinon chaîne vide. N\'invente rien.',
+    '⚠️ PAIEMENT AU GARAGE — EXCLUSIVEMENT un règlement DÉJÀ EFFECTUÉ et versé DIRECTEMENT AU GARAGE/réparateur',
+    '(pas à nous). Ne le renseigne JAMAIS si c\'est seulement ANNONCÉ / À VENIR (« nous procéderons au',
+    'règlement », « sera réglé », « prise en charge de X € ») → c\'est une prise en charge annoncée, pas un',
+    'paiement : mets paiementGarage à null. Un remboursement reçu PAR NOUS/NOTRE SOCIÉTÉ n\'est PAS un paiement',
+    'au garage → paiementGarage reste null. En cas de doute : null.',
   ].join('\n');
 };
 // ⚠️ RESPONSABILITÉ — lecture DÉTERMINISTE depuis le TEXTE d'un courrier (renfort de l'IA, jamais un
