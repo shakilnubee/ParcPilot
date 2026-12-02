@@ -2129,13 +2129,15 @@ FP.sinistreVersements = function (dv) {
   dv = dv || {};
   if (Array.isArray(dv.versements)) {
     return dv.versements.filter(v => v && (((Number(v.montant) || 0) !== 0) || v.date || v.libelle))
-      .map(v => ({ date: v.date || '', montant: Number(v.montant) || 0, libelle: v.libelle || '' }));
+      .map(v => ({ date: v.date || '', montant: Number(v.montant) || 0, libelle: v.libelle || '', reference: v.reference || '', destinataire: (v.destinataire === 'garage' ? 'garage' : 'societe') }));
   }
   const r = Number(dv.rembourse) || 0;
-  if (r > 0) return [{ date: dv.dateRemboursement || '', montant: r, libelle: '(remboursement)' }];
+  if (r > 0) return [{ date: dv.dateRemboursement || '', montant: r, libelle: '(remboursement)', reference: '', destinataire: 'societe' }];
   return [];
 };
-FP.sinistreEncaisse = function (dv) { return FP.sinistreVersements(dv).reduce((a, v) => a + (Number(v.montant) || 0), 0); };
+// Encaissé = versements reçus par la SOCIÉTÉ (hors paiements directs au garage, destinataire === 'garage').
+FP.sinistreEncaisse = function (dv) { return FP.sinistreVersements(dv).reduce((a, v) => a + ((v && v.destinataire === 'garage') ? 0 : (Number(v.montant) || 0)), 0); };
+FP.sinistreVerseGarage = function (dv) { return FP.sinistreVersements(dv).reduce((a, v) => a + ((v && v.destinataire === 'garage') ? (Number(v.montant) || 0) : 0), 0); };
 // ⚠️ SUIVI FINANCIER D'UN INCIDENT — SOURCE UNIQUE (carte Sinistres, KPI, TCO/Budget, fiche véhicule).
 //  Renvoie les 9 montants + synthèse. RÈGLE D'OR : une valeur INCONNUE = null (« À déterminer »),
 //  JAMAIS remplacée par 0. 0 = valeur CONFIRMÉE. On ne mélange jamais estimé / confirmé / encaissé.
@@ -2167,16 +2169,31 @@ FP.sinistreFin = function (incidentKey, factures) {
   const pecAnnoncee = num(dv.pecAnnoncee);
   const pecConfirmee = num(dv.pecConfirmee);
   const versements = FP.sinistreVersements(dv);
-  const encaisse = versements.reduce((a, v) => a + (Number(v.montant) || 0), 0);
-  // ⚠️ « Décision reçue — montants à confirmer » : drapeau léger (comme `solde`). Une décision d'assurance
-  // existe (courrier reçu) mais SANS montant confirmé (ni franchise appliquée, ni PEC confirmée). On ne doit
-  // alors PAS présenter un reste à charge CERTAIN. On n'invente aucun montant.
-  // Statut de la DÉCISION d'assurance (SOURCE UNIQUE) : '' en attente | 'conditionnel' | 'confirme' | 'refus'
-  // | 'sans-pec'. Rétrocompatible avec le drapeau decisionRecue (Lot 1) → traité comme 'conditionnel'.
-  const decisionStatut = (dv.decisionStatut || (dv.decisionRecue ? 'conditionnel' : '')).toString();
-  const decisionRecue = (decisionStatut === 'conditionnel');
-  const decisionRefus = (decisionStatut === 'refus' || decisionStatut === 'sans-pec');   // aucune prise en charge
-  const pecGarage = num(dv.pecGarage);                                                    // PEC payée DIRECTEMENT au garage
+  // Versements reçus par la SOCIÉTÉ (encaissé) vs payés DIRECTEMENT au garage (destinataire === 'garage').
+  const encaisse = versements.reduce((a, v) => a + ((v.destinataire === 'garage') ? 0 : (Number(v.montant) || 0)), 0);
+  const verseGarage = versements.reduce((a, v) => a + ((v.destinataire === 'garage') ? (Number(v.montant) || 0) : 0), 0);
+  // ⚠️ DÉCISION D'ASSURANCE — MODÈLE NORMALISÉ (source unique). Valeurs stockées (nouveau) :
+  //   '' en attente · 'accord' accord reçu · 'refus' · 'sans-assureur' (dossier géré sans solliciter l'assureur).
+  //   La CONDITION d'un accord est un drapeau SÉPARÉ (accordSousCondition) + un texte (conditionTexte) + une date
+  //   de levée (conditionLeveeAt) — l'absence de montant ne coche JAMAIS la condition. RÉTRO-COMPAT :
+  //   'conditionnel'→accord SOUS condition · 'confirme'→accord (sans condition) · 'sans-pec'→sans-assureur ·
+  //   drapeau legacy decisionRecue→conditionnel.
+  const _rawDec = (dv.decisionStatut || (dv.decisionRecue ? 'conditionnel' : '')).toString();
+  const decisionAccord = (_rawDec === 'accord' || _rawDec === 'conditionnel' || _rawDec === 'confirme');
+  const sansAssureur = (_rawDec === 'sans-assureur' || _rawDec === 'sans-pec');
+  const decision = decisionAccord ? 'accord' : (sansAssureur ? 'sans-assureur' : (_rawDec === 'refus' ? 'refus' : ''));
+  const conditionLevee = !!dv.conditionLeveeAt;
+  const accordSousCondition = decisionAccord && !conditionLevee && (_rawDec === 'conditionnel' || !!dv.accordSousCondition);
+  const conditionTexte = (dv.conditionTexte || '').toString();
+  // decisionRefus (ancien sens « aucune PEC » : refus OU géré sans assureur) → calcul du reste à charge inchangé.
+  const decisionRefus = (decision === 'refus' || decision === 'sans-assureur');
+  const decisionStatut = decision;   // compat d'affichage : decisionStatut exposé = valeur normalisée
+  // « Accord reçu · montant à confirmer » : accord SANS aucun montant confirmé (ni PEC confirmée, ni franchise appliquée).
+  const montantConfirme = (pecConfirmee != null) || (franchiseAppliquee != null);
+  const decisionRecue = decisionAccord && !montantConfirme;
+  // PEC payée DIRECTEMENT au garage = ancien champ scalaire `pecGarage` + versements marqués « garage » (verseGarage).
+  const _pecGarageScalar = num(dv.pecGarage);
+  const pecGarage = (verseGarage > 0 || _pecGarageScalar != null) ? ((_pecGarageScalar || 0) + verseGarage) : null;
   const coutEco = (coutFacture != null) ? coutFacture : coutEstime;        // facturé prioritaire, sinon estimé
   // ⚠️ « Sans PEC » / « Refus » = DÉCISION EXPLICITE que la prise en charge est NULLE → PEC effective = 0 €
   // (valeur CONNUE, pas « à déterminer »). On ne touche jamais la valeur stockée (pecConfirmee) : on dérive.
@@ -2192,41 +2209,49 @@ FP.sinistreFin = function (incidentKey, factures) {
   // « Remboursement » devient SANS OBJET (jamais une étape manquante). Tant que la PEC n'est pas résolue, on
   // ne préjuge pas (attendu = true). Jamais déduit de la seule absence de courrier (il faut decisionStatut).
   const remboursementAttendu = !pecResolue || (((pecConfirmeeEff || 0) - (pecGarage || 0)) > 0);
-  // Reste à charge prévisionnel (+ FOURCHETTE d'incertitude). Priorité aux valeurs CONFIRMÉES ; sinon, si une
-  // décision est reçue mais non chiffrée → fourchette [franchise probable ; coût total au pire]. resteChargePrev
-  // garde la borne BASSE (franchise) comme valeur « probable » pour les agrégats — jamais le coût total présenté
-  // comme sûr. Les dossiers au statut « pris en charge » (isPec) gardent leur comportement d'avant (inchangé).
-  let resteChargePrev = null, resteChargeMin = null, resteChargeMax = null, resteChargeIncertain = false;
+  // Reste à charge prévisionnel. Priorité ABSOLUE aux valeurs CONFIRMÉES. Un ACCORD reçu SANS montant confirmé
+  // (ni PEC confirmée, ni franchise appliquée) = reste à charge INCONNU → null (« à déterminer ») : on n'invente
+  // NI le coût total, NI la franchise contractuelle (qui reste « contractuelle », jamais « appliquée » sans
+  // confirmation). Les dossiers au statut « pris en charge » (isPec) SANS décision saisie gardent leur
+  // comportement d'avant (franchise → agrégats TCO identiques). Plus de fourchette : une valeur non fiable
+  // s'affiche « à déterminer » (jamais un montant présenté comme sûr).
+  let resteChargePrev = null; const resteChargeMin = null, resteChargeMax = null, resteChargeIncertain = false;
   if (franchiseAppliquee != null) resteChargePrev = Math.max(0, franchiseAppliquee);
   else if (coutEco != null && pecConfirmee != null) resteChargePrev = Math.max(0, coutEco - pecConfirmee);
-  else if (decisionRefus) resteChargePrev = (coutEco != null) ? Math.max(0, coutEco) : null;                   // refus / sans PEC → coût total à charge
-  else if (isPec) resteChargePrev = Math.max(0, franchiseContractuelle != null ? franchiseContractuelle : 0); // pris en charge → franchise (ou 0 confirmé)
-  else if (decisionRecue) {                                                                                    // décision reçue, montants non confirmés → fourchette
-    const fr = (franchiseContractuelle != null) ? Math.max(0, franchiseContractuelle) : 0;
-    if (coutEco != null) {
-      resteChargeMin = Math.min(fr, coutEco);
-      resteChargeMax = Math.max(0, coutEco);
-      resteChargeIncertain = (resteChargeMax > resteChargeMin);
-      resteChargePrev = resteChargeMin;                                                                        // valeur probable (franchise) pour les agrégats
-    } else {
-      resteChargePrev = fr;                                                                                    // coût inconnu → au moins la franchise (ou 0 confirmé)
-    }
-  }
-  else if (coutEco != null) resteChargePrev = Math.max(0, coutEco - encaisse);                                // legacy : coût − encaissé
+  else if (decisionRefus) resteChargePrev = (coutEco != null) ? Math.max(0, coutEco) : null;                   // refus / sans assureur → coût total à charge
+  else if (decisionAccord) resteChargePrev = null;                                                             // accord reçu, montant non confirmé → à déterminer
+  else if (isPec) resteChargePrev = Math.max(0, franchiseContractuelle != null ? franchiseContractuelle : 0); // legacy « pris en charge » sans décision → franchise (inchangé)
+  else if (coutEco != null) resteChargePrev = Math.max(0, coutEco - encaisse);                                // en attente : coût − encaissé
   const solde = !!dv.solde;
   return {
     incidentKey: incidentKey, statut: statut, isPec: isPec,
+    decision: decision, decisionAccord: decisionAccord, accordSousCondition: accordSousCondition,
+    conditionTexte: conditionTexte, conditionLevee: conditionLevee, conditionLeveeAt: dv.conditionLeveeAt || '',
+    sansAssureur: sansAssureur, montantConfirme: montantConfirme,
     decisionRecue: decisionRecue, decisionStatut: decisionStatut, decisionRefus: decisionRefus,
     coutEstime: coutEstime, coutFacture: coutFacture, coutEco: coutEco,
     franchiseContractuelle: franchiseContractuelle, franchiseAppliquee: franchiseAppliquee,
     pecAnnoncee: pecAnnoncee, pecConfirmee: pecConfirmee, pecConfirmeeEff: pecConfirmeeEff,
-    pecResolue: pecResolue, remboursementAttendu: remboursementAttendu, pecGarage: pecGarage,
+    pecResolue: pecResolue, remboursementAttendu: remboursementAttendu, pecGarage: pecGarage, verseGarage: verseGarage,
     versements: versements, encaisse: encaisse,
     resteARecevoir: resteARecevoir, resteChargePrev: resteChargePrev,
     resteChargeMin: resteChargeMin, resteChargeMax: resteChargeMax, resteChargeIncertain: resteChargeIncertain,
     solde: solde, resteChargeDef: (solde ? resteChargePrev : null),
     garage: dv.garage || ''
   };
+};
+// ⚠️ LIBELLÉ de la décision d'assurance — SOURCE UNIQUE (badge, résumé fiche, aperçu liste, parcours).
+//   Un accord sans aucun montant confirmé → « Accord reçu · montant à confirmer » ; sous condition → « Accord
+//   sous conditions ». On n'affirme jamais un montant qui n'est pas saisi.
+FP.sinistreDecisionLabel = function (fin) {
+  if (!fin) return '';
+  if (fin.decision === 'refus') return 'Refus de prise en charge';
+  if (fin.decision === 'sans-assureur') return 'Géré sans assureur';
+  if (fin.decisionAccord) {
+    if (fin.accordSousCondition) return 'Accord sous conditions';
+    return fin.montantConfirme ? 'Accord reçu' : 'Accord reçu · montant à confirmer';
+  }
+  return '';
 };
 FP.resteChargeSinistre = function (factures) {
   try {
@@ -18912,7 +18937,19 @@ FP.openScan = (url) => {
   if (!url) return;
   if (!/\/scans\//.test(url)) { window.open(url, '_blank', 'noopener'); return; } // lien Drive/externe : ouverture directe
   const w = window.open('', '_blank'); // ouvert TOUT DE SUITE (dans le geste de clic → pas bloqué)
-  FP.signedScanUrl(url).then(u => FP._openBlobTab(w, u || url)).catch(() => { if (w) { try { w.location = url; } catch (e) {} } });
+  // ⚠️ Bucket « scans » PRIVÉ : on SIGNE en mode STRICT. Si l'objet est INTROUVABLE (upload jamais abouti)
+  // ou si l'URL est une adresse « public » non signable, on affiche un MESSAGE CLAIR — JAMAIS la réponse
+  // brute « Bucket not found » du stockage (on ne navigue jamais vers un lien /object/public/scans/).
+  const strict = FP.signedScanUrlStrict ? FP.signedScanUrlStrict(url) : FP.signedScanUrl(url);
+  Promise.resolve(strict).then(u => {
+    if (u == null || (u === url && /\/object\/public\/scans\//.test(url))) {
+      try { if (w) w.close(); } catch (e) {}
+      const msg = 'Ce document n\'est pas disponible : le fichier n\'a pas été déposé correctement dans le stockage. Supprime la ligne (menu ⋯) puis redépose le document.';
+      if (FP.notifyError) FP.notifyError(msg); else if (FP.toast) FP.toast(msg); else alert(msg);
+      return;
+    }
+    FP._openBlobTab(w, u);
+  }).catch(() => { try { if (w) w.close(); } catch (e) {} if (FP.notifyError) FP.notifyError('Document indisponible — réessaie.'); });
 };
 
 // ===== Visionneuse de PHOTOS glissante (source unique) — prev/suivant + swipe + clavier =====
@@ -19058,7 +19095,17 @@ FP.telechargerDoc = async function (url, nomSansExt, opts) {
   const toFinal = (u) => /^https?:\/\//.test(u) ? u : ('https://drive.google.com/file/d/' + u + '/view');
   try {
     let real = raw;
-    if (FP.signedScanUrl && (/\/scans\//.test(raw) || /\/storage\/v1\/object\//.test(raw))) { try { real = (await FP.signedScanUrl(raw, 600)) || raw; } catch (e) {} }
+    const isScan = (/\/scans\//.test(raw) || /\/storage\/v1\/object\//.test(raw));
+    if (isScan && FP.signedScanUrlStrict) {
+      const su = await FP.signedScanUrlStrict(raw, 600);
+      // Objet INTROUVABLE (upload jamais abouti) → message clair, JAMAIS la réponse brute « Bucket not found ».
+      if (su == null || (su === raw && /\/object\/public\/scans\//.test(raw))) {
+        const msg = 'Ce document n\'est pas disponible : le fichier n\'a pas été déposé correctement dans le stockage. Supprime la ligne (menu ⋯) puis redépose le document.';
+        if (FP.notifyError) FP.notifyError(msg); else if (FP.toast) FP.toast(msg);
+        return false;
+      }
+      real = su;
+    } else if (isScan && FP.signedScanUrl) { try { real = (await FP.signedScanUrl(raw, 600)) || raw; } catch (e) {} }
     const resp = await fetch(real);
     if (!resp.ok) throw new Error('http ' + resp.status);
     const blob = await resp.blob();
@@ -19067,6 +19114,8 @@ FP.telechargerDoc = async function (url, nomSansExt, opts) {
     setTimeout(() => { try { a.remove(); URL.revokeObjectURL(bu); } catch (e) {} }, 1500);
     return true;
   } catch (e) {
+    // Ne JAMAIS ouvrir un lien /object/public/scans/ brut (→ « Bucket not found ») : seulement un lien externe/Drive.
+    if (/\/object\/public\/scans\//.test(raw)) { if (FP.notifyError) FP.notifyError('Document indisponible — réessaie, ou redépose-le.'); return false; }
     try { window.open(toFinal(raw), '_blank', 'noopener'); } catch (_) {}
     if (FP.toast) FP.toast('Téléchargement direct impossible (document externe) — ouvert dans un onglet.');
     return false;
