@@ -1568,7 +1568,10 @@
   }
   // Champs « Assurance » (conducteur figé, n° dossier, dates, responsabilité, police, courtier).
   function sinAssureFieldsHTML(g, dv, vehCh) {
-    return `<label class="text-xs text-slate-500" style="display:block;margin-top:8px">Conducteur au moment du sinistre <span class="text-slate-400">(figé, sinon = chauffeur actuel)</span><input class="sin-doss" data-key="${g.key}" data-k="conducteur" type="text" value="${escapeHtml(dv.conducteur || '')}" placeholder="${escapeHtml(vehCh || '—')}" style="${SIN_INP_CSS}"></label>
+    const _sugg = sinConducteurResolu(g.rep, dv);
+    const _ph = _sugg.nom || (_sugg.aVerifier ? 'Conducteur à vérifier' : (vehCh || '—'));
+    const _noConf = !(dv.conducteur || '').trim();
+    return `<label class="text-xs text-slate-500" style="display:block;margin-top:8px">Conducteur au moment du sinistre <span class="text-slate-400">(figé ; sinon déduit de l'historique d'affectation à cette date)</span><input class="sin-doss" data-key="${g.key}" data-k="conducteur" type="text" value="${escapeHtml(dv.conducteur || '')}" placeholder="${escapeHtml(_ph)}" style="${SIN_INP_CSS}"></label>${(_noConf && _sugg.nom) ? `<div class="text-[11px] mt-1" style="color:var(--fp-accent)">Historique d'affectation à cette date : <b>${escapeHtml(_sugg.nom)}</b> — <button type="button" class="sin-cond-confirm" data-key="${g.key}" data-nom="${escapeHtml(_sugg.nom)}" style="color:var(--fp-accent);background:none;border:none;cursor:pointer;font-weight:700;text-decoration:underline">confirmer ce conducteur</button></div>` : ''}${(_noConf && _sugg.aVerifier) ? `<div class="text-[11px] mt-1" style="color:#b45309">⚠️ Conducteur à vérifier — l'historique d'affectation ne permet pas de trancher à cette date (incomplet ou plusieurs conducteurs). Saisis le conducteur réel ci-dessus.</div>` : ''}
       <div class="grid grid-cols-3 gap-2 mt-2 sin-dg">
         <label class="text-xs text-slate-500">N° dossier assureur<input class="sin-doss" data-key="${g.key}" data-k="numeroDossier" type="text" value="${escapeHtml(dv.numeroDossier || '')}" placeholder="—" style="${SIN_INP_CSS}"></label>
         <label class="text-xs text-slate-500">Déclaré à l'assurance le<input class="sin-doss" data-key="${g.key}" data-k="dateDeclaration" type="date" value="${escapeHtml(dv.dateDeclaration || '')}" style="${SIN_INP_CSS}"></label>
@@ -1701,6 +1704,19 @@
     const cell = (k, v, none) => `<div style="min-width:0"><div style="font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.62">${k}</div><div style="font-weight:700;font-size:13px;word-break:break-word${none ? ';opacity:.6;font-style:italic;font-weight:600' : ''}">${v}</div></div>`;
     return `<div style="display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.28)">${cell('Référence du sinistre', ref)}${cell('N° de dossier assureur', num || 'Non renseigné', !num)}</div>`;
   }
+  // ── CONDUCTEUR AU MOMENT DU SINISTRE — SOURCE UNIQUE (carte, fiche, export) ──
+  //  1) conducteur CONFIRMÉ sur le dossier (dv.conducteur) = prioritaire ; 2) sinon l'historique
+  //  d'affectation DATÉ à la date du sinistre (FP.conducteurHistoriqueVeh) — JAMAIS le chauffeur ACTUEL ;
+  //  3) ambigu / historique incomplet → « à vérifier » (correction possible via l'onglet Assurance).
+  //  Une réaffectation ULTÉRIEURE du véhicule ne change donc pas le nom d'un ancien dossier.
+  function sinConducteurResolu(s, dv) {
+    s = s || {}; dv = dv || {};
+    const confirme = (dv.conducteur != null && String(dv.conducteur).trim()) ? String(dv.conducteur).trim() : '';
+    if (confirme) return { nom: confirme, aVerifier: false, source: 'confirme' };
+    const h = (FP.conducteurHistoriqueVeh) ? FP.conducteurHistoriqueVeh(s.vehiculeImmat, s.date) : { statut: 'inconnu' };
+    if (h && h.statut === 'certain' && h.nom) return { nom: String(h.nom).trim(), aVerifier: false, source: 'historique' };
+    return { nom: '', aVerifier: true, source: (h && h.statut) || 'inconnu' };   // ambigu / inconnu → à vérifier
+  }
   function renderSinDetail(g) {
     const s = g.rep;
     const dv = (FP.settings.get().sinistreAssurance || {})[g.key] || {};
@@ -1709,7 +1725,9 @@
     const veh = (data.vehicules || []).find(v => FP.normImmat(v.immat) === FP.normImmat(s.vehiculeImmat));
     const vehCh = (veh && veh.chauffeur && veh.chauffeur !== '—') ? veh.chauffeur : '';
     const marqueModele = veh ? (`${veh.marque || ''} ${veh.modele || ''}`).trim() : '';
-    const conducteur = dv.conducteur || vehCh || '';
+    const _condR = sinConducteurResolu(s, dv);
+    const conducteur = _condR.nom;
+    const conducteurAVerifier = _condR.aVerifier;
     const parc = sinFinParcours(g, fin, dv, cur);
     const eur = v => FP.euroPrecis(v);
     const td = '<span class="sin-det-td">À déterminer</span>';
@@ -1769,7 +1787,7 @@
             <div class="sin-hero-top">
               <div style="min-width:0">
                 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="sin-plate">${escapeHtml(s.vehiculeImmat || '—')}</span>${marqueModele ? `<h2 class="sin-hero-h2">${escapeHtml(marqueModele)}</h2>` : ''}</div>
-                <div class="sin-hero-sub">Sinistre du <b>${FP.date(s.date)}</b>${conducteur ? ' · Conducteur <b>' + escapeHtml(conducteur) + '</b>' : ''}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
+                <div class="sin-hero-sub">Sinistre du <b>${FP.date(s.date)}</b>${conducteur ? ' · Conducteur au moment du sinistre : <b>' + escapeHtml(conducteur) + '</b>' : (conducteurAVerifier ? ' · <b style="color:#fbbf24">Conducteur à vérifier</b>' : '')}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
                 ${sinRefsRowHTML(g, dv)}
               </div>
               <span class="sin-hero-chip" style="background:${chipCol}">${chipLbl}</span>
@@ -1844,16 +1862,19 @@
     const cur = (FP.settings.get().sinistreStatut || {})[g.key] || '';
     const dv = (FP.settings.get().sinistreAssurance || {})[g.key] || {};
     const fin = (FP.sinistreFin ? FP.sinistreFin(g.key, g.lines) : {}) || {};
-    const cond = dv.conducteur || (veh && veh.chauffeur && veh.chauffeur !== '—' ? veh.chauffeur : '');
+    const _condR = sinConducteurResolu(s, dv);
+    const cond = _condR.nom;
+    const condAVerifier = _condR.aVerifier;
+    const condDisp = cond ? escapeHtml(cond) : (condAVerifier ? '<span style="color:#b45309;font-weight:600">Conducteur à vérifier</span>' : '—');
     const parc = sinFinParcours(g, fin, dv, cur);
     const clot = !!dv.dateCloture;
-    return { s, veh, vm, cur, dv, fin, cond, parc, clot };
+    return { s, veh, vm, cur, dv, fin, cond, condAVerifier, condDisp, parc, clot };
   }
   function sinMiniRowHTML(g) {
     const i = sinRowInfo(g); const _chip = sinStatutChip(i.fin, i.dv, i.cur); const col = _chip.col, lab = _chip.lbl;
     return `<button type="button" class="sin-mini${g.key === sinSelKey ? ' sel' : ''}" data-sel="${escapeHtml(g.key)}" style="border-left-color:${col}">
         <div class="grow"><div class="l1"><span class="sin-plate-l">${escapeHtml(i.s.vehiculeImmat || '—')}</span> <span class="sin-mini-badge" style="color:${col}">${escapeHtml(lab)}</span></div>
-        <div class="l2">${FP.date(i.s.date)} · ${escapeHtml(i.cond || '—')}${i.vm ? ' · ' + escapeHtml(i.vm) : ''}</div></div>
+        <div class="l2">${FP.date(i.s.date)} · ${i.condDisp}${i.vm ? ' · ' + escapeHtml(i.vm) : ''}</div></div>
         ${i.parc.next.tone === 'do' ? '<span class="sin-mini-prio" title="Action requise"></span>' : (i.parc.next.tone === 'wait' ? '<span class="sin-mini-prio wait" title="En attente d\'un tiers"></span>' : '')}
       </button>`;
   }
@@ -1882,7 +1903,7 @@
     const coutApercLbl = (fin.coutFacture != null) ? 'Coût facturé' : 'Coût estimé';
     return `<div class="pv-head"><button class="pv-close" data-closepv title="Fermer l'aperçu">✕</button>
         <h3><span class="sin-plate">${escapeHtml(s.vehiculeImmat || '—')}</span> ${escapeHtml(i.vm || '')}</h3>
-        <div class="pv-sub">Sinistre du <b>${FP.date(s.date)}</b>${i.cond ? ' · ' + escapeHtml(i.cond) : ''}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
+        <div class="pv-sub">Sinistre du <b>${FP.date(s.date)}</b>${i.cond ? ' · ' + escapeHtml(i.cond) : (i.condAVerifier ? ' · <b style="color:#fbbf24">Conducteur à vérifier</b>' : '')}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
         ${sinRefsRowHTML(g, i.dv)}
         <span class="pv-chip" style="background:${chipCol}">${escapeHtml(chipLbl)}</span></div>
       <div class="pv-body">
@@ -1918,7 +1939,7 @@
           <td>${sinBulk ? sinBulk.cbCell(g.key) : ''}</td>
           <td><div class="veh-cell"><span class="sin-plate-l">${escapeHtml(s.vehiculeImmat || '—')}</span><span class="vm">${escapeHtml(i.vm || '')}</span></div></td>
           <td class="nowrap">${FP.date(s.date)}</td>
-          <td>${escapeHtml(i.cond || '—')}</td>
+          <td>${i.condDisp}</td>
           <td><span class="sin-tbadge" style="color:${col};background:${col}1a">${escapeHtml(lab)}</span></td>
           <td class="nowrap">${money(i.fin.coutFacture != null ? i.fin.coutFacture : (i.fin.coutEstime != null ? i.fin.coutEstime : null))}</td>
           <td class="nowrap">${dueTxt}</td>
@@ -2810,6 +2831,18 @@
       if (FP.toast) FP.toast('✓ Franchise appliquée : ' + FP.euroPrecis(v));
       return;
     }
+    // Confirmer le conducteur déduit de l'historique d'affectation → le FIGE sur le dossier (dv.conducteur),
+    // pour qu'une réaffectation ultérieure du véhicule ne change jamais le nom de cet ancien dossier.
+    const cConf = e.target.closest('.sin-cond-confirm');
+    if (cConf) {
+      const key = cConf.dataset.key, nom = (cConf.dataset.nom || '').trim(); if (!key || !nom) return;
+      const s = FP.settings.get(); s.sinistreAssurance = s.sinistreAssurance || {};
+      const o = s.sinistreAssurance[key] = s.sinistreAssurance[key] || {};
+      o.conducteur = nom;
+      FP.settings.save(s); refreshAll();
+      if (FP.toast) FP.toast('✓ Conducteur confirmé : ' + nom);
+      return;
+    }
     // Helper : ouvre le sélecteur de fichier (courrier/constat) de CE dossier (input repéré par data-key —
     // les inputs ne sont plus enfants du bouton depuis la refonte « Documents du dossier »).
     const _openSinFile = (cls, key, replaceUrl) => { const inp = $('timeline').querySelector('.' + cls + '[data-key="' + key + '"]'); if (inp) { if (replaceUrl) inp.dataset.replace = replaceUrl; else delete inp.dataset.replace; inp.click(); } };
@@ -2927,7 +2960,7 @@
       allDocs.forEach(x => { if (x.url) attMap.set(x.url, { url: x.url, label: x.label || '', isConstat: /constat/i.test(x.label || '') }); });
       sinDocUrls(dv, 'constat').forEach(cu => { const ex = attMap.get(cu); if (ex) ex.isConstat = true; else attMap.set(cu, { url: cu, label: 'Constat amiable', isConstat: true }); });
       const attachments = [...attMap.values()];
-      DeclCond.exportPdf({ id: s.id, type: 'sinistre', plaque: s.vehiculeImmat || '', created_at: s.date || '', date_incident: s.date ? FP.date(s.date) : '', lieu: dv.lieu || '', description: desc, tiers: tiers, conducteur: dv.conducteur || '', blesses: '', attachments: attachments }, sinPdf);
+      DeclCond.exportPdf({ id: s.id, type: 'sinistre', plaque: s.vehiculeImmat || '', created_at: s.date || '', date_incident: s.date ? FP.date(s.date) : '', lieu: dv.lieu || '', description: desc, tiers: tiers, conducteur: sinConducteurResolu(s, dv).nom || '', blesses: '', attachments: attachments }, sinPdf);
       return;
     }
 
