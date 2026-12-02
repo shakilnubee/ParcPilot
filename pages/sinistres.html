@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202j">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202j"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202j">
 <style>
   /* Dossier assurance (mobile) : les grilles à 3 colonnes contiennent des champs date/select dont la
      largeur minimale ne rentre pas sur un petit écran → débordement. On autorise le rétrécissement
@@ -126,7 +126,7 @@
   /* ─── Fiche détail plein écran (maquette B) ─── */
   /* #timeline est une grille 2 colonnes pour la LISTE : la fiche détail doit occuper toute la largeur. */
   .sin-detail { grid-column: 1 / -1; max-width: 920px; margin: 0 auto; width: 100%; }
-  .sin-detail-back { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--fp-accent); background: none; border: none; cursor: pointer; padding: 4px 2px; margin-bottom: 10px; }
+  /* Bouton « Retour à la liste » = composant partagé .fp-back (assets/css/styles.css) — plus d'override local. */
   .sin-det-card { margin-bottom: 14px; }
   .sin-hero { background: linear-gradient(135deg, #0f1e3d, #1b2d52); color: #fff; padding: 18px 20px; }
   .sin-hero-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
@@ -652,8 +652,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202i"></script>
-<script src="../assets/js/supabase-client.js?v=20261202i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202j"></script>
+<script src="../assets/js/supabase-client.js?v=20261202j"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -669,12 +669,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202j"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261202i"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261202i" defer></script>
+<script src="../assets/js/app.min.js?v=20261202j"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261202j" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1000,26 +1000,28 @@
     const g = allGroups().find(x => x.key === key);
     const fin = (g && FP.sinistreFin) ? FP.sinistreFin(key, g.lines) : null;
     const immat = g ? (g.rep.vehiculeImmat || '') : '';
-    const total = arr.reduce((a, v) => a + (Number(v.montant) || 0), 0);
+    const totalSoc = arr.reduce((a, v) => a + ((v.destinataire === 'garage') ? 0 : (Number(v.montant) || 0)), 0);
+    const totalGar = arr.reduce((a, v) => a + ((v.destinataire === 'garage') ? (Number(v.montant) || 0) : 0), 0);
     const arecevoir = fin ? fin.resteARecevoir : null;
     const inCss = 'font-size:13px;padding:6px 8px;border:1px solid var(--fp-border);border-radius:8px;background:var(--fp-surface,#fff);color:var(--fp-text,#1f2937);width:100%;margin-top:3px';
     const rowsHTML = arr.length ? arr.map((v, i) => `
       <div class="flex items-center" style="gap:10px;padding:8px 0;border-bottom:1px dashed var(--fp-border);font-size:13px">
         <span style="min-width:76px;white-space:nowrap;color:var(--fp-muted,#64748b)">${v.date ? FP.date(v.date) : '—'}</span>
         <b style="min-width:84px;font-variant-numeric:tabular-nums">${FP.euro(v.montant)}</b>
-        <div style="flex:1;min-width:0">${v.reference ? `<div style="font-size:11px;color:var(--fp-muted,#64748b)">Réf. ${escapeHtml(v.reference)}</div>` : ''}<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(v.libelle || '')}</div></div>
+        <div style="flex:1;min-width:0">${v.reference ? `<div style="font-size:11px;color:var(--fp-muted,#64748b)">Réf. ${escapeHtml(v.reference)}</div>` : ''}<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(v.libelle || '')}${v.destinataire === 'garage' ? ' <span style="font-size:10px;font-weight:700;color:#7c3aed;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:6px;padding:0 5px">→ garage</span>' : ''}</div></div>
         <button type="button" class="sin-remb-edit" data-i="${i}" title="Modifier" style="color:var(--fp-accent);background:none;border:none;cursor:pointer;font-weight:600;font-size:12px">Modifier</button>
         <button type="button" class="sin-remb-del" data-i="${i}" title="Supprimer" style="color:#b91c1c;background:none;border:none;cursor:pointer;font-weight:800;font-size:16px;line-height:1">×</button>
       </div>`).join('') : '<div class="text-xs italic" style="color:var(--fp-muted,#94a3b8);padding:6px 0">Aucun remboursement enregistré.</div>';
     const ed = _rembEdit >= 0 ? (arr[_rembEdit] || null) : null;
     body.innerHTML = `
-      <div class="text-xs mb-2" style="color:var(--fp-muted,#64748b)">${escapeHtml(immat)}${total ? ' · <b>Total remboursé : ' + FP.euro(total) + '</b>' : ''}${(arecevoir != null && arecevoir > 0) ? ' · reste à recevoir ' + FP.euro(arecevoir) : ''}</div>
+      <div class="text-xs mb-2" style="color:var(--fp-muted,#64748b)">${escapeHtml(immat)}${totalSoc ? ' · <b>Reçu société : ' + FP.euro(totalSoc) + '</b>' : ''}${totalGar ? ' · payé garage : ' + FP.euro(totalGar) : ''}${(arecevoir != null && arecevoir > 0) ? ' · reste à recevoir ' + FP.euro(arecevoir) : ''}</div>
       <div style="max-height:34vh;overflow:auto;margin-bottom:12px">${rowsHTML}</div>
       <div style="border:1px solid var(--fp-border);border-radius:12px;padding:12px;background:color-mix(in srgb, var(--fp-muted, #64748b) 8%, var(--fp-surface, #fff))">
         <div class="text-[11px] font-bold uppercase mb-2" style="color:var(--fp-muted,#64748b)">${ed ? '✏️ Modifier le remboursement' : '➕ Ajouter un remboursement'}</div>
         <div class="grid gap-2" style="grid-template-columns:1fr 1fr">
           <label class="text-xs" style="color:var(--fp-muted,#64748b)">Date du versement<input id="sin-remb-date" type="date" value="${escapeHtml(ed ? (ed.date || '') : '')}" style="${inCss}"></label>
-          <label class="text-xs" style="color:var(--fp-muted,#64748b)">Montant reçu (€)<input id="sin-remb-montant" type="number" step="0.01" value="${ed && ed.montant != null ? escapeHtml(String(ed.montant)) : ''}" placeholder="0,00" style="${inCss}"></label>
+          <label class="text-xs" style="color:var(--fp-muted,#64748b)">Montant (€)<input id="sin-remb-montant" type="number" step="0.01" value="${ed && ed.montant != null ? escapeHtml(String(ed.montant)) : ''}" placeholder="0,00" style="${inCss}"></label>
+          <label class="text-xs" style="color:var(--fp-muted,#64748b)">Destinataire du paiement<select id="sin-remb-dest" style="${inCss}"><option value="societe"${(ed && ed.destinataire === 'garage') ? '' : ' selected'}>Ma société (remboursement reçu)</option><option value="garage"${(ed && ed.destinataire === 'garage') ? ' selected' : ''}>Le garage (payé directement)</option></select></label>
           <label class="text-xs" style="color:var(--fp-muted,#64748b)">Référence <span class="text-slate-400">(virement/chèque)</span><input id="sin-remb-ref" type="text" value="${escapeHtml(ed ? (ed.reference || '') : '')}" placeholder="—" style="${inCss}"></label>
           <label class="text-xs" style="color:var(--fp-muted,#64748b)">Commentaire<input id="sin-remb-com" type="text" value="${escapeHtml(ed ? (ed.libelle || '') : '')}" placeholder="ex. acompte assureur" style="${inCss}"></label>
         </div>
@@ -1047,11 +1049,12 @@
       if (del) { const i = parseInt(del.dataset.i, 10); if (_rembEdit === i) _rembEdit = -1; _rembMutate(key, arr => { if (i >= 0 && i < arr.length) arr.splice(i, 1); }); return; }
       const save = e.target.closest('.sin-remb-save');
       if (save) {
-        const d = $('sin-remb-date'), mo = $('sin-remb-montant'), rf = $('sin-remb-ref'), co = $('sin-remb-com');
+        const d = $('sin-remb-date'), mo = $('sin-remb-montant'), rf = $('sin-remb-ref'), co = $('sin-remb-com'), ds = $('sin-remb-dest');
         const montant = mo ? parseFloat(String(mo.value).replace(',', '.')) : NaN;
-        if (!(montant > 0)) { if (FP.toast) FP.toast('Saisis un montant de remboursement reçu.'); if (mo) mo.focus(); return; }
-        const rec = { date: (d && d.value) || '', montant: montant, reference: ((rf && rf.value) || '').trim(), libelle: ((co && co.value) || '').trim() };
+        if (!(montant > 0)) { if (FP.toast) FP.toast('Saisis le montant du versement.'); if (mo) mo.focus(); return; }
+        const rec = { date: (d && d.value) || '', montant: montant, reference: ((rf && rf.value) || '').trim(), libelle: ((co && co.value) || '').trim(), destinataire: (ds && ds.value === 'garage') ? 'garage' : 'societe' };
         if (!rec.reference) delete rec.reference;
+        if (rec.destinataire !== 'garage') delete rec.destinataire;   // 'societe' = défaut implicite (compat ascendante)
         const s = FP.settings.get(); const o = (s.sinistreAssurance || {})[key] || {}; const arr = _rembArr(o);
         const dup = arr.some((v, ix) => ix !== _rembEdit && Number(v.montant) === montant && (v.date || '') === rec.date);
         if (dup && !confirm('Un remboursement du même montant à la même date existe déjà. L\'ajouter quand même ?')) return;
@@ -1134,7 +1137,7 @@
     // Une DÉCISION d'assurance (y compris « sans PEC » / refus) = réponse reçue → l'étape est faite même sans
     // date de réponse saisie. Source unique : fin.decisionStatut (FP.sinistreFin).
     const decided = !!(dv.resp || dv.dateReponse || fin.decisionStatut);
-    const decExtra = dv.resp ? RESP_LABEL[dv.resp] : (fin.decisionStatut === 'sans-pec' ? 'Sans PEC' : (fin.decisionStatut === 'refus' ? 'Refus' : ''));
+    const decExtra = dv.resp ? RESP_LABEL[dv.resp] : (fin.decision === 'sans-assureur' ? 'Géré sans assureur' : (fin.decision === 'refus' ? 'Refus' : (fin.decisionAccord ? (fin.accordSousCondition ? 'Accord sous conditions' : 'Accord reçu') : '')));
     const reimbursed = (FP.sinistreEncaisse ? FP.sinistreEncaisse(dv) : (Number(dv.rembourse) || 0)) > 0 || cur === 'rembourse' || cur === 'pec';
     // Remboursement SANS OBJET quand aucun versement n'est attendu (PEC résolue à 0 : sans-pec/refus).
     const rembSansObjet = (fin.remboursementAttendu === false);
@@ -1221,6 +1224,8 @@
     else if (!declared) next = { tone: 'do', tab: 'assurance', text: 'Déclare le sinistre à l’assurance : renseigne le n° de dossier et la date de déclaration (ou dépose le courrier de l’assureur).' };
     else if (!answered) next = { tone: 'wait', tab: 'docs', text: 'En attente de la réponse de l’assureur : renseigne la responsabilité / la date de réponse, ou dépose le courrier (lu par l’IA).' };
     else if (dv.resp === 'responsable' && !pecConf && !encaisse) next = { tone: 'wait', tab: 'fin', text: 'Responsabilité : en tort. S’il y a une garantie (tous risques), saisis la prise en charge ; sinon le reste à charge = la franchise.' };
+    else if (fin.accordSousCondition) next = { tone: 'wait', tab: 'fin', text: 'Accord sous conditions' + (fin.conditionTexte ? ' : ' + fin.conditionTexte : '') + ' — lève la condition une fois remplie.' };
+    else if (fin.decisionAccord && !pecConf) next = { tone: 'do', tab: 'fin', text: 'Accord reçu — saisis le montant pris en charge quand l’assureur le confirme (facultatif).' };
     else if (!pecConf) next = { tone: 'do', tab: 'fin', text: 'Saisis la prise en charge confirmée par l’assureur (le montant accordé).' };
     else if (reste != null && reste > 0) next = { tone: 'do', tab: 'fin', text: 'Enregistre le versement reçu — reste à recevoir : ' + eur(reste) + '.' };
     else next = { tone: 'do', tab: 'fin', text: 'Tout est réglé ? Coche « Dossier financièrement soldé » pour figer le reste à charge définitif.' };
@@ -1243,6 +1248,45 @@
   // 💶 SUIVI FINANCIER d'un incident — 9 montants + versements + synthèse (source unique FP.sinistreFin).
   //   RÈGLE : une valeur inconnue = « À déterminer » (violet), JAMAIS 0. 0 € vert = valeur confirmée.
   //   La plateforme n'invente aucun montant (ni « remboursement 300 € » ni « coût 300 € »).
+  // ── ② RÉPONSE DE L'ASSURANCE — bloc décision simplifié (source unique). Un seul choix « Accord reçu »,
+  //    + case « soumis à une condition » (texte + levée tracée), + montant annoncé/confirmé (facultatif).
+  function sinDecisionBlockHTML(g, dv, fin) {
+    const key = escapeHtml(g.key);
+    const dec = fin.decision || '';
+    const css = 'width:100%;margin-top:2px;font-size:13px;padding:3px 6px;border:1px solid var(--fp-border);border-radius:6px';
+    const hintT = (t) => (window.FP && FP.infoHint) ? FP.infoHint(t) : '';
+    const DEC = [['', 'En attente de réponse'], ['accord', 'Accord reçu'], ['refus', 'Refus'], ['sans-assureur', 'Géré sans assureur']];
+    const radios = DEC.map(([v, l]) => {
+      const on = (dec === v);
+      return `<label style="flex:1;min-width:130px;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;border:1px solid ${on ? 'var(--fp-accent)' : 'var(--fp-border)'};background:${on ? 'color-mix(in srgb,var(--fp-accent) 10%,transparent)' : 'transparent'};border-radius:9px;padding:7px 10px;cursor:pointer;color:${on ? 'var(--fp-accent)' : 'inherit'}"><input type="radio" name="sindec-${key}" class="sin-doss" data-key="${key}" data-k="decisionStatut" value="${v}" ${on ? 'checked' : ''} style="accent-color:var(--fp-accent)"> ${l}</label>`;
+    }).join('');
+    const resume = (FP.sinistreDecisionLabel ? FP.sinistreDecisionLabel(fin) : '') || '';
+    const money = (k, val) => `<input class="sin-doss" data-key="${key}" data-k="${k}" type="number" step="0.01" value="${val == null ? '' : val}" placeholder="—" style="${css}">`;
+    let extra = '';
+    if (fin.decisionAccord) {
+      extra = `
+        <label class="flex items-center gap-2 mt-2 text-xs text-slate-600" style="cursor:pointer"><input type="checkbox" class="sin-doss" data-key="${key}" data-k="accordSousCondition" ${fin.accordSousCondition ? 'checked' : ''} style="accent-color:var(--fp-accent)"> L'accord est soumis à une condition</label>
+        ${fin.accordSousCondition ? `<div style="border:1px solid #ddd6fe;background:#f5f3ff;border-radius:10px;padding:10px;margin-top:6px">
+            <label class="text-xs text-slate-600" style="font-weight:600;display:block">Condition à remplir<input class="sin-doss" data-key="${key}" data-k="conditionTexte" type="text" value="${escapeHtml(fin.conditionTexte || '')}" placeholder="ex. validation du devis par l'expert" style="${css}"></label>
+            <button type="button" class="sin-cond-lever" data-key="${key}" style="margin-top:8px;font-size:12px;font-weight:700;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:5px 11px;cursor:pointer">✓ Marquer la condition comme levée</button>
+          </div>` : ''}
+        ${(fin.conditionLevee && fin.conditionLeveeAt) ? `<div class="text-[11px] mt-1" style="color:#047857;font-weight:600">✓ Condition levée le ${FP.date(fin.conditionLeveeAt)}${fin.conditionTexte ? ' — ' + escapeHtml(fin.conditionTexte) : ''}</div>` : ''}
+        <div class="grid grid-cols-2 gap-2 sin-dg mt-2">
+          <label class="text-xs text-slate-500">Montant annoncé (€) <span class="text-slate-400">provisoire</span>${hintT('Montant de prise en charge annoncé par l’assurance, pas encore définitif.')}${money('pecAnnoncee', fin.pecAnnoncee)}</label>
+          <label class="text-xs text-slate-500">Montant confirmé (€) <span class="text-slate-400">PEC · facultatif</span>${hintT('Montant que l’assurance a officiellement accepté de prendre en charge. Facultatif : sans lui, l’accord reste « montant à confirmer ».')}${money('pecConfirmee', fin.pecConfirmee)}</label>
+          <label class="text-xs text-slate-500">Franchise appliquée (€)${hintT('Franchise effectivement retenue par l’assurance pour CE sinistre. À renseigner lorsqu’elle est confirmée.')}${money('franchiseAppliquee', fin.franchiseAppliquee)}</label>
+          <label class="text-xs text-slate-500">PEC payée au garage (€)${hintT('Montant versé par l’assureur DIRECTEMENT au réparateur (ne transite pas par l’entreprise).')}${money('pecGarage', fin.pecGarage)}</label>
+        </div>
+        <div class="text-[11px] text-slate-400 mt-1" style="line-height:1.4">La <b>franchise du contrat</b> reste dans l'onglet « Assurance » ; elle n'est « appliquée » que si tu la saisis ci-dessus. Le montant est <b>facultatif</b> : sans lui, l'accord reste « montant à confirmer ».</div>`;
+    } else if (fin.decisionRefus) {
+      extra = `<div class="text-[11px] mt-2" style="color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:7px 10px;line-height:1.45">${dec === 'sans-assureur' ? 'Dossier géré <b>sans solliciter l\'assurance</b> : aucune prise en charge attendue.' : '<b>Refus</b> de prise en charge.'} Prise en charge = <b>0 €</b>, reste à charge = coût total.</div>`;
+    }
+    return `<div class="sin-decblock">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${radios}</div>
+        ${resume ? `<div class="text-xs mt-2" style="font-weight:700;color:${fin.decisionRefus ? '#b45309' : (fin.decisionAccord ? '#047857' : '#64748b')}">${escapeHtml(resume)}</div>` : ''}
+        ${extra}
+      </div>`;
+  }
   function sinFinHTML(g, dv, cur, opts) {
     opts = opts || {};
     const fin = (FP.sinistreFin ? FP.sinistreFin(g.key, g.lines) : {}) || {};
@@ -1274,35 +1318,25 @@
     return `
       ${opts.noParcours ? '' : `<div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">🧭 Parcours financier</div>
       ${sinFinParcoursHTML(g, fin, dv, cur)}`}
-      <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">💶 Suivi financier</div>
+      <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">① Coût du sinistre</div>
       <div class="grid grid-cols-2 gap-2 sin-dg">
-        <label class="text-xs text-slate-500">Coût estimé (€)${hint('coutEstime')}${money('coutEstime', fin.coutEstime)}${(fin.coutEstime == null && fin.coutFacture == null && (g.cost || 0) > 0) ? `<div style="font-size:10.5px;color:var(--fp-accent);margin-top:3px">≈ ${FP.euroPrecis(g.cost)} d'après le devis déposé</div>` : ''}</label>
-        <label class="text-xs text-slate-500">Coût facturé (TTC)${hint('coutFacture')}<div style="margin-top:5px">${coutFactTxt}</div></label>
-        <label class="text-xs text-slate-500">Franchise contractuelle (€)${hint('franchiseContractuelle')}${money('franchiseContractuelle', fin.franchiseContractuelle)}</label>
-        <label class="text-xs text-slate-500">Franchise appliquée (€)${hint('franchiseAppliquee')}${money('franchiseAppliquee', fin.franchiseAppliquee)}</label>
-        <label class="text-xs text-slate-500">PEC annoncée (€)${hint('pecAnnoncee')}${money('pecAnnoncee', fin.pecAnnoncee)}</label>
-        <label class="text-xs text-slate-500">PEC confirmée (€)${hint('pecConfirmee')}${money('pecConfirmee', fin.pecConfirmee)}</label>
-        <label class="text-xs text-slate-500">PEC payée au garage (€)${hint('pecGarage')}${money('pecGarage', fin.pecGarage)}</label>
+        <label class="text-xs text-slate-500">Coût estimé (€) <span class="text-slate-400">devis</span>${hint('coutEstime')}${money('coutEstime', fin.coutEstime)}${(fin.coutEstime == null && fin.coutFacture == null && (g.cost || 0) > 0) ? `<div style="font-size:10.5px;color:var(--fp-accent);margin-top:3px">≈ ${FP.euroPrecis(g.cost)} d'après le devis déposé</div>` : ''}</label>
+        <label class="text-xs text-slate-500">Coût facturé (TTC) <span class="text-slate-400">facture définitive</span>${hint('coutFacture')}<div style="margin-top:5px">${coutFactTxt}</div></label>
       </div>
-      <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">💳 Remboursements${hint('remboursements')}</div>
+      <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">② Réponse de l'assurance${hint('decision')}</div>
+      ${sinDecisionBlockHTML(g, dv, fin)}
+      <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">③ Versements${hint('remboursements')}</div>
       <div class="flex items-center justify-between gap-2 flex-wrap" style="padding:2px 0 2px">
-        <div class="text-xs">${vers.length ? `<b>Total remboursé : ${eur(fin.encaisse)}</b> <span class="text-slate-400">· ${vers.length} versement${vers.length > 1 ? 's' : ''}</span>` : '<span class="text-slate-400 italic">Aucun remboursement encaissé.</span>'}</div>
-        <button type="button" class="sin-rembours-open" data-key="${escapeHtml(g.key)}" style="font-size:12px;font-weight:700;color:#fff;background:var(--fp-accent);border:none;border-radius:8px;padding:5px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:5px"><i data-lucide="${vers.length ? 'pencil' : 'plus'}" class="w-3.5 h-3.5"></i> ${vers.length ? 'Gérer les remboursements' : 'Ajouter un remboursement'}</button>
+        <div class="text-xs">${vers.length ? `<b>Total reçu par la société : ${eur(fin.encaisse)}</b> <span class="text-slate-400">· ${vers.length} versement${vers.length > 1 ? 's' : ''}</span>${(fin.verseGarage || 0) > 0 ? ` · <span class="text-slate-500">payé au garage : ${eur(fin.verseGarage)}</span>` : ''}` : '<span class="text-slate-400 italic">Aucun versement enregistré.</span>'}</div>
+        <button type="button" class="sin-rembours-open" data-key="${escapeHtml(g.key)}" style="font-size:12px;font-weight:700;color:#fff;background:var(--fp-accent);border:none;border-radius:8px;padding:5px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:5px"><i data-lucide="${vers.length ? 'pencil' : 'plus'}" class="w-3.5 h-3.5"></i> ${vers.length ? 'Gérer les versements' : 'Enregistrer un versement'}</button>
       </div>
-      <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+      <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">④ Synthèse &amp; solde</div>
+      <div class="grid grid-cols-3 gap-2 mt-1 text-center">
         <div style="border:1px solid var(--fp-border);border-radius:10px;padding:8px"><div class="text-[10px] font-bold uppercase text-slate-400">Reste à recevoir${hint('resteARecevoir')}</div><div style="margin-top:3px">${synth(fin.resteARecevoir)}</div></div>
-        <div style="border:1px solid var(--fp-border);border-radius:10px;padding:8px"><div class="text-[10px] font-bold uppercase text-slate-400">Reste à charge prévisionnel${hint('resteChargePrev')}</div><div style="margin-top:3px">${fin.resteChargeIncertain ? ('<b style="color:#b45309">' + eur(fin.resteChargeMin) + ' – ' + eur(fin.resteChargeMax) + '</b><div class="text-[9px] text-slate-400 normal-case" style="font-weight:600;line-height:1.3">fourchette — sous réserve de confirmation</div>') : synth(fin.resteChargePrev)}</div></div>
+        <div style="border:1px solid var(--fp-border);border-radius:10px;padding:8px"><div class="text-[10px] font-bold uppercase text-slate-400">Reste à charge prévisionnel${hint('resteChargePrev')}</div><div style="margin-top:3px">${synth(fin.resteChargePrev)}</div></div>
         <div style="border:1px solid var(--fp-border);border-radius:10px;padding:8px;background:#fafbfc"><div class="text-[10px] font-bold uppercase text-slate-400">Reste à charge définitif${hint('resteChargeDef')}</div><div style="margin-top:3px">${fin.solde ? synth(fin.resteChargeDef) : '<span class="text-xs text-slate-400 italic">dossier non soldé</span>'}</div></div>
       </div>
-      <div class="mt-3 text-xs text-slate-600">
-        <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600">Décision de l'assurance${hint('decision')}
-          <select class="sin-doss" data-key="${escapeHtml(g.key)}" data-k="decisionStatut" style="${css};font-weight:600;cursor:pointer">
-            ${[['', 'En attente'], ['conditionnel', 'Accord conditionnel reçu'], ['confirme', 'Accord confirmé'], ['refus', 'Refus de prise en charge'], ['sans-pec', 'Sans prise en charge']].map(([v, l]) => `<option value="${v}" ${(fin.decisionStatut || '') === v ? 'selected' : ''}>${l}</option>`).join('')}
-          </select>
-        </label>
-        <div class="text-[11px] text-slate-400 mt-1" style="line-height:1.4">« Accord conditionnel » = décision reçue sans montant définitif (reste à charge affiché en fourchette). « Refus » / « Sans prise en charge » → reste à charge = coût total. PEC annoncée et PEC confirmée restent distinctes ; rien n'est inventé.</div>
-      </div>
-      <label class="flex items-center gap-2 mt-2 text-xs text-slate-600" style="cursor:pointer"><input class="sin-doss" data-key="${escapeHtml(g.key)}" data-k="solde" type="checkbox" ${fin.solde ? 'checked' : ''}> Dossier financièrement soldé (affiche le reste à charge définitif)${hint('solde')}</label>
+      <label class="flex items-center gap-2 mt-3 text-xs text-slate-600" style="cursor:pointer"><input class="sin-doss" data-key="${escapeHtml(g.key)}" data-k="solde" type="checkbox" ${fin.solde ? 'checked' : ''}> Dossier financièrement soldé — le gestionnaire confirme après vérification des montants définitifs${hint('solde')}</label>
       <div class="mt-3" style="border:1px solid var(--fp-border);border-radius:10px;padding:10px;background:color-mix(in srgb, var(--fp-muted, #64748b) 6%, var(--fp-surface, #fff))">
         <div class="text-[10px] font-bold uppercase text-slate-400 mb-1" title="La clôture administrative (le suivi du dossier est terminé) et la clôture financière (tous les montants sont réglés) sont deux choses différentes.">Clôture du dossier — deux notions distinctes</div>
         <div class="flex flex-wrap text-xs" style="gap:4px 22px">
@@ -1516,7 +1550,11 @@
         <label class="text-xs text-slate-500">Responsabilité<select class="sin-doss" data-key="${g.key}" data-k="resp" style="${SIN_INP_CSS}">${SIN_RESP_OPTS.map(([v, l]) => `<option value="${v}" ${dv.resp === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="text-xs text-slate-500">N° de police (contrat)<input class="sin-doss" data-key="${g.key}" data-k="police" type="text" value="${escapeHtml(dv.police || '')}" placeholder="—" style="${SIN_INP_CSS}"></label>
         <label class="text-xs text-slate-500">Courtier / gestionnaire<input class="sin-doss" data-key="${g.key}" data-k="courtier" type="text" value="${escapeHtml(dv.courtier || '')}" placeholder="—" style="${SIN_INP_CSS}"></label>
-      </div>`;
+      </div>
+      <div class="grid grid-cols-3 gap-2 mt-2 sin-dg">
+        <label class="text-xs text-slate-500">Franchise contractuelle (€) <span class="text-slate-400">(du contrat)</span><input class="sin-doss" data-key="${g.key}" data-k="franchiseContractuelle" type="number" step="0.01" value="${(dv.franchiseContractuelle != null ? dv.franchiseContractuelle : (dv.franchise != null ? dv.franchise : ''))}" placeholder="—" style="${SIN_INP_CSS}"></label>
+      </div>
+      <div class="text-[11px] text-slate-400 mt-1" style="line-height:1.4">La franchise du contrat est informative. Elle ne devient un « reste à charge » que si tu la saisis comme <b>franchise appliquée</b> dans « Suivi financier » (après confirmation de l'assureur).</div>`;
   }
   // Champs « Lieu & tiers impliqué ».
   function sinTiersFieldsHTML(g, dv) {
@@ -1567,15 +1605,16 @@
         d: (facture ? ('Coût facturé : ' + eur(fin.coutFacture) + '.') : (fin.coutEstime != null ? ('Coût estimé : ' + eur(fin.coutEstime) + '.') : ((g.cost || 0) > 0 ? ('Coût estimé (devis) : ' + eur(g.cost) + '.') : 'Dépose un devis / une facture, ou saisis le coût estimé dans « Suivi financier ».'))) + stageCtrl,
         act: `<button type="button" class="btn p" data-sin-depose="${s.id}" data-key="${g.key}"><i data-lucide="receipt" class="w-3.5 h-3.5"></i> Déposer un devis / une facture</button>` },
       { id: 'decision', t: 'Décision de l’assurance', done: pecConf || !!dv.resp || !!fin.decisionStatut, cur: false,
-        tag: (fin.decisionStatut === 'conditionnel' && !pecConf) ? 'Décision reçue'
-          : (fin.decisionStatut === 'refus' ? 'Refus' : (fin.decisionStatut === 'sans-pec' ? 'Sans PEC' : null)),
-        d: (fin.decisionStatut === 'refus') ? 'Refus de prise en charge — reste à charge = coût total.'
-          : (fin.decisionStatut === 'sans-pec') ? 'Sans prise en charge (non couvert) — reste à charge = coût total.'
+        tag: (fin.decisionAccord && fin.accordSousCondition && !pecConf) ? 'Accord sous conditions'
+          : (fin.decisionAccord && !pecConf && !fin.montantConfirme) ? 'Accord · à confirmer'
+          : (fin.decision === 'refus' ? 'Refus' : (fin.decision === 'sans-assureur' ? 'Géré sans assureur' : null)),
+        d: (fin.decision === 'refus') ? 'Refus de prise en charge — reste à charge = coût total.'
+          : (fin.decision === 'sans-assureur') ? 'Dossier géré sans solliciter l’assurance — reste à charge = coût total.'
           : pecConf ? ('Prise en charge confirmée : ' + eur(fin.pecConfirmee) + '.')
-          : (fin.decisionStatut === 'confirme') ? 'Accord confirmé — saisis le montant de PEC confirmée dans « Suivi financier ».'
-          : (fin.decisionStatut === 'conditionnel') ? ('Décision reçue — montants à confirmer.' + (fin.franchiseContractuelle != null ? ' Franchise contractuelle : ' + eur(fin.franchiseContractuelle) + ' (appliquée à confirmer).' : ''))
+          : (fin.decisionAccord && fin.accordSousCondition) ? ('Accord sous conditions' + (fin.conditionTexte ? ' : ' + escapeHtml(fin.conditionTexte) : ' — condition à préciser') + '. Lève la condition une fois remplie.')
+          : (fin.decisionAccord) ? 'Accord reçu — saisis le montant pris en charge quand l’assureur le confirme (facultatif).'
           : (dv.resp ? ('Responsabilité : ' + escapeHtml(respLbl) + '. Prise en charge à confirmer.')
-          : 'Franchise appliquée · prise en charge annoncée puis confirmée — uniquement si le document le confirme.'),
+          : 'Enregistre la réponse de l’assureur : accord reçu, refus, ou géré sans assureur.'),
         act: `<button type="button" class="btn sin-dtab" data-key="${g.key}" data-tab="fin" title="Renseigner les informations nécessaires à cette étape."><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Compléter</button>` },
       { id: 'facture', t: 'Facture définitive', done: facture, cur: false,
         d: facture ? ('Facturé : ' + eur(fin.coutFacture) + '.') : 'Associe la facture (module Factures) — jamais recréée, jamais additionnée au devis.',
@@ -1615,6 +1654,25 @@
     }).join('');
   }
 
+  // ── Références d'un dossier (SOURCE UNIQUE, bandeau fiche + aperçu liste) ──
+  //  Référence INTERNE Parc Pilot = code déterministe tiré des données du dossier (plaque normalisée + date),
+  //  stable (ne bouge pas quand on ajoute/retire d'autres dossiers). N° de dossier ASSUREUR = dv.numeroDossier.
+  function sinRefInterne(g) {
+    try {
+      const s = (g && g.rep) || {};
+      const imm = (FP.normImmat ? FP.normImmat(s.vehiculeImmat || '') : String(s.vehiculeImmat || '').toUpperCase().replace(/[^A-Z0-9]/g, '')) || '';
+      const d = String(s.date || '').slice(0, 10);
+      const ymd = /^\d{4}-\d{2}-\d{2}$/.test(d) ? (d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10)) : '';
+      return 'SIN' + (imm ? '-' + imm : '') + (ymd ? '-' + ymd : '');
+    } catch (e) { return 'SIN'; }
+  }
+  // Les deux références, en clair, à afficher sous la plaque/date (fond foncé : hérite du texte clair du bandeau).
+  function sinRefsRowHTML(g, dv) {
+    const ref = escapeHtml(sinRefInterne(g));
+    const num = (dv && dv.numeroDossier) ? escapeHtml(dv.numeroDossier) : '';
+    const cell = (k, v, none) => `<div style="min-width:0"><div style="font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.62">${k}</div><div style="font-weight:700;font-size:13px;word-break:break-word${none ? ';opacity:.6;font-style:italic;font-weight:600' : ''}">${v}</div></div>`;
+    return `<div style="display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.28)">${cell('Référence du sinistre', ref)}${cell('N° de dossier assureur', num || 'Non renseigné', !num)}</div>`;
+  }
   function renderSinDetail(g) {
     const s = g.rep;
     const dv = (FP.settings.get().sinistreAssurance || {})[g.key] || {};
@@ -1677,13 +1735,14 @@
     const histoPane = infoBlock + '<div class="mt-3">' + sinTimelineHTML(sinSteps(g, dv, cur, fin)) + '</div>' + histoBody + histoActions + assocPanel;
     return `
       <div class="sin-detail">
-        <button type="button" class="sin-detail-back"><i data-lucide="arrow-left" class="w-4 h-4"></i> Retour à la liste</button>
+        <button type="button" class="fp-back sin-detail-back"><i data-lucide="arrow-left" class="w-4 h-4"></i> Retour à la liste</button>
         <div class="card sin-det-card" style="overflow:hidden">
           <div class="sin-hero">
             <div class="sin-hero-top">
               <div style="min-width:0">
                 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="sin-plate">${escapeHtml(s.vehiculeImmat || '—')}</span>${marqueModele ? `<h2 class="sin-hero-h2">${escapeHtml(marqueModele)}</h2>` : ''}</div>
                 <div class="sin-hero-sub">Sinistre du <b>${FP.date(s.date)}</b>${conducteur ? ' · Conducteur <b>' + escapeHtml(conducteur) + '</b>' : ''}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
+                ${sinRefsRowHTML(g, dv)}
               </div>
               <span class="sin-hero-chip" style="background:${chipCol}">${chipLbl}</span>
             </div>
@@ -1789,16 +1848,20 @@
     const td = '<span class="sin-det-td">À déterminer</span>';
     const kv = v => (v == null) ? td : `<b${v === 0 ? ' style="color:#047857"' : ''}>${eur(v)}</b>`;
     const _chip = sinStatutChip(fin, i.dv, i.cur), chipCol = _chip.col, chipLbl = _chip.lbl;
-    const coutAperc = (fin.coutFacture != null) ? fin.coutFacture : (fin.coutEstime != null ? fin.coutEstime : null);
+    // Même source que la fiche complète : facturé prioritaire, sinon estimé, sinon devis (g.cost). Le libellé
+    // suit la valeur réelle (« Coût facturé » seulement s'il y a une facture définitive, sinon « Coût estimé »).
+    const coutAperc = (fin.coutFacture != null) ? fin.coutFacture : (fin.coutEstime != null ? fin.coutEstime : ((g.cost || 0) > 0 ? g.cost : null));
+    const coutApercLbl = (fin.coutFacture != null) ? 'Coût facturé' : 'Coût estimé';
     return `<div class="pv-head"><button class="pv-close" data-closepv title="Fermer l'aperçu">✕</button>
         <h3><span class="sin-plate">${escapeHtml(s.vehiculeImmat || '—')}</span> ${escapeHtml(i.vm || '')}</h3>
         <div class="pv-sub">Sinistre du <b>${FP.date(s.date)}</b>${i.cond ? ' · ' + escapeHtml(i.cond) : ''}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
+        ${sinRefsRowHTML(g, i.dv)}
         <span class="pv-chip" style="background:${chipCol}">${escapeHtml(chipLbl)}</span></div>
       <div class="pv-body">
         <div class="pv-cta pv-${i.parc.next.tone}"><i data-lucide="${i.parc.next.tone === 'done' ? 'check-circle-2' : (i.parc.next.tone === 'wait' ? 'clock' : 'arrow-right-circle')}" class="w-4 h-4" style="flex:0 0 auto"></i><div style="min-width:0"><div class="pv-k">Prochaine action</div><div class="pv-t">${escapeHtml(i.parc.next.text)}</div></div></div>
         ${s.description ? `<div class="pv-desc">${escapeHtml(s.description)}</div>` : ''}
         <div><div class="sin-det-sec" style="padding:0 0 5px">Résumé financier</div><div class="pv-fin">
-          <div class="pv-fc"><div class="k">Coût facturé</div><div class="v">${kv(coutAperc)}</div></div>
+          <div class="pv-fc"><div class="k">${coutApercLbl}</div><div class="v">${kv(coutAperc)}</div></div>
           <div class="pv-fc"><div class="k">Prise en charge</div><div class="v">${pecDisplay(fin, 'b')}</div></div>
           <div class="pv-fc"><div class="k">Remboursé</div><div class="v">${kv(fin.encaisse == null ? 0 : fin.encaisse)}</div></div>
           <div class="pv-fc"><div class="k">Reste à charge</div><div class="v">${fin.resteChargeIncertain ? (FP.euroPrecis(fin.resteChargeMin) + ' – ' + FP.euroPrecis(fin.resteChargeMax) + ' (sous réserve)') : kv(fin.resteChargePrev)}</div></div>
@@ -2131,8 +2194,9 @@
       const s = FP.settings.get(); s.sinistreAssurance = s.sinistreAssurance || {};
       const o = s.sinistreAssurance[key] = s.sinistreAssurance[key] || {};
       let val = doss.value;
-      // Champs monétaires du suivi financier (nombres) + case « soldé » (booléen). « Vide » = on efface
-      // la clé → la valeur redevient « À déterminer » (jamais 0 fantôme). Source unique : FP.sinistreFin.
+      const _prevDec = o.decisionStatut, _prevRecue = o.decisionRecue;   // valeur AVANT écriture (migration condition)
+      // Champs monétaires du suivi financier (nombres) + cases (booléens). « Vide » = on efface la clé → la
+      // valeur redevient « À déterminer » (jamais 0 fantôme). Source unique : FP.sinistreFin.
       const NUM = ['franchise', 'rembourse', 'coutEstime', 'franchiseContractuelle', 'franchiseAppliquee', 'pecAnnoncee', 'pecConfirmee', 'pecGarage'];
       if (doss.type === 'checkbox') { val = doss.checked ? true : null; }
       else if (NUM.indexOf(fld) !== -1) { val = (val === '' ? null : parseFloat(String(val).replace(',', '.'))); if (typeof val === 'number' && isNaN(val)) val = null; }
@@ -2147,13 +2211,20 @@
         const _cur = String(s.sinistreStatut[key] || '').toLowerCase();
         if (!_cur || _cur === 'attente') s.sinistreStatut[key] = 'rembourse';
       }
-      // ⚠️ Décision « Sans prise en charge » / « Refus » → aucun remboursement attendu : on bascule le suivi
-      // de remboursement sur « Refusé » (il SORT ainsi du filtre/compteur « En attente »). On ne touche QUE
-      // s'il était vide ou « En attente » (jamais un choix explicite pec/remboursé/refusé déjà posé).
-      if (fld === 'decisionStatut' && (val === 'sans-pec' || val === 'refus')) {
-        s.sinistreStatut = s.sinistreStatut || {};
-        const _cur = String(s.sinistreStatut[key] || '').toLowerCase();
-        if (!_cur || _cur === 'attente') s.sinistreStatut[key] = 'refuse';
+      // ⚠️ Décision d'assurance (nouveau vocabulaire : '' / 'accord' / 'refus' / 'sans-assureur').
+      if (fld === 'decisionStatut') {
+        // Migration douce : repasser un ancien « accord conditionnel/confirmé » par le nouveau radio « Accord
+        // reçu » ne doit JAMAIS perdre la condition (legacy conditionnel → on conserve la case « sous condition »).
+        if (val === 'accord' && (_prevDec === 'conditionnel' || _prevRecue)) o.accordSousCondition = true;
+        if (val !== 'accord') delete o.accordSousCondition;        // refus / sans-assureur / en attente → pas de condition
+        if (o.decisionRecue) delete o.decisionRecue;               // on abandonne l'ancien drapeau (source = decisionStatut)
+        // « Refus » / « Géré sans assureur » → aucun remboursement attendu : bascule le suivi sur « Refusé » (sort
+        // du filtre « En attente ») seulement s'il était vide/attente (jamais un choix explicite déjà posé).
+        if (val === 'sans-assureur' || val === 'refus') {
+          s.sinistreStatut = s.sinistreStatut || {};
+          const _cur = String(s.sinistreStatut[key] || '').toLowerCase();
+          if (!_cur || _cur === 'attente') s.sinistreStatut[key] = 'refuse';
+        }
       }
       // ⚠️ refreshAll (pas seulement renderTimeline) : les KPI « Sinistres responsables » / « Reste à charge »
       // vivent dans renderKPIs → sans ça, le haut de page reste périmé après un changement de dossier.
@@ -2667,6 +2738,18 @@
     // 💳 Ouvrir la fenêtre dédiée « Remboursements » (Lot D) — saisie + historique + corrections.
     const rOpen = e.target.closest('.sin-rembours-open');
     if (rOpen) { openRembModal(rOpen.dataset.key); return; }
+    // ✓ Lever la condition d'un accord sous conditions → trace horodatée + le résumé repasse à « Accord reçu ».
+    const cLever = e.target.closest('.sin-cond-lever');
+    if (cLever) {
+      const key = cLever.dataset.key; if (!key) return;
+      const s = FP.settings.get(); s.sinistreAssurance = s.sinistreAssurance || {};
+      const o = s.sinistreAssurance[key] = s.sinistreAssurance[key] || {};
+      o.decisionStatut = 'accord'; delete o.decisionRecue; delete o.accordSousCondition;
+      o.conditionLeveeAt = new Date().toISOString().slice(0, 10);
+      FP.settings.save(s); refreshAll();
+      if (FP.toast) FP.toast('✓ Condition levée le ' + FP.date(o.conditionLeveeAt));
+      return;
+    }
     // Helper : ouvre le sélecteur de fichier (courrier/constat) de CE dossier (input repéré par data-key —
     // les inputs ne sont plus enfants du bouton depuis la refonte « Documents du dossier »).
     const _openSinFile = (cls, key, replaceUrl) => { const inp = $('timeline').querySelector('.' + cls + '[data-key="' + key + '"]'); if (inp) { if (replaceUrl) inp.dataset.replace = replaceUrl; else delete inp.dataset.replace; inp.click(); } };
