@@ -8362,6 +8362,7 @@ FP.qrScans = {
       // CHAQUE ouverture → reflète l'état courant (rôle, onglet actif, nouveautés).
       const plusScrim = document.createElement('div'); plusScrim.className = 'fp-qa-scrim fp-plus-scrim';
       const plusSheet = document.createElement('div'); plusSheet.className = 'fp-qa-sheet fp-plus-sheet';
+      plusSheet.setAttribute('data-self-scroll', '1'); // iOS : la liste « Plus » défile EN INTERNE (.fp-plus-grid) → ne pas geler le <body> (bug fixed-in-fixed), cf. FP.scrollLock
       const BAR_KEYS = { 'dashboard.html': 1, 'vehicules.html': 1, 'notifications.html': 1 };
       const buildPlusGrid = () => {
         const links = Array.prototype.slice.call(document.querySelectorAll('aside nav a[data-nav]'));
@@ -14225,7 +14226,7 @@ FP.leasingEngagement = (c) => {
   // le raccourcissement. Sinon, repli loyer courant × durée (comportement historique, zéro régression
   // sur les contrats simples sans avenant ni fin).
   const hasAv = Array.isArray(c.avenants) && c.avenants.some(a => a && a.date && ((a.loyer != null && a.loyer !== '') || a.fin));
-  const hasFin = !!c.fin || (Array.isArray(c.avenants) && c.avenants.some(a => a && a.fin));
+  const hasFin = !!(c.fin || c.dateFin) || (Array.isArray(c.avenants) && c.avenants.some(a => a && a.fin));
   if ((hasAv || hasFin) && c.debut) {
     try {
       const start = new Date(c.debut);
@@ -14261,7 +14262,7 @@ FP.leasingCoutContrat = (immat) => {
     if (Array.isArray(list)) {
       const it = list.find(c => norm(c.immat) === key);
       if (it) {
-        const contrat = { debut: it.debut || null, dureeMois: Number(it.dureeMois) || 0, loyer: (it.loyerTTC != null && it.loyerTTC !== '') ? Number(it.loyerTTC) : null, avenants: Array.isArray(it.avenants) ? it.avenants : [] };
+        const contrat = { debut: it.debut || null, dureeMois: Number(it.dureeMois) || 0, loyer: (it.loyerTTC != null && it.loyerTTC !== '') ? Number(it.loyerTTC) : null, avenants: Array.isArray(it.avenants) ? it.avenants : [], fin: it.fin || it.dateFin || null };
         const loyer = FP.leasingLoyerCourant ? FP.leasingLoyerCourant(contrat) : contrat.loyer;
         if (loyer != null) { if (FP.leasingTermine && FP.leasingTermine(contrat)) return null; /* contrat fini → plus de loyer */ return { loyerMois: loyer, contrat, source: 'lld' }; }
       }
