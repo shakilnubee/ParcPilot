@@ -1115,7 +1115,7 @@
   // fiche véhicule) : base + mémoire. Renvoie true si supprimé. ⚠️ irréversible.
   function deleteVehiculeFlotte(immat) {
     const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(immat));
-    if (!v) { alert('Véhicule introuvable dans la flotte.'); return false; }
+    if (!v) { FP.notifyError('Véhicule introuvable dans la flotte.'); return false; }
     // Archive ses documents (sous-dossier « OUT » du dossier plaque, dans Sinistres) avant suppression.
     if (v.immat && FP.archiveVehicleDocs) FP.archiveVehicleDocs(v.immat);
     // ⚠️ Corbeille + purge cache : on passe par FP.persist.delete(record) (capture restaurable),
@@ -1933,11 +1933,11 @@
     const immat = ($('prime-veh').value || '').trim();
     const ttc = primeNum($('prime-ttc').value);
     const ht = primeNum($('prime-ht').value);
-    if (!immat) { alert('Choisis un véhicule.'); return; }
+    if (!immat) { FP.notifyError('Choisis un véhicule.'); return; }
     const hasDoc = !!(_primeDoc && _primeDoc.url);
     // On peut enregistrer avec un MONTANT, ou avec seulement le DOCUMENT (anti-perte : ne jamais jeter un
     // document déposé parce que le montant n'a pas encore été lu/saisi). Au moins l'un des deux est requis.
-    if (!(ttc > 0) && !hasDoc) { alert('Saisis la prime TTC (€/an) ou dépose le document de la prime.'); return; }
+    if (!(ttc > 0) && !hasDoc) { FP.notifyError('Saisis la prime TTC (€/an) ou dépose le document de la prime.'); return; }
     const s = FP.settings.get(); s.assurancePrimes = s.assurancePrimes || {};
     const k = normPlaque(immat);
     // Retrouve une éventuelle clé existante (même plaque) pour ne pas créer de doublon.
@@ -2504,12 +2504,12 @@
     if (FP.toast) FP.toast('Envoi du contrat…');
     try {
       const url = await FP.uploadScan(file, 'contrats-leasing');
-      if (!url) { alert("Échec de l'envoi du document."); return; }
+      if (!url) { FP.notifyError("Échec de l'envoi du document."); return; }
       const list = bpceDocs(immat).slice(); list.push({ url, name: file.name || 'Contrat de leasing.pdf' });
       setBpceDocs(immat, list);
       renderLeasing();
       if (FP.toast) FP.toast('✓ Contrat enregistré');
-    } catch (err) { console.error('[bpce doc]', err); alert("Échec de l'envoi du document."); }
+    } catch (err) { console.error('[bpce doc]', err); FP.notifyError("Échec de l'envoi du document."); }
   });
 
   // Actions leasing — mêmes boutons en vue Tableau ET en vue Cartes.
@@ -2520,7 +2520,7 @@
     if (chgL) {
       const immat = chgL.dataset.chgLoueur;
       const loueurs = (getLoueurs() || []).filter(l => l && (l.prop || l.nom));
-      if (!loueurs.length) { alert('Aucun loueur configuré. Ajoute d\'abord tes loueurs (bouton « Ajouter un loueur »).'); return; }
+      if (!loueurs.length) { FP.notifyError('Aucun loueur configuré. Ajoute d\'abord tes loueurs (bouton « Ajouter un loueur »).'); return; }
       const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(immat));
       const curProp = String((v && v.proprietaire) || '').trim().toLowerCase();
       const ov = document.createElement('div');
@@ -2691,7 +2691,7 @@
     const loyerNonDeductible = _numf('lease-loyernondeduct');
     const kmdebutRaw = ($('lease-kmdebut') && $('lease-kmdebut').value !== '') ? parseInt($('lease-kmdebut').value, 10) : null;
     const kmDebut = (kmdebutRaw != null && !isNaN(kmdebutRaw) && kmdebutRaw > 0) ? kmdebutRaw : null;
-    if (!km || !debut) { alert('Renseigne au moins le forfait km et la date de début.'); return; }
+    if (!km || !debut) { FP.notifyError('Renseigne au moins le forfait km et la date de début.'); return; }
     FP.saveLeasingOverride(leaseEditImmat, { kmContrat: km, dureeMois: duree, debut, kmDebut: kmDebut, kmSupp: kmsupp, kmTolerance: (tol != null && !isNaN(tol)) ? tol : null, loyer: (loyer != null && !isNaN(loyer)) ? loyer : null, malus: (malus != null && !isNaN(malus)) ? malus : null, loyerMajore: loyerMajore, depotGarantie: depotGarantie, valeurResiduelle: valeurResiduelle, optionAchat: optionAchat, loyerNonDeductible: loyerNonDeductible, avenants: collectAvenants() });
     closeLeaseModal(); renderKPIs(); renderLeasing();
   });
@@ -3252,7 +3252,7 @@
     }
     async function zipDocs(docs, zipName, btn){
       docs = (Array.isArray(docs) ? docs : []).map(normDoc).filter(Boolean);
-      if (!docs.length) { alert('Aucun document à télécharger dans ce dossier.'); return; }
+      if (!docs.length) { FP.notifyError('Aucun document à télécharger dans ce dossier.'); return; }
       const oldHtml = btn ? btn.innerHTML : '';
       if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Préparation…'; }
       try {
@@ -3269,13 +3269,13 @@
             zip.file(zipUniqName(used, fname), blob); ok++;
           } catch (e) { ko++; }
         }
-        if (!ok) { alert("Impossible de récupérer les documents (lien externe type Google Drive, ou accès refusé). Ouvre-les un par un pour les enregistrer."); return; }
+        if (!ok) { FP.notifyError("Impossible de récupérer les documents (lien externe type Google Drive, ou accès refusé). Ouvre-les un par un pour les enregistrer."); return; }
         const out = await zip.generateAsync({ type: 'blob' });
         const url = URL.createObjectURL(out); const a = document.createElement('a');
         a.href = url; a.download = (zipSafe(zipName) || 'dossier') + '.zip';
         document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 10000);
         if (FP.toast) FP.toast(ko ? `✓ ${ok} document(s) zippé(s) · ${ko} non récupéré(s) (lien externe)` : `✓ ${ok} document(s) téléchargé(s)`);
-      } catch (e) { alert('Échec du téléchargement : ' + (e && e.message || e)); }
+      } catch (e) { FP.notifyError('Échec du téléchargement : ' + (e && e.message || e)); }
       finally { if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; if (window.lucide) lucide.createIcons(); } }
     }
 
@@ -3784,7 +3784,7 @@
 
     // ---- Dépôt ----
     function openDeposit(files) {
-      if (!canEdit()) { alert("Seuls l'administrateur et le gestionnaire peuvent déposer des documents."); return; }
+      if (!canEdit()) { FP.notifyError("Seuls l'administrateur et le gestionnaire peuvent déposer des documents."); return; }
       pending = Array.from(files || []).filter(Boolean); if (!pending.length) return;
       $('arcdoc-nfiles').textContent = pending.length + ' fichier' + (pending.length > 1 ? 's' : '');
       const cat = $('arcdoc-cat'); if (cat) cat.innerHTML = CATS.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
@@ -3878,7 +3878,7 @@
     { const c = $('arcdoc-close'); if (c) c.addEventListener('click', () => $('arcdoc-ov').classList.remove('open')); }
     { const c = $('arcdoc-cancel'); if (c) c.addEventListener('click', () => $('arcdoc-ov').classList.remove('open')); }
     { const ov = $('arcdoc-ov'); if (ov) ov.addEventListener('click', (e) => { if (e.target === ov) ov.classList.remove('open'); }); }
-    { const b = $('arcdoc-save'); if (b) b.addEventListener('click', () => doDeposit().catch(e => { console.error(e); alert('Erreur pendant le dépôt.'); const sb = $('arcdoc-save'); if (sb) sb.disabled = false; })); }
+    { const b = $('arcdoc-save'); if (b) b.addEventListener('click', () => doDeposit().catch(e => { console.error(e); FP.notifyError('Erreur pendant le dépôt.'); const sb = $('arcdoc-save'); if (sb) sb.disabled = false; })); }
     { const s = $('arcdoc-search'); if (s) s.addEventListener('input', (e) => { st.search = e.target.value || ''; render(); }); }
     { const c = $('arcdoc-f-cat'); if (c) c.addEventListener('change', (e) => { st.cat = e.target.value; render(); }); }
     { const y = $('arcdoc-f-year'); if (y) y.addEventListener('change', (e) => { st.year = e.target.value; render(); }); }
@@ -4450,7 +4450,7 @@
   }
   function saveLocAdd(){
     const loyer = locNum($('locadd-loyer').value);
-    if (!(loyer > 0)) { alert('Saisis le loyer TTC (€/mois).'); return; }
+    if (!(loyer > 0)) { FP.notifyError('Saisis le loyer TTC (€/mois).'); return; }
     const immat = ($('locadd-veh').value || '').trim();
     let marque = '', modele = '';
     const v = (vehicules || []).find(x => normPlaque(x.immat) === normPlaque(immat));
@@ -4542,8 +4542,8 @@
     // (un véhicule en leasing n'était enregistré que comme contrat, pas dans la table vehicules).
     const tf=e.target.closest('[data-loc-tofleet]'); if(tf){
       const i=+tf.dataset.locTofleet; const c=list[i]||{}; const immat=(c.immat||(typeof autoImmatLoc==='function'?autoImmatLoc(c):'')||'').trim();
-      if(!immat){ alert('Ajoute d\'abord une plaque à ce contrat.'); return; }
-      if((data.vehicules||[]).some(v=>normPlaque(v.immat)===normPlaque(immat))){ alert('Ce véhicule est déjà dans la flotte.'); renderLocalease(); return; }
+      if(!immat){ FP.notifyError('Ajoute d\'abord une plaque à ce contrat.'); return; }
+      if((data.vehicules||[]).some(v=>normPlaque(v.immat)===normPlaque(immat))){ FP.notifyError('Ce véhicule est déjà dans la flotte.'); renderLocalease(); return; }
       if(!await FP.confirm(`Ajouter le véhicule « ${immat} »${c.marque||c.modele?` (${(c.marque||'')} ${(c.modele||'')})`.trim():''} à la liste des véhicules ?`)) return;
       // id V-NNN suivant
       let maxN=0; (data.vehicules||[]).forEach(v=>{ const m=String(v.id||'').match(/(\d+)/); if(m){ const n=+m[1]; if(n>maxN)maxN=n; } });
@@ -4591,8 +4591,8 @@
       inp.addEventListener('blur',()=>setTimeout(()=>{ if(document.getElementById('loc-cond-edit')!==inp) return; const val=inp.value.trim(); if(val) _commit(val); else _cancel(); },200));
       return; }
     const da=e.target.closest('[data-loc-doc-assur]'); if(da){ const [i,di]=da.dataset.locDocAssur.split(':').map(Number); const c=list[i]||{}; const immat=String(c.immat||(typeof autoImmatLoc==='function'?autoImmatLoc(c):'')||'').toUpperCase(); const doc=(c.docs||[])[di]; if(!doc) return;
-      if(!immat){ alert('Lie d\'abord la plaque du contrat (colonne Immatriculation) pour savoir sur quel véhicule ranger le mémo assurance.'); return; }
-      const v=(data.vehicules||[]).find(x=>FP.normImmat(x.immat)===FP.normImmat(immat)); if(!v){ alert('Aucun véhicule de la flotte avec la plaque '+immat+'.'); return; }
+      if(!immat){ FP.notifyError('Lie d\'abord la plaque du contrat (colonne Immatriculation) pour savoir sur quel véhicule ranger le mémo assurance.'); return; }
+      const v=(data.vehicules||[]).find(x=>FP.normImmat(x.immat)===FP.normImmat(immat)); if(!v){ FP.notifyError('Aucun véhicule de la flotte avec la plaque '+immat+'.'); return; }
       if(!await FP.confirm(`Déplacer « ${doc.name||'Document'} » vers l'Assurance de la fiche véhicule ${immat} ?`)) return;
       const newDoc={ id:'D'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36), vehiculeId:v.id, type:'assurance', label:(doc.name&&/assur/i.test(doc.name))?doc.name:'Mémo assurance', url:doc.url, driveId:null };
       try{ if(FP.persist&&FP.persist.insert) FP.persist.insert('documents', newDoc); }catch(err){ console.warn('[move assur]',err); }
@@ -4642,7 +4642,7 @@
           } else if (FP.toast) { FP.toast('✓ Contrat enregistré (lecture auto indisponible)'); }
         } catch (e2) { console.warn('[localease scan]', e2); }
       }
-    } catch(err){ console.error('[localease upload]', err); alert('Échec du téléversement du contrat. Réessaie.'); }
+    } catch(err){ console.error('[localease upload]', err); FP.notifyError('Échec du téléversement du contrat. Réessaie.'); }
   });
   _safe(renderLocalease, 'renderLocalease');
   _safe(renderKPIs, 'renderKPIs2'); // re-calcul des KPIs leasing MAINTENANT que Localease est défini (inclut ses loyers)
@@ -4901,9 +4901,9 @@
         else {
           // Suppression physique impossible → on a masqué le PDF. On EXPLIQUE pourquoi (diagnostic) :
           // si « non accordés » persiste malgré le SQL, c'est que la policy n'a pas pris (mauvais projet ?).
-          alert('Le fichier a été retiré de la liste mais PAS supprimé du stockage.\n\nRaison : ' + (why || 'inconnue') + '\n\nSi tu viens de lancer le SQL de suppression, attends ~1 min et réessaie. Si le message revient, envoie-le moi.');
+          FP.notifyError('Le fichier a été retiré de la liste mais PAS supprimé du stockage.\n\nRaison : ' + (why || 'inconnue') + '\n\nSi tu viens de lancer le SQL de suppression, attends ~1 min et réessaie. Si le message revient, envoie-le moi.');
         }
-      } catch (err) { console.warn('[rec delfile]', err); alert('Impossible de retirer ce fichier : ' + (err && err.message ? err.message : err)); }
+      } catch (err) { console.warn('[rec delfile]', err); FP.notifyError('Impossible de retirer ce fichier : ' + (err && err.message ? err.message : err)); }
       return;
     }
     // === Lier un PDF à un contrat LLD ou à un véhicule en leasing (BPCE) ===
@@ -4911,16 +4911,16 @@
     if (b) {
       const f = files[+b.dataset.recLink]; if (!f) return;
       const row = b.closest('[data-rec]'); const sel = row && row.querySelector('[data-rec-sel]'); const key = sel ? sel.value : '';
-      if (!key) { alert('Choisis d\'abord le véhicule / contrat dans la liste.'); return; }
+      if (!key) { FP.notifyError('Choisis d\'abord le véhicule / contrat dans la liste.'); return; }
       if (key.slice(0, 4) === 'lld:') {
         const ci = +key.slice(4); const list = getLocalease(); if (!list[ci]) return;
         if (!Array.isArray(list[ci].docs)) list[ci].docs = list[ci].pdfUrl ? [{ url: list[ci].pdfUrl, name: 'Contrat' }] : [];
-        if (list[ci].docs.some(d => d.url === f.url)) { alert('Ce PDF est déjà lié à ce contrat.'); return; }
+        if (list[ci].docs.some(d => d.url === f.url)) { FP.notifyError('Ce PDF est déjà lié à ce contrat.'); return; }
         list[ci].docs.push({ url: f.url, name: 'Contrat' }); list[ci].pdfUrl = list[ci].docs[0].url;
         const s = FP.settings.get(); s.localeaseContrats = list; FP.contratsLLD.sauver(s);
       } else if (key.slice(0, 5) === 'bpce:') {
         const immat = key.slice(5); const list = bpceDocs(immat).slice();
-        if (list.some(d => d.url === f.url)) { alert('Ce PDF est déjà lié à ce véhicule.'); return; }
+        if (list.some(d => d.url === f.url)) { FP.notifyError('Ce PDF est déjà lié à ce véhicule.'); return; }
         list.push({ url: f.url, name: 'Contrat de leasing.pdf' }); setBpceDocs(immat, list);
       } else return;
       renderLeasing(); renderRecoverPanel(files);
@@ -4932,7 +4932,7 @@
     if (r) {
       const f = files[+r.dataset.recRead]; if (!f) return;
       const lk = linkedDocMap()[f.url];
-      if (!lk) { alert('Relie d\'abord ce PDF à un véhicule / contrat.'); return; }
+      if (!lk) { FP.notifyError('Relie d\'abord ce PDF à un véhicule / contrat.'); return; }
       const old = r.textContent; r.disabled = true; r.textContent = '⏳ Lecture…';
       try {
         // Lecture DIRECTE dans le navigateur (pdf.js) — fiable et sans serveur pour les montants clés ;
@@ -4941,7 +4941,7 @@
         const hasAny = fields && Object.keys(fields).some(k => fields[k] != null && fields[k] !== '');
         if (!hasAny) {
           const why = (window.FP && FP._scanLastErr || '').toString().trim();
-          alert('Le PDF n\'a pas pu être lu automatiquement' + (why ? ' :\n\n' + why : '.\n\nC\'est peut-être un PDF « scanné » (image), ou un format d\'offre que le lecteur ne reconnaît pas.') + '\n\nTu peux saisir les infos à la main via le crayon ✏️ de la ligne.');
+          FP.notifyError('Le PDF n\'a pas pu être lu automatiquement' + (why ? ' :\n\n' + why : '.\n\nC\'est peut-être un PDF « scanné » (image), ou un format d\'offre que le lecteur ne reconnaît pas.') + '\n\nTu peux saisir les infos à la main via le crayon ✏️ de la ligne.');
           r.disabled = false; r.textContent = old; return;
         }
         const filled = applyScannedToTarget(lk, fields);
@@ -4961,8 +4961,8 @@
         else msg += '\n\n(Ces valeurs étaient déjà enregistrées.)';
         if (miss.length) msg += '\n\n⚠️ Pour que le contrat s\'affiche dans le tableau, il manque encore : ' + miss.join(', ') + '.\nCes infos ne sont pas dans l\'offre PDF — clique le crayon ✏️ de la ligne (ou la date « début ») pour les saisir. La DATE DE DÉBUT est la plus importante.';
         else msg += '\n\n✓ Le contrat est complet.';
-        alert(msg);
-      } catch (err) { console.warn('[lire pdf relié]', err); alert('Impossible de lire ce PDF : ' + (err && err.message ? err.message : err)); r.disabled = false; r.textContent = old; }
+        FP.toast(msg);
+      } catch (err) { console.warn('[lire pdf relié]', err); FP.notifyError('Impossible de lire ce PDF : ' + (err && err.message ? err.message : err)); r.disabled = false; r.textContent = old; }
       return;
     }
     // === Détacher un PDF mal relié ===
@@ -5024,7 +5024,7 @@
     if (!(window.FP && FP.uploadScan)) { alert('Connexion requise pour envoyer la notice.'); return; }
     const cell = row.querySelector('[data-a-notice-cell]'); if (cell) cell.innerHTML = '<span class="text-xs text-slate-400">Envoi…</span>';
     try { const url = await FP.uploadScan(f, 'notices'); if (!url) throw new Error('upload'); row.setAttribute('data-notice', url); updateAssurNoticeCell(row); }
-    catch (er) { console.warn(er); updateAssurNoticeCell(row); alert("Échec de l'envoi de la notice. Réessaie."); }
+    catch (er) { console.warn(er); updateAssurNoticeCell(row); FP.notifyError("Échec de l'envoi de la notice. Réessaie."); }
   });
   if ($('assur-config-save')) $('assur-config-save').addEventListener('click', () => {
     const rows = Array.from(document.querySelectorAll('#assureurs-rows [data-assureur-row]'));
@@ -5048,7 +5048,7 @@
   });
   if ($('assur-apply')) $('assur-apply').addEventListener('click', async () => {
     const label = (FP.assuranceLabel && FP.assuranceLabel()) || '';
-    if (!label) { alert("Renseigne d'abord l'assureur et enregistre."); return; }
+    if (!label) { FP.notifyError("Renseigne d'abord l'assureur et enregistre."); return; }
     const cibles = (vehicules || []).filter(v => !FP.horsFlotte(v));
     if (!await FP.confirm(`Écrire « ${label} » comme assurance dans la fiche de ${cibles.length} véhicule(s) actif(s) de cette société ?\n\n(Les valeurs actuelles seront remplacées.)`)) return;
     const st = $('assur-config-status'); if (st) { st.textContent = 'Mise à jour…'; st.style.color = 'var(--fp-muted)'; }
@@ -5097,7 +5097,7 @@
       const p = String((v && v.proprietaire) || '').trim();
       if (p && !props.has(p.toLowerCase())) props.set(p.toLowerCase(), p);
     });
-    if (!props.size) { alert("Aucun « propriétaire » n'est renseigné sur tes véhicules → rien à reconstruire. Ajoute les loueurs à la main."); return; }
+    if (!props.size) { FP.notifyError("Aucun « propriétaire » n'est renseigné sur tes véhicules → rien à reconstruire. Ajoute les loueurs à la main."); return; }
     // ⚠️ Le champ « propriétaire » contient AUSSI les propriétaires (ex. TJMAX, PXP), pas seulement les
     // loueurs. On ne peut donc PAS tout ajouter : on laisse l'utilisateur COCHER ses vrais loueurs.
     // Pré-cochage heuristique = noms qui « ressemblent » à un loueur (lease, LLD, Ayvens, Arval…).
@@ -5123,7 +5123,7 @@
     ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-lr-cancel]')) close(); });
     ov.querySelector('[data-lr-ok]').addEventListener('click', () => {
       const chosen = Array.from(ov.querySelectorAll('[data-lr-cb]:checked')).map(c => c.value);
-      if (!chosen.length) { alert('Coche au moins un loueur (ou clique Annuler).'); return; }
+      if (!chosen.length) { FP.notifyError('Coche au moins un loueur (ou clique Annuler).'); return; }
       // Fusionne avec les loueurs déjà configurés (garde le nom d'affichage existant, pas de doublon).
       let cur = []; try { const s = FP.settings.get(); if (Array.isArray(s.loueurs)) cur = s.loueurs; } catch (e) {}
       const byProp = new Map();
