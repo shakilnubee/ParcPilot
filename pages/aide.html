@@ -141,7 +141,7 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
   const norm = s => (window.FP && FP.norm) ? FP.norm(s) : String(s==null?'':s).toLowerCase();
   const S = () => (window.FP && FP.support) || null;
-  let ME=null, isCEO=false, DEMANDES=[], OPEN=null, FIL=[];
+  let ME=null, isCEO=false, DEMANDES=[], OPEN=null, FIL=[], listScrollY=0;
   let cTab='nouvelle', cStatut='all', cSoc='all', cQ='';
   let draft={ sujet:'', body:'', cat:'probleme' };
 
@@ -276,20 +276,20 @@
 
   // ---------- DÉTAIL (fil) ----------
   async function openDemande(id){
-    const s=S(); OPEN=arr().find(m=>String(m.id)===String(id))||null; if(!OPEN) return; FIL=[]; render();
+    const s=S(); listScrollY = window.scrollY || 0; OPEN=arr().find(m=>String(m.id)===String(id))||null; if(!OPEN) return; FIL=[]; render();
     const r=await s.fil(id); FIL=r.error?[]:r.data;
     try{ await s.marquerVu(id); }catch(e){}
     const now=new Date().toISOString(); if(isCEO) OPEN.vu_support_at=now; else OPEN.vu_client_at=now;
     try{ FP.refreshDeclCondBadge&&FP.refreshDeclCondBadge(); }catch(e){}
     renderDetail($('aide-root'));
   }
-  function backToList(){ OPEN=null; FIL=[]; render(); }
+  function backToList(){ OPEN=null; FIL=[]; render(); requestAnimationFrame(()=>{ try{ window.scrollTo(0, listScrollY||0); }catch(e){} }); }
   function renderDetail(root){
     const s=S(); const m=OPEN; $('aide-sub').textContent=isCEO?'Support — fil de la demande.':'Suivi de votre demande.';
     const first=`<div class="sup-b them"><div class="sup-who">${isCEO?esc(dem(m)):'Vous'} · ${fmt(m.created_at)}</div>${esc(m.body)}</div>`;
     const msgs=(FIL||[]).map(x=>{ const mine=isCEO?(x.author_role==='support'):(x.author_role==='client'); const who=x.author_role==='support'?'Support Parc Pilot':(isCEO?dem(m):'Vous'); return `<div class="sup-b ${mine?'me':'them'}"><div class="sup-who">${esc(who)} · ${fmt(x.created_at)}</div>${esc(x.body)}</div>`; }).join('');
     const canClose=isCEO && m.statut!=='resolu';
-    root.innerHTML=`<button class="btn btn-outline text-sm mb-3" id="sup-back"><i data-lucide="arrow-left" class="w-4 h-4"></i> Retour</button>
+    root.innerHTML=`<button class="fp-back" id="sup-back"><i data-lucide="arrow-left" class="w-4 h-4"></i> Retour</button>
       <div class="card p-5">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
           <div><div style="font-weight:800">${esc(m.sujet||'(sans sujet)')}</div>
