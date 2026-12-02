@@ -377,7 +377,7 @@
     if (!ok) return;
     b.disabled = true;
     const res = await FP.edlSign.cancel(b.dataset.edlCancel);
-    if (res && res.error) { alert('Impossible d\'annuler : ' + res.error); b.disabled = false; return; }
+    if (res && res.error) { FP.notifyError('Impossible d\'annuler : ' + res.error); b.disabled = false; return; }
     if (FP.toast) FP.toast('✓ Demande de signature annulée');
     render();
   });
@@ -1670,7 +1670,7 @@
         if (!f) return;
         if (clr) { correct(f, null); return; }
         const nk = Math.round(Number(row.querySelector('.kb-input').value));
-        if (!Number.isFinite(nk) || nk < 0) { alert('Entre un km valide (ou clique « Vider le km »).'); return; }
+        if (!Number.isFinite(nk) || nk < 0) { FP.notifyError('Entre un km valide (ou clique « Vider le km »).'); return; }
         correct(f, nk);
       }
     });
