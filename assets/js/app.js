@@ -4177,7 +4177,9 @@ FP.kmCollecte = {
       const sentThis = (KC._cache || []).filter(r => r.vehicule_id === v.id && r.sent_at
         && new Date(r.sent_at).getTime() >= start);
       const lastSent = sentThis.length ? Math.max.apply(null, sentThis.map(r => new Date(r.sent_at).getTime())) : null;
-      const relanceDeja = sentThis.some(r => r.source === 'relance');
+      // ⚠️ MÊME règle que le moteur serveur (collecte.mjs decideCollecteAction) : au plus 2 envois/cycle
+      // (1 demande + 1 relance, TOUTES sources confondues — un envoi manuel compte). 2 envois = relance faite.
+      const relanceDeja = sentThis.length >= 2;
       let etat;
       if (repAt) etat = 'recu';
       else if (!email) etat = 'bloque';
