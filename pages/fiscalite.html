@@ -284,7 +284,7 @@
   function dashExport(){
     if(!(window.FP&&FP.xlsx&&FP.xlsx.downloadMulti)){
       if(window.FP&&FP.fiche&&FP.fiche.open){ var rs=dashRows().map(function(v){return {v:v,t:tcoOf(v)};}); FP.fiche.open({key:'fiscalite-tco',title:'Fiscalité & TCO — '+socFilter(),rows:rs,cols:[{id:'immat',label:'Immatriculation',def:true,get:function(r){return r.v.immat||'';}},{id:'veh',label:'Véhicule',def:true,get:function(r){return ((r.v.marque||'')+' '+(r.v.modele||'')).trim();}},{id:'tco',label:'TCO/an',def:true,align:'right',get:function(r){return r.t?euro(r.t.economique):'';},num:function(r){return r.t?Math.round(r.t.economique):null;},sum:function(r){return r.t?r.t.economique:0;},fmt:euro}]}); return; }
-      alert('Export indisponible.'); return;
+      FP.notifyError('Export indisponible.'); return;
     }
     var cfg=(window.FP&&FP.fiscalConfig)?FP.fiscalConfig():{};
     var rows = dashRows().map(function(v){
@@ -402,7 +402,7 @@
     sSynth.rows=rows; sFisc.rows=rows; sAmort.rows=rows; sAen.rows=rows; sTco.rows=rows; sAnom.rows=anomRows;
     var fname='Parc-Pilot-Fiscalite-TCO-'+socFilter().replace(/[^A-Za-z0-9]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.xlsx';
     try { FP.xlsx.downloadMulti(fname, [sSynth,sFisc,sAmort,sAen,sTco,sAnom,sSrc]); if(FP.toast)FP.toast('Rapport fiscal exporté (7 feuilles).'); }
-    catch(e){ console.warn('[fiscalité export]',e); alert('Export impossible.'); }
+    catch(e){ console.warn('[fiscalité export]',e); FP.notifyError('Export impossible.'); }
   }
 
   /* ---------- Comparateur ---------- */
@@ -478,7 +478,7 @@
     // PDF » ne marchait pas ici). Repli sur FP.fiche si le centre est indisponible.
     var _open = (window.FP&&FP.exportCenter&&FP.exportCenter.open) ? FP.exportCenter.open
               : ((window.FP&&FP.fiche&&FP.fiche.open) ? FP.fiche.open : null);
-    if(!_open){ alert('Export indisponible.'); return; }
+    if(!_open){ FP.notifyError('Export indisponible.'); return; }
     var rows=aenRows();
     _open({ key:'aen-paie', title:'AEN paie (estimations) — '+(new Date()).toLocaleDateString('fr-FR'), rows:rows, cols:[
       {id:'cond',label:'Conducteur',def:true,get:function(r){return (window.FP&&FP.prenomAffiche)?FP.prenomAffiche(r.v.chauffeur):(r.v.chauffeur||'');}},

@@ -262,7 +262,7 @@
         var target = await FP2.saveUlys(_model);
         $('sc-result').innerHTML = '<div class="card p-5" style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:1rem"><div class="font-extrabold text-emerald-800">✓ Relevé Ulys enregistré</div><p class="text-sm text-emerald-700 mt-1">Facture(s) + détail par collaborateur en base (onglet Factures → Ulys).</p><button class="btn btn-dark mt-3" onclick="location.reload()"><i data-lucide="scan-line" class="w-4 h-4"></i> Scanner un autre document</button></div>';
         if(window.FP&&FP.toast) FP.toast('✓ Relevé Ulys enregistré'); if(window.lucide) lucide.createIcons();
-      } catch(err){ b.disabled=false; b.innerHTML='<i data-lucide="check" class="w-4 h-4"></i> Confirmer &amp; enregistrer'; if(window.lucide)lucide.createIcons(); alert('Échec : '+(err.message||err)); }
+      } catch(err){ b.disabled=false; b.innerHTML='<i data-lucide="check" class="w-4 h-4"></i> Confirmer &amp; enregistrer'; if(window.lucide)lucide.createIcons(); FP.notifyError('Échec : '+(err.message||err)); }
     });
     $('sc-cancel').addEventListener('click', function(){ _model=null; _file=null; $('sc-result').innerHTML=''; $('sc-steps').classList.add('hidden'); });
   }
@@ -402,7 +402,7 @@
       if(window.lucide) lucide.createIcons();
     } catch(err){
       if(btn){ btn.disabled=false; btn.innerHTML='<i data-lucide="check" class="w-4 h-4"></i> Confirmer &amp; enregistrer'; if(window.lucide)lucide.createIcons(); }
-      alert('Échec de l\'enregistrement : '+(err.message||err));
+      FP.notifyError('Échec de l\'enregistrement : '+(err.message||err));
     }
   }
 
@@ -523,7 +523,7 @@
 
   async function batchSaveAll(){
     var items=[]; _batch.forEach(function(it,idx){ if(it.include && (it.status==='ok'||it.status==='ulys')) items.push({it:it, idx:idx}); });
-    if(!items.length){ alert('Coche au moins un document à enregistrer.'); return; }
+    if(!items.length){ FP.notifyError('Coche au moins un document à enregistrer.'); return; }
     var b=$('sc-batch-save'); if(b){ b.disabled=true; b.textContent='Enregistrement…'; }
     var okc=0, failc=0, skipc=0;
     for(var i=0;i<items.length;i++){
