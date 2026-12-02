@@ -2832,3 +2832,12 @@ body.fp-dark .fpdr-ov-x { background: #0e1830; color: #e6edf6; border-color: var
   .fpdr-count, .fpdr-zoom { font-size: .9rem; }
 }
 .fpdr-ov-load { margin: auto; color: var(--fp-muted, #64748b); font-size: .9rem; padding: 30px; text-align: center; }
+/* Info-bulle des boutons du lecteur (libellé lisible au survol ET au focus clavier). Ajoutée au <body> →
+   jamais rognée par un conteneur ; z-index AU-DESSUS du plein écran (.fpdr-full = 2147483000). */
+.fpdr-tip { position: fixed; z-index: 2147483600; pointer-events: none; background: #0f172a; color: #fff;
+  font-size: .76rem; font-weight: 600; line-height: 1.25; padding: 5px 9px; border-radius: 7px; max-width: 240px;
+  box-shadow: 0 6px 20px rgba(2, 6, 23, .45); white-space: nowrap; border: 1px solid rgba(255, 255, 255, .14); }
+.fpdr-tip[hidden] { display: none !important; }
+.fpdr-tip::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+  border: 5px solid transparent; border-top-color: #0f172a; }
+.fpdr-tip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: #0f172a; }

@@ -9282,6 +9282,54 @@ FP.esc = (s) => (s == null ? '' : String(s)).replace(/[&<>"']/g, c => ({ '&': '&
 // But : UNE seule implémentation à maintenir (markup + comportement + cycle de vie de l'URL) pour les 3 écrans.
 FP.docReview = {
   _n: 0,
+  // ── LIBELLÉS DES BOUTONS (info-bulles) — source unique, au PREMIER PLAN, clavier compris ──────────
+  // L'attribut `title` natif ne s'affiche QU'au survol souris (jamais au focus clavier) et peut être rogné
+  // par un conteneur `overflow:hidden` (ex. .fpdr-ov-card). On pose donc une info-bulle maison, ajoutée au
+  // <body> (aucun ancêtre ne la coupe), z-index au-dessus du plein écran, affichée au survol ET au focus
+  // clavier, repositionnée près des bords (bascule sous le bouton si pas de place au-dessus). Le `title`
+  // natif est neutralisé (déplacé vers data-tip) pour éviter une double bulle.
+  _tipSel: '.fpdr-tool,.fpdr-full-x,.fpdr-ov-x',
+  _sweepTips: function (scope) {
+    try {
+      (scope || document).querySelectorAll(FP.docReview._tipSel).forEach(function (el) {
+        if (el.hasAttribute('title')) { if (!el.getAttribute('data-tip')) el.setAttribute('data-tip', el.getAttribute('title')); el.removeAttribute('title'); }
+      });
+    } catch (e) {}
+  },
+  _ensureTips: function () {
+    if (FP.docReview._tipsOn) return; FP.docReview._tipsOn = true;
+    var SEL = FP.docReview._tipSel;
+    var tip = document.createElement('div'); tip.className = 'fpdr-tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+    document.body.appendChild(tip); FP.docReview._tipEl = tip;
+    var cur = null;
+    var btnOf = function (t) { return (t && t.closest) ? t.closest(SEL) : null; };
+    var labelOf = function (el) {
+      if (el.hasAttribute('title')) { if (!el.getAttribute('data-tip')) el.setAttribute('data-tip', el.getAttribute('title')); el.removeAttribute('title'); }
+      return el.getAttribute('data-tip') || el.getAttribute('aria-label') || '';
+    };
+    var hide = function () { cur = null; tip.hidden = true; };
+    var show = function (el) {
+      var txt = labelOf(el); if (!txt) { hide(); return; }
+      cur = el; tip.textContent = txt; tip.hidden = false;
+      tip.style.visibility = 'hidden'; tip.style.left = '0px'; tip.style.top = '0px'; tip.classList.remove('below');
+      var r = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+      var left = r.left + r.width / 2 - t.width / 2;
+      left = Math.max(6, Math.min(left, window.innerWidth - t.width - 6));
+      var top = r.top - t.height - 8, below = false;
+      if (top < 4) { top = r.bottom + 8; below = true; }               // pas de place au-dessus → sous le bouton
+      top = Math.min(top, window.innerHeight - t.height - 6);
+      tip.classList.toggle('below', below);
+      tip.style.left = Math.round(left) + 'px'; tip.style.top = Math.round(top) + 'px'; tip.style.visibility = '';
+    };
+    document.addEventListener('mouseover', function (e) { var b = btnOf(e.target); if (b) show(b); });
+    document.addEventListener('mouseout', function (e) { var b = btnOf(e.target); if (b && b === cur) hide(); });
+    document.addEventListener('focusin', function (e) { var b = btnOf(e.target); if (b) show(b); else hide(); });
+    document.addEventListener('focusout', function (e) { var b = btnOf(e.target); if (b && b === cur) hide(); });
+    document.addEventListener('click', function (e) { if (btnOf(e.target)) hide(); }, true);
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); }, true);
+  },
   // Détecte le type d'un fichier (image / PDF) de façon tolérante (type MIME ou extension du nom).
   detect: function (file) {
     const n = (file && file.name) || '', t = (file && file.type) || '';
@@ -9323,6 +9371,7 @@ FP.docReview = {
           if (!el) return;
           const ap = () => { el.style.transform = 'scale(' + z + ') rotate(' + r + 'deg)'; if (zl) zl.textContent = Math.round(z * 100) + ' %'; };
           const scope = (root && root.querySelectorAll) ? root : document;
+          try { FP.docReview._ensureTips(); FP.docReview._sweepTips(scope); } catch (e) {}
           Array.prototype.forEach.call(scope.querySelectorAll('.fpdr-tool'), (b) => b.addEventListener('click', () => {
             const a = b.getAttribute('data-z');
             if (a === 'in') z = Math.min(3, z + 0.2);
@@ -9367,6 +9416,7 @@ FP.docReview = {
       url: url, isImage: false, isPdf: true, html: html, imgId: imgId,
       wire: function (root) {
         const scope = (root && root.querySelector) ? root : document;
+        try { self._ensureTips(); self._sweepTips(scope); } catch (e) {}
         const wrap = scope.querySelector('#' + wrapId) || document.getElementById(wrapId);
         const cv = scope.querySelector('#' + cvId) || document.getElementById(cvId);
         if (!wrap || !cv) return;
@@ -9419,6 +9469,7 @@ FP.docReview = {
       + '<button type="button" class="fpdr-ov-x" aria-label="Fermer" title="Fermer (Échap)">✕</button>'
       + '<div class="fpdr-ov-body"><div class="fpdr-ov-load">' + esc(opts.loadingLabel || 'Chargement du document…') + '</div></div></div>';
     document.body.appendChild(ov);
+    try { self._ensureTips(); self._sweepTips(ov); } catch (e) {}
     const body = ov.querySelector('.fpdr-ov-body');
     let pane = null, okey = null;
     const close = function () {
@@ -9466,7 +9517,8 @@ FP.docReview = {
     // Défaut = PAGE ENTIÈRE (aucun défilement : haut, bas et côtés visibles d'emblée). La colonne du
     // document est dimensionnée (CSS) proche des proportions d'une page → la page remplit la largeur sans
     // grand vide. Netteté garantie par le plancher de DPI du rendu. Bouton « ↔ » = ajuster à la largeur.
-    const S = { num: 1, pages: pdf.numPages || 1, mode: (o.initMode === 'width' ? 'width' : 'page'), zoom: 1, task: null, dead: false };
+    const _pg0 = Math.min(Math.max(1, parseInt(o.initNum, 10) || 1), pdf.numPages || 1);
+    const S = { num: _pg0, pages: pdf.numPages || 1, mode: (o.initMode === 'width' ? 'width' : 'page'), zoom: (o.initZoom > 0 ? o.initZoom : 1), task: null, dead: false };
     const ctx = o.canvas.getContext('2d');
     const btns = {};
     if (o.bar) Array.prototype.forEach.call(o.bar.querySelectorAll('[data-pdf]'), b => { btns[b.getAttribute('data-pdf')] = b; });
@@ -9505,8 +9557,11 @@ FP.docReview = {
       // sans ce plancher, une page à 60 % ne faisait que ~110 DPI → texte flou.
       let renderScale = Math.max(scale * over, 2.5 * dpr);
       // Garde-fou : un canvas trop grand (zoom manuel fort) blanchit sur certains navigateurs → on plafonne
-      // la dimension de rendu (la taille d'AFFICHAGE CSS, elle, ne change pas).
-      const MAXPX = 4096;
+      // la dimension de rendu (la taille d'AFFICHAGE CSS, elle, ne change pas). ⚠️ Sur ORDINATEUR on relève le
+      // plafond (5600 px) pour que le texte reste NET à fort zoom manuel (sinon le canvas, bridé à 4096, était
+      // AGRANDI en CSS → flou). Sur écran tactile (Safari iOS bride le canvas ~4096), on garde 4096.
+      const _coarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || false;
+      const MAXPX = _coarse ? 4096 : 5600;
       const maxSide = Math.max(vp1.width, vp1.height) * renderScale;
       if (maxSide > MAXPX) renderScale *= MAXPX / maxSide;
       const vp = page.getViewport({ scale: renderScale });
@@ -9592,6 +9647,9 @@ FP.docReview = {
     render();
     return {
       render: render,
+      // État courant (page, mode d'ajustement, zoom manuel) → lu par le plein écran pour HÉRITER de ce que
+      // l'utilisateur regarde (même page, même zoom), au lieu de repartir page 1 / « ajuster à la largeur ».
+      getState: function () { return { num: S.num, mode: S.mode, zoom: S.zoom || 1 }; },
       cancel: function () { S.dead = true; try { if (S.task && S.task.cancel) S.task.cancel(); } catch (e) {} try { if (ro) ro.disconnect(); } catch (e) {} try { keyTarget.removeEventListener('keydown', onKey, true); } catch (e) {} try { window.removeEventListener('resize', onResize); } catch (e) {} }
     };
   },
@@ -9617,11 +9675,22 @@ FP.docReview = {
     const close = () => { try { if (c) c.cancel(); } catch (e) {} try { ov.remove(); } catch (e) {} st.fullEl = null; if (st.fullKey) { try { document.removeEventListener('keydown', st.fullKey, true); } catch (e) {} st.fullKey = null; } };
     ov.querySelector('.fpdr-full-x').addEventListener('click', close);
     const self = this;
+    this._ensureTips(); this._sweepTips(ov);
+    // ⚠️ « Plein écran » ≠ « Ajuster à la largeur ». On HÉRITE de l'état de la vue inline (st.ctrls[0]) :
+    //   • si l'utilisateur avait un ZOOM MANUEL (zoom ≠ 1) → on le garde (même page, même zoom) ;
+    //   • sinon (mode automatique) → on affiche la PAGE ENTIÈRE par défaut (mode 'page'), « Ajuster à la
+    //     largeur » (↔) restant accessible dans la barre. Fini le zoom auto à ~411 % (largeur d'un grand écran).
+    // La vue inline n'est PAS modifiée → en quittant le plein écran, on retrouve le zoom et la page d'origine.
+    const inlineCtrl = (st.ctrls && st.ctrls.length) ? st.ctrls[0] : null;
+    const cur = (inlineCtrl && inlineCtrl.getState) ? inlineCtrl.getState() : { num: 1, mode: 'page', zoom: 1 };
+    const manual = cur.zoom && Math.abs(cur.zoom - 1) > 0.001;
     const c = self._pdfView(st.pdf, {
       wrap: ov.querySelector('#' + wrapId), canvas: ov.querySelector('#' + cvId),
       bar: ov.querySelector('.fpdr-pdfbar'), countEl: ov.querySelector('#' + cntId), zoomEl: ov.querySelector('#' + zId),
       file: o.file, url: o.url, fileName: (o.file && o.file.name) || 'document.pdf', keyboard: 'document', onEscape: close,
-      initMode: 'width', // plein écran : « ajuster à la largeur » par défaut → texte lisible (A4 pas écrasée en hauteur)
+      initNum: cur.num,
+      initMode: manual ? cur.mode : 'page',   // zoom manuel → on garde son mode ; sinon page entière
+      initZoom: manual ? cur.zoom : 1,
     });
     st.ctrls.push(c);
     // ⚠️ ÉCHAP (et le ✕) en plein écran = fermer UNIQUEMENT la visionneuse et revenir à la modale « Importer
