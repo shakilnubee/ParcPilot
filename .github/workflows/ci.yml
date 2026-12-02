@@ -78,6 +78,9 @@ jobs:
       - name: Rappel « la veille » — révision planifiée (tâche réelle) rappelée, estimation exclue
         run: node tests/unit/rappel-veille.mjs
 
+      - name: Collecte mensuelle km — décision d'envoi (1re demande / relance / reçu / anti-doublon)
+        run: node tests/unit/collecte-mensuelle.mjs
+
       - name: Export — sélection des lignes (choisir / groupe entier / séparément)
         run: node tests/unit/export-selection.mjs
 

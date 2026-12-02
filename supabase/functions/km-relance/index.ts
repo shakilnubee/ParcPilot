@@ -11,20 +11,23 @@
 //  DÉCLENCHEMENT : appelée 1×/jour par une tâche planifiée (pg_cron → net.http_post,
 //  voir supabase/km-relance-setup.sql). Peut aussi être testée à la main par un CEO.
 //
-//  RÈGLES (anti-spam, fidèles à la logique du site) — pour CHAQUE véhicule :
-//    • 1re DEMANDE AUTO : s'il n'y a AUCUNE demande en cours et que le km est EN RETARD
-//      (même règle que l'alerte « relevé km à faire » : notif.releveKmJours / cycle
-//      releveKmDebut, d'après kmMajDates), on envoie une 1re demande. L'e-mail du
-//      chauffeur est résolu via la table `conducteurs` (jamais inventé ; prénom nu
-//      ambigu = on n'envoie pas, comme FP.kmCollecte.emailDe).
-//    • RELANCE : si une demande est en cours SANS RÉPONSE depuis ≥ X jours
-//      (notif.releveKmRelanceJours, défaut 7), on renvoie. Chaque envoi repose le
-//      compteur (nouveau sent_at) → au plus 1 envoi tous les X jours.
-//    • On NE fait RIEN si : le chauffeur a répondu (mail/QR/manuel), le km a été mis à
-//      jour à la main (kmMajDates), le véhicule est hors flotte / à vendre, ou décoché
-//      du suivi km (kmSuiviExclus), ou pas d'e-mail résoluble.
-//    • PLAFOND : au plus KM_RELANCE_MAX relances (défaut 4) tant qu'aucun relevé n'est
-//      reçu → on arrête de harceler ; l'alerte in-app reste visible pour le gestionnaire.
+//  RÈGLES — COLLECTE MENSUELLE (logique PURE partagée : collecte.mjs ; miroir de
+//  FP.kmCollecte côté site → l'APERÇU dry-run et l'ENVOI réel classent à l'identique) :
+//    • La collecte est MENSUELLE : chaque mois, le jour `notif.releveKmJourMois` (1-28),
+//      TOUT véhicule suivi avec un conducteur joignable est sollicité — MÊME s'il est
+//      « à jour ». La validité d'affichage (`releveKmJours`) ne dispense PAS de la collecte.
+//    • 1re DEMANDE : aucune demande envoyée ce cycle (sent_at ≥ début de collecte).
+//      E-mail résolu via `conducteurs` (jamais inventé ; prénom nu ambigu = on n'envoie pas).
+//    • RELANCE : une demande est partie ce cycle sans réponse depuis ≥ `releveKmRelanceJours`
+//      → UNE relance. Anti-doublon : au plus 2 envois/cycle (1 demande + 1 relance, toutes
+//      sources confondues — un envoi MANUEL compte aussi). Le mois suivant : nouvelle collecte.
+//    • SATISFAIT uniquement par une RÉPONSE : relevé REÇU (km_requests.used_at, km_recu)
+//      pendant le cycle. ⚠️ Une maj km par FACTURE (kmMajDates) ou un relevé AVANT la collecte
+//      NE compte PAS comme réponse → le véhicule reste dans la collecte.
+//    • ACTIVATION : ne tourne que si `notif.releveKmDebut` (« active à partir du… ») est posé
+//      — garde-fou contre un envoi massif par surprise. Société sans cette date = non collectée.
+//    • On NE fait RIEN si : véhicule hors flotte / à vendre, décoché du suivi (kmSuiviExclus),
+//      « ignorer toutes les alertes », ou pas d'e-mail résoluble.
 //    • Isolation MULTI-SOCIÉTÉS : from + réglages + conducteurs lus par société.
 //
 //  SÉCURITÉ : verify_jwt=false (voir config.toml). L'appel doit fournir l'en-tête
@@ -34,13 +37,13 @@
 //  SECRETS (Supabase → Edge Functions → Secrets) :
 //    KM_RELANCE_SECRET = une longue chaîne au hasard (partagée avec la tâche cron).
 //    RESEND_API_KEY / EMAIL_FROM = déjà présents (utilisés par send-email).
-//    KM_RELANCE_MAX  = (option) plafond de relances par cycle (défaut 4).
 //    KM_FORM_BASE    = (option) URL du formulaire (défaut https://parc-pilot.fr/km.html).
 //
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 // ============================================================================
 
 import { buildRappelTargets } from "./rappel-veille.mjs";
+import { collecteStart, collecteActive, decideCollecteAction } from "./collecte.mjs";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -124,25 +127,6 @@ function cleanEmails(raw: Array<string | undefined | null>): string[] {
 const HORS_FLOTTE = new Set(["vendu", "vendue", "cédé", "cede", "cédée", "cedee", "hors service", "hors-service", "hs", "archive", "archivé", "archivée", "restitué", "restitue", "restituée", "restituee"]);
 const horsFlotte = (statut: unknown) => HORS_FLOTTE.has(String(statut ?? "").toLowerCase().trim());
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : (Date.now().toString(36) + Math.random().toString(36).slice(2, 14)));
-
-// « Km à faire » — MÊME règle que l'alerte du site (buildAlertes → relevé km à faire) : selon le dernier
-// km connu (kmMajDates), avec ou sans date d'ancrage de cycle. Sert à déclencher la 1re demande auto.
-function kmDue(immat: string, kmDates: Record<string, unknown>, notif: any, nowTs: number): boolean {
-  const periodeJ = Math.max(1, Number(notif.releveKmJours) || 45);
-  const kim = normImmat(immat);
-  let lastUpd = 0;
-  for (const key in kmDates) { if (normImmat(key) === kim) { const t = new Date(kmDates[key] as string).getTime(); if (!isNaN(t)) lastUpd = Math.max(lastUpd, t); } }
-  const debut = (notif.releveKmDebut ? new Date(notif.releveKmDebut) : null);
-  if (debut && !isNaN(debut.getTime())) {
-    const dsStart = Math.floor((nowTs - debut.getTime()) / 86400000);
-    if (dsStart < 0) return false;                                   // cycle pas encore commencé
-    const cycles = Math.floor(dsStart / periodeJ);
-    const echeance = debut.getTime() + cycles * periodeJ * 86400000;
-    return !(lastUpd && lastUpd >= echeance);                        // relevé déjà fait après la dernière échéance ?
-  }
-  if (!lastUpd) return true;                                          // jamais renseigné
-  return Math.floor((nowTs - lastUpd) / 86400000) >= periodeJ;
-}
 
 // E-mail de relance (branded, sobre) : logo société (URL http) ou marque Parc Pilot, plaque, bouton.
 // Logo Parc Pilot « en dur » (identique au site : FP.ppLogoMail) — HTML pur (jamais bloqué comme une image).
@@ -450,7 +434,6 @@ Deno.serve(async (req) => {
   // N'affecte QUE le repli (une société avec mailExpediteur configuré garde son adresse scopée ci-dessous).
   let envFrom = Deno.env.get("EMAIL_FROM") || "";
   if (!envFrom || /resend\.dev/i.test(envFrom)) envFrom = "Parc Pilot <noreply@projectxparis.fr>";
-  const MAXREL = Math.max(1, Number(Deno.env.get("KM_RELANCE_MAX")) || 4);
   const BASE = (Deno.env.get("KM_FORM_BASE") || "https://parc-pilot.fr/km.html").replace(/\/+$/, "");
   if (!dryRun && !RESEND_KEY) return json({ error: "RESEND_API_KEY absent." }, 500);
 
@@ -531,60 +514,45 @@ Deno.serve(async (req) => {
     const data = cfgBySoc[soc] || {};
     const notif = (data.notif && typeof data.notif === "object") ? data.notif : {};
     const relanceJours = Math.max(1, Number(notif.releveKmRelanceJours) || 7);
-    const releveKmJours = Math.max(1, Number(notif.releveKmJours) || 45);
     const excl = (data.kmSuiviExclus && typeof data.kmSuiviExclus === "object") ? data.kmSuiviExclus : {};
     if (excl[veh.id]) continue; // décoché du suivi km
     if (data.ignores && typeof data.ignores === "object" && data.ignores["veh:all:" + veh.id]) continue; // interrupteur « ignorer toutes les alertes »
-    const kmDates = (data.kmMajDates && typeof data.kmMajDates === "object") ? data.kmMajDates : {};
+    // ⚠️ ACTIVATION : la collecte mensuelle ne tourne QUE si une date d'activation est posée pour la
+    // société (« Collecte active à partir du… »). Société non configurée = aucun envoi (garde-fou).
+    if (!collecteActive(notif)) { bump(soc, "skipped"); details.push({ societe: soc, immat: veh.immat || "", email: "", days: 0, status: "collecte-inactive" }); continue; }
 
     const list = reqByVeh[String(veh.id)] || [];
-
-    // ⚠️ GARDE « km déjà à jour » (correctif) : on ne relance/redemande JAMAIS un véhicule dont le
-    // kilométrage est FRAIS — relevé REÇU (km_requests.used_at) OU mis à jour à la main (kmMajDates)
-    // il y a moins de releveKmJours (défaut 45). Sinon une vieille demande restée « sans réponse »
-    // (parce que le km a été donné AUTREMENT, ou avant qu'une nouvelle demande parte) déclenchait une
-    // relance à tort — « j'ai déjà donné le km mais ça me relance ». Donner le km suffit désormais à
-    // tout arrêter (peu importe le canal), car ça rend le véhicule « à jour ».
-    {
-      const kimG = normImmat(veh.immat);
-      let lastKnownTs = list.filter((r) => r.used_at && r.km_recu != null).map((r) => new Date(r.used_at).getTime()).filter((t) => !isNaN(t)).reduce((m, t) => Math.max(m, t), 0);
-      for (const key in kmDates) { if (normImmat(key) === kimG) { const t = new Date(kmDates[key]).getTime(); if (!isNaN(t)) lastKnownTs = Math.max(lastKnownTs, t); } }
-      if (lastKnownTs && (now - lastKnownTs) < releveKmJours * 86400000) continue; // km frais → rien à demander
+    const startMs = collecteStart(notif, now);
+    // DÉCISION (logique PURE partagée collecte.mjs = miroir de l'aperçu client FP.kmCollecte.apercuCollecte).
+    // ⚠️ On ne lit QUE km_requests (used_at) pour décider si c'est satisfait : une maj FACTURE (kmMajDates)
+    // ne dispense PAS de la collecte (correctif du bug « déjà donné via facture mais relancé »… à l'envers :
+    // ici au contraire une facture ne doit PAS stopper la collecte).
+    const decision = decideCollecteAction({ reqsForVeh: list, collecteStartMs: startMs, nowMs: now, relanceJours });
+    if (decision.action === "skip") {
+      bump(soc, "skipped");
+      details.push({ societe: soc, immat: veh.immat || "", email: "", days: decision.days || 0, status: decision.reason });
+      continue;
     }
-
-    const sent = list.filter((r) => r.sent_at).sort((a, b) => new Date(b.sent_at).getTime() - new Date(a.sent_at).getTime());
-    const last = sent[0];
-
-    // Y a-t-il une demande EN COURS (envoyée, sans réponse et non doublée par un relevé arrivé après) ?
-    let pending: any = null, pendingSent = 0;
-    if (last && !last.used_at) {
-      const lastSent = new Date(last.sent_at).getTime();
-      if (!isNaN(lastSent)) {
-        const respondedAfter = list.some((r) => r.used_at && r.km_recu != null && new Date(r.used_at).getTime() >= lastSent);
-        let updTs = 0; const kim = normImmat(veh.immat);
-        for (const key in kmDates) { if (normImmat(key) === kim) { const t = new Date(kmDates[key]).getTime(); if (!isNaN(t)) updTs = Math.max(updTs, t); } }
-        if (!respondedAfter && !(updTs >= lastSent)) { pending = last; pendingSent = lastSent; }
-      }
-    }
-
-    if (pending) {
-      // ── RELANCE d'une demande en cours ──
-      const days = Math.floor((now - pendingSent) / 86400000);
-      if (days < relanceJours) continue;                       // pas encore l'heure de relancer
-      // Plafond de relances tant qu'aucun relevé n'est reçu (évite le harcèlement).
-      const lastRecuTs = list.filter((r) => r.used_at && r.km_recu != null).map((r) => new Date(r.used_at).getTime()).filter((t) => !isNaN(t)).sort((a, b) => b - a)[0] || 0;
-      const sentInStreak = sent.filter((r) => new Date(r.sent_at).getTime() > lastRecuTs).length;
-      if (sentInStreak >= MAXREL) { bump(soc, "skipped"); details.push({ societe: soc, immat: veh.immat || "", email: "", days, status: "plafond-atteint" }); continue; }
-      const email = cleanEmails([pending.email])[0] || "";
-      if (!email) { bump(soc, "skipped"); details.push({ societe: soc, immat: veh.immat || "", email: "", days, status: String(pending.email || "").trim() ? "email-invalide" : "sans-email" }); continue; }
-      await envoyer(veh, soc, data, email, pending.chauffeur || veh.chauffeur || "", true, days, resolveCondLang(pending.chauffeur || veh.chauffeur || "", condBySoc[soc] || [], data));
+    const relance = decision.action === "relance";
+    // Chauffeur + e-mail : pour une relance, on garde l'e-mail de la demande de CE cycle (le chauffeur a
+    // pu changer depuis) ; repli sur la résolution par le chauffeur actuel du véhicule.
+    let chauffeur = String(veh.chauffeur || "");
+    let email = "";
+    if (relance) {
+      const sentThis = list.filter((r) => r.sent_at && new Date(r.sent_at).getTime() >= startMs)
+        .sort((a, b) => new Date(b.sent_at).getTime() - new Date(a.sent_at).getTime());
+      const pend = sentThis[0];
+      chauffeur = (pend && pend.chauffeur) || veh.chauffeur || "";
+      email = cleanEmails([pend && pend.email])[0] || cleanEmails([resolveEmail(chauffeur, condBySoc[soc] || [])])[0] || "";
     } else {
-      // ── 1re DEMANDE AUTO : aucune demande en cours, et le km est EN RETARD (même règle que l'alerte du site). ──
-      if (!kmDue(veh.immat, kmDates, notif, now)) continue;
-      const email = cleanEmails([resolveEmail(String(veh.chauffeur || ""), condBySoc[soc] || [])])[0] || "";
-      if (!email) { bump(soc, "skipped"); details.push({ societe: soc, immat: veh.immat || "", email: "", days: 0, status: "sans-email" }); continue; }
-      await envoyer(veh, soc, data, email, String(veh.chauffeur || ""), false, 0, resolveCondLang(String(veh.chauffeur || ""), condBySoc[soc] || [], data));
+      email = cleanEmails([resolveEmail(chauffeur, condBySoc[soc] || [])])[0] || "";
     }
+    if (!email) {
+      bump(soc, "skipped");
+      details.push({ societe: soc, immat: veh.immat || "", email: "", days: decision.days || 0, status: relance ? "sans-email-relance" : "sans-email" });
+      continue;
+    }
+    await envoyer(veh, soc, data, email, chauffeur, relance, decision.days || 0, resolveCondLang(chauffeur, condBySoc[soc] || [], data));
   }
 
   // ============================================================================
@@ -684,5 +652,5 @@ Deno.serve(async (req) => {
     const km = _sum(summary), ct = _sum(ctSummary);
     await _logRun((km.failed + ct.failed) > 0 ? "error" : "ok", { kmSent: km.sent, kmSkipped: km.skipped, kmFailed: km.failed, ctSent: ct.sent, ctFailed: ct.failed });
   }
-  return json({ ok: true, dryRun, max: MAXREL, summary, details, ctSummary, ctDetails });
+  return json({ ok: true, dryRun, model: "collecte-mensuelle", summary, details, ctSummary, ctDetails });
 });
