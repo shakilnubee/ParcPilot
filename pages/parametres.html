@@ -3560,8 +3560,8 @@
         else { bConn.disabled = false; if (FP.toast) FP.toast((d && d.error) || "Impossible d'ouvrir la fenêtre Google."); }
       }).catch(function (e) { bConn.disabled = false; if (FP.notifyError) FP.notifyError(e); else alert(e.message || 'Erreur'); });
     });
-    bDisc.addEventListener('click', function () {
-      if (!confirm("Déconnecter la boîte Gmail de cette société ? Parc Pilot n'aura plus accès aux e-mails.")) return;
+    bDisc.addEventListener('click', async function () {
+      if (!(await FP.confirm("Déconnecter la boîte Gmail de cette société ? Parc Pilot n'aura plus accès aux e-mails."))) return;
       bDisc.disabled = true;
       invoke('disconnect').then(function () { bDisc.disabled = false; _labels = null; _savedLabelId = null; if (FP.toast) FP.toast('Boîte déconnectée.'); refresh(); })
         .catch(function (e) { bDisc.disabled = false; if (FP.notifyError) FP.notifyError(e); else alert(e.message || 'Erreur'); });
