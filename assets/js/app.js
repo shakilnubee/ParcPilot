@@ -940,16 +940,14 @@ FP.releveKm = (function () {
       const pending = (stt && stt.sent_at && !stt.used_at) ? stt : null;
       const lastDate = last ? new Date(last.used_at) : null;
       const daysSince = lastDate ? Math.floor((today - lastDate) / 86400000) : null;
-      // Statut = même règle que les Relances (source unique) : un scan QR ne compte que s'il suit une
-      // relance mail, et « à jour » = relevé daté APRÈS le cutoff (délai + date de cycle). Le dernier
-      // relevé AFFICHÉ (date + canal) reste, lui, le plus récent tout canal.
-      const lastCompte = (KC && KC.recusComptesDe) ? (KC.recusComptesDe(v)[0] || null) : last;
-      const cutoff = (KC && KC._cutoff) ? KC._cutoff() : (today.getTime() - seuil * 86400000);
-      let statut;
-      if (lastCompte && new Date(lastCompte.used_at).getTime() >= cutoff) statut = 'ajour';
-      else if (pending) statut = 'attente';
-      else if (readings.length) statut = 'relancer';
-      else statut = 'jamais';
+      // ⚠️ SOURCE UNIQUE : le statut vient de FP.kmCollecte.statutKm (MÊMES règles PARTOUT : Suivi,
+      // Relances, alertes « relevé km à faire », edge d'auto-relance). statutKm s'appuie sur
+      // dernierKmTs = MAX de TOUS les canaux (relevés QR/e-mail via recusDe + saisies manuelles
+      // fiche/lot via kmMajDates) → un km saisi n'importe où compte immédiatement. Avant, ce module
+      // lisait des relevés « comptés » (recusComptesDe + _cutoff) alors que les alertes lisaient
+      // kmMajDates → un km saisi ce matin pouvait rester « à relancer » ici. Le dernier relevé
+      // AFFICHÉ (date + canal) reste, lui, le plus récent tout canal (last / pending ci-dessus).
+      const statut = (KC && KC.statutKm) ? KC.statutKm(v) : (readings.length ? 'relancer' : 'jamais');
       const email = (KC && KC.emailDe) ? KC.emailDe(v) : '';
       return { v, readings, last, pending, lastDate, daysSince, statut, email };
     });
@@ -1004,7 +1002,7 @@ FP.releveKm = (function () {
     const acRow = (a) => {
       const M = AC_META[a.etat] || AC_META.demande;
       const v = a.v;
-      const who = (v.chauffeur && v.chauffeur !== '—') ? esc(v.chauffeur) : '<span style="color:var(--fp-muted)">sans conducteur</span>';
+      const who = (v.chauffeur && v.chauffeur !== '—') ? esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) : '<span style="color:var(--fp-muted)">sans conducteur</span>';
       const mail = a.email ? `<span class="ac-mail">${esc(a.email)}</span>` : '';
       return `<div class="ac-row">
         <span class="ac-badge" style="background:${M.bg};color:${M.c}"><i data-lucide="${M.ico}" class="w-3.5 h-3.5"></i>${M.label}</span>
@@ -1035,7 +1033,9 @@ FP.releveKm = (function () {
       const S = RK_STATUT[r.statut];
       const v = r.v;
       const km = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
-      const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? esc(v.chauffeur) : '<span style="color:var(--fp-muted)">— sans chauffeur</span>';
+      // Règle GLOBALE : prénom SEUL du conducteur (source unique FP.prenomAffiche — garde les libellés
+      // non-personnes entiers : « Dépôt PXP »…).
+      const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) : '<span style="color:var(--fp-muted)">— sans chauffeur</span>';
       const lastTxt = r.lastDate
         ? `${FP.dateNum(r.last.used_at)} <span class="rk-since">(il y a ${r.daysSince} j · ${rkChannel(r.last)})</span>`
         : '<span style="color:var(--fp-muted)">jamais</span>';
@@ -1191,7 +1191,7 @@ FP.releveKm = (function () {
     const byId = (id) => flotte.find(v => String(v.id) === String(id));
     const rowHtml = (v) => {
       const on = !FP.kmSuivi || FP.kmSuivi(v);
-      const ch = (v.chauffeur && v.chauffeur !== '—') ? E(v.chauffeur) : '—';
+      const ch = (v.chauffeur && v.chauffeur !== '—') ? E(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) : '—';
       return `<label style="display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--fp-border);cursor:pointer">
         <input type="checkbox" class="km-cfg-cb" data-id="${E(v.id)}" ${on ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--fp-accent);flex:none">
         <span style="flex:1;min-width:0"><span style="font-family:monospace;font-weight:700">${E(v.immat || '—')}</span><span style="color:var(--fp-muted);font-size:.85rem"> · ${E(v.marque || '')} ${E(v.modele || '')}</span><span style="display:block;color:var(--fp-muted);font-size:.78rem">${ch}</span></span>
