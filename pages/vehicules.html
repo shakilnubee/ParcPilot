@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202l">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202m">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202l"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202m"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202l">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202m">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1294,8 +1294,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202l"></script>
-<script src="../assets/js/supabase-client.js?v=20261202l"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202m"></script>
+<script src="../assets/js/supabase-client.js?v=20261202m"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1311,13 +1311,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202l"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202m"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261202l"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261202l"></script>
+<script src="../assets/js/fleet-docs.js?v=20261202m"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261202m"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261202l"></script><script>
+<script src="../assets/js/app.min.js?v=20261202m"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -5895,7 +5895,7 @@
         <label style="font-size:.68rem;font-weight:700;color:var(--fp-muted)">Date de la révision<input type="date" class="rev-date" min="1990-01-01" max="2100-12-31" value="${curDate}" style="width:100%;margin-top:2px;border:1px solid var(--fp-accent);border-radius:6px;padding:.22rem .35rem;font-size:.85rem"></label>
         <label style="font-size:.68rem;font-weight:700;color:var(--fp-muted)">Kilométrage à la révision<input type="number" inputmode="numeric" class="rev-km" value="${curKm}" placeholder="ex. 77806" style="width:100%;margin-top:2px;border:1px solid var(--fp-accent);border-radius:6px;padding:.22rem .35rem;font-size:.85rem"></label>
         <div style="display:flex;gap:6px;margin-top:2px">
-          <button type="button" class="rev-ok" style="flex:1;border:none;background:var(--fp-accent);color:#fff;border-radius:6px;padding:.32rem;font-weight:800;cursor:pointer">✓ Enregistrer</button>
+          <button type="button" class="rev-ok btn-mini" style="flex:1;padding:.32rem">✓ Enregistrer</button>
           <button type="button" class="rev-cancel" style="border:1px solid var(--fp-border);background:#fff;color:#64748b;border-radius:6px;padding:.32rem .6rem;cursor:pointer">✕</button>
         </div>
       </div>`;
