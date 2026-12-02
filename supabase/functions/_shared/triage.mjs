@@ -32,6 +32,18 @@ T.RE_PAIEMENT = /(paiement|pay[eé]e?\b|r[eè]glement|r[eé]gl[eé]|re[çc]u\b|j
 // « avis de paiement » (titre FPS)… NE PAS confondre avec un paiement RÉELLEMENT effectué.
 T.RE_A_REGLER = /(à r[eé]gler|a r[eé]gler|à payer|a payer|reste à payer|merci d'en effectuer|effectuer le r[eè]glement|proc[eé]der au r[eè]glement|veuillez (?:r[eé]gler|payer|proc[eé]der)|montant (?:d[ûu]|à r[eé]gler|à payer)|contravention à r[eé]gler|avis de paiement|avis de contravention|transmettre (?:le|votre) justificatif|à nous (?:transmettre|faire parvenir) (?:le|votre) justificatif)/i;
 T.RE_FACTURE = /(facture|facturation|\bavoir\b|note de d[eé]bit|\binvoice\b)/i;
+// ⚠️ FACTURE À VENIR (pas une vraie facture) : une mention d'une facture FUTURE ne doit PAS déclencher le
+// parcours Factures (bug Verspieren 02/12 : « nous vous invitons à libeller la future facture des réparations »).
+// Ne matche QUE le futur/intention — jamais « facture de réparation » (facture réelle, cf. test O4).
+T.RE_FACTURE_FUTURE = /(future facture|facture (?:à|a) venir|prochaine facture|libeller (?:la|une|votre|notre) (?:future )?facture|facture (?:sera|vous sera|vous parviendra|suivra|à suivre)|[eé]tablir(?:ons|a)? (?:la|une|votre) facture)/i;
+// Signaux d'une facture RÉELLE (au-delà du mot générique) : n° de facture, « ci-joint la facture », montant TTC…
+T.RE_FACTURE_REELLE = /(facture\s*n[°o]|facture\s+(?:jointe|ci-?jointe|acquitt|re[çc]ue|du mois|du \d)|(?:ci-?joint|voici|trouvez)\s+(?:la|votre|notre)\s+facture|votre facture (?:ci|est|du|n)|montant (?:ttc|de la facture)|\bfacture\s+acquitt)/i;
+// ⚠️ SINISTRE FORT : un signal sinistre SPÉCIFIQUE (prise en charge, expertise, constat, indemnisation, le
+// mot « sinistre ») PRIME sur « facture » → une prise en charge d'assurance ne part JAMAIS en saisie de facture.
+// (On exclut « assurance »/« franchise » seuls, trop faibles, qui peuvent apparaître sur une vraie facture.)
+T.RE_SINISTRE_FORT = /(sinistre|prise en charge|\bpec\b|expertise|\bexpert\b|\bconstat\b|indemnisation|indemnit[eé]|[eé]tat estimatif|r[eé]paration[s]? (?:à|a) pr[eé]voir)/i;
+// Référence de dossier type assureur (ex. « N°AGH 30703900 », « dossier 2026-00123 ») — 6 chiffres ou plus.
+T.RE_REF_DOSSIER = /\b(?:n[°o]\s*)?([A-Z]{2,4}\s?\d{6,}|\d{4}[-\/]?\d{4,})\b/i;
 // Mails CLAIREMENT hors flotte (bâtiment, commission de sécurité, informatique) : écartés si aucun
 // indice fiable ne les rattache à la flotte. Ces termes priment sur un mot générique (« intervention »…).
 T.RE_BATIMENT_IT = /(commission de s[eé]curit[eé]|[eé]tablissement recevant du public|\bb[aâ]timent\b|\bimmeuble\b|\blocaux\b|\bbureaux\b|incendie|extincteur|\bSSI\b|ascenseur|climatisation|plomberie|informatique|serveur informatique|\blogiciel\b|licence logiciel|helpdesk|imprimante|t[eé]l[eé]phonie|standard t[eé]l[eé]phonique)/i;
@@ -95,6 +107,36 @@ T.avisTrouve = (texte, amendes) => {
   return found;
 };
 
+// Type SUGGÉRÉ d'une pièce jointe d'après son NOM (par pièce, pas par mail) : un même mail peut porter un
+// devis, une prise en charge ET une vraie facture. Sert à pré-cocher le bon type dans « Corriger le rattachement ».
+T.typePiece = (filename) => {
+  const n = T.norm(filename);
+  if (!n) return null;
+  if (/\bdevis\b|\bquote\b|chiffrage|estimation|\bproforma\b/.test(n)) return 'devis';
+  if (/prise en charge|\bpec\b|\bead\b|accord (?:de )?prise|bon de prise|garantie (?:accord|ok)/.test(n)) return 'prise_en_charge';
+  if (/\bconstat\b|amiable/.test(n)) return 'constat';
+  if (/factur|invoice|\bfac\b|avoir/.test(n)) return 'facture';
+  if (/carte ?grise|certificat.?immat|\bcg\b|\bci\b/.test(n)) return 'carte_grise';
+  if (/avis|contravention|amende|antai|\bfps\b/.test(n)) return 'avis_amende';
+  if (/attestation.?assur|carte ?verte|assurance/.test(n)) return 'assurance';
+  return null;
+};
+
+// Dossiers sinistres dont la RÉFÉRENCE ASSUREUR (ou la clé) apparaît dans le texte du mail. Prioritaire sur la
+// plaque : « N°AGH 30703900 » identifie un dossier précis même si la plaque porte plusieurs sinistres.
+T.refSinistreTrouve = (texte, sinistres) => {
+  const hay = T.normAvis(texte); // minuscule + alphanum (tolère espaces/tirets dans la réf)
+  const out = [];
+  (sinistres || []).forEach((s) => {
+    const cands = [s && s.refAssureur, s && s.numeroSinistre, s && s.numeroDossier, s && s.ref, s && s.reference];
+    for (const c of cands) {
+      const n = T.normAvis(c);
+      if (n && n.length >= 6 && hay.indexOf(n) !== -1) { out.push(s); break; }
+    }
+  });
+  return out.filter((s, i, a) => a.indexOf(s) === i);
+};
+
 // Expéditeur connu de la société ? (liste d'e-mails ou de domaines fournie par le serveur :
 // e-mails des conducteurs, fournisseurs/garages/assureurs déjà enregistrés). Compare l'adresse et le domaine.
 T.senderConnu = (fromEmail, known) => {
@@ -137,7 +179,8 @@ T.classify = (msg, ctx) => {
   const noms = (msg.pdfs || []).map((p) => String(p.filename || '')).join('  ');
   const texte = [sujet, msg.snippet || '', msg.bodyText || '', msg.from || '', noms].join('  ');
   const hasPdf = !!(msg.hasPdf || (msg.pdfs && msg.pdfs.length));
-  const pieces = (msg.pdfs || []).map((p) => ({ filename: p.filename, attachmentId: p.attachmentId }));
+  // Chaque pièce porte son TYPE suggéré (devis / prise en charge / facture / constat…) — lu pièce par pièce.
+  const pieces = (msg.pdfs || []).map((p) => ({ filename: p.filename, attachmentId: p.attachmentId, type: T.typePiece(p.filename) }));
   const ancres = T.ancresDuFil(msg.headers);
   const plaques = T.plaquesTrouvees(texte, ctx.vehicules);
   const numeroAvis = T.avisTrouve(texte, ctx.amendes);
@@ -153,6 +196,14 @@ T.classify = (msg, ctx) => {
     return o;
   };
 
+  // ⚠️ E-MAIL SORTANT PARC PILOT (copie reçue dans la boîte connectée) → EXCLU avant toute classification.
+  // Le serveur positionne `msg.ppOutgoing` par MESSAGE (en-tête X-Parc-Pilot-Sent / journal des envois) — jamais
+  // sur la seule adresse/objet/fil. Une VRAIE réponse d'un salarié dans le fil (nouveau message, sans cet en-tête)
+  // ou un mail envoyé à la main depuis la même adresse reste, lui, éligible aux règles normales.
+  if (msg.ppOutgoing) {
+    return out({ domaine: 'horsflotte', action: 'ignore', confidence: 'haute', besoinIA: false,
+      motif: 'E-mail envoyé par Parc Pilot (copie) — exclu de la file' });
+  }
   // Exclusion PRIORITAIRE des onglets Gmail « Promotions » et « Réseaux sociaux » : même si le mail
   // porte le libellé surveillé, il est écarté (règle valable AUSSI au test « Tester la configuration »).
   const cats = (msg.labels || []).map((l) => String(l).toUpperCase());
@@ -167,6 +218,14 @@ T.classify = (msg, ctx) => {
     (msg.labels && msg.labels.some((l) => /parc[\s_-]?pilot/i.test(String(l)))));
   // ---- Signaux de LIEN FLOTTE (source unique de la décision « retenir / écarter ») ----
   const RE_FACT = T.RE_FACTURE.test(texte);
+  // FACTURE RÉELLE (≠ mention d'une facture à venir) : on écarte le parcours Factures quand le SEUL signal
+  // « facture » est une facture FUTURE, sauf si une pièce est nommée « facture » ou qu'un signal fort (n° de
+  // facture, « ci-joint la facture », montant TTC) est présent. Garde le lien flotte via RE_FACT (large).
+  const factureAttach = (msg.pdfs || []).some((p) => /factur|invoice/i.test(String(p.filename || '')));
+  const factFuture = T.RE_FACTURE_FUTURE.test(texte);
+  const factureReelle = RE_FACT && (factureAttach || !factFuture || T.RE_FACTURE_REELLE.test(texte));
+  // SINISTRE FORT (prise en charge / expertise / constat / indemnisation / « sinistre ») → PRIME sur facture.
+  const sinistreFort = T.RE_SINISTRE_FORT.test(texte);
   const autoCtx = T.RE_AUTO_CONTEXT.test(texte);
   const fleetSpec = T.RE_FLOTTE_SPEC.test(texte) || T.RE_IMMAT_FORMAT.test(texte) || T.RE_CARB_PEAGE.test(texte);
   const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte);
@@ -249,11 +308,34 @@ T.classify = (msg, ctx) => {
     return out({ domaine: 'amende', action: 'a_verifier', confidence: 'faible', besoinIA: true, bloque: true, motif: 'Amende sans n° d’avis reconnu' });
   }
 
-  // FACTURE : le mot « facture » (souvent + un PDF joint) → on oriente vers le FORMULAIRE de scan
-  // manuel (lecture IA du PDF + contrôle HT+TVA=TTC + anti-doublon FP.dupe à l'enregistrement).
-  // Une plaque reconnue PROPOSE le véhicule ; sinon il reste à choisir dans le formulaire. L'IA ne
-  // tourne PAS ici (triage = règles pures) : elle lira le PDF au moment de la saisie.
-  if (RE_FACT && lienFlotte && (hasPdf || plaques.length)) {
+  // ⚠️ SINISTRE PRIORITAIRE sur FACTURE : un signal sinistre FORT (prise en charge, expertise, constat,
+  // indemnisation, « sinistre ») route vers le DOSSIER SINISTRE, jamais vers la saisie de facture — même si
+  // le mail mentionne une « future facture ». On privilégie la RÉFÉRENCE ASSUREUR du dossier (ex. AGH 30703900)
+  // quand elle identifie un dossier de la société ; sinon la plaque ; sinon « à vérifier » (dossier à préciser).
+  if (sinistreFort) {
+    const byRef = T.refSinistreTrouve(texte, ctx.sinistres);
+    const byPlaque = (ctx.sinistres || []).filter((s) => plaques.indexOf(T.normImmat(s.plaque)) !== -1);
+    const indemn = T.RE_INDEMN.test(texte);
+    const doss = byRef.length ? byRef : byPlaque;
+    if (byRef.length === 1 && !indemn) {
+      return out({ domaine: 'sinistre', action: 'sinistre_piece', refs: { sinistreKey: byRef[0].key }, dossiers: byRef,
+        confidence: 'haute', bloque: false, motif: 'Pièce assureur rattachée par référence de dossier' });
+    }
+    if (doss.length === 1 && !indemn) {
+      return out({ domaine: 'sinistre', action: 'sinistre_piece', refs: { sinistreKey: doss[0].key }, dossiers: doss,
+        confidence: 'moyenne', bloque: false, motif: 'Pièce assureur rattachée par plaque (dossier unique)' });
+    }
+    return out({ domaine: 'sinistre', action: 'a_verifier', dossiers: doss,
+      confidence: doss.length ? 'moyenne' : 'faible', besoinIA: !doss.length, bloque: true,
+      motif: indemn ? 'Indemnisation / remboursement annoncé — à valider'
+        : (doss.length > 1 ? 'Plusieurs dossiers sinistres possibles — à préciser'
+          : 'Sinistre / prise en charge — dossier à préciser') });
+  }
+
+  // FACTURE : une facture RÉELLE (pas une « facture à venir ») + un PDF joint → FORMULAIRE de scan manuel
+  // (lecture IA du PDF + contrôle HT+TVA=TTC + anti-doublon FP.dupe à l'enregistrement). Une plaque reconnue
+  // PROPOSE le véhicule ; sinon il reste à choisir. L'IA ne tourne PAS ici (triage = règles pures).
+  if (factureReelle && lienFlotte && (hasPdf || plaques.length)) {
     const p1 = plaques.length === 1;
     return out({ domaine: 'facture', action: 'facture_saisir', refs: { plaque: plaques[0] || null },
       confidence: p1 ? 'moyenne' : 'faible', besoinIA: false, bloque: true,
