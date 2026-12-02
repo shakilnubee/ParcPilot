@@ -14178,6 +14178,28 @@ FP.leasingTotalVerse = (c, upto) => {
   return Math.round(total * 100) / 100;
 };
 
+// ⚠️ ENGAGEMENT TOTAL d'un contrat = Σ des loyers PRÉVUS sur TOUTE la durée (avenants inclus, loyers
+// successifs par période), via FP.leasingTotalVerse jusqu'à la FIN du contrat (début + durée). Repli
+// (pas de date de début connue OU pas d'avenant) : loyer courant × durée — identique au calcul historique,
+// donc AUCUNE régression hors contrats à avenants. Source unique pour le KPI « Engagement total » (BPCE + LLD).
+FP.leasingEngagement = (c) => {
+  if (!c) return null;
+  const duree = Number(c.dureeMois) || 0;
+  const loyerCur = (FP.leasingLoyerCourant) ? FP.leasingLoyerCourant(c) : ((c.loyer != null && c.loyer !== '') ? Number(c.loyer) : null);
+  const fallback = (loyerCur != null && duree > 0) ? loyerCur * duree : null;
+  const hasAv = Array.isArray(c.avenants) && c.avenants.some(a => a && a.date && a.loyer != null && a.loyer !== '');
+  if (hasAv && c.debut && duree > 0) {
+    try {
+      const start = new Date(c.debut);
+      if (!isNaN(start)) {
+        const end = new Date(start.getTime()); end.setMonth(end.getMonth() + duree);
+        const t = FP.leasingTotalVerse(c, end);
+        if (t != null) return Math.round(t * 100) / 100;
+      }
+    } catch (e) {}
+  }
+  return fallback;
+};
 // ⚠️ HELPER CANONIQUE — COÛT DE LEASING D'UN VÉHICULE, quelle que soit la provenance du contrat.
 // But : quand l'utilisateur ajoute un contrat (peu importe où), le coût se calcule TOUT SEUL dans le
 // TCO, sans double comptage. Deux stockages existent :
