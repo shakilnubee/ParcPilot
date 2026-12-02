@@ -1047,7 +1047,7 @@
     if (c) c.addEventListener('click', (e) => { e.stopPropagation(); closeRembModal(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const mm = $('sin-remb-modal'); if (mm && mm.style.display === 'flex') closeRembModal(); } });
     if (!m) return;
-    m.addEventListener('click', (e) => {
+    m.addEventListener('click', async (e) => {
       if (e.target === m) { closeRembModal(); return; }             // clic sur le fond = fermer
       const key = _rembKey; if (!key) return;
       const edit = e.target.closest('.sin-remb-edit');
@@ -1066,7 +1066,7 @@
         if (rec.destinataire !== 'garage') delete rec.destinataire;   // 'societe' = défaut implicite (compat ascendante)
         const s = FP.settings.get(); const o = (s.sinistreAssurance || {})[key] || {}; const arr = _rembArr(o);
         const dup = arr.some((v, ix) => ix !== _rembEdit && Number(v.montant) === montant && (v.date || '') === rec.date);
-        if (dup && !confirm('Un remboursement du même montant à la même date existe déjà. L\'ajouter quand même ?')) return;
+        if (dup && !(await FP.confirm('Un remboursement du même montant à la même date existe déjà. L\'ajouter quand même ?'))) return;
         const ei = _rembEdit;
         _rembMutate(key, a => { if (ei >= 0 && ei < a.length) a[ei] = rec; else a.push(rec); });
         _rembEdit = -1; renderRembModal(key);
@@ -2772,7 +2772,7 @@
     const phDel = e.target.closest('.sin-photo-del');
     if (phDel) {
       const id = phDel.dataset.id; if (!id) return;
-      if (!confirm('Retirer cette photo du sinistre ? Les autres pièces (photos, constats, factures) sont conservées.')) return;
+      if (!(await FP.confirm('Retirer cette photo du sinistre ? Les autres pièces (photos, constats, factures) sont conservées.'))) return;
       try {
         const doc = (sinDocs || []).find(d => d && d.id === id);
         if (doc && FP.docTrash) { try { FP.docTrash.add(doc); } catch (_) {} }
@@ -2791,7 +2791,7 @@
     if (adDel) {
       const id = adDel.dataset.id; if (!id) return;
       const lbl = adDel.dataset.lbl || 'ce document';
-      if (!confirm('Retirer « ' + lbl + ' » du dossier ?\n\nLe document part en corbeille (restaurable). Les autres pièces et les informations du dossier sont conservées.')) return;
+      if (!(await FP.confirm('Retirer « ' + lbl + ' » du dossier ?\n\nLe document part en corbeille (restaurable). Les autres pièces et les informations du dossier sont conservées.'))) return;
       try {
         const doc = (sinDocs || []).find(d => d && d.id === id);
         if (doc && FP.docTrash) { try { FP.docTrash.add(doc); } catch (_) {} }
@@ -2881,7 +2881,7 @@
     const fdel = e.target.closest('.sin-fact-del');
     if (fdel) {
       const id = fdel.dataset.id; if (!id) return;
-      if (!confirm('Retirer « ' + (fdel.dataset.lbl || 'cette ligne') + ' » de ce dossier ?\n\n(La ligne va en corbeille, elle est restaurable. Son montant ne compte plus dans le sinistre.)')) return;
+      if (!(await FP.confirm('Retirer « ' + (fdel.dataset.lbl || 'cette ligne') + ' » de ce dossier ?\n\n(La ligne va en corbeille, elle est restaurable. Son montant ne compte plus dans le sinistre.)'))) return;
       (async () => {
         const _rec = (data.factures || []).find(x => x.id === id) || undefined;
         try { if (FP.persist && FP.persist.delete) await FP.persist.delete('factures', id, _rec); } catch (err) { if (FP.notifyError) FP.notifyError('Suppression impossible — réessaie.'); return; }
@@ -3092,8 +3092,8 @@
       const ref = (ov.querySelector('#dg-ref').value || '').trim(), four = (ov.querySelector('#dg-four').value || '').trim(), dt = (ov.querySelector('#dg-date').value || '').trim();
       const statusEl = ov.querySelector('.dg-status');
       if (ttc == null || !(ttc > 0)) { statusEl.innerHTML = '<span style="color:#b91c1c">Saisis le montant TTC (prévisionnel pour un devis).</span>'; ov.querySelector('#dg-ttc').focus(); return; }
-      if (ht != null && tva != null && Math.abs((ht + tva) - ttc) > 0.02 && !confirm('HT + TVA (' + FP.euroPrecis(ht + tva) + ') ≠ TTC (' + FP.euroPrecis(ttc) + '). Enregistrer quand même ?')) return;
-      if (t === 'devis') { const existing = ((g && g.cost || 0) > 0) ? g.cost : null; if (existing != null && Math.abs(existing - ttc) > 0.01 && !confirm('Un coût estimé existe déjà pour ce dossier : ' + FP.euroPrecis(existing) + '.\nNouveau devis : ' + FP.euroPrecis(ttc) + '.\n\nAjouter ce devis au dossier ?')) return; }
+      if (ht != null && tva != null && Math.abs((ht + tva) - ttc) > 0.02 && !(await FP.confirm('HT + TVA (' + FP.euroPrecis(ht + tva) + ') ≠ TTC (' + FP.euroPrecis(ttc) + '). Enregistrer quand même ?'))) return;
+      if (t === 'devis') { const existing = ((g && g.cost || 0) > 0) ? g.cost : null; if (existing != null && Math.abs(existing - ttc) > 0.01 && !(await FP.confirm('Un coût estimé existe déjà pour ce dossier : ' + FP.euroPrecis(existing) + '.\nNouveau devis : ' + FP.euroPrecis(ttc) + '.\n\nAjouter ce devis au dossier ?'))) return; }
       saveBtn._busy = true; saveBtn.disabled = true; statusEl.innerHTML = '<span style="color:#64748b">⏳ Enregistrement…</span>';
       // Réutilise le PDF DÉJÀ attaché (prefill.existingUrl, ex. un courrier « Devis de réparation ») sans
       // nouvel upload ; sinon on envoie le fichier choisi.
