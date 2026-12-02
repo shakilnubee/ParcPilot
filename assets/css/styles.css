@@ -262,6 +262,19 @@ body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; c
 .btn-danger { background: var(--fp-danger, #dc2626); color: #fff; }
 .btn-danger:hover { background: #b91c1c; }
 
+/* Micro-bouton d'action COMPACT (lignes/cellules/messages serrés) — composant PARTAGÉ qui
+   remplace les variantes inline (save du mini-popover km, bouton « Enregistrer » d'une cellule
+   prime, bouton inline d'un message IA sinistre, « Annuler » d'une zone de dépôt…). Garde la même
+   taille réduite qu'avant, mais centralise padding/rayon/focus/hover. Couleur = accent par défaut ;
+   pour une autre couleur (vert succès, brun assurance), surcharger `background` en inline sur la ligne. */
+.btn-mini { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1px solid transparent; line-height: 1.25; cursor: pointer; background: var(--fp-accent); color: #fff; transition: filter .12s ease, background .12s ease, opacity .12s ease; }
+.btn-mini:hover { filter: brightness(1.07); }
+.btn-mini:focus-visible { outline: 2px solid var(--fp-accent); outline-offset: 1px; }
+.btn-mini:disabled { opacity: .6; cursor: default; filter: none; }
+/* variante « lien discret » (Annuler d'une zone de dépôt, action secondaire effacée) */
+.btn-mini-ghost { background: none; color: var(--fp-muted); font-weight: 600; }
+.btn-mini-ghost:hover { background: color-mix(in srgb, var(--fp-muted) 12%, transparent); color: var(--fp-primary); filter: none; }
+
 /* --- Titre de section (canonique, partagé par toutes les pages) ---
    Était défini localement dans contrats.html / parametres.html ; remonté ici pour que
    TOUTES les pages (ex. entretiens.html qui l'utilisait sans le définir) aient le même
