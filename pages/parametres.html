@@ -1430,7 +1430,7 @@
   // déjà en base (véhicules/amendes… restent isolés). Liste depuis TOUTES les sources (registre local,
   // réglages, comptes serveur) → une société qui « traîne » (ex. comme compte de test) reste supprimable.
   async function deleteSociete() {
-    if (!(FP.isCEO && FP.isCEO())) { alert('Action réservée au CEO.'); return; }
+    if (!(FP.isCEO && FP.isCEO())) { FP.notifyError('Action réservée au CEO.'); return; }
     const set = new Set();
     try { (FP.getSocietes ? FP.getSocietes() : []).forEach(s => set.add(String(s))); } catch (e) {}
     try { (FP.settings.get().societes || []).forEach(s => set.add(String(s))); } catch (e) {}
@@ -1452,11 +1452,11 @@
       users.forEach(u => { if (u.societe) set.add(String(u.societe)); });
     } catch (e) {}
     const list = [...set].filter(s => s && String(s).trim().toLowerCase() !== 'pxp');
-    if (!list.length) { alert('Aucune société cliente à supprimer (seule « PXP » existe).'); return; }
+    if (!list.length) { FP.notifyError('Aucune société cliente à supprimer (seule « PXP » existe).'); return; }
     const name = (await FP.prompt('Quelle société supprimer COMPLÈTEMENT (société + ses comptes) ?\n\n• ' + list.join('\n• ') + '\n\nTape son nom exact :') || '').trim();
     if (!name) return;
     const match = list.find(s => String(s).trim().toLowerCase() === name.trim().toLowerCase());
-    if (!match) { alert('Société « ' + name + ' » introuvable.'); return; }
+    if (!match) { FP.notifyError('Société « ' + name + ' » introuvable.'); return; }
     const accs = users.filter(u => String(u.societe || '').trim().toLowerCase() === match.toLowerCase() && !u.self && u.acces !== 'ceo');
     if (!await FP.confirm('Supprimer « ' + match + ' » ?\n\n• Retirée du sélecteur et de la Facturation.\n• ' + accs.length + ' compte(s) associé(s) supprimé(s).\n• Les données déjà en base (véhicules, amendes…) ne sont PAS effacées (isolées, inaccessibles).\n\nContinuer ?')) return;
     const cur = (FP.activeSociete ? FP.activeSociete() : 'PXP');
@@ -1476,7 +1476,7 @@
     // Persiste la liste CÔTÉ SERVEUR avant de recharger (sinon la reload coupe la sauvegarde → retour).
     await _flushSettingsSafe();
     if (failedAccs.length) {
-      alert('⚠️ Société retirée, mais ' + failedAccs.length + ' compte(s) n\'ont PAS pu être supprimés :\n\n• ' + failedAccs.join('\n• ') + '\n\nCes accès peuvent ENCORE se connecter. Réessaie de les supprimer depuis « Utilisateurs & accès ».');
+      FP.notifyError('⚠️ Société retirée, mais ' + failedAccs.length + ' compte(s) n\'ont PAS pu être supprimés :\n\n• ' + failedAccs.join('\n• ') + '\n\nCes accès peuvent ENCORE se connecter. Réessaie de les supprimer depuis « Utilisateurs & accès ».');
     }
     location.reload();
   }
@@ -1514,7 +1514,7 @@
     return cur;
   }
   async function recoverSettings() {
-    if (!(FP.isCEO && FP.isCEO())) { alert('Action réservée au CEO.'); return; }
+    if (!(FP.isCEO && FP.isCEO())) { FP.notifyError('Action réservée au CEO.'); return; }
     let rows = [];
     try {
       const active = (FP.activeSociete && FP.activeSociete()) || 'PXP';
@@ -1525,7 +1525,7 @@
       const r = await FP.supabase.from('app_settings').select('id, data').in('id', ids);
       rows = (r && r.data) || [];
     } catch (e) {}
-    if (!rows.length) { alert("Aucun ancien enregistrement de réglages trouvé sur le serveur."); return; }
+    if (!rows.length) { FP.notifyError("Aucun ancien enregistrement de réglages trouvé sur le serveur."); return; }
     // Source = fusion des anciens enregistrements (la ligne « global » d'abord : c'est la plus ancienne
     // pour PXP). Première valeur non-vide gardée.
     const order = { global: 0, PXP: 1 };
@@ -1539,13 +1539,13 @@
     // de ressusciter une société supprimée.
     ['societes', 'societesDeleted'].forEach(k => { if (restored[k] !== undefined) restored[k] = cur[k]; });
     const realChanges = changes.filter(c => c !== 'societes' && !c.startsWith('societes'));
-    if (!realChanges.length) { alert("Rien à restaurer : les anciens enregistrements ne contiennent pas d'infos qui vous manquent aujourd'hui."); return; }
+    if (!realChanges.length) { FP.notifyError("Rien à restaurer : les anciens enregistrements ne contiennent pas d'infos qui vous manquent aujourd'hui."); return; }
     const apercu = realChanges.slice(0, 12).map(c => '• ' + c).join('\n') + (realChanges.length > 12 ? '\n… et ' + (realChanges.length - 12) + ' autre(s)' : '');
     if (!await FP.confirm('🛟 ' + realChanges.length + " réglage(s) retrouvé(s) à restaurer :\n\n" + apercu + "\n\n⚠️ On ne remplace RIEN de ce qui est déjà rempli — on ne fait que combler les trous.\n\nRestaurer ?")) return;
     FP.restaurerReglages(restored);
     await _flushSettingsSafe();
-    alert('✓ ' + realChanges.length + ' réglage(s) restauré(s). La page va se recharger.');
-    location.reload();
+    FP.toast('✓ ' + realChanges.length + ' réglage(s) restauré(s). La page va se recharger.');
+    setTimeout(function () { location.reload(); }, 1200);
   }
   // Formulaire du profil (champs générés depuis FP.PROFIL_CHAMPS)
   // ⚠️ REGROUPÉ EN SECTIONS DÉPLIABLES (demande utilisateur : trop de mails = trop de scroll). Chaque
@@ -1709,7 +1709,7 @@
         else if (data && data.error) acctErr = data.error;
       } catch (e) { acctErr = String((e && e.message) || e); }
       try { localStorage.setItem('fp_onboard_new', name); } catch (e) {}
-      if (acctErr) alert('Société « ' + name + ' » créée, mais le compte admin n\'a pas pu être créé :\n' + acctErr + '\n\nTu pourras le créer dans « Utilisateurs & accès ».');
+      if (acctErr) FP.notifyError('Société « ' + name + ' » créée, mais le compte admin n\'a pas pu être créé :\n' + acctErr + '\n\nTu pourras le créer dans « Utilisateurs & accès ».');
       if (FP.setActiveSociete) FP.setActiveSociete(name);
       location.reload();
     });
@@ -1866,7 +1866,7 @@
         renderPreview();
         showToast('Paramètres importés ✓' + FP.restaurerReglages.texte(bilan));
       } catch {
-        alert('Fichier invalide.');
+        FP.notifyError('Fichier invalide.');
       }
     };
     reader.readAsText(file);
@@ -2581,7 +2581,7 @@
       bk.querySelector('#cff-cancel').addEventListener('click', close);
       bk.querySelector('#cff-save').addEventListener('click', () => {
         const label = bk.querySelector('#cff-label').value.trim();
-        if (!label) { alert('Donne un libellé au champ.'); return; }
+        if (!label) { FP.notifyError('Donne un libellé au champ.'); return; }
         const type = typeSel.value;
         const options = type === 'select' ? bk.querySelector('#cff-opts').value.split('\n').map(x => x.trim()).filter(Boolean) : [];
         const required = bk.querySelector('#cff-req').checked;
@@ -2662,7 +2662,7 @@
         const actif = bk.querySelector('#drf-actif').checked;
         const list = allReq();
         const dupe = list.find(x => x.cible === curEntity && x.type === type && (!existing || x.id !== existing.id));
-        if (dupe) { alert('Ce document est déjà exigé pour cette cible.'); return; }
+        if (dupe) { FP.notifyError('Ce document est déjà exigé pour cette cible.'); return; }
         if (existing) { const i = list.findIndex(x => x.id === existing.id); if (i !== -1) list[i] = { ...list[i], type, suiviExpiration, rappelJours, actif }; }
         else { list.push({ id: 'dr' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), cible: curEntity, type, suiviExpiration, rappelJours, actif }); }
         const s = FP.settings.get(); s.docRequis = list; FP.settings.save(s);
@@ -2738,7 +2738,7 @@
       bk.querySelector('#auf-cancel').addEventListener('click', close);
       bk.querySelector('#auf-save').addEventListener('click', () => {
         const nom = bk.querySelector('#auf-nom').value.trim();
-        if (!nom) { alert('Donne un nom à la règle.'); return; }
+        if (!nom) { FP.notifyError('Donne un nom à la règle.'); return; }
         const ttype = tSel.value; const td = FP.automations.triggerDef(ttype);
         const params = {}; if (td && td.param === 'jours') { const el = bk.querySelector('#auf-jours'); params.jours = Math.max(1, Number(el && el.value) || td.def); }
         const atype = bk.querySelector('#auf-action').value;
@@ -3157,10 +3157,10 @@
           }
         }
         const societe = (acces === 'ceo') ? null : (socSel2 ? (socSel2.value || null) : undefined);
-        if (acces !== 'ceo' && socSel2 && !societe) { alert('Choisis une société pour ce niveau d\'accès.'); return; }
+        if (acces !== 'ceo' && socSel2 && !societe) { FP.notifyError('Choisis une société pour ce niveau d\'accès.'); return; }
         accSel.disabled = true; if (socSel2) socSel2.disabled = true;
         const r = await call({ action: 'updateRole', id, acces, societe });
-        if (r.error) alert('Modification refusée : ' + r.error);
+        if (r.error) FP.notifyError('Modification refusée : ' + r.error);
         else if (FP.toast) FP.toast('✓ Accès mis à jour');   // feedback positif (sinon doute « ça a marché ? »)
         load();
       });
@@ -3172,24 +3172,24 @@
           // (même mécanique que l'invitation, mais sans rien changer à son rôle). Serveur = action 'invite'
           // avec resetOnly:true (fonction manage-users).
           const em = row.getAttribute('data-uemail') || '';
-          if (!em) return alert('E-mail du compte introuvable.');
+          if (!em) return FP.notifyError('E-mail du compte introuvable.');
           if (!await FP.confirm('Envoyer un e-mail de réinitialisation à ' + em + ' ?\n\nLa personne recevra un lien pour choisir elle-même un nouveau mot de passe.')) return;
           const btn = e.target.closest('[data-uresetmail]'); if (btn) btn.disabled = true;
           const r = await call({ action: 'invite', email: em, resetOnly: true, redirectTo: location.origin + '/login.html' });
           if (btn) btn.disabled = false;
-          if (r.error) return alert('Échec : ' + r.error);
-          if (r.emailSent === false) return alert('⚠️ ' + (r.warn || 'E-mail non envoyé.'));
-          alert('✓ E-mail de réinitialisation envoyé à ' + em + '.');
+          if (r.error) return FP.notifyError('Échec : ' + r.error);
+          if (r.emailSent === false) return FP.notifyError('⚠️ ' + (r.warn || 'E-mail non envoyé.'));
+          FP.toast('✓ E-mail de réinitialisation envoyé à ' + em + '.');
         } else if (e.target.closest('[data-ureset]')) {
           const pw = await FP.prompt('Nouveau mot de passe pour ce compte (min. 8 caractères) :');
           if (pw == null) return;
-          if (pw.length < 8) return alert('Mot de passe trop court (min. 8 caractères).');
+          if (pw.length < 8) return FP.notifyError('Mot de passe trop court (min. 8 caractères).');
           const r = await call({ action: 'resetPassword', id, password: pw });
-          alert(r.error ? ('Échec : ' + r.error) : '✓ Mot de passe réinitialisé.');
+          (r.error ? FP.notifyError('Échec : ' + r.error) : FP.toast('✓ Mot de passe réinitialisé.'));
         } else if (e.target.closest('[data-udel]')) {
           if (!await FP.confirm('Supprimer définitivement ce compte ? La personne ne pourra plus se connecter. (Ses données de flotte ne sont pas supprimées.)')) return;
           const r = await call({ action: 'delete', id });
-          if (r.error) alert('Suppression refusée : ' + r.error); else load();
+          if (r.error) FP.notifyError('Suppression refusée : ' + r.error); else load();
         }
       });
     }
