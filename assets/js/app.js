@@ -9943,6 +9943,28 @@ FP.scrollLock = (function () {
     // Doit couvrir TOUT l'écran (ancré aux 4 bords) → vrai scrim de modale, jamais un panneau latéral.
     return r.top <= 4 && r.left <= 4 && r.right >= iw - 4 && r.bottom >= ih - 4 && r.width >= iw * 0.9 && r.height >= ih * 0.9;
   }
+  // Feuille du bas (bottom-sheet) OU tiroir latéral VISIBLE à l'écran → doit AUSSI geler le fond. Sur iOS,
+  // overscroll-behavior:contain ne suffit pas à empêcher le fond de défiler derrière une feuille fixed sans
+  // scrim (bug WebKit) → le fond « file » derrière l'aperçu/le tiroir. On gèle donc le <body> comme pour une
+  // modale plein écran. Critères stricts (ancré à un bord + grande surface + réellement À L'ÉCRAN) → exclut
+  // la barre de navigation du bas (trop basse), les toasts/FAB (trop petits) et un tiroir FERMÉ (hors écran).
+  function isEdgeSheet(el) {
+    if (!(el instanceof HTMLElement)) return false;
+    let cs; try { cs = getComputedStyle(el); } catch (e) { return false; }
+    if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') return false;
+    if (parseFloat(cs.opacity || '1') < 0.05 || cs.pointerEvents === 'none') return false;
+    if (!(parseInt(cs.zIndex, 10) >= 20)) return false;
+    const r = el.getBoundingClientRect(), iw = window.innerWidth, ih = window.innerHeight;
+    if (r.width < 1 || r.height < 1) return false;
+    // Doit réellement occuper l'écran (exclut une feuille/tiroir cachée hors écran : translateY(110%),
+    // translateX(-100%)…) : intersection franche avec le viewport.
+    if (!(r.bottom > 24 && r.top < ih - 24 && r.right > 24 && r.left < iw - 24)) return false;
+    // Feuille du bas : ancrée en bas, large (≥ 60% largeur) et haute (≥ 30% hauteur).
+    const bottomSheet = (Math.abs(r.bottom - ih) <= 6) && (r.width >= iw * 0.6) && (r.height >= ih * 0.3);
+    // Tiroir latéral (ex. menu mobile) : collé à gauche/droite, quasi pleine hauteur, assez large.
+    const sideDrawer = ((r.left <= 6) || (Math.abs(r.right - iw) <= 6)) && (r.height >= ih * 0.85) && (r.width >= iw * 0.4) && (r.width <= iw * 0.98);
+    return bottomSheet || sideDrawer;
+  }
   function anyOpen() {
     try {
       const seen = new Set();
@@ -9951,13 +9973,13 @@ FP.scrollLock = (function () {
       // de sous-chaîne [class*=…]/[id*=…] : coûteux à chaque frame sur un gros DOM (perf navigation), et
       // inutiles ici — les vraies modales ont une classe exacte OU sont enfants directs de <body> (déjà
       // scannés ci-dessus). La détection ne verrouille de toute façon QUE si isFullOverlay passe (inset:0).
-      document.querySelectorAll('[role="dialog"],[aria-modal="true"],.drawer,.modal,.modal-backdrop,.viewer,.fiche-ov,.sc-ov,#fp-xc-ov').forEach(el => seen.add(el));
+      document.querySelectorAll('[role="dialog"],[aria-modal="true"],.drawer,.modal,.modal-backdrop,.viewer,.fiche-ov,.sc-ov,#fp-xc-ov,.sin-preview,.am-sheet,.fiche-sheet,.fp-sidebar,.fp-fsheet,.fp-qa-sheet').forEach(el => seen.add(el));
       // ⚠️ iOS : une fenêtre qui gère ELLE-MÊME son défilement (l'overlay EST le conteneur scrollable,
       // avec overscroll-behavior:contain qui empêche déjà le fond de bouger) NE doit PAS figer le <body>.
       // Sur iOS Safari, un <body> en position:fixed CASSE le scroll d'un overlay position:fixed enfant
       // (bug WebKit connu) → on n'atteint plus le bas du pop-up (bouton Exporter inatteignable). Ces
       // overlays portent data-self-scroll="1" et sont donc exclus du verrou de <body>.
-      for (const el of seen) { if (el && el.getAttribute && el.getAttribute('data-self-scroll') === '1') continue; if (isFullOverlay(el)) return true; }
+      for (const el of seen) { if (el && el.getAttribute && el.getAttribute('data-self-scroll') === '1') continue; if (isFullOverlay(el) || isEdgeSheet(el)) return true; }
     } catch (e) {}
     return false;
   }
