@@ -1757,7 +1757,7 @@
     renderKPIs(); renderTable(); renderCharts();
     // ⚠️ Ne pas laisser croire que le justificatif est joint si son upload a échoué : on prévient
     //    (la facture est bien enregistrée, mais le PDF/photo n'est pas rattaché — à re-joindre).
-    if (fileUploadFailed) { try { alert('⚠️ La facture est enregistrée, mais le document (PDF/photo) n\'a PAS pu être stocké. Rouvre la facture pour le re-joindre quand la connexion sera meilleure.'); } catch (e) {} }
+    if (fileUploadFailed) { try { FP.notifyError('⚠️ La facture est enregistrée, mais le document (PDF/photo) n\'a PAS pu être stocké. Rouvre la facture pour le re-joindre quand la connexion sera meilleure.'); } catch (e) {} }
     if (majVeh) {
       const note = document.createElement('div');
       note.setAttribute('style', 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#047857;color:#fff;padding:10px 16px;border-radius:9999px;font-size:13px;z-index:90;box-shadow:0 8px 24px rgba(0,0,0,.25)');
@@ -2234,7 +2234,7 @@
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailfac'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) {
       cleanUrl();
-      try { alert('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {}
+      try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {}
       return;
     }
     const run = async () => {
@@ -2249,7 +2249,7 @@
         const pre = info.prefill || {};
         window.FP_importFactureDepuisFichier(file, { immat: pre.immat || '', _gmailAv: { avId: info.avId, societe: info.societe } });
       } catch (e) {
-        try { alert('Impossible de charger le PDF de la facture : ' + (e.message || e)); } catch (_) {}
+        try { FP.notifyError('Impossible de charger le PDF de la facture : ' + (e.message || e)); } catch (_) {}
       }
       cleanUrl();
     };
@@ -2870,7 +2870,7 @@
         closeImport(); renderDocuments();
       } catch (err) {
         console.error('[doc import]', err);
-        alert("Échec de l'import : " + (err && err.message ? err.message : err));
+        FP.notifyError("Échec de l'import : " + (err && err.message ? err.message : err));
       } finally { btn.disabled=false; btn.style.opacity=''; btn.innerHTML=old; if(window.lucide) lucide.createIcons(); }
     });
   })();
@@ -3324,7 +3324,7 @@
     // Actions renommer/supprimer — mêmes boutons en vue Tableau ET en vue Cartes.
     async function fnAction(e){
       const rn = e.target.closest('[data-fn-rename]');
-      if (rn){ const old = rn.dataset.fnRename; const nn = await FP.prompt(`Renommer / fusionner « ${old} » en :`, old); if (nn != null && nn.trim() && nn.trim() !== old){ const k = applyRename(old, nn); alert(`${k} facture(s) mises à jour.`); } return; }
+      if (rn){ const old = rn.dataset.fnRename; const nn = await FP.prompt(`Renommer / fusionner « ${old} » en :`, old); if (nn != null && nn.trim() && nn.trim() !== old){ const k = applyRename(old, nn); FP.toast(`${k} facture(s) mises à jour.`); } return; }
       const dl = e.target.closest('[data-fn-del]');
       if (dl){ const old = dl.dataset.fnDel; if (await FP.confirm(`Retirer le fournisseur « ${old} » de ses factures ?\n(Les factures restent, sans fournisseur.)`)){ applyRename(old, ''); } }
     }

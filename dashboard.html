@@ -1851,9 +1851,9 @@
       const missVeh = rows.filter(r => r.target === 'vehicule' && !r.vehId).length;
       const missCond = rows.filter(r => r.target === 'conducteur' && !r.condKey).length;
       const missNum = rows.filter(r => { const nf = docDef(r.type).numField; return nf && !((r[nf] || '').toString().trim()); }).length;
-      if (missVeh) { alert(missVeh + ' document(s) sans véhicule choisi. Sélectionnez un véhicule pour chacun.'); return; }
-      if (missCond) { alert(missCond + ' document(s) sans conducteur choisi. Sélectionnez un conducteur pour chacun.'); return; }
-      if (missNum) { alert(missNum + " document(s) sans numéro d'identification. Le numéro (permis / carte d'identité) est obligatoire."); return; }
+      if (missVeh) { FP.notifyError(missVeh + ' document(s) sans véhicule choisi. Sélectionnez un véhicule pour chacun.'); return; }
+      if (missCond) { FP.notifyError(missCond + ' document(s) sans conducteur choisi. Sélectionnez un conducteur pour chacun.'); return; }
+      if (missNum) { FP.notifyError(missNum + " document(s) sans numéro d'identification. Le numéro (permis / carte d'identité) est obligatoire."); return; }
       if (!(window.FP && FP.supabase && FP.uploadScan)) { alert('Connexion requise pour enregistrer en ligne.'); return; }
 
       const btnAll = $('scan-save-all');

@@ -3118,7 +3118,7 @@
   // l'utilisateur saisit le montant → une ligne devis alimente le coût estimé et l'étape « Chiffrage ».
   function chiffrerCourrierDevis(key, url, lbl) {
     const g = (typeof allGroups === 'function') ? allGroups().find(x => x.key === key) : null;
-    if (!g) { try { alert('Dossier introuvable.'); } catch (e) {} return; }
+    if (!g) { try { FP.notifyError('Dossier introuvable.'); } catch (e) {} return; }
     openDepositDevisForm(g, null, { type: 'devis', existingUrl: url, fileName: lbl || 'Devis' }, null);
   }
   // Bouton « Déposer un devis / une facture » (parcours & lignes) : choisit un fichier, le lit (IA) puis ouvre
@@ -3130,7 +3130,7 @@
     inp.addEventListener('change', async () => {
       const f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
       const g = allGroups().find(x => x.key === groupKey);
-      if (!g) { alert('Dossier introuvable.'); return; }
+      if (!g) { FP.notifyError('Dossier introuvable.'); return; }
       if (FP.toast) FP.toast('⏳ Lecture du document…');
       let det = {}; try { const ia = await FP.scanIA(f, 'facture'); if (ia) det = ia; } catch (e) {}
       const num = v => (v != null && isFinite(Number(v))) ? Number(v) : null;
@@ -3533,7 +3533,7 @@
         close();
         if (FP.toast) FP.toast('Dossier sinistre créé' + (nbPhotos ? (' — ' + nbPhotos + ' photo(s) rattachée(s)') : '') + '. Complète le montant quand tu auras la facture.');
         // ⚠️ Ne pas masquer un échec : si des photos n'ont pas pu être envoyées, on le dit clairement.
-        if (nbFail > 0) { try { alert('⚠️ ' + nbFail + ' photo(s) n\'ont PAS pu être envoyées (connexion / stockage). Rouvre le dossier et réessaie de les joindre.'); } catch (e) {} }
+        if (nbFail > 0) { try { FP.notifyError('⚠️ ' + nbFail + ' photo(s) n\'ont PAS pu être envoyées (connexion / stockage). Rouvre le dossier et réessaie de les joindre.'); } catch (e) {} }
       } catch (e) {
         console.error('[sin declare]', e);
         setSt('⚠️ Erreur — réessaie.', '#B91C1C');
@@ -3631,11 +3631,11 @@
     }
     return s;
   }
-  function addSub(pl, name){ name = (name || '').trim(); if (!name) return false; const arr = getSubs(pl); if (arr.some(s => s.toLowerCase() === name.toLowerCase())) { alert('Ce sous-dossier existe déjà.'); return false; } arr.push(name); saveSubs(pl, arr); return true; }
+  function addSub(pl, name){ name = (name || '').trim(); if (!name) return false; const arr = getSubs(pl); if (arr.some(s => s.toLowerCase() === name.toLowerCase())) { FP.notifyError('Ce sous-dossier existe déjà.'); return false; } arr.push(name); saveSubs(pl, arr); return true; }
   function renameSub(pl, oldName, newName){
     newName = (newName || '').trim(); if (!newName || newName === oldName) return;
     const arr = getSubs(pl);
-    if (arr.some(s => s.toLowerCase() === newName.toLowerCase())) { alert('Ce sous-dossier existe déjà.'); return; }
+    if (arr.some(s => s.toLowerCase() === newName.toLowerCase())) { FP.notifyError('Ce sous-dossier existe déjà.'); return; }
     saveSubs(pl, arr.map(s => s === oldName ? newName : s));
     // réattribue les fichiers de l'ancien nom vers le nouveau
     try { const s = FP.settings.get(); s.sinistreDocSub = s.sinistreDocSub || {}; Object.keys(s.sinistreDocSub).forEach(id => { if (s.sinistreDocSub[id] === oldName) s.sinistreDocSub[id] = newName; }); FP.settings.save(s); } catch (e) {}
@@ -4270,7 +4270,7 @@
     async exportPdf(idOrDecl, btn) {
       const d = (idOrDecl && typeof idOrDecl === 'object') ? idOrDecl : this.rows.find(x => x.id === idOrDecl); if (!d) return;
       if (!(window.jspdf && window.jspdf.jsPDF) && FP.ensureJsPDF) { await FP.ensureJsPDF(); }
-      if (!(window.jspdf && window.jspdf.jsPDF)) { alert('Générateur PDF indisponible.'); return; }
+      if (!(window.jspdf && window.jspdf.jsPDF)) { FP.notifyError('Générateur PDF indisponible.'); return; }
       const oldHtml = btn ? btn.innerHTML : '';
       if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Génération…'; }
       try {
@@ -4589,7 +4589,7 @@
 
         const clean = s => String(s || '').replace(/[^A-Za-z0-9]/g, '');
         doc.save(((isSin ? 'sinistre' : 'incident') + '-' + clean(d.plaque) + '-' + String(d.created_at || today).slice(0, 10) + '.pdf').replace(/-+/g, '-'));
-      } catch (e) { alert('Échec de la génération du PDF : ' + (e && e.message || e)); }
+      } catch (e) { FP.notifyError('Échec de la génération du PDF : ' + (e && e.message || e)); }
       finally { if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; } }
     },
   };
@@ -4664,7 +4664,7 @@
     if ($g('gar-search')) $g('gar-search').addEventListener('input', e => { garSearch = e.target.value; renderGarages(); });
     if ($g('gar-add')) $g('gar-add').addEventListener('click', () => {
       const g = { nom: ($g('gar-nom').value || '').trim(), ville: ($g('gar-ville').value || '').trim(), tel: ($g('gar-tel').value || '').trim(), rdv: ($g('gar-rdv').value || '').trim() };
-      if (!g.nom) { alert('Indique au moins le nom du garage.'); return; }
+      if (!g.nom) { FP.notifyError('Indique au moins le nom du garage.'); return; }
       if (FP.savePrestataire) FP.savePrestataire(g); // référentiel unique (partagé avec Entretiens)
       ['gar-nom', 'gar-ville', 'gar-tel', 'gar-rdv'].forEach(id => { const el = $g(id); if (el) el.value = ''; });
       renderGarages(); if (FP.toast) FP.toast('Garage ajouté ✓');
@@ -4728,7 +4728,7 @@
     if (!avId) return;
     let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailsin') || 'null'); } catch (e) {}
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailsin'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
-    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { cleanUrl(); try { alert('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {} return; }
+    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { cleanUrl(); try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {} return; }
     try { sessionStorage.removeItem('fp_gmailsin'); } catch (e) {}
     const markApplique = () => { try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {} if (FP.toast) FP.toast('✓ Pièce rattachée au dossier sinistre — mail marqué traité.'); };
     const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -4757,8 +4757,8 @@
     //  • autres (PEC / courrier / expertise / constat) → parcours courrier assureur (AUCUN versement créé).
     const attachPiece = (g, file, p, onDone) => {
       const pt = String(p.pieceType || '');
-      if (pt === 'Devis' || pt === 'Facture') { try { importPieceDevisGmail(g, file, p, onDone); } catch (e) { try { alert('Import impossible : ' + (e.message || e)); } catch (_) {} onDone && onDone(false); } return; }
-      try { ingestCourrier(file, { key: g.key, immat: (g.rep && g.rep.vehiculeImmat) || '', sinDate: String((g.rep && g.rep.date) || '').slice(0, 10), annee: String((g.rep && g.rep.date) || '').slice(0, 4), onAttached: function () { onDone && onDone(true); } }); } catch (e) { try { alert('Rattachement impossible : ' + (e.message || e)); } catch (_) {} onDone && onDone(false); }
+      if (pt === 'Devis' || pt === 'Facture') { try { importPieceDevisGmail(g, file, p, onDone); } catch (e) { try { FP.notifyError('Import impossible : ' + (e.message || e)); } catch (_) {} onDone && onDone(false); } return; }
+      try { ingestCourrier(file, { key: g.key, immat: (g.rep && g.rep.vehiculeImmat) || '', sinDate: String((g.rep && g.rep.date) || '').slice(0, 10), annee: String((g.rep && g.rep.date) || '').slice(0, 4), onAttached: function () { onDone && onDone(true); } }); } catch (e) { try { FP.notifyError('Rattachement impossible : ' + (e.message || e)); } catch (_) {} onDone && onDone(false); }
     };
     // Traite TOUTES les pièces sélectionnées, l'une APRÈS l'autre (chaque import est VALIDÉ par l'utilisateur
     // avant de passer à la suivante). Le mail n'est marqué « traité » qu'après ≥ 1 pièce enregistrée ; une pièce
@@ -4770,7 +4770,7 @@
         const p = list[i]; i++;
         if (FP.toast && list.length > 1) FP.toast('⏳ Pièce ' + i + '/' + list.length + (p.filename ? (' — ' + p.filename) : ''));
         dlPiece(p).then(file => { attachPiece(g, file, p, (ok) => { if (ok) okCount++; next(); }); })
-          .catch(e => { try { alert('Pièce « ' + (p.filename || '') + ' » : ' + (e.message || e) + '. Les autres continuent ; reprends celle-ci depuis « À vérifier ».'); } catch (_) {} next(); });
+          .catch(e => { try { FP.notifyError('Pièce « ' + (p.filename || '') + ' » : ' + (e.message || e) + '. Les autres continuent ; reprends celle-ci depuis « À vérifier ».'); } catch (_) {} next(); });
       };
       next();
     };
@@ -4794,7 +4794,7 @@
     }
     const run = async () => {
       const list = pieceList();
-      if (!list.length) { try { alert('Aucune pièce à importer pour ce mail.'); } catch (e) {} cleanUrl(); return; }
+      if (!list.length) { try { FP.notifyError('Aucune pièce à importer pour ce mail.'); } catch (e) {} cleanUrl(); return; }
       cleanUrl();
       let groups = []; try { groups = (typeof allGroups === 'function') ? allGroups() : []; } catch (e) { groups = []; }
       let cand = [];
@@ -4802,7 +4802,7 @@
       if (!cand.length && info.plaque) cand = groups.filter(g => g.rep && norm(g.rep.vehiculeImmat) === norm(info.plaque));
       if (cand.length === 1) { processAll(cand[0]); return; }
       if (cand.length > 1) { dlPiece(list[0]).then(f => sinPicker(cand, f)).catch(() => sinPicker(cand, null)); return; }
-      try { alert('Aucun dossier sinistre trouvé pour ' + (info.plaque || 'ce véhicule') + '. Crée d’abord le sinistre (onglet Sinistres), puis rouvre ce mail pour y rattacher la pièce.'); } catch (e) {}
+      try { FP.notifyError('Aucun dossier sinistre trouvé pour ' + (info.plaque || 'ce véhicule') + '. Crée d’abord le sinistre (onglet Sinistres), puis rouvre ce mail pour y rattacher la pièce.'); } catch (e) {}
     };
     // Données d'affichage d'un dossier (toutes via les sources UNIQUES : sinistreAssurance + rep + statut).
     function _dossierData(g) {
