@@ -2327,7 +2327,7 @@
     // reste séparé dans `nom`. Le nom COMPLET ne sert qu'à la clé / l'anti-homonymes.
     const fullName = (prenom + ' ' + nom).trim();
     const name = prenom || fullName;
-    if (!name) { alert('Indique au moins un prénom.'); return; }
+    if (!name) { FP.notifyError('Indique au moins un prénom.'); return; }
     let key = normPrenom(fullName);
     // ⚠️ ANTI-FUSION D'HOMONYMES (même logique que FP.conducteurs.create) : si un conducteur
     // EXISTANT partage ce prénom mais porte un nom complet DIFFÉRENT, on lui donne une clé
@@ -2535,7 +2535,7 @@
       const type = ($('conddoc-type') || {}).value || 'autre';
       const numero = (($('conddoc-numero') || {}).value || '').trim();
       if (COND_DOC_NUM_REQUIRED.includes(type) && !numero) {
-        alert("Le numéro est obligatoire pour ce type de document (ex. numéro de carte d'identité).");
+        FP.notifyError("Le numéro est obligatoire pour ce type de document (ex. numéro de carte d'identité).");
         return;
       }
       _condDocMeta = {
@@ -2969,9 +2969,9 @@
     return '';
   }
   function _ajouterConge(key, deb, fin, motif){
-    if (!key || !deb) { alert('Indique au moins une date de début.'); return false; }
+    if (!key || !deb) { FP.notifyError('Indique au moins une date de début.'); return false; }
     fin = fin || deb;                                   // fin vide → congé d'un seul jour
-    if (fin < deb) { alert('La date de fin doit être après la date de début.'); return false; }
+    if (fin < deb) { FP.notifyError('La date de fin doit être après la date de début.'); return false; }
     if (FP.addConge) {
       FP.addConge(key, { debut: deb, fin: fin, motif: (motif || '').trim() }); if (FP.toast) FP.toast('✓ Congé ajouté');
       if (currentDriverKey) openDrawer(currentDriverKey);
@@ -3038,7 +3038,7 @@
     const meta = _condDocMeta; _condDocMeta = null;
     const st = $('conddoc-status');
     const show = (msg, color) => { if (st) { st.classList.remove('hidden'); st.setAttribute('style', color); st.innerHTML = msg; } };
-    if (!(FP.uploadScan && FP.supabase && FP.supabase.storage)) { alert('Stockage indisponible. Recharge la page et réessaie.'); return; }
+    if (!(FP.uploadScan && FP.supabase && FP.supabase.storage)) { FP.notifyError('Stockage indisponible. Recharge la page et réessaie.'); return; }
     try {
       // 1) Lecture IA du document (comme le scan carte grise d'un véhicule) — best effort.
       let ia = null;
@@ -3373,7 +3373,7 @@
     const k = _permisUploadKey; if (!k) return;
     const st = $('permis-upload-status');
     const show = (msg, color) => { if (!st) return; st.classList.remove('hidden'); st.setAttribute('style', color); st.innerHTML = msg; };
-    if (!(FP.uploadScan && FP.supabase && FP.supabase.storage)) { alert('Stockage Supabase indisponible. Recharge la page et réessaie.'); return; }
+    if (!(FP.uploadScan && FP.supabase && FP.supabase.storage)) { FP.notifyError('Stockage Supabase indisponible. Recharge la page et réessaie.'); return; }
     try {
       const d = drivers.find(x => x.key === k);
       // 1) Lecture automatique (OCR) du permis — best effort
@@ -3481,7 +3481,7 @@
         upsertCond(key, changes);
       });
       drivers = buildDrivers(); renderKPIs(); renderGrid();
-      alert(`Import terminé ✓\n${added} ajout(s), ${updated} mise(s) à jour.`);
+      FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour.`);
     },
   });
 
