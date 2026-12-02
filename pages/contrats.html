@@ -651,9 +651,14 @@
   <div id="leasimport-modal" class="fixed inset-0 z-50 hidden items-center justify-center" style="background:rgba(15,23,42,.45)">
     <div class="bg-white rounded-xl p-6 w-full max-w-lg mx-4 shadow-xl" style="max-height:92vh;max-height:92dvh;overflow-y:auto">
       <h3 class="text-lg font-extrabold mb-1">Importer les loyers exacts</h3>
-      <p class="text-sm text-slate-500 mb-3">Chaque loyer est lu <b>tel quel</b> sur la facture (aucune moyenne). Vérifie puis applique.</p>
+      <p class="text-sm text-slate-500 mb-3">Chaque loyer est lu <b>tel quel</b> sur la facture (aucune moyenne). Parc Pilot compare au <b>loyer prévu au contrat</b> : si c'est pareil, rien à faire ; si ça a changé, tu choisis d'en faire un <b>avenant</b> (traçable) ou de corriger le loyer de base.</p>
+      <div class="flex items-center gap-2 mb-3 text-sm flex-wrap">
+        <label class="text-slate-600 whitespace-nowrap">Période facturée</label>
+        <input id="leasimport-periode" type="month" class="field-input" style="width:auto">
+        <span class="text-xs text-slate-400">= date de l'avenant si le loyer a changé</span>
+      </div>
       <div id="leasimport-status" class="text-sm mb-3"></div>
-      <div id="leasimport-preview" class="max-h-72 overflow-auto"></div>
+      <div id="leasimport-preview" class="max-h-80 overflow-auto"></div>
       <div class="flex justify-end items-center gap-2 mt-5">
         <button id="leasimport-cancel" type="button" class="btn btn-outline text-sm">Annuler</button>
         <button id="leasimport-apply" type="button" class="btn btn-dark text-sm" disabled>Appliquer les loyers</button>
@@ -2832,7 +2837,30 @@
   }
   let liParsed = [];
   function liStatus(msg, cls) { const el = $('leasimport-status'); el.className = 'text-sm mb-3 ' + (cls || 'text-slate-600'); el.innerHTML = msg; }
-  function openLeasImport() { const m = $('leasimport-modal'); m.classList.remove('hidden'); m.classList.add('flex'); liParsed = []; $('leasimport-preview').innerHTML = ''; $('leasimport-apply').disabled = true; liStatus('Choisis le PDF de la facture mensuelle du loueur…'); $('leasing-import-file').value = ''; $('leasing-import-file').click(); }
+  // Loyer PRÉVU au contrat pour une plaque, quelle que soit la provenance (BPCE base/override, ou LLD/Ayvens)
+  // — source unique FP.leasingLoyerCourant. Sert à comparer au loyer FACTURÉ lu sur la facture mensuelle.
+  function loyerPrevu(immat) {
+    try {
+      const c = FP.leasingContrat ? FP.leasingContrat(immat) : null;
+      if (c) { const l = FP.leasingLoyerCourant ? FP.leasingLoyerCourant(c) : ((c.loyer != null && c.loyer !== '') ? Number(c.loyer) : null); if (l != null) return l; }
+      const ov = FP.leasingOverride ? FP.leasingOverride(immat) : null;
+      if (ov && ov.loyer != null && ov.loyer !== '') return Number(ov.loyer);
+      const s = (FP.settings && FP.settings.get) ? FP.settings.get() : {};
+      const lc = (s.localeaseContrats || []).find(x => x && x.immat && FP.immatEq && FP.immatEq(x.immat, immat));
+      if (lc) {
+        const base = (lc.loyerTTC != null && lc.loyerTTC !== '') ? Number(lc.loyerTTC) : ((lc.loyer != null && lc.loyer !== '') ? Number(lc.loyer) : null);
+        const cc = { debut: lc.debut, dureeMois: lc.dureeMois, loyer: base, avenants: lc.avenants, fin: lc.dateFin || lc.fin };
+        const l = FP.leasingLoyerCourant ? FP.leasingLoyerCourant(cc) : base; if (l != null) return l;
+      }
+    } catch (e) {}
+    return null;
+  }
+  // Avenants EFFECTIFS (override + base fusionnés) d'une plaque — base d'ajout pour un avenant importé.
+  function avenantsEffectifs(immat) {
+    try { const c = FP.leasingContrat ? FP.leasingContrat(immat) : null; if (c && Array.isArray(c.avenants)) return c.avenants.slice(); const ov = FP.leasingOverride ? FP.leasingOverride(immat) : null; if (ov && Array.isArray(ov.avenants)) return ov.avenants.slice(); } catch (e) {}
+    return [];
+  }
+  function openLeasImport() { const m = $('leasimport-modal'); m.classList.remove('hidden'); m.classList.add('flex'); liParsed = []; $('leasimport-preview').innerHTML = ''; $('leasimport-apply').disabled = true; const pe = $('leasimport-periode'); if (pe && !pe.value) pe.value = new Date().toISOString().slice(0, 7); liStatus('Choisis le PDF de la facture mensuelle du loueur…'); $('leasing-import-file').value = ''; $('leasing-import-file').click(); }
   function closeLeasImport() { const m = $('leasimport-modal'); m.classList.add('hidden'); m.classList.remove('flex'); }
   if ($('leasing-import-btn')) $('leasing-import-btn').addEventListener('click', openLeasImport);
   // Dossier de restitution leasing (PDF) : km, dépassement projeté et pénalité estimée par véhicule.
@@ -2884,31 +2912,71 @@
       }
       const rows = parseLeasingInvoice(text);
       if (!rows.length) { liStatus('❌ Aucune ligne de véhicule reconnue dans ce PDF (format inattendu). Saisis le loyer à la main via « Modifier le forfait ».', 'text-red-600'); return; }
+      const eur = x => FP.euroPrecis ? FP.euroPrecis(x) : (Number(x).toFixed(2) + ' €');
       liParsed = rows.map(r => {
         const v = vehicules.find(x => FP.normImmat(x.immat) === FP.normImmat(r.immat)); // match plaque tolérant (source unique)
         const inFleet = !!v || !!(FP.leasingContrat && FP.leasingContrat(r.immat)); // société-safe (FP.LEASING_CONTRATS brut fuit les autres sociétés)
         const coherent = (r.totalHT == null) || Math.abs(r.ttc - r.totalHT * 1.2) <= 0.05 * r.ttc;
-        return { ...r, inFleet, label: v ? `${v.marque || ''} ${v.modele || ''}`.trim() : '', coherent };
+        const prevu = inFleet ? loyerPrevu(r.immat) : null;                           // loyer attendu au contrat (source unique)
+        const ecart = (prevu != null) ? Math.round((r.ttc - prevu) * 100) / 100 : null;
+        // Statut : hors flotte · à jour (loyer identique = anti-doublon) · écart (loyer changé) · nouveau (pas de loyer au contrat)
+        const statut = !inFleet ? 'hors' : (prevu == null ? 'nouveau' : (Math.abs(ecart) <= 0.01 ? 'ajour' : 'ecart'));
+        return { ...r, inFleet, label: v ? `${v.marque || ''} ${v.modele || ''}`.trim() : '', coherent, prevu, ecart, statut };
       });
       const trouve = liParsed.filter(r => r.inFleet);
-      const totalTTC = liParsed.reduce((s, r) => s + r.ttc, 0);
+      const aAppliquer = liParsed.filter(r => r.statut === 'ecart' || r.statut === 'nouveau');
+      const ecartCell = r => {
+        if (r.statut === 'hors') return '<span class="text-amber-600">hors flotte</span>';
+        if (r.statut === 'nouveau') return '<span class="text-slate-500">nouveau</span>';
+        if (r.statut === 'ajour') return '<span style="color:#059669;font-weight:700">✓ à jour</span>';
+        const up = r.ecart > 0; return `<span style="color:${up ? '#b45309' : '#2563eb'};font-weight:700">${up ? '+' : '−'}${eur(Math.abs(r.ecart))}</span>`;
+      };
+      const actionCell = (r, i) => {
+        if (r.statut === 'hors' || r.statut === 'ajour') return '—';
+        if (r.statut === 'nouveau') return '<span class="text-xs text-slate-500">loyer de base</span>';
+        // Écart → choix traçable : avenant (par défaut) OU correction du loyer de base
+        return `<div class="flex flex-col gap-0.5 text-xs">
+          <label class="flex items-center gap-1 whitespace-nowrap"><input type="radio" name="li-act-${i}" value="avenant" checked> Avenant (dès la période)</label>
+          <label class="flex items-center gap-1 whitespace-nowrap"><input type="radio" name="li-act-${i}" value="base"> Corriger le loyer de base</label></div>`;
+      };
       $('leasimport-preview').innerHTML = `<table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b">
-          <th class="py-1">Immat</th><th>Véhicule</th><th class="text-right">Loyer TTC/mois</th><th></th></tr></thead><tbody>${
-        liParsed.map(r => `<tr class="border-b border-slate-100${r.inFleet ? '' : ' opacity-50'}">
+          <th class="py-1">Immat</th><th>Véhicule</th><th class="text-right">Prévu</th><th class="text-right">Facturé</th><th class="text-right">Écart</th><th></th></tr></thead><tbody>${
+        liParsed.map((r, i) => `<tr class="border-b border-slate-100${r.inFleet ? '' : ' opacity-50'}">
           <td class="py-1.5 font-semibold">${FP.esc(r.immat)}</td>
-          <td class="text-slate-500">${r.label ? FP.esc(r.label) : (r.inFleet ? '' : '<span class="text-amber-600">hors flotte</span>')}</td>
-          <td class="text-right font-semibold">${FP.euroPrecis ? FP.euroPrecis(r.ttc) : r.ttc.toFixed(2) + ' €'}</td>
-          <td class="text-right">${r.inFleet ? (r.coherent ? '✅' : '<span title="HT×1,20 ≠ TTC">⚠️</span>') : '—'}</td></tr>`).join('')
-      }</tbody><tfoot><tr class="font-semibold"><td class="pt-2" colspan="2">Total (${trouve.length} véhicule(s))</td><td class="text-right pt-2">${FP.euroPrecis ? FP.euroPrecis(totalTTC) : totalTTC.toFixed(2)}</td><td></td></tr></tfoot></table>`;
-      liStatus(`✅ ${trouve.length} loyer(s) exact(s) lus. Vérifie puis clique « Appliquer ».`, 'text-emerald-700');
-      $('leasimport-apply').disabled = trouve.length === 0;
+          <td class="text-slate-500">${r.label ? FP.esc(r.label) : ''}</td>
+          <td class="text-right text-slate-500">${r.prevu != null ? eur(r.prevu) : '—'}</td>
+          <td class="text-right font-semibold">${eur(r.ttc)}${(r.inFleet && !r.coherent) ? ' <span title="HT×1,20 ≠ TTC — à vérifier">⚠️</span>' : ''}</td>
+          <td class="text-right">${ecartCell(r)}</td>
+          <td class="text-right">${actionCell(r, i)}</td></tr>`).join('')
+      }</tbody></table>`;
+      const nbAjour = trouve.filter(r => r.statut === 'ajour').length;
+      liStatus(`✅ ${trouve.length} loyer(s) lus — ${aAppliquer.length} à mettre à jour${nbAjour ? `, ${nbAjour} déjà à jour` : ''}. Vérifie puis clique « Appliquer ».`, 'text-emerald-700');
+      $('leasimport-apply').disabled = aAppliquer.length === 0;
     } catch (err) { liStatus('❌ Impossible de lire ce PDF : ' + (err && err.message ? err.message : err), 'text-red-600'); }
   });
   if ($('leasimport-apply')) $('leasimport-apply').addEventListener('click', () => {
-    const toApply = liParsed.filter(r => r.inFleet); if (!toApply.length) return;
-    toApply.forEach(r => FP.saveLeasingOverride(r.immat, { loyer: r.ttc }));
-    closeLeasImport(); renderKPIs(); renderLeasing();
-    if (FP.toast) FP.toast(`${toApply.length} loyer(s) exact(s) importé(s)`);
+    const periode = ($('leasimport-periode') && $('leasimport-periode').value) || new Date().toISOString().slice(0, 7);
+    const avDate = periode + '-01';
+    let nbBase = 0, nbAven = 0;
+    liParsed.forEach((r, i) => {
+      if (!(r.statut === 'ecart' || r.statut === 'nouveau')) return;        // « à jour » / hors flotte → rien (anti-doublon)
+      let act = 'base';
+      if (r.statut === 'ecart') { const sel = document.querySelector(`input[name="li-act-${i}"]:checked`); act = sel ? sel.value : 'avenant'; }
+      if (act === 'avenant') {
+        // Un loyer qui change = un AVENANT daté (traçable), pas un écrasement silencieux du loyer de base.
+        // Anti-doublon : un avenant déjà posé sur CE mois est remplacé (jamais empilé).
+        const avs = avenantsEffectifs(r.immat).filter(a => a && a.date);
+        const neu = avs.filter(a => String(a.date).slice(0, 7) !== periode).concat([{ date: avDate, loyer: r.ttc }]).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        FP.saveLeasingOverride(r.immat, { avenants: neu });
+        nbAven++;
+      } else {
+        FP.saveLeasingOverride(r.immat, { loyer: r.ttc });
+        nbBase++;
+      }
+    });
+    closeLeasImport(); renderKPIs(); renderLeasing(); if (typeof renderLocalease === 'function') renderLocalease();
+    const parts = []; if (nbBase) parts.push(`${nbBase} loyer(s) de base`); if (nbAven) parts.push(`${nbAven} avenant(s)`);
+    if (FP.toast) FP.toast(parts.length ? `✓ ${parts.join(' + ')} mis à jour` : 'Déjà à jour — rien à importer');
   });
   $('lease-reset').addEventListener('click', async () => {
     if (!leaseEditImmat) return;
