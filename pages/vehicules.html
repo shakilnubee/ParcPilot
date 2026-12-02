@@ -5049,10 +5049,10 @@
   // Pousse vers Supabase toutes les modifs encore stockées localement (récupération
   // de changements faits hors-ligne / avant l'ajout des colonnes). Idempotent.
   async function syncLocalOverrides() {
-    if (!dbAvailable()) { alert('Base de données indisponible — réessaie quand tu es en ligne.'); return; }
+    if (!dbAvailable()) { FP.notifyError('Base de données indisponible — réessaie quand tu es en ligne.'); return; }
     const overrides = FP.getVehicleOverrides ? FP.getVehicleOverrides() : {};
     const ids = Object.keys(overrides);
-    if (!ids.length) { alert('Aucune modification locale en attente : tout est déjà synchronisé. ✓'); return; }
+    if (!ids.length) { FP.toast('Aucune modification locale en attente : tout est déjà synchronisé. ✓'); return; }
     if (!(await FP.confirm(`Envoyer vers le serveur les modifications locales de ${ids.length} véhicule(s) ?`))) return;
     let done = 0;
     for (const id of ids) {
@@ -5062,7 +5062,7 @@
       if (fields.length) { await persistVehFields(v, fields); done++; }
     }
     renderTabBar(); renderKPIs(); renderTable();
-    alert(`Synchronisation terminée ✓\n${done} véhicule(s) envoyé(s) au serveur. Ils sont maintenant visibles sur tous les postes.`);
+    FP.toast(`Synchronisation terminée ✓ — ${done} véhicule(s) envoyé(s) au serveur. Ils sont maintenant visibles sur tous les postes.`);
   }
   async function persistVehicleDelete(id, rec) {
     if (!dbAvailable()) return;
@@ -5614,7 +5614,7 @@
         persistVehicleUpsert(v, isNew);
       });
       renderTabBar(); renderKPIs(); renderTable();
-      alert(`Import terminé ✓\n${added} ajout(s), ${updated} mise(s) à jour${skipped ? `, ${skipped} ligne(s) ignorée(s) (sans immatriculation)` : ''}.`);
+      FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour${skipped ? `, ${skipped} ligne(s) ignorée(s) (sans immatriculation)` : ''}.`);
     },
   });
 
@@ -6170,7 +6170,7 @@
       + (onDrive.length ? `\n• ${onDrive.length} véhicule(s) ont leur carte grise sur Google Drive → non lisible ici, à re-scanner via « Scanner un document ».` : '')
       + (noCG.length ? `\n• ${noCG.length} véhicule(s) à compléter n'ont aucune carte grise importée → à scanner/importer d'abord.` : '');
     if (!targets.length) {
-      alert('Aucune carte grise à relire : tous les véhicules qui ont une carte grise importée sont déjà complets.' + _pourquoi());
+      FP.notifyError('Aucune carte grise à relire : tous les véhicules qui ont une carte grise importée sont déjà complets.' + _pourquoi());
       return;
     }
     if (!(await FP.confirm(`Lire ${targets.length} carte(s) grise(s) importée(s) et compléter automatiquement les champs manquants (carburant, CO₂ via le champ V.7, puissance, masse, VIN, dates) ?\n\nSeuls les champs VIDES sont remplis — aucune donnée existante n'est écrasée.${_pourquoi()}`))) return;
@@ -6234,13 +6234,13 @@
       const vm = FP.settings.get().vehMasse || {};
       masseRestante = targets.filter(t => { const id = t.v.id; const has = vm[id] != null && vm[id] !== ''; const known = (FP.masseCG && FP.masseCG(t.v) != null); return !has && !known; }).length;
     } catch (e) {}
-    alert(`✓ ${done} véhicule(s) complété(s) depuis leur carte grise.`
+    FP.toast(`✓ ${done} véhicule(s) complété(s) depuis leur carte grise.`
       + (fail ? `\n${fail} carte(s) grise(s) illisible(s) ou en erreur.` : '')
       + (masseRestante ? `\n⚖️ ${masseRestante} véhicule(s) sans masse (champ G) — l'IA ne l'a pas trouvée sur la carte grise : saisis-la à la main dans la fiche (case « Masse »).` : '')
       + (onDrive.length ? `\n${onDrive.length} sur Google Drive (non lisibles par le site) → à re-scanner via « Scanner un document » (le scan remplit la masse tout seul).` : '')
       + (noCG.length ? `\n${noCG.length} véhicule(s) sans carte grise importée → importe-la (photo/PDF) pour que l'IA lise le CO₂ (V.7) et les autres champs.` : ''));
   }
-  { const b = $('btn-completer-cg'); if (b) b.addEventListener('click', () => { completerDepuisCG().catch(e => { console.error(e); alert('Erreur pendant la complétion.'); const btn = $('btn-completer-cg'); if (btn) btn.disabled = false; }); }); }
+  { const b = $('btn-completer-cg'); if (b) b.addEventListener('click', () => { completerDepuisCG().catch(e => { console.error(e); FP.notifyError('Erreur pendant la complétion.'); const btn = $('btn-completer-cg'); if (btn) btn.disabled = false; }); }); }
   { const b = $('btn-lire-km-edl'); if (b) b.addEventListener('click', () => { const m = $('veh-tools-menu'); if (m) m.classList.add('hidden'); scanAllEdlKm().catch(e => { console.error(e); if (FP.toast) FP.toast('Erreur pendant la lecture des km.'); }); }); }
 
   // ===== Outils → « Lire toutes les factures d'achat » : lit en lot les factures d'achat déjà importées
@@ -6260,7 +6260,7 @@
       cibles.push({ v, url: fa.url });
     });
     if (!cibles.length) {
-      alert("Aucune facture d'achat à lire."
+      FP.notifyError("Aucune facture d'achat à lire."
         + (dejaOk ? `\n• ${dejaOk} véhicule(s) ont déjà un prix d'achat.` : '')
         + (sansFac ? `\n• ${sansFac} véhicule(s) sans facture d'achat importée → importe-la d'abord (fiche → Documents, type « Facture d'achat »).` : '')
         + (onDrive ? `\n• ${onDrive} facture(s) sur Google Drive (non lisibles par le site) → à re-déposer dans la fiche.` : ''));
@@ -6303,17 +6303,17 @@
     }
     if (btn) { btn.disabled = false; btn.innerHTML = lbl; }
     renderTable(); renderKPIs();
-    alert(`✓ ${done} prix d'achat renseigné(s) depuis les factures d'achat.`
+    FP.toast(`✓ ${done} prix d'achat renseigné(s) depuis les factures d'achat.`
       + (douteux ? `\n⚠️ ${douteux} facture(s) au montant incohérent ou hors fourchette — non appliquées (à vérifier à la main).` : '')
       + (fail ? `\n${fail} facture(s) illisible(s) ou en erreur.` : ''));
   }
-  { const b = $('btn-lire-fa'); if (b) b.addEventListener('click', () => { lireFacturesAchat().catch(e => { console.error(e); alert("Erreur pendant la lecture des factures d'achat."); const btn = $('btn-lire-fa'); if (btn) btn.disabled = false; }); }); }
+  { const b = $('btn-lire-fa'); if (b) b.addEventListener('click', () => { lireFacturesAchat().catch(e => { console.error(e); FP.notifyError("Erreur pendant la lecture des factures d'achat."); const btn = $('btn-lire-fa'); if (btn) btn.disabled = false; }); }); }
 
   // === Demander le km par mail (LOT) : au groupe affiché (ou à la sélection cochée) ===
   { const b = $('btn-km-mail'); if (b) {
     const peutEnvoyer = (FP.isAdmin && FP.isAdmin()) || (FP.isGestionnaire && FP.isGestionnaire());
     if (!peutEnvoyer || !(window.FP && FP.kmCollecte)) { b.style.display = 'none'; }
-    else b.addEventListener('click', () => askKmLot().catch(e => { console.error(e); alert('Erreur pendant l\'envoi.'); }));
+    else b.addEventListener('click', () => askKmLot().catch(e => { console.error(e); FP.notifyError('Erreur pendant l\'envoi.'); }));
   } }
   async function askKmLot() {
     // Portée : sélection cochée en priorité, sinon le groupe affiché (non vendus).
@@ -6322,15 +6322,15 @@
     let base = sel.length ? sel
       : data.vehicules.filter(v => grp === 'all' ? !FP.estVendu(v) : FP.vehGroupes(v).includes(grp));
     base = base.filter(v => !FP.estVendu(v) && (!FP.kmSuivi || FP.kmSuivi(v)) && v.chauffeur && String(v.chauffeur).trim() && String(v.chauffeur).trim() !== '—');
-    if (!base.length) { alert('Aucun véhicule avec un chauffeur dans ce périmètre.'); return; }
+    if (!base.length) { FP.notifyError('Aucun véhicule avec un chauffeur dans ce périmètre.'); return; }
     // ⚠️ On ne relance QUE ceux qui n'ont pas répondu : les véhicules déjà « à jour »
     // (relevé reçu récemment) sont automatiquement ignorés (helper canonique FP.kmCollecte.aJour).
     const dejaAJour = base.filter(v => FP.kmCollecte.aJour && FP.kmCollecte.aJour(v));
     const aRelancer = base.filter(v => !(FP.kmCollecte.aJour && FP.kmCollecte.aJour(v)));
     const avecMail = aRelancer.filter(v => FP.kmCollecte.emailDe(v));
     const sansMail = aRelancer.filter(v => !FP.kmCollecte.emailDe(v));
-    if (!aRelancer.length) { alert(`Tous les véhicules de ce périmètre sont déjà à jour (${dejaAJour.length} relevé(s) reçu(s) récemment) — personne à relancer. ✅`); return; }
-    if (!avecMail.length) { alert('Aucun chauffeur à relancer n\'a d\'e-mail enregistré (complète les fiches conducteurs).'); return; }
+    if (!aRelancer.length) { FP.toast(`Tous les véhicules de ce périmètre sont déjà à jour (${dejaAJour.length} relevé(s) reçu(s) récemment) — personne à relancer. ✅`); return; }
+    if (!avecMail.length) { FP.notifyError('Aucun chauffeur à relancer n\'a d\'e-mail enregistré (complète les fiches conducteurs).'); return; }
     const portee = sel.length ? `${avecMail.length} véhicule(s) sélectionné(s)` : (grp === 'all' ? `${avecMail.length} véhicule(s)` : `${avecMail.length} véhicule(s) du groupe « ${FP.groupeLabel(grp)} »`);
     let msg = `Envoyer une demande de relevé kilométrique par e-mail à ${portee} ?`;
     if (dejaAJour.length) msg += `\n\n✅ ${dejaAJour.length} véhicule(s) déjà à jour (a déjà répondu) seront ignorés — on ne relance que ceux sans réponse.`;
@@ -6352,7 +6352,7 @@
   { const b = $('btn-acces-mail'); if (b) {
     const peut = (FP.isAdmin && FP.isAdmin()) || (FP.isGestionnaire && FP.isGestionnaire());
     if (!peut || !(window.FP && FP.sendEmail && FP.buildMail)) { b.style.display = 'none'; }
-    else b.addEventListener('click', () => sendAccesLot().catch(e => { console.error(e); alert('Erreur pendant l\'envoi.'); }));
+    else b.addEventListener('click', () => sendAccesLot().catch(e => { console.error(e); FP.notifyError('Erreur pendant l\'envoi.'); }));
   } }
   async function sendAccesLot() {
     const emailOf = (v) => { try { const c = FP.conducteurContact ? FP.conducteurContact(v.chauffeur) : {}; return c.email || ''; } catch (e) { return ''; } };
@@ -6360,10 +6360,10 @@
     const grp = state.groupe;
     let base = sel.length ? sel : data.vehicules.filter(v => grp === 'all' ? !FP.estVendu(v) : FP.vehGroupes(v).includes(grp));
     base = base.filter(v => !FP.estVendu(v) && v.chauffeur && String(v.chauffeur).trim() && String(v.chauffeur).trim() !== '—');
-    if (!base.length) { alert('Aucun véhicule avec un conducteur dans ce périmètre.'); return; }
+    if (!base.length) { FP.notifyError('Aucun véhicule avec un conducteur dans ce périmètre.'); return; }
     const avecMail = base.filter(v => emailOf(v));
     const sansMail = base.filter(v => !emailOf(v));
-    if (!avecMail.length) { alert('Aucun conducteur de ce périmètre n\'a d\'e-mail enregistré (complète les fiches conducteurs).'); return; }
+    if (!avecMail.length) { FP.notifyError('Aucun conducteur de ce périmètre n\'a d\'e-mail enregistré (complète les fiches conducteurs).'); return; }
     const portee = sel.length ? `${avecMail.length} véhicule(s) sélectionné(s)` : (grp === 'all' ? `${avecMail.length} véhicule(s)` : `${avecMail.length} véhicule(s) du groupe « ${FP.groupeLabel(grp)} »`);
     let msg = `Envoyer l'e-mail d'ACCÈS (espace véhicule · QR) à ${portee} ?\n\nChaque conducteur reçoit le lien de SON véhicule (km, documents, signalement, état des lieux).`;
     if (sansMail.length) msg += `\n\n⚠️ ${sansMail.length} conducteur(s) sans e-mail seront ignorés (${sansMail.slice(0, 4).map(v => v.chauffeur).join(', ')}${sansMail.length > 4 ? '…' : ''}).`;
@@ -6429,12 +6429,12 @@
   function downloadAllVehQr() {
     if (!(window.FP && FP.qr && FP.qr.downloadAllPdf)) { alert('Module QR indisponible — recharge la page (Ctrl+Maj+R).'); return; }
     const vehs = (data.vehicules || []).filter(v => !FP.estVendu || !FP.estVendu(v)); // exclut les vendus
-    if (!vehs.length) { alert('Aucun véhicule.'); return; }
+    if (!vehs.length) { FP.notifyError('Aucun véhicule.'); return; }
     FP.qr.downloadAllPdf(vehs);
   }
   { const b = $('bulk-fiche'); if (b) b.addEventListener('click', () => {
       const list = data.vehicules.filter(v => state.selectedIds.has(v.id));
-      if (!list.length) { alert('Sélectionne au moins un véhicule.'); return; }
+      if (!list.length) { FP.notifyError('Sélectionne au moins un véhicule.'); return; }
       openFicheModal(list, 'Véhicules sélectionnés');
     }); }
 
@@ -7179,7 +7179,7 @@
         const s = FP.settings.get(); s.inspections = s.inspections || {};
         s.inspections[vehId] = [rec, ...(s.inspections[vehId] || [])];
         FP.settings.save(s);
-      } catch (err) { alert("Impossible d'enregistrer l'état des lieux."); return; }
+      } catch (err) { FP.notifyError("Impossible d'enregistrer l'état des lieux."); return; }
       // Le relevé km de l'EDL met à jour le KM COURANT du véhicule → répercuté PARTOUT
       // (tableau, tableau de bord, coût/km, conformité, frise, portail salarié…).
       if (Number.isFinite(rec.km) && FP.setVehKm) FP.setVehKm(v, rec.km); // raise-only + réarme le rappel « relevé km » + rafraîchit (fp:veh-km)
@@ -7328,7 +7328,7 @@
             } catch (e) { console.error('[doc extract]', e); }
           } catch (err) {
             console.error('[doc upload]', err);
-            alert("Échec de l'import de « " + file.name + " » : " + (err && err.message ? err.message : err));
+            FP.notifyError("Échec de l'import de « " + file.name + " » : " + (err && err.message ? err.message : err));
           }
         }
         window.__docImportGuard = Date.now(); // ré-arme le garde-fou au moment du re-rendu (clic fantôme)
@@ -7554,8 +7554,8 @@
     const safe = clean(modele + ' ' + (v.immat || '')).replace(/[^\wÀ-ÿ \-]+/g, '').trim().replace(/\s+/g, '-') || 'vehicule';
     FP.pdfPreview(doc, 'Vente_' + safe + '.pdf', '· ' + modele + ' ' + (v.immat || ''));
   }
-  if ($('drawer-vente')) $('drawer-vente').addEventListener('click', () => { exportVentePDF().catch(e => { console.error(e); alert('Impossible de générer le dossier de vente.'); }); });
-  if ($('drawer-factures-zip')) $('drawer-factures-zip').addEventListener('click', () => { const v = data.vehicules.find(x => x.id === state.editingId); if (!v) return; if (!(window.FP && FP.facturesZip)) { alert('Fonction indisponible — recharge la page (Ctrl+Maj+R).'); return; } FP.facturesZip(v).catch(e => { console.error(e); alert('Impossible de créer le ZIP des factures.'); }); });
+  if ($('drawer-vente')) $('drawer-vente').addEventListener('click', () => { exportVentePDF().catch(e => { console.error(e); FP.notifyError('Impossible de générer le dossier de vente.'); }); });
+  if ($('drawer-factures-zip')) $('drawer-factures-zip').addEventListener('click', () => { const v = data.vehicules.find(x => x.id === state.editingId); if (!v) return; if (!(window.FP && FP.facturesZip)) { alert('Fonction indisponible — recharge la page (Ctrl+Maj+R).'); return; } FP.facturesZip(v).catch(e => { console.error(e); FP.notifyError('Impossible de créer le ZIP des factures.'); }); });
 
   // ---------- QR UNIQUE du véhicule (menu : Relevé km · Sinistre · Infos) ----------
   // UN SEUL QR permanent à coller dans la voiture. Scanné → page menu v.html (les 3 parties).
@@ -7593,7 +7593,7 @@
   // HUB QR : galerie GLISSANTE de tous les QR « globaux » (liste ventes, PDF de tous les véhicules…).
   // De nouveaux QR pourront s'ajouter ici (une carte de plus dans la piste). Chaque carte a ses actions.
   function openQrHub() {
-    if (typeof qrcode === 'undefined') { alert('Librairie QR non chargée — fais Ctrl+Maj+R puis réessaie.'); return; }
+    if (typeof qrcode === 'undefined') { FP.notifyError('Librairie QR non chargée — fais Ctrl+Maj+R puis réessaie.'); return; }
     const track = $('qrhub-track'); if (!track) return;
     track.innerHTML = '';
     // Carte 1 : QR de la LISTE des véhicules à vendre (scannable).
@@ -7636,16 +7636,16 @@
     downloadQr();
   }
   async function openQr(v, mode) {
-    if (typeof qrcode === 'undefined') { alert('Librairie QR non chargée — fais Ctrl+Maj+R puis réessaie.'); return; }
+    if (typeof qrcode === 'undefined') { FP.notifyError('Librairie QR non chargée — fais Ctrl+Maj+R puis réessaie.'); return; }
     if (!(window.FP && FP.kmCollecte && FP.kmCollecte.ensureQr)) { alert('Connexion requise pour générer le QR.'); return; }
     const vente = mode === 'vente';
     const edl = mode === 'edl';
     const b = FP.busy ? FP.busy('Génération du QR…') : null;
     const r = await FP.kmCollecte.ensureQr(v);           // crée/récupère le jeton permanent (km_qr)
     if (b) b.close();
-    if (!r.ok) { alert(r.error || 'QR indisponible.'); return; }
+    if (!r.ok) { FP.notifyError(r.error || 'QR indisponible.'); return; }
     const token = (FP.kmCollecte._qrByVeh && FP.kmCollecte._qrByVeh[v.id]) || '';
-    if (!token) { alert('QR indisponible.'); return; }
+    if (!token) { FP.notifyError('QR indisponible.'); return; }
     const immat = v.immat || '';
     // Le portail récupère tout via le jeton. Même jeton pour les deux QR ; « &vue=vente » ouvre
     // directement l'annonce (photos + caractéristiques + prix) au lieu du menu conducteur.
@@ -7816,7 +7816,7 @@
       const src = (canvas || buildQrCanvas(qrCurrent.url, 12, 4)).toDataURL('image/png');
       const esc = s => (window.FP && FP.esc) ? FP.esc(s) : (s || '').toString().replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
       const w = window.open('', '_blank');
-      if (!w) { alert('Autorise les fenêtres pop-up pour imprimer.'); return; }
+      if (!w) { FP.notifyError('Autorise les fenêtres pop-up pour imprimer.'); return; }
       w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>QR ' + esc(qrCurrent.immat) + '</title>'
         + '<style>@page{margin:12mm}html,body{margin:0}body{text-align:center;padding:24px;background:#fff}'
         + 'img{width:330px;max-width:100%;height:auto}</style></head>'
@@ -7991,7 +7991,7 @@
   { const c = $('msgveh-close'); if (c) c.addEventListener('click', () => $('msgveh-ov').classList.remove('open')); }
   { const c = $('msgveh-cancel'); if (c) c.addEventListener('click', () => $('msgveh-ov').classList.remove('open')); }
   { const ov = $('msgveh-ov'); if (ov) ov.addEventListener('click', (e) => { if (e.target === ov) ov.classList.remove('open'); }); }
-  { const b = $('msgveh-send'); if (b) b.addEventListener('click', () => sendMsgVeh().catch(e => { console.error(e); alert('Erreur pendant l\'envoi.'); const btn = $('msgveh-send'); if (btn) btn.disabled = false; })); }
+  { const b = $('msgveh-send'); if (b) b.addEventListener('click', () => sendMsgVeh().catch(e => { console.error(e); FP.notifyError('Erreur pendant l\'envoi.'); const btn = $('msgveh-send'); if (btn) btn.disabled = false; })); }
   // Pièces jointes : plusieurs fichiers (PDF/JPG/PNG/DOCX/XLSX), nom+taille, retrait ; règles partagées (FP.mailAttachCheck).
   { const ab = $('msgveh-attach'), af = $('msgveh-attach-file');
     if (ab && af) {
@@ -8007,7 +8007,7 @@
           catch (err) { errs.push((f.name || 'fichier') + ' : échec du transfert'); }
         }
         ab.disabled = false; ab.innerHTML = old; try { if (window.lucide) lucide.createIcons(); } catch (e2) {}
-        if (errs.length) alert('Pièce(s) jointe(s) non ajoutée(s) :\n• ' + errs.join('\n• '));
+        if (errs.length) FP.notifyError('Pièce(s) jointe(s) non ajoutée(s) :\n• ' + errs.join('\n• '));
         else if (done && FP.toast) FP.toast('✓ ' + done + ' pièce(s) jointe(s) ajoutée(s)');
       });
     }
@@ -8026,18 +8026,18 @@
     // Corps RICHE depuis l'éditeur : HTML sûr (gras/puces/liens) via FP.mailBodyHtml + version texte brut.
     const body = (_msgVehEd ? _msgVehEd.text() : '').trim();
     const bodyHtml = _msgVehEd ? _msgVehEd.html() : ('<div style="white-space:pre-wrap;line-height:1.55">' + FP.esc(body).replace(/\n/g, '<br>') + '</div>');
-    if (!subject) { alert('Ajoute un objet à ton message.'); try { $('msgveh-subject').focus(); } catch (e) {} return; }
-    if (!body) { alert('Écris ton message.'); try { if (_msgVehEd) _msgVehEd.focus(); } catch (e) {} return; }
+    if (!subject) { FP.notifyError('Ajoute un objet à ton message.'); try { $('msgveh-subject').focus(); } catch (e) {} return; }
+    if (!body) { FP.notifyError('Écris ton message.'); try { if (_msgVehEd) _msgVehEd.focus(); } catch (e) {} return; }
     const targets = msgVehTargets().filter(v => msgVehChecked.has(String(v.id)) && msgVehEmailOf(v));
-    if (!targets.length) { alert('Coche au moins un conducteur (avec e-mail enregistré).'); return; }
+    if (!targets.length) { FP.notifyError('Coche au moins un conducteur (avec e-mail enregistré).'); return; }
     if (FP.confirm && !(await FP.confirm('Envoyer ce message à ' + targets.length + ' conducteur(s) ?'))) return;
     let logoUrl = ''; try { if (FP.hostSocieteLogo) logoUrl = await FP.hostSocieteLogo(); } catch (e) {}
     let nomSoc = ''; try { nomSoc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
     // Pièces jointes : signées (bucket privé scans) AVANT envoi. Si la préparation échoue, on ARRÊTE (pas d'envoi incomplet).
     let attachments = [];
     try { attachments = (FP.prepareMailAttachments && msgVehAtts.length) ? await FP.prepareMailAttachments(msgVehAtts) : []; }
-    catch (e) { alert('Une pièce jointe n\'a pas pu être préparée — envoi annulé.'); return; }
-    if (msgVehAtts.length && attachments.length !== msgVehAtts.length) { alert('Une pièce jointe n\'a pas pu être préparée — envoi annulé.'); return; }
+    catch (e) { FP.notifyError('Une pièce jointe n\'a pas pu être préparée — envoi annulé.'); return; }
+    if (msgVehAtts.length && attachments.length !== msgVehAtts.length) { FP.notifyError('Une pièce jointe n\'a pas pu être préparée — envoi annulé.'); return; }
     const btnSend = $('msgveh-send'); if (btnSend) btnSend.disabled = true;
     const bz = FP.busy ? FP.busy('Envoi… 0/' + targets.length) : null;
     let ok = 0, ko = 0;
@@ -9165,7 +9165,7 @@
     const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const run = async () => {
       const v = (window.FP && FP.vehByImmat) ? FP.vehByImmat(info.plaque) : (data.vehicules || []).find(x => x && norm(x.immat) === norm(info.plaque));
-      if (!v) { cleanUrl(); try { alert('Véhicule ' + info.plaque + ' introuvable dans cette société — impossible d’enregistrer le CT.'); } catch (e) {} return; }
+      if (!v) { cleanUrl(); try { FP.notifyError('Véhicule ' + info.plaque + ' introuvable dans cette société — impossible d’enregistrer le CT.'); } catch (e) {} return; }
       const busy = FP.busy ? FP.busy('Lecture du contrôle technique…') : null;
       try {
         const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: info.societe } });
@@ -9180,7 +9180,7 @@
         markApplique();
         try { openDrawer(v.id); } catch (e) {}
       } catch (e) {
-        if (busy && busy.fail) busy.fail('Échec : ' + (e.message || e)); else { try { alert('Échec de l’enregistrement du CT : ' + (e.message || e)); } catch (_) {} }
+        if (busy && busy.fail) busy.fail('Échec : ' + (e.message || e)); else { try { FP.notifyError('Échec de l’enregistrement du CT : ' + (e.message || e)); } catch (_) {} }
       }
       cleanUrl();
     };
