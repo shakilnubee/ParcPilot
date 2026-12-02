@@ -1016,14 +1016,18 @@ FP.releveKm = (function () {
     const apercuSorted = apercu.slice().sort((x, y) =>
       (AC_ORDER.indexOf(x.etat) - AC_ORDER.indexOf(y.etat)) || (x.v.immat || '').localeCompare(y.v.immat || ''));
     const acChip = (k) => ac[k] ? `<span class="ac-chip" style="background:${AC_META[k].bg};color:${AC_META[k].c}"><i data-lucide="${AC_META[k].ico}" class="w-3.5 h-3.5"></i><b>${ac[k]}</b> ${AC_META[k].label}</span>` : '';
+    const acMin = (() => { try { return localStorage.getItem('fp_rk_apercu_min') === '1'; } catch (e) { return false; } })();
     const apercuCard = (!apercu.length) ? '' : `
-      <div class="rk-card" style="border-color:rgba(37,99,235,.35)">
+      <div class="rk-card${acMin ? ' ac-mini' : ''}" style="border-color:rgba(37,99,235,.35)" data-ac-card>
         <div class="rk-head" style="margin-bottom:6px">
           <div class="rk-title"><i data-lucide="flask-conical" class="w-5 h-5" style="color:var(--fp-accent)"></i> Aperçu de la collecte <span class="ac-sim">SIMULATION · aucun envoi</span></div>
+          <button type="button" class="ac-toggle" data-ac-toggle title="Réduire / afficher l'aperçu"><i data-lucide="${acMin ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i><span>${acMin ? 'Afficher' : 'Réduire'}</span></button>
         </div>
-        <p style="font-size:.82rem;color:var(--fp-muted);margin:0 0 12px">Qui recevrait quoi si la collecte du cycle en cours partait maintenant (démarrée le <b>${fmtMs(startMs)}</b>${prochaineMs ? `, prochaine le <b>${fmtMs(prochaineMs)}</b>` : ''}). <b>${envoyables}</b> véhicule(s) à solliciter · <b>${ac.bloque}</b> envoi impossible · <b>${ac.recu}</b> déjà répondu. Rien n'est envoyé : c'est une simulation à valider.</p>
-        <div class="ac-chips">${AC_ORDER.map(acChip).join('')}</div>
-        <div class="ac-list">${apercuSorted.map(acRow).join('')}</div>
+        <div class="ac-body"${acMin ? ' style="display:none"' : ''}>
+          <p style="font-size:.82rem;color:var(--fp-muted);margin:0 0 12px">Qui recevrait quoi si la collecte du cycle en cours partait maintenant (démarrée le <b>${fmtMs(startMs)}</b>${prochaineMs ? `, prochaine le <b>${fmtMs(prochaineMs)}</b>` : ''}). <b>${envoyables}</b> véhicule(s) à solliciter · <b>${ac.bloque}</b> envoi impossible · <b>${ac.recu}</b> déjà répondu. Rien n'est envoyé : c'est une simulation à valider.</p>
+          <div class="ac-chips">${AC_ORDER.map(acChip).join('')}</div>
+          <div class="ac-list">${apercuSorted.map(acRow).join('')}</div>
+        </div>
       </div>`;
     const tile = (val, lbl, grad, accent) => `
       <div class="rk-tile" style="background:${grad}">
@@ -1133,6 +1137,8 @@ FP.releveKm = (function () {
         .rk-edit input{width:130px;padding:8px 10px;border:1px solid var(--fp-border);border-radius:9px;background:var(--fp-surface,#fff);color:var(--fp-primary);font-size:.92rem}
         .rk-km-st{font-size:.8rem;font-weight:700}
         .ac-sim{margin-left:8px;font-size:.66rem;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:9999px;background:rgba(37,99,235,.14);color:#2563EB;text-transform:uppercase}
+        .ac-toggle{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:9px;border:1px solid var(--fp-border);background:var(--fp-surface,#fff);color:var(--fp-primary);font-weight:700;font-size:.8rem;cursor:pointer}
+        .ac-toggle:hover{border-color:var(--fp-accent);color:var(--fp-accent)}
         .ac-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
         .ac-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:9999px;font-size:.8rem;font-weight:700}
         .ac-chip b{font-weight:900}
@@ -1298,6 +1304,17 @@ FP.releveKm = (function () {
         });
         try { FP.settings.save(s); if (st) { st.textContent = '✓ Enregistré (synchronisé).'; st.style.color = '#15803D'; } if (_onChange) _onChange(); }
         catch (err) { if (st) { st.textContent = '⚠️ Échec.'; st.style.color = '#B91C1C'; } }
+        return;
+      }
+      const acT = e.target.closest('[data-ac-toggle]');
+      if (acT) {
+        const card = acT.closest('[data-ac-card]'); if (!card) return;
+        const body = card.querySelector('.ac-body'); const mini = !card.classList.contains('ac-mini');
+        card.classList.toggle('ac-mini', mini);
+        if (body) body.style.display = mini ? 'none' : '';
+        acT.innerHTML = `<i data-lucide="${mini ? 'chevron-down' : 'chevron-up'}" class="w-4 h-4"></i><span>${mini ? 'Afficher' : 'Réduire'}</span>`;
+        try { localStorage.setItem('fp_rk_apercu_min', mini ? '1' : '0'); } catch (e2) {}
+        if (window.lucide) lucide.createIcons();
         return;
       }
       if (e.target.closest('#rk-config')) { openKmConfig(); return; }
