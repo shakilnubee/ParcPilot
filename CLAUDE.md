@@ -87,9 +87,12 @@ safe-areas. **Listes extensibles** : vrai toggle « Voir tout / Voir moins » (j
 
 **Contrôles AUTOMATIQUES** (`node scripts/check-bugs.mjs .`, bloque le déploiement) : syntaxe JS + scripts inline,
 empreinte `.min.js`, cohérence `?v=`, liens cassés, RGPD `data.js`, anti-contrôle-piégé, **champ « nom complet »
-interdit (identité = 2 champs)**, **`<details>` « Voir tout » interdit**. **Exception justifiée** : ajouter
-`pp-allow:nom-unique` (ou `pp-allow:details`) **sur la ligne** concernée, avec un commentaire expliquant pourquoi
-(ex. champ libre « conducteur **ou** société » d'un constat de sinistre ; « Représentant » d'un contrat/devis).
+interdit (identité = 2 champs)**, **`<details>` « Voir tout » interdit**, **`confirm()` natif interdit sur un écran
+chargeant `app.js`** (→ `FP.confirm`, modale brandée asynchrone ; `window.alert`, lui, est déjà redirigé vers
+`FP.alert` par app.js donc `alert()` reste toléré ; les pages publiques sans app.js ne sont pas scannées).
+**Exception justifiée** : ajouter `pp-allow:nom-unique` (ou `pp-allow:details`, `pp-allow:confirm-natif`) **sur la
+ligne** concernée, avec un commentaire expliquant pourquoi (ex. champ libre « conducteur **ou** société » d'un
+constat de sinistre ; « Représentant » d'un contrat/devis).
 
 **Terminer** : `check-bugs` vert · `.min.js` régénéré + `?v=` bumpé si `app.js`/`fleet-views.js`/`css`/`data.js` ont
 changé · **manuel à jour** · branche + **pull request** (jamais de push direct sur `main`).
