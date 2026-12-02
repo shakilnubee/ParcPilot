@@ -621,19 +621,40 @@
   // VALIDATION des infos lues). AUCUN versement n'est créé. Sans pièce → ouverture honnête du dossier.
   A.verifierSinistre = function (host, it) {
     var ref = it.dossier_ref || {};
-    var cls = A.classerPieces(it);
-    if (cls.aucun || cls.factureIdx == null) return A.confirmer(host, it);
-    var pj = (it.pieces || [])[cls.factureIdx];
-    if (!pj || !pj.attachmentId || !it.message_id) return A.confirmer(host, it);
-    var fn = pj.filename || 'courrier-assureur.pdf';
-    // Métadonnées de la pièce (pour le résumé en tête du sélecteur de dossier) — LECTURE du nom de fichier
-    // et du sujet, jamais d'invention. Type, référence pièce (ex. D-2026-452), référence du mail (ex.
-    // « AGH 30703900 ») et fournisseur (best-effort depuis le nom de fichier). Le montant/la date sont lus
-    // APRÈS, au rattachement (scan IA) → non affichés ici tant qu'ils ne sont pas fiables.
-    var low = (fn + ' ' + (it.objet || '')).toLowerCase();
-    var pieceType = /devis|proforma/.test(low) ? 'Devis' : (/facture/.test(low) ? 'Facture' : (/constat/.test(low) ? 'Constat' : (/expertise/.test(low) ? 'Expertise' : 'Courrier')));
-    var mRef = fn.match(/\b([A-Z]{0,2}-?\d{4}-\d{1,6})\b/i); var pieceRef = mRef ? mRef[1] : '';
+    var allP = Array.isArray(it.pieces) ? it.pieces : [];
+    // Pièces à importer = celles COCHÉES dans la modale « Corriger le rattachement » (selected !== false)
+    // avec un PDF. Repli : l'ancienne sélection « 1 pièce » (classerPieces) si rien n'a été coché.
+    var chosen = allP.filter(function (p) { return p && p.attachmentId && p.selected !== false; });
+    if (!chosen.length) {
+      var cls = A.classerPieces(it);
+      if (cls.aucun || cls.factureIdx == null) return A.confirmer(host, it);
+      var pj0 = allP[cls.factureIdx];
+      if (pj0 && pj0.attachmentId) chosen = [pj0];
+    }
+    if (!chosen.length || !it.message_id) return A.confirmer(host, it);
     var np = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    // Type modale → type côté sinistres.html (Devis/Facture → formulaire de dépôt/chiffrage ; le reste =
+    // courrier assureur, AUCUN versement). Repli sur le nom de fichier si la pièce n'a pas de type.
+    var mapPT = function (t, fn) {
+      if (t === 'devis') return 'Devis'; if (t === 'facture') return 'Facture';
+      if (t === 'prise_en_charge') return 'Prise en charge'; if (t === 'constat') return 'Constat';
+      if (t === 'assurance') return 'Attestation';
+      var low = (String(fn) + ' ' + (it.objet || '')).toLowerCase();
+      return /devis|proforma/.test(low) ? 'Devis' : (/facture/.test(low) ? 'Facture' : (/constat/.test(low) ? 'Constat' : (/expertise/.test(low) ? 'Expertise' : 'Courrier')));
+    };
+    var fournDe = function (fn) {
+      try {
+        var parts = String(fn).replace(/\.[a-z0-9]+$/i, '').split('-').map(function (x) { return x.trim(); }).filter(Boolean);
+        var mid = parts.slice(1).filter(function (p) { return !/^\d{1,6}$/.test(p) && !/^[A-Z]{0,2}$/.test(p) && !/^(tjmax|pxp|project\s*x|bpce)$/i.test(p); });
+        var f = mid.join(' ').replace(/\s+/g, ' ').trim(); return f.length >= 3 ? f : '';
+      } catch (e) { return ''; }
+    };
+    var piecesPayload = chosen.map(function (p) {
+      var fn = p.filename || 'courrier-assureur.pdf';
+      var mRef = fn.match(/\b([A-Z]{0,2}-?\d{4}-\d{1,6})\b/i);
+      return { attachmentId: p.attachmentId, filename: fn, pieceType: mapPT(p.type, fn), pieceRef: mRef ? mRef[1] : '', fournisseur: fournDe(fn) };
+    });
+    // Référence repérée dans le mail (ex. « AGH 30703900 ») — contexte commun du sélecteur de dossier.
     var refMail = '';
     try {
       var subj = String(it.objet || '');
@@ -641,13 +662,14 @@
       if (last && /\d/.test(last) && np(last) !== np(ref.plaque)) refMail = last.replace(/\s+/g, ' ').trim();
       if (!refMail) { var sub2 = ref.plaque ? subj.replace(new RegExp(np(ref.plaque), 'i'), '') : subj; var mm = sub2.match(/\b([A-Z]{2,4}\s?\d{5,})\b/); if (mm) refMail = mm[1].replace(/\s+/g, ' ').trim(); }
     } catch (e) {}
-    var fourn = '';
-    try {
-      var parts = fn.replace(/\.[a-z0-9]+$/i, '').split('-').map(function (x) { return x.trim(); }).filter(Boolean);
-      var mid = parts.slice(1).filter(function (p) { return !/^\d{1,6}$/.test(p) && !/^[A-Z]{0,2}$/.test(p) && !/^(tjmax|pxp|project\s*x|bpce)$/i.test(p); });
-      fourn = mid.join(' ').replace(/\s+/g, ' ').trim(); if (fourn.length < 3) fourn = '';
-    } catch (e) {}
-    var payload = { avId: it.id, societe: A.societeDe(it), plaque: ref.plaque || '', sinistreKey: ref.sinistreKey || '', messageId: it.message_id, attachmentId: pj.attachmentId, filename: fn, refMail: refMail, pieceType: pieceType, pieceRef: pieceRef, fournisseur: fourn };
+    var first = piecesPayload[0];
+    var payload = {
+      avId: it.id, societe: A.societeDe(it), plaque: ref.plaque || '', sinistreKey: ref.sinistreKey || '',
+      messageId: it.message_id, refMail: refMail,
+      pieces: piecesPayload,
+      // Compat parcours mono-pièce (1re pièce sélectionnée) :
+      attachmentId: first.attachmentId, filename: first.filename, pieceType: first.pieceType, pieceRef: first.pieceRef, fournisseur: first.fournisseur
+    };
     try { sessionStorage.setItem('fp_gmailsin', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }
     try { location.href = 'sinistres.html?gmailsin=' + encodeURIComponent(it.id); }

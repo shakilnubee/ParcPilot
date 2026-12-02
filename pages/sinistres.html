@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202h">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202i">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202h"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202i"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202h">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202i">
 <style>
   /* Dossier assurance (mobile) : les grilles à 3 colonnes contiennent des champs date/select dont la
      largeur minimale ne rentre pas sur un petit écran → débordement. On autorise le rétrécissement
@@ -652,8 +652,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202h"></script>
-<script src="../assets/js/supabase-client.js?v=20261202h"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202i"></script>
+<script src="../assets/js/supabase-client.js?v=20261202i"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -669,12 +669,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202h"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261202h"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261202h" defer></script>
+<script src="../assets/js/app.min.js?v=20261202i"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261202i" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -4561,44 +4561,71 @@
     //    dossier → apparaît dans « Factures & devis », alimente le coût estimé et l'étape « Chiffrage »).
     //  • autres (courrier assureur, PEC, expertise, constat) → parcours courrier existant (lecture IA des
     //    infos d'assurance, AUCUN versement créé). Le mail ne passe « traité » qu'après enregistrement réel.
-    const attach = (g, file) => {
-      const pt = String(info.pieceType || '');
-      if (pt === 'Devis' || pt === 'Facture') { try { importPieceDevisGmail(g, file); } catch (e) { try { alert('Import impossible : ' + (e.message || e)); } catch (_) {} } return; }
-      try { ingestCourrier(file, { key: g.key, immat: (g.rep && g.rep.vehiculeImmat) || '', sinDate: String((g.rep && g.rep.date) || '').slice(0, 10), annee: String((g.rep && g.rep.date) || '').slice(0, 4), onAttached: markApplique }); } catch (e) { try { alert('Rattachement impossible : ' + (e.message || e)); } catch (_) {} }
+    // Liste NORMALISÉE des pièces à importer. La modale « Corriger le type et le rattachement » transmet
+    // info.pieces=[{attachmentId,filename,pieceType,pieceRef,fournisseur}] (PLUSIEURS pièces possibles :
+    // ex. DEVIS + PRISE EN CHARGE). Repli (ancien flux 1 pièce) : liste à 1 élément depuis les champs historiques.
+    const pieceList = () => {
+      if (Array.isArray(info.pieces) && info.pieces.length) {
+        return info.pieces.filter(p => p && p.attachmentId).map(p => ({
+          attachmentId: p.attachmentId, filename: p.filename || 'piece.pdf',
+          pieceType: p.pieceType || '', pieceRef: p.pieceRef || '', fournisseur: p.fournisseur || info.fournisseur || ''
+        }));
+      }
+      return info.attachmentId ? [{ attachmentId: info.attachmentId, filename: info.filename || 'courrier-assureur.pdf', pieceType: info.pieceType || '', pieceRef: info.pieceRef || '', fournisseur: info.fournisseur || '' }] : [];
+    };
+    // Télécharge le PDF d'UNE pièce (jeton serveur gmail-read).
+    const dlPiece = (p) => FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: p.attachmentId, societe: info.societe } })
+      .then(r => { const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible'); const bin = atob(d.dataB64); const by = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) by[i] = bin.charCodeAt(i); return new File([by], p.filename, { type: d.mimeType || 'application/pdf' }); });
+    // Import d'UNE pièce dans le dossier g, selon son type, puis onDone() :
+    //  • Devis / Facture → formulaire de dépôt (chiffrage ; un DEVIS n'est JAMAIS une facture définitive) ;
+    //  • autres (PEC / courrier / expertise / constat) → parcours courrier assureur (AUCUN versement créé).
+    const attachPiece = (g, file, p, onDone) => {
+      const pt = String(p.pieceType || '');
+      if (pt === 'Devis' || pt === 'Facture') { try { importPieceDevisGmail(g, file, p, onDone); } catch (e) { try { alert('Import impossible : ' + (e.message || e)); } catch (_) {} onDone && onDone(false); } return; }
+      try { ingestCourrier(file, { key: g.key, immat: (g.rep && g.rep.vehiculeImmat) || '', sinDate: String((g.rep && g.rep.date) || '').slice(0, 10), annee: String((g.rep && g.rep.date) || '').slice(0, 4), onAttached: function () { onDone && onDone(true); } }); } catch (e) { try { alert('Rattachement impossible : ' + (e.message || e)); } catch (_) {} onDone && onDone(false); }
+    };
+    // Traite TOUTES les pièces sélectionnées, l'une APRÈS l'autre (chaque import est VALIDÉ par l'utilisateur
+    // avant de passer à la suivante). Le mail n'est marqué « traité » qu'après ≥ 1 pièce enregistrée ; une pièce
+    // en échec/annulée n'empêche pas les autres et reste reprenable depuis « À vérifier » (anti-doublon FP.dupe).
+    const processAll = (g) => {
+      const list = pieceList(); let i = 0, okCount = 0;
+      const next = () => {
+        if (i >= list.length) { if (okCount > 0) markApplique(); return; }
+        const p = list[i]; i++;
+        if (FP.toast && list.length > 1) FP.toast('⏳ Pièce ' + i + '/' + list.length + (p.filename ? (' — ' + p.filename) : ''));
+        dlPiece(p).then(file => { attachPiece(g, file, p, (ok) => { if (ok) okCount++; next(); }); })
+          .catch(e => { try { alert('Pièce « ' + (p.filename || '') + ' » : ' + (e.message || e) + '. Les autres continuent ; reprends celle-ci depuis « À vérifier ».'); } catch (_) {} next(); });
+      };
+      next();
     };
     // DEVIS / FACTURE depuis Gmail : réutilise le PDF DÉJÀ téléchargé (pas de re-téléchargement), ouvre un
     // formulaire de vérification prérempli (type devis/facture, référence, fournisseur, date, montants lus par
     // l'IA — valeurs manquantes signalées), puis enregistre comme le dépôt manuel (nouvelle ligne facture
     // rattachée à CE dossier, stade devis/facture → un DEVIS alimente le coût ESTIMÉ, jamais le coût facturé
     // ni les remboursements/PEC). Le mail passe « traité » UNIQUEMENT après enregistrement réussi.
-    async function importPieceDevisGmail(g, file) {
+    async function importPieceDevisGmail(g, file, p, onDone) {
       const num = v => (v != null && isFinite(Number(v))) ? Number(v) : null;
       let det = {}; try { if (FP.toast) FP.toast('⏳ Lecture du document…'); const ia = await FP.scanIA(file, 'facture'); if (ia) det = ia; } catch (e) {}
-      let four = det.fournisseur || info.fournisseur || '';
-      if (!four && typeof _fournDeNom === 'function') four = _fournDeNom(info.filename || '');
+      let four = det.fournisseur || p.fournisseur || '';
+      if (!four && typeof _fournDeNom === 'function') four = _fournDeNom(p.filename || '');
       // Formulaire ÉDITABLE partagé (source unique avec le bouton « Déposer un devis / une facture »).
       openDepositDevisForm(g, file, {
-        type: (info.pieceType === 'Facture') ? 'facture' : 'devis',
-        ref: info.pieceRef || det.numeroFacture || '', fournisseur: four,
+        type: (p.pieceType === 'Facture') ? 'facture' : 'devis',
+        ref: p.pieceRef || det.numeroFacture || '', fournisseur: four,
         date: det.date || '', ttc: num(det.montantTTC), ht: num(det.montantHT), tva: num(det.montantTVA),
         refMail: info.refMail || '',
-      }, markApplique);
+      }, function () { onDone && onDone(true); });
     }
     const run = async () => {
-      let file = null;
-      try {
-        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: info.societe } });
-        const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
-        const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        file = new File([bytes], info.filename || 'courrier-assureur.pdf', { type: d.mimeType || 'application/pdf' });
-      } catch (e) { try { alert('Impossible de charger la pièce : ' + (e.message || e)); } catch (_) {} cleanUrl(); return; }
+      const list = pieceList();
+      if (!list.length) { try { alert('Aucune pièce à importer pour ce mail.'); } catch (e) {} cleanUrl(); return; }
       cleanUrl();
       let groups = []; try { groups = (typeof allGroups === 'function') ? allGroups() : []; } catch (e) { groups = []; }
       let cand = [];
       if (info.sinistreKey) cand = groups.filter(g => g.key === info.sinistreKey);
       if (!cand.length && info.plaque) cand = groups.filter(g => g.rep && norm(g.rep.vehiculeImmat) === norm(info.plaque));
-      if (cand.length === 1) { attach(cand[0], file); return; }
-      if (cand.length > 1) { sinPicker(cand, file); return; }
+      if (cand.length === 1) { processAll(cand[0]); return; }
+      if (cand.length > 1) { dlPiece(list[0]).then(f => sinPicker(cand, f)).catch(() => sinPicker(cand, null)); return; }
       try { alert('Aucun dossier sinistre trouvé pour ' + (info.plaque || 'ce véhicule') + '. Crée d’abord le sinistre (onglet Sinistres), puis rouvre ce mail pour y rattacher la pièce.'); } catch (e) {}
     };
     // Données d'affichage d'un dossier (toutes via les sources UNIQUES : sinistreAssurance + rep + statut).
@@ -4632,7 +4659,8 @@
       if (refM) { const hits = infos.map((x, i) => normRef(x.ref) === refM ? i : -1).filter(i => i >= 0); if (hits.length === 1) matchIdx = hits[0]; }
       const order = infos.map((_, i) => i);
       if (matchIdx >= 0) { order.splice(order.indexOf(matchIdx), 1); order.unshift(matchIdx); }
-      const pieceWord = (info.pieceType === 'Devis') ? 'le devis' : (info.pieceType === 'Facture' ? 'la facture' : 'la pièce');
+      const _pl = pieceList();
+      const pieceWord = _pl.length > 1 ? ('les ' + _pl.length + ' pièces') : ((info.pieceType === 'Devis') ? 'le devis' : (info.pieceType === 'Facture' ? 'la facture' : 'la pièce'));
       const vehLabel = (function () { try { const v = FP.vehByImmat ? FP.vehByImmat(info.plaque) : null; const im = FP.immatFmt ? FP.immatFmt(info.plaque) : (info.plaque || '—'); const mm = v ? [v.marque, v.modele].filter(Boolean).join(' ') : ''; return im + (mm ? (' · ' + mm) : ''); } catch (e) { return info.plaque || '—'; } })();
 
       let sel = matchIdx; const expanded = new Set(); let blobUrl = null;
@@ -4641,15 +4669,17 @@
       const close = () => { try { if (blobUrl) URL.revokeObjectURL(blobUrl); } catch (e) {} try { ov.remove(); } catch (e) {} };
 
       function render() {
-        const header = '<div style="font-weight:800;font-size:1.05rem;margin-bottom:8px">À quel dossier sinistre rattacher cette pièce ?</div>'
+        const header = '<div style="font-weight:800;font-size:1.05rem;margin-bottom:8px">À quel dossier sinistre rattacher ' + (_pl.length > 1 ? 'ces pièces' : 'cette pièce') + ' ?</div>'
           + '<div style="border:1px solid var(--fp-border,#e2e8f0);border-radius:12px;padding:10px 12px;background:color-mix(in srgb,var(--fp-accent,#f97316) 7%,var(--fp-surface,#fff));margin-bottom:12px">'
           + '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'
           + '<div style="min-width:0">'
-          + '<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--fp-muted,#64748b)">Pièce à rattacher</div>'
-          + '<div style="font-weight:700;margin-top:3px">' + escapeHtml(info.pieceType || 'Pièce') + (info.pieceRef ? (' · ' + escapeHtml(info.pieceRef)) : '') + '</div>'
+          + '<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--fp-muted,#64748b)">' + (_pl.length > 1 ? ('Pièces à rattacher (' + _pl.length + ')') : 'Pièce à rattacher') + '</div>'
+          + (_pl.length > 1
+              ? ('<div style="font-size:12.5px;margin-top:3px;display:flex;flex-direction:column;gap:2px">' + _pl.map(pp => '<div>• <b>' + escapeHtml(pp.pieceType || 'Document') + '</b> — ' + escapeHtml(pp.filename || '') + '</div>').join('') + '</div>')
+              : ('<div style="font-weight:700;margin-top:3px">' + escapeHtml(info.pieceType || 'Pièce') + (info.pieceRef ? (' · ' + escapeHtml(info.pieceRef)) : '') + '</div>'))
           + '<div style="font-size:12.5px;color:var(--fp-muted,#475569);margin-top:2px">Véhicule <b>' + escapeHtml(vehLabel) + '</b>' + (info.fournisseur ? (' · ' + escapeHtml(info.fournisseur)) : '') + '</div>'
           + (info.refMail ? ('<div style="font-size:12.5px;margin-top:2px">Réf. repérée dans le mail : <b>' + escapeHtml(info.refMail) + '</b></div>') : '')
-          + '<div style="font-size:11.5px;color:var(--fp-muted,#94a3b8);margin-top:3px;word-break:break-all">' + escapeHtml(info.filename || '') + '</div>'
+          + (_pl.length > 1 ? '' : ('<div style="font-size:11.5px;color:var(--fp-muted,#94a3b8);margin-top:3px;word-break:break-all">' + escapeHtml(info.filename || '') + '</div>'))
           + '</div>'
           + '<button type="button" class="sp-open btn btn-outline text-xs" style="white-space:nowrap;flex:none">👁 Ouvrir le PDF</button>'
           + '</div></div>';
@@ -4689,7 +4719,7 @@
       ov.addEventListener('click', e => {
         if (e.target.closest('.sp-cancel')) { close(); return; }
         if (e.target.closest('.sp-open')) { try { if (!blobUrl) blobUrl = URL.createObjectURL(file); window.open(blobUrl, '_blank', 'noopener'); } catch (_) {} return; }
-        if (e.target.closest('.sp-attach')) { if (sel >= 0) { const g = cands[sel]; close(); attach(g, file); } return; }
+        if (e.target.closest('.sp-attach')) { if (sel >= 0) { const g = cands[sel]; close(); processAll(g); } return; }
         const dt = e.target.closest('.sp-dettoggle'); if (dt) { const i = +dt.dataset.i; if (expanded.has(i)) expanded.delete(i); else expanded.add(i); render(); return; }
         const card = e.target.closest('.sp-card'); if (card) { sel = +card.dataset.i; render(); return; }
       });
