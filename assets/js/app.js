@@ -12764,7 +12764,15 @@ FP.estLeasing = (v) => {
 // inconnue ne doit JAMAIS être traitée comme « terminé » : on continue alors de compter le loyer.
 FP.leasingEcheance = (c) => {
   if (!c) return null;
-  if (c.fin) { const f = new Date(c.fin); if (!isNaN(f)) return f; }
+  // Prolongation / raccourcissement par AVENANT : un avenant peut porter une nouvelle date de fin
+  // (`fin`). La fin du DERNIER avenant daté qui en porte une prime sur tout le reste (fin initiale,
+  // début+durée). Ainsi « prolonger via un avenant » repousse l'échéance partout (termine/total/engagement).
+  if (Array.isArray(c.avenants)) {
+    const avFin = c.avenants.filter(a => a && a.fin && a.date).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    if (avFin.length) { const f = new Date(avFin[avFin.length - 1].fin); if (!isNaN(f)) return f; }
+  }
+  const finExpl = c.fin || c.dateFin;   // fin de contrat explicite (selon la provenance : `fin` ou `dateFin`)
+  if (finExpl) { const f = new Date(finExpl); if (!isNaN(f)) return f; }
   const debut = c.debut ? new Date(c.debut) : null;
   const duree = Number(c.dureeMois != null ? c.dureeMois : c.duree);
   if (!debut || isNaN(debut) || !duree) return null;
@@ -14150,7 +14158,10 @@ FP.leasingTotalVerse = (c, upto) => {
   const hasLoyer = (c.loyer != null && c.loyer !== '') || (Array.isArray(c.avenants) && c.avenants.some(a => a && a.loyer != null && a.loyer !== ''));
   if (!hasLoyer) return null;
   const start = new Date(c.debut); if (isNaN(start)) return null;
-  const end = new Date(start); end.setMonth(end.getMonth() + (Number(c.dureeMois) || 0));
+  // Fin du contrat = échéance CANONIQUE (fin explicite / avenant de prolongation, sinon début+durée) →
+  // un contrat prolongé compte bien ses mois supplémentaires, un contrat raccourci s'arrête plus tôt.
+  let end = (FP.leasingEcheance && FP.leasingEcheance(c)) || null;
+  if (!end || isNaN(end)) { end = new Date(start); end.setMonth(end.getMonth() + (Number(c.dureeMois) || 0)); }
   const now = upto ? new Date(upto) : new Date();
   const stop = now < end ? now : end;
   if (stop <= start) return 0;
@@ -14187,12 +14198,17 @@ FP.leasingEngagement = (c) => {
   const duree = Number(c.dureeMois) || 0;
   const loyerCur = (FP.leasingLoyerCourant) ? FP.leasingLoyerCourant(c) : ((c.loyer != null && c.loyer !== '') ? Number(c.loyer) : null);
   const fallback = (loyerCur != null && duree > 0) ? loyerCur * duree : null;
-  const hasAv = Array.isArray(c.avenants) && c.avenants.some(a => a && a.date && a.loyer != null && a.loyer !== '');
-  if (hasAv && c.debut && duree > 0) {
+  // On somme les loyers PRÉVUS jusqu'à l'échéance dès qu'il y a un avenant (loyer ET/OU date de fin) OU
+  // une date de fin explicite — l'échéance canonique (FP.leasingEcheance) gère la prolongation /
+  // le raccourcissement. Sinon, repli loyer courant × durée (comportement historique, zéro régression
+  // sur les contrats simples sans avenant ni fin).
+  const hasAv = Array.isArray(c.avenants) && c.avenants.some(a => a && a.date && ((a.loyer != null && a.loyer !== '') || a.fin));
+  const hasFin = !!c.fin || (Array.isArray(c.avenants) && c.avenants.some(a => a && a.fin));
+  if ((hasAv || hasFin) && c.debut) {
     try {
       const start = new Date(c.debut);
-      if (!isNaN(start)) {
-        const end = new Date(start.getTime()); end.setMonth(end.getMonth() + duree);
+      const end = (FP.leasingEcheance) ? FP.leasingEcheance(c) : null;
+      if (!isNaN(start) && end && !isNaN(end) && end > start) {
         const t = FP.leasingTotalVerse(c, end);
         if (t != null) return Math.round(t * 100) / 100;
       }

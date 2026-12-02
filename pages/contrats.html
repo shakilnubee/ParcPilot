@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202m">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202n">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202m"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202n"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202m">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202n">
 <style>
   .filter-chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .filter-chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -834,8 +834,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202m"></script>
-<script src="../assets/js/supabase-client.js?v=20261202m"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202n"></script>
+<script src="../assets/js/supabase-client.js?v=20261202n"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -851,11 +851,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202m"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202n"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261202m"></script>
+<script src="../assets/js/app.min.js?v=20261202n"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2109,7 +2109,7 @@
         const dureeM = ((l && l.dureeMois) || 36);
         // Engagement = Σ des loyers PAR PÉRIODE (avenants inclus) sur toute la durée, via FP.leasingEngagement
         // (repli loyer × durée si pas de date de début / pas d'avenant → aucune régression).
-        const engUn = (FP.leasingEngagement) ? FP.leasingEngagement({ debut: (cRaw && cRaw.debut), dureeMois: dureeM, loyer: (offerLoyer != null ? (cRaw && cRaw.loyer) : mens), avenants: (cRaw && cRaw.avenants) }) : null;
+        const engUn = (FP.leasingEngagement) ? FP.leasingEngagement({ debut: (cRaw && cRaw.debut), dureeMois: dureeM, loyer: (offerLoyer != null ? (cRaw && cRaw.loyer) : mens), avenants: (cRaw && cRaw.avenants), fin: (cRaw && (cRaw.fin || cRaw.dateFin)) }) : null;
         engagementTotal += (engUn != null ? engUn : (mens * dureeM));
       }
     });
@@ -2379,22 +2379,26 @@
     const m = $('lease-modal'); m.classList.remove('hidden'); m.classList.add('flex');
     if (window.lucide) try { lucide.createIcons(); } catch (e) {}
   }
-  function avenantRowHTML(date, loyer) {
-    return `<div class="flex items-center gap-2" data-avenant-row>
-      <input type="date" data-av-date value="${date || ''}" class="border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
-      <input type="number" min="0" step="0.01" data-av-loyer value="${(loyer != null && loyer !== '') ? loyer : ''}" placeholder="Nouveau loyer TTC/mois" class="flex-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
+  function avenantRowHTML(date, loyer, fin) {
+    return `<div class="flex flex-wrap items-center gap-2" data-avenant-row>
+      <input type="date" data-av-date value="${date || ''}" title="Date de l'avenant" class="border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
+      <input type="number" min="0" step="0.01" data-av-loyer value="${(loyer != null && loyer !== '') ? loyer : ''}" placeholder="Nouveau loyer TTC/mois" class="flex-1 min-w-[130px] border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
+      <label class="text-xs text-slate-500 flex items-center gap-1 whitespace-nowrap">→ fin <input type="date" data-av-fin value="${fin || ''}" title="Nouvelle date de fin du contrat (prolongation / raccourcissement) — facultatif" class="border border-slate-200 rounded-lg px-2 py-1.5 text-sm"></label>
       <button type="button" data-av-del title="Supprimer cet avenant" class="text-slate-400 hover:text-red-600 text-xl leading-none px-1">&times;</button>
     </div>`;
   }
   function renderAvenantRows(list) {
     const box = $('lease-avenants'); if (!box) return;
-    box.innerHTML = (list || []).map(a => avenantRowHTML(a && a.date, a && a.loyer)).join('');
+    box.innerHTML = (list || []).map(a => avenantRowHTML(a && a.date, a && a.loyer, a && a.fin)).join('');
   }
   function collectAvenants() {
     return Array.from(document.querySelectorAll('#lease-avenants [data-avenant-row]')).map(r => {
-      const d = r.querySelector('[data-av-date]'); const l = r.querySelector('[data-av-loyer]');
-      const date = d ? d.value : ''; const loyer = (l && l.value !== '') ? parseFloat(l.value) : null;
-      return (date && loyer != null && !isNaN(loyer)) ? { date, loyer } : null;
+      const d = r.querySelector('[data-av-date]'); const l = r.querySelector('[data-av-loyer]'); const f = r.querySelector('[data-av-fin]');
+      const date = d ? d.value : ''; const loyer = (l && l.value !== '') ? parseFloat(l.value) : null; const fin = (f && f.value) ? f.value : null;
+      // Un avenant est retenu dès qu'il a une date ET (un nouveau loyer OU une nouvelle date de fin).
+      if (!date || (loyer == null || isNaN(loyer)) && !fin) return null;
+      const rec = { date }; if (loyer != null && !isNaN(loyer)) rec.loyer = loyer; if (fin) rec.fin = fin;
+      return rec;
     }).filter(Boolean);
   }
   function closeLeaseModal() {
@@ -4120,7 +4124,7 @@
     // Engagement = Σ des loyers PAR PÉRIODE (avenants inclus) sur toute la durée (repli loyer courant × durée).
     const engTotal  = matched.reduce((s,x)=> {
       const c = x.c, dureeM = Number(c.dureeMois) || 0;
-      const engUn = (FP.leasingEngagement) ? FP.leasingEngagement({ debut: c.debut, dureeMois: dureeM, loyer: baseLoyerLoc(c), avenants: c.avenants }) : null;
+      const engUn = (FP.leasingEngagement) ? FP.leasingEngagement({ debut: c.debut, dureeMois: dureeM, loyer: baseLoyerLoc(c), avenants: c.avenants, fin: (c.fin || c.dateFin) }) : null;
       return s + (engUn != null ? engUn : (curLoyerLoc(c) * dureeM));
     }, 0);
     const nbAvecLoyer = matched.reduce((n,x)=> n + (curLoyerLoc(x.c) > 0 ? 1 : 0), 0);
@@ -4377,19 +4381,23 @@
   // Un avenant = { date:'AAAA-MM-JJ', loyer:Number }. À partir de sa date, le nouveau loyer s'applique
   // (FP.leasingLoyerCourant + FP.leasingTotalVerse gèrent déjà le prorata — la lecture existait, il ne
   // manquait que la SAISIE côté LLD, d'où « les montants ne se mettaient pas à jour avec les avenants »).
-  function locAvenantRowHTML(date, loyer){
-    return `<div class="flex items-center gap-2" data-loc-avenant-row>
-      <input type="date" data-loc-av-date value="${date || ''}" class="border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
-      <input type="text" inputmode="decimal" data-loc-av-loyer value="${(loyer != null && loyer !== '') ? String(loyer).replace('.', ',') : ''}" placeholder="Nouveau loyer TTC/mois" class="flex-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
+  function locAvenantRowHTML(date, loyer, fin){
+    return `<div class="flex flex-wrap items-center gap-2" data-loc-avenant-row>
+      <input type="date" data-loc-av-date value="${date || ''}" title="Date de l'avenant" class="border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
+      <input type="text" inputmode="decimal" data-loc-av-loyer value="${(loyer != null && loyer !== '') ? String(loyer).replace('.', ',') : ''}" placeholder="Nouveau loyer TTC/mois" class="flex-1 min-w-[130px] border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
+      <label class="text-xs text-slate-500 flex items-center gap-1 whitespace-nowrap">→ fin <input type="date" data-loc-av-fin value="${fin || ''}" title="Nouvelle date de fin du contrat (prolongation / raccourcissement) — facultatif" class="border border-slate-200 rounded-lg px-2 py-1.5 text-sm"></label>
       <button type="button" data-loc-av-del title="Supprimer cet avenant" class="text-slate-400 hover:text-red-600 text-xl leading-none px-1">&times;</button>
     </div>`;
   }
-  function renderLocAvenantRows(list){ const box = $('locadd-avenants'); if (!box) return; box.innerHTML = (Array.isArray(list) ? list : []).map(a => locAvenantRowHTML(a && a.date, a && a.loyer)).join(''); }
+  function renderLocAvenantRows(list){ const box = $('locadd-avenants'); if (!box) return; box.innerHTML = (Array.isArray(list) ? list : []).map(a => locAvenantRowHTML(a && a.date, a && a.loyer, a && a.fin)).join(''); }
   function collectLocAvenants(){
     return Array.from(document.querySelectorAll('#locadd-avenants [data-loc-avenant-row]')).map(r => {
-      const d = r.querySelector('[data-loc-av-date]'); const l = r.querySelector('[data-loc-av-loyer]');
-      const date = d ? d.value : ''; const loyer = l ? locNum(l.value) : null;
-      return (date && loyer != null && loyer > 0) ? { date, loyer } : null;
+      const d = r.querySelector('[data-loc-av-date]'); const l = r.querySelector('[data-loc-av-loyer]'); const f = r.querySelector('[data-loc-av-fin]');
+      const date = d ? d.value : ''; const loyer = l ? locNum(l.value) : null; const fin = (f && f.value) ? f.value : null;
+      // Un avenant est retenu dès qu'il a une date ET (un nouveau loyer OU une nouvelle date de fin).
+      if (!date || (loyer == null || !(loyer > 0)) && !fin) return null;
+      const rec = { date }; if (loyer != null && loyer > 0) rec.loyer = loyer; if (fin) rec.fin = fin;
+      return rec;
     }).filter(Boolean);
   }
   async function locAddFileSelected(file){
