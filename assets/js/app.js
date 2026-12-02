@@ -973,6 +973,58 @@ FP.releveKm = (function () {
     const nonSuivi = (D().vehicules || []).filter(v => !(FP.horsFlotte && FP.horsFlotte(v)) && FP.kmSuivi && !FP.kmSuivi(v)).length;
     const ordre = { jamais: 0, relancer: 1, attente: 2, ajour: 3 };
     const sorted = rows.slice().sort((a, b) => (ordre[a.statut] - ordre[b.statut]) || (a.v.immat || '').localeCompare(b.v.immat || ''));
+    // ── APERÇU (DRY-RUN) de la collecte mensuelle — lecture seule, AUCUN envoi ──
+    const apercu = (KC && KC.apercuCollecte) ? KC.apercuCollecte() : [];
+    const ac = { demande: 0, relance: 0, attente: 0, relance_envoyee: 0, recu: 0, bloque: 0 };
+    apercu.forEach(a => { ac[a.etat] = (ac[a.etat] || 0) + 1; });
+    const prochaineMs = (KC && KC.prochaineCollecte) ? KC.prochaineCollecte() : null;
+    const startMs = (KC && KC.collecteStart) ? KC.collecteStart() : null;
+    const fmtMs = (ms) => { try { return FP.date(new Date(ms).toISOString().slice(0, 10)); } catch (e) { return '—'; } };
+    const AC_META = {
+      demande:         { label: '1re demande',      ico: 'mail',            c: '#2563EB', bg: 'rgba(37,99,235,.10)' },
+      relance:         { label: 'Relance prévue',   ico: 'bell-ring',       c: '#C2410C', bg: 'rgba(194,65,12,.12)' },
+      attente:         { label: 'En attente',       ico: 'clock',           c: '#7C3AED', bg: 'rgba(124,58,237,.10)' },
+      relance_envoyee: { label: 'Relance envoyée',  ico: 'bell',            c: '#B45309', bg: 'rgba(180,83,9,.12)' },
+      bloque:          { label: 'Envoi impossible', ico: 'alert-triangle',  c: '#B91C1C', bg: 'rgba(185,28,28,.10)' },
+      recu:            { label: 'Reçu (répondu)',   ico: 'check-circle',    c: '#15803D', bg: 'rgba(21,128,61,.10)' },
+    };
+    const AC_ORDER = ['demande', 'relance', 'attente', 'relance_envoyee', 'bloque', 'recu'];
+    const envoyables = apercu.filter(a => a.etat !== 'bloque' && a.etat !== 'recu').length;
+    const acPourquoi = (a) => {
+      switch (a.etat) {
+        case 'demande': return 'Entre dans la collecte — <b>1re demande</b> à envoyer';
+        case 'relance': return 'Demandé le ' + fmtMs(a.lastSent) + ', sans réponse après J+' + relance + ' → <b>relance</b>';
+        case 'attente': return 'Demandé le ' + fmtMs(a.lastSent) + ' — relance prévue le <b>' + fmtMs(a.relanceLe) + '</b>';
+        case 'relance_envoyee': return 'Relance déjà envoyée, toujours sans réponse';
+        case 'recu': return '✓ Relevé reçu le <b>' + fmtMs(a.repAt) + '</b> (en réponse à la collecte)';
+        case 'bloque': return esc(a.motif || 'Conducteur non joignable');
+        default: return '';
+      }
+    };
+    const acRow = (a) => {
+      const M = AC_META[a.etat] || AC_META.demande;
+      const v = a.v;
+      const who = (v.chauffeur && v.chauffeur !== '—') ? esc(v.chauffeur) : '<span style="color:var(--fp-muted)">sans conducteur</span>';
+      const mail = a.email ? `<span class="ac-mail">${esc(a.email)}</span>` : '';
+      return `<div class="ac-row">
+        <span class="ac-badge" style="background:${M.bg};color:${M.c}"><i data-lucide="${M.ico}" class="w-3.5 h-3.5"></i>${M.label}</span>
+        <a href="vehicules.html?veh=${encodeURIComponent(v.id)}" class="ac-plate">${esc(v.immat || '?')}</a>
+        <span class="ac-who">${who} ${mail}</span>
+        <span class="ac-why">${acPourquoi(a)}</span>
+      </div>`;
+    };
+    const apercuSorted = apercu.slice().sort((x, y) =>
+      (AC_ORDER.indexOf(x.etat) - AC_ORDER.indexOf(y.etat)) || (x.v.immat || '').localeCompare(y.v.immat || ''));
+    const acChip = (k) => ac[k] ? `<span class="ac-chip" style="background:${AC_META[k].bg};color:${AC_META[k].c}"><i data-lucide="${AC_META[k].ico}" class="w-3.5 h-3.5"></i><b>${ac[k]}</b> ${AC_META[k].label}</span>` : '';
+    const apercuCard = (!apercu.length) ? '' : `
+      <div class="rk-card" style="border-color:rgba(37,99,235,.35)">
+        <div class="rk-head" style="margin-bottom:6px">
+          <div class="rk-title"><i data-lucide="flask-conical" class="w-5 h-5" style="color:var(--fp-accent)"></i> Aperçu de la collecte <span class="ac-sim">SIMULATION · aucun envoi</span></div>
+        </div>
+        <p style="font-size:.82rem;color:var(--fp-muted);margin:0 0 12px">Qui recevrait quoi si la collecte du cycle en cours partait maintenant (démarrée le <b>${fmtMs(startMs)}</b>${prochaineMs ? `, prochaine le <b>${fmtMs(prochaineMs)}</b>` : ''}). <b>${envoyables}</b> véhicule(s) à solliciter · <b>${ac.bloque}</b> envoi impossible · <b>${ac.recu}</b> déjà répondu. Rien n'est envoyé : c'est une simulation à valider.</p>
+        <div class="ac-chips">${AC_ORDER.map(acChip).join('')}</div>
+        <div class="ac-list">${apercuSorted.map(acRow).join('')}</div>
+      </div>`;
     const tile = (val, lbl, grad, accent) => `
       <div class="rk-tile" style="background:${grad}">
         <div class="rk-tile-val">${val}</div>
@@ -1080,6 +1132,20 @@ FP.releveKm = (function () {
         .rk-edit label{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--fp-muted)}
         .rk-edit input{width:130px;padding:8px 10px;border:1px solid var(--fp-border);border-radius:9px;background:var(--fp-surface,#fff);color:var(--fp-primary);font-size:.92rem}
         .rk-km-st{font-size:.8rem;font-weight:700}
+        .ac-sim{margin-left:8px;font-size:.66rem;font-weight:800;letter-spacing:.06em;padding:3px 8px;border-radius:9999px;background:rgba(37,99,235,.14);color:#2563EB;text-transform:uppercase}
+        .ac-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+        .ac-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:9999px;font-size:.8rem;font-weight:700}
+        .ac-chip b{font-weight:900}
+        .ac-list{display:flex;flex-direction:column;max-height:420px;overflow:auto;border:1px solid var(--fp-border);border-radius:12px}
+        .ac-row{display:grid;grid-template-columns:150px 110px 1.4fr 2fr;gap:12px;align-items:center;padding:9px 13px;border-bottom:1px solid rgba(148,163,184,.14);font-size:.86rem}
+        .ac-row:last-child{border-bottom:none}
+        @media(max-width:820px){.ac-row{grid-template-columns:1fr 1fr;grid-auto-rows:auto}.ac-why{grid-column:1/3}}
+        .ac-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;font-size:.74rem;font-weight:800;white-space:nowrap;justify-self:start}
+        .ac-plate{font-family:ui-monospace,monospace;font-weight:800;color:var(--fp-primary);text-decoration:none}
+        .ac-plate:hover{color:var(--fp-accent);text-decoration:underline}
+        .ac-who{color:var(--fp-primary);min-width:0;overflow:hidden;text-overflow:ellipsis}
+        .ac-mail{color:var(--fp-muted);font-size:.78rem}
+        .ac-why{color:var(--fp-muted);font-size:.82rem}
       </style>
       <div class="rk-wrap">
         <div class="rk-tiles">
@@ -1093,12 +1159,15 @@ FP.releveKm = (function () {
           <div class="rk-cfg">
             <div class="f"><label>Un relevé reste valable (jours)</label><input id="rk-seuil" type="number" min="1" step="1" value="${seuil}"></div>
             <div class="f"><label>Relance auto par mail si sans réponse (jours)</label><input id="rk-relance" type="number" min="1" step="1" value="${relance}"></div>
-            <div class="f"><label>Tout le monde redonne son km à partir du…</label><input id="rk-debut" type="date" value="${cfg.releveKmDebut || ''}"></div>
+            <div class="f"><label>Collecte le jour… de chaque mois</label><input id="rk-jourmois" type="number" min="1" max="28" step="1" value="${KC && KC._jourCollecte ? KC._jourCollecte() : 1}"></div>
+            <div class="f"><label>Collecte active à partir du…</label><input id="rk-debut" type="date" value="${cfg.releveKmDebut || ''}"></div>
             <button class="rk-btn" id="rk-save"><i data-lucide="check" class="w-4 h-4"></i> Enregistrer</button>
             <span id="rk-save-st" style="font-size:.8rem;color:var(--fp-muted)"></span>
           </div>
+          ${KC && KC.prochaineCollecte ? `<p style="font-size:.82rem;margin:12px 0 0;padding:9px 12px;border-radius:10px;background:rgba(37,99,235,.08);color:var(--fp-primary)"><i data-lucide="calendar-clock" class="w-4 h-4" style="display:inline;vertical-align:-2px;color:var(--fp-accent)"></i> <b>Prochaine collecte :</b> ${(function(){try{return FP.date(new Date(KC.prochaineCollecte()).toISOString().slice(0,10));}catch(e){return '—';}})()} — ce jour-là, <b>tous les véhicules suivis</b> avec un conducteur joignable reçoivent une demande de relevé, puis une <b>relance à J+${relance}</b> pour ceux qui ne répondent pas.</p>` : ''}
           <p style="font-size:.78rem;color:var(--fp-muted);margin:10px 0 0">Synchronisé sur tous tes appareils. <b>« Un relevé reste valable X jours »</b> = un véhicule est « à jour » tant qu'il a donné son km il y a moins de X jours ; passé ce délai il repasse « à faire ». <b>C'est une durée de validité, pas un « tout le monde doit répondre »</b> : plus le nombre est grand, plus les véhicules restent « à jour » longtemps. 👉 Pour <b>forcer TOUTE la flotte à redonner son km</b>, mets la <b>date du jour</b> dans « Tout le monde redonne son km à partir du… » : tous ceux qui n'ont pas donné leur km depuis cette date repassent « à faire ». La <b>relance auto par mail</b> renvoie tout seul la demande à ceux qui ne répondent pas au bout du délai. Réglages aussi dans Paramètres → Configuration.</p>
         </div>
+        ${apercuCard}
         <div class="rk-card">
           <div class="rk-head">
             <div class="rk-title"><i data-lucide="gauge" class="w-5 h-5" style="color:var(--fp-accent)"></i> Suivi des relevés <span style="font-weight:400;color:var(--fp-muted);font-size:.85rem">— ${rows.length} véhicule(s)</span></div>
@@ -1224,7 +1293,8 @@ FP.releveKm = (function () {
         const s = FP.settings.get() || {}; s.notif = Object.assign({}, s.notif || {}, {
           releveKmJours: Math.max(1, parseInt(gi('rk-seuil'), 10) || 45),
           releveKmRelanceJours: Math.max(1, parseInt(gi('rk-relance'), 10) || 7),
-          releveKmDebut: gi('rk-debut') || ''
+          releveKmDebut: gi('rk-debut') || '',
+          releveKmJourMois: Math.min(28, Math.max(1, parseInt(gi('rk-jourmois'), 10) || 1))
         });
         try { FP.settings.save(s); if (st) { st.textContent = '✓ Enregistré (synchronisé).'; st.style.color = '#15803D'; } if (_onChange) _onChange(); }
         catch (err) { if (st) { st.textContent = '⚠️ Échec.'; st.style.color = '#B91C1C'; } }
@@ -4005,6 +4075,101 @@ FP.kmCollecte = {
   // Relance MAIL la plus récente envoyée à N'IMPORTE QUEL véhicule (campagne lancée), ou null.
   _lastSentAny() {
     try { const m = (this._cache || []).reduce((mx, r) => r.sent_at ? Math.max(mx, new Date(r.sent_at).getTime()) : mx, 0); return m || null; } catch (e) { return null; }
+  },
+  // ════════════════════════════════════════════════════════════════════════════════════════════
+  // COLLECTE MENSUELLE — SOURCE UNIQUE (aperçu / dry-run en Phase 1 : NE DÉCLENCHE AUCUN ENVOI).
+  // La collecte est DISTINCTE de la validité d'affichage (`releveKmJours`, 31 j) : chaque mois, à une
+  // date précise, TOUT véhicule suivi avec un conducteur joignable par e-mail ENTRE dans la collecte,
+  // MÊME s'il est « à jour ». Une maj facture / un relevé spontané AVANT la collecte n'exempte PAS de
+  // la demande (on ne regarde que les réponses REÇUES pendant le cycle). Jour du mois réglable
+  // (`releveKmJourMois`, 1-28) ; repli sur le jour de `releveKmDebut`, sinon 1.
+  _jourCollecte() {
+    const cfg = (FP.notifCfg ? FP.notifCfg() : {});
+    let j = parseInt(cfg.releveKmJourMois, 10);
+    if (!Number.isFinite(j) || j < 1) {
+      try { if (cfg.releveKmDebut) j = new Date(String(cfg.releveKmDebut).slice(0, 10) + 'T12:00:00').getDate(); } catch (e) {}
+    }
+    if (!Number.isFinite(j) || j < 1) j = 1;
+    return Math.min(28, Math.max(1, j));   // plafonné à 28 → la date existe chaque mois
+  },
+  // Début (ms) de la collecte EN COURS = occurrence la plus récente du jour-du-mois ≤ aujourd'hui.
+  // Jamais avant `releveKmDebut` (date d'activation) si elle est définie.
+  collecteStart(ref) {
+    const now = ref ? new Date(ref) : new Date();
+    const j = this._jourCollecte();
+    let d = new Date(now.getFullYear(), now.getMonth(), j, 0, 0, 0, 0);
+    if (d.getTime() > now.getTime()) d = new Date(now.getFullYear(), now.getMonth() - 1, j, 0, 0, 0, 0);
+    try {
+      const cfg = (FP.notifCfg ? FP.notifCfg() : {});
+      if (cfg.releveKmDebut) {
+        const deb = new Date(String(cfg.releveKmDebut).slice(0, 10) + 'T00:00:00');
+        if (!isNaN(deb) && d.getTime() < deb.getTime()) return deb.getTime();
+      }
+    } catch (e) {}
+    return d.getTime();
+  },
+  // Prochaine date de collecte (ms), strictement après aujourd'hui.
+  prochaineCollecte(ref) {
+    const now = ref ? new Date(ref) : new Date();
+    const j = this._jourCollecte();
+    let d = new Date(now.getFullYear(), now.getMonth(), j, 0, 0, 0, 0);
+    if (d.getTime() <= now.getTime()) d = new Date(now.getFullYear(), now.getMonth() + 1, j, 0, 0, 0, 0);
+    return d.getTime();
+  },
+  // Motif détaillé quand un véhicule suivi N'EST PAS joignable (sinon ''). Même logique que `emailDe`,
+  // mais renvoie la RAISON (pour le suivi « envoi impossible + motif »).
+  motifNonEnvoyable(v) {
+    try {
+      const nm = v && v.chauffeur && String(v.chauffeur).trim();
+      if (!nm || nm === '—') return 'Aucun conducteur attribué au véhicule';
+      const c = FP.conducteurs.find(nm);
+      if (!c) return 'Conducteur « ' + nm + ' » introuvable dans les fiches conducteurs';
+      if (String(nm).split(/\s+/).length === 1 && FP.normPrenom) {
+        const k = FP.normPrenom(nm);
+        const emails = [...new Set((FP.conducteursTous ? FP.conducteursTous() : [])
+          .filter(x => x && !x.masque && FP.normPrenom(x.prenom || x.name || x.key) === k && String(x.email || '').trim())
+          .map(x => String(x.email).trim().toLowerCase()))];
+        if (emails.length >= 2) return 'Prénom « ' + nm + ' » ambigu (plusieurs conducteurs) — préciser Prénom + Nom';
+      }
+      if (!String(c.email || '').trim()) return 'Pas d\'e-mail sur la fiche de ' + ((FP.conducteurs.displayName && FP.conducteurs.displayName(c)) || nm);
+      return '';
+    } catch (e) { return 'Conducteur non résolu'; }
+  },
+  // ⚠️ APERÇU (DRY-RUN) de la collecte mensuelle — NE DÉCLENCHE AUCUN ENVOI. Pour CHAQUE véhicule suivi,
+  // dit ce qui se passerait sur le cycle de collecte EN COURS :
+  //   • 'recu'            : un relevé VALABLE a été transmis EN RÉPONSE pendant le cycle (used_at ≥ début) ;
+  //   • 'demande'         : recevrait la 1re demande (aucune demande envoyée ce cycle) ;
+  //   • 'attente'         : demande envoyée, J+relance pas encore atteint (relance prévue le …) ;
+  //   • 'relance'         : demande envoyée, pas de réponse après J+relance → relancerait ;
+  //   • 'relance_envoyee' : relance déjà partie, toujours sans réponse ;
+  //   • 'bloque'          : suivi mais NON joignable (+ motif).
+  // ⚠️ Une maj facture pendant le cycle ne compte PAS comme réponse (on lit km_requests reçus, gatés QR).
+  apercuCollecte(ref) {
+    const KC = this;
+    const now = ref ? new Date(ref).getTime() : Date.now();
+    const start = KC.collecteStart(ref);
+    const cfg = (FP.notifCfg ? FP.notifCfg() : {});
+    const relanceJours = Math.max(1, parseInt(cfg.releveKmRelanceJours, 10) || 1);
+    const vehs = ((window.FP_DATA && FP_DATA.vehicules) || []).filter(v =>
+      !(FP.horsFlotte && FP.horsFlotte(v)) && (!FP.kmSuivi || FP.kmSuivi(v)));
+    return vehs.map(v => {
+      const email = KC.emailDe(v);
+      const motif = email ? '' : KC.motifNonEnvoyable(v);
+      const reps = KC.recusComptesDe(v).filter(r => new Date(r.used_at).getTime() >= start);
+      const repAt = reps.length ? new Date(reps[0].used_at).getTime() : null;
+      const sentThis = (KC._cache || []).filter(r => r.vehicule_id === v.id && r.sent_at
+        && new Date(r.sent_at).getTime() >= start);
+      const lastSent = sentThis.length ? Math.max.apply(null, sentThis.map(r => new Date(r.sent_at).getTime())) : null;
+      const relanceDeja = sentThis.some(r => r.source === 'relance');
+      let etat;
+      if (repAt) etat = 'recu';
+      else if (!email) etat = 'bloque';
+      else if (!lastSent) etat = 'demande';
+      else if (relanceDeja) etat = 'relance_envoyee';
+      else if (Math.floor((now - lastSent) / 86400000) >= relanceJours) etat = 'relance';
+      else etat = 'attente';
+      return { v, email, motif, etat, repAt, lastSent, relanceLe: lastSent ? lastSent + relanceJours * 86400000 : null };
+    });
   },
   // Date (ms) À PARTIR DE LAQUELLE un relevé QR spontané COMPTE comme réponse. L'utilisateur « demande le
   // km » dès qu'il a : (a) envoyé une relance mail à CE véhicule, (b) fixé la date de cycle « tout le monde
@@ -11785,6 +11950,7 @@ FP.notifCfg = () => {
     releveKmJours: num(n.releveKmJours, 45),   // rappel « relevé km » : tous les X jours (défaut 45 = 1 mois et demi)
     releveKmDebut: (typeof n.releveKmDebut === 'string' && n.releveKmDebut.trim()) ? n.releveKmDebut.trim() : '', // date d'ancrage du cycle (optionnelle)
     releveKmRelanceJours: num(n.releveKmRelanceJours, 7), // demande de km envoyée par mail sans réponse : relancer après X jours (défaut 7)
+    releveKmJourMois: Math.min(28, Math.max(1, num(n.releveKmJourMois, 1))), // jour du mois de la collecte mensuelle (1-28)
     leasingFinMois: num(n.leasingFinMois, 2),  // anticipation d'alerte « fin de leasing » (mois avant la fin ; défaut 2)
     immobiliseJours: num(n.immobiliseJours, 15), // alerte « véhicule immobilisé » après X jours (défaut 15)
     consoSeuilPct: num(n.consoSeuilPct, 60),   // alerte conso carburant : hausse ≥ X % vs moyenne du véhicule (défaut 60 %)
