@@ -269,6 +269,10 @@
       '.gav-statut{font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;border-radius:9999px;padding:1px 8px;background:#F1F5F9;color:#475569}',
       '.gav-confirme{background:#DCFCE7;color:#166534}.gav-applique{background:#DBEAFE;color:#1E3A8A}.gav-ignore{background:#F1F5F9;color:#64748B}.gav-corrige{background:#FEF3C7;color:#78350F}.gav-areprendre{background:#FEF3C7;color:#92400E}.gav-ouvert{background:#FEF3C7;color:#92400E}',
       '.gav-empty{text-align:center;color:var(--fp-muted,#64748B);font-size:.9rem;padding:26px 10px}',
+      '.gav-clean{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:9px 13px;font-size:.82rem;color:#1E3A8A}',
+      'body.fp-dark .gav-clean{background:#0b1220;border-color:#1E3A8A;color:#BFDBFE}',
+      '.gav-clean>span{flex:1;min-width:160px}',
+      '.gav-clean .btn{font-size:.8rem;flex:0 0 auto}',
       /* Le PDF s'ouvre via le LECTEUR COMMUN Parc Pilot (FP.docReview.openOverlay) → styles .fpdr-* (styles.css). */
       '@media(max-width:760px){',
       '  .gav-md{grid-template-columns:1fr}',
@@ -352,6 +356,35 @@
   // Règle « en attente » (SOURCE UNIQUE, testable) : statut vide/null ou 'a_verifier'. Utilisée par le
   // compteur de l'onglet, le compteur de la carte Tableau de bord ET la pastille → cohérence garantie.
   A._estPending = function (it) { var s = (it && it.statut) || ''; return !s || s === 'a_verifier'; };
+  // ─── E-MAILS SORTANTS PARC PILOT déjà remontés à tort (nettoyage des entrées créées AVANT le marqueur) ───
+  // Les envois futurs portent l'en-tête X-Parc-Pilot-Sent et sont exclus à la source (gmail-actions). Pour les
+  // entrées DÉJÀ dans la file, on les repère par MESSAGE : objet = modèle d'envoi PP (relevé km / rappel garage)
+  // ET/OU expéditeur = adresse d'envoi de la société. Une VRAIE réponse de salarié (autre objet/expéditeur) n'y entre pas.
+  A._adressesEnvoiPP = function () {
+    var out = [];
+    try {
+      var s = (window.FP && FP.settings && FP.settings.get()) || {};
+      var p = s.profil || {};
+      [p.mailExpediteur, p.mailCopie, p.mailDomaineEnvoi].forEach(function (a) {
+        if (!a) return; String(a).split(/[,;\s]+/).forEach(function (x) { x = String(x).trim().toLowerCase().replace(/^@/, ''); if (x) out.push(x); });
+      });
+    } catch (e) {}
+    return out;
+  };
+  A._estSortantPP = function (it) {
+    var from = String((it && it.from_email) || '').toLowerCase().trim();
+    var subj = String((it && it.objet) || '');
+    // Objet = modèle d'envoi Parc Pilot (demande/relance de relevé km, rappel garage/CT).
+    var tmpl = /^\s*relev[eé]\s+kilom[eé]trique\s*[—–-]/i.test(subj) || /^\s*rappel\s*:/i.test(subj) || /\(rappel\)\s*$/i.test(subj);
+    if (!tmpl) return false;
+    // Corroboré par l'expéditeur = l'adresse (ou le domaine) d'envoi de la société → origine PP confirmée.
+    var adrs = A._adressesEnvoiPP();
+    var dom = from.indexOf('@') >= 0 ? from.slice(from.indexOf('@') + 1) : '';
+    var fromPP = !!from && adrs.some(function (a) { return a === from || (dom && (a === dom || dom.endsWith('.' + a))); });
+    // Objet modèle PP suffit (ces objets ne viennent pas de tiers) ; l'expéditeur PP renforce la certitude.
+    return tmpl && (fromPP || !adrs.length || !!from);
+  };
+  A._sortantsPP = function () { return (A._items || []).filter(function (it) { return A._estPending(it) && A._estSortantPP(it); }); };
   A._pending = function () { return (A._items || []).filter(A._estPending).length; };
   // Date de réception (ms) pour trier « du plus récent au plus ancien ». Repli cree_le.
   A._recu = function (it) { var d = it && (it.recu_le || it.cree_le); var t = d ? new Date(d).getTime() : 0; return isNaN(t) ? 0 : t; };
@@ -425,6 +458,7 @@
       else if (st === 'tous') okStatut = true;
       else if (st === 'a_verifier') okStatut = (s === 'a_verifier');
       else if (st === 'a_reprendre') okStatut = A._estAReprendre(it);
+      else if (st === 'sortantpp') okStatut = (s === 'a_verifier') && A._estSortantPP(it);
       else okStatut = (s === st);
       return okStatut && A._match(it, A._q);
     });
@@ -436,13 +470,24 @@
     // Sélection : garde l'item courant s'il est encore visible, sinon le premier.
     if (!items.some(function (x) { return x.id === A._selId; })) A._selId = items.length ? items[0].id : null;
     var nA = A._pending();
+    var nSort = A._sortantsPP().length;   // e-mails sortants Parc Pilot déjà remontés à tort (à retirer)
+    var filtOpts = ['a_verifier|À vérifier', 'a_reprendre|À reprendre', 'ouvert|Ouverts (à finaliser)', 'tous|Tous', 'confirme|Confirmés', 'applique|Enregistrés', 'corrige|Corrigés', 'ignore|Ignorés', 'retire|Retirés'];
+    if (nSort || A._state === 'sortantpp') filtOpts.splice(1, 0, 'sortantpp|📤 Envoyés par Parc Pilot');
     var bar = '<div class="gav-bar">'
       + '<span style="font-weight:800;color:var(--fp-primary)">📨 À vérifier (mails)</span>'
       + '<span class="gav-statut" style="background:#FEE2E2;color:#B91C1C">' + nA + ' en attente</span>'
       + '<select id="gav-filter" class="text-sm border border-slate-200 rounded-lg px-2 py-1" style="margin-left:auto">'
-      + ['a_verifier|À vérifier', 'a_reprendre|À reprendre', 'ouvert|Ouverts (à finaliser)', 'tous|Tous', 'confirme|Confirmés', 'applique|Enregistrés', 'corrige|Corrigés', 'ignore|Ignorés', 'retire|Retirés']
-          .map(function (o) { var p = o.split('|'); return '<option value="' + p[0] + '"' + (p[0] === A._state ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
+      + filtOpts.map(function (o) { var p = o.split('|'); return '<option value="' + p[0] + '"' + (p[0] === A._state ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
       + '</select></div>';
+    // Bandeau de NETTOYAGE : propose de retirer d'un coup les e-mails envoyés par Parc Pilot (copies) de la file.
+    var cleanup = '';
+    if (nSort && A._state !== 'sortantpp') {
+      cleanup = '<div class="gav-clean"><span>📤 <b>' + nSort + '</b> e-mail' + (nSort > 1 ? 's' : '') + ' envoyé' + (nSort > 1 ? 's' : '') + ' par Parc Pilot (copie' + (nSort > 1 ? 's' : '') + ') sont dans la file — ils ne devraient pas y être.</span>'
+        + '<button type="button" class="btn btn-outline gav-clean-see">Voir la liste</button></div>';
+    } else if (A._state === 'sortantpp' && nSort) {
+      cleanup = '<div class="gav-clean"><span>Ces <b>' + nSort + '</b> e-mail' + (nSort > 1 ? 's' : '') + ' ont été <b>envoyés par Parc Pilot</b>. Les retirer ne touche ni les mails Gmail, ni les vraies réponses, ni le journal des envois.</span>'
+        + '<button type="button" class="btn btn-dark gav-clean-go">🧹 Tout retirer de la file (' + nSort + ')</button></div>';
+    }
     var sel = items.filter(function (x) { return x.id === A._selId; })[0] || null;
     var emptyMsg = A._q
       ? '<div class="gav-empty">Aucun mail trouvé pour « ' + esc(A._q) + ' ».</div>'
@@ -456,7 +501,7 @@
     var md = '<div class="gav-md' + (A._showDetail ? ' show-detail' : '') + '">'
       + leftCol
       + '<div class="gav-detail">' + A.detailHtml(sel) + '</div></div>';
-    host.innerHTML = '<div class="card p-5"><div class="gav-wrap">' + bar + md + '</div></div>';
+    host.innerHTML = '<div class="card p-5"><div class="gav-wrap">' + bar + cleanup + md + '</div></div>';
     try { window.lucide && lucide.createIcons && lucide.createIcons(); } catch (e) {}
     A.wire(host);
     // Garde le focus dans la recherche pendant la frappe (le re-rendu recrée l'input).
@@ -467,6 +512,8 @@
   A.wire = function (host) {
     var f = document.getElementById('gav-filter');
     if (f) f.addEventListener('change', function () { A._state = f.value; A._selId = null; A._showDetail = false; A.paint(host); });
+    var cs = host.querySelector('.gav-clean-see'); if (cs) cs.addEventListener('click', function () { A._state = 'sortantpp'; A._selId = null; A._showDetail = false; A.paint(host); });
+    var cg = host.querySelector('.gav-clean-go'); if (cg) cg.addEventListener('click', function () { A.retirerSortantsPP(host); });
     // Recherche : filtre à la frappe (débouncé), garde le focus, croix pour effacer.
     var qi = document.getElementById('gav-q');
     if (qi) qi.addEventListener('input', function () {
@@ -770,6 +817,32 @@
     var prev = (it.payload && it.payload.statutAvant) || 'a_verifier';
     A.majStatut(it.id, prev).then(function () { toast('Mail restauré.'); A._after(host, it.id, prev); })
       .catch(function (e) { err('Impossible de restaurer : ' + (e.message || e)); });
+  };
+  // Retrait EN LOT des e-mails envoyés par Parc Pilot (copies) — uniquement de la file (statut 'retire',
+  // réversible). Ne touche ni Gmail, ni les vraies réponses, ni le journal des envois. Le compteur se recalcule
+  // et, les envois futurs portant l'en-tête X-Parc-Pilot-Sent, la prochaine synchro ne les recrée pas.
+  A.retirerSortantsPP = function (host) {
+    var list = A._sortantsPP();
+    if (!list.length) { toast('Aucun e-mail Parc Pilot à retirer.'); return; }
+    if (!confirm('Retirer ' + list.length + ' e-mail(s) envoyé(s) par Parc Pilot de la file « À vérifier » ?\n\nLes mails Gmail, les vraies réponses des salariés et le journal des envois restent intacts. La synchronisation ne les recréera pas.')) return;
+    var busy = (window.FP && FP.busy) ? FP.busy('Retrait… 0/' + list.length) : null;
+    var done = 0, fail = 0;
+    var next = function (i) {
+      if (i >= list.length) {
+        if (busy) { var m = '🧹 ' + done + ' retiré(s)' + (fail ? ' · ' + fail + ' échec(s)' : ''); fail ? busy.fail(m) : busy.done(m); }
+        else toast(done + ' e-mail(s) retiré(s).');
+        if (A._state === 'sortantpp' && !A._sortantsPP().length) A._state = 'a_verifier';
+        A.paint(host); try { A.updateTabBadge(); } catch (e) {}
+        return;
+      }
+      var it = list[i];
+      var pl = Object.assign({}, it.payload || {}, { statutAvant: it.statut || 'a_verifier', sortantPP: true });
+      A.majStatut(it.id, 'retire', { payload: pl })
+        .then(function () { it.payload = pl; it.statut = 'retire'; done++; })
+        .catch(function () { fail++; })
+        .then(function () { if (busy && busy.update) busy.update('Retrait… ' + (done + fail) + '/' + list.length); next(i + 1); });
+    };
+    next(0);
   };
 
   // Extrait un n° de facture plausible d'un texte (ex. « F-2026-627 », « 2026-627 »).

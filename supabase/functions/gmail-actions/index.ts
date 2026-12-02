@@ -83,6 +83,9 @@ function parseFull(msg: any) {
     snippet: String((msg && msg.snippet) || ""), dateISO,
     headers: { references: headerOf(headers, "References"), inReplyTo: headerOf(headers, "In-Reply-To") },
     labels: Array.isArray(msg && msg.labelIds) ? msg.labelIds : [],
+    // Marqueur « envoyé par Parc Pilot » (en-tête posé par send-email / km-relance) → la copie reçue est
+    // exclue de la file « À vérifier » (par message, pas par adresse/objet). Cf. triage T.classify.
+    ppOutgoing: !!headerOf(headers, "X-Parc-Pilot-Sent"),
     pdfs, hasPdf: pdfs.length > 0,
   };
 }

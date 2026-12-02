@@ -510,7 +510,7 @@ Deno.serve(async (req) => {
     const prenom = String(chauffeur || veh.chauffeur || "").trim().split(/\s+/)[0] || "";
     const link = BASE + "?t=" + token;
     const mail = buildMail({ prenom, immat: veh.immat || "", marque: ((veh.marque || "") + " " + (veh.modele || "")).trim(), link, nomSoc, logoUrl, relance, lang, modele: pickTxt(p.mailModeleReleveKm, p.mailModeleReleveKm_en, DEF_RELEVEKM, DEF_RELEVEKM_EN, lang), objet: pickTxt(p.mailObjetRelevekm, p.mailObjetRelevekm_en, DEF_OBJ_RELEVEKM, DEF_OBJ_RELEVEKM_EN, lang) });
-    const payload: Record<string, unknown> = { from, to: [email], subject: mail.subject, html: mail.html, text: mail.text };
+    const payload: Record<string, unknown> = { from, to: [email], subject: mail.subject, html: mail.html, text: mail.text, headers: { "X-Parc-Pilot-Sent": "1" } };
     if (replyTo) payload.reply_to = replyTo;
     try {
       const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -651,7 +651,7 @@ Deno.serve(async (req) => {
         }
         const _motif = _tr.text;
         const mail = buildCtMail({ prenom, immat: veh.immat || "", marque: ((veh.marque || "") + " " + (veh.modele || "")).trim(), dateFr, dateIso: demain, nomSoc, logoUrl, lang: _lang, motif: _motif, modele: pickTxt(p.mailModeleRappelGarage, p.mailModeleRappelGarage_en, DEF_RAPPELGARAGE, DEF_RAPPELGARAGE_EN, _lang), objet: pickTxt(p.mailObjetRappelgarage, p.mailObjetRappelgarage_en, DEF_OBJ_RAPPELGARAGE, DEF_OBJ_RAPPELGARAGE_EN, _lang) });
-        const payload: Record<string, unknown> = { from, to: toList, subject: mail.subject, html: mail.html, text: mail.text };
+        const payload: Record<string, unknown> = { from, to: toList, subject: mail.subject, html: mail.html, text: mail.text, headers: { "X-Parc-Pilot-Sent": "1" } };
         if (replyTo) payload.reply_to = replyTo;
         if (mail.ics) payload.attachments = [{ filename: "rendez-vous.ics", content: mail.ics, content_type: "text/calendar" }];
         // PDF du garage rattaché au véhicule (exception vehGarage OU règle garageParMarque) → joint au
