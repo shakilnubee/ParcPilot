@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202k">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202l">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202k"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202l"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202k">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202l">
 <style>
   .filter-chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .filter-chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -426,7 +426,7 @@
       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
         <div class="kpi"><div class="kpi-label">Véhicules en leasing</div><div class="kpi-value" id="kpi-bpce-nb">—</div></div>
         <div class="kpi"><div class="kpi-label">Loyer mensuel total</div><div class="kpi-value" id="kpi-bpce-mens" style="color:var(--fp-primary)">—</div><div class="kpi-delta">TTC / mois</div></div>
-        <div class="kpi"><div class="kpi-label">Engagement total</div><div class="kpi-value" id="kpi-bpce-total" style="color:var(--fp-primary)">—</div><div class="kpi-delta">loyers × durée</div></div>
+        <div class="kpi"><div class="kpi-label">Engagement total</div><div class="kpi-value" id="kpi-bpce-total" style="color:var(--fp-primary)">—</div><div class="kpi-delta">loyers prévus · avenants inclus</div></div>
         <div class="kpi"><div class="kpi-label">Loyer moyen / mois</div><div class="kpi-value" id="kpi-bpce-moy" style="color:var(--fp-primary)">—</div></div>
       </div>
 
@@ -834,8 +834,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202k"></script>
-<script src="../assets/js/supabase-client.js?v=20261202k"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202l"></script>
+<script src="../assets/js/supabase-client.js?v=20261202l"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -851,11 +851,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202k"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202l"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261202k"></script>
+<script src="../assets/js/app.min.js?v=20261202l"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2106,7 +2106,11 @@
       if (mens > 0) {
         mensTotal += mens; nbAvecLoyer++;
         const l = FP.leasingInfo(v);
-        engagementTotal += mens * ((l && l.dureeMois) || 36);
+        const dureeM = ((l && l.dureeMois) || 36);
+        // Engagement = Σ des loyers PAR PÉRIODE (avenants inclus) sur toute la durée, via FP.leasingEngagement
+        // (repli loyer × durée si pas de date de début / pas d'avenant → aucune régression).
+        const engUn = (FP.leasingEngagement) ? FP.leasingEngagement({ debut: (cRaw && cRaw.debut), dureeMois: dureeM, loyer: (offerLoyer != null ? (cRaw && cRaw.loyer) : mens), avenants: (cRaw && cRaw.avenants) }) : null;
+        engagementTotal += (engUn != null ? engUn : (mens * dureeM));
       }
     });
 
@@ -4111,7 +4115,14 @@
     };
     const termineLoc = (c) => !!(FP.leasingTermine && FP.leasingTermine(c));
     const mensTotal = matched.reduce((s,x)=> s + (termineLoc(x.c) ? 0 : curLoyerLoc(x.c)), 0);
-    const engTotal  = matched.reduce((s,x)=> s + (curLoyerLoc(x.c) * (Number(x.c.dureeMois)||0)), 0);
+    // Loyer de BASE (offre + override facture, AVANT avenants) pour sommer l'engagement par période.
+    const baseLoyerLoc = (c) => { const ik = (c.immat || (typeof autoImmatLoc === 'function' ? autoImmatLoc(c) : '') || '').toUpperCase(); const ov = (ik && FP.leasingOverride) ? FP.leasingOverride(ik).loyer : null; return (ov != null && ov !== '') ? Number(ov) : (+c.loyerTTC || 0); };
+    // Engagement = Σ des loyers PAR PÉRIODE (avenants inclus) sur toute la durée (repli loyer courant × durée).
+    const engTotal  = matched.reduce((s,x)=> {
+      const c = x.c, dureeM = Number(c.dureeMois) || 0;
+      const engUn = (FP.leasingEngagement) ? FP.leasingEngagement({ debut: c.debut, dureeMois: dureeM, loyer: baseLoyerLoc(c), avenants: c.avenants }) : null;
+      return s + (engUn != null ? engUn : (curLoyerLoc(c) * dureeM));
+    }, 0);
     const nbAvecLoyer = matched.reduce((n,x)=> n + (curLoyerLoc(x.c) > 0 ? 1 : 0), 0);
     // Recherche (comme BPCE) : ne filtre QUE les lignes affichées, pas les KPIs (totaux du loueur).
     const q = FP.norm(localeaseSearch).trim();

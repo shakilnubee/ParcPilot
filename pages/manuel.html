@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202k">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202l">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202k"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202l"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202k">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202l">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -306,6 +306,7 @@
         <div class="man-item"><b>Permis</b> et <b>pièces d'identité</b> : expiré ou &lt; 60 j → rouge ; 60-120 j → orange.</div>
         <div class="man-item"><b>Révisions</b> : dépassée → rouge ; sinon alerte quand il reste ≤ 1000 km ou ≤ 30 j (réglable).</div>
         <div class="man-item"><b>Leasing</b> : dépassement km projeté → rouge/orange (avec pénalité estimée) ; fin de contrat &lt; 90 j → rouge, &lt; 180 j → orange.</div>
+        <div class="man-item"><b>🧮 Engagement total — avenants pris en compte</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Corrigé</span> — l'<b>Engagement total</b> (section Leasing) additionne désormais les <b>loyers prévus par période</b> sur toute la durée du contrat, en tenant compte des <b>avenants</b> (changements de loyer datés). Exemple : 12 mois à 500 € puis 24 mois à 550 € → <b>19 200 €</b> (12×500 + 24×550), et non plus « loyer actuel × durée » (qui donnait 19 800 €). Les contrats <b>sans avenant</b> sont inchangés. Même moteur que « Total versé » (<code>FP.leasingEngagement</code>/<code>leasingTotalVerse</code>), repris dans les fiches, le KPI et les exports.</div>
         <div class="man-item"><b>Sinistres</b> en attente de remboursement (orange) et <b>budget d'entretien</b> dépassé (orange).</div>
         <div class="man-item"><b>Immobilisation</b> : un véhicule marqué « immobilisé » (dashboard → Raccourcis → « Marquer un véhicule immobilisé ») qui le reste depuis + de X jours (défaut <b>15 j</b>, réglable dans Paramètres → Notifications). <b>Pour lever l'immobilisation</b>, tu as maintenant un bouton <b>« ✓ Lever l'immobilisation »</b> directement <b>sur l'alerte</b> (page Suivi &amp; alertes, en face du véhicule) — plus besoin de rouvrir le raccourci du dashboard. Les deux endroits agissent sur le même réglage (synchronisé sur tous tes appareils).</div>
         <div class="man-item"><b>Carburant — conso anormale</b> : la dépense carburant d'un mois clos dépasse la moyenne du véhicule de <b>≥ 60 %</b> (réglable). <b>Masquable par véhicule</b> si tu connais la raison (gros déplacement, plein exceptionnel…).</div>
@@ -1251,8 +1252,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202k"></script>
-<script src="../assets/js/supabase-client.js?v=20261202k"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202l"></script>
+<script src="../assets/js/supabase-client.js?v=20261202l"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1268,10 +1269,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202k"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202l"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261202k"></script>
+<script src="../assets/js/app.min.js?v=20261202l"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
