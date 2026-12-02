@@ -161,13 +161,17 @@ Deno.serve(async (req) => {
   if (msg.replyTo) payload.reply_to = String(msg.replyTo);
   // En-têtes personnalisés (fil de discussion : Message-ID / In-Reply-To / References →
   // une relance d'amende arrive DANS LE MÊME FIL que le 1er e-mail). Transmis tels quels à Resend.
+  const h: Record<string, string> = {};
   if (msg.headers && typeof msg.headers === "object" && !Array.isArray(msg.headers)) {
-    const h: Record<string, string> = {};
     for (const [k, v] of Object.entries(msg.headers as Record<string, unknown>)) {
       if (v != null && String(v).trim()) h[String(k)] = String(v);
     }
-    if (Object.keys(h).length) payload.headers = h;
   }
+  // ⚠️ MARQUEUR « ENVOYÉ PAR PARC PILOT » (par message) : si la copie de cet e-mail revient dans la boîte
+  // Gmail connectée, gmail-actions l'EXCLUT de la file « À vérifier » grâce à cet en-tête (jamais sur la
+  // seule adresse/objet/fil). Une vraie réponse d'un salarié (nouveau message, sans cet en-tête) reste traitée.
+  h["X-Parc-Pilot-Sent"] = "1";
+  payload.headers = h;
   // Pièces jointes : chaque entrée = { filename, path } (URL distante que Resend télécharge)
   // OU { filename, content } (contenu base64). On transmet tel quel à Resend.
   if (Array.isArray(msg.attachments) && msg.attachments.length) {

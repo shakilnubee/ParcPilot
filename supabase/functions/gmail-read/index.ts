@@ -43,7 +43,7 @@ function profileToAcces(p: { is_admin?: boolean; role?: string } | null) {
 
 // ---- Parseur PUR d'un message Gmail (format=full) → forme Parc Pilot (testable) ----
 type Pdf = { filename: string; attachmentId: string; size: number };
-type Parsed = { id: string; threadId: string; from: string; fromEmail: string; subject: string; date: string; snippet: string; pdfs: Pdf[]; hasPdf: boolean };
+type Parsed = { id: string; threadId: string; from: string; fromEmail: string; subject: string; date: string; snippet: string; ppOutgoing: boolean; pdfs: Pdf[]; hasPdf: boolean };
 
 function headerOf(headers: Array<{ name?: string; value?: string }> | undefined, name: string): string {
   const h = (headers || []).find((x) => (x.name || "").toLowerCase() === name.toLowerCase());
@@ -85,6 +85,8 @@ export function parseGmailMessage(msg: any): Parsed {
     subject: headerOf(headers, "Subject"),
     date: headerOf(headers, "Date"),
     snippet: String((msg && msg.snippet) || ""),
+    // Marqueur « envoyé par Parc Pilot » → exclu de l'aperçu « Tester la config » comme de la file.
+    ppOutgoing: !!headerOf(headers, "X-Parc-Pilot-Sent"),
     pdfs,
     hasPdf: pdfs.length > 0,
   };
