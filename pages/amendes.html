@@ -718,8 +718,8 @@
     label = (label || '').trim() || 'Document';
     let url = '';
     try { url = await FP.uploadScan(file, 'pieces', { name: a.numeroAvis ? 'piece-' + a.numeroAvis : 'piece' }) || ''; }
-    catch (e) { console.error(e); alert("Le document n'a pas pu être envoyé. Réessaie."); return; }
-    if (!url) { alert("Le document n'a pas pu être envoyé. Réessaie."); return; }
+    catch (e) { console.error(e); FP.notifyError("Le document n'a pas pu être envoyé. Réessaie."); return; }
+    if (!url) { FP.notifyError("Le document n'a pas pu être envoyé. Réessaie."); return; }
     const list = Array.isArray(a.pieces) ? a.pieces.slice() : [];
     if (list.some(p => p.url === url)) { openDrawer(a.id); return; } // anti-doublon (même fichier)
     list.push({ id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), label, url, date: new Date().toISOString().slice(0, 10) });
@@ -1186,7 +1186,7 @@
     const EXPEDITEUR = _prof.mailExpediteur || '';
     const COPIE_MAIL = _prof.mailCopie || '';
     if (!EXPEDITEUR) {
-      alert("Aucune adresse d'envoi n'est configurée pour cette société.\nRenseigne-la dans Paramètres → Sociétés (e-mail d'envoi des amendes).");
+      FP.notifyError("Aucune adresse d'envoi n'est configurée pour cette société.\nRenseigne-la dans Paramètres → Sociétés (e-mail d'envoi des amendes).");
       return;
     }
     const to = lookupEmail(a.prenom);
@@ -1219,12 +1219,12 @@
     let avisSigned = null;
     if (a.avisUrl) {
       if (!(window.FP && FP.signedScanUrl)) {
-        alert("⚠️ Impossible de préparer la pièce jointe (fonction indisponible).\n\nE-mail NON envoyé. Recharge la page (Ctrl+Maj+R) et réessaie.");
+        FP.notifyError("⚠️ Impossible de préparer la pièce jointe (fonction indisponible).\n\nE-mail NON envoyé. Recharge la page (Ctrl+Maj+R) et réessaie.");
         return;
       }
       try { avisSigned = await FP.signedScanUrl(a.avisUrl, 600); } catch (e) { console.warn('[avis PJ]', e); } // 10 min : Resend télécharge la PJ à l'envoi → fenêtre courte = plus sûr si le lien fuit
       if (!avisSigned) {
-        alert("⚠️ Impossible de joindre l'avis de contravention (le PDF n'a pas pu être récupéré).\n\nE-mail NON envoyé — pour éviter d'envoyer une amende SANS sa pièce jointe. Réessaie dans un instant.");
+        FP.notifyError("⚠️ Impossible de joindre l'avis de contravention (le PDF n'a pas pu être récupéré).\n\nE-mail NON envoyé — pour éviter d'envoyer une amende SANS sa pièce jointe. Réessaie dans un instant.");
         return;
       }
       attachments = [{ filename: `avis-${a.numeroAvis || 'contravention'}.pdf`, path: avisSigned }];
@@ -1415,7 +1415,7 @@
       else if (st === 'no-config') { noConfig = true; break; }
       else errs.push(a);
     }
-    if (noConfig) { alert("Aucune adresse d'envoi n'est configurée pour cette société.\nRenseigne-la dans Paramètres → Sociétés (e-mail d'envoi des amendes)."); return; }
+    if (noConfig) { FP.notifyError("Aucune adresse d'envoi n'est configurée pour cette société.\nRenseigne-la dans Paramètres → Sociétés (e-mail d'envoi des amendes)."); return; }
     const lbl = a => `${a.prenom || '?'}${a.numeroAvis ? ' (' + a.numeroAvis + ')' : ''}`;
     let msg = `✓ ${sent} e-mail(s) envoyé(s).`;
     if (noMail.length) msg += `\n\n${noMail.length} sans e-mail conducteur (ignorée·s) : ${noMail.slice(0, 8).map(lbl).join(', ')}${noMail.length > 8 ? '…' : ''}`;
@@ -2102,7 +2102,7 @@
     if (raw === null) return; // annulé
     const clean = String(raw).trim().replace(/\s/g, '').replace(',', '.').replace(/[^\d.]/g, '');
     const val = clean === '' ? null : parseFloat(clean);
-    if (clean !== '' && (isNaN(val) || val < 0)) { alert('Montant invalide.'); return; }
+    if (clean !== '' && (isNaN(val) || val < 0)) { FP.notifyError('Montant invalide.'); return; }
     FP.history.commit();
     FP.setAmendeMontantPaye(a.id, val);
     renderKPIs(); renderTable(); renderCharts();
@@ -2123,8 +2123,8 @@
     }
     let url = '';
     try { url = await FP.uploadScan(file, 'justificatifs', { name: a.numeroAvis ? 'justif-' + a.numeroAvis : '' }) || ''; }
-    catch (e) { console.error(e); alert("Le justificatif n'a pas pu être envoyé. Réessaie."); return; }
-    if (!url) { alert("Le justificatif n'a pas pu être envoyé. Réessaie."); return; }
+    catch (e) { console.error(e); FP.notifyError("Le justificatif n'a pas pu être envoyé. Réessaie."); return; }
+    if (!url) { FP.notifyError("Le justificatif n'a pas pu être envoyé. Réessaie."); return; }
     const intent = justifIntent; justifIntent = 'pay'; // on consomme l'intention
     // --- Justificatif de DÉSIGNATION → statut « désignée » (jamais « payée ») ---
     if (intent === 'designate') {
@@ -2322,7 +2322,7 @@
       // Pas encore de justificatif → on l'exige : ouverture du sélecteur de fichier.
       // C'est l'upload (intent 'designate') qui passera l'amende en « désignée ».
       justifIntent = 'designate';
-      alert("Pour marquer cette amende comme « Désignée », joignez d'abord le justificatif de désignation (le document prouvant que le conducteur a été désigné).");
+      FP.notifyError("Pour marquer cette amende comme « Désignée », joignez d'abord le justificatif de désignation (le document prouvant que le conducteur a été désigné).");
       $('justif-file').click();
       return;
     }
@@ -2662,8 +2662,8 @@
     // === Cas 1 : rattacher une MAJORATION à une amende existante ===
     if ($('am-is-majoration').checked) {
       const parent = data.amendes.find(a => String(a.id) === String($('am-majoration-parent').value));
-      if (!parent) { alert("Choisissez l'amende d'origine à majorer."); return; }
-      if (!montant) { $('am-montant').focus(); alert('Indiquez le montant majoré dans le champ « Montant ».'); return; }
+      if (!parent) { FP.notifyError("Choisissez l'amende d'origine à majorer."); return; }
+      if (!montant) { $('am-montant').focus(); FP.notifyError('Indiquez le montant majoré dans le champ « Montant ».'); return; }
       lierMajoration(parent, montant, date, numAvis);
       return;
     }
@@ -3702,7 +3702,7 @@
     if (!avId) return;
     let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailjustif') || 'null'); } catch (e) {}
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailjustif'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
-    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { cleanUrl(); try { alert('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {} return; }
+    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { cleanUrl(); try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {} return; }
     try { sessionStorage.removeItem('fp_gmailjustif'); } catch (e) {}
     const markApplique = () => {
       try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {}
@@ -3723,7 +3723,7 @@
         const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
         const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         file = new File([bytes], info.filename || 'justificatif.pdf', { type: d.mimeType || 'application/pdf' });
-      } catch (e) { try { alert('Impossible de charger le justificatif : ' + (e.message || e)); } catch (_) {} cleanUrl(); return; }
+      } catch (e) { try { FP.notifyError('Impossible de charger le justificatif : ' + (e.message || e)); } catch (_) {} cleanUrl(); return; }
       cleanUrl();
       // Amende cible par n° d'avis (si connu) — sinon on fait choisir.
       let target = null;
@@ -3769,7 +3769,7 @@
     if (!avId) return;
     let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailamende') || 'null'); } catch (e) {}
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailamende'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
-    if (!info || info.avId !== avId) { cleanUrl(); try { alert('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {} return; }
+    if (!info || info.avId !== avId) { cleanUrl(); try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {} return; }
     try { sessionStorage.removeItem('fp_gmailamende'); } catch (e) {}
     const markApplique = () => {
       try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {}
@@ -3789,7 +3789,7 @@
           const file = new File([bytes], info.filename || 'avis.pdf', { type: d.mimeType || 'application/pdf' });
           _avisFile = file; handleAvis(file);     // SCAN (même moteur IA que le dépôt manuel)
         } catch (e) {
-          try { alert('Impossible de charger l’avis automatiquement : ' + (e.message || e) + '\nTu peux saisir l’amende à la main dans le formulaire ouvert.'); } catch (_) {}
+          try { FP.notifyError('Impossible de charger l’avis automatiquement : ' + (e.message || e) + '\nTu peux saisir l’amende à la main dans le formulaire ouvert.'); } catch (_) {}
         }
       }
     };

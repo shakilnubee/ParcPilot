@@ -882,7 +882,7 @@
   function saveTask(ev) {
     ev.preventDefault();
     const titre = $('t-titre').value.trim();
-    if (!titre) { alert("L'intitulé est obligatoire."); return; }
+    if (!titre) { FP.notifyError("L'intitulé est obligatoire."); return; }
     const ty = $('t-type').value || 'action';
     const arr = getTaches();
     const fields = {
