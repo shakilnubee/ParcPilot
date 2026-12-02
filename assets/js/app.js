@@ -2087,11 +2087,15 @@ FP.sinistreStatutOf = (f) => {
     return (st[gk] || st[f.id] || '').toString().toLowerCase();
   } catch (e) { return ''; }
 };
+// ⚠️ STATUT « couvert » d'un sinistre — SOURCE UNIQUE. Un dossier « Prise en charge », « Remboursé » OU
+//   « Payé au garage » (assurance versée directement au réparateur) est COUVERT : le coût de la réparation
+//   n'est plus à la charge de la société (seul le reste à charge réel — franchise — compte, via FP.sinistreFin).
+FP.sinistreStatutCouvert = (st) => { st = String(st || '').toLowerCase(); return st === 'pec' || st === 'rembourse' || st === 'paye-garage'; };
 FP.coutSinistre = (f) => {
   try {
     if (!f) return 0;
     const st = FP.sinistreStatutOf(f);
-    if (st === 'rembourse' || st === 'pec') return 0;
+    if (FP.sinistreStatutCouvert(st)) return 0;
     const stage = ((FP.settings.get().sinistreStage || {})[f.id] || '').toString().toLowerCase();
     const isDevis = stage ? (stage === 'devis') : /\b(devis|proforma|estimation)\b/i.test(((f.description || '') + ' ' + (f.fournisseur || '')));
     if (isDevis) return 0;
@@ -2153,7 +2157,7 @@ FP.sinistreFin = function (incidentKey, factures) {
   const grp = s.sinistreGroupes || {};
   const dv = (s.sinistreAssurance || {})[incidentKey] || {};
   const statut = ((s.sinistreStatut || {})[incidentKey] || '').toString().toLowerCase();
-  const isPec = (statut === 'pec' || statut === 'rembourse');
+  const isPec = FP.sinistreStatutCouvert(statut);
   // Coût facturé = Σ TTC des factures NON-devis rattachées à cet incident (null si aucune facture).
   let coutFacture = null;
   (factures || []).forEach(f => {
@@ -16372,7 +16376,9 @@ FP.infoHint = function (text, opts) {
   opts = opts || {};
   const raw = String(text == null ? '' : text);
   const t = (FP.esc ? FP.esc(raw) : raw.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
-  return '<span class="fp-hint' + (opts.cls ? ' ' + opts.cls : '') + '" role="button" tabindex="0" aria-label="' + t + '" data-fp-tip="' + t + '">ⓘ</span>';
+  // opts.label : libellé VISIBLE devant le ⓘ (ex. « Comprendre les statuts ⓘ ») — même déclencheur, même tooltip.
+  const lbl = opts.label ? ((FP.esc ? FP.esc(String(opts.label)) : String(opts.label)) + ' ') : '';
+  return '<span class="fp-hint' + (opts.cls ? ' ' + opts.cls : '') + '" role="button" tabindex="0" aria-label="' + t + '" data-fp-tip="' + t + '">' + lbl + 'ⓘ</span>';
 };
 
 // ── Validation de formulaire « à la sauce Parc Pilot » — remplace la bulle native ──
