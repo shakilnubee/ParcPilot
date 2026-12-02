@@ -215,19 +215,42 @@ Deno.serve(async (req) => {
         const ids: string[] = (ld && Array.isArray(ld.messages)) ? (ld.messages as Array<{ id: string }>).map((m) => m.id) : [];
         const uniq = ids.filter((x, i) => ids.indexOf(x) === i);
 
-        // Contexte société (vehicules + amendes + expéditeurs connus) — sinistres : enrichissement ultérieur.
-        const [{ data: vehs }, { data: ams }, { data: conds }] = await Promise.all([
+        // Contexte société (vehicules + amendes + expéditeurs connus + DOSSIERS SINISTRES).
+        const [{ data: vehs }, { data: ams }, { data: conds }, { data: sinFacts }, { data: cfgRows }] = await Promise.all([
           admin.from("vehicules").select("immat").eq("societe", soc),
           admin.from("amendes").select("numero_avis").eq("societe", soc),
           admin.from("conducteurs").select("email").eq("societe", soc),
+          admin.from("factures").select("id,vehicule_immat").eq("societe", soc).eq("type", "sinistre"),
+          admin.from("app_settings").select("id,data").in("id", [soc, "global"]),
         ]);
         const knownSenders = (conds || [])
           .map((c2: Record<string, unknown>) => String(c2.email || "").toLowerCase().trim())
           .filter((e: string) => e.indexOf("@") > 0);
+        // DOSSIERS SINISTRES de la société → auto-rattachement par RÉFÉRENCE ASSUREUR / plaque dès le tri
+        // (sinon le mail restait « sinistre à vérifier » sans dossier). MIROIR de la logique du site :
+        //   • base = factures type='sinistre' (chaque facture = un sinistre, porte la plaque) ;
+        //   • clé de DOSSIER = app_settings.sinistreGroupes[idFacture] || idFacture (regroupement d'incidents) ;
+        //   • référence assureur = app_settings.sinistreAssurance[clé].numeroDossier.
+        // Best-effort : toute erreur ⇒ liste vide (comportement d'avant). Lecture seule.
+        let sinistres: Array<{ key: string; plaque: string; refAssureur: string }> = [];
+        try {
+          const cfgRow = (cfgRows || []).find((r: Record<string, unknown>) => r.id === soc)
+            || (cfgRows || []).find((r: Record<string, unknown>) => r.id === "global");
+          const data = (cfgRow && cfgRow.data && typeof cfgRow.data === "object") ? cfgRow.data as Record<string, unknown> : {};
+          const grp = (data.sinistreGroupes && typeof data.sinistreGroupes === "object") ? data.sinistreGroupes as Record<string, unknown> : {};
+          const assur = (data.sinistreAssurance && typeof data.sinistreAssurance === "object") ? data.sinistreAssurance as Record<string, Record<string, unknown>> : {};
+          const seen = new Set<string>();
+          for (const f of (sinFacts || [])) {
+            const key = String((grp as Record<string, unknown>)[String(f.id)] || f.id);
+            if (seen.has(key)) continue; seen.add(key);
+            const a = (assur[key] || {}) as Record<string, unknown>;
+            sinistres.push({ key, plaque: String(f.vehicule_immat || ""), refAssureur: String(a.numeroDossier || "") });
+          }
+        } catch (_) { sinistres = []; }
         const ctx = {
           vehicules: (vehs || []).map((v: Record<string, unknown>) => ({ immat: v.immat })),
           amendes: (ams || []).map((a: Record<string, unknown>) => ({ numeroAvis: a.numero_avis })),
-          sinistres: [] as unknown[],
+          sinistres,
           knownSenders,                          // e-mails connus de la société → indice « expéditeur connu »
           watchLabelId: c.watch_label_id || null, // libellé surveillé → « force » (jamais écarté, même archivé)
         };
