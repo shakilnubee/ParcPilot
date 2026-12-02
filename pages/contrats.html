@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202p">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202q">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202p"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202q"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202p">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202q">
 <style>
   .filter-chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .filter-chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -839,8 +839,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202p"></script>
-<script src="../assets/js/supabase-client.js?v=20261202p"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202q"></script>
+<script src="../assets/js/supabase-client.js?v=20261202q"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -856,11 +856,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202p"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202q"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261202p"></script>
+<script src="../assets/js/app.min.js?v=20261202q"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2966,7 +2966,12 @@
         // Un loyer qui change = un AVENANT daté (traçable), pas un écrasement silencieux du loyer de base.
         // Anti-doublon : un avenant déjà posé sur CE mois est remplacé (jamais empilé).
         const avs = avenantsEffectifs(r.immat).filter(a => a && a.date);
-        const neu = avs.filter(a => String(a.date).slice(0, 7) !== periode).concat([{ date: avDate, loyer: r.ttc }]).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        // Préserve une date de fin (prolongation/raccourcissement) déjà posée sur un avenant du MÊME mois :
+        // on remplace son loyer sans effacer sa `fin` (sinon l'import annulerait silencieusement la prolongation).
+        const sameMonth = avs.find(a => String(a.date).slice(0, 7) === periode);
+        const nouvelAv = { date: avDate, loyer: r.ttc };
+        if (sameMonth && sameMonth.fin) nouvelAv.fin = sameMonth.fin;
+        const neu = avs.filter(a => String(a.date).slice(0, 7) !== periode).concat([nouvelAv]).sort((a, b) => String(a.date).localeCompare(String(b.date)));
         FP.saveLeasingOverride(r.immat, { avenants: neu });
         nbAven++;
       } else {
