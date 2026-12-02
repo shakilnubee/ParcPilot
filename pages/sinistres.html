@@ -1157,12 +1157,14 @@
   const RESP_LABEL = { 'responsable': 'Responsable', 'non-responsable': 'Non responsable', 'partagee': 'Partagée', 'en-cours': 'En cours' };
   function sinSteps(g, dv, cur, fin) {
     fin = fin || {};
-    const repaired = (g.cost || 0) > 0;
+    const repaired = (fin.coutFacture != null);   // « Réparation » = FACTURE définitive rattachée (un devis seul = chiffrage, pas une réparation faite)
     // Une DÉCISION d'assurance (y compris « sans PEC » / refus) = réponse reçue → l'étape est faite même sans
     // date de réponse saisie. Source unique : fin.decisionStatut (FP.sinistreFin).
     const decided = !!(dv.resp || dv.dateReponse || fin.decisionStatut);
     const decExtra = dv.resp ? RESP_LABEL[dv.resp] : (fin.decision === 'sans-assureur' ? 'Géré sans assureur' : (fin.decision === 'refus' ? 'Refus' : (fin.decisionAccord ? (fin.accordSousCondition ? 'Accord sous conditions' : 'Accord reçu') : '')));
-    const reimbursed = (FP.sinistreEncaisse ? FP.sinistreEncaisse(dv) : (Number(dv.rembourse) || 0)) > 0 || cur === 'rembourse' || cur === 'pec' || cur === 'paye-garage';
+    // « Remboursement » = argent RÉELLEMENT reçu par la société OU payé au garage. Le seul statut « Prise en
+    // charge » (pec, assurance a accepté) ne vaut PAS remboursement : on ne coche pas tant que rien n'est versé.
+    const reimbursed = (FP.sinistreEncaisse ? FP.sinistreEncaisse(dv) : (Number(dv.rembourse) || 0)) > 0 || cur === 'rembourse' || cur === 'paye-garage';
     // Remboursement SANS OBJET quand aucun versement n'est attendu (PEC résolue à 0 : sans-pec/refus).
     const rembSansObjet = (fin.remboursementAttendu === false);
     return [
@@ -1301,7 +1303,9 @@
           <label class="text-xs text-slate-500">Franchise appliquée (€)${hintT('Franchise effectivement retenue par l’assurance pour CE sinistre. À renseigner lorsqu’elle est confirmée.')}${money('franchiseAppliquee', fin.franchiseAppliquee)}</label>
           <label class="text-xs text-slate-500">PEC payée au garage (€)${hintT('Montant versé par l’assureur DIRECTEMENT au réparateur (ne transite pas par l’entreprise).')}${money('pecGarage', fin.pecGarage)}</label>
         </div>
-        <div class="text-[11px] text-slate-400 mt-1" style="line-height:1.4">La <b>franchise du contrat</b> reste dans l'onglet « Assurance » ; elle n'est « appliquée » que si tu la saisis ci-dessus. Le montant est <b>facultatif</b> : sans lui, l'accord reste « montant à confirmer ».</div>`;
+        ${(fin.franchiseAppliquee == null && fin.franchiseContractuelle != null) ? `<div style="margin-top:7px"><button type="button" class="sin-franch-confirm" data-key="${key}" data-val="${fin.franchiseContractuelle}" style="font-size:12px;font-weight:700;color:var(--fp-accent);background:color-mix(in srgb,var(--fp-accent) 10%,transparent);border:1px solid var(--fp-accent);border-radius:8px;padding:5px 11px;cursor:pointer">↳ Confirmer la franchise du contrat (${FP.euroPrecis(fin.franchiseContractuelle)}) comme appliquée</button></div>` : ''}
+        ${(fin.franchiseAppliquee != null && fin.pecConfirmee == null && fin.coutEco != null) ? `<div class="text-[11px] mt-2" style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 9px;line-height:1.45">⚠️ Reste à charge = <b>franchise appliquée</b> (${FP.euroPrecis(fin.franchiseAppliquee)}). <b>Hypothèse</b> : l'assurance couvre le reste (${FP.euroPrecis(fin.coutEco)} − ${FP.euroPrecis(fin.franchiseAppliquee)} = <b>${FP.euroPrecis(Math.max(0, fin.coutEco - fin.franchiseAppliquee))}</b>). Saisis le <b>Montant confirmé</b> pour remplacer cette hypothèse par le montant réel.</div>` : ''}
+        <div class="text-[11px] text-slate-400 mt-1" style="line-height:1.4">La <b>franchise du contrat</b> reste dans l'onglet « Assurance » ; elle n'est « appliquée » que si tu la saisis (ou via le bouton ci-dessus). Le montant est <b>facultatif</b> : sans lui, l'accord reste « montant à confirmer ».</div>`;
     } else if (fin.decisionRefus) {
       extra = `<div class="text-[11px] mt-2" style="color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:7px 10px;line-height:1.45">${dec === 'sans-assureur' ? 'Dossier géré <b>sans solliciter l\'assurance</b> : aucune prise en charge attendue.' : '<b>Refus</b> de prise en charge.'} Prise en charge = <b>0 €</b>, reste à charge = coût total.</div>`;
     }
@@ -2791,6 +2795,19 @@
       o.conditionLeveeAt = new Date().toISOString().slice(0, 10);
       FP.settings.save(s); refreshAll();
       if (FP.toast) FP.toast('✓ Condition levée le ' + FP.date(o.conditionLeveeAt));
+      return;
+    }
+    // ↳ Confirmer la franchise du contrat comme « franchise appliquée » en un clic (reprend la valeur contractuelle).
+    const fConf = e.target.closest('.sin-franch-confirm');
+    if (fConf) {
+      const key = fConf.dataset.key; if (!key) return;
+      const v = parseFloat(String(fConf.dataset.val).replace(',', '.'));
+      if (!(v >= 0)) return;
+      const s = FP.settings.get(); s.sinistreAssurance = s.sinistreAssurance || {};
+      const o = s.sinistreAssurance[key] = s.sinistreAssurance[key] || {};
+      o.franchiseAppliquee = v;
+      FP.settings.save(s); refreshAll();
+      if (FP.toast) FP.toast('✓ Franchise appliquée : ' + FP.euroPrecis(v));
       return;
     }
     // Helper : ouvre le sélecteur de fichier (courrier/constat) de CE dossier (input repéré par data-key —
