@@ -638,7 +638,7 @@
   { const b = document.getElementById('btn-releve-emp'); if (b) b.addEventListener('click', () => {
       if (!(FP.fiche && FP.fiche.open)) { alert('Relevé indisponible — recharge (Ctrl+Maj+R).'); return; }
       const rows = filteredEmprunts();   // respecte la recherche + statut + période affichés
-      if (!rows.length) { alert('Aucun emprunt à exporter (vérifie les filtres).'); return; }
+      if (!rows.length) { FP.notifyError('Aucun emprunt à exporter (vérifie les filtres).'); return; }
       FP.fiche.open({ key: 'emprunts', title: 'Relevé des emprunts', cols: EMP_FICHE_COLS, rows, date: e => e.dateEmprunt });
     }); }
 
@@ -749,7 +749,7 @@
     const immat = resolveImmat($('f-vehicule').value);
     const emprunteur = $('f-emprunteur').value.trim();
     const dateIso = parseFrDate($('f-date').value);
-    if (!immat || !emprunteur || !dateIso) { alert('Véhicule, emprunteur et date d\'emprunt sont obligatoires.'); return; }
+    if (!immat || !emprunteur || !dateIso) { FP.notifyError('Véhicule, emprunteur et date d\'emprunt sont obligatoires.'); return; }
     if (editingId) {
       const obj = cache.find(x => x.id === editingId); if (!obj) { editingId = null; return; }
       obj.vehicule = immat;
@@ -823,7 +823,7 @@
       e.dateRetour = RETOUR_INCONNU;   // marqué rendu, date inconnue
       e.heureRetour = '';
     } else {
-      if (!$('ret-date').value) { alert('Indique la date de retour, ou coche « Je ne connais pas la date de retour ».'); return; }
+      if (!$('ret-date').value) { FP.notifyError('Indique la date de retour, ou coche « Je ne connais pas la date de retour ».'); return; }
       e.dateRetour = $('ret-date').value;
       e.heureRetour = $('ret-heure').value || '';
     }
@@ -934,8 +934,8 @@
     const personne = $('r-personne').value.trim();
     const debut = parseFrDate($('r-debut').value);
     const fin = parseFrDate($('r-fin').value) || debut;
-    if (!immat || !personne || !debut) { alert('Véhicule, personne et date de début sont obligatoires.'); return; }
-    if (fin && debut && fin < debut) { alert('La date de fin doit être après la date de début.'); return; }
+    if (!immat || !personne || !debut) { FP.notifyError('Véhicule, personne et date de début sont obligatoires.'); return; }
+    if (fin && debut && fin < debut) { FP.notifyError('La date de fin doit être après la date de début.'); return; }
     const arr = getResas();
     if (editingResaId) {
       const r = arr.find(x => x.id === editingResaId);
@@ -1280,7 +1280,7 @@
         lsSet();
       });
       sortCache(); render();
-      alert(`Import terminé ✓\n${added} ajout(s), ${updated} mise(s) à jour.`);
+      FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour.`);
     },
   });
 

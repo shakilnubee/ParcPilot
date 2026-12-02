@@ -414,7 +414,7 @@
           var cancel = document.getElementById('presta-cancel'); if (cancel) cancel.addEventListener('click', closeForm);
           var save = document.getElementById('presta-save'); if (save) save.addEventListener('click', function(){
             var nom = (document.getElementById('presta-nom').value || '').trim();
-            if (!nom) { alert('Le nom du garage / prestataire est obligatoire.'); return; }
+            if (!nom) { FP.notifyError('Le nom du garage / prestataire est obligatoire.'); return; }
             var _adr = (window.FP && FP.addr)
               ? FP.addr.compose({ rue: (document.getElementById('presta-adr-rue').value || '').trim(), cp: (document.getElementById('presta-adr-cp').value || '').trim(), ville: (document.getElementById('presta-adr-ville').value || '').trim() })
               : (document.getElementById('presta-adr-rue').value || '').trim();
@@ -1031,7 +1031,7 @@
   // (ceux qui ont une adresse), avec le PDF du garage. MÊME message éditable (FP.relances.message) que
   // l'unitaire et l'écran Relances. Barre de progression + résumé (envoyés / sans e-mail / échecs).
   async function prevenirRevisionsEnRetard() {
-    if (!(FP.sendEmail)) { alert('Envoi e-mail indisponible.'); return; }
+    if (!(FP.sendEmail)) { FP.notifyError('Envoi e-mail indisponible.'); return; }
     const late = (data.vehicules || []).filter(v => v && !horsFlotteCT(v))
       .map(v => ({ v, ri: (FP.revisionInfo ? FP.revisionInfo(v) : null) }))
       .filter(x => x.ri && ((x.ri.kmRestant != null && x.ri.kmRestant <= 0) || (x.ri.joursRestant != null && x.ri.joursRestant <= 0)));
@@ -1043,7 +1043,7 @@
       if (c.email) targets.push({ v, email: c.email, chauffeur: ch, due: (ri && ri.prochaineDate) || v.prochaineRevisionDate || '' });
     });
     const sansMail = late.length - targets.length;
-    if (!targets.length) { alert('Aucun conducteur avec e-mail parmi les ' + late.length + ' révision(s) en retard.'); return; }
+    if (!targets.length) { FP.notifyError('Aucun conducteur avec e-mail parmi les ' + late.length + ' révision(s) en retard.'); return; }
     const okGo = FP.confirm ? await FP.confirm('Envoyer un rappel de révision à ' + targets.length + ' conducteur(s) ?' + (sansMail ? ' (' + sansMail + ' sans e-mail seront ignorés)' : '')) : confirm('Envoyer à ' + targets.length + ' conducteur(s) ?');
     if (!okGo) return;
     const busy = FP.busy ? FP.busy('Envoi des rappels de révision…') : null;
@@ -1428,11 +1428,11 @@
       const v = (window.FP && FP.vehByImmat) ? FP.vehByImmat(info.plaque)
         : (data.vehicules || []).find(x => x && norm(x.immat) === norm(info.plaque));
       cleanUrl();
-      if (!v) { try { alert('Véhicule ' + info.plaque + ' introuvable dans cette société — impossible d’ouvrir le RDV.'); } catch (e) {} return; }
+      if (!v) { try { FP.notifyError('Véhicule ' + info.plaque + ' introuvable dans cette société — impossible d’ouvrir le RDV.'); } catch (e) {} return; }
       // Ouvre le formulaire « Enregistrer le RDV » prérempli (parcours manuel). Annulation : l'utilisateur
       // clique « Annuler le RDV ». Dans les deux cas, le mail n'est marqué traité qu'après l'action (onDone).
       try { enregistrerRdvRevision(v.id, { date: info.date || '', heure: info.heure || '', garage: info.garage || '', onDone: markApplique }); }
-      catch (e) { try { alert('Impossible d’ouvrir le formulaire de RDV.'); } catch (_) {} }
+      catch (e) { try { FP.notifyError('Impossible d’ouvrir le formulaire de RDV.'); } catch (_) {} }
     };
     if (window.FP && data && Array.isArray(data.vehicules) && data.vehicules.length) run();
     else document.addEventListener('fp:data-ready', run, { once: true });
