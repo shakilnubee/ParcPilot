@@ -284,5 +284,76 @@ r = T.classify({ id: 'b3c', from: 'conducteur@tjmax.fr', subject: 'Re: Contraven
   headers: { references: '<pp-amende-AM-x1@parc-pilot.fr>' } }, ctx);
 check('B3c. vrai justificatif (paiement effectué, fil PP) → amende_payee', r.domaine === 'amende' && r.action === 'amende_payee', r);
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  SINISTRE vs FACTURE (bug Verspieren 02/12/2026) + exclusion des sorties Parc Pilot
+// ─────────────────────────────────────────────────────────────────────────────
+const ctxV = {
+  vehicules: [{ immat: 'HL-832-TL' }, { immat: 'GP-333-QJ' }],
+  amendes: [],
+  sinistres: [
+    { key: 'sin-hl832-AGH', plaque: 'HL-832-TL', refAssureur: 'AGH 30703900' },
+    { key: 'sin-gp333-01', plaque: 'GP-333-QJ' },
+  ],
+};
+const verspieren = {
+  id: 'vsp1', from: 'Verspieren <ghaese@verspieren.com>', fromEmail: 'ghaese@verspieren.com',
+  subject: 'prise en charge avec expertise photos a distance - HL-832-TL N°AGH 30703900',
+  snippet: "Bonjour, Veuillez trouver ci-joint notre prise en charge avec expertise photos a distance. De plus, nous vous invitons à libeller la future facture des réparations au nom du client, nous transmettre un état estimatif.",
+  hasPdf: true, pdfs: [{ filename: 'DEVIS.pdf', attachmentId: 'V1' }, { filename: 'PEC AVEC EAD.PDF', attachmentId: 'V2' }],
+};
+
+// V1) Le cas EXACT : classé SINISTRE (jamais facture), rattaché au dossier par la référence AGH 30703900
+r = T.classify(verspieren, ctxV);
+check('V1. Verspieren prise en charge → sinistre (pas facture)', r.domaine === 'sinistre' && r.domaine !== 'facture' && r.action !== 'facture_saisir', r);
+check('V1b. Verspieren rattaché au dossier par référence AGH', r.refs && r.refs.sinistreKey === 'sin-hl832-AGH', r);
+
+// V2) Type suggéré PAR PIÈCE : DEVIS.pdf → devis ; PEC AVEC EAD.PDF → prise en charge
+const tDevis = (r.pieces || []).find((p) => p.filename === 'DEVIS.pdf');
+const tPec = (r.pieces || []).find((p) => /PEC/i.test(p.filename));
+check('V2. DEVIS.pdf → type devis', tDevis && tDevis.type === 'devis', tDevis);
+check('V2b. PEC AVEC EAD.PDF → type prise_en_charge', tPec && tPec.type === 'prise_en_charge', tPec);
+
+// V3) Même mail SANS dossier connu (sinistres vides) → reste SINISTRE « à vérifier » (surtout pas facture)
+r = T.classify(verspieren, { ...ctxV, sinistres: [] });
+check('V3. Verspieren sans dossier → sinistre à vérifier (pas facture)', r.domaine === 'sinistre' && r.action === 'a_verifier', r);
+
+// V4) RÉGRESSION — une VRAIE facture de garage (pièce « facture.pdf ») reste bien une facture
+r = T.classify({
+  id: 'fact1', from: 'Garage <compta@garage-dupont.fr>', fromEmail: 'compta@garage-dupont.fr',
+  subject: 'Facture n°2026-114 — HL-832-TL', snippet: 'Veuillez trouver ci-joint la facture de la révision de votre véhicule HL-832-TL.',
+  hasPdf: true, pdfs: [{ filename: 'facture-2026-114.pdf', attachmentId: 'F1' }],
+}, ctxV);
+check('V4. vraie facture (n° + facture.pdf) → facture_saisir', r.domaine === 'facture' && r.action === 'facture_saisir', r);
+
+// V5) « future facture » SEULE (sans signal sinistre fort) → PAS le parcours facture
+r = T.classify({
+  id: 'ff1', from: 'client@exemple.fr', fromEmail: 'client@exemple.fr',
+  subject: 'Réparations HL-832-TL', snippet: 'Merci de libeller la future facture des réparations au nom du client.',
+  hasPdf: true, pdfs: [{ filename: 'note.pdf', attachmentId: 'FF1' }],
+}, ctxV);
+check('V5. « future facture » seule → pas de facture_saisir', r.action !== 'facture_saisir', r);
+
+// V6) E-MAIL SORTANT Parc Pilot (copie reçue) → IGNORÉ (ne crée pas d'entrée « à qualifier »)
+r = T.classify({
+  id: 'out1', from: 'PXP <shakil.nubee@projectxparis.fr>', fromEmail: 'shakil.nubee@projectxparis.fr',
+  subject: 'Relevé kilométrique — GT-565-XR', snippet: 'Bonjour, merci d’indiquer le kilométrage actuel de ton véhicule GT-565-XR.',
+  ppOutgoing: true,
+}, { vehicules: [{ immat: 'GT-565-XR' }], amendes: [], sinistres: [] });
+check('V6. e-mail sortant Parc Pilot (ppOutgoing) → ignore', r.action === 'ignore' && r.domaine === 'horsflotte', r);
+
+// V6b) Une VRAIE réponse d'un salarié dans le même fil (sans ppOutgoing) reste éligible
+r = T.classify({
+  id: 'rep1', from: 'Lucie <lucie@projectxparis.fr>', fromEmail: 'lucie@projectxparis.fr',
+  subject: 'Re: Relevé kilométrique — GT-565-XR', snippet: 'Bonjour, le compteur affiche 45200 km pour GT-565-XR.',
+}, { vehicules: [{ immat: 'GT-565-XR' }], amendes: [], sinistres: [] });
+check('V6b. réponse salarié (sans ppOutgoing) → PAS ignorée', r.action !== 'ignore' || r.domaine !== 'horsflotte', r);
+
+// V7) sinistre fort, 2 dossiers sur la plaque, pas de référence → à vérifier (choix)
+r = T.classify({
+  id: 'sin2', from: 'assureur@axa.fr', fromEmail: 'assureur@axa.fr',
+  subject: 'Expertise sinistre AA-123-BB', snippet: 'Suite au sinistre, une expertise est programmée pour AA-123-BB.',
+}, ctx);
+check('V7. sinistre fort + 2 dossiers plaque → a_verifier', r.domaine === 'sinistre' && r.action === 'a_verifier', r);
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
