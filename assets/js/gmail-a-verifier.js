@@ -51,8 +51,9 @@
       // Amende DÉJÀ enregistrée (n° d'avis reconnu dans la base, ou fil PP) → on OUVRE le dossier existant
       // (pas de doublon, statut de paiement inchangé). Sinon, avis PDF joint → on SCANNE le nouvel avis.
       if (ref0.numeroAvis || ref0.dossierId) return '🅿️ Ouvrir l’amende';
-      return (Array.isArray(it.pieces) && it.pieces.some(function (p) { return p && p.attachmentId; }))
-        ? '🅿️ Scanner l’amende' : '↗ Ouvrir le dossier';
+      var nAvis = A.avisAttachments(it).length;
+      if (nAvis > 1) return '🅿️ Traiter les ' + nAvis + ' amendes';
+      return nAvis === 1 ? '🅿️ Scanner l’amende' : '↗ Ouvrir le dossier';
     }
     switch (it && it.action) {
       case 'facture_saisir': return '🧾 Vérifier la facture';
@@ -700,6 +701,14 @@
   // dépôt manuel (openAmendeModal + handleAvis = scan IA : montant minoré/forfaitaire, date, motif, plaque,
   // n° d'avis + anti-doublon/majoration). Le mail passe « appliqué » seulement après enregistrement réel.
   // Sans PDF exploitable → ouverture honnête du dossier (saisie à la main).
+  // Toutes les pièces PDF « avis » d'un mail d'amende (un mail « CONTRAVENTIONS » peut en contenir plusieurs).
+  // Pour le domaine amende, chaque PDF joint est un avis candidat. Repli ordre d'origine (idx).
+  A.avisAttachments = function (it) {
+    var pieces = Array.isArray(it && it.pieces) ? it.pieces : [];
+    return pieces.map(function (p, i) { return { idx: i, attachmentId: p && p.attachmentId, filename: (p && p.filename) || ('avis-' + (i + 1) + '.pdf') }; })
+      .filter(function (p) { return !!p.attachmentId; });
+  };
+
   A.verifierAmende = function (host, it) {
     var ref = it.dossier_ref || {};
     // Amende DÉJÀ au dossier (n° d'avis reconnu, ou fil PP) → OUVRIR le dossier existant (pas de doublon,
@@ -712,13 +721,19 @@
       } catch (e) { err('Navigation impossible.'); }
       return;
     }
-    var cls = A.classerPieces(it);
-    if (cls.aucun || cls.factureIdx == null) return A.confirmer(host, it);
-    var pj = (it.pieces || [])[cls.factureIdx];
-    if (!pj || !pj.attachmentId || !it.message_id) return A.confirmer(host, it);
-    var ref = it.dossier_ref || {};
-    var payload = { avId: it.id, societe: A.societeDe(it), messageId: it.message_id, attachmentId: pj.attachmentId,
-      filename: pj.filename || 'avis.pdf', numeroAvis: ref.numeroAvis || '', plaque: ref.plaque || '' };
+    // Un ou PLUSIEURS avis (mail « CONTRAVENTIONS » avec N PDF) → on ouvre le formulaire « Nouvelle amende »
+    // avec le 1er avis chargé (aperçu + scan IA), puis on enchaîne « Enregistrer et passer au suivant »
+    // jusqu'au dernier (file d'attente existante startAvisQueue). Le mail passe « appliqué » seulement quand
+    // TOUTES les pièces ont été enregistrées / ignorées (géré côté amendes.html). Anti-doublon à chaque avis.
+    var avisList = A.avisAttachments(it);
+    if (!avisList.length || !it.message_id) return A.confirmer(host, it);
+    var payload = {
+      avId: it.id, societe: A.societeDe(it), messageId: it.message_id,
+      pieces: avisList.map(function (p) { return { attachmentId: p.attachmentId, filename: p.filename }; }),
+      // Compat parcours mono-avis (1re pièce) :
+      attachmentId: avisList[0].attachmentId, filename: avisList[0].filename,
+      numeroAvis: ref.numeroAvis || '', plaque: ref.plaque || ''
+    };
     try { sessionStorage.setItem('fp_gmailamende', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }
     try { location.href = 'amendes.html?gmailamende=' + encodeURIComponent(it.id); }
