@@ -1388,7 +1388,7 @@ FP.releveKm = (function () {
 // par TYPE (carburant/peage/ulys) OU par FOURNISSEUR (Ulys, TotalEnergies). Avant, un carburant
 // sans type mais avec le bon fournisseur était compté à un endroit et pas à l'autre.
 FP.estUlys = (f) => { const n = s => String(s || '').toLowerCase(); return n(f && f.type) === 'ulys' || /\bulys\b/.test(n(f && f.fournisseur)); };
-FP.estTotalFleet = (f) => { if (FP.estUlys(f)) return false; const n = s => String(s || '').toLowerCase(); const t = n(f && f.type); if (t === 'carburant' || t === 'peage') return true; return /total\s*energies|totalenergies/.test(n(f && f.fournisseur)); };
+FP.estTotalFleet = (f) => { if (FP.estUlys(f)) return false; const n = s => String(s || '').toLowerCase(); const t = n(f && f.type); if (t === 'carburant' || t === 'peage') return true; if (/^presta-/.test(n(f && f.source))) return true; return /total\s*energies|totalenergies/.test(n(f && f.fournisseur)); };
 FP.estCarburantPeage = (f) => FP.estUlys(f) || FP.estTotalFleet(f);
 // ⚠️ HELPER CANONIQUE — parse un montant saisi/OCR : gère l'espace (dont insécable), le point ET la
 // virgule décimale. « 1 466,48 » / « 1 466.48 » / « 1466,48 » → 1466.48. À utiliser PARTOUT au lieu de
@@ -5669,6 +5669,38 @@ FP.condDuVehALaDate = (plaque, dtx) => {
       (!p.debut || String(p.debut).slice(0, 10) <= d) && (!p.fin || d <= String(p.fin).slice(0, 10)));
     return (hit && hit.conducteur && FP.condGroupKey) ? FP.condGroupKey(hit.conducteur) : null;
   } catch (e) { return null; }
+};
+
+// SENS INVERSE de FP.condDuVehALaDate : le VÉHICULE qu'un CONDUCTEUR (clé) conduisait à la DATE `dtx`
+// (historique d'affectation FP.affectations). Sert au contrôle « carburant incompatible » quand la ligne
+// de conso ne porte que le conducteur (ex. DKV : plaque nulle) → on retrouve son véhicule du jour sans
+// ressaisie. Renvoie { statut:'certain'|'ambigu'|'inconnu', veh, plaque } :
+//   • 'certain' : une SEULE plaque couvre la date → on peut lire le carburant du véhicule.
+//   • 'ambigu'  : plusieurs véhicules distincts couvrent la date → ne pas trancher (→ « À vérifier »).
+//   • 'inconnu' : aucune affectation ne couvre la date (historique absent) → ne rien deviner.
+FP.vehDuConducteurALaDate = (condKey, dtx) => {
+  const res = { statut: 'inconnu', veh: null, plaque: '' };
+  try {
+    if (!condKey || !dtx || !FP.affectations || !FP.affectations.all) return res;
+    const d = String(dtx).slice(0, 10);
+    const map = FP.affectations.all();
+    const vehIds = new Set();
+    Object.keys(map).forEach((vehId) => {
+      (map[vehId] || []).forEach((p) => {
+        if (!p || !p.conducteur) return;
+        const k = FP.condGroupKey ? FP.condGroupKey(p.conducteur) : String(p.conducteur || '').trim();
+        if (k !== condKey) return;
+        if ((!p.debut || String(p.debut).slice(0, 10) <= d) && (!p.fin || d <= String(p.fin).slice(0, 10))) vehIds.add(String(vehId));
+      });
+    });
+    const ids = Array.from(vehIds);
+    if (ids.length === 1) {
+      const veh = (FP.vehById && FP.vehById(ids[0])) ||
+        ((window.FP_DATA && Array.isArray(FP_DATA.vehicules)) ? FP_DATA.vehicules.find((v) => String(v.id) === ids[0]) : null);
+      if (veh) { res.statut = 'certain'; res.veh = veh; res.plaque = veh.immat || ''; }
+    } else if (ids.length > 1) { res.statut = 'ambigu'; }
+    return res;
+  } catch (e) { return res; }
 };
 
 // ── DÉSIGNATION D'AMENDE : conducteur affecté au véhicule À LA DATE DE L'INFRACTION ──────────────
@@ -12095,6 +12127,71 @@ FP.estFraisConso = function (t) {
   if (String(t.categorie || '').toLowerCase() === 'frais') return true;
   return FP.txCat(t.produit || '') === 'frais';
 };
+// ─── CARBURANT INCOMPATIBLE — règle PARTAGÉE (Total, DKV, tout prestataire). Fonctions PURES, testables. ───
+// Normalise le LIBELLÉ PRODUIT d'une transaction en FAMILLE de carburant, pour que « Gazole », « Diesel »,
+// « B7 », « GO », « GNR » donnent le MÊME résultat chez Total, DKV, etc. (multilingue). Renvoie :
+//   'diesel' | 'essence' | 'gpl' | 'additif' (AdBlue/huile) | null (produit ambigu / pas un carburant moteur).
+FP.carburantDeProduit = function (produit) {
+  const s = String(produit == null ? '' : produit).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (!s) return null;
+  if (/adblue|lubrifiant|\bhuile\b/.test(s)) return 'additif';          // additif/entretien : pas un carburant moteur
+  if (/\bgpl\b|\blpg\b|\bgnv\b|\bcng\b/.test(s)) return 'gpl';
+  // DIESEL d'abord (prime sur un éventuel « excellium ») : gazole/gasoil/diesel/B7 (EN590)/GNR/GO.
+  if (/gazole|gasoil|gazoil|gasolio|diesel|\bb7\b|\bgnr\b|\bgo\b/.test(s)) return 'diesel';
+  // ESSENCE : SP95/98, E10/E85, Super, « Euro 95/98 », sans plomb, benzine/benzina (NL/DE/IT), ongelood/loodvrij/bleifrei.
+  if (/\bsp\s?9\d\b|\bsuper\b|essence|sans[- ]?plomb|\be10\b|\be85\b|euro\s?9\d|loodvrij|ongelood|bleifrei|benzine?|benzina/.test(s)) return 'essence';
+  return null;   // carburant au libellé ambigu → on NE devine PAS (le contrôle passera « À vérifier »)
+};
+// FAMILLE de carburant d'un VÉHICULE (depuis la fiche, via FP.normCarburant) : 'diesel' | 'essence' | 'elec'
+// | 'h2' | 'gaz' | null. 'Diesel / Hybride' → diesel ; 'Essence / Hybride' / E85 → essence (le moteur brûle de l'essence).
+FP.familleCarburantVeh = function (raw) {
+  const n = FP.normCarburant ? FP.normCarburant(raw) : raw;
+  const s = String(n == null ? '' : n).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (!s) return null;
+  if (/electri/.test(s)) return 'elec';
+  if (/hydrog/.test(s)) return 'h2';
+  if (/diesel|gazole|gasoil/.test(s)) return 'diesel';                  // inclut « Diesel / Hybride »
+  if (/essence|sans plomb|ethanol|e85|hybrid/.test(s)) return 'essence'; // « Essence / Hybride », E85
+  if (/gpl|lpg|gnv|cng|gaz naturel/.test(s)) return 'gaz';
+  return null;
+};
+// VERDICT de compatibilité carburant acheté ↔ véhicule : 'ok' | 'incompatible' | 'verifier' | 'skip'.
+//   statut = fiabilité de l'identification du véhicule ('certain' | 'ambigu' | 'inconnu').
+//   Règle : gazole n'est OK que sur un diesel ; essence OK sur essence/GPL-GNV (bicarburation). Véhicule non
+//   identifié avec certitude → gazole = 'verifier' (cas à risque sur une flotte majoritairement essence),
+//   essence = 'skip' (norme de la flotte, pas de bruit). Produit non-carburant (gpl/additif/ambigu) = 'skip'.
+FP.carburantCompatibilite = function (prodFuel, vehFamille, statut) {
+  if (prodFuel !== 'diesel' && prodFuel !== 'essence') return 'skip';   // additif / gpl / ambigu → on ne juge pas
+  if (!vehFamille || statut === 'ambigu' || statut === 'inconnu') {
+    return prodFuel === 'diesel' ? 'verifier' : 'skip';                 // véhicule incertain : seul le gazole mérite « À vérifier »
+  }
+  if (prodFuel === 'diesel') return vehFamille === 'diesel' ? 'ok' : 'incompatible';
+  // essence
+  if (vehFamille === 'essence' || vehFamille === 'gaz') return 'ok';    // bicarburation GPL/GNV garde l'essence
+  return 'incompatible';                                                // essence dans un diesel / élec / H2
+};
+// Résolveur RUNTIME (non pur) : famille de carburant du véhicule RÉELLEMENT conduit par l'auteur d'une
+// transaction, à la DATE de l'achat. Priorité à la plaque de la ligne ; sinon conducteur → véhicule à la date
+// (historique d'affectation). Renvoie { famille, plaque, statut }. Aucune ressaisie : tout vient des données.
+FP.vehFuelDeConso = function (t) {
+  const res = { famille: null, plaque: '', statut: 'inconnu' };
+  try {
+    if (!t) return res;
+    const dtx = String((t.dateTx || t.date_tx || t.date) || '').slice(0, 10);
+    let veh = null, statut = 'inconnu', plaque = t.plaque || '';
+    if (plaque && FP.vehByImmat) { veh = FP.vehByImmat(plaque); if (veh) statut = 'certain'; }
+    if (!veh) {
+      const ck = (FP.condKeyDeConso && FP.condKeyDeConso(t)) || (FP.condGroupKey && FP.condGroupKey(t.conducteur)) || null;
+      if (ck && dtx && FP.vehDuConducteurALaDate) {
+        const r = FP.vehDuConducteurALaDate(ck, dtx);
+        statut = r.statut; if (r.veh) { veh = r.veh; plaque = r.plaque || plaque; }
+      }
+    }
+    if (veh) { res.famille = FP.familleCarburantVeh ? FP.familleCarburantVeh(veh.carburant) : null; res.plaque = plaque || veh.immat || ''; res.statut = statut === 'inconnu' ? 'certain' : statut; }
+    else { res.statut = statut; res.plaque = plaque; }
+    return res;
+  } catch (e) { return res; }
+};
 FP.tfSeuils = function () {
   let s = {}; try { s = (FP.settings.get().tfSeuils) || {}; } catch (e) {}
   return {
@@ -12105,7 +12202,8 @@ FP.tfSeuils = function () {
 };
 // Anomalies « carte carburant » à partir du détail transaction (total_conso_tx déjà filtré par l'appelant) :
 // >3 pleins/jour, repas > seuil/jour, achat « Autres » (hors carburant) ≥ seuil. Renvoie [{t,mois,facnum,txt,key}].
-FP.totalFleetAnomaliesTx = function (tx) {
+FP.totalFleetAnomaliesTx = function (tx, opts) {
+  opts = opts || {};
   const lim = FP.tfSeuils(), list = tx || [], anom = [];
   const dnum = (d) => FP.dateNum ? FP.dateNum(d) : (d || '');
   const eur = (v) => FP.euro ? FP.euro(v) : (v + ' €');
@@ -12113,15 +12211,45 @@ FP.totalFleetAnomaliesTx = function (tx) {
   const pleins = {};
   list.filter(t => catOf(t) === 'carburant').forEach(t => { const k = (t.conducteur || '—') + '|' + (t.date_tx || '') + '|' + (t.facnum || ''); const o = pleins[k] || (pleins[k] = { n: t.conducteur || '—', d: t.date_tx, fac: t.facnum, mois: t.mois, c: 0, items: [] }); o.c += 1; o.items.push({ p: String(t.produit || 'Plein').replace(/\s+/g, ' ').trim(), m: Number(t.montant_ttc) || 0 }); });
   Object.values(pleins).forEach(o => { if (o.c > 3) { const s = o.items.reduce((x, i) => x + i.m, 0); anom.push({ t: 'warn', mois: o.mois, facnum: o.fac, key: 'pleins|' + o.n + '|' + (o.d || '') + '|' + (o.fac || ''), conducteur: o.n, date: o.d, montant: s, items: o.items, categorie: 'carburant', motif: o.c + ' pleins/jour', txt: `${o.n} · ${dnum(o.d)} : ${o.c} pleins de carburant le MÊME jour pour ${eur(s)} → à vérifier (carte prêtée ? plusieurs véhicules ? carburant revendu ?)` }); } });
-  // DIESEL (gazole) : la flotte roule à l'essence → toute conso de gazole/diesel = à vérifier.
-  // Regroupé par conducteur (clé stable « diesel|nom ») pour rester lisible.
-  // DIESEL / GAZOLE = anomalie (flotte à l'essence). On reconnaît toutes les écritures d'un relevé :
-  // « gazole/gasoil/diesel », mais aussi « B7 » (gazole routier EN590), « GNR » (gazole non routier)
-  // et « GO » (gasoil). L'essence (SP95/98, E10/E85, Super…) n'est PAS concernée.
-  const RE_DIESEL = /gazole|gasoil|gazoil|diesel|\bb7\b|\bgnr\b|\bgo\b/i;
-  const diesel = {};
-  list.filter(t => catOf(t) === 'carburant' && RE_DIESEL.test(t.produit || '')).forEach(t => { const n = t.conducteur || '—'; const o = diesel[n] || (diesel[n] = { n, fac: t.facnum, mois: t.mois, c: 0, s: 0, items: [] }); o.c += 1; o.s += Number(t.montant_ttc) || 0; o.items.push({ p: String(t.produit || 'Gazole').replace(/\s+/g, ' ').trim(), m: Number(t.montant_ttc) || 0, d: t.date_tx }); if (!o.fac) o.fac = t.facnum; if (t.mois) o.mois = t.mois; });
-  Object.values(diesel).forEach(o => anom.push({ t: 'warn', mois: o.mois, facnum: o.fac, key: 'diesel|' + o.n, conducteur: o.n, date: null, montant: o.s, items: o.items, categorie: 'carburant', produit: 'Gazole (diesel)', motif: o.c + ' conso gazole', txt: `${o.n} : ${o.c} conso de GAZOLE (diesel) pour ${eur(o.s)} → à vérifier (la carte carburant est censée être à l'essence)` }));
+  // ⛽ CARBURANT INCOMPATIBLE AVEC LE VÉHICULE — règle PARTAGÉE (Total, DKV, tout prestataire). Remplace
+  // l'ancien « tout gazole = anomalie » : on compare le carburant ACHETÉ (libellé normalisé par
+  // FP.carburantDeProduit) au carburant du VÉHICULE que le conducteur avait À LA DATE de l'achat (fiche
+  // véhicule + historique d'affectation, via le résolveur FP.vehFuelDeConso). Gazole sur véhicule essence →
+  // « Carburant incompatible ». Véhicule non identifiable avec certitude (carte partagée, pas d'affectation)
+  // ou produit ambigu → « À vérifier » avec le motif. Plein COMPATIBLE (gazole sur diesel, essence sur
+  // essence) → RIEN. Péage/lavage/boutique → jamais ici (catOf === 'carburant' uniquement).
+  // 1 anomalie PAR TRANSACTION (clé date+montant+facnum) → idempotent au ré-import (pas de 2ᵉ alerte).
+  const vehFuelOf = (typeof opts.vehFuelOf === 'function') ? opts.vehFuelOf
+    : (FP.vehFuelDeConso ? FP.vehFuelDeConso : () => ({ famille: null, plaque: '', statut: 'inconnu' }));
+  list.filter(t => catOf(t) === 'carburant').forEach(t => {
+    const prodFuel = FP.carburantDeProduit ? FP.carburantDeProduit(t.produit) : null;
+    if (prodFuel !== 'diesel' && prodFuel !== 'essence') return;        // additif / GPL / libellé ambigu → non concerné
+    const vf = vehFuelOf(t) || {};
+    const verdict = FP.carburantCompatibilite ? FP.carburantCompatibilite(prodFuel, vf.famille, vf.statut) : 'skip';
+    if (verdict === 'ok' || verdict === 'skip') return;
+    const nom = t.conducteur || '—';
+    const dtx = t.date_tx || t.dateTx || '';
+    const mtt = Number(t.montant_ttc != null ? t.montant_ttc : t.montantTtc) || 0;
+    const prod = String(t.produit || (prodFuel === 'diesel' ? 'Gazole' : 'Essence')).replace(/\s+/g, ' ').trim();
+    const plaque = vf.plaque || t.plaque || '';
+    const plaqueFmt = plaque ? (FP.immatFmt ? FP.immatFmt(plaque) : plaque) : '';
+    const vehLbl = { diesel: 'Diesel', essence: 'Essence', elec: 'Électrique', h2: 'Hydrogène', gaz: 'GPL/GNV' }[vf.famille] || '—';
+    if (verdict === 'incompatible') {
+      anom.push({ t: 'warn', mois: t.mois || (dtx ? String(dtx).slice(0, 7) : ''), facnum: t.facnum,
+        key: 'carbincompat|' + nom + '|' + dtx + '|' + mtt + '|' + (t.facnum || ''),
+        conducteur: nom, date: dtx, montant: mtt, categorie: 'carburant', produit: prod,
+        carbIncompat: { prod: prod, prodFuel: prodFuel, vehFamille: vf.famille, vehLbl: vehLbl, plaque: plaque, plaqueFmt: plaqueFmt },
+        motif: 'carburant incompatible',
+        txt: `${nom} · ${dnum(dtx)} : ${prod} (${eur(mtt)}) sur un véhicule ${vehLbl}${plaqueFmt ? ' ' + plaqueFmt : ''} → CARBURANT INCOMPATIBLE` });
+    } else { // 'verifier' — gazole dont on ne peut pas certifier le véhicule
+      anom.push({ t: 'warn', mois: t.mois || (dtx ? String(dtx).slice(0, 7) : ''), facnum: t.facnum,
+        key: 'carbverif|' + nom + '|' + dtx + '|' + mtt + '|' + (t.facnum || ''),
+        conducteur: nom, date: dtx, montant: mtt, categorie: 'carburant', produit: prod,
+        carbVerif: { prod: prod, prodFuel: prodFuel, plaque: plaque, plaqueFmt: plaqueFmt, raison: (vf.statut === 'ambigu' ? 'plusieurs véhicules ce jour-là' : 'véhicule non identifié') },
+        motif: 'carburant à vérifier',
+        txt: `${nom} · ${dnum(dtx)} : ${prod} (${eur(mtt)}) → à vérifier (${vf.statut === 'ambigu' ? 'plusieurs véhicules ce jour-là' : 'véhicule non identifié avec certitude'})` });
+    }
+  });
   const day = {};
   list.filter(t => catOf(t) === 'repas').forEach(t => { const k = (t.conducteur || '—') + '|' + (t.date_tx || '') + '|' + (t.facnum || ''); const o = day[k] || (day[k] = { n: t.conducteur || '—', d: t.date_tx, fac: t.facnum, mois: t.mois, s: 0, prods: [], items: [] }); o.s += Number(t.montant_ttc) || 0; const pp = String(t.produit || '').replace(/\s+/g, ' ').trim(); if (pp && o.prods.indexOf(pp) < 0) o.prods.push(pp); o.items.push({ p: pp || 'Repas', m: Number(t.montant_ttc) || 0 }); });
   Object.values(day).forEach(o => { if (o.s > lim.repasJour) { const pl = o.prods.join(', '); anom.push({ t: 'warn', mois: o.mois, facnum: o.fac, key: 'repas|' + o.n + '|' + (o.d || '') + '|' + (o.fac || ''), conducteur: o.n, date: o.d, montant: o.s, items: o.items, categorie: 'repas', produit: pl || 'Repas / boissons', motif: pl || 'repas / boissons', txt: `${o.n} · ${dnum(o.d)} : ${eur(o.s)} de repas/boissons${pl ? ' (' + pl + ')' : ''} en une seule journée → à vérifier (seuil ${lim.repasJour} €/jour)` }); } });
@@ -12134,7 +12262,7 @@ FP.totalFleetAnomaliesTx = function (tx) {
   // ne porte QUE le nom, sans date/montant/facnum → normaliser risquerait de confondre 2 homonymes) ;
   // les autres (pleins/repas/autre) contiennent date+montant+facnum → aucune collision possible.
   const _nk = (n) => (FP.normPrenom ? FP.normPrenom(n) : String(n || '').toLowerCase().trim());
-  const _KT = { pleins: 1, repas: 1, autre: 1 };
+  const _KT = { pleins: 1, repas: 1, autre: 1, carbincompat: 1, carbverif: 1 };
   anom.forEach(a => {
     if (!a.key) a.key = a.t + '|' + (a.facnum || '') + '|' + a.txt;
     a.keyN = a.key;

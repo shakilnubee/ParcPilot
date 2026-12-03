@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202s">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202s"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261203a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202s">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261203a">
 <style>
   /* ===== Barre d'onglets = contrôle segmenté (cohérent avec la plateforme) ===== */
   .ctrl-tabs { display:flex; gap:.3rem; flex-wrap:wrap; background:#fff; border:1px solid var(--fp-border); border-radius:.9rem; padding:.35rem; margin-bottom:1.5rem; box-shadow:0 1px 2px rgba(15,30,61,.04); }
@@ -315,8 +315,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202s"></script>
-<script src="../assets/js/supabase-client.js?v=20261202s"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261203a"></script>
+<script src="../assets/js/supabase-client.js?v=20261203a"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -332,11 +332,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202s"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
 <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261202s"></script>
+<script src="../assets/js/app.min.js?v=20261203a"></script>
 <!-- ⚡ fleet-views.js (~160 Ko : Total Fleet + Ulys) N'EST PLUS chargé ici en SYNCHRONE : l'onglet
      par défaut est « Contrôle » et n'en a pas besoin. Il est injecté à la demande (1re ouverture de
      Total/Ulys) via ensureFleetViews(), et préchargé en douceur sur temps mort → l'arrivée sur
@@ -369,7 +369,7 @@
     _flPromise = new Promise(res => {
       try {
         const s = document.createElement('script');
-        s.src = '../assets/js/fleet-views.min.js?v=20261202s';
+        s.src = '../assets/js/fleet-views.min.js?v=20261203a';
         s.onload = () => res(!!(window.FP && FP.mountTotal));
         s.onerror = () => res(false);
         document.head.appendChild(s);
@@ -1349,7 +1349,19 @@
         : '';
       const isDiesel = String(a.key || '').indexOf('diesel|') === 0;
       let type, detail;
-      if (a.categorie === 'repas') { type = 'Repas / boissons'; detail = (brk ? brk + ' — ' : '') + 'total ' + euro(a.montant) + ' sur la journée'; }
+      if (a.carbIncompat) {
+        // ⛽ Carburant incompatible avec le véhicule (règle partagée Total/DKV/prestataires) : produit acheté,
+        //    carburant du véhicule, plaque, conducteur, date, montant — tout est dans la trouvaille.
+        const ci = a.carbIncompat;
+        type = '⛽ Carburant incompatible';
+        detail = (ci.prod || prod || 'Carburant') + ' acheté · véhicule ' + (ci.vehLbl || '—')
+          + (ci.plaqueFmt ? ' ' + ci.plaqueFmt : '') + ' · ' + euro(a.montant);
+      }
+      else if (a.carbVerif) {
+        type = '⛽ Carburant à vérifier';
+        detail = (a.carbVerif.prod || prod || 'Carburant') + ' · ' + (a.carbVerif.raison || 'véhicule non identifié avec certitude') + ' · ' + euro(a.montant);
+      }
+      else if (a.categorie === 'repas') { type = 'Repas / boissons'; detail = (brk ? brk + ' — ' : '') + 'total ' + euro(a.montant) + ' sur la journée'; }
       else if (a.categorie === 'autre') { type = prod || 'Achat'; detail = 'payé avec la carte carburant — à vérifier'; }
       else if (isDiesel) { type = 'Gazole (diesel)'; detail = (brk ? brk + ' — ' : '') + 'total ' + euro(a.montant) + ' de gazole (flotte à l\'essence)'; }
       else if (/pleins/.test(a.motif || '')) { type = 'Carburant (pleins multiples)'; detail = (brk ? brk + ' — ' : '') + a.motif; }
