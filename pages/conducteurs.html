@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203f">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203g">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261203f"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261203g"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261203f">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261203g">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -682,8 +682,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261203f"></script>
-<script src="../assets/js/supabase-client.js?v=20261203f"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261203g"></script>
+<script src="../assets/js/supabase-client.js?v=20261203g"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -699,12 +699,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261203f"></script>
-<script src="../assets/js/app.min.js?v=20261203f"></script>
+<script src="../assets/js/fleet-docs.js?v=20261203g"></script>
+<script src="../assets/js/app.min.js?v=20261203g"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -3261,7 +3261,7 @@
     const lbl = { permisType: 'type', permisNumero: 'numéro', permisObtention: "date d'obtention", permisExpiration: "date d'expiration" };
     const setStatus = (msg, color) => { const st = $('permis-upload-status'); if (st) { st.classList.remove('hidden'); st.setAttribute('style', color); st.innerHTML = msg; } };
     try {
-      setStatus('🔍 Relecture du permis par l\'IA… (quelques secondes)', 'background:#F1F5F9;color:#475569;');
+      setStatus((FP.scanLoaderHTML ? FP.scanLoaderHTML('du permis', 'Relecture en haute qualité') : '🔍 Relecture du permis par l\'IA… (quelques secondes)'), 'background:transparent;padding:0;border:0;');
       const parsed = await rereadPermisFromUrl(url);
       const drv = drivers.find(x => x.key === k) || {};
       if (parsed && parsed.obtention && !permisObtentionPlausible(parsed.obtention, drv.dateNaissance)) parsed.obtention = ''; // rejette la date de naissance
@@ -3371,7 +3371,7 @@
       const d = drivers.find(x => x.key === k);
       // 1) Lecture automatique (OCR) du permis — best effort
       let parsed = {};
-      try { show('🔍 Lecture du permis par IA… (quelques secondes)', 'background:#F1F5F9;color:#475569;'); parsed = await readPermisBest(file); } catch (e2) { console.warn('[readPermisBest]', e2); }
+      try { show((FP.scanLoaderHTML ? FP.scanLoaderHTML('du permis') : '🔍 Lecture du permis par IA… (quelques secondes)'), 'background:transparent;padding:0;border:0;'); parsed = await readPermisBest(file); } catch (e2) { console.warn('[readPermisBest]', e2); }
       // 2) Envoi du scan vers Supabase
       show('☁️ Envoi du fichier en cours…', 'background:#F1F5F9;color:#475569;');
       const url = await FP.uploadScan(file, 'permis');

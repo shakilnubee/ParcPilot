@@ -2857,3 +2857,29 @@ body.fp-dark .fpdr-ov-x { background: #0e1830; color: #e6edf6; border-color: var
 .fpdr-tip::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
   border: 5px solid transparent; border-top-color: #0f172a; }
 .fpdr-tip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: #0f172a; }
+
+/* ===== LOADER « FAISCEAU DE SCAN » — lecture d'un document par l'IA (composant partagé) =====
+   Source unique : FP.scanLoaderHTML(label). Même visuel pour le permis, la carte grise, les factures,
+   l'état de parc… (seul le libellé change). Animation CONTINUE sans pourcentage (durée réelle inconnue).
+   Les états « terminé / échec » restent gérés par les bandeaux existants de chaque page.
+   Couleur de marque (#F97316) en dur dans les dégradés pour éviter color-mix (compat Safari iOS). */
+.fp-scanl { display: flex; gap: 12px; align-items: center; background: var(--fp-bg);
+  border: 1px solid var(--fp-border); border-radius: 10px; padding: 11px; margin-top: 4px; }
+.fp-scanl__card { position: relative; width: 92px; height: 58px; border-radius: 8px; flex: 0 0 auto;
+  overflow: hidden; border: 1px solid var(--fp-border);
+  background: linear-gradient(135deg, rgba(249,115,22,.14), var(--fp-surface)); }
+.fp-scanl__ph { position: absolute; left: 8px; top: 9px; width: 20px; height: 26px; border-radius: 3px; background: var(--fp-border); }
+.fp-scanl__ln { position: absolute; left: 34px; height: 4px; border-radius: 2px; background: var(--fp-border); }
+.fp-scanl__ln.a { top: 11px; width: 40px; } .fp-scanl__ln.b { top: 21px; width: 48px; }
+.fp-scanl__ln.c { top: 31px; width: 30px; } .fp-scanl__ln.d { top: 41px; width: 44px; }
+.fp-scanl__beam { position: absolute; top: 0; bottom: 0; width: 36px; left: -40px; filter: blur(1px);
+  background: linear-gradient(90deg, transparent, rgba(249,115,22,.60), transparent);
+  animation: fpScanSweep 1.6s ease-in-out infinite; }
+.fp-scanl__edge { position: absolute; left: 0; right: 0; height: 2px; top: 2px; opacity: 0;
+  background: var(--fp-accent); box-shadow: 0 0 8px rgba(249,115,22,.8); animation: fpScanEdge 1.6s ease-in-out infinite; }
+.fp-scanl__txt { font-size: .82rem; color: var(--fp-muted); font-weight: 500; line-height: 1.35; min-width: 0; }
+.fp-scanl__txt b { color: var(--fp-text); font-weight: 600; display: block; }
+@keyframes fpScanSweep { 0% { left: -40px; } 60%, 100% { left: 100px; } }
+@keyframes fpScanEdge { 0% { top: 2px; opacity: .9; } 50% { top: 52px; opacity: .9; } 51% { opacity: 0; } 100% { opacity: 0; } }
+/* Animations désactivées : la carte reste figée (affichage fixe, aucun mouvement). */
+@media (prefers-reduced-motion: reduce) { .fp-scanl__beam, .fp-scanl__edge { display: none; } }
