@@ -1400,7 +1400,20 @@
     let _warn = '';
     if (_ht != null && _tva != null && _ttc != null && Math.abs((_ht + _tva) - _ttc) > 0.02)
       _warn = `<br>⚠️ <b>À vérifier</b> : HT (${FP.euroPrecis(_ht)}) + TVA (${FP.euroPrecis(_tva)}) = ${FP.euroPrecis(_ht + _tva)} ≠ TTC (${FP.euroPrecis(_ttc)}).`;
-    if (filled.length) faStatus(`<b>✓ ${fromIA ? 'Lecture IA' : 'Lecture'} — ${filled.length} champ(s)</b> : ${filled.join(', ')}.${fromIA ? '' : '<br>Complétez le fournisseur et le type.'}${_warn}`, _warn ? 'error' : 'ok');
+    if (filled.length && fromIA && !_warn) {
+      // Idée #2 — fin de lecture CLAIRE : « Facture prête à vérifier » + véhicule détecté + action directe
+      // vers l'import (au lieu d'un « ✓ lu » muet où l'on ne sait pas quoi faire ensuite).
+      const vehSel = $('di-veh');
+      const vehTxt = (vehSel && vehSel.value && vehSel.selectedIndex >= 0) ? String(vehSel.options[vehSel.selectedIndex].text || '').trim() : '';
+      const vehBit = vehTxt ? ` · <b>Véhicule détecté :</b> ${escapeHtml(vehTxt)}` : '';
+      faStatus(`<b>✓ Facture prête à vérifier</b> — ${filled.length} champ(s) lu(s) : ${filled.join(', ')}.${vehBit}`
+        + `<div style="margin-top:7px"><button type="button" id="fa-goverify" class="btn btn-dark text-xs" style="justify-content:center"><i data-lucide="check" class="w-3.5 h-3.5"></i> Vérifier et importer</button></div>`, 'ok');
+      try {
+        const gv = $('fa-goverify');
+        if (gv) gv.addEventListener('click', () => { const s = $('di-save'); if (s) { try { s.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} try { s.focus({ preventScroll: true }); } catch (e) {} } });
+        if (window.lucide) lucide.createIcons();
+      } catch (e) {}
+    } else if (filled.length) faStatus(`<b>✓ ${fromIA ? 'Lecture IA' : 'Lecture'} — ${filled.length} champ(s)</b> : ${filled.join(', ')}.${fromIA ? '' : '<br>Complétez le fournisseur et le type.'}${_warn}`, _warn ? 'error' : 'ok');
     else faStatus("Lecture terminée, mais rien n'a pu être détecté. Saisissez les montants à la main (surtout le TTC).", 'error');
     // ⚠️ Alerte si une info dont le site a besoin manque (date, fournisseur, TTC).
     try {
