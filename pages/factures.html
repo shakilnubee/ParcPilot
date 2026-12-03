@@ -1590,7 +1590,7 @@
     };
     // Cas fréquent : QUE des relevés détaillés → message direct vers Contrôle.
     if (!files.length && (totalFiles.length || ulysFiles.length)) { routeStatements(); return; }
-    let ok = 0, dupes = 0, warn = 0, fail = 0, upFail = 0; const added = [];
+    let ok = 0, dupes = 0, warn = 0, fail = 0, upFail = 0, presta = 0; const added = [];
     const line = (extra) => `<div class="inline-flex items-center gap-2"><span class="fa-spin"></span> ${extra}</div><div class="mt-2 text-xs text-slate-500">✓ ${ok} importée(s) · ${dupes} doublon(s) · ${warn} à vérifier · ${fail} illisible(s)</div>`;
     for (let i = 0; i < files.length; i++){
       const file = files[i];
@@ -1615,6 +1615,9 @@
         await FP.persist.insert('factures', row);
         data.factures.push(row); if (row.type !== 'leasing') factures.push(row);
         ok++; if (incoherent) warn++; added.push({ row, incoherent });
+        // Relevé prestataire (DKV / Shell / Eurotoll…) détecté dans ce PDF → extrait les transactions ET
+        // re-classe la facture en carburant/péage (hors périmètre « garage »), comme l'import unitaire.
+        try { const pr = await _factureExtrairePrestaTx(row.numeroFacture, row.fournisseur || '', file, { quiet: true }); if (pr && pr.ok != null) presta++; } catch (e) {}
       } catch (e) { fail++; }
     }
     // ⚠️ Symétrie avec l'ajout UNITAIRE : recaler la fiche des véhicules touchés sur les factures restantes
@@ -1628,7 +1631,7 @@
     } catch (e) {}
     try { renderKPIs(); renderTable(); renderCharts(); } catch (e) {}
     body.innerHTML = `<p class="font-semibold text-emerald-700 mb-1">✓ ${ok} facture(s) importée(s)</p>` +
-      `<p class="text-sm text-slate-600">${dupes} doublon(s) ignoré(s)${warn ? ` · <span class="text-amber-600">${warn} à vérifier (HT+TVA ≠ TTC)</span>` : ''}${fail ? ` · <span class="text-red-600">${fail} illisible(s)</span>` : ''}${upFail ? ` · <span class="text-red-600">${upFail} justificatif(s) non joint(s) — à re-joindre</span>` : ''}.</p>` +
+      `<p class="text-sm text-slate-600">${dupes} doublon(s) ignoré(s)${warn ? ` · <span class="text-amber-600">${warn} à vérifier (HT+TVA ≠ TTC)</span>` : ''}${fail ? ` · <span class="text-red-600">${fail} illisible(s)</span>` : ''}${upFail ? ` · <span class="text-red-600">${upFail} justificatif(s) non joint(s) — à re-joindre</span>` : ''}${presta ? ` · <span class="text-sky-700">${presta} relevé(s) prestataire classé(s) dans Contrôle</span>` : ''}.</p>` +
       (added.length ? `<div class="mt-3 max-h-52 overflow-auto text-xs border-t border-slate-100 pt-2">${added.map(a => `<div class="py-1 flex justify-between gap-3 ${a.incoherent ? 'text-amber-600' : 'text-slate-600'}"><span class="truncate">${escapeHtml(a.row.fournisseur || '?')} · ${a.row.type}</span><span class="whitespace-nowrap">${a.row.montantTTC != null ? FP.euro(a.row.montantTTC) : '—'}${a.incoherent ? ' ⚠️' : ''}</span></div>`).join('')}</div>` : '') +
       (fail ? `<p class="text-xs text-slate-400 mt-2">Les documents illisibles peuvent être ajoutés à la main via « Importer une facture ».</p>` : '') +
       ((totalFiles.length || ulysFiles.length) ? `<div class="mt-3 p-2 rounded-lg text-xs" style="background:#FFF7ED;color:#9A3412;line-height:1.5">🔎 ${[totalFiles.length ? totalFiles.length + ' relevé(s) TotalEnergies' : '', ulysFiles.length ? ulysFiles.length + ' relevé(s) Ulys' : ''].filter(Boolean).join(' + ')} détecté(s) : ils se gèrent dans la page <b>Contrôle</b> → clique ci-dessous pour les y importer.</div>` : '') +
@@ -1643,7 +1646,8 @@
   //    détail (jamais de 2ᵉ facture / 2ᵉ dépense). Carte non reconnue → ligne gardée « À identifier ».
   //    IDEMPOTENT (ids déterministes sur n°+ligne) → relancer sur une facture DÉJÀ enregistrée complète ses
   //    transactions sans doublon. GARDE : ne déclenche QUE si un parseur prestataire DÉTECTE le document.
-  async function _factureExtrairePrestaTx(num, four, file) {
+  async function _factureExtrairePrestaTx(num, four, file, opts) {
+    opts = opts || {};
     try {
       if (!file || !num || !(window.FP && FP.presta && FP.presta.lireReleve && FP.presta.ecrireTx)) return;
       const txt = await FP.presta.pdfToText(file).catch(() => '');
@@ -1655,9 +1659,32 @@
       }
       const fourN = (parsed.facture && parsed.facture.fournisseur) || four || '';
       const typ = /ulys|vinci|p[eé]age|eurotoll|sanef/i.test(fourN + ' ' + (parsed.prestaId || '')) ? 'peage' : 'carburant';
-      const res = await FP.presta.ecrireTx(num, parsed.tx, { fournisseur: fourN, prestaId: parsed.prestaId, type: typ });
-      try { renderTable(); } catch (e) {}
-      if (FP.toast) FP.toast('✓ ' + res.ok + ' transaction(s) rattachée(s) à la facture ' + num + (res.ko ? ' · ⚠️ ' + res.ko + ' non enregistrée(s)' : '') + ' — détail dans Contrôle → Cartes & badges.');
+      const prestaId = parsed.prestaId || null;
+      // ⚠️ PRÉVENTION DU DOUBLE ENREGISTREMENT (DKV & co.) : un relevé prestataire importé par le formulaire
+      //    GÉNÉRIQUE (mail « À vérifier » OU import manuel) ne doit PAS rester dans le périmètre « garage »
+      //    de Factures-Documents. Dès que le parseur reconnaît un relevé, on RE-CLASSE la facture en
+      //    carburant/péage + source=presta-<id> → elle sort de la liste garage et apparaît dans Contrôle →
+      //    <prestataire> (où elle est comptée une seule fois, avec son détail par transaction). Idempotent.
+      try {
+        const fac = (data.factures || []).find(f => String(f.numeroFacture || '') === String(num));
+        if (fac) {
+          const src = prestaId ? ('presta-' + prestaId) : (fac.source || null);
+          const changeType = String(fac.type || '').toLowerCase() !== typ;
+          const changeSrc = !!src && fac.source !== src;
+          if (changeType || changeSrc) {
+            fac.type = typ; if (src) fac.source = src;
+            const patch = { type: typ }; if (src) patch.source = src;
+            try { if (FP.persist && FP.persist.update) FP.persist.update('factures', fac.id, patch); } catch (e) {}
+            if (!opts.quiet) { try { rebuildFactures(); renderKPIs(); renderTable(); renderCharts(); } catch (e) {} } // sort du périmètre « garage » (en lot : rendu final global)
+            else { try { rebuildFactures(); } catch (e) {} } // en lot : on met à jour la liste mais pas tout le rendu (fait une fois à la fin)
+          }
+        }
+      } catch (e) {}
+      const res = await FP.presta.ecrireTx(num, parsed.tx, { fournisseur: fourN, prestaId: prestaId, type: typ });
+      if (!opts.quiet) { try { renderTable(); } catch (e) {} }
+      const presNom = fourN || 'ce prestataire';
+      if (!opts.quiet && FP.toast) FP.toast('✓ Relevé ' + presNom + ' : ' + res.ok + ' transaction(s) rattachée(s) à la facture ' + num + (res.ko ? ' · ⚠️ ' + res.ko + ' non enregistrée(s)' : '') + ' — classée dans Contrôle → ' + presNom + ' (pas dans Factures de garage).');
+      return { ok: res.ok, ko: res.ko, presta: presNom };
     } catch (e) { console.warn('[facture presta tx]', e); }
   }
 
