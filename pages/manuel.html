@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261203a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261203b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261203a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261203b">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -425,6 +425,7 @@
     <details class="acc" id="s-vehicules">
       <summary><i data-lucide="car" class="w-5 h-5"></i> Véhicules <i data-lucide="chevron-down" class="w-5 h-5 chev"></i></summary>
       <div class="acc-body">
+        <div class="man-item"><b>📅 Saisie des dates sans surprise</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — quand tu cliques sur une date à renseigner (ex. <b>« Dernier anti-pollution réalisé »</b>), tu peux taper la date <b>jj/mm/aaaa chiffre par chiffre</b> (y compris l'année) <b>sans que le champ se ferme</b> en pleine saisie. Tant que la date n'est pas <b>complète</b>, rien n'est enregistré et <b>aucune échéance n'est recalculée</b> (fini le « Prochain anti-pollution » calculé à partir d'une année à moitié tapée). La <b>prochaine échéance</b> (+1 an) ne se met à jour qu'<b>une fois la date complète et valide</b>. Tu peux valider avec <b>✓</b> ou <b>Entrée</b>, annuler avec <b>✕</b> ou <b>Échap</b>, vider le champ pour effacer, ou choisir dans le <b>calendrier</b>. Si tu valides une date incomplète, un petit message te le signale <b>près du champ</b> et te laisse corriger. Même comportement sur tous les champs de date de la plateforme (fiches véhicules, Entretien, Sinistres, Amendes, Factures).</div>
         <div class="man-item"><b>🔽 Les rubriques de la fiche se replient</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — sur la fiche d'un véhicule (et d'un conducteur), chaque bulle (Technique, Documents, États des lieux, Coûts…) se <b>replie/déplie</b> d'un clic sur son <b>titre</b> (petite flèche à droite). Les fiches restent <b>ouvertes par défaut</b> ; si tu replies une rubrique, l'appli <b>s'en souvient</b> et la garde repliée la prochaine fois (sur cet appareil). Pratique pour n'afficher que ce qui t'intéresse.</div>
         <div class="man-item"><b>📱 Barre d'action au pouce (fiche sur mobile)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — sur téléphone, le bas de la fiche véhicule montre une <b>barre toujours visible</b> avec les 3 actions les plus utiles : <b>Modifier</b> (en orange), <b>Prévenir</b> (SMS / WhatsApp / mail) et <b>Plus</b>. Le bouton <b>« Plus »</b> ouvre une <b>feuille</b> avec le reste (PDF, Vente, Factures ZIP, QR véhicule, QR vente, QR état des lieux) et, en bas, <b>« Supprimer le véhicule »</b> bien <b>isolé en rouge</b> (avec sa confirmation habituelle). Fini la longue grille de boutons tout en bas : les actions principales sont <b>à portée de pouce</b>, sans faire défiler. <i>Sur ordinateur, tous les boutons restent affichés comme avant.</i></div>
         <div class="man-item"><b>⛽ Filtrer par énergie</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — à côté du filtre <b>« Toutes catégories »</b>, un nouveau menu <b>« Toutes énergies »</b> permet de n'afficher que les <b>Électrique</b>, <b>Essence / Hybride</b>, <b>Essence</b>, <b>Diesel</b>… (seules les énergies <b>réellement présentes</b> dans tes véhicules sont proposées, plus <b>« Non renseignée »</b> s'il manque l'info sur certaines fiches). Les deux filtres sont <b>indépendants et combinables</b> : tu peux demander « <b>SUV</b> » <b>et</b> « <b>Électrique</b> » en même temps, avec aussi le propriétaire, le statut et la recherche. Le filtre s'applique aux <b>3 vues</b> (Tableau, Cartes, Galerie) <b>et aux exports</b> (le fichier téléchargé contient exactement les véhicules filtrés). Le bouton <b>« ↺ Réinitialiser »</b> efface aussi l'énergie. <i>Note : hybride « rechargeable » et « non rechargeable » ne sont pas séparés — la carte grise ne distingue pas les deux dans nos données ; on n'invente rien.</i></div>
@@ -1262,8 +1263,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261203a"></script>
-<script src="../assets/js/supabase-client.js?v=20261203a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261203b"></script>
+<script src="../assets/js/supabase-client.js?v=20261203b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1279,10 +1280,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261203a"></script>
+<script src="../assets/js/app.min.js?v=20261203b"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();

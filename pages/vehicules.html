@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261203a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261203b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261203a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261203b">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1294,8 +1294,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261203a"></script>
-<script src="../assets/js/supabase-client.js?v=20261203a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261203b"></script>
+<script src="../assets/js/supabase-client.js?v=20261203b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1311,13 +1311,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261203a"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261203a"></script>
+<script src="../assets/js/fleet-docs.js?v=20261203b"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261203b"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261203a"></script><script>
+<script src="../assets/js/app.min.js?v=20261203b"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -5133,10 +5133,12 @@
     // Anti-pollution : si on renseigne « dernier réalisé le », la PROCHAINE échéance se cale à +1 an
     // (contrôle annuel) → l'alerte disparaît toute seule ; on mémorise la date de réalisation par société.
     try {
-      const apDern = $('f-antipol-dernier') ? ($('f-antipol-dernier').value || '') : '';
-      if (apDern) {
-        const d = new Date(apDern);
-        if (!isNaN(d)) { d.setFullYear(d.getFullYear() + 1); payload.antiPollution = d.toISOString().slice(0, 10); }
+      const apDern = $('f-antipol-dernier') ? ($('f-antipol-dernier').value || '').trim() : '';
+      // ⚠️ N'enregistre QUE si la date est complète + plausible : on ne mémorise jamais une date cassée
+      // (année partielle) et on ne recalcule pas d'échéance à partir d'elle (FP.prochainAnnuelISO).
+      if (apDern && FP.dateIsoValide(apDern)) {
+        const next = FP.prochainAnnuelISO(apDern);
+        if (next) payload.antiPollution = next;
         const s = FP.settings.get(); s.antiPollDates = (s.antiPollDates && typeof s.antiPollDates === 'object') ? s.antiPollDates : {};
         s.antiPollDates[immat] = apDern; FP.settings.save(s);
       }
@@ -6786,80 +6788,34 @@
     FP.settings.save(s);
     if (drawerVehId) openDrawer(drawerVehId);
   });
-  // « Dernier anti-pollution réalisé » dans la fiche technique de l'en-tête (même logique que le corps)
-  $('drawer-tech').addEventListener('click', (e) => {
-    const el = e.target.closest('[data-antipol-dernier]');
+  // « Dernier anti-pollution réalisé » : éditeur de date avec boutons ✓/✕ (cette date vit dans les réglages,
+  // pas dans une colonne véhicule). En validant, la PROCHAINE échéance se cale +1 an (contrôle annuel).
+  // ⚠️ SOURCE UNIQUE FP.inlineDateWithButtons : une année PARTIELLE tapée au clavier (« 0002 » avant « 2026 »)
+  // n'écrase plus la date et ne recalcule plus l'échéance — le champ ne se ferme qu'une fois la date COMPLÈTE.
+  function editAntiPoll(el) {
     if (!el || el.querySelector('input')) return;
     const v = data.vehicules.find(x => x.id === drawerVehId); if (!v) return;
     let cur = ''; try { cur = (FP.settings.get().antiPollDates || {})[v.immat] || ''; } catch (e2) {}
-    el.innerHTML = `<span style="display:inline-flex;gap:5px;align-items:center">`
-      + `<input type="date" class="cell-edit" value="${cur}" style="border:1px solid var(--fp-accent);border-radius:6px;padding:.15rem .3rem;font-size:.85rem">`
-      + `<button type="button" class="ap-ok" title="Valider" style="border:none;background:var(--fp-accent);color:#fff;border-radius:6px;padding:.18rem .5rem;font-size:.8rem;font-weight:800;cursor:pointer">✓</button>`
-      + `<button type="button" class="ap-cancel" title="Annuler" style="border:1px solid var(--fp-border);background:#fff;color:#64748b;border-radius:6px;padding:.18rem .45rem;font-size:.8rem;cursor:pointer">✕</button>`
-      + `</span>`;
-    const inp = el.querySelector('input'); inp.focus();
-    let done = false;
-    const commit = (save) => {
-      if (done) return; done = true;
-      if (save) {
-        const val = inp.value || '';
+    FP.inlineDateWithButtons(el, {
+      value: cur, min: 2000, max: new Date().getFullYear() + 1,
+      onCommit: (val) => {
         const s = FP.settings.get(); s.antiPollDates = (s.antiPollDates && typeof s.antiPollDates === 'object') ? s.antiPollDates : {};
-        if (val) { s.antiPollDates[v.immat] = val; FP.settings.save(s); const d = new Date(val); if (!isNaN(d)) { d.setFullYear(d.getFullYear() + 1); FP.history.commit(); v.antiPollution = d.toISOString().slice(0, 10); persistVehFields(v, 'antiPollution'); } }
-        else { delete s.antiPollDates[v.immat]; FP.settings.save(s); }
-      }
-      renderTable(); renderKPIs(); if (drawerVehId && $('drawer').classList.contains('open')) openDrawer(drawerVehId);
-    };
-    el.querySelector('.ap-ok').addEventListener('click', () => commit(true));
-    el.querySelector('.ap-cancel').addEventListener('click', () => commit(false));
-    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); commit(true); } else if (ev.key === 'Escape') { ev.preventDefault(); commit(false); } });
-  });
-  // « Dernier anti-pollution réalisé » : éditeur date maison (cette date vit dans les réglages, pas
-  // dans une colonne véhicule). En validant, la PROCHAINE échéance se cale +1 an (contrôle annuel).
-  $('drawer-body').addEventListener('click', (e) => {
-    const el = e.target.closest('[data-antipol-dernier]');
-    if (!el || el.querySelector('input')) return;
-    const v = data.vehicules.find(x => x.id === drawerVehId); if (!v) return;
-    let cur = ''; try { cur = (FP.settings.get().antiPollDates || {})[v.immat] || ''; } catch (e2) {}
-    el.innerHTML = `<span style="display:inline-flex;gap:5px;align-items:center">`
-      + `<input type="date" class="cell-edit" value="${cur}" style="border:1px solid var(--fp-accent);border-radius:6px;padding:.15rem .3rem;font-size:.85rem">`
-      + `<button type="button" class="ap-ok" title="Valider" style="border:none;background:var(--fp-accent);color:#fff;border-radius:6px;padding:.18rem .5rem;font-size:.8rem;font-weight:800;cursor:pointer">✓</button>`
-      + `<button type="button" class="ap-cancel" title="Annuler" style="border:1px solid var(--fp-border);background:#fff;color:#64748b;border-radius:6px;padding:.18rem .45rem;font-size:.8rem;cursor:pointer">✕</button>`
-      + `</span>`;
-    const inp = el.querySelector('input'); inp.focus();
-    let done = false;
-    const commit = (save) => {
-      if (done) return; done = true;
-      if (save) {
-        const val = inp.value || '';
-        const s = FP.settings.get(); s.antiPollDates = (s.antiPollDates && typeof s.antiPollDates === 'object') ? s.antiPollDates : {};
-        if (val) {
-          s.antiPollDates[v.immat] = val; FP.settings.save(s);
-          const d = new Date(val); if (!isNaN(d)) { d.setFullYear(d.getFullYear() + 1); FP.history.commit(); v.antiPollution = d.toISOString().slice(0, 10); persistVehFields(v, 'antiPollution'); }
-        } else { delete s.antiPollDates[v.immat]; FP.settings.save(s); }
-      }
-      renderTable(); renderKPIs(); if (drawerVehId && $('drawer').classList.contains('open')) openDrawer(drawerVehId);
-    };
-    // Valide sur « ✓ », Entrée, choix d'une date (change) OU clic AILLEURS (blur) — « ✕ »/Échap annule.
-    el.querySelector('.ap-ok').addEventListener('click', () => commit(true));
-    el.querySelector('.ap-cancel').addEventListener('click', () => commit(false));
-    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); commit(true); } else if (ev.key === 'Escape') { ev.preventDefault(); commit(false); } });
-    // Choix d'une date dans le calendrier (FP.datePicker émet 'change') → enregistre tout de suite.
-    inp.addEventListener('change', () => commit(true));
-    // Clic AILLEURS = enregistre + ferme (comme demandé). Garde-fous : ne PAS committer si le focus est
-    // encore dans l'éditeur (✓/✕) ou dans le calendrier ouvert (sinon on fermerait en plein choix de date).
-    inp.addEventListener('blur', () => setTimeout(() => {
-      if (done) return;
-      const ae = document.activeElement;
-      if (el.contains(ae)) return;                                   // ✓ / ✕ / champ toujours actif
-      if (ae && ae.closest && ae.closest('.fp-dp')) return;          // le calendrier a le focus
-      if (document.querySelector('.fp-dp')) return;                  // calendrier encore ouvert
-      commit(true);
-    }, 170));
-  });
-  // Formulaire « Modifier » : quand on saisit le dernier anti-pollution, la prochaine échéance se met à jour EN DIRECT.
+        s.antiPollDates[v.immat] = val; FP.settings.save(s);
+        const next = FP.prochainAnnuelISO(val); // +1 an SEULEMENT si la date est complète+valide
+        if (next) { FP.history.commit(); v.antiPollution = next; persistVehFields(v, 'antiPollution'); }
+      },
+      onClear: () => { const s = FP.settings.get(); if (s.antiPollDates && s.antiPollDates[v.immat] != null) { delete s.antiPollDates[v.immat]; FP.settings.save(s); } },
+      onClose: () => { renderTable(); renderKPIs(); if (drawerVehId && $('drawer').classList.contains('open')) openDrawer(drawerVehId); }
+    });
+  }
+  $('drawer-tech').addEventListener('click', (e) => { const el = e.target.closest('[data-antipol-dernier]'); if (el) editAntiPoll(el); });
+  $('drawer-body').addEventListener('click', (e) => { const el = e.target.closest('[data-antipol-dernier]'); if (el) editAntiPoll(el); });
+  // Formulaire « Modifier » : quand on saisit le dernier anti-pollution, la prochaine échéance se met à jour
+  // EN DIRECT — mais SEULEMENT si la date est complète+valide (FP.prochainAnnuelISO), jamais sur une année
+  // partielle tapée au clavier (« 0002 » avant « 2026 »). Date incomplète → on ne touche pas « f-antipol ».
   if ($('f-antipol-dernier')) $('f-antipol-dernier').addEventListener('change', () => {
-    const val = $('f-antipol-dernier').value; if (!val) return;
-    const d = new Date(val); if (!isNaN(d)) { d.setFullYear(d.getFullYear() + 1); if ($('f-antipol')) $('f-antipol').value = d.toISOString().slice(0, 10); }
+    const next = FP.prochainAnnuelISO($('f-antipol-dernier').value);
+    if (next && $('f-antipol')) $('f-antipol').value = next;
   });
   // Renommer la voiture (marque + modèle) en cliquant sur le titre
   $('drawer-title').addEventListener('click', async () => {
