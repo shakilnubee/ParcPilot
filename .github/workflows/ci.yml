@@ -99,6 +99,9 @@ jobs:
       - name: Conducteurs — anti-fusion au renommage (doublon de nom)
         run: node tests/unit/conducteur-doublon-nom.mjs
 
+      - name: Sinistres — rattachement par conducteur (confirmé / date / à vérifier) + 1 dossier = 1 accident
+        run: node tests/unit/sinistre-attribution.mjs
+
   # Tests « fumée » Playwright : chaque page clé se charge-t-elle sans erreur JS ? (page blanche = JS cassé)
   # Job séparé car il installe un navigateur (plus lourd) ; reste bloquant pour une PR.
   e2e:

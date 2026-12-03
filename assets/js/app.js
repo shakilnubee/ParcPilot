@@ -2268,6 +2268,73 @@ FP.resteChargeSinistre = function (factures) {
     return total;
   } catch (e) { return (factures || []).filter(f => f && (f.type || '').toLowerCase() === 'sinistre').reduce((a, f) => a + (Number(f.montantTTC) || 0), 0); }
 };
+// ============================================================================
+// ⚠️ SOURCE UNIQUE — DOSSIERS SINISTRES & RATTACHEMENT CONDUCTEUR (règle métier, consigne explicite) :
+//   • La fiche d'un VÉHICULE montre TOUS ses sinistres (par plaque), quel que soit le conducteur.
+//   • La fiche d'un COLLABORATEUR montre UNIQUEMENT les dossiers qui LUI sont attribués (par clé STABLE),
+//     y compris sur ses anciens véhicules. Un changement d'affectation ne transfère JAMAIS un ancien
+//     dossier au nouveau conducteur.
+//   • 1 DOSSIER (incident) = 1 accident, quel que soit le nombre de factures (regroupées par clé de dossier
+//     sinistreGroupes[id] || id — JAMAIS un regroupement par proximité de dates qui fusionnerait 2 dossiers).
+// Rattachement (clé stable, jamais le prénom/nom brut) : 1) conducteur CONFIRMÉ dans le dossier
+// (sinistreAssurance[groupKey].conducteur) ; 2) sinon affectation du véhicule À LA DATE du sinistre si
+// UNIQUE et certaine (FP.conducteurHistoriqueVeh) ; 3) sinon « à vérifier » (non attribué, reste visible
+// sur la fiche véhicule). JAMAIS l'affectation ACTUELLE.
+// ----------------------------------------------------------------------------
+// Clé de DOSSIER d'une facture sinistre : settings.sinistreGroupes[id] || id.
+FP.sinistreGroupKey = function (id) { try { return (FP.settings.get().sinistreGroupes || {})[id] || id; } catch (e) { return id; } };
+// Stade d'un document sinistre : choix manuel (sinistreStage) sinon détection auto (mot devis/proforma/estimation).
+FP.sinistreStageOf = function (f) {
+  try { const st = (FP.settings.get().sinistreStage || {})[f && f.id]; if (st) return st; } catch (e) {}
+  const txt = (String((f && f.description) || '') + ' ' + String((f && f.fournisseur) || '')).toLowerCase();
+  return /\b(devis|proforma|estimation)\b/.test(txt) ? 'devis' : 'facture';
+};
+// TOUS les dossiers (incidents) d'une liste de factures. 1 dossier = 1 accident. Chaque dossier :
+// { key, lines[trié date desc], rep(représentant non-devis), immat, date, nbFactures, cost(facturé/devis),
+//   resteCharge(reste à charge prévisionnel via FP.sinistreFin) }. Logique IDENTIQUE à buildGroups
+// (sinistres.html) pour que liste / compteur / coûts concordent partout.
+FP.sinistresDossiers = function (factures) {
+  const by = new Map();
+  (factures || []).forEach(f => {
+    if (!f || String(f.type || '').toLowerCase() !== 'sinistre' || !f.vehiculeImmat) return;
+    const k = FP.sinistreGroupKey(f.id); if (!by.has(k)) by.set(k, []); by.get(k).push(f);
+  });
+  const out = [];
+  by.forEach((lines, key) => {
+    lines.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const nonDevis = lines.filter(l => FP.sinistreStageOf(l) !== 'devis');
+    const src = nonDevis.length ? nonDevis : lines;
+    const facturePaid = lines.filter(l => FP.sinistreStageOf(l) !== 'devis' && Number(l.montantTTC) > 0);
+    const devisPaid = lines.filter(l => FP.sinistreStageOf(l) === 'devis' && Number(l.montantTTC) > 0);
+    const cost = facturePaid.length ? facturePaid.reduce((t, l) => t + (l.montantTTC || 0), 0)
+      : (devisPaid.length ? Math.max(0, ...devisPaid.map(l => l.montantTTC || 0)) : 0);
+    const rep = src[0] || lines[0];
+    let resteCharge = 0; try { const fin = FP.sinistreFin ? FP.sinistreFin(key, lines) : null; resteCharge = (fin && fin.resteChargePrev != null) ? fin.resteChargePrev : 0; } catch (e) {}
+    out.push({ key, lines, rep, immat: rep && rep.vehiculeImmat, date: rep && rep.date, nbFactures: lines.length, cost, resteCharge });
+  });
+  return out.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+};
+// Conducteur RÉSOLU d'un dossier (clé STABLE). Renvoie { key, nom, statut } où statut ∈
+// 'confirme' | 'date' | 'a-verifier'. `dossier` = un objet de FP.sinistresDossiers, OU une facture sinistre.
+FP.sinistreConducteur = function (dossier) {
+  const res = { key: null, nom: '', statut: 'a-verifier' };
+  try {
+    const rep = dossier && (dossier.rep || dossier); if (!rep) return res;
+    const gk = (dossier && dossier.key) ? dossier.key : FP.sinistreGroupKey(rep.id);
+    const doss = (FP.settings.get().sinistreAssurance || {})[gk] || {};
+    const frozen = String(doss.conducteur || '').trim();
+    if (frozen) { res.key = FP.condGroupKey ? FP.condGroupKey(frozen) : null; res.nom = frozen; res.statut = 'confirme'; return res; }
+    const hist = FP.conducteurHistoriqueVeh ? FP.conducteurHistoriqueVeh(rep.vehiculeImmat, rep.date) : null;
+    if (hist && hist.statut === 'certain' && hist.key) { res.key = hist.key; res.nom = hist.nom || ''; res.statut = 'date'; return res; }
+    return res; // à vérifier — JAMAIS l'affectation actuelle
+  } catch (e) { return res; }
+};
+// Dossiers sinistres ATTRIBUÉS à un conducteur (par clé stable). Vide si condKey absent.
+FP.sinistresDeConducteur = function (condKey, factures) {
+  if (!condKey) return [];
+  return FP.sinistresDossiers(factures).filter(d => { const c = FP.sinistreConducteur(d); return c.key && c.key === condKey; });
+};
+// ============================================================================
 // ⚠️ HELPER CANONIQUE — dédoublonnage des factures par n° (comme Statistiques / rapport direction) :
 // deux lignes qui partagent le même numeroFacture ne sont comptées qu'une fois (évite de gonfler les
 // totaux). Les factures sans numéro sont toutes gardées. À utiliser partout où on somme des factures.
