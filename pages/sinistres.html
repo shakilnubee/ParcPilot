@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202q">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261202r">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261202q"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261202r"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261202q">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261202r">
 <style>
   /* Dossier assurance (mobile) : les grilles à 3 colonnes contiennent des champs date/select dont la
      largeur minimale ne rentre pas sur un petit écran → débordement. On autorise le rétrécissement
@@ -265,9 +265,14 @@
   .btn-open-sm { background: var(--fp-accent); color: #fff; border: none; border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
   @media (max-width: 820px) {
     .sin-splitwrap { grid-template-columns: 1fr; }
-    .sin-preview { position: fixed; inset: auto 0 0 0; z-index: 55; border-radius: 16px 16px 0 0; max-height: 85vh; overflow-y: auto; box-shadow: var(--fp-shadow-lg, 0 -10px 40px rgba(0,0,0,.3)); margin: 0 auto; max-width: 620px; display: none; }
+    /* padding-bas = hauteur de la barre d'onglets (58px, z-index 58, au-dessus de la feuille z-55) + safe-area :
+       sinon le bouton « Ouvrir la fiche complète » (en bas du contenu) reste sous la barre, inatteignable. */
+    .sin-preview { position: fixed; inset: auto 0 0 0; z-index: 55; border-radius: 16px 16px 0 0; max-height: 85vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: calc(64px + env(safe-area-inset-bottom)); box-shadow: var(--fp-shadow-lg, 0 -10px 40px rgba(0,0,0,.3)); margin: 0 auto; max-width: 620px; display: none; }
     .sin-preview.pv-show { display: block; }
   }
+  /* Surbrillance brève de la zone ciblée par « Compléter » (ex. décision de l'assurance). */
+  @keyframes sin-goto-pulse { 0%,100% { background: transparent; } 15%,55% { background: color-mix(in srgb, var(--fp-accent) 16%, transparent); } }
+  .sin-goto-flash { animation: sin-goto-pulse 1.7s ease; border-radius: 8px; }
 </style>
 <script>
 (function(){
@@ -652,8 +657,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261202q"></script>
-<script src="../assets/js/supabase-client.js?v=20261202q"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261202r"></script>
+<script src="../assets/js/supabase-client.js?v=20261202r"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -669,12 +674,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202q"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261202r"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261202q"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261202q" defer></script>
+<script src="../assets/js/app.min.js?v=20261202r"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261202r" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1351,7 +1356,7 @@
         <label class="text-xs text-slate-500">Coût estimé (€) <span class="text-slate-400">devis</span>${hint('coutEstime')}${money('coutEstime', fin.coutEstime)}${(fin.coutEstime == null && fin.coutFacture == null && (g.cost || 0) > 0) ? `<div style="font-size:10.5px;color:var(--fp-accent);margin-top:3px">≈ ${FP.euroPrecis(g.cost)} d'après le devis déposé</div>` : ''}</label>
         <label class="text-xs text-slate-500">Coût facturé (TTC) <span class="text-slate-400">facture définitive</span>${hint('coutFacture')}<div style="margin-top:5px">${coutFactTxt}</div></label>
       </div>
-      <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">② Réponse de l'assurance${hint('decision')}</div>
+      <div id="sin-goto-decision" class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">② Réponse de l'assurance${hint('decision')}</div>
       ${sinDecisionBlockHTML(g, dv, fin)}
       <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">③ Versements${hint('remboursements')}</div>
       <div class="flex items-center justify-between gap-2 flex-wrap" style="padding:2px 0 2px">
@@ -1646,7 +1651,7 @@
           : (fin.decisionAccord) ? 'Accord reçu — saisis le montant pris en charge quand l’assureur le confirme (facultatif).'
           : (dv.resp ? ('Responsabilité : ' + escapeHtml(respLbl) + '. Prise en charge à confirmer.')
           : 'Enregistre la réponse de l’assureur : accord reçu, refus, ou géré sans assureur.'),
-        act: `<button type="button" class="btn sin-dtab" data-key="${g.key}" data-tab="fin" title="Renseigner les informations nécessaires à cette étape."><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Compléter</button>` },
+        act: `<button type="button" class="btn sin-dtab" data-key="${g.key}" data-tab="fin" data-goto="decision" title="Renseigner les informations nécessaires à cette étape."><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Compléter</button>` },
       { id: 'facture', t: 'Facture définitive', done: facture, cur: false,
         d: facture ? ('Facturé : ' + eur(fin.coutFacture) + '.') : 'Associe la facture (module Factures) — jamais recréée, jamais additionnée au devis.',
         act: '' },
@@ -2725,7 +2730,14 @@
     if (backBtn) { sinDetailKey = null; renderTimeline(); requestAnimationFrame(() => window.scrollTo(0, sinListScrollY || 0)); return; }   // retour = on retrouve sa place dans la liste
     // Changer d'onglet DANS la fiche : on ne touche pas au défilement (l'utilisateur reste à sa hauteur).
     const dtab = e.target.closest('.sin-dtab, .sin-dtab2');
-    if (dtab) { sinDetailTab = dtab.dataset.tab || 'fin'; renderTimeline(); return; }
+    if (dtab) {
+      sinDetailTab = dtab.dataset.tab || 'fin'; renderTimeline();
+      // « Compléter » : on amène l'utilisateur DIRECTEMENT sur la zone à remplir (ex. décision de l'assurance)
+      // et on la met brièvement en surbrillance, au lieu de le laisser chercher dans l'onglet.
+      const goto = dtab.dataset.goto;
+      if (goto) requestAnimationFrame(() => { const el = document.getElementById('sin-goto-' + goto); if (el) { try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { try { el.scrollIntoView(); } catch (_) {} } el.classList.add('sin-goto-flash'); setTimeout(() => { try { el.classList.remove('sin-goto-flash'); } catch (_) {} }, 1700); } });
+      return;
+    }
     // ── Ignorer / Réactiver une étape du parcours (réversible · infos & documents conservés · tracé daté) ──
     // On ne touche QU'UN drapeau d'affichage (settings.sinistreEtapeIgnore[key][step]) : aucune donnée métier,
     // aucun montant, aucun document n'est modifié. Persisté (COLLECTION_KEYS) → synchronisé multi-appareils.
