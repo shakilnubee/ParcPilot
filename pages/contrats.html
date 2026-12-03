@@ -1631,8 +1631,8 @@
   function assurStatus(msg, kind){
     const el = $('assur-import-status'); if (!el) return;
     el.classList.remove('hidden');
-    const c = { working: 'background:#F1F5F9;color:#475569', ok: 'background:#ECFDF5;color:#047857', error: 'background:#FEF2F2;color:#B91C1C' };
-    el.setAttribute('style', 'padding:10px 12px;border-radius:10px;' + (c[kind] || c.working));
+    const c = { working: 'background:#F1F5F9;color:#475569', ok: 'background:#ECFDF5;color:#047857', error: 'background:#FEF2F2;color:#B91C1C', scan: 'background:transparent;padding:0' };
+    el.setAttribute('style', (kind === 'scan' ? 'border-radius:10px;' : 'padding:10px 12px;border-radius:10px;') + (c[kind] || c.working));
     el.innerHTML = msg;
   }
   // Prompt IA : extrait TOUT le tableau (véhicule + prime), robuste aux formats variés. On lit aussi
@@ -1738,7 +1738,8 @@
       // n'a pas fournies (scan). On NE laisse JAMAIS l'IA écraser un montant déjà lu dans la couche texte.
       try {
         if (FP.scanIA) {
-          assurStatus(hasText ? '🔍 Rapprochement marques / VIN par IA…' : '🔍 Lecture de l\'état de parc par IA… (quelques secondes)', 'working');
+          if (hasText) assurStatus('🔍 Rapprochement marques / VIN par IA…', 'working');
+          else assurStatus((FP.scanLoaderHTML ? FP.scanLoaderHTML('de l\'état de parc', 'Lecture des véhicules et des primes') : '🔍 Lecture de l\'état de parc par IA… (quelques secondes)'), (FP.scanLoaderHTML ? 'scan' : 'working'));
           const fields = await FP.scanIA(file, 'etat-parc', ETAT_PARC_PROMPT, { maxTokens: 8192 });
           const arr = (fields && Array.isArray(fields.primes)) ? fields.primes : [];
           arr.forEach(p => {
@@ -1785,8 +1786,10 @@
       if (r.vin && v.vin && _n(r.vin) !== _n(v.vin)) diffs.push(`VIN : fichier « ${escC(r.vin)} » ≠ fiche « ${escC(v.vin)} »`);
       if (diffs.length) ecarts.push({ v, diffs });
     });
-    // ===== Rapport =====
-    let html = `✓ <b>${nb} primes importées</b> (une par véhicule). ${couverts} véhicule(s) couverts · total ≈ <b>${FP.euro(total)}/an</b>.`;
+    // ===== Rapport ===== (idée #3 — bilan clair « importées · à vérifier », puis accès direct aux lignes)
+    const aVerifier = absents.length + nonAssures.length + ecarts.length;
+    let html = `✓ <b>${nb} prime(s) importée(s)</b> · ${couverts} véhicule(s) couverts · ≈ <b>${FP.euro(total)}/an</b>`
+      + (aVerifier ? ` · <b style="color:#B45309">${aVerifier} à vérifier</b>` : '') + '.';
     if (absents.length) html += `<details style="margin-top:8px"><summary style="cursor:pointer;color:#B45309;font-weight:600">⚠️ ${absents.length} véhicule(s) du fichier ABSENT(s) de ta flotte (à créer)</summary>`
       + `<div style="margin-top:4px">${absents.map(p => `• <b>${escC(p)}</b>${rows[p] && (rows[p].marque || rows[p].modele) ? ' — ' + escC((rows[p].marque + ' ' + rows[p].modele).trim()) : ''} · ${prem[p] && prem[p].ttc != null ? FP.euro(prem[p].ttc) + '/an' : ''}`).join('<br>')}</div></details>`;
     if (nonAssures.length) html += `<details style="margin-top:8px"><summary style="cursor:pointer;color:#B45309;font-weight:600">⚠️ ${nonAssures.length} véhicule(s) actif(s) de ta flotte ABSENT(s) du fichier (non assuré ?)</summary>`
