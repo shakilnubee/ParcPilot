@@ -11036,6 +11036,17 @@ FP.dateIsoValide = (iso, opts) => {
   const yr = +m[1];
   return yr >= min && yr <= max && !isNaN(new Date(iso).getTime());
 };
+// Échéance ANNUELLE (+1 an) d'une date de contrôle — SOURCE UNIQUE. Ne calcule QUE si la date est
+// COMPLÈTE et plausible (FP.dateIsoValide) → une année partielle tapée au clavier (« 0002 » avant
+// « 2026 ») ne produit JAMAIS une échéance aberrante. Renvoie l'ISO +1 an, ou '' si la date est
+// incomplète/invalide. Utilisé par l'anti-pollution (fiche véhicule, formulaire « Modifier »).
+FP.prochainAnnuelISO = (iso, opts) => {
+  const v = String(iso == null ? '' : iso).trim();
+  if (!FP.dateIsoValide(v, opts)) return '';
+  const d = new Date(v); if (isNaN(d.getTime())) return '';
+  d.setFullYear(d.getFullYear() + 1);
+  return d.toISOString().slice(0, 10);
+};
 // Un calendrier FP.datePicker est-il ouvert ? (overlay .fp-dp) — pour ne pas committer un éditeur
 // inline par blur pendant que l'utilisateur tape dans le calendrier (sinon re-render → éjection).
 FP.datePickerOuvert = () => { try { return !!document.querySelector('.fp-dp'); } catch (e) { return false; } };
@@ -11107,6 +11118,67 @@ FP.cellEditor = (el, value, type, opts) => {
   // pleine saisie → éjection). Le calendrier FP.datePicker, lui, n'émet 'change' qu'avec une date complète.
   if (type === 'select') inp.addEventListener('change', () => finish(true));
   else if (type === 'date') inp.addEventListener('change', () => { if (FP.dateIsoValide((inp.value || '').trim())) finish(true); });
+};
+
+// ─── ÉDITEUR DE DATE INLINE AVEC BOUTONS ✓ / ✕ — SOURCE UNIQUE (fiche véhicule : anti-pollution, …) ───
+// Corrige le bug « le champ se ferme en pleine saisie et une année PARTIELLE recalcule l'échéance » :
+//  • on NE committe (save + re-render) que sur une date COMPLÈTE et plausible (FP.dateIsoValide) ;
+//  • en tapant l'année chiffre par chiffre, les valeurs partielles (« 0002 »/« 0202 ») sont IGNORÉES
+//    → le champ reste ouvert, le curseur ne bouge pas, rien n'est enregistré ni recalculé ;
+//  • ✓ / Entrée sur une date incomplète → message PRÈS DU CHAMP, on laisse corriger (pas de fermeture) ;
+//  • ✕ / Échap annule ; champ vidé = efface ; clic ailleurs (blur) = enregistre si complète, sinon revert ;
+//  • le calendrier (FP.datePicker) n'émet 'change' qu'avec une date complète → pris en compte sans éjection.
+// opts : { value, min, max, onCommit(iso), onClear(), onCancel(), onClose() }. onClose() = re-render, appelé
+// APRÈS onCommit/onClear/onCancel, une seule fois.
+FP.inlineDateWithButtons = function (el, opts) {
+  opts = opts || {};
+  if (!el || el.querySelector('input')) return;
+  const cur = (opts.value ? String(opts.value) : '').slice(0, 10);
+  const vopt = { min: opts.min, max: opts.max };
+  el.innerHTML = '<span style="display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end">'
+    + '<input type="date" class="cell-edit" value="' + cur.replace(/"/g, '&quot;') + '" style="border:1px solid var(--fp-accent);border-radius:6px;padding:.15rem .3rem;font-size:.85rem">'
+    + '<button type="button" class="ap-ok" title="Valider" style="border:none;background:var(--fp-accent);color:#fff;border-radius:6px;padding:.18rem .5rem;font-size:.8rem;font-weight:800;cursor:pointer">✓</button>'
+    + '<button type="button" class="ap-cancel" title="Annuler" style="border:1px solid var(--fp-border);background:#fff;color:#64748b;border-radius:6px;padding:.18rem .45rem;font-size:.8rem;cursor:pointer">✕</button>'
+    + '<span class="ap-msg" style="display:none;color:#b91c1c;font-size:.72rem;width:100%;text-align:right">Date incomplète — complète l’année (JJ/MM/AAAA).</span>'
+    + '</span>';
+  const inp = el.querySelector('input'); inp.focus();
+  const msgEl = el.querySelector('.ap-msg');
+  let done = false;
+  const finish = (mode, val) => {
+    if (done) return; done = true;
+    if (mode === 'save' && opts.onCommit) opts.onCommit(val);
+    else if (mode === 'clear' && opts.onClear) opts.onClear();
+    else if (mode === 'cancel' && opts.onCancel) opts.onCancel();
+    if (opts.onClose) opts.onClose();
+  };
+  const tryCommit = () => {
+    const val = (inp.value || '').trim();
+    if (!val) { finish('clear'); return; }                              // champ vidé = efface
+    if (!FP.dateIsoValide(val, vopt)) { if (msgEl) msgEl.style.display = ''; return; } // incomplète → laisse corriger
+    finish('save', val);
+  };
+  el.querySelector('.ap-ok').addEventListener('click', tryCommit);
+  el.querySelector('.ap-cancel').addEventListener('click', () => finish('cancel'));
+  inp.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); tryCommit(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); finish('cancel'); }
+    else if (msgEl) msgEl.style.display = 'none';                        // reprend la frappe → masque le message
+  });
+  // 'change' : ne committe QUE si la date est déjà complète + plausible (sinon « 0202 » avant « 2027 »
+  // committerait + re-render en pleine saisie → éjection). Le calendrier n'émet 'change' qu'avec une date complète.
+  inp.addEventListener('change', () => { const v = (inp.value || '').trim(); if (v && FP.dateIsoValide(v, vopt)) tryCommit(); });
+  // blur : enregistre si complète/vide ; ignore si le calendrier ou les boutons ont le focus ; une saisie
+  // INCOMPLÈTE non vide + clic ailleurs → revert (jamais écraser la date enregistrée avec une date cassée).
+  inp.addEventListener('blur', () => setTimeout(() => {
+    if (done) return;
+    const ae = document.activeElement;
+    if (el.contains(ae)) return;                                        // ✓ / ✕ / champ encore actif
+    if (ae && ae.closest && ae.closest('.fp-dp')) return;               // le calendrier a le focus
+    if (FP.datePickerOuvert && FP.datePickerOuvert()) return;           // calendrier encore ouvert
+    const v = (inp.value || '').trim();
+    if (!v) { finish('clear'); return; }
+    if (FP.dateIsoValide(v, vopt)) finish('save', v); else finish('cancel');
+  }, 170));
 };
 
 FP.groupeLabel = (key) => {
