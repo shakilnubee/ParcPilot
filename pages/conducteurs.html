@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261203d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261203e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261203d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261203e">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -622,7 +622,8 @@
       <button aria-label="Fermer" class="p-2 hover:bg-slate-100 rounded-lg" id="rename-close"><i data-lucide="x" class="w-5 h-5"></i></button>
     </div>
     <div class="field-label">Nouveau nom affiché</div>
-    <input class="field-input" id="rename-input" placeholder="Prénom" />
+    <input class="field-input" id="rename-input" placeholder="Prénom" autocomplete="off" />
+    <p class="text-xs mt-2" id="rename-alert" style="display:none;color:#b91c1c;font-weight:600"></p>
     <p class="text-xs text-slate-500 mt-2">Le nouveau nom sera appliqué partout : véhicule(s), amendes et fiche. Les infos de la fiche sont conservées.</p>
     <div class="flex gap-2 pt-4">
       <button type="button" class="btn btn-outline flex-1 justify-center" id="rename-cancel">Annuler</button>
@@ -681,8 +682,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261203d"></script>
-<script src="../assets/js/supabase-client.js?v=20261203d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261203e"></script>
+<script src="../assets/js/supabase-client.js?v=20261203e"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -698,12 +699,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261203d"></script>
-<script src="../assets/js/app.min.js?v=20261203d"></script>
+<script src="../assets/js/fleet-docs.js?v=20261203e"></script>
+<script src="../assets/js/app.min.js?v=20261203e"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2230,6 +2231,7 @@
     if (!d) return;
     _renameKey = key;
     $('rename-input').value = d.name || '';
+    { const al = $('rename-alert'); if (al) { al.style.display = 'none'; al.textContent = ''; } }  // reset l'alerte anti-doublon
     $('rename-backdrop').classList.add('open');
     setTimeout(() => { const i = $('rename-input'); if (i) { i.focus(); i.select(); } }, 40);
   }
@@ -2239,6 +2241,17 @@
     if (!d) { $('rename-backdrop').classList.remove('open'); return; }
     const newName = ($('rename-input').value || '').trim();
     if (!newName || newName === d.name) { $('rename-backdrop').classList.remove('open'); return; }
+    // ⚠️ ANTI-FUSION (bug « deux Daniel ») : on BLOQUE le renommage si un AUTRE conducteur de la société
+    // porte déjà ce nom affiché (accents/casse/espaces ignorés). Sinon les deux partageraient la même clé et
+    // l'un écraserait l'autre. On garde la fenêtre ouverte avec une alerte pour que l'utilisateur distingue.
+    const clash = FP.nomConducteurEnDoublon ? FP.nomConducteurEnDoublon(newName, key, condCache)
+      : condCache.find(r => r.key !== key && String(r.name || '').trim().toLowerCase() === newName.toLowerCase());
+    if (clash) {
+      const al = $('rename-alert');
+      if (al) { al.textContent = 'Un autre conducteur utilise déjà le nom « ' + newName + ' ». Ajoutez le nom de famille ou une initiale pour distinguer les deux profils.'; al.style.display = ''; }
+      const inp = $('rename-input'); if (inp) { inp.focus(); try { inp.select(); } catch (e) {} }
+      return;   // on NE renomme PAS, on NE ferme PAS
+    }
     // Nouvelle clé = prénom seul (rétro-compat), SAUF si un AUTRE conducteur porte déjà cette clé prénom
     // → clé prénom-nom (comme FP.conducteurs.create) pour NE PAS écraser/fusionner deux personnes.
     let newKey = normPrenom(newName);
@@ -2298,6 +2311,7 @@
   $('rename-close').addEventListener('click', () => $('rename-backdrop').classList.remove('open'));
   $('rename-backdrop').addEventListener('click', e => { if (e.target === $('rename-backdrop')) $('rename-backdrop').classList.remove('open'); });
   $('rename-input').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyRename(); } });
+  $('rename-input').addEventListener('input', () => { const al = $('rename-alert'); if (al && al.style.display !== 'none') { al.style.display = 'none'; al.textContent = ''; } });
 
   // ---------- Modal « Arrivée d'un salarié » (onboarding) ----------
   function openModal() {

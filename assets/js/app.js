@@ -5363,6 +5363,20 @@ FP.condGroupKey = function (name, key) {
   } catch (e) {}
   return FP.normPrenom ? FP.normPrenom(name) : String(name || '').trim().toLowerCase().split(/\s+/)[0];
 };
+// ⚠️ ANTI-DOUBLON DE NOM AFFICHÉ (évite la FUSION de deux conducteurs distincts au renommage, bug « deux
+// Daniel »). Renvoie le conducteur de la liste qui porte DÉJÀ le même nom affiché que `name` (insensible aux
+// accents, à la casse et aux espaces superflus), en excluant `excludeKey` (le conducteur en cours de
+// renommage). null si aucun. SOURCE UNIQUE — utilisée au renommage ET à la création (client), à répliquer
+// côté serveur. Deux personnes peuvent partager le même PRÉNOM dans leur identité, mais pas le même NOM AFFICHÉ.
+FP.normNomAffiche = function (s) {
+  return (FP.norm ? FP.norm(s) : String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')).replace(/\s+/g, ' ').trim();
+};
+FP.nomConducteurEnDoublon = function (name, excludeKey, list) {
+  const n = FP.normNomAffiche(name);
+  if (!n) return null;
+  const arr = Array.isArray(list) ? list : [];
+  return arr.find(function (c) { return c && c.key !== excludeKey && FP.normNomAffiche(c.name) === n; }) || null;
+};
 // « Ignorés » du rapprochement : entrées que l'utilisateur a choisi de NE PAS relier (ex. « Frais de
 // gestion TotalEnergies » qui n'est pas un conducteur). Mémorisés côté serveur (app_settings, règle
 // 0-sync) → l'entrée ne réapparaît plus, sur tous les appareils. Signature = même clé que la liste.
