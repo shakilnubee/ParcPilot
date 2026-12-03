@@ -9621,6 +9621,22 @@ FP.searchMatch = (text, q) => {
 // Échappement HTML — À UTILISER pour toute donnée saisie/OCR injectée en innerHTML (anti-XSS).
 FP.esc = (s) => (s == null ? '' : String(s)).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// ⚠️ SOURCE UNIQUE — LOADER « FAISCEAU DE SCAN » (lecture d'un document par l'IA). Même visuel partout :
+// permis, carte grise, factures, état de parc, relevés prestataires… Seul le `label` change (« du permis »,
+// « de la carte grise », « de la facture »…). Animation CONTINUE sans pourcentage inventé (la durée réelle
+// est inconnue) ; le CSS .fp-scanl (styles.css) respecte prefers-reduced-motion (le faisceau se fige).
+// Usage : el.innerHTML = FP.scanLoaderHTML('du permis', 'Lecture des informations');  (puis bandeau ✓/✕ existant)
+FP.scanLoaderHTML = function (label, sub) {
+  const l = FP.esc(label || 'du document');
+  const s = sub != null ? FP.esc(sub) : 'Lecture des informations';
+  return '<div class="fp-scanl" role="status" aria-live="polite">'
+    + '<div class="fp-scanl__card" aria-hidden="true"><span class="fp-scanl__ph"></span>'
+    + '<span class="fp-scanl__ln a"></span><span class="fp-scanl__ln b"></span>'
+    + '<span class="fp-scanl__ln c"></span><span class="fp-scanl__ln d"></span>'
+    + '<span class="fp-scanl__beam"></span><span class="fp-scanl__edge"></span></div>'
+    + '<div class="fp-scanl__txt"><b>Analyse ' + l + ' en cours…</b>' + s + '</div></div>';
+};
+
 // ⚠️ SOURCE UNIQUE — APERÇU DE DOCUMENT « à lire à côté du formulaire » (scanner, factures, sinistres).
 // Génère le panneau d'aperçu d'un File : barre (titre + nom + outils) + scène (image avec zoom/rotation/
 // ajuster, PDF via lecteur natif, autre type via lien). Gère l'URL objet (création + révocation) et le
