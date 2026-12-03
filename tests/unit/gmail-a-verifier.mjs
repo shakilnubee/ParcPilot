@@ -160,5 +160,16 @@ globalThis.window.FP.supabase = { from: () => ({ select: () => ({ or: () => ({ o
 let _lperr = 'none'; A.loadPending((res, e) => { _lperr = e ? 'err' : 'ok'; });
 t('loadPending : erreur de lecture remontée (cb err)', _lperr === 'err');
 
+// --- MULTI-AVIS : un mail « CONTRAVENTIONS » avec plusieurs PDF ---
+const mail2 = { id: 'AV-c2', message_id: 'mc2', domaine: 'amende', action: 'a_verifier', statut: 'a_verifier', dossier_ref: {},
+  pieces: [{ filename: 'BRW_007450.pdf', attachmentId: 'P1' }, { filename: 'BRW_007444.pdf', attachmentId: 'P2' }] };
+t('avisAttachments : les 2 PDF avis sont retournés', A.avisAttachments(mail2).length === 2);
+t('avisAttachments : ignore les pièces sans attachmentId', A.avisAttachments({ pieces: [{ filename: 'x.pdf', attachmentId: 'P1' }, { filename: 'inline.txt' }] }).length === 1);
+t('bouton amende multi → « Traiter les 2 amendes »', /Traiter les 2 amendes/.test(A.actionBtnLabel(mail2)), A.actionBtnLabel(mail2));
+const mail1 = Object.assign({}, mail2, { pieces: [{ filename: 'BRW_007450.pdf', attachmentId: 'P1' }] });
+t('bouton amende 1 PDF → « Scanner l’amende » (Nouvelle amende)', /Scanner l’amende/.test(A.actionBtnLabel(mail1)), A.actionBtnLabel(mail1));
+t('bouton amende déjà au dossier (n° d’avis) → « Ouvrir l’amende » (pas de doublon)', /Ouvrir l’amende/.test(A.actionBtnLabel(Object.assign({}, mail2, { dossier_ref: { numeroAvis: '2612744314620' } }))));
+t('bouton amende sans PDF → « Ouvrir le dossier »', /Ouvrir le dossier/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', dossier_ref: {}, pieces: [] })));
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
