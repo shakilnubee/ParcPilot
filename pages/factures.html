@@ -1221,12 +1221,14 @@
   let _faSpin = false; // le bandeau d'état montre-t-il un chargement (spinner) en cours ?
   function faStatus(msg, type){
     const el = $('fa-status'); el.classList.remove('hidden');
-    const colors = { working:'background:#F1F5F9;color:#475569;', ok:'background:#ECFDF5;color:#047857;', error:'background:#FEF2F2;color:#B91C1C;' };
+    const colors = { working:'background:#F1F5F9;color:#475569;', ok:'background:#ECFDF5;color:#047857;', error:'background:#FEF2F2;color:#B91C1C;', scan:'background:transparent;padding:0;border:0;' };
     el.setAttribute('style', colors[type] || colors.working);
     el.innerHTML = msg;
-    _faSpin = (type === 'working');
+    _faSpin = (type === 'working' || type === 'scan');
   }
   const faWorking = (txt) => faStatus(`<span class="inline-flex items-center gap-2"><span class="fa-spin"></span> ${txt}</span>`, 'working');
+  // Loader « faisceau de scan » partagé (FP.scanLoaderHTML) ; repli sur le petit spinner si indispo.
+  const faScan = (label) => (window.FP && FP.scanLoaderHTML) ? faStatus(FP.scanLoaderHTML(label), 'scan') : faWorking('Lecture ' + label + '…');
   // Statut d'ÉCHEC avec bouton « Réessayer » (relance l'analyse du même fichier).
   function faStatusRetry(file){
     faStatus("Impossible de lire le document. Vérifiez votre connexion, ou saisissez les montants à la main.", 'error');
@@ -1483,7 +1485,7 @@
       // 0) Lecture IA (Haiku via le relais sécurisé) — la meilleure ; sinon on retombe sur le lecteur local.
       let iaFull = false;
       try {
-        faWorking('Lecture IA du document…');
+        faScan('de la facture');
         const ia = await FP.scanIA(file, 'facture');
         if (!alive()) return;  // document changé / modale fermée pendant l'appel → on abandonne (pas d'écriture)
         if (ia && Object.keys(ia).length) { applyFactureFields(ia, true); iaOk = true; } // applique même partiel (fournisseur, plaque…)
