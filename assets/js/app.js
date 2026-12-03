@@ -9932,6 +9932,33 @@ FP.docReview = {
 // restent exposés (certaines modales les appellent) mais ne font que forcer une re-synchro.
 FP.scrollLock = (function () {
   let locked = false, y = 0, raf = 0;
+  // Feuilles du bas qui défilent ELLES-MÊMES : sur iOS, geler le <body> (position:fixed) CASSE leur scroll
+  // interne (bug fixed-in-fixed) → on n'atteignait plus le bas (bouton « Ouvrir la fiche complète » coincé).
+  // On ne les gèle donc PAS ; à la place, un GARDE TACTILE bloque le défilement du FOND (sans figer le body,
+  // donc le scroll natif de la feuille marche). Les modales PLEIN ÉCRAN et les tiroirs continuent de geler le body.
+  const SELF_SCROLL_SEL = '.sin-preview,.am-sheet,.fiche-sheet,.fp-plus-sheet,.fp-fsheet';
+  // Un touch DANS un overlay/feuille passe (scroll natif) ; un touch AILLEURS (le fond, un scrim) est bloqué.
+  const OVERLAY_SEL = '[role="dialog"],[aria-modal="true"],.drawer,.modal,.viewer,.fiche-ov,.sc-ov,.sc-card,#fp-xc-ov,.sin-preview,.am-sheet,.fiche-sheet,.fp-sidebar,.fp-fsheet,.fp-qa-sheet,.fp-modal-shell,.sv-card,.fp-dlg-card,.fp-dlg-backdrop';
+  let guardOn = false;
+  function touchGuard(e) {
+    try {
+      if (e.touches && e.touches.length > 1) return;          // laisser le pincer-zoomer
+      const t = e.target;
+      if (t && t.closest && t.closest(OVERLAY_SEL)) return;    // dans une feuille/overlay → scroll natif OK
+      if (e.cancelable) e.preventDefault();                    // sur le fond → bloqué (pas de défilement derrière)
+    } catch (_) {}
+  }
+  function setGuard(on) {
+    if (on === guardOn) return; guardOn = on;
+    try {
+      if (on) document.addEventListener('touchmove', touchGuard, { passive: false, capture: true });
+      else document.removeEventListener('touchmove', touchGuard, { capture: true });
+    } catch (_) {}
+  }
+  function anySheetSelf() {
+    try { const list = document.querySelectorAll(SELF_SCROLL_SEL); for (const el of list) { if (isEdgeSheet(el)) return true; } } catch (e) {}
+    return false;
+  }
   function isFullOverlay(el) {
     if (!(el instanceof HTMLElement)) return false;
     let cs; try { cs = getComputedStyle(el); } catch (e) { return false; }
@@ -9980,7 +10007,7 @@ FP.scrollLock = (function () {
       // Sur iOS Safari, un <body> en position:fixed CASSE le scroll d'un overlay position:fixed enfant
       // (bug WebKit connu) → on n'atteint plus le bas du pop-up (bouton Exporter inatteignable). Ces
       // overlays portent data-self-scroll="1" et sont donc exclus du verrou de <body>.
-      for (const el of seen) { if (el && el.getAttribute && el.getAttribute('data-self-scroll') === '1') continue; if (isFullOverlay(el) || isEdgeSheet(el)) return true; }
+      for (const el of seen) { if (el && el.getAttribute && el.getAttribute('data-self-scroll') === '1') continue; if (el && el.matches && el.matches(SELF_SCROLL_SEL)) continue; if (isFullOverlay(el) || isEdgeSheet(el)) return true; }
     } catch (e) {}
     return false;
   }
@@ -9998,6 +10025,9 @@ FP.scrollLock = (function () {
       locked = false;
       try { window.scrollTo(0, y); } catch (e) {}
     }
+    // Feuilles auto-scroll (non gelées) ouvertes → garde tactile : le FOND ne défile plus derrière, sans
+    // casser le scroll interne de la feuille sur iOS.
+    setGuard(anySheetSelf());
   }
   function sync() { if (!raf) raf = requestAnimationFrame(apply); }
   function start() {
