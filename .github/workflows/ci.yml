@@ -96,6 +96,9 @@ jobs:
       - name: À vérifier (Gmail) — rendu + multi-avis
         run: node tests/unit/gmail-a-verifier.mjs
 
+      - name: Conducteurs — anti-fusion au renommage (doublon de nom)
+        run: node tests/unit/conducteur-doublon-nom.mjs
+
   # Tests « fumée » Playwright : chaque page clé se charge-t-elle sans erreur JS ? (page blanche = JS cassé)
   # Job séparé car il installe un navigateur (plus lourd) ; reste bloquant pour une PR.
   e2e:

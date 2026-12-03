@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261203d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261203e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261203d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261203e">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -1002,6 +1002,7 @@
         <div class="man-item"><b>Conducteurs archivés</b> (sortis des effectifs) : sous la liste, un volet « N archivé(s) — gérer » permet d'en <b>réintégrer</b> un à l'unité (sa fiche réapparaît ; les données perso effacées à la sortie ne reviennent pas). Un <b>permis intégré masqué</b> peut aussi être réaffiché depuis la fiche.</div>
         <div class="man-item"><b>Ajouter le nom de famille</b> — un conducteur apparu tout seul (nom lu sur une amende ou un relevé Ulys, ex. « Eugénie ») n'a souvent que son <b>prénom</b>. Ouvre sa fiche → <b>Modifier</b> (ou clique directement la ligne « Nom ») et renseigne le <b>nom de famille</b> : le prénom est déjà pré-rempli, tu n'as qu'à compléter. Une fois enregistré, le <b>nom complet « Prénom NOM » s'affiche PARTOUT</b> (fiche, amendes, podium du tableau de bord, relevés Total Fleet &amp; Ulys) et il devient <b>trouvable à la recherche</b> par prénom ou par nom. La modif est <b>enregistrée en base</b> → visible <b>à l'identique sur tous tes appareils</b> (PC et téléphone).</div>
         <div class="man-item"><b>Deux personnes avec le même prénom</b> — dès que tu renseignes leur <b>nom de famille</b> sur chaque fiche, la plateforme les <b>distingue partout</b> (podium des amendes, regroupement « collaborateurs concernés », coordonnées tel/email). Sans nom de famille, deux « Jean » restent regroupés comme une seule personne — c'est le nom de famille qui les sépare.</div>
+        <div class="man-item"><b>🛡️ Impossible de donner le MÊME nom affiché à deux conducteurs</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — quand tu <b>renommes</b> un conducteur (fiche → « Renommer »), si un <b>autre conducteur de la société porte déjà le nom que tu tapes</b>, la plateforme <b>bloque</b> et affiche une alerte : <i>« Un autre conducteur utilise déjà le nom "Daniel". Ajoutez le nom de famille ou une initiale pour distinguer les deux profils. »</i> La fenêtre <b>reste ouverte</b> pour que tu complètes (ex. « Daniel CALVO » / « Daniel DIKOUME » ou « Daniel C. »). Le contrôle est <b>insensible aux accents, à la casse et aux espaces</b> (« daniel », « Daniel », « DANIEL » = pareil). <b>Pourquoi ?</b> deux fiches avec exactement le même nom affiché <b>fusionnaient</b> (une seule fiche récupérait les véhicules, amendes et coordonnées des deux). Deux personnes peuvent avoir le <b>même prénom</b> dans leur identité — il faut juste leur donner un <b>nom affiché différent</b>.</div>
         <div class="man-item"><b>❤️ Score de suivi conducteur</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — chaque conducteur reçoit une <b>note sur 100</b> (visible sur sa carte, dans la colonne « Santé » de la liste, et en chip dans sa fiche). Elle part de 100 et retire des points selon : <b>amendes</b>, <b>points de permis perdus</b>, <b>montants encore à payer</b>, <b>sinistres</b> sur ses véhicules, <b>permis</b> proche de l'expiration ou expiré. Niveau : <b>Bon ≥ 80</b>, <b>À surveiller 55-79</b>, <b>Prioritaire &lt; 55</b>. Ce n'est <b>pas une sanction</b> mais un repère pour savoir <b>qui suivre en priorité</b> (survole le score pour voir le détail). Les mêmes chiffres viennent des amendes/sinistres déjà enregistrés — rien à saisir.</div>
         <div class="man-zone">La fiche conducteur</div>
         <div class="man-item">Infos (nom, naissance + âge, poste, contacts, note), <b>Permis</b> (type, n°, obtention, expiration) avec badge Valide / Expire bientôt (&lt; 6 mois) / Expiré, <b>Points</b> (jauge sur 12 = 12 − points retirés par les amendes), véhicules attribués, amendes, accidents et km — calculés tout seuls. Export PDF.</div>
@@ -1265,8 +1266,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261203d"></script>
-<script src="../assets/js/supabase-client.js?v=20261203d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261203e"></script>
+<script src="../assets/js/supabase-client.js?v=20261203e"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1282,10 +1283,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261203d"></script>
+<script src="../assets/js/app.min.js?v=20261203e"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
