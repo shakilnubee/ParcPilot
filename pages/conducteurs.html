@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261203e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261203f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261203e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261203f">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -682,8 +682,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261203e"></script>
-<script src="../assets/js/supabase-client.js?v=20261203e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261203f"></script>
+<script src="../assets/js/supabase-client.js?v=20261203f"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -699,12 +699,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261203e"></script>
-<script src="../assets/js/app.min.js?v=20261203e"></script>
+<script src="../assets/js/fleet-docs.js?v=20261203f"></script>
+<script src="../assets/js/app.min.js?v=20261203f"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1228,7 +1228,10 @@
     }
     $('kpi-age-sub').innerHTML = sub;
     // Total accidents (sinistres des véhicules attribués)
-    const totAcc = drivers.reduce((s, d) => s + driverAccidents(d.vehicules.map(v => v.immat)).length, 0);
+    // Total flotte = nombre de DOSSIERS sinistres (1 dossier = 1 accident), pas la somme des dossiers
+    // attribués (un dossier « à vérifier », non rattaché, compte quand même pour la flotte).
+    const totAcc = (FP.sinistresDossiers ? FP.sinistresDossiers(data.factures).length
+      : drivers.reduce((s, d) => s + driverAccidents(d).length, 0));
     $('kpi-accidents').textContent = totAcc;
     const points = drivers.reduce((s, d) => s + d.amendes.reduce((s2, a) => s2 + (Number(a.points) || 0), 0), 0);
     $('kpi-points').textContent = points;
@@ -1254,52 +1257,21 @@
     return `linear-gradient(135deg, ${c} 0%, ${c2} 100%)`;
   }
   function driverGroupLabel(d) { const k = driverGroupKey(d); return k ? FP.groupeLabel(k) : ''; }
-  // ⚡ PERF : index (plaque normalisée → factures sinistre) calculé UNE fois et mémorisé, au lieu de
-  // re-scanner TOUTES les factures pour CHAQUE conducteur (O(conducteurs × factures) × ~3 par rendu).
-  // Invalidé si data.factures change (référence ou nombre). Résultat identique au filtre d'origine.
-  let _sinIdxRef = null, _sinIdxLen = -1, _sinIdxMap = null;
-  function sinIndex() {
-    const arr = data.factures || [];
-    if (_sinIdxMap && _sinIdxRef === arr && _sinIdxLen === arr.length) return _sinIdxMap;
-    const _ni = (x) => FP.normImmat ? FP.normImmat(x) : String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const m = new Map();
-    arr.forEach(f => { if ((f.type || '').toLowerCase() !== 'sinistre' || !f.vehiculeImmat) return; const k = _ni(f.vehiculeImmat); let a = m.get(k); if (!a) { a = []; m.set(k, a); } a.push(f); });
-    _sinIdxRef = arr; _sinIdxLen = arr.length; _sinIdxMap = m; return m;
+  // ⚠️ ACCIDENTS D'UN CONDUCTEUR = dossiers sinistres qui LUI SONT ATTRIBUÉS (clé stable), via la SOURCE
+  // UNIQUE FP.sinistresDeConducteur : conducteur CONFIRMÉ dans le dossier, sinon affectation du véhicule À
+  // LA DATE du sinistre (unique & certaine), sinon « à vérifier » (non attribué). JAMAIS par véhicule
+  // ACTUEL (un ancien dossier ne doit pas suivre la voiture vers son nouveau conducteur), JAMAIS un
+  // regroupement par proximité de dates (qui fusionnait deux dossiers distincts). 1 dossier = 1 accident,
+  // quel que soit le nombre de factures. Montant affiché = reste à charge du dossier (même source que le TCO).
+  function driverAccidents(d) {
+    const key = d && d.key; if (!key || !FP.sinistresDeConducteur) return [];
+    return FP.sinistresDeConducteur(key, data.factures)
+      .map(x => ({ key: x.key, immat: x.immat, date: x.date, n: x.nbFactures, montant: x.resteCharge }));
   }
-  function sinPourImmats(immSet) { const idx = sinIndex(); const out = []; immSet.forEach(k => { const a = idx.get(k); if (a) for (const f of a) out.push(f); }); return out; }
-  // Accidents d'un conducteur = factures "sinistre" de ses véhicules, regroupées par
-  // accident (factures du même véhicule espacées de ≤ 30 jours = un seul accident).
-  function driverAccidents(immats) {
-    // Match plaque via FP.normImmat (tolère tirets/espaces/casse), type "sinistre" insensible à la
-    // casse, et COÛT RÉEL via FP.coutSinistre (0 pour un devis ou un dossier remboursé/PEC) → même
-    // chiffre que la page Sinistres et le TCO. Avant : montantTTC brut + match/casse stricts → un devis
-    // ou un sinistre 100 % pris en charge était compté à plein sur la fiche conducteur (contradiction).
-    const _ni = (x) => FP.normImmat ? FP.normImmat(x) : String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const immSet = new Set((immats || []).map(_ni));
-    const sins = sinPourImmats(immSet); // index précalculé (identique au filtre type=sinistre + plaque)
-    const cout = (f) => FP.coutSinistre ? FP.coutSinistre(f) : (Number(f.montantTTC) || 0);
-    const groups = {};
-    sins.forEach(f => { const k = (FP.normImmat ? FP.normImmat(f.vehiculeImmat) : f.vehiculeImmat) || '—'; (groups[k] = groups[k] || []).push(f); }); // clé plaque NORMALISÉE (même véhicule = 1 groupe)
-    const clusters = [];
-    Object.entries(groups).forEach(([immat, fs]) => {
-      fs.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-      let cur = null;
-      fs.forEach(f => {
-        const t = f.date ? new Date(f.date).getTime() : 0;
-        if (cur && t - cur.lastT <= 30 * 86400000) { cur.montant += cout(f); cur.lastT = t; cur.n++; }
-        else { cur = { immat, date: f.date, montant: cout(f), lastT: t, n: 1 }; clusters.push(cur); }
-      });
-    });
-    return clusters.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  }
-  // ⚠️ SOURCE UNIQUE — coût sinistres d'un conducteur = RESTE À CHARGE (après remboursement assureur),
-  // via FP.resteChargeSinistre, comme le TCO / le Budget / la page Sinistres. Avant, la fiche conducteur
-  // sommait le coût BRUT → un sinistre remboursé était compté à plein ici et net ailleurs (incohérence).
-  function driverSinistreCout(immats) {
-    const _ni = (x) => FP.normImmat ? FP.normImmat(x) : String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const immSet = new Set((immats || []).map(_ni));
-    const sins = sinPourImmats(immSet); // index précalculé (identique au filtre type=sinistre + plaque)
-    return FP.resteChargeSinistre ? FP.resteChargeSinistre(sins) : sins.reduce((a, f) => a + (FP.coutSinistre ? FP.coutSinistre(f) : (Number(f.montantTTC) || 0)), 0);
+  // Coût sinistres d'un conducteur = somme des RESTES À CHARGE de SES dossiers (même source unique).
+  function driverSinistreCout(d) {
+    const key = d && d.key; if (!key || !FP.sinistresDeConducteur) return 0;
+    return FP.sinistresDeConducteur(key, data.factures).reduce((a, x) => a + (Number(x.resteCharge) || 0), 0);
   }
   // Repli des longues listes → helper GLOBAL unique FP.clampList (app.js), déroulé géré par
   // l'écouteur global. Repli de secours si FP indisponible.
@@ -1723,11 +1695,11 @@
     // Présentation unique « Profil » (le choix Coloré/Profil a été retiré à la demande de l'utilisateur).
     const toggle = '';
 
-    const accs = driverAccidents(d.vehicules.map(v => v.immat));
+    const accs = driverAccidents(d);
     // Points de permis restants (barème 12) — jauge compacte
     const ptsRest = pointsRestants(d);
     const ptsCol = ptsRest >= 9 ? '#10B981' : ptsRest >= 6 ? '#F59E0B' : '#EF4444';
-    const coutSinistres = driverSinistreCout(d.vehicules.map(v => v.immat));   // reste à charge (source unique)
+    const coutSinistres = driverSinistreCout(d);   // reste à charge (source unique)
     const coutTotalGenere = totalPaye + dus + coutSinistres;
     // Bandeau KPIs = 5 tuiles alignées (pleine largeur sous l'identité) — comme les readouts véhicule.
     const stats = `<div class="cond-kpi-strip">
@@ -2847,7 +2819,7 @@
     const nbPoints = d.amendes.reduce((s, a) => s + (Number(a.points) || 0), 0);
     const totalPaye = d.amendes.filter(a => FP.estPayee(a)).reduce((s, a) => s + FP.montantDu(a), 0);
     const dus = d.amendes.filter(a => FP.estAPayer(a)).reduce((s, a) => s + FP.montantDu(a), 0);
-    const accs = driverAccidents(d.vehicules.map(v => v.immat));
+    const accs = driverAccidents(d);
     const fullName = d.nom ? `${d.name} ${d.nom}` : d.name;
     const grp = driverGroupLabel(d);
     const footer = (dd) => {
