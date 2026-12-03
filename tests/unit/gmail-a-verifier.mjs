@@ -171,5 +171,28 @@ t('bouton amende 1 PDF → « Scanner l’amende » (Nouvelle amende)', /Scanner
 t('bouton amende déjà au dossier (n° d’avis) → « Ouvrir l’amende » (pas de doublon)', /Ouvrir l’amende/.test(A.actionBtnLabel(Object.assign({}, mail2, { dossier_ref: { numeroAvis: '2612744314620' } }))));
 t('bouton amende sans PDF → « Ouvrir le dossier »', /Ouvrir le dossier/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', dossier_ref: {}, pieces: [] })));
 
+// --- MULTI-AVIS : avancement persistant (payload.avisProgress) + reprise ---
+const lot3 = { id: 'AV-l3', message_id: 'ml3', domaine: 'amende', action: 'a_verifier', statut: 'a_verifier', dossier_ref: {},
+  pieces: [{ filename: 'a.pdf', attachmentId: 'P1' }, { filename: 'b.pdf', attachmentId: 'P2' }, { filename: 'c.pdf', attachmentId: 'P3' }] };
+t('avisProgress : lot neuf → non partiel, 3 restants sur 3', (() => { const p = A.avisProgress(lot3); return !p.partiel && p.restants.length === 3 && p.total === 3 && p.done.length === 0; })());
+const lot3b = Object.assign({}, lot3, { payload: { avisProgress: { total: 3, done: ['P1'] } } });
+t('avisProgress : 1 fait → partiel, 2 restants (P2,P3)', (() => { const p = A.avisProgress(lot3b); return p.partiel && p.done.length === 1 && p.restants.length === 2 && p.restants[0].attachmentId === 'P2'; })());
+t('bouton : lot entamé → « Reprendre (1/3 traité) »', /Reprendre \(1\/3 trait/.test(A.actionBtnLabel(lot3b)), A.actionBtnLabel(lot3b));
+t('détail : lot entamé affiche l’avancement « 1 avis traité(s) sur 3 »', /1 avis trait.* sur 3/.test(A.detailHtml(lot3b)));
+
+// --- DKV déjà importée → « Voir la facture dans Contrôle » ---
+globalThis.window.FP_DATA = { factures: [
+  { id: 'FA-x', numeroFacture: '26/656284890/001', source: 'presta-p_dkv', fournisseur: 'DKV' },
+  { id: 'FA-y', numeroFacture: '2026-999', source: null, fournisseur: 'Garage Dupont' },
+] };
+globalThis.FP_DATA = globalThis.window.FP_DATA;
+const facMail = { id: 'AV-f1', message_id: 'mf1', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: {},
+  pieces: [{ filename: '4302800060_2026-11-30_FR_E-INVOICE_26-656284890-001.pdf', attachmentId: 'F1' }] };
+t('factureDkvExistante : relevé DKV déjà importé (source=presta) est retrouvé par le n° du nom de PDF', !!A.factureDkvExistante(facMail));
+t('bouton facture déjà dans Contrôle → « Voir la facture dans Contrôle »', /Voir la facture dans Contrôle/.test(A.actionBtnLabel(facMail)), A.actionBtnLabel(facMail));
+t('_tabDeFacture : source=presta-p_dkv → sous-onglet « p_dkv »', A._tabDeFacture({ source: 'presta-p_dkv' }) === 'p_dkv');
+const facNew = Object.assign({}, facMail, { pieces: [{ filename: 'facture_garage_2027-123.pdf', attachmentId: 'F9' }] });
+t('facture NON importée → bouton normal « Vérifier la facture »', /Vérifier la facture/.test(A.actionBtnLabel(facNew)), A.actionBtnLabel(facNew));
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

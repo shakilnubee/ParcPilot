@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261203c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261203d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261203c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261203d">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -611,8 +611,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261203c"></script>
-<script src="../assets/js/supabase-client.js?v=20261203c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261203d"></script>
+<script src="../assets/js/supabase-client.js?v=20261203d"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -628,12 +628,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261203c"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261203c" defer></script>
+<script src="../assets/js/app.min.js?v=20261203d"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261203d" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2482,6 +2482,25 @@
   // #4 — Import MULTIPLE : file d'attente d'avis. On enchaîne le formulaire avis par avis.
   let _avisQueue = [];
   let _avisQueueTotal = 0;
+  // Multi-avis venant de « À vérifier » (Gmail) : identité des pièces (attachmentId) pour conserver
+  // l'AVANCEMENT par pièce (« 1 avis traité sur 2 ») même si on ferme le formulaire en cours de lot.
+  let _avisQueueAtt = [];   // attachmentId parallèle à _avisQueue (vide pour un import local de fichiers)
+  let _avisCurAtt = null;   // attachmentId de l'avis actuellement affiché
+  let _gmailProgress = null; // { avId, total, done:Set<attachmentId>, payload } — persiste l'avancement
+  // Enregistre une pièce comme traitée (enregistrée OU explicitement passée) et persiste l'avancement dans
+  // la ligne gmail_a_verifier (payload.avisProgress) → au rechargement, « Reprendre » ouvre les avis RESTANTS.
+  function recordAvisDone(att) {
+    try {
+      if (!_gmailProgress || !att || !window.FP || !FP.supabase) return;
+      if (_gmailProgress.done.has(att)) return;
+      _gmailProgress.done.add(att);
+      const payload = Object.assign({}, _gmailProgress.payload || {}, {
+        avisProgress: { total: _gmailProgress.total, done: Array.from(_gmailProgress.done) }
+      });
+      _gmailProgress.payload = payload;
+      FP.supabase.from('gmail_a_verifier').update({ payload: payload }).eq('id', _gmailProgress.avId).then(function () {}, function () {});
+    } catch (e) {}
+  }
   function resetAmendeFormFields() {
     $('am-prenom').value = ''; $('am-motif').value = ''; $('am-montant').value = '';
     $('am-points').value = '0'; $('am-date').value = new Date().toISOString().slice(0, 10);
@@ -2541,10 +2560,11 @@
     const courant = _avisQueueTotal - _avisQueue.length; // avis affiché (1-based)
     b.classList.remove('hidden');
     b.innerHTML = `📥 Import multiple : avis <b>${courant}</b> / <b>${_avisQueueTotal}</b> — vérifie puis <b>Enregistre</b>. <button type="button" id="av-queue-skip" class="underline ml-1">Passer celui-ci</button>`;
-    const sk = $('av-queue-skip'); if (sk) sk.onclick = () => { if (!loadNextQueued()) { _avisQueueTotal = 0; updateQueueBanner(); } };
+    const sk = $('av-queue-skip'); if (sk) sk.onclick = () => { recordAvisDone(_avisCurAtt); if (!loadNextQueued()) { _avisQueueTotal = 0; updateQueueBanner(); } };
   }
-  function startAvisQueue(files) {
+  function startAvisQueue(files, atts) {
     _avisQueue = Array.from(files);
+    _avisQueueAtt = Array.from(atts || []);
     _avisQueueTotal = _avisQueue.length;
     loadNextQueued();
   }
@@ -2557,6 +2577,7 @@
       return false;
     }
     const file = _avisQueue.shift();
+    _avisCurAtt = _avisQueueAtt.length ? (_avisQueueAtt.shift() || null) : null;
     resetAmendeFormFields();
     $('amende-form').classList.remove('hidden');
     $('am-postsave').classList.add('hidden');
@@ -2735,6 +2756,9 @@
     renderKPIs(); renderTable(); renderCharts();
     const dateOrNull = d => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) ? d : null;
     FP.persist.insert('amendes', { ...newA, date: dateOrNull(newA.date), annee: newA.annee || null, numeroAvis: newA.numeroAvis || null, commentaire: newA.commentaire || null, avisUrl: avisUrl || null });
+    // Avancement par pièce (multi-avis Gmail) : marque CET avis comme traité → persiste « X sur N » pour
+    // pouvoir reprendre les avis restants après une fermeture. (Sans effet pour un import local / avis unique.)
+    recordAvisDone(_avisCurAtt);
     // Vient de « À vérifier » (Gmail) : on marque le mail « appliqué » seulement quand TOUTES les pièces
     // sont traitées — ici, uniquement s'il ne reste plus d'avis dans la file (avis unique, ou dernier d'un lot).
     if (_gmailAmendeApplique && _avisQueue.length === 0) { try { _gmailAmendeApplique(); } catch (e) {} _gmailAmendeApplique = null; }
@@ -3798,22 +3822,30 @@
       if (!liste.length || !info.messageId) return;
       // ⚠️ On NE préremplit PAS le n° d'avis avec celui de l'e-mail : le scan ne remplit le champ que
       // s'il est VIDE (handleAvis). Le numéro IMPRIMÉ sur le PDF (avis officiel) doit primer.
-      if (liste.length === 1) {
+      // Avancement persistant : `info.avisProgress` (total + pièces déjà faites) permet de REPRENDRE un lot
+      // entamé — `liste` ne contient alors que les avis RESTANTS, mais le compteur affiche bien « sur N ».
+      const prog = info.avisProgress || null;
+      const total = prog && prog.total ? prog.total : liste.length;
+      if (total <= 1) {
         try { const file = await fetchAvis(liste[0]); _avisFile = file; handleAvis(file); } // SCAN (même moteur IA que le dépôt manuel)
         catch (e) { try { FP.notifyError('Impossible de charger l’avis automatiquement : ' + (e.message || e) + '\nTu peux saisir l’amende à la main dans le formulaire ouvert.'); } catch (_) {} }
         return;
       }
-      // PLUSIEURS avis : on télécharge tous les PDF, puis on lance la file d'attente existante (Avis 1 sur N →
+      // PLUSIEURS avis : on télécharge les PDF restants, puis on lance la file d'attente (Avis X sur N →
       // « Enregistrer » enchaîne sur le suivant ; « Passer celui-ci » saute un avis illisible ; anti-doublon à chacun).
+      _gmailProgress = { avId: info.avId, total: total, done: new Set((prog && Array.isArray(prog.done)) ? prog.done : []), payload: info.payload || {} };
       const busy = FP.busy ? FP.busy('Chargement des ' + liste.length + ' avis…') : null;
-      const files = []; let ko = 0;
+      const files = [], atts = []; let ko = 0;
       for (let i = 0; i < liste.length; i++) {
-        try { files.push(await fetchAvis(liste[i])); } catch (e) { ko++; }
+        try { files.push(await fetchAvis(liste[i])); atts.push(liste[i].attachmentId || null); } catch (e) { ko++; }
         if (busy && busy.update) busy.update('Chargement… ' + (i + 1) + '/' + liste.length);
       }
       if (busy) { if (files.length) busy.done('✓ ' + files.length + ' avis chargé(s)' + (ko ? ' · ' + ko + ' échec(s)' : '')); else busy.fail('Aucun avis n’a pu être chargé'); }
       if (!files.length) { try { FP.notifyError('Aucun avis n’a pu être chargé — saisis-les à la main dans le formulaire ouvert.'); } catch (_) {} return; }
-      startAvisQueue(files);
+      // Compteur « Avis X sur N » : on pré-remplit la file virtuelle pour que le numéro affiché tienne compte
+      // des avis DÉJÀ traités (ex. reprise sur l'avis 2/3). On décale le total affiché via _avisQueueTotal.
+      startAvisQueue(files, atts);
+      try { _avisQueueTotal = total; _avisQueue.length && updateQueueBanner(); } catch (e) {}
     };
     if (window.FP && FP.supabase && data && Array.isArray(data.amendes)) run();
     else document.addEventListener('fp:data-ready', run, { once: true });
