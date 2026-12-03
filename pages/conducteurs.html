@@ -3272,12 +3272,19 @@
       });
       // Date de naissance lue sur le permis (rubrique 3) : on ne remplit que si le champ est vide
       if (parsed.naissance && !drv.dateNaissance && naissancePlausible(parsed.naissance)) { changes.dateNaissance = parsed.naissance; lbl.dateNaissance = 'date de naissance'; }
+      // ⚠️ IDENTIFIANT STABLE : la relecture IA est asynchrone. On enregistre TOUJOURS sur la fiche où la
+      // relecture a démarré (clé `k` capturée sur le bouton), même si l'utilisateur a changé de fiche
+      // entre-temps. On ne touche au bandeau de statut QUE si on est encore sur cette fiche (sinon il
+      // s'afficherait sur la MAUVAISE fiche) et on confirme toujours par un toast qui NOMME la fiche.
+      const ficheName = (drivers.find(x => x.key === k) || {}).name || k;
+      const surMemeFiche = currentDriverKey === k;
       if (Object.keys(changes).length) {
         upsertCond(k, changes);
         drivers = buildDrivers();
-        openDrawer(currentDriverKey);
-        setStatus(`✓ Relu : <b>${Object.keys(changes).map(c => lbl[c]).join(', ')}</b>. Vérifie / corrige si besoin (clic sur le champ).`, 'background:#ECFDF5;color:#047857;');
-      } else {
+        if (currentDriverKey && $('drawer').classList.contains('open')) openDrawer(currentDriverKey);
+        try { if (FP.toast) FP.toast('✓ Permis relu et enregistré sur la fiche de ' + ficheName); } catch (e) {}
+        if (surMemeFiche) setStatus(`✓ Relu : <b>${Object.keys(changes).map(c => lbl[c]).join(', ')}</b>. Vérifie / corrige si besoin (clic sur le champ).`, 'background:#ECFDF5;color:#047857;');
+      } else if (surMemeFiche) {
         setStatus('Relecture terminée, mais rien de lisible automatiquement (rosette / qualité photo). Saisis les champs à la main (clic sur le champ).', 'background:#FEF3C7;color:#92400E;');
       }
     } catch (err) {
@@ -3378,10 +3385,18 @@
       if (parsed.obtention && !cur.permisObtention) { changes.permisObtention = parsed.obtention; lus.push('date d\'obtention'); }
       if (parsed.expiration && !cur.permisExpiration) { changes.permisExpiration = parsed.expiration; lus.push('date d\'expiration'); }
       if (parsed.naissance && !cur.dateNaissance && naissancePlausible(parsed.naissance)) { changes.dateNaissance = parsed.naissance; lus.push('date de naissance'); }
+      // ⚠️ IDENTIFIANT STABLE : le scan + l'OCR sont asynchrones (plusieurs secondes). L'enregistrement
+      // (fichier, numéro, type, dates) va TOUJOURS sur la fiche où le téléversement a démarré (clé `k`
+      // capturée au clic + société via la ligne), même si l'utilisateur passe sur une AUTRE fiche entre
+      // temps. Le bandeau de statut n'est mis à jour QUE si on est encore sur cette fiche, et on confirme
+      // toujours par un toast qui NOMME la fiche cible (sinon « ✓ enregistré » s'afficherait à tort ailleurs).
       upsertCond(k, changes);
       drivers = buildDrivers();
-      openDrawer(currentDriverKey);
-      const st2 = $('permis-upload-status');
+      const ficheName = (condRow(k) && condRow(k).name) || (d && d.name) || k;
+      const surMemeFiche = currentDriverKey === k;
+      if (currentDriverKey && $('drawer').classList.contains('open')) openDrawer(currentDriverKey);
+      try { if (FP.toast) FP.toast('✓ Permis enregistré sur la fiche de ' + ficheName + (lus.length ? ' · lu : ' + lus.join(', ') : '')); } catch (e) {}
+      const st2 = surMemeFiche ? $('permis-upload-status') : null;
       if (st2) {
         if (lus.length) { st2.classList.remove('hidden'); st2.setAttribute('style', 'background:#ECFDF5;color:#047857;'); st2.innerHTML = `✓ Scan enregistré · lu automatiquement : <b>${lus.join(', ')}</b>. Vérifie et corrige si besoin (double-clic).`; }
         else { st2.classList.remove('hidden'); st2.setAttribute('style', 'background:#FEF3C7;color:#92400E;padding:8px;'); st2.innerHTML = `✓ <b>Scan bien enregistré</b> (pas besoin de le re-déposer), mais aucune info n'a pu être lue cette fois. <button type="button" id="permis-reread-now" data-url="${escapeHtml(url)}" data-key="${escapeHtml(k)}" class="btn btn-dark text-xs" style="margin:6px 0 2px;justify-content:center"><i data-lucide="scan-line" class="w-3.5 h-3.5"></i> ↻ Réessayer la lecture</button><div style="margin-top:4px">Ou saisis les champs à la main (double-clic).</div>`; try { lucide.createIcons(); } catch (e) {} }
@@ -3393,8 +3408,13 @@
       } catch (e) {}
     } catch (err) {
       console.error('[permis upload]', err);
-      show(`Échec de l'envoi : ${escapeHtml(String(err.message || err))}. <button type="button" id="permis-reupload" data-key="${escapeHtml(k)}" class="btn btn-dark text-xs" style="margin-top:6px;justify-content:center"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ↻ Réessayer le dépôt</button>`, 'background:#FEF2F2;color:#B91C1C;padding:8px;');
-      try { lucide.createIcons(); } catch (e) {}
+      const ficheName = (condRow(k) && condRow(k).name) || k;
+      if (currentDriverKey === k) {
+        show(`Échec de l'envoi : ${escapeHtml(String(err.message || err))}. <button type="button" id="permis-reupload" data-key="${escapeHtml(k)}" class="btn btn-dark text-xs" style="margin-top:6px;justify-content:center"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ↻ Réessayer le dépôt</button>`, 'background:#FEF2F2;color:#B91C1C;padding:8px;');
+        try { lucide.createIcons(); } catch (e) {}
+      }
+      // Échec visible même si on a changé de fiche entre-temps (jamais d'échec silencieux).
+      try { if (FP.notifyError) FP.notifyError('Permis (fiche de ' + ficheName + ') — échec de l\'envoi : ' + (err.message || err)); } catch (e) {}
     }
   });
 
