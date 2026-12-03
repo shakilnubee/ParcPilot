@@ -956,8 +956,11 @@ body.fp-dark .ac-item:hover, body.fp-dark .ac-item.ac-active { background: #2a3a
 
   /* Feuille « Plus » : réutilise la feuille d'ajout rapide (dark-aware via les tokens). Liste
      défilable (beaucoup de rubriques), icône à l'accent, onglet actif surligné, compteur par item. */
-  .fp-plus-sheet { max-height: 82vh; display: flex; flex-direction: column; }
-  .fp-plus-grid { overflow: auto; -webkit-overflow-scrolling: touch; padding-bottom: .2rem; }
+  .fp-plus-sheet { max-height: 82vh; display: flex; flex-direction: column; overflow: hidden; }
+  /* La liste DÉFILE à l'intérieur de la feuille : flex:1 + min-height:0 sont indispensables pour qu'un enfant
+     flex à overflow:auto défile vraiment (sinon il prend toute la hauteur du contenu → les dernières rubriques
+     sont coupées et le geste fait glisser la feuille au lieu de défiler). */
+  .fp-plus-grid { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: .2rem; }
   .fp-plus-item { position: relative; min-height: 56px; }
   .fp-plus-ic { background: color-mix(in srgb, var(--fp-accent) 14%, transparent); color: var(--fp-accent); }
   .fp-plus-ic svg, .fp-plus-ic i[data-lucide] { color: var(--fp-accent); stroke: var(--fp-accent); }
