@@ -4553,6 +4553,25 @@ FP.prestataires = () => {
 // carte, historiques) restent intactes ; seul son onglet/colonne disparaît (réactivable à tout moment).
 FP.prestatairesActifs = () => (FP.prestataires() || []).filter(p => p.builtin || p.statut !== 'desactive');
 FP.prestataireById = (id) => FP.prestataires().find(p => p.id === id) || null;
+// Résout le PRESTATAIRE (pane : total/ulys/perso) à partir d'un NOM DE FOURNISSEUR lu sur une facture/relevé
+// (ex. « DKV EURO SERVICE GmbH + Co. KG » → prestataire « DKV », id p_dkv). SOURCE UNIQUE : utilisé pour
+// re-classer une facture importée par le formulaire générique dans le bon prestataire (source=presta-<id>),
+// et pour pointer « Voir la facture dans DKV ». On prend le nom de prestataire le PLUS LONG contenu dans le
+// fournisseur (évite qu'un nom court attrape à tort), en privilégiant les prestataires PERSO (DKV, Shell…).
+FP.prestataireParFournisseur = (fournisseur) => {
+  const hay = FP.norm ? FP.norm(fournisseur) : String(fournisseur == null ? '' : fournisseur).toLowerCase();
+  if (!hay) return null;
+  try {
+    let best = null, bestLen = 0;
+    (FP.prestataires() || []).forEach((p) => {
+      const n = FP.norm ? FP.norm(p.nom) : String(p.nom || '').toLowerCase();
+      if (!n || n.length < 2 || hay.indexOf(n) === -1) return;
+      const score = n.length + (p.builtin ? 0 : 100); // perso prioritaire sur natif à nom égal
+      if (!best || score > bestLen) { best = p; bestLen = score; }
+    });
+    return best;
+  } catch (e) { return null; }
+};
 FP.addPrestataire = (nom, type, statut) => {
   nom = String(nom || '').trim(); if (!nom) return null;
   // ANTI-DOUBLON : si un prestataire (natif OU perso) porte déjà ce nom (insensible casse/accents/ponctuation),

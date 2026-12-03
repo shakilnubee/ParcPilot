@@ -52,11 +52,13 @@
       // (pas de doublon, statut de paiement inchangé). Sinon, avis PDF joint → on SCANNE le nouvel avis.
       if (ref0.numeroAvis || ref0.dossierId) return '🅿️ Ouvrir l’amende';
       var nAvis = A.avisAttachments(it).length;
+      var prg = A.avisProgress(it);
+      if (prg.partiel) return '🅿️ Reprendre (' + prg.done.length + '/' + prg.total + ' traité' + (prg.done.length > 1 ? 's' : '') + ')';
       if (nAvis > 1) return '🅿️ Traiter les ' + nAvis + ' amendes';
       return nAvis === 1 ? '🅿️ Scanner l’amende' : '↗ Ouvrir le dossier';
     }
     switch (it && it.action) {
-      case 'facture_saisir': return '🧾 Vérifier la facture';
+      case 'facture_saisir': return A.factureDkvExistante(it) ? '📂 Voir la facture dans Contrôle' : '🧾 Vérifier la facture';
       case 'amende_payee': return '🧾 Déposer le justificatif';
       case 'rdv_update': return '🗓️ Enregistrer le RDV';
       case 'sinistre_piece': return '📎 Rattacher la pièce au sinistre';
@@ -194,6 +196,9 @@
       + (veh ? '<div class="gav-d-label"><b>Véhicule proposé :</b> ' + esc(veh) + '</div>' : '<div class="gav-d-label"><b>Véhicule proposé :</b> <span class="gav-muted">à préciser</span></div>')
       + '<div class="gav-d-label"><b>Dossier proposé :</b> ' + esc(A.refSummary(ref)) + '</div>'
       + '<div class="gav-d-label"><b>Action :</b> ' + act + '</div>'
+      + ((it.domaine === 'amende' && A.avisProgress(it).partiel)
+          ? '<div class="gav-d-motif" style="background:#DBEAFE;color:#1E3A8A">📥 ' + A.avisProgress(it).done.length + ' avis traité(s) sur ' + A.avisProgress(it).total + ' — « ' + esc(A.actionBtnLabel(it).replace(/^🅿️\s*/, '')) + ' » ouvre les avis restants.</div>'
+          : '')
       + (it.motif_blocage ? '<div class="gav-d-motif">⚠️ À vérifier : ' + esc(it.motif_blocage) + '</div>' : '')
       + '<div class="gav-d-msg-t">Message</div><div class="gav-d-msg">' + (it.extrait ? esc(it.extrait) : '<span class="gav-muted">(aperçu indisponible)</span>') + '</div>'
       + '<div class="gav-d-msg-t">Pièces jointes</div>' + piecesHtml
@@ -709,6 +714,17 @@
       .filter(function (p) { return !!p.attachmentId; });
   };
 
+  // Avancement d'un lot multi-avis (persisté par amendes.html dans payload.avisProgress). Renvoie
+  // { total, done:[attachmentId], restants:[piece], partiel } — `partiel` = commencé mais pas fini.
+  A.avisProgress = function (it) {
+    var all = A.avisAttachments(it);
+    var pr = (it && it.payload && it.payload.avisProgress) || null;
+    var done = (pr && Array.isArray(pr.done)) ? pr.done : [];
+    var total = (pr && pr.total) ? pr.total : all.length;
+    var restants = all.filter(function (p) { return done.indexOf(p.attachmentId) === -1; });
+    return { total: total, done: done, restants: restants, partiel: done.length > 0 && done.length < total };
+  };
+
   A.verifierAmende = function (host, it) {
     var ref = it.dossier_ref || {};
     // Amende DÉJÀ au dossier (n° d'avis reconnu, ou fil PP) → OUVRIR le dossier existant (pas de doublon,
@@ -725,13 +741,17 @@
     // avec le 1er avis chargé (aperçu + scan IA), puis on enchaîne « Enregistrer et passer au suivant »
     // jusqu'au dernier (file d'attente existante startAvisQueue). Le mail passe « appliqué » seulement quand
     // TOUTES les pièces ont été enregistrées / ignorées (géré côté amendes.html). Anti-doublon à chaque avis.
-    var avisList = A.avisAttachments(it);
-    if (!avisList.length || !it.message_id) return A.confirmer(host, it);
+    // REPRISE : si un lot est entamé (payload.avisProgress), on ne ré-ouvre que les avis RESTANTS.
+    if (!A.avisAttachments(it).length || !it.message_id) return A.confirmer(host, it);
+    var prog = A.avisProgress(it);
+    var restants = prog.restants.length ? prog.restants : A.avisAttachments(it);
     var payload = {
       avId: it.id, societe: A.societeDe(it), messageId: it.message_id,
-      pieces: avisList.map(function (p) { return { attachmentId: p.attachmentId, filename: p.filename }; }),
+      pieces: restants.map(function (p) { return { attachmentId: p.attachmentId, filename: p.filename }; }),
+      avisProgress: { total: prog.total, done: prog.done },   // reprise : total réel + pièces déjà faites
+      payload: it.payload || {},                               // préserve le reste du payload (confidence…)
       // Compat parcours mono-avis (1re pièce) :
-      attachmentId: avisList[0].attachmentId, filename: avisList[0].filename,
+      attachmentId: restants[0].attachmentId, filename: restants[0].filename,
       numeroAvis: ref.numeroAvis || '', plaque: ref.plaque || ''
     };
     try { sessionStorage.setItem('fp_gmailamende', JSON.stringify(payload)); }
@@ -811,6 +831,14 @@
   // gmail-read (jeton côté serveur), préremplit, et l'enregistrement (parcours métier existant) marquera
   // le mail « traité » seulement après succès. Anti-doublon FP.dupe à l'enregistrement.
   A.verifierFacture = function (host, it) {
+    // Déjà importée comme facture prestataire (DKV…) ? → on OUVRE la facture dans Contrôle (son sous-onglet),
+    // au lieu de re-scanner (jamais de doublon). « Voir la facture dans Contrôle ».
+    var dkv = A.factureDkvExistante(it);
+    if (dkv) {
+      try { location.href = 'controle.html?tab=' + encodeURIComponent(A._tabDeFacture(dkv)); }
+      catch (e) { err('Navigation impossible.'); }
+      return;
+    }
     var pieces = Array.isArray(it.pieces) ? it.pieces : [];
     var cls = A.classerPieces(it);
     if (cls.aucun) { err('Aucun PDF joint à cette facture — impossible d’ouvrir le formulaire.'); return; }
@@ -888,6 +916,39 @@
     var m = t.match(/\b([A-Za-z]{0,3}[-_ ]?20\d{2}[-_ ]?\d{1,6})\b/) || t.match(/\b(F[-_ ]?\d{3,})\b/i);
     return m ? m[1] : '';
   };
+
+  // Un relevé prestataire (DKV…) reçu par mail est-il DÉJÀ enregistré comme facture prestataire
+  // (source=presta-*) ? On repère le n° de facture dans le NOM DU PDF (ex. « …_26-656284890-001.pdf »)
+  // et on le compare aux factures en cache (window.FP_DATA.factures). Renvoie la facture trouvée (avec son
+  // `source`, pour pointer le bon sous-onglet de Contrôle) ou null. Sert à proposer « Voir la facture dans
+  // Contrôle » au lieu de re-scanner (jamais de doublon).
+  A._numFacNorm = function (s) { return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+  A.factureDkvExistante = function (it) {
+    try {
+      var facs = (window.FP_DATA && Array.isArray(FP_DATA.factures)) ? FP_DATA.factures : [];
+      if (!facs.length) return null;
+      var pieces = Array.isArray(it && it.pieces) ? it.pieces : [];
+      // n° candidats = nom de pièce normalisé (contient souvent le n° de facture) + n° déduit (A.numFacture).
+      var cands = [];
+      pieces.forEach(function (p) {
+        var fn = p && p.filename; if (!fn) return;
+        cands.push(A._numFacNorm(fn));
+        var g = A.numFacture(fn); if (g) cands.push(A._numFacNorm(g));
+      });
+      cands = cands.filter(function (c) { return c && c.length >= 8; });
+      if (!cands.length) return null;
+      return facs.filter(function (f) {
+        var src = String((f && (f.source != null ? f.source : f.source_)) || '').toLowerCase();
+        return /^presta-/.test(src);
+      }).find(function (f) {
+        var fn = A._numFacNorm(f.numeroFacture != null ? f.numeroFacture : f.numero_facture);
+        if (!fn || fn.length < 8) return false;
+        return cands.some(function (c) { return c.indexOf(fn) !== -1 || fn.indexOf(c) !== -1; });
+      }) || null;
+    } catch (e) { return null; }
+  };
+  // Sous-onglet Contrôle du prestataire d'une facture (source=presta-<id>).
+  A._tabDeFacture = function (f) { return String((f && f.source) || '').replace(/^presta-/i, '') || 'cartes'; };
 
   // Récupère le PDF d'origine (1re pièce) via gmail-read (jeton serveur) → octets + nom + type.
   A._fetchPdfBlob = function (it) {
