@@ -844,8 +844,9 @@
       <div id="empty-state" class="hidden">
         <div class="fp-empty">
           <div class="fp-empty-ic"><i data-lucide="car-front"></i></div>
-          <div class="fp-empty-title">Aucun véhicule</div>
-          <div class="fp-empty-text">Aucun véhicule ne correspond à votre recherche.</div>
+          <div class="fp-empty-title" id="empty-title">Aucun véhicule</div>
+          <div class="fp-empty-text" id="empty-text">Aucun véhicule ne correspond à votre recherche.</div>
+          <button type="button" id="empty-reset" class="btn btn-outline hidden" style="margin-top:12px"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Réinitialiser les filtres</button>
         </div>
       </div>
     </div>
@@ -3205,6 +3206,16 @@
     return pinFavFirst(filteredList);
   }
 
+  // Idée #4 — libellés des filtres ACTIFS (pour l'état vide « aucun résultat »). Source = le même `state`
+  // que filtered() ; vide = aucune restriction (donc « aucune donnée » et non « filtres trop stricts »).
+  function vehActiveFilterBits() {
+    var b = [];
+    if (state.search && String(state.search).trim()) b.push('recherche « ' + String(state.search).trim() + ' »');
+    if (state.groupe && state.groupe !== 'all') b.push(FP.groupeLabel ? FP.groupeLabel(state.groupe) : state.groupe);
+    var m = { statut: 'statut', categorie: 'catégorie', energie: 'énergie', entite: 'entité', proprio: 'propriétaire', detention: 'détention', pays: 'pays' };
+    Object.keys(m).forEach(function (k) { if (state[k] && state[k] !== 'all') b.push(m[k] + ' : ' + state[k]); });
+    return b;
+  }
   // ---------- Rendu tableau ----------
   function renderTable() {
     const rows = filtered();
@@ -3214,6 +3225,19 @@
     if (rows.length === 0) {
       tbody.innerHTML = '';
       empty.classList.remove('hidden');
+      // Idée #4 — distinguer « aucune donnée » de « filtres trop restrictifs », et proposer la sortie
+      // (réinitialiser) quand des filtres sont actifs, au lieu d'un tableau vide qu'on prend pour un bug.
+      try {
+        var fbits = vehActiveFilterBits();
+        var hasF = fbits.length > 0;
+        var et = $('empty-title'), ex = $('empty-text'), er = $('empty-reset');
+        if (et) et.textContent = hasF ? 'Aucun véhicule ne correspond' : 'Aucun véhicule';
+        if (ex) ex.textContent = hasF
+          ? (fbits.length + ' filtre' + (fbits.length > 1 ? 's' : '') + ' actif' + (fbits.length > 1 ? 's' : '') + ' : ' + fbits.join(' · ') + '.')
+          : 'Aucun véhicule enregistré pour l\'instant.';
+        if (er) er.classList.toggle('hidden', !hasF);
+        if (window.lucide) lucide.createIcons();
+      } catch (e) {}
     } else {
       empty.classList.add('hidden');
       const visible = getVisibleColumns();
@@ -5750,6 +5774,8 @@
     renderTabBar(); renderTable();
   }
   if (FP.filterResetButton) FP.filterResetButton($('veh-filterbar'), { onReset: resetVehFilters });
+  // Idée #4 — le bouton « Réinitialiser les filtres » de l'état vide appelle le MÊME reset que la barre.
+  { var _er = $('empty-reset'); if (_er) _er.addEventListener('click', resetVehFilters); }
 
   // === Historique : branchement boutons + raccourcis ===
   FP.history.renderAll = () => {
