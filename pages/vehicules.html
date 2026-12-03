@@ -8285,11 +8285,14 @@
       working: 'background:#F1F5F9;color:#475569;',
       ok:      'background:#ECFDF5;color:#047857;',
       error:   'background:#FEF2F2;color:#B91C1C;',
+      scan:    'background:transparent;padding:0;border:0;',   // loader faisceau (fond propre)
     };
     el.setAttribute('style', colors[type] || colors.working);
     el.innerHTML = msg;
   }
   const cgWorking = (txt) => cgStatus(`<span class="inline-flex items-center gap-2"><span class="cg-spin"></span> ${txt}</span>`, 'working');
+  // Loader « faisceau de scan » partagé (FP.scanLoaderHTML) ; repli sur le petit spinner si indispo.
+  const cgScan = (label) => (window.FP && FP.scanLoaderHTML) ? cgStatus(FP.scanLoaderHTML(label), 'scan') : cgWorking('Lecture ' + label + ' par l\'IA… (quelques secondes)');
   // Bouton « Réessayer la lecture » : relit le MÊME fichier déjà sélectionné (_cgFile) sans le re-déposer.
   const CG_RETRY_BTN = '<div style="margin-top:8px"><button type="button" id="cg-reread" class="btn btn-dark text-xs" style="justify-content:center">↻ Réessayer la lecture</button></div>';
 
@@ -8393,7 +8396,7 @@
   async function handleCarteGrise(file){
     if (!file) return;
     try {
-      cgWorking('Lecture de la carte grise par l\'IA… (quelques secondes)');
+      cgScan('de la carte grise');
       let parsed = {};
       // 1) IA (Claude, via scan-doc) — lecture directe de l'image/PDF, bien plus fiable, surtout le VIN.
       try {
