@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261204d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261204e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Factures — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204e">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -633,8 +633,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204d"></script>
-<script src="../assets/js/supabase-client.js?v=20261204d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204e"></script>
+<script src="../assets/js/supabase-client.js?v=20261204e"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -650,13 +650,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261204d"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261204d"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261204d" defer></script>
+<script src="../assets/js/app.min.js?v=20261204e"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261204e"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261204e" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2912,7 +2912,7 @@
       const dd = $('di-detect');
       if (!f || !(window.FP && FP.ocr)) return;
       dd.className = ''; dd.setAttribute('style','font-size:12px;border-radius:8px;padding:8px 10px;background:#F1F5F9;color:#475569');
-      dd.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px"><span class="fa-spin"></span> Lecture du document (IA vision)…</span>';
+      dd.innerHTML = (window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('du document', 'Lecture IA (vision)') : '<span style="display:inline-flex;align-items:center;gap:6px"><span class="fa-spin"></span> Lecture du document (IA vision)…</span>';
       try {
         const det = await detectDocFor(f);
         const found = [];
@@ -3015,9 +3015,9 @@
     if ($('nf-file')) $('nf-file').addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0]; if (!file) return;
       const st = $('nf-file-status');
-      const show = (t, c) => { if (st) { st.classList.remove('hidden'); st.textContent = t; st.style.color = c || '#0369a1'; } };
+      const show = (t, c) => { if (st) { st.classList.remove('hidden'); st.innerHTML = t; st.style.color = c || '#0369a1'; } };
       if (!FP.scanIA) return;
-      show('🔎 Lecture du justificatif par l\'IA…');
+      show((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('du justificatif', 'Lecture par IA') : '🔎 Lecture du justificatif par l\'IA…');
       let fields = null;
       try { fields = await FP.scanIA(file, 'facture', NF_SCAN_PROMPT, { maxTokens: 1024 }); } catch (err) { console.error('[nf ocr]', err); }
       if (!fields) { show('Lecture impossible — remplis à la main.', '#b91c1c'); return; }
