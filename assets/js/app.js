@@ -263,15 +263,20 @@ document.addEventListener('keydown', (e) => {
   }, false);
 })();
 
+// ⚡ PERF — formateurs Intl créés UNE fois puis réutilisés (même résultat). En créer un à chaque appel
+// coûtait cher : FP.euro / FP.num / FP.date sont appelés des centaines de fois par rendu de tableau.
+const _fpIntl = {};
+function _fpFmt(key, make) { return _fpIntl[key] || (_fpIntl[key] = make()); }
+
 const FP = {
   // Format euro — null/undefined/"" /NaN ⇒ 0 (évite d'afficher "NaN €")
   euro(n) {
     const v = Number(n);
-    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(Number.isFinite(v) ? v : 0);
+    return _fpFmt('euro', () => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })).format(Number.isFinite(v) ? v : 0);
   },
   euroPrecis(n) {
     const v = Number(n);
-    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(Number.isFinite(v) ? v : 0);
+    return _fpFmt('euroPrecis', () => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })).format(Number.isFinite(v) ? v : 0);
   },
   // ⚡ PERF « coquille d'abord » — source unique. Exécute fn APRÈS le 1er rendu (2 frames) pour que la page
   // (coquille + squelette) s'affiche TOUT DE SUITE, puis que les gros calculs/rendus se fassent sans geler
@@ -287,7 +292,7 @@ const FP = {
     if (!iso || iso === '—') return '—';
     const d = new Date(iso);
     if (isNaN(d)) return iso;
-    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+    return _fpFmt('date', () => new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })).format(d);
   },
   // Format date numérique JJ/MM/AAAA (sans nom de mois)
   dateNum(iso) {
@@ -300,7 +305,7 @@ const FP = {
   // Nombre formaté — null/undefined/"" /NaN ⇒ 0 (évite d'afficher "NaN")
   num(n) {
     const v = Number(n);
-    return new Intl.NumberFormat('fr-FR').format(Number.isFinite(v) ? v : 0);
+    return _fpFmt('num', () => new Intl.NumberFormat('fr-FR')).format(Number.isFinite(v) ? v : 0);
   },
   // Cherche un véhicule par id
   vehicule(id) {
@@ -335,7 +340,7 @@ const FP = {
     const pre = m[1], suf = m[3], dur = durationMs || 800, t0 = performance.now();
     const step = (t) => {
       const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      el.textContent = pre + Math.round(target * e).toLocaleString('fr-FR') + suf;
+      el.textContent = pre + _fpFmt('num', () => new Intl.NumberFormat('fr-FR')).format(Math.round(target * e)) + suf;
       if (p < 1) requestAnimationFrame(step); else el.textContent = txt;
     };
     requestAnimationFrame(step);
@@ -9425,7 +9430,15 @@ FP.pref = {
     return dflt;
   },
   set(key, val) {
-    try { const s = FP.settings.get(); s.prefs = s.prefs || {}; s.prefs[key] = val; FP.settings.save(s); } catch (e) {}
+    // ⚡ PERF : valeur IDENTIQUE à celle déjà enregistrée → aucune écriture (comme FP.lastTab.set). Sans ce
+    // garde-fou, une page qui mémorise ses filtres à CHAQUE rendu (Amendes : saveFilters dans renderTable)
+    // réenregistrait toute la ligne de réglages (Supabase + journal d'audit + sauvegarde locale) à chaque
+    // ouverture d'onglet et à chaque frappe dans la recherche.
+    try {
+      const s = FP.settings.get(); s.prefs = s.prefs || {};
+      const same = Object.prototype.hasOwnProperty.call(s.prefs, key) && JSON.stringify(s.prefs[key]) === JSON.stringify(val);
+      if (!same) { s.prefs[key] = val; FP.settings.save(s); }
+    } catch (e) {}
     try { localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val)); } catch (e) {}
   },
   remove(key) {
@@ -10079,7 +10092,14 @@ FP.docReview = {
 // (styles.css). body.fp-scroll-locked (position:fixed) est défini dans styles.css. Compat : on()/off()
 // restent exposés (certaines modales les appellent) mais ne font que forcer une re-synchro.
 FP.scrollLock = (function () {
-  let locked = false, y = 0, raf = 0;
+  let locked = false, y = 0, raf = 0, timer = 0, lastRun = 0;
+  // ⚡ PERF : la vérification (getComputedStyle + mesure de chaque fenêtre candidate) force le navigateur à
+  // recalculer la mise en page. Elle tournait à CHAQUE image tant que la page bougeait (rendu des tableaux,
+  // icônes, graphiques, compteurs animés…) → principal coût de calcul à l'ouverture d'un onglet. On la
+  // limite à une fois toutes les MIN_GAP ms : la 1re modification après un moment calme est traitée tout
+  // de suite (ouverture d'une fenêtre = verrou immédiat), les rafales suivantes sont regroupées, et une
+  // dernière vérification passe toujours après la rafale (jamais d'état oublié).
+  const MIN_GAP = 150;
   // Feuilles du bas qui défilent ELLES-MÊMES : sur iOS, geler le <body> (position:fixed) CASSE leur scroll
   // interne (bug fixed-in-fixed) → on n'atteignait plus le bas (bouton « Ouvrir la fiche complète » coincé).
   // On ne les gèle donc PAS ; à la place, un GARDE TACTILE bloque le défilement du FOND (sans figer le body,
@@ -10160,7 +10180,7 @@ FP.scrollLock = (function () {
     return false;
   }
   function apply() {
-    raf = 0;
+    raf = 0; lastRun = performance.now();
     const open = anyOpen();
     if (open && !locked) {
       y = window.scrollY || window.pageYOffset || 0;
@@ -10177,7 +10197,12 @@ FP.scrollLock = (function () {
     // casser le scroll interne de la feuille sur iOS.
     setGuard(anySheetSelf());
   }
-  function sync() { if (!raf) raf = requestAnimationFrame(apply); }
+  function sync() {
+    if (raf || timer) return;
+    const wait = MIN_GAP - (performance.now() - lastRun);
+    if (wait > 0) timer = setTimeout(() => { timer = 0; if (!raf) raf = requestAnimationFrame(apply); }, wait);
+    else raf = requestAnimationFrame(apply);
+  }
   function start() {
     try {
       new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'hidden', 'open'], childList: true, subtree: true });
@@ -24690,7 +24715,14 @@ FP.injectDataIO = function (cfg) {
 // Compteurs animés GLOBAUX : anime tous les chiffres « .kpi-value » (montée depuis 0) au
 // chargement de N'IMPORTE QUELLE page, puis à chaque arrivée de données Supabase. Idempotent
 // (chaque valeur n'est animée qu'une fois) et sans toucher aux valeurs décimales.
+// ⚡ PERF ressentie (décision utilisateur 04/12/2026) : l'animation ne joue que sur la 1re page ouverte de la
+// session. Ensuite, changer d'onglet affiche les chiffres tout de suite (avant : 0 → valeur pendant 0,8 s à
+// chaque onglet, parfois 2 fois, ce qui donnait l'impression que la page chargeait encore).
 (function () {
+  const KEY = 'fp_kpi_anim_done';
+  let play = true;
+  try { play = !sessionStorage.getItem(KEY); sessionStorage.setItem(KEY, '1'); } catch (e) {}
+  if (!play) return;
   function animateKpis() {
     if (!FP.countUp) return;
     document.querySelectorAll('.kpi-value').forEach(el => FP.countUp(el));

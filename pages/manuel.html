@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261203g">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261203g"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261203g">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204a">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -1049,6 +1049,7 @@
         <div class="man-item"><b>🔔 Notifications JIS repérables d'un coup d'œil</b> — si un sous-onglet JIS a quelque chose à traiter (ex. de <b>nouveaux prospects</b>), une <b>pastille orange</b> apparaît <b>directement sur le sous-onglet concerné</b> (« Prospects (pipeline) »), et le <b>total</b> s'affiche sur l'entête <b>« JIS »</b>. Plus besoin d'ouvrir chaque rubrique pour trouver d'où vient l'alerte. Cliquer le sous-onglet ouvre la bonne page.</div>
         <div class="man-zone">Fluidité &amp; animations <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span></div>
         <div class="man-item"><b>✨ Fenêtres plus douces</b> — quand une fenêtre s'ouvre (nouveau véhicule, fiche, envoi d'un message, import/export…), le fond <b>s'assombrit et se floute</b> légèrement et la fenêtre <b>apparaît en douceur</b> (petit fondu + léger agrandissement), comme dans une appli pro. Rien ne change au fonctionnement : les mêmes boutons, champs, raccourcis clavier (<b>Échap</b> pour fermer, <b>Entrée</b> pour valider) marchent exactement pareil — c'est seulement <b>plus agréable</b>.</div>
+        <div class="man-item"><b>🔢 Chiffres clés affichés tout de suite</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — les grands chiffres en haut des pages (nombre de véhicules, montants…) « comptent » depuis 0 <b>une seule fois</b>, sur la <b>1re page</b> ouverte après la connexion. Ensuite, quand tu changes d'onglet, ils s'affichent <b>directement</b> à leur valeur : l'onglet est prêt plus vite et ne donne plus l'impression de charger.</div>
         <div class="man-item"><b>♿ « Animations réduites » respecté</b> — si ton téléphone ou ton ordinateur est réglé sur <b>« réduire les animations / les mouvements »</b> (réglage d'accessibilité du système), Parc Pilot <b>supprime automatiquement</b> ces effets et affiche tout <b>instantanément</b>. Tu n'as rien à régler dans l'appli.</div>
         <div class="man-zone">Mode hors ligne <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span></div>
         <div class="man-item"><b>📴 Ça marche sans réseau</b> — dès que tu as ouvert Parc Pilot <b>une fois avec du réseau</b>, l'appli garde tout en mémoire sur ton appareil. Ensuite, même <b>sans connexion</b> (parking souterrain, ascenseur, zone blanche…), tu peux <b>consulter</b> toute ta flotte, tes fiches, amendes, factures et statistiques, et même <b>ouvrir des pages que tu n'as jamais visitées</b> (elles sont pré-chargées).</div>
@@ -1267,8 +1268,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261203g"></script>
-<script src="../assets/js/supabase-client.js?v=20261203g"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204a"></script>
+<script src="../assets/js/supabase-client.js?v=20261204a"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1284,10 +1285,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261203g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261203g"></script>
+<script src="../assets/js/app.min.js?v=20261204a"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
