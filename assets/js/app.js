@@ -17556,9 +17556,13 @@ FP.lienConducteur = function (name, label, key) {
   if (_lieu) return `<span class="fp-emplacement" data-emplacement="${FP._escLien(raw)}" title="Emplacement — véhicules rattachés (cliquer). Pour affecter une personne, utilisez ✏️." style="color:var(--fp-muted,#94a3b8);font-style:italic;white-space:nowrap;cursor:pointer;text-decoration:underline dotted" onclick="event.stopPropagation();window.FP&&FP.ficheEmplacement&&FP.ficheEmplacement(this.getAttribute('data-emplacement'))">📍 ${txt}</span>`;
   const excl = ['', '—', 'x', 'X', 'VENDU', 'Fenwick'];
   if (excl.includes(raw)) return txt;
-  // HOMONYMES : si l'appelant connaît la CLÉ unique du conducteur (ex. clé de l'affectation EN COURS),
-  // on cible cette fiche précise — sinon repli sur le prénom (1er mot), qui peut tomber sur un homonyme.
-  const target = (key != null && String(key).trim()) ? String(key).trim() : raw.split(/\s+/)[0].toLowerCase();
+  // HOMONYMES : si l'appelant connaît la CLÉ unique du conducteur, on cible cette fiche précise. Sinon on
+  // RÉSOUT le nom complet vers la bonne clé via FP.condKeyParNom (source unique « nom → clé », qui départage
+  // deux homonymes de prénom par le NOM de famille — ex. « Daniel DIKOUME » ≠ « Daniel CALVO »). On ne retombe
+  // sur le 1er mot (prénom seul) QUE si la résolution échoue (nom inconnu / conducteurs pas encore chargés).
+  let target = (key != null && String(key).trim()) ? String(key).trim() : '';
+  if (!target) { try { target = (FP.condKeyParNom && FP.condKeyParNom(raw)) || ''; } catch (e) {} }
+  if (!target) target = raw.split(/\s+/)[0].toLowerCase();
   return `<a class="fp-lien" href="${FP._pagePrefix()}conducteurs.html?cond=${encodeURIComponent(target)}" title="Voir la fiche conducteur" onclick="event.stopPropagation()">${txt}</a>`;
 };
 
