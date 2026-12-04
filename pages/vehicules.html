@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261204f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261204g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204f">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204g">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204f"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204g"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204f">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204g">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1305,8 +1305,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204f"></script>
-<script src="../assets/js/supabase-client.js?v=20261204f"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204g"></script>
+<script src="../assets/js/supabase-client.js?v=20261204g"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1322,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261204f"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261204f"></script>
+<script src="../assets/js/fleet-docs.js?v=20261204g"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261204g"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261204f"></script><script>
+<script src="../assets/js/app.min.js?v=20261204g"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -1529,8 +1529,8 @@
         // 🤖 Lire le KM de l'état des lieux (IA) → crée l'inspection → alimente le km de début/restitution.
         try {
           if (FP.scanEdlKm) {
-            if (FP.toast) FP.toast('🔎 Lecture du km de l\'état des lieux…');
-            const r = await FP.scanEdlKm(f);
+            const _sbk = (window.FP && FP.scanBusy) ? FP.scanBusy('de l\'état des lieux', 'Lecture du kilométrage') : null;
+            let r = null; try { r = await FP.scanEdlKm(f); } finally { if (_sbk) _sbk.close(); }
             if (r && r.km != null && createEdlInspection(vehId, { sens, date: (r.date || iso), km: r.km })) {
               reanchorVehEdl(vehId);
               if (FP.toast) FP.toast('✓ Km lu : ' + FP.num(r.km) + ' km — enregistré');
@@ -1591,9 +1591,10 @@
     const todo = docs.filter(d => { const date = FP.edlHisto.dateDe(d); const sensNorm = FP.edlHisto.sensDe(d) === 'restitution' ? 'Sortie' : 'Entrée'; if (!date) return false; const ins = inspFor(date, sensNorm); return !ins || ins.km == null || Number(ins.km) <= 0; });
     if (!todo.length) { if (!silent && FP.toast) FP.toast('États des lieux déjà lus.'); return; }
     let ok = 0, fail = 0;
+    const _sbE = (!silent && window.FP && FP.scanBusy) ? FP.scanBusy('des états des lieux', 'Lecture 1/' + todo.length) : null;
     for (let i = 0; i < todo.length; i++) {
       const d = todo[i];
-      if (!silent && FP.toast) FP.toast('🔎 Lecture de l\'état des lieux ' + (i + 1) + '/' + todo.length + '…');
+      if (_sbE) _sbE.scan('des états des lieux', 'Lecture ' + (i + 1) + '/' + todo.length);
       try {
         const u = FP.signedScanUrl ? (await FP.signedScanUrl(d.url, 600)) : d.url;
         const resp = await fetch(u); const blob = await resp.blob();
@@ -1612,6 +1613,7 @@
         if (made || (r && r.km != null)) ok++; else fail++;
       } catch (e) { fail++; }
     }
+    if (_sbE) _sbE.close();
     reanchorVehEdl(vehId);
     if (ok > 0) openDrawer(vehId);   // re-render seulement si on a VRAIMENT lu quelque chose (évite un refresh inutile)
     // Auto (silencieux) : on ne parle QUE si on a lu un km. Manuel : on rapporte toujours le résultat.
@@ -1642,9 +1644,10 @@
       if (!ok) return;
     }
     let ok = 0, fail = 0; const touched = new Set();
+    const _sbA = (window.FP && FP.scanBusy) ? FP.scanBusy('des états des lieux', 'Lecture 1/' + jobs.length) : null;
     for (let i = 0; i < jobs.length; i++) {
       const { v, d } = jobs[i];
-      if (FP.toast) FP.toast('🔎 Lecture des km… ' + (i + 1) + '/' + jobs.length, { duration: 4000 });
+      if (_sbA) _sbA.scan('des états des lieux', 'Lecture ' + (i + 1) + '/' + jobs.length);
       try {
         const u = FP.signedScanUrl ? (await FP.signedScanUrl(d.url, 600)) : d.url;
         const resp = await fetch(u); const blob = await resp.blob();
@@ -1661,6 +1664,7 @@
         if (made || (r && r.km != null)) { ok++; touched.add(v.id); } else fail++;
       } catch (e) { fail++; }
     }
+    if (_sbA) _sbA.close();
     touched.forEach(vid => reanchorVehEdl(vid));
     try { renderTable(); renderKPIs(); } catch (e) {}
     if (FP.toast) FP.toast('✓ ' + ok + ' km lu(s)' + (fail ? (' · ' + fail + ' illisible(s)') : '') + ' sur ' + touched.size + ' véhicule(s).', { duration: 7000 });
@@ -8630,7 +8634,7 @@
     $('cg-batch-backdrop').classList.add('open');
     lucide.createIcons();
     try {
-      batchProgress('<span class="inline-flex items-center gap-2"><span class="cg-spin"></span> Préparation de la lecture…</span>', 'working');
+      batchProgress((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('des cartes grises', 'Préparation de la lecture…') : '<span class="inline-flex items-center gap-2"><span class="cg-spin"></span> Préparation de la lecture…</span>', 'working');
       // La lecture IA (Claude, via scan-doc) est prioritaire : bien plus fiable que l'OCR local,
       // surtout pour le VIN, le modèle, la masse et la catégorie. Tesseract sert de REPLI (si l'IA
       // est indisponible ou ne renvoie pas un champ) → on ne le charge qu'à la demande.
@@ -8643,7 +8647,7 @@
         return worker;
       };
       for (let i = 0; i < _cgBatch.length; i++) {
-        batchProgress(`<span class="inline-flex items-center gap-2"><span class="cg-spin"></span> Lecture ${i + 1}/${_cgBatch.length} (IA) — ${escapeHtml(_cgBatch[i].file.name)}…</span>`, 'working');
+        batchProgress((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('des cartes grises', `${i + 1}/${_cgBatch.length} · ${_cgBatch[i].file.name}`) : `<span class="inline-flex items-center gap-2"><span class="cg-spin"></span> Lecture ${i + 1}/${_cgBatch.length} (IA) — ${escapeHtml(_cgBatch[i].file.name)}…</span>`, 'working');
         let parsed = {};
         // 1) IA (Claude) — lecture directe de l'image/PDF.
         try {
@@ -8875,7 +8879,7 @@
       // Repli IA : lit l'immatriculation des mémos dont le nom de fichier ne la contient pas.
       for (let i = 0; i < _memoBatch.length; i++) {
         if (_memoBatch[i].immat) continue;
-        memoProgress(`<span class="inline-flex items-center gap-2"><span class="cg-spin"></span> Lecture de l'immatriculation ${i + 1}/${_memoBatch.length}…</span>`, 'working');
+        memoProgress((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('des mémos', `Immatriculation ${i + 1}/${_memoBatch.length}`) : `<span class="inline-flex items-center gap-2"><span class="cg-spin"></span> Lecture de l'immatriculation ${i + 1}/${_memoBatch.length}…</span>`, 'working');
         try { const ai = await FP.scanIA(_memoBatch[i].file); if (ai && ai.immat) _memoBatch[i].immat = String(ai.immat).toUpperCase(); } catch (e) {}
         renderMemoRows();
       }
