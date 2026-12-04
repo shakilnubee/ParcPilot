@@ -575,6 +575,10 @@ html.fp-compact .fp-table td { padding: .32rem .7rem; font-size: .8rem; }
   box-shadow: none;
 }
 .fp-sidebar .nav-label { flex: 1; min-width: 0; }
+/* Pastille d'onglet (« 1 », point rouge) collée au chevron : elle arrive APRÈS le calcul des alertes ; avec
+   l'espacement normal, « Suivi & alertes » n'avait plus la place (1 px), passait sur 2 lignes et poussait
+   tout le menu de ~15 px vers le bas. Les 6 px rendus laissent le libellé sur sa ligne. */
+.fp-sidebar .fp-decl-badge + .fp-nav-chev { margin-left: -6px; }
 
 /* === Sous-menus dépliants de la sidebar (Contrôle, Contrats, Factures, Suivi & alertes) ===
    Cliquer l'onglet parent déplie/replie la liste ; cliquer un sous-onglet ouvre SA page.
