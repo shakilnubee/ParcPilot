@@ -1496,6 +1496,22 @@
       const cout = pr && Number.isFinite(pr.ttc) ? FP.euro(pr.ttc)
         : (hasPerVeh ? '<span class="text-amber-600 font-semibold">à compléter</span>' : (parVeh ? FP.euro(parVeh) : '—'));
       const curAid = assureurIdOf(v) || '';
+      // Statut de couverture : « Couvert » UNIQUEMENT si un assureur AVEC n° de police est réellement
+      // rattaché au véhicule. Un simple montant/devis NE confirme PAS la couverture (consigne utilisateur) —
+      // il affiche alors « Police à compléter ». (Aligné avec la tuile « Couverture X/Y · N sans assureur ».)
+      const curAssur = curAid ? (assList.find(a => a.id === curAid) || null) : null;
+      const policeOk = !!(curAssur && String(curAssur.police || '').trim());
+      let covCls, covTxt, covTip = '';
+      if (policeOk) {
+        // Couverture confirmée (assureur + police rattachés). En mode « par véhicule », on signale quand même
+        // le montant de prime encore absent (« Prime manquante »), comme avant.
+        if (prComplete || !hasPerVeh) { covCls = 'badge-ok'; covTxt = 'Couvert'; }
+        else { covCls = 'badge-warn'; covTxt = 'Prime manquante'; covTip = 'Véhicule couvert (assureur rattaché), mais le montant de la prime n\'est pas encore saisi.'; }
+      } else if (prComplete || (pr && pr.docUrl)) {
+        covCls = 'badge-warn'; covTxt = 'Police à compléter'; covTip = 'Prime enregistrée, mais aucun assureur avec n° de police n\'est rattaché à ce véhicule (un devis/montant ne confirme pas la couverture).';
+      } else {
+        covCls = 'badge-warn'; covTxt = 'À assurer'; covTip = 'Aucun assureur rattaché à ce véhicule.';
+      }
       const rowNone = (assList.length && !curAid) ? ' class="assur-row-none"' : '';
       const assCell = assList.length
         ? `<select data-assureur-sel="${escC(v.immat || '')}" class="field-input !py-1 !text-xs" style="min-width:120px" onclick="event.stopPropagation()">${assOpts(curAid)}</select>`
@@ -1507,7 +1523,7 @@
         <td>${FP.lienChauffeurVeh ? FP.lienChauffeurVeh(v) : FP.lienConducteur(v.chauffeur)}</td>
         <td>${assCell}</td>
         <td><div class="flex flex-wrap gap-1">${FP.vehGroupes(v).map(k => `<span class="groupe-pill gp-${k}"><span class="dot"></span>${FP.groupeLabel(k)}</span>`).join('')}</div></td>
-        <td><span class="badge ${prComplete ? 'badge-ok' : (hasPerVeh ? 'badge-warn' : 'badge-ok')}">${prComplete ? 'Couvert' : (hasPerVeh ? 'Prime manquante' : 'Couvert')}</span></td>
+        <td><span class="badge ${covCls}"${covTip ? ` title="${escC(covTip)}"` : ''}>${covTxt}</span></td>
         <td style="text-align:right;cursor:pointer" data-assur-edit="${FP.esc(v.immat||'')}" title="Cliquer pour saisir / modifier la prime (et déposer le document — montant lu par l'IA)">${cout} <i data-lucide="pencil" class="w-3 h-3 inline text-slate-300" style="vertical-align:-1px"></i>${(pr && pr.docUrl) ? ` <button type="button" data-assur-doc="${escC(pr.docUrl)}" title="Voir le document de la prime (${escC(pr.docName || 'PDF')})" style="background:none;border:none;cursor:pointer;color:var(--fp-accent);font-size:11.5px;font-weight:600">📄 PDF</button>` : ''}</td>
       </tr>`;
     }).join('');
@@ -1903,8 +1919,8 @@
   function populatePrimeAssureur(selectedId){
     const sel = $('prime-assureur'); if (!sel) return;
     const list = getAssureurs();
-    sel.innerHTML = '<option value="">— aucun / non précisé —</option>'
-      + list.map(a => `<option value="${escC(a.id)}">${escC(a.nom || 'Assureur')}${a.police ? ' · ' + escC(a.police) : ''}</option>`).join('')
+    sel.innerHTML = '<option value="">— police à compléter (prime + PDF conservés) —</option>'
+      + list.map(a => `<option value="${escC(a.id)}">${escC(a.nom || 'Assureur')}${a.police ? ' · ' + escC(a.police) : ' · (sans n° de police)'}</option>`).join('')
       + '<option value="__add__">➕ Ajouter un assureur…</option>';
     sel.value = selectedId || '';
     sel.setAttribute('data-prev', sel.value);
@@ -1915,20 +1931,34 @@
     if (!immat) { box.classList.add('hidden'); return; }
     const aid = ($('prime-assureur') && $('prime-assureur').value) || '';
     const a = (aid && aid !== '__add__') ? getAssureurs().find(x => x.id === aid) : null;
-    const assTxt = a ? (escC(a.nom || 'Assureur') + (a.police ? ' · ' + escC(a.police) : '')) : '<span style="color:var(--fp-faint,#8793A6)">non précisé</span>';
+    const assTxt = a
+      ? (escC(a.nom || 'Assureur') + (a.police ? ' · ' + escC(a.police) : ' · <span style="color:var(--fp-warn,#B45309)">sans n° de police</span>'))
+      : '<span style="color:var(--fp-warn,#B45309)">police à compléter</span>';
     const ttc = primeNum($('prime-ttc').value);
+    const docTxt = (_primeDoc && _primeDoc.url) ? (' · 📄 ' + escC(_primeDoc.name || 'document')) : '';
     box.classList.remove('hidden');
-    box.innerHTML = `<b>À enregistrer :</b> véhicule <b>${escC(immat)}</b> · assureur ${assTxt} · prime TTC <b>${ttc > 0 ? FP.euro(ttc) : '—'}</b>/an`;
+    box.innerHTML = `<b>À enregistrer :</b> véhicule <b>${escC(immat)}</b> · assureur ${assTxt} · prime TTC <b>${ttc > 0 ? FP.euro(ttc) : '—'}</b>/an${docTxt}`;
   }
   function updatePrimeAssureurNote(){
     const note = $('prime-assureur-note'); if (!note) return;
     const immat = (($('prime-veh') && $('prime-veh').value) || '').trim();
     const aid = ($('prime-assureur') && $('prime-assureur').value) || '';
-    if (!immat || !aid || aid === '__add__') { note.textContent = ''; return; }
+    if (!immat) { note.innerHTML = ''; return; }
     const cur = primeAssureurForVeh(immat);
-    note.innerHTML = (cur && cur !== aid)
-      ? '⚠️ Assureur différent de la couverture actuelle du véhicule. À l\'enregistrement : <b>seulement la prime</b> ou <b>changer aussi la couverture</b>.'
-      : '';
+    if (!aid || aid === '__add__') {   // « police à compléter » : prime + PDF gardés, pas de rattachement
+      note.innerHTML = cur ? '' : 'ℹ️ <b>Police à compléter</b> : la prime et le document sont conservés, mais le véhicule ne sera pas « Couvert » tant qu\'un assureur avec n° de police n\'est pas rattaché.';
+      note.style.color = 'var(--fp-muted,#64748b)';
+      return;
+    }
+    if (cur && cur !== aid) {           // vrai remplacement d'une couverture existante → choix explicite au save
+      note.innerHTML = '⚠️ Assureur <b>différent</b> de la couverture actuelle. À l\'enregistrement, tu choisiras : <b>seulement la prime</b> ou <b>changer aussi la couverture</b>.';
+      note.style.color = 'var(--fp-warn,#B45309)';
+    } else if (!cur) {                  // aucune couverture actuelle → rattachement direct (sans confirmation)
+      note.innerHTML = '✓ Ce véhicule sera <b>rattaché</b> à cet assureur (couverture confirmée).';
+      note.style.color = 'var(--fp-ok,#047857)';
+    } else {
+      note.innerHTML = '';
+    }
   }
   function onPrimeVehChange(){
     updatePrimeRemoveBtn();
@@ -2028,18 +2058,26 @@
     // On peut enregistrer avec un MONTANT, ou avec seulement le DOCUMENT (anti-perte : ne jamais jeter un
     // document déposé parce que le montant n'a pas encore été lu/saisi). Au moins l'un des deux est requis.
     if (!(ttc > 0) && !hasDoc) { FP.notifyError('Saisis la prime TTC (€/an) ou dépose le document de la prime.'); return; }
-    // Couverture : si l'assureur choisi dans la fenêtre diffère de celui du véhicule, CHOIX EXPLICITE
-    // (enregistrer seulement la prime, ou changer AUSSI la couverture du véhicule). Jamais en silence.
+    // Rattachement de la police au véhicule :
+    //  • véhicule SANS couverture actuelle + assureur choisi → on RATTACHE directement (pas de confirmation inutile) ;
+    //  • couverture EXISTANTE et DIFFÉRENTE → choix EXPLICITE (prime seule vs changer la couverture) ;
+    //  • « police à compléter » (aucun assureur choisi) → prime + PDF conservés, rattachement inchangé.
     const chosenId = (($('prime-assureur') && $('prime-assureur').value) && $('prime-assureur').value !== '__add__') ? $('prime-assureur').value : '';
     const curId = primeAssureurForVeh(immat);
-    let changeCoverage = false;
+    let attach = false;
     if (chosenId && chosenId !== curId) {
-      const a = getAssureurs().find(x => x.id === chosenId);
-      const lib = a ? ((a.nom || 'assureur') + (a.police ? ' · ' + a.police : '')) : 'cet assureur';
-      changeCoverage = await FP.confirm(
-        `Pour ${immat}, tu as choisi « ${lib} », différent de la couverture actuelle du véhicule.\n\n`
-        + '• OK = enregistrer la prime ET changer la couverture du véhicule (colonne Assureur)\n'
-        + '• Annuler = enregistrer SEULEMENT la prime (la couverture du véhicule ne change pas)');
+      if (!curId) {
+        attach = true;   // aucune couverture → rattachement direct
+      } else {
+        const a = getAssureurs().find(x => x.id === chosenId);
+        const lib = a ? ((a.nom || 'assureur') + (a.police ? ' · ' + a.police : '')) : 'cet assureur';
+        const aCur = getAssureurs().find(x => x.id === curId);
+        const libCur = aCur ? ((aCur.nom || 'assureur') + (aCur.police ? ' · ' + aCur.police : '')) : 'l\'assureur actuel';
+        attach = await FP.confirm(
+          `Pour ${immat}, tu remplaces « ${libCur} » par « ${lib} ».\n\n`
+          + '• OK = enregistrer la prime ET changer la couverture du véhicule (colonne Assureur)\n'
+          + '• Annuler = enregistrer SEULEMENT la prime (la couverture du véhicule ne change pas)');
+      }
     }
     const s = FP.settings.get(); s.assurancePrimes = s.assurancePrimes || {};
     const k = normPlaque(immat);
@@ -2050,11 +2088,13 @@
     if (hasDoc) { rec.docUrl = _primeDoc.url; rec.docName = _primeDoc.name; }
     s.assurancePrimes[existKey || immat] = rec;
     FP.settings.save(s);
-    if (changeCoverage) { try { setAssureurVeh(immat, chosenId); } catch (e) {} }
+    if (attach) { try { setAssureurVeh(immat, chosenId); } catch (e) {} }
     closePrimeModal();
     renderKPIs(); renderAssurance();
+    // « Police à compléter » = prime/PDF enregistrés mais aucun assureur rattaché (ni choisi, ni déjà en place).
+    const aCompleter = !attach && !curId && !chosenId;
     if (FP.toast) FP.toast((ttc > 0 ? '✓ Prime enregistrée' : '✓ Document de la prime enregistré')
-      + (changeCoverage ? ' · couverture du véhicule mise à jour' : '') + ' — total mis à jour');
+      + (attach ? ' · assureur rattaché (couvert)' : (aCompleter ? ' · police à compléter' : '')) + ' — total mis à jour');
   }
 
   function renderLeasing() {
