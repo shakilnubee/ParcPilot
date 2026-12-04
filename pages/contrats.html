@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204d">
 <style>
   .filter-chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .filter-chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -857,8 +857,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204c"></script>
-<script src="../assets/js/supabase-client.js?v=20261204c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204d"></script>
+<script src="../assets/js/supabase-client.js?v=20261204d"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -874,11 +874,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261204c"></script>
+<script src="../assets/js/app.min.js?v=20261204d"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2746,7 +2746,7 @@
         "Ne le confonds JAMAIS avec : une immatriculation, un VIN, un IBAN, un numero de client, un montant, une date, un numero de TVA ou de SIRET.",
         "Ne recopie QUE ce qui est ecrit. N'invente aucun numero."
       ].join("\n");
-      const busy = FP.busy ? FP.busy('Lecture du n° de contrat…') : null;
+      const busy = FP.scanBusy ? FP.scanBusy('du contrat', 'Lecture du n° de contrat') : (FP.busy ? FP.busy('Lecture du n° de contrat…') : null);
       try {
         const u = FP.signedScanUrl ? (await FP.signedScanUrl(d0.url, 600)) : d0.url;
         const resp = await fetch(u); const blob = await resp.blob();
@@ -2900,9 +2900,9 @@
   if ($('lease-scan-offre')) $('lease-scan-offre').addEventListener('click', () => { const inp = $('lease-scan-file'); if (inp) { inp.value = ''; inp.click(); } });
   if ($('lease-scan-file')) $('lease-scan-file').addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0]; if (!file) return;
-    const st = $('lease-scan-status'); const show = (msg, col) => { if (st) { st.textContent = msg; st.style.color = col || ''; } };
+    const st = $('lease-scan-status'); const show = (msg, col) => { if (st) { st.innerHTML = msg; st.style.color = col || ''; } };
     try {
-      show('⏳ Lecture de l\'offre…', '#475569');
+      show((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('de l\'offre', 'Lecture du loyer / forfait') : '⏳ Lecture de l\'offre…', '#475569');
       // ⚠️ SOURCE UNIQUE : on lit avec le parseur ancré sur les libellés, à partir du texte reconstruit PAR
       //    POSITION (localeasePdfToText). Il gère les 2 gabarits (BPCE « MONTANT PERIODIQUE TOTAL », Ayvens
       //    « ECHEANCE MENSUELLE TOTALE ») → le vrai loyer TOTAL, jamais la part « financement » seule. On
@@ -3035,7 +3035,7 @@
     const file = e.target.files && e.target.files[0]; if (!file) return;
     const m = $('leasimport-modal'); m.classList.remove('hidden'); m.classList.add('flex');
     try {
-      liStatus('<span class="inline-flex items-center gap-2">⏳ Lecture de la facture…</span>');
+      liStatus((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('de la facture', 'Lecture du loyer') : '<span class="inline-flex items-center gap-2">⏳ Lecture de la facture…</span>');
       await liLoadScript(LI_PDFJS); window.pdfjsLib.GlobalWorkerOptions.workerSrc = LI_WORKER;
       const buf = await file.arrayBuffer();
       const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
@@ -3567,7 +3567,7 @@
     }
     async function scanContrat(file){
       if (!file) return;
-      const busy = FP.busy ? FP.busy("Lecture du contrat par l'IA…") : null;
+      const busy = FP.scanBusy ? FP.scanBusy('du contrat') : (FP.busy ? FP.busy("Lecture du contrat par l'IA…") : null);
       // 1) COUCHE TEXTE d'abord (pdf.js) : on l'ajoute au prompt → l'IA lit le vrai texte du contrat
       //    (prestataire, n° de police, dates, montant de prime, garanties…) au lieu de deviner à l'image.
       let pdfText = '';
@@ -3802,7 +3802,7 @@
         // remplit les champs ENCORE VIDES du formulaire (ne JAMAIS écraser une saisie — cf. fillEmptyFromScan).
         if (ok && firstFile && FP.scanIA) {
           try {
-            if (st) st.textContent = '🔍 Lecture IA du document…';
+            if (st) st.innerHTML = (window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('du document', 'Lecture par IA') : '🔍 Lecture IA du document…';
             let pdfText = ''; try { pdfText = await contratPdfText(firstFile); } catch (e) {}
             const prompt = (pdfText && pdfText.length > 40)
               ? CADRE_PROMPT.concat(['', 'TEXTE EXTRAIT DU DOCUMENT (fait FOI — lis-le en priorité) :', pdfText.slice(0, 16000)])
@@ -4617,7 +4617,7 @@
     if (!file) return;
     const st = $('locadd-status'); const show = (m, c) => { if (st) { st.setAttribute('style', c || ''); st.innerHTML = m; } };
     try {
-      show('🔍 Lecture du contrat…', 'color:#475569');
+      show((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('du contrat', 'Lecture par IA') : '🔍 Lecture du contrat…', 'color:#475569');
       let f = null, src = '';
       // 1) PDF avec couche texte → parseur DÉTERMINISTE (Ayvens/Localease/TEMsys) : loyer = échéance
       //    mensuelle TTC (jamais un « compris dans le loyer »). Fiable, gratuit, prioritaire sur l'IA.
