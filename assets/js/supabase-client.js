@@ -31,6 +31,10 @@
       for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && KILL.test(k)) drop.push(k); }
       drop.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
       ['fp_profile', 'fp_societe', 'fp_email', 'fp_data_cache', 'fp_nav_snap'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+      // + viewState (fp_vs_*, sessionStorage : défilement + fiche ouverte mémorisés pour « revenir à sa place »).
+      // Sur un poste PARTAGÉ, ne doit pas survivre à la déconnexion : un autre utilisateur de la MÊME société ne
+      // doit pas retrouver la position / l'amende ouverte du précédent (la clé fp_vs_ est par société, pas par uid).
+      try { const ss = []; for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.indexOf('fp_vs_') === 0) ss.push(k); } ss.forEach(k => { try { sessionStorage.removeItem(k); } catch (e) {} }); } catch (e) {}
       // ⚠️ ANTI-PERTE : on vide aussi le snapshot serveur EN MÉMOIRE des réglages. Sinon, après cette
       // purge (cache localStorage vidé), un enregistrement compare des DÉFAUTS locaux à un snapshot
       // encore plein → et réécrivait la config par les valeurs par défaut (nom de société, groupes,

@@ -48,6 +48,53 @@
 7. **Dans le doute, demander** plutôt que supposer — surtout pour tout ce qui touche la production.
 8. **Tenir `SUIVI-PROJET.md` à jour** à chaque étape notable (même PR que le changement).
 
+## 🧭 LEÇONS 04/12/2026 — VERSION, NAVIGATION, HELPERS PARTAGÉS, TEST NAVIGATEUR (à lire AVANT de modifier des fichiers partagés)
+
+> Écrit après trois correctifs de François (PR #1583, #1591, #1592) sur des bugs qu'un contrôle **statique
+> seul** (check-bugs) et la **CI** n'avaient PAS attrapés : ils n'apparaissaient que dans un **vrai navigateur**,
+> en **navigant entre pages**, avec un **cache déjà rempli** et une **pastille qui arrive après le 1er affichage**.
+> Ces règles sont **permanentes** et valent pour humains ET assistants (nouvelle session comprise).
+
+1. **UNE SEULE SOURCE DE VERSION — `pp-build` ET `?v=` doivent être ÉGAUX sur TOUTES les pages.**
+   - Le script inline `/* pp-build */ … var B="AAAAMMJJx"` en tête de chaque page DOIT porter le **même numéro
+     que le `?v=`** des assets (et que `version.json` + `sw.js`). Un écart de `B` entre deux pages fait **vider
+     le cache et RECHARGER la page à chaque changement d'onglet** (menu qui saute, « Retour » qui disparaît,
+     double affichage). C'était la cause de #1591 : `pp-build` était resté à des dates d'octobre/novembre alors
+     que `?v=` était à jour.
+   - **Avant de toucher un fichier partagé** (`app.js`, `fleet-views.js`, `supabase-client.js`, `data.js`, CSS,
+     ou un bump de version) : **`git fetch origin main` + vérifier la dernière version**. Si une autre PR a
+     touché la version, **se coordonner / rebaser** AVANT de bumper — sinon course au numéro (déjà vécu :
+     plusieurs rebases/bumps en cascade le 04/12).
+   - **Bump = un seul passage, en dernier, juste avant de pousser**, aligné sur `main` : `?v=`, `pp-build` (`B`),
+     `version.json`, `sw.js` prennent **le même** nouveau numéro. `check-bugs` **vérifie désormais la cohérence
+     `pp-build`** (ajout de François) — ne jamais contourner son erreur, la corriger.
+
+2. **MENU / BANDEAU / NAVIGATION / PASTILLES → TEST NAVIGATEUR OBLIGATOIRE (pas seulement check-bugs/CI).**
+   Toute modif de la sidebar, du titre/bandeau, de la navigation ou d'une **pastille** (badge de compteur,
+   « Suivi & alertes »…) doit être vérifiée **dans un vrai navigateur**, **PC et mobile**, sur :
+   - la **stabilité du 1er affichage** (pas de saut/flicker du menu ni du titre) — y compris **cache déjà
+     rempli** ET **1er chargement à froid**, et quand une **pastille arrive APRÈS le 1er rendu** (données
+     chargées en asynchrone : elle ne doit pas pousser/retailler le menu — bug #1592, 1 px → +15 px) ;
+   - **au moins un aller-retour entre deux pages** et **un retour depuis une fiche** → vérifier **position de
+     défilement, filtres et sélection** au retour (voir `FP.viewState`).
+   Si la vérification navigateur n'est pas possible (session sans navigateur), **le dire explicitement dans la
+   PR** et lister ce qui n'a PAS pu être testé — ne jamais laisser croire qu'un test visuel a été fait.
+
+3. **MODIF D'UN HELPER PARTAGÉ (`FP.*`) → vérifier ses APPELANTS et le coût pendant frappe/rendu/navigation.**
+   Avant de changer un helper commun : **lister ses appels** sur les pages concernées et vérifier qu'aucune ne
+   casse. Traquer les **écritures/calculs répétés** à chaque frappe, à chaque image de rendu ou à chaque
+   navigation (causes de #1583 : `FP.scrollLock` recalculait **à chaque frame**, `FP.pref.set` écrivait dans
+   `app_settings` **même sans changement** → Amendes réenregistrait ses filtres 2×/ouverture **et à chaque
+   frappe**). Réflexe : une écriture réseau/`localStorage`/`app_settings` ne doit partir **que si la valeur a
+   changé** ; un calcul coûteux dans une boucle de rendu doit être **mémorisé ou throttlé**. Réutiliser les
+   mécanismes communs (`FP.scrollLock`, `FP.pref`, `FP.viewState`, `FP.saveNavSnapshot`…) plutôt qu'en recréer.
+
+4. **CHAQUE PR CONCERNÉE DÉCRIT LES SCÉNARIOS RÉELLEMENT TESTÉS DANS LE NAVIGATEUR** (en plus de la CI).
+   Dans le corps de la PR, lister noir sur blanc : ce qui a été vérifié **au navigateur** (quelles pages, quel
+   parcours, cache froid/rempli, PC/mobile) ET ce que couvre la **CI** (`controles` = check-bugs ; `e2e` =
+   Playwright). Quand un bug échappe à `check-bugs`, **y ajouter un contrôle reproductible** (comme le garde
+   `pp-build`) plutôt que de se contenter d'un correctif ponctuel.
+
 ## ✅ CHECKLIST OBLIGATOIRE — TOUTE NOUVELLE FONCTIONNALITÉ (réflexe AVANT de coder)
 
 > Consigne explicite et permanente de l'utilisateur (2026-11-02) : **toute** nouvelle fonctionnalité, correction

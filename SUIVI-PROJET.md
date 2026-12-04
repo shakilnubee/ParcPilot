@@ -1,7 +1,7 @@
 # Parc Pilot — Suivi du projet de fiabilisation
 
 > Document de suivi partageable. **Tenu à jour à chaque étape** (voir « Comment ce document est tenu à jour » en bas).
-> Dernière mise à jour : **04/12/2026** (**[04/12] 🧭 MENU DE GAUCHE ET TITRE QUI « SAUTENT » AU CHANGEMENT DE PAGE — corrigé.** Branche `ui/menu-stable`. Détail dans le journal ci-dessous.)
+> Dernière mise à jour : **04/12/2026** (**[04/12] 🧭 RETOUR D'EXPÉRIENCE + RÈGLES — version `pp-build`/`?v=`, test navigateur, helpers partagés.** Après les correctifs de François (#1583/#1591/#1592), consignes ajoutées dans `CLAUDE.md` (section « Leçons 04/12 ») ; `FP.viewState` purgé à la déconnexion (poste partagé). Détail dans le journal ci-dessous.)
 >
 > ⚠️ Ce dépôt est **public** : ce document ne contient aucun secret ni donnée personnelle. Les failles **pas encore corrigées en production** n'y sont décrites qu'en termes généraux.
 
