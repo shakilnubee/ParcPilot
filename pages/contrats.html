@@ -517,7 +517,9 @@
         <div class="assur-actions flex items-center gap-2 flex-wrap">
           <button id="assur-add-prime" type="button" class="btn btn-dark text-sm"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter une prime</button>
           <button id="assur-import" type="button" class="btn btn-outline text-sm"><i data-lucide="upload" class="w-4 h-4"></i> Importer l'état de parc</button>
-          <button id="assur-export" type="button" class="btn btn-outline text-sm" title="Générer un état de parc propre (PDF) à partir de tes données"><i data-lucide="file-down" class="w-4 h-4"></i> Exporter l'état de parc</button>
+          <!-- Export : le bouton « Exporter » EN HAUT de la page (centre d'export standard) s'en charge, en
+               suivant EXACTEMENT les filtres du tableau (assureur, couverture, groupe, recherche). Plus de
+               bouton d'export local qui sortait toute la flotte (55) sans tenir compte des filtres. -->
           <input type="file" id="assur-import-file" accept="application/pdf,image/*,.csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden" />
         </div>
       </div>
@@ -1818,32 +1820,10 @@
   }
 
   // ----- Exporter un ÉTAT DE PARC propre (PDF imprimable) à partir de nos données -----
-  // Export « État de parc — assurance » via le générateur STANDARD FP.fiche : aperçu + CHOIX DES
-  // COLONNES + bouton « Télécharger le PDF » + Imprimer (comme tous les autres exports de la plateforme,
-  // règle #8). Les colonnes sont mémorisées par l'utilisateur (settings.ficheCols['etat-parc-assurance']).
-  function exportEtatParc(){
-    if (!(FP.fiche && FP.fiche.open)) { alert('Export indisponible — recharge la page (Ctrl+Maj+R).'); return; }
-    let nomSoc = ''; try { nomSoc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
-    if (!nomSoc || /^parc\s*pilot$/i.test(nomSoc)) nomSoc = (FP.activeSociete ? FP.activeSociete() : '') || 'Flotte';
-    const list = vehicules.slice().sort((a, b) => (a.immat || '').localeCompare(b.immat || ''));
-    if (!list.length) { if (FP.toast) FP.toast('Aucun véhicule à exporter.'); return; }
-    FP.fiche.open({
-      key: 'etat-parc-assurance',
-      title: 'État de parc — assurance · ' + nomSoc,
-      rows: list,
-      cols: [
-        { id: 'immat',     label: 'Immatriculation', def: true,  mono: true, get: v => v.immat || '—' },
-        { id: 'modele',    label: 'Marque / modèle',  def: true,  get: v => ((v.marque || '') + ' ' + (v.modele || '')).trim() || '—' },
-        { id: 'vin',       label: 'VIN',              def: true,  mono: true, get: v => v.vin || '—' },
-        { id: 'chauffeur', label: 'Conducteur',       def: true,  get: v => (v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : '—' },
-        { id: 'premImmat', label: '1re immat.',       def: true,  align: 'left', get: v => v.dateMiseEnCirculation ? FP.dateNum(v.dateMiseEnCirculation) : '—' },
-        { id: 'statut',    label: 'Statut',           def: true,  get: v => v.statut || '—' },
-        { id: 'assureur',  label: 'Assureur',         def: false, get: v => { try { return (typeof assureurLabel === 'function' ? assureurLabel(v) : '') || '—'; } catch (e) { return '—'; } } },
-        { id: 'primeHT',   label: 'Prime HT/an',      def: true,  align: 'right', get: v => { const p = vehPrime(v); return (p && p.ht != null) ? FP.euro(p.ht) : '—'; }, sum: v => { const p = vehPrime(v); return (p && p.ht != null) ? p.ht : 0; } },
-        { id: 'primeTTC',  label: 'Prime TTC/an',     def: true,  align: 'right', get: v => { const p = vehPrime(v); return (p && p.ttc != null) ? FP.euro(p.ttc) : 'à compléter'; }, tint: val => /compléter/.test(val) ? [180, 83, 9] : null, sum: v => { const p = vehPrime(v); return (p && p.ttc != null) ? p.ttc : 0; } },
-      ],
-    });
-  }
+  // ⚠️ L'ancien export local « Exporter l'état de parc » (bouton du bloc Assurance) a été retiré : il
+  // sortait TOUTE la flotte sans tenir compte des filtres du tableau. L'export passe désormais UNIQUEMENT
+  // par le bouton « Exporter » en haut de page (FP.makeExportMenu → assuranceExportRows → assurVisibleVehicles),
+  // qui suit EXACTEMENT les filtres affichés (assureur/police, couverture, groupe, recherche, société).
 
   // ----- Ajouter UNE prime d'assurance (par véhicule) : dépôt du document + lecture auto -----
   const primeNum = str => { const n = parseFloat(String(str == null ? '' : str).replace(/[\s€]/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
@@ -5407,7 +5387,6 @@
   // Ajouter une prime (par véhicule) : ouverture modale + dépôt de document + enregistrement
   if ($('assur-add-prime')) $('assur-add-prime').addEventListener('click', openPrimeModal);
   if ($('assur-add-quick')) $('assur-add-quick').addEventListener('click', openPrimeModal);
-  if ($('assur-export')) $('assur-export').addEventListener('click', exportEtatParc);
   if ($('prime-close')) $('prime-close').addEventListener('click', closePrimeModal);
   if ($('prime-cancel')) $('prime-cancel').addEventListener('click', closePrimeModal);
   if ($('prime-modal')) $('prime-modal').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePrimeModal(); });
