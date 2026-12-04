@@ -436,6 +436,15 @@
 
     <!-- Grille conducteurs -->
     <div class="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" id="drivers-grid"></div>
+    <!-- Idée #4 — état vide unifié (aucune donnée vs filtres trop stricts) + bouton Réinitialiser -->
+    <div id="cond-empty" class="hidden">
+      <div class="fp-empty">
+        <div class="fp-empty-ic"><i data-lucide="users"></i></div>
+        <div class="fp-empty-title" id="cond-empty-title">Aucun conducteur</div>
+        <div class="fp-empty-text" id="cond-empty-text">Ajoute un conducteur ou importe-les depuis le fichier source.</div>
+        <button type="button" id="cond-empty-reset" class="btn btn-outline hidden" style="margin-top:12px"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Réinitialiser les filtres</button>
+      </div>
+    </div>
     <p class="text-xs text-slate-500 mt-4" id="result-count"></p>
   </main>
 </div>
@@ -1460,11 +1469,53 @@
     }
     return list;
   }
+  // Idée #4 — libellés des filtres ACTIFS (état vide « aucun résultat »). Vide = aucune restriction.
+  function condActiveFilterBits() {
+    const b = [];
+    if (state.search && String(state.search).trim()) b.push('recherche « ' + String(state.search).trim() + ' »');
+    if (state.view === 'cards' && state.cardFilter && state.cardFilter !== 'tous') {
+      b.push({ actifs: 'actifs', conge: 'en congé', amende: 'avec amende' }[state.cardFilter] || state.cardFilter);
+    }
+    if (state.cardGroup) b.push('groupe : ' + (FP.groupeLabel ? FP.groupeLabel(state.cardGroup) : state.cardGroup));
+    return b;
+  }
+  function resetCondFilters() {
+    state.search = ''; state.cardFilter = 'tous'; state.cardGroup = null;
+    if ($('search')) $('search').value = '';
+    renderGrid();
+  }
   function renderGrid() {
     const filtered = visibleDrivers();
     const grid = $('drivers-grid');
     // En quittant la Galerie, on coupe son animation (requestAnimationFrame) avant de re-rendre une autre vue.
     if (grid && state.view !== 'galerie' && grid._fpgDestroy) { try { grid._fpgDestroy(); } catch (e) {} }
+    // Idée #4 — état vide unifié : si AUCUN conducteur visible, on montre le bloc dédié (message + reset)
+    // au lieu des « Aucun conducteur » propres à chaque vue. Les pastilles de groupe restent utiles en
+    // vue Cartes (on garde donc le rendu Cartes quand un groupe/une pastille réduit à zéro mais qu'il y a
+    // des conducteurs) — ici c'est bien le RÉSULTAT final qui est vide.
+    const emptyBox = $('cond-empty');
+    if (emptyBox) {
+      if (filtered.length === 0) {
+        if (grid) { if (grid._fpgDestroy) { try { grid._fpgDestroy(); } catch (e) {} } grid.className = ''; grid.innerHTML = ''; }
+        const bits = condActiveFilterBits(); const hasF = bits.length > 0;
+        const et = $('cond-empty-title'), ex = $('cond-empty-text'), er = $('cond-empty-reset');
+        if (et) et.textContent = hasF ? 'Aucun conducteur ne correspond' : 'Aucun conducteur';
+        if (ex) ex.textContent = hasF
+          ? (bits.length + ' filtre' + (bits.length > 1 ? 's' : '') + ' actif' + (bits.length > 1 ? 's' : '') + ' : ' + bits.join(' · ') + '.')
+          : 'Ajoute un conducteur ou importe-les depuis le fichier source.';
+        if (er) er.classList.toggle('hidden', !hasF);
+        emptyBox.classList.remove('hidden');
+        $('view-cards')?.classList.toggle('active', state.view === 'cards');
+        $('view-galerie')?.classList.toggle('active', state.view === 'galerie');
+        $('view-groups')?.classList.toggle('active', state.view === 'groups');
+        $('result-count').textContent = `0 conducteur sur ${drivers.length}`;
+        renderArchived();
+        if (window.lucide) lucide.createIcons();
+        renderBulkBar();
+        return;
+      }
+      emptyBox.classList.add('hidden');
+    }
     if (state.view === 'galerie') {
       grid.className = '';
       renderGalerieCond(filtered);
@@ -2391,8 +2442,10 @@
   $('onboard-backdrop')?.addEventListener('click', e => { if (e.target === $('onboard-backdrop')) $('onboard-backdrop').classList.remove('open'); });
 
   $('search').addEventListener('input', e => { state.search = e.target.value; renderGrid(); });
-  // Bouton « Réinitialiser » : vide la recherche.
-  if (FP.filterResetButton) FP.filterResetButton($('cond-filterbar'), { onReset: () => { state.search = ''; if ($('search')) $('search').value = ''; renderGrid(); } });
+  // Bouton « Réinitialiser » : vide la recherche + les pastilles (statut/groupe) de la vue Cartes.
+  if (FP.filterResetButton) FP.filterResetButton($('cond-filterbar'), { onReset: resetCondFilters });
+  // Idée #4 — le bouton « Réinitialiser » de l'état vide appelle le MÊME reset.
+  if ($('cond-empty-reset')) $('cond-empty-reset').addEventListener('click', resetCondFilters);
   $('view-cards').addEventListener('click', () => setView('cards'));
   $('view-galerie').addEventListener('click', () => setView('galerie'));
   $('view-groups').addEventListener('click', () => setView('groups'));
