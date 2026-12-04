@@ -4620,11 +4620,17 @@ FP.busy = (message) => {
 // document par IA qui bloquait l'écran avec FP.busy, pour un visuel identique partout.
 FP.scanBusy = function (label, sub) {
   const b = FP.busy(' ');
-  try {
-    const ico = document.getElementById('fp-busy-ico'); const msg = document.getElementById('fp-busy-msg');
-    if (ico && FP.scanLoaderHTML) ico.innerHTML = FP.scanLoaderHTML(label, sub);
-    if (msg) { msg.textContent = ''; msg.style.marginTop = '2px'; }
-  } catch (e) {}
+  const paint = (l, s) => {
+    try {
+      const ico = document.getElementById('fp-busy-ico'); const msg = document.getElementById('fp-busy-msg');
+      if (ico && FP.scanLoaderHTML) ico.innerHTML = FP.scanLoaderHTML(l, s);
+      if (msg) { msg.textContent = ''; msg.style.marginTop = '2px'; }
+    } catch (e) {}
+  };
+  paint(label, sub);
+  // .scan(label, sub) : met à jour le sous-titre du faisceau (ex. « Lecture 3/8 ») ET réarme le garde-fou
+  // anti-blocage — pour une LECTURE PAR LOT (plusieurs documents) avec un seul faisceau plein écran.
+  b.scan = (l, s) => { paint(l, s); if (b.update) b.update(''); };
   return b;
 };
 
