@@ -502,9 +502,9 @@
         <div class="flex items-center gap-3 mt-3 flex-wrap">
           <button id="assureur-add" type="button" class="btn btn-outline text-sm"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter un assureur</button>
           <button id="assur-config-save" type="button" class="btn btn-dark text-sm"><i data-lucide="check" class="w-4 h-4"></i> Enregistrer</button>
-          <button id="assur-apply" type="button" class="btn btn-outline text-sm" title="Écrire le 1er assureur dans la fiche de tous les véhicules actifs de la société"><i data-lucide="link" class="w-4 h-4"></i> Appliquer à la flotte</button>
+          <button id="assur-apply" type="button" class="btn btn-outline text-sm" title="Rattacher tous les véhicules actifs au 1er assureur (confirmation détaillée : combien seront remplacés)"><i data-lucide="link" class="w-4 h-4"></i> Appliquer à la flotte</button>
         </div>
-        <p id="assur-config-status" class="text-xs mt-2 text-slate-400">Chaque assureur a son <b>n° de police</b>, son <b>n° d'assistance 24/7</b> et sa <b>notice PDF</b>. Rattache ensuite chaque véhicule à son assureur via la colonne <b>Assureur</b> du tableau ci-dessous → le conducteur voit, dans son portail QR, l'assistance et la notice de SON assureur. « Appliquer à la flotte » écrit le 1er assureur dans la fiche de tous les véhicules.</p>
+        <p id="assur-config-status" class="text-xs mt-2 text-slate-400">Chaque assureur a son <b>n° de police</b>, son <b>n° d'assistance 24/7</b> et sa <b>notice PDF</b>. Rattache ensuite chaque véhicule à son assureur via la colonne <b>Assureur</b> du tableau ci-dessous → le conducteur voit, dans son portail QR, l'assistance et la notice de SON assureur. « Appliquer à la flotte » rattache tous les véhicules actifs au 1er assureur (confirmation détaillée : combien de véhicules, combien d'affectations remplacées).</p>
       </div>
       <div class="flex flex-wrap items-end gap-6 mb-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
         <div>
@@ -747,6 +747,21 @@
       <div class="space-y-3">
         <label class="block"><span class="field-label">Véhicule</span>
           <select id="prime-veh" class="field-input w-full mt-1" style="width:100%"></select></label>
+        <label class="block"><span class="field-label">Assureur / N° de police</span>
+          <select id="prime-assureur" class="field-input w-full mt-1" style="width:100%"></select>
+          <div id="prime-assureur-note" class="text-xs mt-1" style="color:var(--fp-warn,#B45309)"></div></label>
+        <div id="prime-assureur-add" class="hidden p-3 rounded-lg" style="background:var(--fp-bg);border:1px solid var(--fp-border)">
+          <div class="field-label mb-1">Nouvel assureur</div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="prime-na-nom" class="field-input" placeholder="Nom (ex. Zurich)">
+            <input id="prime-na-police" class="field-input" placeholder="N° de police">
+          </div>
+          <div id="prime-na-note" class="text-xs mt-1" style="color:#B91C1C"></div>
+          <div class="flex gap-2 mt-2">
+            <button id="prime-na-create" type="button" class="btn btn-dark text-xs">Créer et sélectionner</button>
+            <button id="prime-na-cancel" type="button" class="btn btn-outline text-xs">Annuler</button>
+          </div>
+        </div>
         <div class="grid grid-cols-2 gap-3">
           <label class="block"><span class="field-label">Prime TTC (€/an)</span>
             <input id="prime-ttc" type="text" inputmode="decimal" class="field-input w-full mt-1" placeholder="0"></label>
@@ -762,6 +777,7 @@
           <div id="prime-doc-status" class="text-xs mt-1"></div>
         </div>
       </div>
+      <div id="prime-summary" class="mt-4 p-3 rounded-lg text-sm hidden" style="background:var(--fp-accent-soft,#FFF3EA);border:1px solid var(--fp-border)"></div>
       <div class="flex justify-between items-center gap-2 mt-5">
         <button id="prime-remove" type="button" class="btn btn-outline text-sm !text-red-600 !border-red-200 hidden" title="Supprimer la prime de ce véhicule"><i data-lucide="trash-2" class="w-4 h-4"></i> Retirer la prime</button>
         <span class="flex-1"></span>
@@ -1869,6 +1885,11 @@
       } else { st.textContent = preImmat ? 'Dépose le PDF de la prime de ce véhicule (le montant est lu automatiquement).' : ''; }
     }
     updatePrimeRemoveBtn();
+    // Sélecteur Assureur / N° de police : propose d'office la police active du véhicule (source unique assureurIdOf).
+    const _immat0 = ((sel && sel.value) || '').trim();
+    populatePrimeAssureur(primeAssureurForVeh(_immat0));
+    const _addBox = $('prime-assureur-add'); if (_addBox) _addBox.classList.add('hidden');
+    updatePrimeAssureurNote(); renderPrimeSummary();
     const m = $('prime-modal'); m.classList.remove('hidden'); m.classList.add('flex');
     if (window.lucide) lucide.createIcons();
   }
@@ -1888,6 +1909,86 @@
     if (existKey) { delete s.assurancePrimes[existKey]; FP.settings.save(s); if (FP.toast) FP.toast('Prime retirée'); }
     closePrimeModal();
     renderKPIs(); renderAssurance();
+  }
+
+  // ===== Fenêtre Prime — sélecteur « Assureur / N° de police » (consigne utilisateur) =====
+  // Source unique : getAssureurs() / assureurIdOf() / setAssureurVeh(). Chaque police = une entrée
+  // (deux Zurich = deux lignes distinctes, sélectionnables séparément « Nom · N° police »).
+  function primeVehObj(immat){
+    if (!immat) return null; const k = normPlaque(immat);
+    return (vehicules || []).find(x => normPlaque(x.immat) === k)
+        || ((data.vehicules || []).find(x => normPlaque(x.immat) === k)) || null;
+  }
+  function primeAssureurForVeh(immat){ const v = primeVehObj(immat); return v ? (assureurIdOf(v) || '') : ''; }
+  function populatePrimeAssureur(selectedId){
+    const sel = $('prime-assureur'); if (!sel) return;
+    const list = getAssureurs();
+    sel.innerHTML = '<option value="">— aucun / non précisé —</option>'
+      + list.map(a => `<option value="${escC(a.id)}">${escC(a.nom || 'Assureur')}${a.police ? ' · ' + escC(a.police) : ''}</option>`).join('')
+      + '<option value="__add__">➕ Ajouter un assureur…</option>';
+    sel.value = selectedId || '';
+    sel.setAttribute('data-prev', sel.value);
+  }
+  function renderPrimeSummary(){
+    const box = $('prime-summary'); if (!box) return;
+    const immat = (($('prime-veh') && $('prime-veh').value) || '').trim();
+    if (!immat) { box.classList.add('hidden'); return; }
+    const aid = ($('prime-assureur') && $('prime-assureur').value) || '';
+    const a = (aid && aid !== '__add__') ? getAssureurs().find(x => x.id === aid) : null;
+    const assTxt = a ? (escC(a.nom || 'Assureur') + (a.police ? ' · ' + escC(a.police) : '')) : '<span style="color:var(--fp-faint,#8793A6)">non précisé</span>';
+    const ttc = primeNum($('prime-ttc').value);
+    box.classList.remove('hidden');
+    box.innerHTML = `<b>À enregistrer :</b> véhicule <b>${escC(immat)}</b> · assureur ${assTxt} · prime TTC <b>${ttc > 0 ? FP.euro(ttc) : '—'}</b>/an`;
+  }
+  function updatePrimeAssureurNote(){
+    const note = $('prime-assureur-note'); if (!note) return;
+    const immat = (($('prime-veh') && $('prime-veh').value) || '').trim();
+    const aid = ($('prime-assureur') && $('prime-assureur').value) || '';
+    if (!immat || !aid || aid === '__add__') { note.textContent = ''; return; }
+    const cur = primeAssureurForVeh(immat);
+    note.innerHTML = (cur && cur !== aid)
+      ? '⚠️ Assureur différent de la couverture actuelle du véhicule. À l\'enregistrement : <b>seulement la prime</b> ou <b>changer aussi la couverture</b>.'
+      : '';
+  }
+  function onPrimeVehChange(){
+    updatePrimeRemoveBtn();
+    const immat = (($('prime-veh') && $('prime-veh').value) || '').trim();
+    populatePrimeAssureur(primeAssureurForVeh(immat));
+    const box = $('prime-assureur-add'); if (box) box.classList.add('hidden');
+    updatePrimeAssureurNote(); renderPrimeSummary();
+  }
+  function onPrimeAssureurChange(){
+    const sel = $('prime-assureur'); if (!sel) return;
+    if (sel.value === '__add__') {                 // ouvre le mini-créateur inline (garde véhicule + montants + PDF)
+      sel.value = sel.getAttribute('data-prev') || '';
+      const box = $('prime-assureur-add'); if (box) { box.classList.remove('hidden'); const n = $('prime-na-nom'); if (n) n.focus(); }
+      return;
+    }
+    sel.setAttribute('data-prev', sel.value);
+    updatePrimeAssureurNote(); renderPrimeSummary();
+  }
+  function createPrimeAssureurInline(){
+    const nom = ($('prime-na-nom').value || '').trim();
+    const police = ($('prime-na-police').value || '').trim();
+    const note = $('prime-na-note'); if (note) note.textContent = '';
+    if (!nom && !police) { if (note) note.textContent = 'Indique au moins un nom ou un n° de police.'; return; }
+    const s = FP.settings.get(); const list = Array.isArray(s.assureurs) ? s.assureurs.slice() : getAssureurs();
+    // Anti-doublon de n° de police dans la MÊME société (plusieurs polices pour un même assureur = OK).
+    const nrm = v => (FP.norm ? FP.norm(v) : String(v == null ? '' : v).toLowerCase()).replace(/\s+/g, '').trim();
+    if (police && list.some(a => a && String(a.police || '').trim() && nrm(a.police) === nrm(police))) {
+      if (note) note.textContent = 'Ce n° de police existe déjà pour cette société.'; return;
+    }
+    const id = 'a' + Date.now().toString(36);
+    list.push({ id: id, nom: nom, police: police });
+    s.assureurs = list;
+    if (!s.assuranceContrat || !(s.assuranceContrat.assureur || s.assuranceContrat.police)) s.assuranceContrat = { assureur: list[0].nom, police: list[0].police };
+    FP.settings.save(s);
+    try { renderAssurInfo(); } catch (e) {}
+    $('prime-na-nom').value = ''; $('prime-na-police').value = '';
+    $('prime-assureur-add').classList.add('hidden');
+    populatePrimeAssureur(id);
+    updatePrimeAssureurNote(); renderPrimeSummary();
+    if (FP.toast) FP.toast('✓ Assureur ajouté et sélectionné');
   }
   function closePrimeModal(){ const m = $('prime-modal'); m.classList.add('hidden'); m.classList.remove('flex'); _primeDoc = null; }
 
@@ -1937,7 +2038,7 @@
     }
   }
 
-  function savePrime(){
+  async function savePrime(){
     const immat = ($('prime-veh').value || '').trim();
     const ttc = primeNum($('prime-ttc').value);
     const ht = primeNum($('prime-ht').value);
@@ -1946,6 +2047,19 @@
     // On peut enregistrer avec un MONTANT, ou avec seulement le DOCUMENT (anti-perte : ne jamais jeter un
     // document déposé parce que le montant n'a pas encore été lu/saisi). Au moins l'un des deux est requis.
     if (!(ttc > 0) && !hasDoc) { FP.notifyError('Saisis la prime TTC (€/an) ou dépose le document de la prime.'); return; }
+    // Couverture : si l'assureur choisi dans la fenêtre diffère de celui du véhicule, CHOIX EXPLICITE
+    // (enregistrer seulement la prime, ou changer AUSSI la couverture du véhicule). Jamais en silence.
+    const chosenId = (($('prime-assureur') && $('prime-assureur').value) && $('prime-assureur').value !== '__add__') ? $('prime-assureur').value : '';
+    const curId = primeAssureurForVeh(immat);
+    let changeCoverage = false;
+    if (chosenId && chosenId !== curId) {
+      const a = getAssureurs().find(x => x.id === chosenId);
+      const lib = a ? ((a.nom || 'assureur') + (a.police ? ' · ' + a.police : '')) : 'cet assureur';
+      changeCoverage = await FP.confirm(
+        `Pour ${immat}, tu as choisi « ${lib} », différent de la couverture actuelle du véhicule.\n\n`
+        + '• OK = enregistrer la prime ET changer la couverture du véhicule (colonne Assureur)\n'
+        + '• Annuler = enregistrer SEULEMENT la prime (la couverture du véhicule ne change pas)');
+    }
     const s = FP.settings.get(); s.assurancePrimes = s.assurancePrimes || {};
     const k = normPlaque(immat);
     // Retrouve une éventuelle clé existante (même plaque) pour ne pas créer de doublon.
@@ -1955,9 +2069,11 @@
     if (hasDoc) { rec.docUrl = _primeDoc.url; rec.docName = _primeDoc.name; }
     s.assurancePrimes[existKey || immat] = rec;
     FP.settings.save(s);
+    if (changeCoverage) { try { setAssureurVeh(immat, chosenId); } catch (e) {} }
     closePrimeModal();
     renderKPIs(); renderAssurance();
-    if (FP.toast) FP.toast(ttc > 0 ? '✓ Prime enregistrée — total mis à jour' : '✓ Document de la prime enregistré');
+    if (FP.toast) FP.toast((ttc > 0 ? '✓ Prime enregistrée' : '✓ Document de la prime enregistré')
+      + (changeCoverage ? ' · couverture du véhicule mise à jour' : '') + ' — total mis à jour');
   }
 
   function renderLeasing() {
@@ -5110,7 +5226,7 @@
     try { const url = await FP.uploadScan(f, 'notices'); if (!url) throw new Error('upload'); row.setAttribute('data-notice', url); updateAssurNoticeCell(row); }
     catch (er) { console.warn(er); updateAssurNoticeCell(row); FP.notifyError("Échec de l'envoi de la notice. Réessaie."); }
   });
-  if ($('assur-config-save')) $('assur-config-save').addEventListener('click', () => {
+  if ($('assur-config-save')) $('assur-config-save').addEventListener('click', async () => {
     const rows = Array.from(document.querySelectorAll('#assureurs-rows [data-assureur-row]'));
     const list = rows.map((r, i) => {
       const g = sel => { const el = r.querySelector(sel); return el ? el.value.trim() : ''; };
@@ -5122,6 +5238,15 @@
         notice: (r.getAttribute('data-notice') || '').trim(),  // notice PDF propre à cet assureur
       };
     }).filter(a => a.nom || a.police || a.assistance || a.notice);
+    // Signalement DOUBLON de n° de police : deux polices IDENTIQUES = probable erreur. (Plusieurs polices
+    // DIFFÉRENTES pour un même assureur = normal et autorisé.) On prévient, mais on laisse enregistrer.
+    const nrmPol = v => (FP.norm ? FP.norm(v) : String(v == null ? '' : v).toLowerCase()).replace(/\s+/g, '').trim();
+    const seenPol = {}, dupsPol = [];
+    list.forEach(a => { const p = nrmPol(a.police); if (!p) return; if (seenPol[p]) { if (!dupsPol.includes(a.police)) dupsPol.push(a.police); } else seenPol[p] = 1; });
+    if (dupsPol.length) {
+      const okDup = await FP.confirm(`⚠️ N° de police en double : ${dupsPol.join(', ')}.\n\nDeux assureurs avec le MÊME n° de police est inhabituel (plusieurs polices DIFFÉRENTES pour un même assureur, elles, sont normales). Enregistrer quand même ?`);
+      if (!okDup) return;
+    }
     const s = FP.settings.get();
     s.assureurs = list;
     // Rétro-compat : le 1er assureur reste dans assuranceContrat (FP.assuranceLabel, export, titre).
@@ -5131,16 +5256,37 @@
     const st = $('assur-config-status'); if (st) { st.textContent = `✓ ${list.length} assureur(s) enregistré(s).`; st.style.color = '#059669'; }
   });
   if ($('assur-apply')) $('assur-apply').addEventListener('click', async () => {
-    const label = (FP.assuranceLabel && FP.assuranceLabel()) || '';
+    const list = getAssureurs(); const a0 = list[0] || null;
+    const label = (FP.assuranceLabel && FP.assuranceLabel()) || (a0 ? (a0.nom || a0.police) : '');
     if (!label) { FP.notifyError("Renseigne d'abord l'assureur et enregistre."); return; }
+    const targetId = a0 ? a0.id : '';
+    const pol = (a0 && a0.police) ? ` (police ${a0.police})` : '';
     const cibles = (vehicules || []).filter(v => !FP.horsFlotte(v));
-    if (!await FP.confirm(`Écrire « ${label} » comme assurance dans la fiche de ${cibles.length} véhicule(s) actif(s) de cette société ?\n\n(Les valeurs actuelles seront remplacées.)`)) return;
+    // Confirmation EXPLICITE : quelle police, combien de véhicules, et surtout combien d'affectations
+    // existantes seront REMPLACÉES (véhicule déjà rattaché à un AUTRE assureur).
+    let vides = 0, deja = 0, remplaces = 0;
+    cibles.forEach(v => { const cur = assureurIdOf(v); if (!cur) vides++; else if (targetId && cur === targetId) deja++; else remplaces++; });
+    const msg = `Rattacher ${cibles.length} véhicule(s) actif(s) à « ${label} »${pol} ?\n\n`
+      + `• ${vides} sans assureur → seront rattachés\n`
+      + `• ${deja} déjà sur cet assureur → inchangés\n`
+      + `• ${remplaces} sur un AUTRE assureur → seront REMPLACÉS\n\n`
+      + `La colonne Assureur, les filtres, la fenêtre Prime et le portail conducteur refléteront cet assureur.`;
+    if (!await FP.confirm(msg)) return;
     const st = $('assur-config-status'); if (st) { st.textContent = 'Mise à jour…'; st.style.color = 'var(--fp-muted)'; }
+    // 1) Affectation STRUCTURÉE = SOURCE UNIQUE lue par la colonne Assureur / filtres / prime / portail
+    //    (assureurVeh[plaque]=id). UNE seule écriture settings (pas une par véhicule).
+    if (targetId) {
+      const s = FP.settings.get(); s.assureurVeh = (s.assureurVeh && typeof s.assureurVeh === 'object') ? s.assureurVeh : {};
+      cibles.forEach(v => { const k = normPlaque(v.immat); for (const key in s.assureurVeh) { if (normPlaque(key) === k) delete s.assureurVeh[key]; } s.assureurVeh[v.immat] = targetId; });
+      FP.settings.save(s);
+    }
+    // 2) Rétro-compat : champ texte `assurance` de la fiche (lectures/exports hérités).
     let ok = 0;
     for (const v of cibles) {
       try { await FP.persist.update('vehicules', v.id, { assurance: label }); v.assurance = label; ok++; } catch (e) { console.warn(e); }
     }
-    if (st) { st.textContent = `✓ ${ok}/${cibles.length} fiche(s) mises à jour.`; st.style.color = '#059669'; }
+    try { renderAssurInfo(); renderAssurance(); } catch (e) {}
+    if (st) { st.textContent = `✓ ${cibles.length} véhicule(s) rattaché(s) à ${label}${pol} — ${remplaces} remplacé(s), ${deja} déjà, ${vides} nouveau(x).`; st.style.color = '#059669'; }
   });
 
   // --- Configuration MULTI-LOUEURS (liste { nom, prop }), par société ---
@@ -5268,7 +5414,11 @@
   if ($('prime-file')) $('prime-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) primeFileSelected(f); });
   if ($('prime-save')) $('prime-save').addEventListener('click', savePrime);
   if ($('prime-remove')) $('prime-remove').addEventListener('click', removePrime);
-  if ($('prime-veh')) $('prime-veh').addEventListener('change', updatePrimeRemoveBtn);
+  if ($('prime-veh')) $('prime-veh').addEventListener('change', onPrimeVehChange);
+  if ($('prime-assureur')) $('prime-assureur').addEventListener('change', onPrimeAssureurChange);
+  if ($('prime-ttc')) $('prime-ttc').addEventListener('input', renderPrimeSummary);
+  if ($('prime-na-create')) $('prime-na-create').addEventListener('click', createPrimeAssureurInline);
+  if ($('prime-na-cancel')) $('prime-na-cancel').addEventListener('click', () => { const b = $('prime-assureur-add'); if (b) b.classList.add('hidden'); });
   // Tri du tableau Assurance : clic sur l'en-tête « Véhicule » ou « Coût annuel/véh. » → trie / bascule
   // asc↔desc. Mémorisé (settings.assurSort) → retrouvé sur tous les postes. Défaut = par montant (desc).
   document.querySelectorAll('[data-assur-sort]').forEach(th => th.addEventListener('click', () => {
