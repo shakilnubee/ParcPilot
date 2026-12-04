@@ -1,7 +1,7 @@
 # Parc Pilot — Suivi du projet de fiabilisation
 
 > Document de suivi partageable. **Tenu à jour à chaque étape** (voir « Comment ce document est tenu à jour » en bas).
-> Dernière mise à jour : **04/12/2026** (**[04/12] 🧭 RETOUR D'EXPÉRIENCE + RÈGLES — version `pp-build`/`?v=`, test navigateur, helpers partagés.** Après les correctifs de François (#1583/#1591/#1592), consignes ajoutées dans `CLAUDE.md` (section « Leçons 04/12 ») ; `FP.viewState` purgé à la déconnexion (poste partagé). Détail dans le journal ci-dessous.)
+> Dernière mise à jour : **04/12/2026** (**[04/12] 🟢 Fausse alerte « Conducteur sans e-mail » corrigée** — l'alerte se rattache désormais au conducteur par **clé d'affectation stable** (comme les relevés km / amendes), plus par le nom périmé ; détail dans le journal. **[04/12] 🧭 RETOUR D'EXPÉRIENCE + RÈGLES — version `pp-build`/`?v=`, test navigateur, helpers partagés.** Après les correctifs de François (#1583/#1591/#1592), consignes ajoutées dans `CLAUDE.md` (section « Leçons 04/12 ») ; `FP.viewState` purgé à la déconnexion (poste partagé). Détail dans le journal ci-dessous.)
 >
 > ⚠️ Ce dépôt est **public** : ce document ne contient aucun secret ni donnée personnelle. Les failles **pas encore corrigées en production** n'y sont décrites qu'en termes généraux.
 
@@ -53,6 +53,12 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 ---
 
 ## 5. Journal des réalisations
+
+### 04/12/2026 — Fausse alerte « Conducteur sans e-mail » après renommage 🟢 (PR ouverte)
+- **Besoin** : l'alerte Suivi & alertes → Alertes → Conducteurs signalait « Daniel C — GM-548-QA » comme **sans e-mail**, alors que la fiche **Daniel CALVO** (conducteur du véhicule) a bien une adresse. Régression du renommage des deux Daniel.
+- **Cause** : l'alerte re-résolvait le conducteur **par le nom** `vehicules.chauffeur` (resté « Daniel C », abrégé/périmé) → prénom « Daniel » **ambigu** (2 fiches) → non résolu → faux positif. L'affectation **active** du véhicule pointe pourtant la clé stable **`daniel`** (= CALVO, avec e-mail).
+- **Correctif** (`assets/js/app.js`) : rattachement **par identifiant stable** (clé d'affectation) comme pour les relevés km et les amendes. Ajout de `FP.kmCollecte._ficheDe(v)` (clé d'affectation d'abord, puis nom libre en repli) ; `emailDe` et `motifNonEnvoyable` l'utilisent (le garde « prénom nu ambigu » ne s'applique plus qu'au repli par nom). L'alerte passe par `FP.condFicheDeVehicule` + `emailDe`/`motifNonEnvoyable` : destinataire utilisable ⇒ alerte disparaît toute seule (sans ressaisie ni « Ignorer ») ; adresse inutilisable ⇒ **motif exact** affiché.
+- **Vérifié** (simulation sur données réelles) : GM-548-QA → clé `daniel`, e-mail CALVO, **jamais** `daniel-dikoume` (pas de re-mélange) ; conducteur sans e-mail → signalé avec motif ; ajout d'un e-mail valide → alerte disparaît ; destinataire km/amende = fiche résolue par clé, **sans envoi réel**. `check-bugs` vert, `.min.js` régénérés, `?v=` bumpé (`20261204i`).
 
 ### 04/12/2026 — Menu de gauche et titre qui « sautent » au changement de page 🟡 (PR ouverte)
 - **Besoin** : retour utilisateur (avec vidéo) : en changeant de page (ex. Amendes → Sinistres), le menu de gauche affiche brièvement **une autre version** (liens qui changent de place) ; sur Emprunt véhicule et Conducteurs, le bouton **« Retour » apparaît puis disparaît** et fait sauter le titre et le contenu.
