@@ -215,7 +215,11 @@ jobs:
           # CONTENU est bien copié). On les RETIRE de la comparaison STRICTE, mais on AFFICHE leurs comptes
           # pour garder la visibilité. Toutes les AUTRES tables (données métier) restent comparées à
           # l'identique : une seule ligne d'écart = échec (on ne masque pas un vrai problème).
-          VOLATILES='^(public\.cron_runs|public\.audit_log)\|'
+          # ⚠️ gmail_traites (idempotence Gmail), push_log, qr_scans : tables d'ÉVÉNEMENTS écrites en continu
+          #    par l'automatisation Gmail / les notifs / les scans QR (ajoutées fin nov. 2026) → leur compte
+          #    varie de quelques lignes pendant la sauvegarde. Même traitement que cron_runs/audit_log : hors
+          #    comparaison STRICTE (leur contenu reste bien sauvegardé), affichées pour la visibilité.
+          VOLATILES='^(public\.cron_runs|public\.audit_log|public\.gmail_traites|public\.push_log|public\.qr_scans)\|'
           grep -vE "$VOLATILES" sauvegarde/base/comptes-source.txt       > sauvegarde/base/comptes-source.cmp
           grep -vE "$VOLATILES" sauvegarde/base/comptes-restauration.txt > sauvegarde/base/comptes-restauration.cmp
           echo "Tables de logs (hors comparaison stricte, variation normale) :"
