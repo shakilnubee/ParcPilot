@@ -4596,6 +4596,20 @@ FP.busy = (message) => {
   };
 };
 
+// LOADER DE SCAN UNIQUE — version PLEIN ÉCRAN du « faisceau » (FP.scanLoaderHTML). Même surcouche, même
+// garde-fou et même API (.update/.done/.fail/.close) que FP.busy, mais l'animation est le MÊME faisceau de
+// scan que les lectures inline (permis, carte grise, prime, factures…). À utiliser pour TOUTE lecture de
+// document par IA qui bloquait l'écran avec FP.busy, pour un visuel identique partout.
+FP.scanBusy = function (label, sub) {
+  const b = FP.busy(' ');
+  try {
+    const ico = document.getElementById('fp-busy-ico'); const msg = document.getElementById('fp-busy-msg');
+    if (ico && FP.scanLoaderHTML) ico.innerHTML = FP.scanLoaderHTML(label, sub);
+    if (msg) { msg.textContent = ''; msg.style.marginTop = '2px'; }
+  } catch (e) {}
+  return b;
+};
+
 // ================= PRESTATAIRES CARTE CARBURANT / BADGE PÉAGE (nom PAR SOCIÉTÉ, synchronisé) =========
 // ⚠️ MULTI-SOCIÉTÉS : chaque société nomme SON prestataire (comme le leasing). PXP = TotalEnergies / Ulys
 // par défaut ; toute autre société part sur un libellé générique jusqu'à ce qu'elle règle le sien
