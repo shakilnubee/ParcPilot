@@ -330,8 +330,9 @@
       <div id="empty-state" class="hidden">
         <div class="fp-empty">
           <div class="fp-empty-ic"><i data-lucide="file-x"></i></div>
-          <div class="fp-empty-title">Aucune facture</div>
-          <div class="fp-empty-text">Aucune facture ne correspond aux filtres.</div>
+          <div class="fp-empty-title" id="empty-title">Aucune facture</div>
+          <div class="fp-empty-text" id="empty-text">Aucune facture ne correspond aux filtres.</div>
+          <button type="button" id="empty-reset" class="btn btn-outline hidden" style="margin-top:12px"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Réinitialiser les filtres</button>
         </div>
       </div>
       <div id="fa-more" class="hidden p-3 text-center border-t border-slate-100"></div>
@@ -849,6 +850,17 @@
     </details>`;
     if (window.lucide && lucide.createIcons) lucide.createIcons();
   }
+  // Idée #4 — libellés des filtres ACTIFS (état vide « aucun résultat »). Vide = aucune restriction.
+  function faActiveFilterBits() {
+    const b = [];
+    if (state.search && String(state.search).trim()) b.push('recherche « ' + String(state.search).trim() + ' »');
+    if (state.type && state.type !== 'all') b.push('type : ' + state.type);
+    if (state.annee && state.annee !== 'all') b.push('année : ' + state.annee);
+    if (state.mois && state.mois !== 'all' && state.mois !== '') b.push('mois : ' + state.mois);
+    if (state.vehicule && state.vehicule !== 'all') b.push('véhicule : ' + state.vehicule);
+    if (state.fournisseur && state.fournisseur !== 'all') b.push('fournisseur : ' + state.fournisseur);
+    return b;
+  }
   function renderTable() {
     renderDoublons();
     const rows = sortRowsFa(filtered());
@@ -859,6 +871,17 @@
       tbody.innerHTML = '';
       empty.classList.remove('hidden');
       if (more) { more.classList.add('hidden'); more.innerHTML = ''; }
+      // Idée #4 — distinguer « aucune donnée » de « filtres trop stricts » + proposer la sortie.
+      try {
+        const fbits = faActiveFilterBits(); const hasF = fbits.length > 0;
+        const et = $('empty-title'), ex = $('empty-text'), er = $('empty-reset');
+        if (et) et.textContent = hasF ? 'Aucune facture ne correspond' : 'Aucune facture';
+        if (ex) ex.textContent = hasF
+          ? (fbits.length + ' filtre' + (fbits.length > 1 ? 's' : '') + ' actif' + (fbits.length > 1 ? 's' : '') + ' : ' + fbits.join(' · ') + '.')
+          : 'Aucune facture enregistrée pour l\'instant.';
+        if (er) er.classList.toggle('hidden', !hasF);
+        if (window.lucide) lucide.createIcons();
+      } catch (e) {}
     } else {
       empty.classList.add('hidden');
       const visible = facturesEditor ? facturesEditor.getVisibleColumns() : FACTURES_COLUMNS.map(c => c.key);
@@ -2082,6 +2105,8 @@
     faExpanded = false; renderKPIs(); renderTable(); renderCharts();
   }
   if (FP.filterResetButton) FP.filterResetButton($('fa-filterbar'), { onReset: resetFactureFilters });
+  // Idée #4 — le bouton « Réinitialiser » de l'état vide appelle le MÊME reset que la barre de filtres.
+  if ($('empty-reset')) $('empty-reset').addEventListener('click', resetFactureFilters);
   // Tri des factures : menu « Trier par » + bouton pour inverser le sens (▲ / ▼)
   (function () {
     const sk = $('fa-sort-key'), sd = $('fa-sort-dir');

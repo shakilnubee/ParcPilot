@@ -1999,7 +1999,8 @@
     try {
       // 1) Lecture IA du montant — lecteur DÉDIÉ prime d'assurance (ancré sur les libellés « Prime/Cotisation
       //    annuelle TTC », exclut franchise/capital/n° de police). Repli sur le lecteur générique si besoin.
-      show('🔍 Lecture du montant de la prime…', 'color:#475569');
+      // Loader « faisceau de scan » partagé (comme le scan du permis / de la carte grise).
+      show((FP.scanLoaderHTML ? FP.scanLoaderHTML('de la prime', 'Lecture du montant TTC') : '🔍 Lecture du montant de la prime…'), 'background:transparent;padding:0;border:0;');
       let ttcLu = null, htLu = null, calcule = false;
       try {
         if (window.FP && FP.scanPrimeAssur) {

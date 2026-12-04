@@ -435,6 +435,7 @@
           <div class="fp-empty-ic"><i data-lucide="ticket-x"></i></div>
           <div class="fp-empty-title">Aucune amende</div>
           <div class="fp-empty-text" id="empty-msg">Aucune amende ne correspond aux filtres.</div>
+          <button type="button" id="empty-reset" class="btn btn-outline hidden" style="margin-top:12px"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Réinitialiser les filtres</button>
         </div>
       </div>
     </div>
@@ -1058,6 +1059,10 @@
           msg.textContent = 'Aucune amende ne correspond aux filtres.';
         }
       }
+      // Idée #4 — proposer la sortie (réinitialiser) dès qu'il y a des données mais que les filtres
+      // (y compris la fenêtre de dates par défaut) masquent tout. Caché s'il n'y a aucune amende chargée.
+      const er = $('empty-reset'); if (er) er.classList.toggle('hidden', (data.amendes || []).length === 0);
+      if (window.lucide) lucide.createIcons();
     } else {
       empty.classList.add('hidden');
       const visible = amendesEditor ? amendesEditor.getVisibleColumns() : AMENDES_COLUMNS.map(c => c.key);
@@ -3369,6 +3374,8 @@
   }
   if (FP.filterResetButton && $('amendes-filter-bar')) FP.filterResetButton($('amendes-filter-bar'), { onReset: resetAmendeFilters });
   else { const rf = $('reset-filters'); if (rf) rf.addEventListener('click', resetAmendeFilters); }
+  // Idée #4 — le bouton « Réinitialiser » de l'état vide appelle le MÊME reset que la barre de filtres.
+  if ($('empty-reset')) $('empty-reset').addEventListener('click', resetAmendeFilters);
   $('drill-info').addEventListener('click', e => {
     const chip = e.target.closest('[data-cond]');
     if (chip) setConducteurFilter(chip.dataset.cond);

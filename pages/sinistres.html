@@ -647,8 +647,9 @@
       <div id="empty-state" class="hidden">
         <div class="fp-empty">
           <div class="fp-empty-ic"><i data-lucide="check-circle-2"></i></div>
-          <div class="fp-empty-title">Aucun sinistre</div>
-          <div class="fp-empty-text">Aucun sinistre ne correspond aux filtres.</div>
+          <div class="fp-empty-title" id="empty-title">Aucun sinistre</div>
+          <div class="fp-empty-text" id="empty-text">Aucun sinistre ne correspond aux filtres.</div>
+          <button type="button" id="empty-reset" class="btn btn-outline hidden" style="margin-top:12px"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Réinitialiser les filtres</button>
         </div>
       </div>
     </div>
@@ -1993,7 +1994,19 @@
     const tl = $('timeline');
     const empty = $('empty-state');
     const more = $('sin-more');
-    if (groups.length === 0) { tl.innerHTML = ''; empty.classList.remove('hidden'); if (more) { more.classList.add('hidden'); more.innerHTML=''; } }
+    if (groups.length === 0) {
+      tl.innerHTML = ''; empty.classList.remove('hidden'); if (more) { more.classList.add('hidden'); more.innerHTML=''; }
+      // Idée #4 — distinguer « aucune donnée » de « filtres trop stricts » + proposer la sortie (réinitialiser).
+      try {
+        const fbits = sinActiveFilterBits(); const hasF = fbits.length > 0;
+        const et = $('empty-title'), ex = $('empty-text'), er = $('empty-reset');
+        if (et) et.textContent = hasF ? 'Aucun sinistre ne correspond' : 'Aucun sinistre';
+        if (ex) ex.textContent = hasF
+          ? (fbits.length + ' filtre' + (fbits.length > 1 ? 's' : '') + ' actif' + (fbits.length > 1 ? 's' : '') + ' : ' + fbits.join(' · ') + '.')
+          : 'Aucun sinistre enregistré pour l\'instant.';
+        if (er) er.classList.toggle('hidden', !hasF);
+      } catch (e) {}
+    }
     else {
       empty.classList.add('hidden');
       const shown = sinExpanded ? groups : groups.slice(0, SIN_LIMIT);
@@ -3222,6 +3235,20 @@
   if ($('filter-resp')) $('filter-resp').addEventListener('change', e => { state.resp = e.target.value; sinExpanded = false; refreshAll(); });
   // Bouton « Réinitialiser » de la barre de filtres (remet TOUT à zéro : recherche, année, véhicule,
   // conducteur, assureur, responsabilité, suivi de remboursement, période) puis re-render.
+  // Idée #4 — libellés des filtres ACTIFS (état vide « aucun résultat »). Vide = aucune restriction.
+  function sinActiveFilterBits() {
+    const b = [];
+    if (state.search && String(state.search).trim()) b.push('recherche « ' + String(state.search).trim() + ' »');
+    if (state.annee && state.annee !== 'all') b.push('année : ' + state.annee);
+    if (state.vehicule && state.vehicule !== 'all') b.push('véhicule : ' + state.vehicule);
+    if (state.conducteur && state.conducteur !== 'all') b.push('conducteur : ' + state.conducteur);
+    if (state.assureur && state.assureur !== 'all') b.push('assureur : ' + state.assureur);
+    if (state.resp && state.resp !== 'all') b.push('responsabilité : ' + state.resp);
+    if (state.remb && state.remb !== 'all') b.push('remboursement : ' + state.remb);
+    if (state.dateFrom) b.push('du ' + state.dateFrom);
+    if (state.dateTo) b.push('au ' + state.dateTo);
+    return b;
+  }
   function resetSinFilters() {
     state.search = ''; state.annee = 'all'; state.vehicule = 'all'; state.conducteur = 'all'; state.assureur = 'all'; state.resp = 'all'; state.remb = 'all'; state.dateFrom = ''; state.dateTo = '';
     if ($('search')) $('search').value = '';
@@ -3237,6 +3264,8 @@
     sinExpanded = false; if (typeof syncPeriodUI === 'function') syncPeriodUI(); refreshAll();
   }
   if (FP.filterResetButton) { FP.filterResetButton($('sin-period-bar'), { onReset: resetSinFilters }); FP.filterResetButton($('sin-filterbar'), { onReset: resetSinFilters }); }
+  // Idée #4 — le bouton « Réinitialiser » de l'état vide appelle le MÊME reset que la barre de filtres.
+  if ($('empty-reset')) $('empty-reset').addEventListener('click', resetSinFilters);
 
   // Tri de la liste des incidents (colonne + sens) — même pattern que factures.html.
   (function () {
