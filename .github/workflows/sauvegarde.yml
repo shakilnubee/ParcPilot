@@ -34,6 +34,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write   # alerte exploitable (issue) si une sauvegarde planifiée échoue
 
 jobs:
   sauvegarde:
@@ -136,10 +137,22 @@ jobs:
           # auth.users ET auth.identities (les vrais comptes, vérifiés par compter.sql). La vérification ne porte
           # que sur public.*, auth.users/identities et storage.buckets/objects → ces exclusions n'ont aucun effet
           # sur le contrôle. (Exclure une table absente / vide est sans effet.)
+          # 📌 Incident 04/12/2026 : la sauvegarde échouait chaque nuit depuis le 26/11 sur
+          #    « column "client_auth_method" of relation "custom_oauth_providers" does not exist » — GoTrue a
+          #    ajouté côté plateforme de NOUVELLES tables (OAuth : custom_oauth_providers, oauth_clients,
+          #    oauth_consents… · SCIM : scim_tokens/scim_users · WebAuthn · MFA recovery) avec des colonnes
+          #    absentes du Supabase local figé. Elles sont ajoutées aux exclusions ci-dessous (mêmes raisons :
+          #    hors users/identities, sans valeur de sauvegarde). Toute NOUVELLE table auth/storage de ce genre
+          #    devra être ajoutée ici si la restauration d'essai se remet à échouer sur « column … does not exist ».
           supabase db dump --db-url "$DB_URL" -f sauvegarde/base/data.sql --use-copy --data-only \
             -x 'auth.one_time_tokens' -x 'auth.flow_state' -x 'auth.sessions' -x 'auth.refresh_tokens' \
             -x 'auth.saml_providers' -x 'auth.saml_relay_states' -x 'auth.sso_providers' -x 'auth.sso_domains' \
             -x 'auth.mfa_factors' -x 'auth.mfa_challenges' -x 'auth.mfa_amr_claims' \
+            -x 'auth.mfa_recovery_code_sets' -x 'auth.mfa_recovery_codes' \
+            -x 'auth.custom_oauth_providers' -x 'auth.oauth_authorizations' -x 'auth.oauth_client_states' \
+            -x 'auth.oauth_clients' -x 'auth.oauth_consents' \
+            -x 'auth.scim_tokens' -x 'auth.scim_users' \
+            -x 'auth.webauthn_challenges' -x 'auth.webauthn_credentials' \
             -x 'storage.buckets_vectors' -x 'storage.vectors' \
             -x 'storage.bucket_lifecycle_states' -x 'storage.lifecycle_abandoned_artifacts' \
             -x 'storage.buckets_analytics' -x 'storage.iceberg_namespaces' -x 'storage.iceberg_tables'
@@ -252,3 +265,27 @@ jobs:
             echo "- Fichiers : copiés."
             echo "- Archive chiffrée : \`$NOM\` — conservée $CONSERVATION jours."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # ⚠️ ALERTE EXPLOITABLE si une sauvegarde PLANIFIÉE (nuit) échoue : ouvre/complète une issue GitHub
+      # (le propriétaire est notifié) avec la date, la cible et un lien direct vers les logs — où l'étape en
+      # erreur est visible. Évite qu'un échec passe inaperçu plusieurs jours (incident 26/11→04/12/2026).
+      - name: Alerte si échec (issue GitHub)
+        if: ${{ failure() && github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITRE="⚠️ Sauvegarde nocturne en échec"
+          CORPS=$(printf '%s\n' \
+            "La sauvegarde **${CIBLE:-production}** du $(date -u '+%Y-%m-%d %H:%M') UTC a échoué." \
+            "" \
+            "Étape en erreur et détails complets dans les logs : ${RUN_URL}" \
+            "" \
+            "Une fois la cause corrigée : relancer le workflow « Sauvegarde » (Run workflow → production), vérifier que l'archive est bien produite, puis fermer cette issue.")
+          NUM=$(gh issue list --repo "$REPO" --state open --search "in:title $TITRE" --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -n "$NUM" ]; then
+            gh issue comment "$NUM" --repo "$REPO" --body "$CORPS" || true
+          else
+            gh issue create --repo "$REPO" --title "$TITRE" --body "$CORPS" || true
+          fi
