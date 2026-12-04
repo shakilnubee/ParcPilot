@@ -502,9 +502,9 @@
         <div class="flex items-center gap-3 mt-3 flex-wrap">
           <button id="assureur-add" type="button" class="btn btn-outline text-sm"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter un assureur</button>
           <button id="assur-config-save" type="button" class="btn btn-dark text-sm"><i data-lucide="check" class="w-4 h-4"></i> Enregistrer</button>
-          <button id="assur-apply" type="button" class="btn btn-outline text-sm" title="Écrire le 1er assureur dans la fiche de tous les véhicules actifs de la société"><i data-lucide="link" class="w-4 h-4"></i> Appliquer à la flotte</button>
+          <button id="assur-apply" type="button" class="btn btn-outline text-sm" title="Rattacher tous les véhicules actifs au 1er assureur (confirmation détaillée : combien seront remplacés)"><i data-lucide="link" class="w-4 h-4"></i> Appliquer à la flotte</button>
         </div>
-        <p id="assur-config-status" class="text-xs mt-2 text-slate-400">Chaque assureur a son <b>n° de police</b>, son <b>n° d'assistance 24/7</b> et sa <b>notice PDF</b>. Rattache ensuite chaque véhicule à son assureur via la colonne <b>Assureur</b> du tableau ci-dessous → le conducteur voit, dans son portail QR, l'assistance et la notice de SON assureur. « Appliquer à la flotte » écrit le 1er assureur dans la fiche de tous les véhicules.</p>
+        <p id="assur-config-status" class="text-xs mt-2 text-slate-400">Chaque assureur a son <b>n° de police</b>, son <b>n° d'assistance 24/7</b> et sa <b>notice PDF</b>. Rattache ensuite chaque véhicule à son assureur via la colonne <b>Assureur</b> du tableau ci-dessous → le conducteur voit, dans son portail QR, l'assistance et la notice de SON assureur. « Appliquer à la flotte » rattache tous les véhicules actifs au 1er assureur (confirmation détaillée : combien de véhicules, combien d'affectations remplacées).</p>
       </div>
       <div class="flex flex-wrap items-end gap-6 mb-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
         <div>
@@ -5226,7 +5226,7 @@
     try { const url = await FP.uploadScan(f, 'notices'); if (!url) throw new Error('upload'); row.setAttribute('data-notice', url); updateAssurNoticeCell(row); }
     catch (er) { console.warn(er); updateAssurNoticeCell(row); FP.notifyError("Échec de l'envoi de la notice. Réessaie."); }
   });
-  if ($('assur-config-save')) $('assur-config-save').addEventListener('click', () => {
+  if ($('assur-config-save')) $('assur-config-save').addEventListener('click', async () => {
     const rows = Array.from(document.querySelectorAll('#assureurs-rows [data-assureur-row]'));
     const list = rows.map((r, i) => {
       const g = sel => { const el = r.querySelector(sel); return el ? el.value.trim() : ''; };
@@ -5238,6 +5238,15 @@
         notice: (r.getAttribute('data-notice') || '').trim(),  // notice PDF propre à cet assureur
       };
     }).filter(a => a.nom || a.police || a.assistance || a.notice);
+    // Signalement DOUBLON de n° de police : deux polices IDENTIQUES = probable erreur. (Plusieurs polices
+    // DIFFÉRENTES pour un même assureur = normal et autorisé.) On prévient, mais on laisse enregistrer.
+    const nrmPol = v => (FP.norm ? FP.norm(v) : String(v == null ? '' : v).toLowerCase()).replace(/\s+/g, '').trim();
+    const seenPol = {}, dupsPol = [];
+    list.forEach(a => { const p = nrmPol(a.police); if (!p) return; if (seenPol[p]) { if (!dupsPol.includes(a.police)) dupsPol.push(a.police); } else seenPol[p] = 1; });
+    if (dupsPol.length) {
+      const okDup = await FP.confirm(`⚠️ N° de police en double : ${dupsPol.join(', ')}.\n\nDeux assureurs avec le MÊME n° de police est inhabituel (plusieurs polices DIFFÉRENTES pour un même assureur, elles, sont normales). Enregistrer quand même ?`);
+      if (!okDup) return;
+    }
     const s = FP.settings.get();
     s.assureurs = list;
     // Rétro-compat : le 1er assureur reste dans assuranceContrat (FP.assuranceLabel, export, titre).
@@ -5247,16 +5256,37 @@
     const st = $('assur-config-status'); if (st) { st.textContent = `✓ ${list.length} assureur(s) enregistré(s).`; st.style.color = '#059669'; }
   });
   if ($('assur-apply')) $('assur-apply').addEventListener('click', async () => {
-    const label = (FP.assuranceLabel && FP.assuranceLabel()) || '';
+    const list = getAssureurs(); const a0 = list[0] || null;
+    const label = (FP.assuranceLabel && FP.assuranceLabel()) || (a0 ? (a0.nom || a0.police) : '');
     if (!label) { FP.notifyError("Renseigne d'abord l'assureur et enregistre."); return; }
+    const targetId = a0 ? a0.id : '';
+    const pol = (a0 && a0.police) ? ` (police ${a0.police})` : '';
     const cibles = (vehicules || []).filter(v => !FP.horsFlotte(v));
-    if (!await FP.confirm(`Écrire « ${label} » comme assurance dans la fiche de ${cibles.length} véhicule(s) actif(s) de cette société ?\n\n(Les valeurs actuelles seront remplacées.)`)) return;
+    // Confirmation EXPLICITE : quelle police, combien de véhicules, et surtout combien d'affectations
+    // existantes seront REMPLACÉES (véhicule déjà rattaché à un AUTRE assureur).
+    let vides = 0, deja = 0, remplaces = 0;
+    cibles.forEach(v => { const cur = assureurIdOf(v); if (!cur) vides++; else if (targetId && cur === targetId) deja++; else remplaces++; });
+    const msg = `Rattacher ${cibles.length} véhicule(s) actif(s) à « ${label} »${pol} ?\n\n`
+      + `• ${vides} sans assureur → seront rattachés\n`
+      + `• ${deja} déjà sur cet assureur → inchangés\n`
+      + `• ${remplaces} sur un AUTRE assureur → seront REMPLACÉS\n\n`
+      + `La colonne Assureur, les filtres, la fenêtre Prime et le portail conducteur refléteront cet assureur.`;
+    if (!await FP.confirm(msg)) return;
     const st = $('assur-config-status'); if (st) { st.textContent = 'Mise à jour…'; st.style.color = 'var(--fp-muted)'; }
+    // 1) Affectation STRUCTURÉE = SOURCE UNIQUE lue par la colonne Assureur / filtres / prime / portail
+    //    (assureurVeh[plaque]=id). UNE seule écriture settings (pas une par véhicule).
+    if (targetId) {
+      const s = FP.settings.get(); s.assureurVeh = (s.assureurVeh && typeof s.assureurVeh === 'object') ? s.assureurVeh : {};
+      cibles.forEach(v => { const k = normPlaque(v.immat); for (const key in s.assureurVeh) { if (normPlaque(key) === k) delete s.assureurVeh[key]; } s.assureurVeh[v.immat] = targetId; });
+      FP.settings.save(s);
+    }
+    // 2) Rétro-compat : champ texte `assurance` de la fiche (lectures/exports hérités).
     let ok = 0;
     for (const v of cibles) {
       try { await FP.persist.update('vehicules', v.id, { assurance: label }); v.assurance = label; ok++; } catch (e) { console.warn(e); }
     }
-    if (st) { st.textContent = `✓ ${ok}/${cibles.length} fiche(s) mises à jour.`; st.style.color = '#059669'; }
+    try { renderAssurInfo(); renderAssurance(); } catch (e) {}
+    if (st) { st.textContent = `✓ ${cibles.length} véhicule(s) rattaché(s) à ${label}${pol} — ${remplaces} remplacé(s), ${deja} déjà, ${vides} nouveau(x).`; st.style.color = '#059669'; }
   });
 
   // --- Configuration MULTI-LOUEURS (liste { nom, prop }), par société ---
