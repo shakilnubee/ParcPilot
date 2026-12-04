@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204c">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -612,8 +612,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204b"></script>
-<script src="../assets/js/supabase-client.js?v=20261204b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204c"></script>
+<script src="../assets/js/supabase-client.js?v=20261204c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -629,12 +629,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261204b"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261204b" defer></script>
+<script src="../assets/js/app.min.js?v=20261204c"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261204c" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -3718,11 +3718,30 @@
     if (!tryOpen()) document.addEventListener('fp:data-ready', tryOpen, { once: true });
   })();
 
+  // ===== REVENIR À SA PLACE (défilement + amende ouverte) en fermant une fiche — helper FP.viewState =====
+  // Les FILTRES sont déjà mémorisés (saveFilters/#8). Ici on mémorise en plus le DÉFILEMENT de la liste et
+  // l'amende éventuellement ouverte (drawer), pour les retrouver EXACTEMENT quand on revient d'une fiche
+  // conducteur/véhicule (ou via le bouton Précédent). Pas de restauration sur une navigation fraîche.
+  let _vsScroll = 0, _vsRestored = false;
+  try { window.addEventListener('scroll', () => { if (!$('drawer').classList.contains('open')) _vsScroll = (window.scrollY || 0); }, { passive: true }); } catch (e) {}
+  if (window.FP && FP.viewState) FP.viewState.register('amendes', {
+    snapshot: () => ({ scrollY: _vsScroll, openId: ($('drawer').classList.contains('open') && state.currentId) ? state.currentId : null }),
+    restore: (snap) => {
+      if (_vsRestored) return;
+      if (snap && typeof snap.scrollY === 'number') { _vsScroll = snap.scrollY; FP.viewState.scrollTo(snap.scrollY); }
+      const oid = snap && snap.openId;
+      if (oid && !$('drawer').classList.contains('open') && (data.amendes || []).some(a => a.id === oid)) { try { openDrawer(oid); } catch (e) {} }
+      // Marque « fait » si rien à rouvrir OU si le drawer est bien rouvert — sinon on réessaie après data-ready.
+      if (!oid || $('drawer').classList.contains('open')) _vsRestored = true;
+    }
+  });
+  function _amRestoreView(){ try { if (window.FP && FP.viewState) FP.viewState.restore(); } catch (e) {} }
+
   // Init
   restoreFilters();   // #8 : recharge le dernier filtre/tri mémorisé…
   syncFiltersUI();    // …et remet les contrôles (puces statut, motif, dates, tri) dans cet état
   // ⚡ PERF « coquille d'abord » : rendus lourds (KPIs, tableau, graphiques) juste après le 1er affichage.
-  (window.FP && FP.afterPaint ? FP.afterPaint : function(f){f();})(function(){ try{renderKPIs();}catch(e){} try{renderTable();}catch(e){} try{renderCharts();}catch(e){} });
+  (window.FP && FP.afterPaint ? FP.afterPaint : function(f){f();})(function(){ try{renderKPIs();}catch(e){} try{renderTable();}catch(e){} try{renderCharts();}catch(e){} _amRestoreView(); });
   // Filtre direct par conducteur via l'URL (?conducteur=Nom) — ex. clic sur le podium du
   // tableau de bord : on arrive sur Amendes AVEC la liste déjà filtrée sur cette personne.
   (function filterByConducteurFromQuery() {
@@ -3735,7 +3754,7 @@
   if (typeof Chart === 'undefined') window.addEventListener('DOMContentLoaded', () => { try { renderCharts(); } catch (e) {} });
 
   // Rafraîchit quand les données Supabase arrivent (ajouts/suppressions d'autres appareils)
-  document.addEventListener('fp:data-ready', () => { fillAnneeFilter(); rebuildMotifFilter(); renderKPIs(); renderTable(); renderCharts(); });
+  document.addEventListener('fp:data-ready', () => { fillAnneeFilter(); rebuildMotifFilter(); renderKPIs(); renderTable(); renderCharts(); _amRestoreView(); });
 
   // ===== Dépôt AUTOMATIQUE d'un justificatif de paiement depuis « À vérifier » (Gmail) : ?gmailjustif=<avId> =====
   // On récupère le PDF via gmail-read, on ouvre la bonne amende (par n° d'avis si connu, sinon on fait CHOISIR

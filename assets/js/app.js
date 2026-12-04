@@ -26958,6 +26958,54 @@ FP.featureTip = () => {
 
 // Flèche « ← Retour » en haut de chaque page : revient à la page précédente (page/onglet d'où l'on
 // vient). N'apparaît QUE si l'on arrive d'une autre page DU SITE (sinon « retour » n'a pas de sens).
+// ============================================================
+// FP.viewState — REVENIR EXACTEMENT À SA PLACE après avoir ouvert puis fermé une fiche.
+// Mémorise l'écran d'une page de LISTE (filtres, recherche, tri, mode, défilement, et le détail
+// éventuellement ouvert) et le restaure quand on y REVIENT — même si le retour RECHARGE la page
+// (la connexion temps réel Supabase désactive le bfcache du navigateur, donc history.back() repeint
+// la page à zéro). Clé par page + société. On ne restaure QUE sur un vrai RETOUR (bouton Précédent /
+// Retour, ou arrivée avec un referrer = une autre page de l'app, typiquement une fiche), jamais sur
+// une navigation fraîche depuis la sidebar. SOURCE UNIQUE réutilisée par toutes les pages de liste.
+FP.viewState = (function () {
+  let _reg = null;
+  const soc = () => { try { return (FP.activeSociete && FP.activeSociete()) || localStorage.getItem('fp_societe') || 'PXP'; } catch (e) { return 'PXP'; } };
+  const KEY = pk => 'fp_vs_' + pk + '_' + soc();
+  function save() {
+    if (!_reg) return;
+    try { const snap = _reg.snapshot ? (_reg.snapshot() || {}) : {}; sessionStorage.setItem(KEY(_reg.pageKey), JSON.stringify({ snap: snap, t: Date.now() })); } catch (e) {}
+  }
+  // RETOUR = soit le bouton Précédent/Suivant du navigateur (back/forward), soit on arrive en fermant une
+  // FICHE de l'app (page de détail conducteur/véhicule, reconnue à son paramètre d'ouverture). On NE restaure
+  // PAS sur une simple navigation sidebar (sinon un onglet s'ouvrirait avec un vieux détail/défilement).
+  function isReturn() {
+    try { const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0]; if (nav && nav.type === 'back_forward') return true; } catch (e) {}
+    try {
+      const r = document.referrer ? new URL(document.referrer) : null;
+      if (r && r.host === location.host) {
+        const p = r.pathname || '', q = r.search || '';
+        if (/conducteurs\.html$/i.test(p) && /[?&]cond=/.test(q)) return true;       // retour d'une fiche conducteur
+        if (/vehicules\.html$/i.test(p) && /[?&](veh|focus)=/.test(q)) return true;   // retour d'une fiche véhicule
+      }
+    } catch (e) { }
+    return false;
+  }
+  function register(pageKey, opts) {
+    _reg = { pageKey: pageKey, snapshot: opts.snapshot, restore: opts.restore };
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+  }
+  // À appeler APRÈS le 1er rendu (données prêtes). Ne fait rien hors d'un retour, ou si rien n'est mémorisé.
+  function restore(force) {
+    if (!_reg) return false;
+    if (!force && !isReturn()) return false;
+    try { const raw = sessionStorage.getItem(KEY(_reg.pageKey)); if (!raw) return false; const o = JSON.parse(raw); if (!o || !o.snap) return false; if (_reg.restore) _reg.restore(o.snap); return true; } catch (e) { return false; }
+  }
+  // Défilement courant de la fenêtre (helper partagé, tolérant).
+  function scrollY() { try { return window.scrollY || window.pageYOffset || (document.documentElement && document.documentElement.scrollTop) || 0; } catch (e) { return 0; } }
+  function scrollTo(y) { try { window.scrollTo(0, y || 0); } catch (e) {} }
+  return { register: register, save: save, restore: restore, isReturn: isReturn, scrollY: scrollY, scrollTo: scrollTo };
+})();
+
 FP.injectBackButton = () => {
   try {
     if (!document.body || document.getElementById('fp-back')) return;

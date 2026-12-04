@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204c">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -198,7 +198,7 @@
 
     <!-- Principes généraux -->
     <div class="man-tip" style="margin-bottom:1.2rem">
-      <b>À savoir partout :</b> presque tout se modifie en <b>cliquant</b> (ou double-cliquant) sur une valeur, et <b>tout se sauvegarde tout seul</b> dans le cloud (visible sur tous les postes). Chaque <b>société</b> a ses propres données. Un véhicule marqué <b>« vendu »</b> est retiré des compteurs et des alertes. Le <b>filtre « année »</b> (en haut des pages Statistiques / Amendes / Sinistres / Factures, et le <b>podium</b> des Entretiens) recalcule tout sur la période choisie ; il propose toujours <b>« Toutes les années »</b> pour tout cumuler. Chaque barre de filtres a un bouton <b>« ↺ Réinitialiser »</b> qui remet tous les filtres de la page à zéro d'un clic. Et quand une liste (véhicules, factures, amendes, sinistres, conducteurs) est <b>vide à cause des filtres</b>, un message te dit <b>quels filtres sont actifs</b> et propose un bouton <b>« Réinitialiser les filtres »</b> — plus de tableau vide qu'on prend pour un bug (si c'est juste qu'il n'y a <b>aucune donnée</b>, le message le dit aussi).
+      <b>À savoir partout :</b> presque tout se modifie en <b>cliquant</b> (ou double-cliquant) sur une valeur, et <b>tout se sauvegarde tout seul</b> dans le cloud (visible sur tous les postes). Chaque <b>société</b> a ses propres données. Un véhicule marqué <b>« vendu »</b> est retiré des compteurs et des alertes. Le <b>filtre « année »</b> (en haut des pages Statistiques / Amendes / Sinistres / Factures, et le <b>podium</b> des Entretiens) recalcule tout sur la période choisie ; il propose toujours <b>« Toutes les années »</b> pour tout cumuler. Chaque barre de filtres a un bouton <b>« ↺ Réinitialiser »</b> qui remet tous les filtres de la page à zéro d'un clic. Et quand une liste (véhicules, factures, amendes, sinistres, conducteurs) est <b>vide à cause des filtres</b>, un message te dit <b>quels filtres sont actifs</b> et propose un bouton <b>« Réinitialiser les filtres »</b> — plus de tableau vide qu'on prend pour un bug (si c'est juste qu'il n'y a <b>aucune donnée</b>, le message le dit aussi). <b>Tu reviens toujours là où tu étais :</b> quand tu ouvres une fiche (depuis une liste, un tableau ou une autre fiche) puis que tu la <b>fermes</b> (croix, <b>Échap</b> ou <b>Retour</b>), tu retrouves l'écran de départ <b>au même endroit</b> — mêmes filtres et même position de défilement, et même l'amende que tu avais ouverte. Les ouvertures en cascade se dépilent dans l'ordre (ex. Amendes → une amende → la fiche du conducteur : fermer le conducteur te ramène à l'amende, puis à la liste filtrée à la bonne position).
     </div>
 
     <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">Le manuel, onglet par onglet</h2>
@@ -1272,8 +1272,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204b"></script>
-<script src="../assets/js/supabase-client.js?v=20261204b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204c"></script>
+<script src="../assets/js/supabase-client.js?v=20261204c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1289,10 +1289,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261204b"></script>
+<script src="../assets/js/app.min.js?v=20261204c"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
