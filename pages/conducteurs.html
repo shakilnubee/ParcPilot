@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204c">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -691,8 +691,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204b"></script>
-<script src="../assets/js/supabase-client.js?v=20261204b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204c"></script>
+<script src="../assets/js/supabase-client.js?v=20261204c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -708,12 +708,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261204b"></script>
-<script src="../assets/js/app.min.js?v=20261204b"></script>
+<script src="../assets/js/fleet-docs.js?v=20261204c"></script>
+<script src="../assets/js/app.min.js?v=20261204c"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2155,7 +2155,28 @@
     lucide.createIcons();
   }
 
-  function closeDrawer() { $('drawer').classList.remove('open'); $('drawer-backdrop').classList.remove('open'); }
+  function closeDrawer() {
+    // Fiche ouverte en DIRECT depuis une autre page (lien ?cond=…, ex. une amende) → la fermer RAMÈNE à cette
+    // page d'origine (qui se restaure à sa place via FP.viewState), au lieu de révéler la liste conducteurs.
+    // Vaut pour la croix, Échap et le bouton Retour (tous passent par closeDrawer). Repli sûr si pas d'historique.
+    if (_condOpenedViaUrl) {
+      let sameApp = false; try { const r = document.referrer ? new URL(document.referrer) : null; sameApp = !!r && r.host === location.host; } catch (e) {}
+      if (sameApp || history.length > 1) {
+        let left = false; const mark = () => { left = true; };
+        window.addEventListener('pagehide', mark, { once: true });
+        try { history.back(); } catch (e) {}
+        setTimeout(() => {
+          window.removeEventListener('pagehide', mark);
+          if (!left) {
+            if (sameApp) { try { location.href = document.referrer; return; } catch (e) {} }
+            _condOpenedViaUrl = false; $('drawer').classList.remove('open'); $('drawer-backdrop').classList.remove('open');
+          }
+        }, 250);
+        return;
+      }
+    }
+    $('drawer').classList.remove('open'); $('drawer-backdrop').classList.remove('open');
+  }
 
   // Suppression d'une LIGNE de l'historique d'affectation depuis la fiche conducteur (🗑). Écoute UNIQUE
   // (déléguée) → pas d'empilement de gestionnaires à chaque rendu. Retrouve la période EXACTE (véhicule +
@@ -3485,7 +3506,7 @@
   // conducteurs). app.js a déjà réinjecté ces données depuis le cache `fp_data_cache` AVANT ce
   // script. Donc si ce cache existe, on affiche TOUT DE SUITE le bon nombre (visites suivantes =
   // 0 clignotement). Sinon on attend les vraies données pour faire UN SEUL rendu (jamais "43 → 46").
-  let _condParamDone = false, _condTries = 0; // (déclarés AVANT firstRender qui appelle openCondFromUrl → évite l'erreur de portée / TDZ)
+  let _condParamDone = false, _condTries = 0, _condOpenedViaUrl = false; // (déclarés AVANT firstRender qui appelle openCondFromUrl → évite l'erreur de portée / TDZ)
   function firstRender() { drivers = buildDrivers(); renderKPIs(); renderGrid(); openCondFromUrl(); }
   // data.js (+ cache) contient véhicules, amendes ET conducteurs à jour → on affiche le bon
   // nombre TOUT DE SUITE. La requête live qui suit ne fait que confirmer (mêmes chiffres).
@@ -3648,11 +3669,18 @@
     // AVANT de retomber sur la résolution par prénom (qui, elle, prendrait le 1er homonyme trouvé).
     let d = (drivers || []).find(x => x && x.key === raw);
     if (!d) { const want = (FP.normPrenom ? FP.normPrenom(raw) : String(raw).trim().toLowerCase()); d = resolveCondDriver(want); }
-    if (d) { _condParamDone = true; openDrawer(d.key); return; }
+    if (d) { _condParamDone = true; _condOpenedViaUrl = true; openDrawer(d.key); return; }
     // Rien encore (données live pas prêtes) → on reconstruit et on réessaie un court moment.
     if (_condTries++ < 25) { try { drivers = buildDrivers(); } catch (e) {} setTimeout(openCondFromUrl, 300); }
   }
   openCondFromUrl();
+  // Revenir à sa place (défilement de la LISTE conducteurs) en fermant une fiche — helper commun FP.viewState.
+  (function(){ if (!(window.FP && FP.viewState)) return; let _vsY = 0, _vsR = false;
+    try { window.addEventListener('scroll', function(){ _vsY = (window.scrollY || window.pageYOffset || 0); }, { passive: true }); } catch(e){}
+    FP.viewState.register('conducteurs', { snapshot: function(){ return { scrollY: _vsY }; }, restore: function(snap){ if (_vsR) return; _vsR = true; if (snap && typeof snap.scrollY === 'number') requestAnimationFrame(function(){ FP.viewState.scrollTo(snap.scrollY); }); } });
+    var _vsDo = function(){ try { FP.viewState.restore(); } catch(e){} };
+    document.addEventListener('fp:data-ready', _vsDo); setTimeout(_vsDo, 350);
+  })();
 
   // Lien profond depuis une ALERTE « changement de titulaire Ulys » : ?reattr=mapKey|carte|ancienKey
   // → ouvre directement l'assistant de réattribution. Déclenché une seule fois (quand FP est prêt).

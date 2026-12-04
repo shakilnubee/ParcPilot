@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204c">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -623,8 +623,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204b"></script>
-<script src="../assets/js/supabase-client.js?v=20261204b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204c"></script>
+<script src="../assets/js/supabase-client.js?v=20261204c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -640,13 +640,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261204b"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261204b"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261204b" defer></script>
+<script src="../assets/js/app.min.js?v=20261204c"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261204c"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261204c" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2277,6 +2277,13 @@
   document.addEventListener('fp:data-ready', () => { coutPeriode.render(); renderTvaRecap(); });
   // Données Supabase arrivées (ou import) → on reconstruit la liste et on rafraîchit le tableau
   document.addEventListener('fp:data-ready', () => { rebuildFactures(); rebuildAnneeFilter(); renderKPIs(); renderTable(); renderCharts(); });
+  // Revenir à sa place (défilement de la LISTE) en fermant une fiche — helper commun FP.viewState.
+  (function(){ if (!(window.FP && FP.viewState)) return; let _vsY = 0, _vsR = false;
+    try { window.addEventListener('scroll', function(){ _vsY = (window.scrollY || window.pageYOffset || 0); }, { passive: true }); } catch(e){}
+    FP.viewState.register('factures', { snapshot: function(){ return { scrollY: _vsY }; }, restore: function(snap){ if (_vsR) return; _vsR = true; if (snap && typeof snap.scrollY === 'number') requestAnimationFrame(function(){ FP.viewState.scrollTo(snap.scrollY); }); } });
+    var _vsDo = function(){ try { FP.viewState.restore(); } catch(e){} };
+    document.addEventListener('fp:data-ready', _vsDo); setTimeout(_vsDo, 350);
+  })();
   if (typeof Chart === 'undefined') window.addEventListener('DOMContentLoaded', () => { try { renderCharts(); } catch (e) {} });
 
   // Doublons : clic sur une ligne 🔎 → ouvre la facture concernée (drawer)

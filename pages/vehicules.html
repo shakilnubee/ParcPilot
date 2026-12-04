@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204c">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1295,8 +1295,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204b"></script>
-<script src="../assets/js/supabase-client.js?v=20261204b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204c"></script>
+<script src="../assets/js/supabase-client.js?v=20261204c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1312,13 +1312,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261204b"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261204b"></script>
+<script src="../assets/js/fleet-docs.js?v=20261204c"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261204c"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261204b"></script><script>
+<script src="../assets/js/app.min.js?v=20261204c"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -4508,6 +4508,24 @@
   }
 
   function closeDrawer() {
+    // Fiche ouverte en DIRECT depuis une autre page (lien ?veh=/?immat=, ex. une amende, un sinistre) → la
+    // fermer RAMÈNE à cette page d'origine (restaurée à sa place via FP.viewState) au lieu de révéler la liste.
+    if (_vehOpenedViaUrl) {
+      let sameApp = false; try { const r = document.referrer ? new URL(document.referrer) : null; sameApp = !!r && r.host === location.host; } catch (e) {}
+      if (sameApp || history.length > 1) {
+        let left = false; const mark = () => { left = true; };
+        window.addEventListener('pagehide', mark, { once: true });
+        try { history.back(); } catch (e) {}
+        setTimeout(() => {
+          window.removeEventListener('pagehide', mark);
+          if (!left) {
+            if (sameApp) { try { location.href = document.referrer; return; } catch (e) {} }
+            _vehOpenedViaUrl = false; $('drawer').classList.remove('open'); $('drawer-backdrop').classList.remove('open');
+          }
+        }, 250);
+        return;
+      }
+    }
     $('drawer').classList.remove('open');
     $('drawer-backdrop').classList.remove('open');
   }
@@ -5756,6 +5774,14 @@
   }
   populateEntiteFilters();
   document.addEventListener('fp:data-ready', populateEntiteFilters);
+  // Revenir à sa place (défilement de la LISTE) en fermant une fiche — helper commun FP.viewState
+  // (restaure uniquement au RETOUR d'une fiche conducteur/véhicule ou via Précédent, jamais sinon).
+  (function(){ if (!(window.FP && FP.viewState)) return; let _vsY = 0, _vsR = false;
+    try { window.addEventListener('scroll', function(){ _vsY = (window.scrollY || window.pageYOffset || 0); }, { passive: true }); } catch(e){}
+    FP.viewState.register('vehicules', { snapshot: function(){ return { scrollY: _vsY }; }, restore: function(snap){ if (_vsR) return; _vsR = true; if (snap && typeof snap.scrollY === 'number') requestAnimationFrame(function(){ FP.viewState.scrollTo(snap.scrollY); }); } });
+    var _vsDo = function(){ try { FP.viewState.restore(); } catch(e){} };
+    document.addEventListener('fp:data-ready', _vsDo); setTimeout(_vsDo, 350);
+  })();
   $('filter-entite').addEventListener('change', (e) => { state.entite = e.target.value; renderTable(); });
   $('filter-proprio').addEventListener('change', (e) => { state.proprio = e.target.value; renderTable(); });
   $('filter-detention').addEventListener('change', (e) => { state.detention = e.target.value; renderTable(); });
@@ -8972,7 +8998,7 @@
   });
 
   // Ouverture directe d'une fiche via l'URL (?veh=ID), ex : depuis le tableau de bord
-  let _vehParamDone = false;
+  let _vehParamDone = false, _vehOpenedViaUrl = false;
   function openVehFromUrl() {
     if (_vehParamDone) return;
     const p = new URLSearchParams(window.location.search);
@@ -8980,7 +9006,7 @@
     let v = null;
     if (id) v = data.vehicules.find(x => x.id === id);
     else if (immat) { const norm = s => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); v = data.vehicules.find(x => norm(x.immat) === norm(immat)); }
-    if (v) { _vehParamDone = true; openDrawer(v.id); }
+    if (v) { _vehParamDone = true; _vehOpenedViaUrl = true; openDrawer(v.id); }
   }
   openVehFromUrl();
   document.addEventListener('fp:data-ready', openVehFromUrl); // si la fiche est demandée avant le chargement live
