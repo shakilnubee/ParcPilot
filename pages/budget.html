@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261026i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261204d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Budget — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261204d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261204d">
 <style>
   /* (pastilles d'échéance : composant canonique .fp-ech dans styles.css) */
 </style>
@@ -56,54 +56,66 @@
       <a href="statistiques.html" data-nav="statistiques.html"><i data-lucide="bar-chart-3"></i> Statistiques</a>
       <a href="fiscalite.html" data-nav="fiscalite.html"><i data-lucide="calculator"></i> Fiscalité &amp; TCO</a>
       <a href="vehicules.html"    data-nav="vehicules.html"><i data-lucide="car"></i> Véhicules</a>
-      <a href="a-vendre.html" data-nav="a-vendre.html"><i data-lucide="tag"></i> À vendre</a>
+      <a href="a-vendre.html" data-nav="a-vendre.html"><i data-lucide="tag"></i> Achat &amp; vente</a>
       <a href="emprunts.html"     data-nav="emprunts.html"><i data-lucide="key-round"></i> Emprunt véhicule</a>
       <a href="conducteurs.html"  data-nav="conducteurs.html"><i data-lucide="users"></i> Conducteurs</a>
       <a href="amendes.html"      data-nav="amendes.html"><i data-lucide="ticket"></i> Amendes</a>
-      <a href="sinistres.html"    data-nav="sinistres.html"><i data-lucide="alert-octagon"></i> Sinistres &amp; incidents</a>
+      <a href="sinistres.html"    data-nav="sinistres.html"><i data-lucide="alert-octagon"></i> Sinistres</a>
       <a href="factures.html"     data-nav="factures.html"><i data-lucide="receipt"></i> Factures</a>
       <a href="controle.html" data-nav="controle.html"><i data-lucide="shield-alert"></i> Contrôle</a>
       <a href="entretiens.html" data-nav="entretiens.html"><i data-lucide="wrench"></i> Entretiens</a>
       <a href="contrats.html"     data-nav="contrats.html"><i data-lucide="file-text"></i> Contrats</a>
       <a href="budget.html" data-nav="budget.html"><i data-lucide="piggy-bank"></i> Budget</a>
-      <a href="guide.html"   data-nav="guide.html"><i data-lucide="book-open"></i> Guide/Policy</a>
+      <a href="guide.html"   data-nav="guide.html"><i data-lucide="book-open"></i> Guide</a>
       <a href="manuel.html" data-nav="manuel.html"><i data-lucide="book-marked"></i> Manuel</a>
       <a href="aide.html" data-nav="aide.html"><i data-lucide="life-buoy"></i> Aide</a>
       <a href="parametres.html"   data-nav="parametres.html"><i data-lucide="settings"></i> Paramètres</a>
       <a href="../brochure.html"   data-nav="brochure.html" target="_blank" rel="noopener"><i data-lucide="sparkles"></i> Brochure</a>
       <a href="../prix.html" data-nav="prix.html" target="_blank" rel="noopener"><i data-lucide="badge-euro"></i> Tarifs</a>
     </nav>
-    <script>/* Sidebar : reconstruit la barre dans son état final AVANT le 1er affichage. Autonome (localStorage). */
-    (function(){try{
-      var soc=(localStorage.getItem('fp_societe')||'PXP');if(soc==='__all__')soc='PXP';
-      var raw=localStorage.getItem('auto_flotte_settings_'+soc);
-      if(raw==null&&soc==='PXP')raw=localStorage.getItem('auto_flotte_settings');
-      var s=raw?(JSON.parse(raw)||{}):{};
-      var sb=document.querySelector('.fp-sidebar');if(!sb)return;
-      var nav=sb.querySelector('nav');if(!nav)return;
-      if(!sb.querySelector('.fp-global-search')){
-        var w=document.createElement('div');w.className='fp-global-search';
-        w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
-        sb.insertBefore(w,nav);
-      }
-      var links=[].slice.call(nav.querySelectorAll('a[data-nav]'));if(!links.length)return;
-      if(Array.isArray(s.navOrder)&&s.navOrder.length){
-        var by={};links.forEach(function(a){by[a.dataset.nav]=a;});var ord=[];
-        s.navOrder.forEach(function(k){if(by[k]){ord.push(by[k]);delete by[k];}});
-        links.forEach(function(a){if(by[a.dataset.nav])ord.push(a);});
-        ord.forEach(function(a){nav.appendChild(a);});}
-      if(Array.isArray(s.navHidden)){var h={};s.navHidden.forEach(function(k){h[k]=1;});
-        links.forEach(function(a){if(h[a.dataset.nav]&&a.dataset.nav!=='parametres.html')a.style.display='none';});}
-      var lb=s.sidebarLabels||{};
-      links.forEach(function(a){var t=lb[a.dataset.nav];if(!t)return;
-        for(var i=0;i<a.childNodes.length;i++){var n=a.childNodes[i];if(n.nodeType===3&&n.textContent.trim()){n.textContent=' '+t;break;}}});
-      var _ACC={"guide.html":1,"manuel.html":1,"aide.html":1,"parametres.html":1,"brochure.html":1,"prix.html":1};
-      [].slice.call(nav.querySelectorAll("a[data-nav]")).forEach(function(a){a.style.order=_ACC[a.dataset.nav]?"3":"1";});
-      (function(){function _mkg(id,txt,ord){var d=nav.querySelector('.fp-nav-group[data-grp="'+id+'"]');if(!d){d=document.createElement("div");d.className="fp-nav-group";d.setAttribute("data-grp",id);nav.appendChild(d);}d.textContent=txt;d.style.order=ord;}_mkg("ws","Espace de travail","0");_mkg("ac","Compte","2");})();
-
-      var path=(location.pathname.split('/').pop()||'index').replace(/\.html$/,'');
-      links.forEach(function(a){if((a.dataset.nav||'').replace(/\.html$/,'')===path)a.classList.add('active');});
-    }catch(e){}})();</script>
+    <script>/* Sidebar : affiche la barre DANS SON ÉTAT FINAL avant le 1er affichage (sinon elle « saute » quand
+   app.js la réorganise). MODÈLE UNIQUE : scripts/sidebar-prerender.inline.js, recopié tel quel dans chaque
+   page par scripts/sync-sidebar-prerender.mjs (check-bugs vérifie que les copies sont identiques).
+   1) Menu : reprend la dernière version construite par app.js (FP.saveNavSnapshot, même compte/société/
+      rôle) et garde le HTML d'origine dans window.__fpNavOrig : app.js le remet au DOMContentLoaded et
+      reconstruit le menu comme d'habitude (seule source), dans la même tâche → rien ne bouge à l'écran. Sans copie (1re visite),
+      seule la barre de recherche est posée et l'ordre vient du CSS (styles.css).
+   2) Onglet actif + sous-menu de la page déplié.
+   3) Bouton « Retour » : décide tout de suite s'il y en aura un (même règle que FP.injectBackButton) pour
+      que le CSS lui réserve sa place → le titre ne descend plus quand il apparaît. Autonome (localStorage). */
+(function(){try{
+  var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
+  var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
+  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  if(!sb.querySelector('.fp-global-search')){
+    var w=document.createElement('div');w.className='fp-global-search';
+    w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
+    sb.insertBefore(w,nav);
+  }
+  var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
+  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
+    window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
+    if(snap.dark&&!sb.querySelector('.fp-dark-toggle')){var lg=sb.querySelector('.fp-logo');if(lg)lg.insertAdjacentHTML('afterend',snap.dark);}
+  }else{
+    var lb=s.sidebarLabels||{};
+    [].slice.call(nav.querySelectorAll('a[data-nav]')).forEach(function(a){var t=lb[a.dataset.nav];if(!t)return;
+      for(var i=0;i<a.childNodes.length;i++){var n=a.childNodes[i];if(n.nodeType===3&&n.textContent.trim()){n.textContent=' '+t;break;}}});
+  }
+  var file=location.pathname.split('/').pop()||'index.html';var page=file.replace(/\.html$/,'');
+  [].slice.call(nav.querySelectorAll('a[data-nav]')).forEach(function(a){a.classList.toggle('active',(a.dataset.nav||'').replace(/\.html$/,'')===page);});
+  var cur=nav.querySelector('a[data-nav="'+file+'"]'),box=cur&&cur.nextElementSibling;
+  if(box&&box.classList&&box.classList.contains('fp-subnav')){
+    box.classList.add('open');cur.classList.add('sub-open');
+    var tab='';try{tab=new URLSearchParams(location.search).get('tab')||'';}catch(e){}
+    if(!tab){try{tab=((s.lastTab||{})[page])||'';}catch(e){}}
+    [].slice.call(box.querySelectorAll('.fp-subnav-item')).forEach(function(a){a.classList.toggle('active',a.dataset.subtab===tab);});
+  }
+  var back='0';
+  try{if(!/dashboard|index|login|brochure|prix|logos|carte|avis|ecran|demo/i.test(location.pathname)){var r=document.referrer?new URL(document.referrer):null;if(r&&r.host===location.host&&r.pathname!==location.pathname)back='1';}}catch(e){}
+  document.documentElement.setAttribute('data-fp-back',back);
+}catch(e){}})();</script>
   </aside>
 
   <main class="flex-1 p-6 md:p-10">
@@ -183,8 +195,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204c"></script>
-<script src="../assets/js/supabase-client.js?v=20261204c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261204d"></script>
+<script src="../assets/js/supabase-client.js?v=20261204d"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -200,10 +212,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261204c"></script>
+<script src="../assets/js/app.min.js?v=20261204d"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);

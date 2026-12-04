@@ -89,6 +89,37 @@ if (versions.size > 1) {
   errors.push(`Cache-busting incohérent : plusieurs versions ?v= sur les assets partagés (${[...versions].join(', ')}). Bumpe TOUT au même numéro.`);
 }
 
+// 2bis) Balise de version « pp-build » (en tête de chaque page) : UN SEUL numéro, égal au ?v= des assets.
+//   Bug vécu (2026-12) : ce numéro était changé à la main page par page → 8 valeurs différentes. Passer
+//   d'une page à une autre de numéro différent VIDAIT les caches et RECHARGEAIT la page à chaque fois
+//   (menu qui saute, « Retour » qui apparaît puis disparaît, lenteur). À chaque bump du ?v=, bumper aussi B.
+{
+  const PPB = /\/\* pp-build \*\/\(function\(\)\{try\{var B="([A-Za-z0-9]+)"/;
+  const bs = new Map();
+  for (const h of htmlFiles()) {
+    const m = readFileSync(h, 'utf8').match(PPB);
+    if (m) { if (!bs.has(m[1])) bs.set(m[1], []); bs.get(m[1]).push(h.replace(ROOT + '/', '')); }
+  }
+  const v = versions.size === 1 ? [...versions][0] : null;
+  if (bs.size > 1 || (v && bs.size === 1 && !bs.has(v))) {
+    errors.push(`Balise pp-build incohérente : ${[...bs].map(([b, f]) => `${b} (${f.length} page(s), ex. ${f[0]})`).join(', ')}${v ? ` — attendu partout : ${v} (= ?v=)` : ''}. Chaque écart recharge la page au changement d'onglet.`);
+  }
+}
+
+// 2ter) Script inline du menu de gauche : chaque page à barre latérale porte une copie IDENTIQUE du modèle
+//   scripts/sidebar-prerender.inline.js (sinon le menu « saute » au chargement). Corriger : node scripts/sync-sidebar-prerender.mjs
+try {
+  const tplPath = join(ROOT, 'scripts', 'sidebar-prerender.inline.js');
+  if (existsSync(tplPath)) {
+    const tpl = readFileSync(tplPath, 'utf8').trim();
+    for (const h of htmlFiles()) {
+      const txt = readFileSync(h, 'utf8');
+      if (!/<aside class="fp-sidebar[\s"]/.test(txt)) continue;
+      if (!txt.includes(tpl)) errors.push(`Menu de gauche : ${h.replace(ROOT + '/', '')} n'a pas la copie à jour de scripts/sidebar-prerender.inline.js → lance : node scripts/sync-sidebar-prerender.mjs`);
+    }
+  }
+} catch (e) { errors.push('Contrôle du script de menu impossible : ' + e.message); }
+
 // 3) Liens / assets internes cassés
 const IGNORE = /^(https?:|mailto:|tel:|javascript:|data:|#|\{)/i;
 for (const h of htmlFiles()) {

@@ -1,7 +1,7 @@
 # Parc Pilot — Suivi du projet de fiabilisation
 
 > Document de suivi partageable. **Tenu à jour à chaque étape** (voir « Comment ce document est tenu à jour » en bas).
-> Dernière mise à jour : **04/12/2026** (**[04/12] ⚡ LATENCE AU CHANGEMENT D'ONGLET — 5 corrections de performance.** Branche `perf/latence-onglets`. Détail dans le journal ci-dessous.)
+> Dernière mise à jour : **04/12/2026** (**[04/12] 🧭 MENU DE GAUCHE ET TITRE QUI « SAUTENT » AU CHANGEMENT DE PAGE — corrigé.** Branche `ui/menu-stable`. Détail dans le journal ci-dessous.)
 >
 > ⚠️ Ce dépôt est **public** : ce document ne contient aucun secret ni donnée personnelle. Les failles **pas encore corrigées en production** n'y sont décrites qu'en termes généraux.
 
@@ -53,6 +53,19 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 ---
 
 ## 5. Journal des réalisations
+
+### 04/12/2026 — Menu de gauche et titre qui « sautent » au changement de page 🟡 (PR ouverte)
+- **Besoin** : retour utilisateur (avec vidéo) : en changeant de page (ex. Amendes → Sinistres), le menu de gauche affiche brièvement **une autre version** (liens qui changent de place) ; sur Emprunt véhicule et Conducteurs, le bouton **« Retour » apparaît puis disparaît** et fait sauter le titre et le contenu.
+- **Causes trouvées** :
+  1. **Rechargement caché de la page** : la petite balise de version `pp-build` en tête de chaque page portait **8 numéros différents** selon les pages (changés à la main page par page). Passer d'une page à une autre de numéro différent **vidait les caches et rechargeait la page** (vu sur le site : navigation de type « reload », page précédente = elle-même). D'où le « Retour » qui disparaît (après rechargement, il n'y a plus de page précédente), un 2ᵉ affichage complet et du temps perdu.
+  2. **Menu dessiné deux fois** : le script inline de chaque page dessinait une **ancienne** version du menu (ancien ordre forcé, ancien intitulé « Espace de travail », libellés « À vendre », « Sinistres & incidents », « Guide/Policy »), puis app.js le reconstruisait (rubriques Pilotage/Parc/…, sous-menus, bouton mode sombre) → tout bougeait.
+  3. **« Retour » ajouté après le 1er affichage** → le titre descendait d'environ 50 px.
+- **Corrections** :
+  1. **Un seul numéro `pp-build`**, égal au `?v=` des fichiers, sur toutes les pages (version `20261204d`). Nouveau garde-fou dans `check-bugs` : le contrôle échoue si une page a un autre numéro.
+  2. **Menu affiché directement dans son état final** : app.js mémorise le menu construit (`FP.saveNavSnapshot`, localStorage `fp_nav_snap`, propre au compte + société + rôle, **sans donnée personnelle**, vidé à la déconnexion). Le script inline l'affiche avant le 1er rendu ; app.js remet ensuite le HTML d'origine et reconstruit le menu **comme avant** (il reste la seule source), dans la même étape, donc rien ne bouge. Ce script est maintenant **un modèle unique** (`scripts/sidebar-prerender.inline.js`) recopié dans les 24 pages par `scripts/sync-sidebar-prerender.mjs` ; `check-bugs` vérifie que toutes les copies sont à jour. Libellés écrits dans les pages alignés sur les libellés officiels (`FP.DEFAULT_NAV_LABELS`).
+  3. **Place du « Retour » réservée** dès le 1er affichage (même règle que `FP.injectBackButton`, marge de la taille exacte du bouton, sur ordinateur) → le titre ne bouge plus.
+- **Vérifié** (navigateur, image par image) : Amendes → Sinistres → Emprunts → Conducteurs → Véhicules : **menu identique de la 1re à la dernière image**, titre fixe, « Retour » qui reste ; aucune page rechargée ; mode sombre, sous-menus, recherche, icônes OK (admin, CEO, mobile). `check-bugs`, tests de calcul et unitaires, 14 tests Playwright : verts.
+- **Limite connue** : à la **1re page après connexion** (pas encore de menu mémorisé), le menu peut encore se réorganiser une fois.
 
 ### 04/12/2026 — Latence au changement d'onglet : 5 corrections de performance 🟡 (PR ouverte)
 - **Besoin** : retour d'un utilisateur, « un certain délai lorsque je clique sur les différents onglets ».

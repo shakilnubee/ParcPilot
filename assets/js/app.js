@@ -12,6 +12,24 @@
   } catch (e) {}
 })();
 
+// MENU DE GAUCHE STABLE d'une page à l'autre. Le script inline de chaque page
+// (scripts/sidebar-prerender.inline.js) affiche, AVANT le 1er rendu, la dernière version du menu
+// construite ici (localStorage « fp_nav_snap ») et garde le HTML d'origine dans window.__fpNavOrig.
+// Ici, AU TOUT DÉBUT du DOMContentLoaded (cet écouteur est le 1er d'app.js), on remet ce HTML
+// d'origine : la construction normale (rôles, libellés, ordre, familles, sous-menus, JIS, mode sombre)
+// repart donc toujours de la source, dans la même tâche (aucun affichage entre les deux) → le
+// résultat est identique à la copie, rien ne bouge à l'écran. La copie n'est qu'un cache d'affichage.
+document.addEventListener('DOMContentLoaded', () => {
+  try {
+    const orig = window.__fpNavOrig;
+    if (typeof orig !== 'string') return;
+    window.__fpNavOrig = null;
+    const nav = document.querySelector('.fp-sidebar nav');
+    if (nav) nav.innerHTML = orig;
+    document.querySelectorAll('.fp-sidebar [data-fp-snap]').forEach(el => el.remove());
+  } catch (e) {}
+});
+
 // Affichage instantané sans "flash" de chiffres : on ré-hydrate FP_DATA avec la
 // dernière copie live mise en cache (écrite après chaque chargement Supabase),
 // au lieu des données figées de data.js. Supabase rafraîchit juste après.
@@ -27004,6 +27022,41 @@ FP.viewState = (function () {
   function scrollY() { try { return window.scrollY || window.pageYOffset || (document.documentElement && document.documentElement.scrollTop) || 0; } catch (e) { return 0; } }
   function scrollTo(y) { try { window.scrollTo(0, y || 0); } catch (e) {} }
   return { register: register, save: save, restore: restore, isReturn: isReturn, scrollY: scrollY, scrollTo: scrollTo };
+})();
+
+// Copie du menu FINAL pour l'affichage immédiat de la page suivante (cf. écouteur en tête de fichier
+// et scripts/sidebar-prerender.inline.js). La clé (compte | société | profil) DOIT rester identique à
+// celle du script inline : une copie d'un autre compte, d'une autre société ou d'un autre rôle n'est
+// jamais réutilisée. Sans pastilles ni onglet actif (recalculés sur chaque page) ; liens en absolu
+// (la copie sert aussi bien à la racine qu'à /pages/). Purgée à la déconnexion (FP.purgeTenantCache).
+FP.NAV_SNAP_KEY = 'fp_nav_snap';
+FP.navSnapKey = () => {
+  const g = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  return (g('fp_last_uid') || '') + '|' + (g('fp_societe') || 'PXP') + '|' + (g('fp_profile') || '');
+};
+FP.saveNavSnapshot = () => {
+  try {
+    const sb = document.querySelector('.fp-sidebar');
+    const nav = sb && sb.querySelector('nav');
+    if (!nav || !nav.querySelector('a[data-nav]')) return;
+    const c = nav.cloneNode(true);
+    c.querySelectorAll('.fp-decl-badge, .fp-subnav-badge').forEach(x => x.remove());
+    c.querySelectorAll('.active, .sub-open').forEach(x => x.classList.remove('active', 'sub-open'));
+    c.querySelectorAll('.fp-subnav.open').forEach(x => x.classList.remove('open'));
+    c.querySelectorAll('a[href]').forEach(a => { const h = a.getAttribute('href'); if (h && h.charAt(0) !== '#') a.setAttribute('href', a.href); });
+    let dark = '';
+    const dk = sb.querySelector('.fp-dark-toggle');
+    if (dk) { const d = dk.cloneNode(true); d.setAttribute('data-fp-snap', '1'); dark = d.outerHTML; }
+    const val = JSON.stringify({ k: FP.navSnapKey(), html: c.innerHTML, dark });
+    if (localStorage.getItem(FP.NAV_SNAP_KEY) !== val) localStorage.setItem(FP.NAV_SNAP_KEY, val);
+  } catch (e) {}
+};
+(function () {
+  let t = 0;
+  const later = () => { if (t) return; t = setTimeout(() => { t = 0; FP.saveNavSnapshot(); }, 400); };
+  document.addEventListener('DOMContentLoaded', later);
+  document.addEventListener('fp:data-ready', later);
+  window.addEventListener('pagehide', () => FP.saveNavSnapshot());
 })();
 
 FP.injectBackButton = () => {
