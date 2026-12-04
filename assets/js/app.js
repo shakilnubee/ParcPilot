@@ -4257,10 +4257,13 @@ FP.kmCollecte = {
   motifNonEnvoyable(v) {
     try {
       const nm = v && v.chauffeur && String(v.chauffeur).trim();
-      if (!nm || nm === '—') return 'Aucun conducteur attribué au véhicule';
-      const c = FP.conducteurs.find(nm);
-      if (!c) return 'Conducteur « ' + nm + ' » introuvable dans les fiches conducteurs';
-      if (String(nm).split(/\s+/).length === 1 && FP.normPrenom) {
+      const r = this._ficheDe(v);        // même résolution STABLE que emailDe (clé d'affectation d'abord)
+      const c = r.fiche;
+      if (!c) {
+        if (!nm || nm === '—') return 'Aucun conducteur attribué au véhicule';
+        return 'Conducteur « ' + nm + ' » introuvable dans les fiches conducteurs';
+      }
+      if (!r.viaKey && nm && String(nm).split(/\s+/).length === 1 && FP.normPrenom) {
         const k = FP.normPrenom(nm);
         const emails = [...new Set((FP.conducteursTous ? FP.conducteursTous() : [])
           .filter(x => x && !x.masque && FP.normPrenom(x.prenom || x.name || x.key) === k && String(x.email || '').trim())
@@ -4446,18 +4449,42 @@ FP.kmCollecte = {
   // ⚠️ ANTI-HOMONYME : si le champ chauffeur est un PRÉNOM NU partagé par plusieurs conducteurs avec des
   // e-mails DIFFÉRENTS, on ne peut pas trancher → on ne renvoie RIEN (pas d'envoi au mauvais salarié).
   // Même garde que l'envoi d'amendes (sentinelle AMBIGU). Un nom complet lève l'ambiguïté.
+  // SOURCE UNIQUE de résolution du conducteur EN COURS d'un véhicule, pour tout ce qui ENVOIE
+  // (relevé km, amendes, aperçu) ET pour les alertes « sans e-mail ». On se rattache d'abord par
+  // IDENTIFIANT STABLE (clé d'affectation courante, sinon nom complet porté par l'affectation), fiable
+  // même si `v.chauffeur` est resté un nom abrégé/périmé après un renommage (ex. V-023 : chauffeur
+  // « Daniel C » alors que l'affectation active pointe la fiche clé « daniel » = Daniel CALVO). Ce n'est
+  // qu'en DERNIER repli (aucune affectation) qu'on retombe sur le nom libre `v.chauffeur`.
+  // Renvoie { fiche, viaKey } : viaKey=true quand la résolution vient de l'affectation (identifiant
+  // stable) → on NE réapplique PAS le garde « prénom nu ambigu » (réservé au repli par nom libre).
+  _ficheDe(v) {
+    let c = null, viaKey = false;
+    try {
+      const cur = (FP.affectations && FP.affectations.courante) ? FP.affectations.courante(v && v.id) : null;
+      if (cur) {
+        if (cur.conducteurKey) { c = (FP.conducteurs.list() || []).find(x => x && x.key === cur.conducteurKey) || null; if (c) viaKey = true; }
+        if (!c && cur.conducteur && FP.conducteurs.find) { const f = FP.conducteurs.find(cur.conducteur); if (f) { c = f; viaKey = true; } }
+      }
+    } catch (e) {}
+    if (!c) {
+      try { const nm = v && v.chauffeur && String(v.chauffeur).trim(); if (nm && nm !== '—' && FP.conducteurs.find) c = FP.conducteurs.find(nm); } catch (e) {}
+    }
+    return { fiche: c, viaKey: viaKey };
+  },
   emailDe(v) {
     try {
-      const nm = v && v.chauffeur && String(v.chauffeur).trim();
-      if (!nm || nm === '—') return '';
-      const c = FP.conducteurs.find(nm);
+      const r = this._ficheDe(v);
+      const c = r.fiche;
       if (!c) return '';
-      if (String(nm).split(/\s+/).length === 1 && FP.normPrenom) {
-        const k = FP.normPrenom(nm);
-        const emails = [...new Set((FP.conducteursTous ? FP.conducteursTous() : [])
-          .filter(x => x && !x.masque && FP.normPrenom(x.prenom || x.name || x.key) === k && String(x.email || '').trim())
-          .map(x => String(x.email).trim().toLowerCase()))];
-        if (emails.length >= 2) return '';   // prénom nu ambigu → bloque l'envoi
+      if (!r.viaKey) {
+        const nm = v && v.chauffeur && String(v.chauffeur).trim();
+        if (nm && String(nm).split(/\s+/).length === 1 && FP.normPrenom) {
+          const k = FP.normPrenom(nm);
+          const emails = [...new Set((FP.conducteursTous ? FP.conducteursTous() : [])
+            .filter(x => x && !x.masque && FP.normPrenom(x.prenom || x.name || x.key) === k && String(x.email || '').trim())
+            .map(x => String(x.email).trim().toLowerCase()))];
+          if (emails.length >= 2) return '';   // prénom nu ambigu (sans affectation) → bloque l'envoi
+        }
       }
       return String(c.email || '').trim() || '';
     } catch (e) { return ''; }
@@ -16085,19 +16112,27 @@ FP.buildAlertes = (data) => {
           return m.length === 1 ? m[0] : null;   // prénom ambigu (homonymes) → non résolu
         } catch (e) { return null; }
       };
+      const KC = (window.FP && FP.kmCollecte) || null;
       const seen = {}; const sansMail = [];
       (data.vehicules || []).forEach(v => {
         if (horsFlotte(v)) return;
         const nm = v.chauffeur && String(v.chauffeur).trim();
         if (!nm || nm === '—') return;
-        const c = resolve(nm);
+        // Fiche EN COURS par IDENTIFIANT STABLE (clé d'affectation) — EXACTEMENT la même résolution que
+        // les relevés km et les envois d'amendes (FP.condFicheDeVehicule), fiable après un renommage même
+        // si v.chauffeur est un nom abrégé/périmé. Repli sur le nom libre seulement si pas d'affectation.
+        const c = (FP.condFicheDeVehicule ? FP.condFicheDeVehicule(v) : null) || resolve(nm);
         const key = (c && c.key) || norm(nm);
         if (seen[key]) return; seen[key] = 1;
-        const mail = c ? String(c.email || '').trim() : '';
-        if (mail) return;                                  // e-mail présent → rien à signaler
+        // Destinataire réellement utilisable = la MÊME logique que l'envoi (FP.kmCollecte.emailDe) : s'il
+        // existe, l'alerte disparaît toute seule, sans ressaisie ni « Ignorer ».
+        const mail = (KC && KC.emailDe) ? String(KC.emailDe(v) || '').trim() : (c ? String(c.email || '').trim() : '');
+        if (mail) return;                                  // destinataire utilisable → rien à signaler
+        // Sinon motif EXACT (sans e-mail / prénom ambigu / introuvable) — même helper que l'aperçu collecte.
+        const motif = (KC && KC.motifNonEnvoyable) ? String(KC.motifNonEnvoyable(v) || '').trim() : '';
         const nom = c ? ((FP.conducteurs.displayName && FP.conducteurs.displayName(c)) || [c.prenom, c.nom].filter(Boolean).join(' ') || c.name || nm) : nm;
         const tgt = (c && c.key) ? ('conducteurs.html?cond=' + encodeURIComponent(c.key)) : 'conducteurs.html';
-        sansMail.push({ label: `${nom} — ${v.immat}`, target: tgt });
+        sansMail.push({ label: `${nom} — ${v.immat}` + (motif ? ` · ${motif}` : ''), target: tgt });
       });
       if (sansMail.length) out.push({
         niveau: 'info', categorie: 'Conducteurs',
