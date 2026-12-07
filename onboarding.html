@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="assets/css/tailwind.css?v=20261207b">
 <script>window.lucide={createIcons:function(){}};</script>
 <script defer src="assets/js/lucide.min.js?v=20261207b"></script>
+<script defer src="assets/js/import-template.js?v=20261207b"></script>
 <link rel="stylesheet" href="assets/css/styles.css?v=20261207b">
 <script>
 // Garde PROPRIÉTAIRE (JIS) — outil interne d'intégration client : seul l'e-mail du propriétaire peut ouvrir, même par URL.
@@ -54,7 +55,7 @@
 </head>
 <body><script>try{if(localStorage.getItem("fp_dark_mode")!=="0")document.body.classList.add("fp-dark")}catch(e){}</script>
 <div class="ob-wrap">
-  <a href="dashboard.html" class="ob-back"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> Tableau de bord</a>
+  <button type="button" class="fp-back" onclick="(function(){try{if(history.length>1&&document.referrer&&document.referrer.indexOf(location.origin)===0&&document.referrer.indexOf('onboarding.html')<0){history.back();return;}}catch(e){}location.href='dashboard.html';})()"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> Retour</button>
   <div class="ob-head">
     <svg width="150" height="30" viewBox="0 0 154 36" xmlns="http://www.w3.org/2000/svg" style="overflow:visible"><line x1="2" y1="10" x2="24" y2="10" stroke="#FB923C" stroke-width="3" stroke-linecap="round"/><line x1="0" y1="18" x2="28" y2="18" stroke="#F97316" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="26" x2="22" y2="26" stroke="#FB923C" stroke-width="3" stroke-linecap="round"/><text x="34" y="26" font-size="20" font-weight="900" font-style="italic"><tspan fill="#ffffff">Parc</tspan><tspan fill="#F97316">Pilot</tspan></text></svg>
     <h1>Onboarding — Intégrer un nouveau client</h1>
@@ -89,10 +90,12 @@
         <span class="t">Fiche à remettre au client</span>
         <div class="actions">
           <button class="btn2" onclick="printFrame('f-client')"><i data-lucide="printer" class="w-4 h-4"></i> Imprimer</button>
-          <a class="btn2 primary" href="presentation/Parc-Pilot-Checklist-Client.pdf" download><i data-lucide="download" class="w-4 h-4"></i> Télécharger le PDF</a>
+          <a class="btn2" href="presentation/Parc-Pilot-Checklist-Client.pdf" download><i data-lucide="download" class="w-4 h-4"></i> Télécharger le PDF</a>
+          <button class="btn2 primary" onclick="dlModele('vehicules')"><i data-lucide="sheet" class="w-4 h-4"></i> Télécharger le modèle Excel vierge</button>
         </div>
       </div>
-      <div class="note">Envoie ce PDF (ou imprime-le) au client avant le rendez-vous : il liste, en langage simple, tout ce qu'il doit préparer. Aucune mention interne.</div>
+      <div class="note">Envoie ce PDF (ou imprime-le) au client avant le rendez-vous : il liste, en langage simple, tout ce qu'il doit préparer. Aucune mention interne.<br>
+        <b>📄 Modèle Excel :</b> « Complétez les informations dont vous disposez dans le modèle Excel, puis renvoyez-le à votre interlocuteur Parc Pilot. » Les colonnes sont déjà au bon format (identiques à l'import). Besoin des conducteurs à part ? <a href="#" onclick="dlModele('conducteurs');return false;" style="color:var(--fp-accent);font-weight:700">Modèle conducteurs</a>.</div>
       <iframe id="f-client" class="frame doc" src="presentation/checklist-client.html" title="Checklist client"></iframe>
     </div>
   </section>
@@ -205,6 +208,13 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
     catch(e){ alert("Impression indisponible ici — utilise « Télécharger le PDF »."); }
   }
   window.printFrame = printFrame;
+  // Modèle Excel vierge (même source que « Outils → Importer en lot » → colonnes compatibles avec l'import).
+  window.dlModele = function(type){
+    try {
+      if (window.PPImportTemplate && PPImportTemplate.download && PPImportTemplate.download(type)) return;
+    } catch(e){}
+    alert("Le modèle n'a pas pu être généré ici. Réessaie dans un instant (ou utilise Véhicules → « Importer (Excel) » → « Télécharger un modèle vierge »).");
+  };
 
   // ===================== E-mails & modèles — bibliothèque (Lot 1) =====================
   var mailBody = document.getElementById('mail-body');

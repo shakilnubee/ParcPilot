@@ -35,7 +35,7 @@
 <body>
   <div class="max-w-3xl mx-auto p-6 md:p-10">
     <div class="flex items-center justify-between gap-3 mb-2 flex-wrap">
-      <a href="dashboard.html" class="text-sm font-semibold" style="color:var(--fp-accent)"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> Tableau de bord</a>
+      <button type="button" class="fp-back" onclick="(function(){try{if(history.length>1&&document.referrer&&document.referrer.indexOf(location.origin)===0&&document.referrer.indexOf('prospects.html')<0){history.back();return;}}catch(e){}location.href='dashboard.html';})()"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> Retour</button>
     </div>
     <h1 class="text-2xl font-extrabold" style="color:var(--fp-primary)">👑 Prospects</h1>
     <p class="text-slate-500 text-sm mt-1" id="p-sub">Les personnes intéressées qui ont rempli le formulaire de la page de connexion.</p>
