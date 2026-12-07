@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script>/* pp-build */(function(){try{var B="20261207b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<title>Mes sociétés — Parc Pilot</title>
+<meta name="robots" content="noindex">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261207b">
+<script>window.lucide={createIcons:function(){}};</script>
+<script defer src="assets/js/lucide.min.js?v=20261207b"></script>
+<link rel="stylesheet" href="assets/css/styles.css?v=20261207b">
+<script>
+// Garde synchrone : page RÉSERVÉE AU CEO (super-admin). Non connecté → login. Le contrôle fin (is_admin)
+// est refait après le chargement d'app.js (FP.isSuperAdmin), ci-dessous.
+(function(){
+  try {
+    var t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token') || 'null');
+    var alive = t && t.access_token && !(t.expires_at && t.expires_at*1000 < Date.now());
+    var _ceo=false; try{var p=JSON.parse(localStorage.getItem('fp_profile')||'null'); _ceo=!!(p&&p.is_admin===true);}catch(e){}
+    if (!alive) { document.documentElement.style.display='none'; window.location.replace('login.html'); }
+    else if (!_ceo) { document.documentElement.style.display='none'; window.location.replace('dashboard.html'); }
+  } catch(e){ document.documentElement.style.display='none'; window.location.replace('login.html'); }
+})();
+</script>
+<style>
+  body{background:var(--fp-bg,#F1F4F9);color:var(--fp-primary);font-family:'Inter',system-ui,sans-serif}
+  .ms-wrap{max-width:1000px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .ms-f-title{font-family:'Space Grotesk',sans-serif;letter-spacing:-.02em}
+  .ms-label{font-family:'Space Mono',ui-monospace,monospace;font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;color:var(--fp-muted)}
+  .ms-head{background:linear-gradient(145deg,#0E1728,#0B1220);color:#fff;border-radius:16px;padding:18px 20px;margin-bottom:16px}
+  .ms-head h1{color:#fff;font-size:1.5rem;margin:4px 0 0;font-family:'Space Grotesk',sans-serif;letter-spacing:-.02em}
+  .ms-head p{margin:6px 0 0;color:#aab7cc;font-size:.9rem}
+  .ms-head .ms-label{color:#8ea0bd}
+  .ms-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .ms-search{position:relative;flex:1;min-width:220px}
+  .ms-search input{width:100%;border:1px solid var(--fp-border);background:var(--fp-surface,#fff);color:var(--fp-primary);border-radius:10px;padding:10px 12px 10px 34px;font-size:.9rem}
+  .ms-search i{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--fp-muted)}
+  .ms-list{display:flex;flex-direction:column;gap:10px}
+  .ms-soc{display:grid;grid-template-columns:1fr auto;gap:10px 16px;align-items:center;background:var(--fp-surface,#fff);border:1px solid var(--fp-border);border-radius:14px;padding:14px 16px;transition:border-color .12s, transform .12s}
+  .ms-soc:hover{border-color:var(--fp-accent);transform:translateY(-1px)}
+  .ms-idn{display:flex;align-items:center;gap:12px;min-width:0}
+  .ms-av{flex:0 0 42px;height:42px;border-radius:11px;background:var(--fp-accent-soft,#FFF3EA);color:var(--fp-accent);display:grid;place-items:center;font-family:'Space Grotesk',sans-serif;font-weight:700}
+  .ms-nm{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.02rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ms-meta{font-size:.8rem;color:var(--fp-muted);margin-top:2px}
+  .ms-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .ms-next{grid-column:1 / -1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--fp-border);padding-top:10px;font-size:.86rem}
+  .ms-chip{display:inline-flex;align-items:center;gap:6px;font-size:.74rem;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
+  .ms-chip .dot{width:7px;height:7px;border-radius:50%}
+  .ms-chip.prep{background:#FEF6E7;color:#B45309}.ms-chip.prep .dot{background:#D97706}
+  .ms-chip.ready{background:#EFF4FF;color:#2563EB}.ms-chip.ready .dot{background:#2563EB}
+  .ms-chip.active{background:#ECFDF3;color:#15803D}.ms-chip.active .dot{background:#16a34a}
+  .fp-dark .ms-chip.prep{background:#241a09}.fp-dark .ms-chip.ready{background:#101d33}.fp-dark .ms-chip.active{background:#0C2018}
+  .ms-pill{display:inline-flex;align-items:center;gap:6px;background:var(--fp-surface-2,#F8FAFC);border:1px solid var(--fp-border);border-radius:999px;padding:4px 11px;font-size:.8rem;font-weight:600;color:var(--fp-accent);cursor:pointer;text-decoration:none}
+  .ms-pill:hover{border-color:var(--fp-accent)}
+  .fp-dark .ms-pill{background:#0B1322}
+  .ms-done{color:#15803D;font-weight:600;font-size:.86rem;display:inline-flex;align-items:center;gap:6px}
+  .ms-legend{margin-top:16px;background:var(--fp-surface,#fff);border:1px solid var(--fp-border);border-radius:12px;padding:12px 14px;font-size:.82rem;color:var(--fp-primary)}
+  .ms-legend h3{font-size:.82rem;margin:0 0 8px;font-family:'Space Grotesk',sans-serif}
+  .ms-legend ul{margin:0;padding:0;list-style:none;display:grid;gap:7px}
+  .ms-legend li{display:flex;gap:9px;align-items:flex-start}
+  .ms-skel{height:86px;border-radius:14px;background:linear-gradient(90deg,var(--fp-surface,#fff),var(--fp-surface-2,#f1f5f9),var(--fp-surface,#fff));background-size:200% 100%;animation:msb 1.2s infinite;border:1px solid var(--fp-border)}
+  @keyframes msb{0%{background-position:200% 0}100%{background-position:-200% 0}}
+</style>
+</head>
+<body>
+  <div class="ms-wrap">
+    <button type="button" class="fp-back" onclick="(function(){try{if(history.length>1&&document.referrer&&document.referrer.indexOf(location.origin)===0&&document.referrer.indexOf('mes-societes.html')<0){history.back();return;}}catch(e){}location.href='dashboard.html';})()"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> Tableau de bord</button>
+
+    <div class="ms-head">
+      <div class="ms-label">Espace CEO</div>
+      <h1>Mes sociétés</h1>
+      <p>Retrouve un client, vois où en est sa mise en route, ouvre son espace ou reprends l'étape qui bloque.</p>
+    </div>
+
+    <div class="ms-toolbar">
+      <div class="ms-search"><i data-lucide="search" class="w-4 h-4"></i><input id="ms-q" type="text" placeholder="Rechercher une société…" autocomplete="off"></div>
+      <button class="btn btn-primary text-sm" id="ms-add"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter une société</button>
+    </div>
+
+    <div class="ms-list" id="ms-list">
+      <div class="ms-skel"></div><div class="ms-skel"></div><div class="ms-skel"></div>
+    </div>
+
+    <div class="ms-legend">
+      <h3>Les 3 statuts de mise en route</h3>
+      <ul>
+        <li><span class="ms-chip prep"><span class="dot"></span>En préparation</span> <span>Société créée, mais il manque des étapes clés (import véhicules/conducteurs, gestionnaire). <b>La création ou un import seul ne suffit pas.</b></span></li>
+        <li><span class="ms-chip ready"><span class="dot"></span>Prêt à démarrer</span> <span>Flotte importée et gestionnaire invité — en attente de sa 1ʳᵉ connexion (boîte mail &amp; invitations détaillées à l'étape suivante).</span></li>
+        <li><span class="ms-chip active"><span class="dot"></span>Actif</span> <span>Le gestionnaire utilise l'espace. Mise en route terminée.</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <script src="assets/js/supabase-client.js?v=20261207b"></script>
+  <script src="assets/js/app.min.js?v=20261207b"></script>
+  <script>
+  (function(){
+    const $ = id => document.getElementById(id);
+    const esc = s => (window.FP && FP.esc) ? FP.esc(s) : String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let AGG = {}, SOCS = [], filter = '';
+
+    function initials(name){ const w = String(name||'').trim().split(/\s+/).filter(Boolean); return ((w[0]||'')[0]||'')+((w[1]||'')[0]||w[0]&&w[0][1]||''); }
+    function socKey(v){ const s=(v==null||v==='')?'PXP':String(v); return s; }
+
+    // Statut + prochaine action d'une société, à partir des données réellement présentes.
+    // ⚠️ Règle documentée (PART 1) : la boîte mail et l'acceptation d'invitation (→ « Actif » automatique)
+    // arrivent à l'étape suivante ; ici « Actif » = PXP (société d'origine) ou drapeau d'activation stocké.
+    function statusOf(s){
+      const a = AGG[s] || { veh:0, cond:0, gest:0, active:false };
+      if (s === 'PXP' || a.active) return { st:'active', label:'Actif' };
+      if (a.veh > 0 && a.gest > 0) return { st:'ready', label:'Prêt à démarrer' };
+      return { st:'prep', label:'En préparation' };
+    }
+    function nextOf(s){
+      const a = AGG[s] || { veh:0, cond:0, gest:0 };
+      const st = statusOf(s).st;
+      if (st === 'active') return null;
+      if (a.veh === 0) return { t:'Importer les véhicules', go:'pages/vehicules.html' };
+      if (a.gest === 0) return { t:'Inviter le gestionnaire', go:'pages/parametres.html?pp=users' };
+      return { t:'Finaliser la mise en route', go:'pages/notifications.html' };
+    }
+
+    function render(){
+      const q = filter.trim().toLowerCase();
+      const rows = SOCS.filter(s => !q || s.toLowerCase().includes(q));
+      if (!rows.length){ $('ms-list').innerHTML = '<div class="ms-soc" style="color:var(--fp-muted)">Aucune société ne correspond.</div>'; return; }
+      $('ms-list').innerHTML = rows.map(s => {
+        const a = AGG[s] || { veh:0, cond:0 };
+        const sm = statusOf(s), nx = nextOf(s);
+        return `<div class="ms-soc">
+          <div class="ms-idn">
+            <div class="ms-av">${esc((initials(s)||s[0]||'?').toUpperCase())}</div>
+            <div style="min-width:0">
+              <div class="ms-nm">${esc(s)}</div>
+              <div class="ms-meta">${a.veh} véhicule${a.veh>1?'s':''} · ${a.cond} conducteur${a.cond>1?'s':''}</div>
+            </div>
+          </div>
+          <div class="ms-act">
+            <span class="ms-chip ${sm.st}"><span class="dot"></span>${esc(sm.label)}</span>
+            <button class="btn btn-outline text-sm" data-open="${esc(s)}">Ouvrir l'espace →</button>
+          </div>
+          <div class="ms-next">
+            ${nx ? `<span class="ms-label" style="margin:0">Prochaine action</span> <a class="ms-pill" data-next="${esc(s)}">${esc(nx.t)}</a>`
+                 : '<span class="ms-done"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Mise en route terminée</span>'}
+          </div>
+        </div>`;
+      }).join('');
+      if (window.lucide) try { lucide.createIcons(); } catch(e){}
+    }
+
+    function openSpace(s){ try { FP.setActiveSociete(s); } catch(e){} try { FP.warp && FP.warp('Ouverture de ' + s); } catch(e){} location.href = 'dashboard.html'; }
+    function goNext(s){ const nx = nextOf(s); if (!nx) { openSpace(s); return; } try { FP.setActiveSociete(s); } catch(e){} location.href = nx.go; }
+
+    // Agrégats inter-sociétés (le CEO lit toutes les sociétés via RLS). Requêtes légères (colonne societe).
+    async function loadAgg(){
+      const base = {};
+      SOCS.forEach(s => base[s] = { veh:0, cond:0, gest:0, active:false });
+      try {
+        const [veh, cond, prof] = await Promise.all([
+          FP.supabase.from('vehicules').select('societe'),
+          FP.supabase.from('conducteurs').select('societe'),
+          FP.supabase.from('profiles').select('societe,role,is_admin')
+        ]);
+        (veh.data||[]).forEach(r => { const k = socKey(r.societe); (base[k] = base[k] || {veh:0,cond:0,gest:0,active:false}).veh++; });
+        (cond.data||[]).forEach(r => { const k = socKey(r.societe); (base[k] = base[k] || {veh:0,cond:0,gest:0,active:false}).cond++; });
+        (prof.data||[]).forEach(r => {
+          const k = socKey(r.societe); const b = (base[k] = base[k] || {veh:0,cond:0,gest:0,active:false});
+          const role = String(r.role||'').toLowerCase();
+          if (r.is_admin !== true && (role === 'admin' || role === 'gestionnaire')) b.gest++;  // compte client (hors CEO)
+        });
+      } catch(e){ /* silencieux : on garde les compteurs à 0 */ }
+      // Les sociétés vues dans les données mais absentes de la liste → on ne les invente pas (annuaire = FP.getSocietes).
+      return base;
+    }
+
+    async function boot(){
+      // Contrôle fin CEO (super-admin) une fois app.js prêt.
+      try { if (FP.isSuperAdmin && !FP.isSuperAdmin()) { location.replace('dashboard.html'); return; } } catch(e){}
+      SOCS = (FP.getSocietes ? FP.getSocietes() : ['PXP']).slice();
+      AGG = await loadAgg();
+      render();
+      $('ms-q').addEventListener('input', e => { filter = e.target.value; render(); });
+      $('ms-list').addEventListener('click', e => {
+        const o = e.target.closest('[data-open]'); if (o){ openSpace(o.getAttribute('data-open')); return; }
+        const n = e.target.closest('[data-next]'); if (n){ goNext(n.getAttribute('data-next')); return; }
+      });
+      // « Ajouter une société » → MÊME assistant « Nouveau client » que Paramètres (source unique).
+      $('ms-add').addEventListener('click', () => { location.href = 'pages/parametres.html?pp=nouvelle-societe'; });
+    }
+
+    // Attend que FP + supabase soient prêts (app.js chargé).
+    (function wait(n){ if (window.FP && FP.supabase && FP.getSocietes) { boot(); } else if (n < 100) { setTimeout(() => wait(n+1), 50); } else { try { document.getElementById('ms-list').innerHTML = '<div class="ms-soc">Chargement impossible — recharge la page.</div>'; } catch(e){} } })(0);
+    if (window.lucide) try { lucide.createIcons(); } catch(e){}
+  })();
+  </script>
+</body>
+</html>
