@@ -1466,24 +1466,20 @@
     function render() {
       const socs = FP.getSocietes();
       let html = socs.map(s => `<button class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 ${s === cur ? 'font-bold' : ''}" data-soc="${s.replace(/"/g, '&quot;')}"><i data-lucide="building-2" class="w-4 h-4 text-slate-400"></i> ${s}${s === cur ? ' ✓' : ''}</button>`).join('');
-      html += `<button class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 ${cur === '__all__' ? 'font-bold' : ''}" data-soc="__all__"><i data-lucide="layers" class="w-4 h-4 text-slate-400"></i> Toutes les sociétés${cur === '__all__' ? ' ✓' : ''}</button>`;
+      // « Mes sociétés » = l'annuaire des clients (remplace l'ancienne vue cumulée « Toutes les sociétés »).
+      html += `<a href="mes-societes.html" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2" style="text-decoration:none;color:inherit"><i data-lucide="layout-grid" class="w-4 h-4 text-slate-400"></i> Mes sociétés</a>`;
       html += `<div class="border-t border-slate-100 my-1"></div>`;
-      html += `<button class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2" style="color:var(--fp-accent)" id="soc-add"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter une société</button>`;
+      // « Ajouter une société » → MÊME assistant « Nouveau client » que Paramètres (source unique).
+      html += `<a href="pages/parametres.html?pp=nouvelle-societe" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2" style="color:var(--fp-accent);text-decoration:none"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter une société</a>`;
       menu.innerHTML = html; lucide.createIcons();
     }
     btn.addEventListener('click', (e) => { e.stopPropagation(); render(); menu.classList.toggle('hidden'); });
     document.addEventListener('click', () => menu.classList.add('hidden'));
-    menu.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (e.target.closest('#soc-add')) {
-        const n = await FP.prompt('Nom de la nouvelle société :');
-        if (!n) return;
-        if (FP.addSociete(n)) { FP.setActiveSociete(n.trim()); try{FP.warp&&FP.warp('Changement de société');}catch(_){} location.reload(); }
-        else alert('Cette société existe déjà.');
-        return;
-      }
+    menu.addEventListener('click', (e) => {
+      // « Mes sociétés » et « Ajouter une société » sont des liens natifs (source unique : page annuaire
+      // + assistant Paramètres). Ici on ne gère que la BASCULE directe vers une société de la liste.
       const b = e.target.closest('[data-soc]');
-      if (b) { FP.setActiveSociete(b.dataset.soc); try{FP.warp&&FP.warp('Changement de société');}catch(_){} location.reload(); }
+      if (b) { e.stopPropagation(); FP.setActiveSociete(b.dataset.soc); try{FP.warp&&FP.warp('Changement de société');}catch(_){} location.reload(); }
     });
   })();
 

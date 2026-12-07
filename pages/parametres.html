@@ -3630,5 +3630,27 @@
   })();
 })();
 </script>
+<script>
+// Ouverture ciblée depuis « Mes sociétés » / le sélecteur CEO :
+//  ?pp=nouvelle-societe → ouvre l'assistant « Nouveau client » (MÊME flux, source unique)
+//  ?pp=users           → va à « Utilisateurs & accès »
+(function(){
+  try {
+    var pp = new URLSearchParams(location.search).get('pp'); if (!pp) return;
+    var tries = 0;
+    (function act(){
+      tries++;
+      if (pp === 'nouvelle-societe') {
+        var b = document.getElementById('btn-new-societe');
+        if (b) { try { b.scrollIntoView({behavior:'smooth',block:'center'}); } catch(e){} b.click(); return; }
+      } else if (pp === 'users') {
+        var u = document.getElementById('users-admin');
+        if (u && u.offsetParent !== null) { try { u.scrollIntoView({behavior:'smooth',block:'start'}); } catch(e){} return; }
+      }
+      if (tries < 30) setTimeout(act, 200);   // attend que le rôle (app.js async) ait affiché les blocs CEO
+    })();
+  } catch(e){}
+})();
+</script>
 </body>
 </html>
