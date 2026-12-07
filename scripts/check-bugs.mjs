@@ -242,6 +242,31 @@ try {
   }
 } catch (e) { /* jamais bloquant */ }
 
+// 11) SOURCE UNIQUE — modèle d'import (assets/js/import-template.js, utilisé par l'onboarding SANS app.js)
+//     DOIT avoir EXACTEMENT les mêmes colonnes, dans le même ordre, que l'import des pages Véhicules /
+//     Conducteurs (FP.injectDataIO). Sinon un client remplirait un modèle incompatible avec l'import.
+try {
+  const tplPath = join(ROOT, 'assets/js/import-template.js');
+  if (existsSync(tplPath)) {
+    const tpl = readFileSync(tplPath, 'utf8');
+    const sliceArray = (t, fromIdx) => { const s = t.indexOf('[', fromIdx); if (s < 0) return ''; let d = 0; for (let i = s; i < t.length; i++) { if (t[i] === '[') d++; else if (t[i] === ']') { d--; if (d === 0) return t.slice(s + 1, i); } } return ''; };
+    const tplLabels = (type) => { const i = tpl.indexOf(type + ':'); if (i < 0) return null; return [...sliceArray(tpl, i).matchAll(/label:\s*'([^']+)'/g)].map(m => m[1]); };
+    const pageLabels = (file) => {
+      const p = join(ROOT, file); if (!existsSync(p)) return null;
+      const t = readFileSync(p, 'utf8'); const io = t.indexOf('FP.injectDataIO({'); if (io < 0) return null;
+      const ci = t.indexOf('columns:', io); if (ci < 0) return null;
+      const block = sliceArray(t, ci); const out = [];
+      for (const m of block.matchAll(/\{[^{}]*\}/g)) { const e = m[0]; if (/readonly:\s*true/.test(e)) continue; const km = /key:\s*'([^']+)'/.exec(e); if (km && km[1] === 'id') continue; const lm = /label:\s*'([^']+)'/.exec(e); if (lm) out.push(lm[1]); }
+      return out;
+    };
+    for (const [type, file] of [['vehicules', 'pages/vehicules.html'], ['conducteurs', 'pages/conducteurs.html']]) {
+      const want = tplLabels(type), got = pageLabels(file);
+      if (!want || !got || !want.length || !got.length) { warn.push(`Garde modèle import : extraction impossible (${type} / ${file}) — vérifie manuellement.`); continue; }
+      if (want.join('|') !== got.join('|')) errors.push(`Modèle d'import DÉSYNCHRONISÉ (${type}) : assets/js/import-template.js ≠ colonnes d'import de ${file} (le client téléchargerait un modèle incompatible).\n   modèle : ${want.join(', ')}\n   import : ${got.join(', ')}\n   → aligne COLS dans import-template.js sur les colonnes de la page (mêmes libellés, même ordre).`);
+    }
+  }
+} catch (e) { warn.push('Garde modèle import non exécuté (' + String(e).slice(0, 80) + ').'); }
+
 // -- rapport --
 if (warn.length) for (const w of warn) console.log(`⚠️  ${w}`);
 if (errors.length) {
