@@ -239,6 +239,17 @@
   // Étiquette une nouvelle ligne avec la société active — UNIQUEMENT si on n'est pas sur "PXP"
   // (ainsi, tant qu'on reste sur PXP, on n'envoie rien de nouveau → aucun risque avant la migration SQL).
   function stampSociete(row) {
+    // ⚠️ ISOLATION IMPORT — si un import est EN COURS (FP.importScope a figé une société de destination),
+    // on étiquette avec CETTE société figée, même si l'utilisateur a basculé sur une autre entre-temps
+    // (autre onglet, localStorage partagé). Hors import, comportement inchangé = société active.
+    // Pendant un import on étiquette AUSSI pour PXP (pin explicite) → immunité totale au changement de
+    // société ; filterSociete traite `null` et `'PXP'` à l'identique, donc aucune régression d'affichage.
+    let pin = null;
+    try { if (window.FP && FP.importScope && FP.importScope.current()) pin = FP.importScope.current(); } catch (e) {}
+    if (pin) {
+      if (row && row.societe == null && pin !== '__all__') return { ...row, societe: pin };
+      return row;
+    }
     const s = activeSociete();
     if (row && row.societe == null && s && s !== 'PXP' && s !== '__all__') return { ...row, societe: s };
     return row;

@@ -7064,6 +7064,29 @@ FP.cartePicker = function (opts) {
 // === Multi-sociétés (vue admin) ===
 FP.activeSociete = () => { try { return localStorage.getItem('fp_societe') || 'PXP'; } catch (e) { return 'PXP'; } };
 FP.setActiveSociete = (s) => { try { localStorage.setItem('fp_societe', s || 'PXP'); } catch (e) {} };
+// ⚠️⚠️ ISOLATION IMPORT — SOCIÉTÉ DE DESTINATION FIGÉE (consigne explicite : un import lancé dans la
+// société A doit se TERMINER dans A, même si on bascule sur B pendant le traitement). Problème réel :
+// `fp_societe` vit dans localStorage, PARTAGÉ ENTRE ONGLETS → changer de société dans un 2e onglet
+// pendant qu'un import tourne dans le 1er ferait partir les lignes/fichiers suivants dans la mauvaise
+// société (stampSociete / storageDossierSociete lisent la société EN DIRECT à chaque écriture).
+// Solution : au LANCEMENT d'un import on FIGE la société de destination (begin) ; tant que le pin est
+// posé, stampSociete ET le chemin storage utilisent CE pin (pas le localStorage live) ; end() le lève.
+// Un seul import à la fois (le pin est global au tab) — suffisant : les imports sont séquentiels.
+FP.importScope = {
+  _pin: null,
+  // Fige la société de destination. En vue « Toutes les sociétés » (__all__) on ne sait pas où ranger
+  // → on BLOQUE (message clair) et on retourne null : l'appelant doit renoncer à l'import.
+  begin(action) {
+    let s = 'PXP'; try { s = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {}
+    if (s === '__all__') { try { FP.exigeSocieteChoisie(action || "d'importer"); } catch (e) {} return null; }
+    this._pin = s; return s;
+  },
+  end() { this._pin = null; },
+  // Société figée en cours (null si aucun import en cours).
+  current() { return this._pin; },
+  // Société EFFECTIVE pour une écriture : le pin s'il existe, sinon la société active.
+  effective() { if (this._pin) return this._pin; try { return (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { return 'PXP'; } }
+};
 // ⚠️ GARDE-FOU MULTI-SOCIÉTÉS (onboarding) : en vue « Toutes les sociétés » (__all__, réservée au CEO),
 // on ne sait pas à QUELLE société rattacher une NOUVELLE donnée → on bloque la CRÉATION (scan, ajout)
 // avec un message clair, pour ne jamais taguer un véhicule/conducteur/amende à la mauvaise société.
@@ -18551,9 +18574,11 @@ FP.SCAN_BUCKET = 'scans';
 // « societes/ » restent réservés à PXP). FP.storageSlug DOIT rester identique à public.fp_slug (SQL,
 // supabase/migrations/20261017090000_storage_cloisonnement_societes.sql) et à fpSlug (Edge Functions).
 FP.storageSlug = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'societe';
-FP.storageDossierSociete = () => {
-  let soc = 'PXP';
-  try { soc = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {}
+FP.storageDossierSociete = (soc) => {
+  // Argument explicite > société FIGÉE d'un import en cours (FP.importScope) > société active.
+  // → une pièce jointe importée dans la société A reste rangée dans societes/<A>/ même si on
+  //   bascule sur B pendant l'import (cf. FP.importScope).
+  if (!soc) { try { soc = (FP.importScope && FP.importScope.effective && FP.importScope.effective()) || (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { soc = 'PXP'; } }
   if (soc === '__all__') soc = 'PXP';   // CEO en vue « toutes sociétés » : rangé chez PXP (sa société)
   return 'societes/' + FP.storageSlug(soc);
 };
@@ -24897,9 +24922,10 @@ FP.injectDataIO = function (cfg) {
           : '<div style="color:#B91C1C;font-size:13px">Aucune colonne reconnue. Vérifie que la 1re ligne contient bien les en-têtes (ex. « Immat. », « Marque »…).</div>');
     }
     const imp = ov.querySelector('#fp-io-import');
-    imp.disabled = !nMap || !nRec;
+    let _all = false; try { _all = (FP.activeSociete && FP.activeSociete() === '__all__'); } catch (e) {}
+    imp.disabled = !nMap || !nRec || _all;              // __all__ : destination inconnue → import bloqué
     imp.style.opacity = imp.disabled ? '.5' : '';
-    imp.textContent = nRec && nMap ? ('Importer ' + nRec + ' ligne(s)') : 'Importer';
+    imp.textContent = _all ? 'Choisis une société d\'abord' : (nRec && nMap ? ('Importer ' + nRec + ' ligne(s)') : 'Importer');
   }
 
   function open() {
@@ -24912,6 +24938,7 @@ FP.injectDataIO = function (cfg) {
         + '<div style="font-weight:800;color:var(--fp-primary)"><i data-lucide="clipboard-paste" class="w-4 h-4" style="display:inline;vertical-align:-2px"></i> Importer par collage (Excel / Google Sheets)</div>'
         + '<button id="fp-io-close" style="border:none;background:transparent;cursor:pointer;color:#94A3B8;font-size:20px;line-height:1">&times;</button></div>'
         + '<div style="padding:18px;overflow:auto">'
+        + '<div id="fp-io-dest" style="font-size:13px;font-weight:700;margin:0 0 12px;padding:9px 12px;border-radius:9px;border:1px solid #BBF7D0;background:#F0FDF4;color:#166534"></div>'
         + '<p style="font-size:13px;color:#475569;margin-bottom:8px">Dans Excel/Sheets, sélectionne les cellules <b>avec la ligne d\'en-têtes</b>, copie (Ctrl+C) puis colle ici (Ctrl+V). Colonnes reconnues : <b>' + esc(cols.map(c => c.label).join(' · ')) + '</b>.</p>'
         + '<p style="font-size:12.5px;color:#475569;margin-bottom:10px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px">📄 <b>Nouveau client ?</b> <button id="fp-io-dl" type="button" style="border:none;background:transparent;color:var(--fp-accent,#F97316);font-weight:800;cursor:pointer;padding:0">Télécharger un modèle vierge (Excel)</button> à remplir dans Excel : les colonnes sont déjà dans le bon ordre, rien à deviner. Une <b>case vide n\'écrase jamais</b> une valeur, et le reste se complète ensuite (scans, IA). <button id="fp-io-tpl" type="button" style="border:none;background:transparent;color:#64748b;font-weight:700;cursor:pointer;padding:0">ou copier juste la ligne d\'en-têtes</button></p>'
         + '<textarea id="fp-io-text" placeholder="Colle ici tes cellules…" style="width:100%;min-height:120px;border:1px solid #CBD5E1;border-radius:8px;padding:8px 10px;font-family:ui-monospace,monospace;font-size:12px;resize:vertical"></textarea>'
@@ -24946,17 +24973,41 @@ FP.injectDataIO = function (cfg) {
       });
       ov.querySelector('#fp-io-import').onclick = async () => {
         if (!parsed.records.length) return;
+        // ⚠️ ISOLATION — on FIGE la société de destination AVANT d'écrire quoi que ce soit. Si on est
+        // en vue « Toutes les sociétés », begin() retourne null + affiche le message : on renonce (rien
+        // n'est importé). La société figée est transmise à onImport (opts.societe) ET respectée par
+        // stampSociete / storageDossierSociete jusqu'à end() — immunise contre un changement de société
+        // en cours de traitement (autre onglet).
+        const soc0 = FP.importScope ? FP.importScope.begin("d'importer") : ((FP.activeSociete && FP.activeSociete()) || 'PXP');
+        if (soc0 === null) return;                      // __all__ : import bloqué (message déjà affiché)
         const imp = ov.querySelector('#fp-io-import');
         imp.disabled = true; imp.style.opacity = '.6';
         const attEl = ov.querySelector('#fp-io-attendu');
         const attendu = (attEl && attEl.value !== '') ? Math.max(0, parseInt(attEl.value, 10) || 0) : null;
-        try { await cfg.onImport(parsed.records.slice(), { attendu: attendu, fichier: _fichier }); } catch (err) { console.error('[injectDataIO onImport]', err); if (FP.toast) FP.toast('Import : une erreur est survenue (voir console).'); }
+        try { await cfg.onImport(parsed.records.slice(), { attendu: attendu, fichier: _fichier, societe: soc0 }); }
+        catch (err) { console.error('[injectDataIO onImport]', err); if (FP.toast) FP.toast('Import : une erreur est survenue (voir console).'); }
+        finally { if (FP.importScope) FP.importScope.end(); }  // on lève TOUJOURS le pin (même en cas d'erreur)
         close();
         ta.value = ''; parsed = { records: [], mapped: [], ignored: [] };
       };
     }
     ov.querySelector('#fp-io-text').value = '';
     parsed = { records: [], mapped: [], ignored: [] };
+    // Bannière « Importer dans [société] » (consigne : afficher clairement la destination AVANT validation).
+    // En vue « Toutes les sociétés » : message bloquant + bouton Importer désactivé (on ne sait pas où ranger).
+    try {
+      const dest = ov.querySelector('#fp-io-dest');
+      let sa = 'PXP'; try { sa = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {}
+      if (dest) {
+        if (sa === '__all__') {
+          dest.style.borderColor = '#FECACA'; dest.style.background = '#FEF2F2'; dest.style.color = '#991B1B';
+          dest.innerHTML = '⚠️ Tu es sur « <b>Toutes les sociétés</b> » — choisis d\'abord LA société du client (sélecteur en haut) avant d\'importer, sinon la donnée ne serait rattachée à aucune société.';
+        } else {
+          dest.style.borderColor = '#BBF7D0'; dest.style.background = '#F0FDF4'; dest.style.color = '#166534';
+          dest.innerHTML = '📍 Import dans la société : <b>' + esc(sa) + '</b>';
+        }
+      }
+    } catch (e) {}
     render();
     ov.style.display = 'flex';
     setTimeout(() => { try { ov.querySelector('#fp-io-text').focus(); } catch (e) {} }, 30);
