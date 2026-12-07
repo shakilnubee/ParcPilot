@@ -2387,7 +2387,7 @@
   }
   function closeModal() { $('modal-backdrop').classList.remove('open'); }
 
-  function addDriver(e) {
+  async function addDriver(e) {
     e.preventDefault();
     const prenom = ($('f-prenom') ? $('f-prenom').value : '').trim();
     const nom = ($('f-nom') ? $('f-nom').value : '').trim();
@@ -2417,7 +2417,7 @@
     // prévient AVANT d'écraser — et on n'écrase JAMAIS un champ déjà rempli avec une case laissée vide.
     const _existing = condRow(key);
     if (_existing && !_existing.masque && (_existing.tel || _existing.email || _existing.permisNumero || _existing.poste)) {
-      const ok = window.confirm(`Un conducteur « ${_existing.name || name} » existe déjà avec des informations enregistrées.\n\nContinuer va COMPLÉTER sa fiche (les champs déjà remplis ne seront pas effacés). Voulez-vous continuer ?`);
+      const ok = await FP.confirm(`Un conducteur « ${_existing.name || name} » existe déjà avec des informations enregistrées.\n\nContinuer va COMPLÉTER sa fiche (les champs déjà remplis ne seront pas effacés). Voulez-vous continuer ?`);
       if (!ok) return;
     }
     // 1) Crée (ou complète) le conducteur. On n'inclut QUE les champs réellement saisis → une case vide
