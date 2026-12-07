@@ -54,6 +54,15 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
+### 07/12/2026 — Anti-spam du formulaire public « prospect » 🟢 (livré, migration prod appliquée)
+- **Besoin** : un spam crédible (tarifs + TVA) **suivi d'un lien externe** (`dropshare.online`) est arrivé **directement dans « Nouveaux »**. Protéger le formulaire sans compliquer la vie des vrais prospects.
+- **Cause confirmée** : les 2 formulaires publics (`index.html`, `login.html`) inséraient en direct via le rôle **anon** sous la policy `prospects_insert_anon WITH CHECK (true)` → **aucun contrôle serveur**, statut `nouveau` par défaut, aucun trigger. (L'anon ne peut rien **lire** : pas de fuite.) La base seule ne prouve pas l'origine robot (pas d'IP).
+- **Correctif** (PR #1625, fusionnée) :
+  - **Serveur** (`20261207120000_prospects_antispam.sql`) : déclencheur `BEFORE INSERT` qui, pour **toute** soumission publique (UI ou POST direct), valide champs + e-mail, **borne les longueurs**, **limite la fréquence par e-mail** (jamais par IP → pas de blocage d'un réseau d'entreprise), route **lien externe / signal suspect → `a_verifier`**, et **force le statut** côté serveur. Policy anon durcie.
+  - **Client** : **honeypot** anti-robot + `maxlength` sur les 2 formulaires. Écran **Prospects** : files **« À vérifier » / « Spam »** séparées (hors notification « Nouveau prospect »), message en **texte simple non cliquable**, actions **Déplacer vers Nouveau / Marquer spam / Réintégrer**.
+- **Vérifié en prod** (envois **fictifs** via clé publique, fiches de test supprimées ensuite) : démo normale → `nouveau` · spam avec lien → `a_verifier` · `statut:"gagne"` client → **forcé `nouveau`** · e-mail invalide → **refusé (400)** · répétition même e-mail → `a_verifier` dès le 3ᵉ. Migration testée sur **staging** puis appliquée en prod (accord Shakil, sauvegarde du 07/12 vérifiée, consignée au `JOURNAL.md`). `check-bugs`/`e2e`/`isolation`/`acces-anonyme` verts. HTML seul → pas de bump.
+- **Reste** : la fiche de spam existante (« David Dalidec », insérée avant le trigger) est restée `nouveau` → à reclasser en 1 clic (« Marquer comme spam ») depuis l'écran Prospects si souhaité.
+
 ### 04/12/2026 — Fausse alerte « Conducteur sans e-mail » après renommage 🟢 (PR ouverte)
 - **Besoin** : l'alerte Suivi & alertes → Alertes → Conducteurs signalait « Daniel C — GM-548-QA » comme **sans e-mail**, alors que la fiche **Daniel CALVO** (conducteur du véhicule) a bien une adresse. Régression du renommage des deux Daniel.
 - **Cause** : l'alerte re-résolvait le conducteur **par le nom** `vehicules.chauffeur` (resté « Daniel C », abrégé/périmé) → prénom « Daniel » **ambigu** (2 fiches) → non résolu → faux positif. L'affectation **active** du véhicule pointe pourtant la clé stable **`daniel`** (= CALVO, avec e-mail).
