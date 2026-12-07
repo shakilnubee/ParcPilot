@@ -578,12 +578,14 @@
     <div id="pp-ok" class="pp-ok pp-hide">✓ Merci ! Votre demande est bien envoyée. On vous recontacte très vite.</div>
     <div id="pp-err" class="pp-err pp-hide"></div>
     <form id="pp-form">
+      <!-- Piège anti-robot (honeypot) : invisible pour un humain ; un robot le remplit → on ignore l'envoi. -->
+      <div aria-hidden="true" style="position:absolute!important;left:-9999px!important;top:-9999px!important;width:1px;height:1px;overflow:hidden"><label>Ne pas remplir<input type="text" id="pp-hp" name="pp_company_url" tabindex="-1" autocomplete="off" /></label></div>
       <div class="pp-field"><label for="pp-prenom">Prénom *</label><input type="text" id="pp-prenom" required placeholder="Ex. : Jean" autocomplete="given-name" /></div>
       <div class="pp-field"><label for="pp-nom">Nom *</label><input type="text" id="pp-nom" required placeholder="Ex. : Dupont" autocomplete="family-name" /></div>
       <div class="pp-field"><label for="pp-email">E-mail *</label><input type="email" id="pp-email" required placeholder="vous@email.com" autocomplete="email" /></div>
       <div class="pp-field"><label for="pp-tel">Téléphone</label><input type="tel" id="pp-tel" placeholder="06 12 34 56 78" autocomplete="tel" /></div>
       <div class="pp-field"><label for="pp-societe">Société</label><input type="text" id="pp-societe" placeholder="Nom de votre société" autocomplete="organization" /></div>
-      <div class="pp-field"><label for="pp-message">Décrivez votre besoin</label><textarea id="pp-message" placeholder="Taille de flotte, ce que vous cherchez, vos contraintes…"></textarea></div>
+      <div class="pp-field"><label for="pp-message">Décrivez votre besoin</label><textarea id="pp-message" maxlength="2000" placeholder="Taille de flotte, ce que vous cherchez, vos contraintes…"></textarea></div>
       <button type="submit" id="pp-send"><i data-lucide="send" class="w-4 h-4"></i> Envoyer ma demande</button>
     </form>
   </div>
@@ -619,6 +621,8 @@
     e.preventDefault();
     var sendBtn = document.getElementById('pp-send');
     okEl.classList.add('pp-hide'); errEl.classList.add('pp-hide');
+    // Honeypot : rempli = robot → on fait comme si c'était envoyé, sans rien insérer.
+    var ppHp = document.getElementById('pp-hp'); if (ppHp && ppHp.value) { document.getElementById('pp-form').reset(); okEl.classList.remove('pp-hide'); return; }
     var ppPrenom = document.getElementById('pp-prenom').value.trim(), ppNom = document.getElementById('pp-nom').value.trim();
     var rec = {
       // Saisie séparée Prénom/Nom ; stockage combiné « Prénom Nom » (compatibilité prospects.nom, pas de nouvelle colonne).

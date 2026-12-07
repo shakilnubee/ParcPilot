@@ -257,12 +257,14 @@
       <div id="prospect-ok" class="ok-box hidden">✓ Merci ! Ta demande est bien envoyée. On te recontacte très vite.</div>
       <div id="prospect-err" class="error-box hidden"></div>
       <form id="prospect-form">
+        <!-- Piège anti-robot (honeypot) : invisible pour un humain ; un robot le remplit → on ignore l'envoi. -->
+        <div aria-hidden="true" style="position:absolute!important;left:-9999px!important;top:-9999px!important;width:1px;height:1px;overflow:hidden"><label>Ne pas remplir<input type="text" id="p-hp" name="p_company_url" tabindex="-1" autocomplete="off" /></label></div>
         <div class="field"><label for="p-prenom">Prénom *</label><div class="inwrap"><input type="text" id="p-prenom" required placeholder="Ex. : Jean" autocomplete="given-name" style="padding-left:.9rem" /></div></div>
         <div class="field"><label for="p-nom">Nom *</label><div class="inwrap"><input type="text" id="p-nom" required placeholder="Ex. : Dupont" autocomplete="family-name" style="padding-left:.9rem" /></div></div>
         <div class="field"><label for="p-email">E-mail *</label><div class="inwrap"><input type="email" id="p-email" required placeholder="ton@email.com" autocomplete="email" style="padding-left:.9rem" /></div></div>
         <div class="field"><label for="p-tel">Téléphone</label><div class="inwrap"><input type="tel" id="p-tel" placeholder="06 12 34 56 78" autocomplete="tel" style="padding-left:.9rem" /></div></div>
         <div class="field"><label for="p-societe">Société</label><div class="inwrap"><input type="text" id="p-societe" placeholder="Nom de ta société" autocomplete="organization" style="padding-left:.9rem" /></div></div>
-        <div class="field"><label for="p-message">Décris ton besoin (optionnel)</label><div class="inwrap"><textarea id="p-message" placeholder="Ta taille de flotte, ce que tu cherches, tes contraintes…"></textarea></div></div>
+        <div class="field"><label for="p-message">Décris ton besoin (optionnel)</label><div class="inwrap"><textarea id="p-message" maxlength="2000" placeholder="Ta taille de flotte, ce que tu cherches, tes contraintes…"></textarea></div></div>
         <button type="submit" id="p-send"><i data-lucide="send" class="w-4 h-4"></i> Envoyer ma demande</button>
       </form>
     </div>
@@ -516,6 +518,8 @@
       e.preventDefault();
       const okEl = document.getElementById('prospect-ok'), errEl = document.getElementById('prospect-err'), sendBtn = document.getElementById('p-send');
       okEl.classList.add('hidden'); errEl.classList.add('hidden');
+      // Honeypot : rempli = robot → on fait comme si c'était envoyé, sans rien insérer.
+      const pHp = document.getElementById('p-hp'); if (pHp && pHp.value) { document.getElementById('prospect-form').reset(); okEl.classList.remove('hidden'); return; }
       const pPrenom = document.getElementById('p-prenom').value.trim(), pNom = document.getElementById('p-nom').value.trim();
       const rec = {
         // Saisie séparée Prénom/Nom ; stockage combiné « Prénom Nom » (compatibilité prospects.nom, pas de nouvelle colonne).

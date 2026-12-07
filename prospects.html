@@ -92,9 +92,19 @@
       ['gagne', 'Gagné', '#10B981'],
       ['perdu', 'Perdu', '#94A3B8'],
     ];
+    // Files de TRIAGE (hors pipeline commercial) : une demande douteuse n'entre PAS dans
+    // « Nouveau » et ne déclenche AUCUNE notification tant que le propriétaire ne l'a pas validée.
+    const TRIAGE = [
+      ['a_verifier', 'À vérifier', '#D97706'],
+      ['spam', 'Spam', '#64748B'],
+    ];
     const STAGE_LABEL = Object.fromEntries(STAGES.map(s => [s[0], s[1]]));
     const STAGE_COLOR = Object.fromEntries(STAGES.map(s => [s[0], s[2]]));
-    const stageOf = (p) => { const s = (p.statut || 'nouveau'); if (STAGE_LABEL[s]) return s; if (s === 'traite') return 'gagne'; return 'nouveau'; };
+    const ALL_LABEL = Object.assign({}, STAGE_LABEL, Object.fromEntries(TRIAGE.map(s => [s[0], s[1]])));
+    const ALL_COLOR = Object.assign({}, STAGE_COLOR, Object.fromEntries(TRIAGE.map(s => [s[0], s[2]])));
+    // Bucket d'affichage : a_verifier / spam gardent leur PROPRE file (jamais fondus dans « nouveau »).
+    const bucketOf = (p) => { const s = (p.statut || 'nouveau'); if (s === 'a_verifier' || s === 'spam') return s; if (STAGE_LABEL[s]) return s; if (s === 'traite') return 'gagne'; return 'nouveau'; };
+    const isTriage = (p) => { const b = bucketOf(p); return b === 'a_verifier' || b === 'spam'; };
     let all = [], filter = 'all';
 
     (async () => {
@@ -126,28 +136,36 @@
       all = data || []; render();
     }
     function renderFilters(){
-      const counts = {}; all.forEach(p => { const s = stageOf(p); counts[s] = (counts[s] || 0) + 1; });
+      const counts = {}; all.forEach(p => { const s = bucketOf(p); counts[s] = (counts[s] || 0) + 1; });
+      const nPipe = all.filter(p => !isTriage(p)).length;
       const chip = (f, label, n) => `<button class="filter-chip ${filter === f ? 'active' : ''}" data-f="${f}">${label}${n ? ` <span style="font-weight:800">${n}</span>` : ''}</button>`;
-      let html = chip('all', 'Tous', all.length);
+      // « Tous » = les vrais prospects (pipeline) ; les files de triage sont séparées à droite.
+      let html = chip('all', 'Tous', nPipe);
       STAGES.forEach(([k, label]) => { html += chip(k, label, counts[k] || 0); });
+      const nAV = counts['a_verifier'] || 0, nSpam = counts['spam'] || 0;
+      html += '<span style="width:1px;height:20px;background:var(--fp-border);display:inline-block;margin:0 4px;vertical-align:middle"></span>';
+      html += `<button class="filter-chip ${filter === 'a_verifier' ? 'active' : ''}" data-f="a_verifier" style="border-color:#D9770655">⚠️ À vérifier${nAV ? ` <span style="font-weight:800">${nAV}</span>` : ''}</button>`;
+      if (nSpam || filter === 'spam') html += `<button class="filter-chip ${filter === 'spam' ? 'active' : ''}" data-f="spam">🚫 Spam${nSpam ? ` <span style="font-weight:800">${nSpam}</span>` : ''}</button>`;
       $('p-filters').innerHTML = html;
     }
     function render(){
       renderFilters();
-      const list = all.filter(p => filter === 'all' ? true : stageOf(p) === filter)
+      // « Tous » = pipeline (vrais prospects) ; une file de triage ne s'affiche que si on la sélectionne.
+      const list = all.filter(p => filter === 'all' ? !isTriage(p) : bucketOf(p) === filter)
         .sort((a, b) => (new Date(b.created_at)) - (new Date(a.created_at)));
-      const nNew = all.filter(p => stageOf(p) === 'nouveau').length;
-      const nEnCours = all.filter(p => ['contacte', 'demo', 'devis'].includes(stageOf(p))).length;
-      const nGagne = all.filter(p => stageOf(p) === 'gagne').length;
+      const nNew = all.filter(p => bucketOf(p) === 'nouveau').length;
+      const nEnCours = all.filter(p => ['contacte', 'demo', 'devis'].includes(bucketOf(p))).length;
+      const nGagne = all.filter(p => bucketOf(p) === 'gagne').length;
+      const nAV = all.filter(p => bucketOf(p) === 'a_verifier').length;
       $('p-sub').innerHTML = all.length
-        ? `${nNew ? `<span class="badge-n">${nNew}</span> nouveau(x) · ` : ''}${nEnCours} en cours · ${nGagne} gagné(s). Fais avancer chaque prospect avec le menu d'étape.`
+        ? `${nNew ? `<span class="badge-n">${nNew}</span> nouveau(x) · ` : ''}${nEnCours} en cours · ${nGagne} gagné(s)${nAV ? ` · <span style="color:#D97706;font-weight:700">${nAV} à vérifier</span>` : ''}. Fais avancer chaque prospect avec le menu d'étape.`
         : 'Aucun prospect pour le moment.';
       if (!list.length) { $('p-list').innerHTML = '<div class="text-sm text-slate-400">Aucun prospect à cette étape.</div>'; if (window.lucide) lucide.createIcons(); return; }
-      $('p-list').innerHTML = list.map(card).join('');
+      $('p-list').innerHTML = list.map(p => isTriage(p) ? triageCard(p) : card(p)).join('');
       if (window.lucide) lucide.createIcons();
     }
     function card(p){
-      const st = stageOf(p);
+      const st = bucketOf(p);
       const tel = p.tel ? String(p.tel).replace(/\s/g, '') : '';
       const opts = STAGES.map(([k, label]) => `<option value="${k}" ${st === k ? 'selected' : ''}>${label}</option>`).join('');
       return `<div class="p-card" data-id="${esc(p.id)}" style="border-left:4px solid ${STAGE_COLOR[st]}">
@@ -168,6 +186,38 @@
         </div>
       </div>`;
     }
+    // Carte de TRIAGE (À vérifier / Spam). Message + coordonnées affichés en TEXTE SIMPLE :
+    // aucun lien cliquable, aucun aperçu, aucun chargement externe. Un lien ne supprime jamais
+    // la demande — le propriétaire décide : « Déplacer vers Nouveau » (vrai prospect) ou « Spam ».
+    function triageCard(p){
+      const b = bucketOf(p);
+      const color = ALL_COLOR[b];
+      const note = b === 'spam'
+        ? 'Classée comme spam. Réintègre-la si c\'est en fait une vraie demande.'
+        : '⚠️ À vérifier — lien externe ou signal suspect détecté. Le message est affiché en texte simple (aucun lien cliquable). Déplace vers « Nouveau » si la demande est légitime.';
+      const actions = b === 'spam'
+        ? `<button class="btn text-sm" data-act="to-averifier" style="color:#D97706"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Réintégrer (À vérifier)</button>`
+        : `<button class="btn text-sm" data-act="to-nouveau" style="color:#16a34a"><i data-lucide="check" class="w-4 h-4"></i> Déplacer vers « Nouveau »</button>
+           <button class="btn text-sm" data-act="to-spam" style="color:#64748B"><i data-lucide="ban" class="w-4 h-4"></i> Marquer comme spam</button>`;
+      return `<div class="p-card" data-id="${esc(p.id)}" style="border-left:4px solid ${color};background:${b === 'spam' ? '#F8FAFC' : '#FFFBEB'}">
+        <div class="flex items-start justify-between gap-2 flex-wrap">
+          <div>
+            <div class="font-bold text-slate-900">${esc(p.nom || '—')} <span class="badge-n" style="background:${color};vertical-align:middle">${esc(ALL_LABEL[b] || b)}</span></div>
+            <div class="text-sm text-slate-500 mt-0.5">${esc(p.societe || '')}${p.societe ? ' · ' : ''}${fmt(p.created_at)}</div>
+          </div>
+        </div>
+        <div class="text-xs mt-1.5" style="color:${color};font-weight:600">${esc(note)}</div>
+        <div class="flex flex-wrap gap-3 mt-2 text-sm text-slate-600">
+          ${p.email ? `<span class="inline-flex items-center gap-1"><i data-lucide="mail" class="w-4 h-4"></i> ${esc(p.email)}</span>` : ''}
+          ${p.tel ? `<span class="inline-flex items-center gap-1"><i data-lucide="phone" class="w-4 h-4"></i> ${esc(p.tel)}</span>` : ''}
+        </div>
+        ${p.message ? `<div class="text-sm text-slate-700 mt-2 p-2.5 rounded-lg" style="background:#fff;border:1px dashed var(--fp-border);word-break:break-word;white-space:pre-wrap">${esc(p.message)}</div>` : ''}
+        <div class="flex gap-2 mt-3 flex-wrap">
+          ${actions}
+          <button class="btn text-sm text-red-600 hover:bg-red-50" data-act="del"><i data-lucide="trash-2" class="w-4 h-4"></i> Supprimer</button>
+        </div>
+      </div>`;
+    }
     async function onChange(e){
       const sel = e.target.closest('.p-stage'); if (!sel) return;
       const card = sel.closest('[data-id]'); const id = card && card.getAttribute('data-id'); if (!id) return;
@@ -179,11 +229,21 @@
     async function onClick(e){
       const btn = e.target.closest('[data-act]'); if (!btn) return;
       const card = btn.closest('[data-id]'); const id = card && card.getAttribute('data-id'); if (!id) return;
-      if (btn.getAttribute('data-act') === 'del') {
+      const act = btn.getAttribute('data-act');
+      if (act === 'del') {
         if (!await PPconfirm('Supprimer ce prospect ?')) return;
         const { error } = await client.from('prospects').delete().eq('id', id);
         if (error) { alert('Erreur : ' + error.message); return; }
         all = all.filter(p => p.id !== id); render();
+        return;
+      }
+      // Triage : déplacer vers Nouveau (vrai prospect) / marquer Spam / réintégrer.
+      const MAP = { 'to-nouveau': 'nouveau', 'to-spam': 'spam', 'to-averifier': 'a_verifier' };
+      if (MAP[act]) {
+        const statut = MAP[act];
+        const { error } = await client.from('prospects').update({ statut }).eq('id', id);
+        if (error) { alert('Erreur : ' + error.message); return; }
+        const p = all.find(x => x.id === id); if (p) p.statut = statut; render();
       }
     }
   })();
