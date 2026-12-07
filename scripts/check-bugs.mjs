@@ -192,7 +192,11 @@ for (const h of htmlFiles()) {
 //     « FP.confirm ? … : confirm(…) » (FP.confirm sur la ligne) et on NE cible PAS alert() (déjà redirigé
 //     vers FP.alert par app.js, + replis légitimes « else alert »/gardes window.FP). Exception justifiée →
 //     « pp-allow:confirm-natif » SUR la ligne (avec commentaire).
-const CONFIRM_NATIF = /(?:^|[^.\w])confirm\s*\(/;
+// Attrape `confirm(` nu ET `window.confirm(` / `self.confirm(` / `globalThis.confirm(`
+// (la 1re alternative exclut un point devant « confirm » → ratait `window.confirm(`).
+// Les lignes du repli légitime « FP.confirm ? await FP.confirm(…) : window.confirm(…) » restent
+// ignorées par le garde `FP.confirm` ci-dessous (elles contiennent `FP.confirm`).
+const CONFIRM_NATIF = /(?:^|[^.\w])confirm\s*\(|(?:window|self|globalThis)\.confirm\s*\(/;
 for (const h of htmlFiles()) {
   const txt = readFileSync(h, 'utf8');
   if (!/assets\/js\/app(\.min)?\.js/.test(txt)) continue;      // uniquement les écrans applicatifs (app.js chargé)

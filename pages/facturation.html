@@ -318,9 +318,9 @@
   //    On fait donc : (1) écriture AUTORITAIRE du forfait/paiements SANS cette clé, puis (2) FP.removeSociete
   //    (registre + TOMBSTONE synchronisé) qui la fait disparaître PARTOUT et l'empêche de revenir via synchro.
   //    Les véhicules/données déjà en base ne sont pas touchés (isolés par RLS), juste plus sélectionnables.
-  function supprimerClient(soc){
+  async function supprimerClient(soc){
     if (!soc) return;
-    const ok = window.confirm('Retirer « ' + soc + ' » de la liste des clients / sociétés ?\n\nSes véhicules et données déjà enregistrés restent en base (isolés), mais la société ne sera plus proposée nulle part. Tu pourras la recréer dans Paramètres si besoin.');
+    const ok = await FP.confirm('Retirer « ' + soc + ' » de la liste des clients / sociétés ?\n\nSes véhicules et données déjà enregistrés restent en base (isolés), mais la société ne sera plus proposée nulle part. Tu pourras la recréer dans Paramètres si besoin.');
     if (!ok) return;
     // (1) Retire le forfait + les paiements de ce client — écriture autoritaire (drop explicite de la clé).
     try {

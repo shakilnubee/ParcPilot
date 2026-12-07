@@ -2990,7 +2990,7 @@
     listEl.addEventListener('click', async (ev) => {
       const ed = ev.target.closest('.proprio-edit'); const del = ev.target.closest('.proprio-del');
       if (ed) { if (!canEdit()) { if (FP.toast) FP.toast('Réservé à l\'administrateur.'); return; } const e = ents().find(x => x.id === ed.getAttribute('data-id')); if (e) { const r = await FP.newProprietaireModal(e); if (r) { renderList(); renderAnalyse(); if (FP.toast) FP.toast('✓ Entité mise à jour'); } } return; }
-      if (del) { if (!canEdit()) { if (FP.toast) FP.toast('Réservé à l\'administrateur.'); return; } const id = del.getAttribute('data-id'); const e = ents().find(x => x.id === id); const ok = window.confirm(`Supprimer l'entité « ${e ? e.nom : ''} » du référentiel ?\n\nLes fiches véhicules ne sont PAS modifiées (leur libellé reste tel quel).`); if (ok) { FP.removeProprietaire(id); renderList(); renderAnalyse(); } return; }
+      if (del) { if (!canEdit()) { if (FP.toast) FP.toast('Réservé à l\'administrateur.'); return; } const id = del.getAttribute('data-id'); const e = ents().find(x => x.id === id); const ok = await FP.confirm(`Supprimer l'entité « ${e ? e.nom : ''} » du référentiel ?\n\nLes fiches véhicules ne sont PAS modifiées (leur libellé reste tel quel).`); if (ok) { FP.removeProprietaire(id); renderList(); renderAnalyse(); } return; }
     });
     const anBox = g('proprio-analyse'); if (anBox) anBox.addEventListener('click', async (ev) => {
       const go = ev.target.closest('.proprio-attach-go'); const cr = ev.target.closest('.proprio-create');
