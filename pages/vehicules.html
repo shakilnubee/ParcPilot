@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261204i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261207a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261207a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261207a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261207a">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1305,8 +1305,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204i"></script>
-<script src="../assets/js/supabase-client.js?v=20261204i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261207a"></script>
+<script src="../assets/js/supabase-client.js?v=20261207a"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1322,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261207a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261204i"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261204i"></script>
+<script src="../assets/js/fleet-docs.js?v=20261207a"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261207a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261204i"></script><script>
+<script src="../assets/js/app.min.js?v=20261207a"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -5645,34 +5645,59 @@
       { key: 'puissanceFiscale', label: 'Puissance fiscale', format: FP.csv.numFormat, parse: FP.csv.numParse },
     ],
     getRows: () => filtered(),
-    onImport: (records) => {
+    onImport: async (records) => {
       let added = 0, updated = 0, skipped = 0;
       const _isEmpty = x => x == null || x === '' || (Array.isArray(x) && !x.length);
+      const LBL = { marque: 'Marque', modele: 'Modèle', groupes: 'Groupes', categorie: 'Catégorie', km: 'Km', chauffeur: 'Chauffeur', statut: 'Statut', prochainCT: 'Prochain CT', dateMiseEnCirculation: 'Mise en circulation', vin: 'VIN', carburant: 'Carburant', proprietaire: 'Propriétaire juridique', entiteRattachement: 'Entité de rattachement', modeDetention: 'Mode de détention', paysImmat: "Pays d'immatriculation", valeurAchat: "Valeur d'achat", co2: 'CO2 (g/km)', puissanceFiscale: 'Puissance fiscale' };
+      const fmtVal = v => Array.isArray(v) ? v.join(' | ') : String(v == null ? '' : v);
+      const plan = [];
       records.forEach(raw => {
-        // ⚠️ Ne JAMAIS écraser une valeur existante avec une cellule VIDE du collage : on ne garde
-        // que les champs réellement renseignés (comme l'import conducteurs). Une cellule vide = « ne
-        // touche pas à ce champ » (sinon un ré-import qui met à jour effacerait chauffeur/km/statut…).
+        // ⚠️ Une cellule VIDE n'écrase jamais (on ne garde que les champs réellement renseignés).
         const rec = {};
         Object.keys(raw).forEach(k => { if (!_isEmpty(raw[k])) rec[k] = raw[k]; });
         if (rec.groupes && !Array.isArray(rec.groupes)) delete rec.groupes;
         if (rec.immat) rec.immat = String(rec.immat).toUpperCase().trim();
         // Résolution : par id d'abord, sinon par immatriculation via l'anti-doublon central FP.dupe
-        // → un ré-import du même véhicule MET À JOUR la fiche au lieu de créer un doublon.
+        // (tolère tirets/espaces) → un ré-import du même véhicule MET À JOUR au lieu de dupliquer.
         let v = rec.id ? data.vehicules.find(x => x.id === rec.id) : null;
         if (!v && rec.immat && FP.dupe) v = FP.dupe.find('vehicules', rec, data.vehicules);
-        let isNew = false;
-        if (v) { Object.assign(v, rec); updated++; }
-        else {
-          if (!rec.immat) { skipped++; return; } // sans immatriculation = ligne inexploitable
-          isNew = true;
-          // Valeurs par défaut d'abord, cellules renseignées ensuite (une cellule vide n'écrase pas le défaut).
-          v = Object.assign({ id: 'V-IMP-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), groupes: ['non-classe'], statut: 'actif', km: 0 }, rec);
-          data.vehicules.push(v); added++;
+        if (!v) {
+          if (!rec.immat) { skipped++; return; }   // sans immatriculation = ligne inexploitable
+          plan.push({ isNew: true, rec });
+          return;
         }
-        persistVehicleUpsert(v, isNew);
+        // Véhicule existant → ne JAMAIS écraser une valeur différente sans accord (on remplit les vides,
+        // et on COLLECTE les conflits pour demander confirmation). L'immatriculation (clé) n'est pas touchée.
+        const label = (FP.immatFmt ? FP.immatFmt(v.immat) : v.immat) + (v.marque ? ' · ' + v.marque + ' ' + (v.modele || '') : '');
+        const changes = {}, conflicts = [];
+        Object.keys(rec).forEach(k => {
+          if (k === 'id' || k === 'immat') return;             // clé de la fiche → jamais modifiée ici
+          const nv = fmtVal(rec[k]), ov = fmtVal(v[k]);
+          if (ov && nv && ov !== nv) conflicts.push({ id: v.id, label, champ: k, champLabel: LBL[k] || k, ancienne: ov, nouvelle: nv });
+          else if (!ov) changes[k] = rec[k];                   // remplit un champ vide
+        });
+        plan.push({ isNew: false, v, rec, changes, conflicts });
+      });
+      const allConf = plan.flatMap(p => p.conflicts || []);
+      let approved = new Set();
+      if (allConf.length && FP.confirmEcrasementImport) {
+        const r = await FP.confirmEcrasementImport(allConf);
+        if (r && r.cancelled) { FP.toast('Import annulé — rien n\'a été modifié.'); return; }
+        approved = (r && r.approved) || new Set();
+      }
+      let nEcr = 0;
+      plan.forEach(p => {
+        if (p.isNew) {
+          const v = Object.assign({ id: 'V-IMP-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), groupes: ['non-classe'], statut: 'actif', km: 0 }, p.rec);
+          data.vehicules.push(v); added++; persistVehicleUpsert(v, true);
+          return;
+        }
+        p.conflicts.forEach(c => { if (approved.has(c.id + '::' + c.champ)) { p.changes[c.champ] = p.rec[c.champ]; nEcr++; } });
+        if (!Object.keys(p.changes).length) return;            // rien à écrire pour cette fiche
+        Object.assign(p.v, p.changes); updated++; persistVehicleUpsert(p.v, false);
       });
       renderTabBar(); renderKPIs(); renderTable();
-      FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour${skipped ? `, ${skipped} ligne(s) ignorée(s) (sans immatriculation)` : ''}.`);
+      FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour${nEcr ? `, ${nEcr} valeur(s) remplacée(s)` : ''}${skipped ? `, ${skipped} ignorée(s) (sans immatriculation)` : ''}.`);
     },
   });
 

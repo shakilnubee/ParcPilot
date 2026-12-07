@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261204i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261207a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Conducteurs — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261204i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261207a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261204i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261207a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261204i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261207a">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -701,8 +701,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261204i"></script>
-<script src="../assets/js/supabase-client.js?v=20261204i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261207a"></script>
+<script src="../assets/js/supabase-client.js?v=20261207a"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -718,12 +718,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261204i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261207a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261204i"></script>
-<script src="../assets/js/app.min.js?v=20261204i"></script>
+<script src="../assets/js/fleet-docs.js?v=20261207a"></script>
+<script src="../assets/js/app.min.js?v=20261207a"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -3559,19 +3559,52 @@
         points: d.amendes.reduce((s, a) => s + (Number(a.points) || 0), 0),
       };
     }),
-    onImport: (records) => {
-      let added = 0, updated = 0;
+    onImport: async (records) => {
+      let added = 0, updated = 0, skipped = 0;
+      const FIELDS = [['nom', 'Nom'], ['prenom', 'Prénom'], ['dateNaissance', 'Date de naissance'], ['adresse', 'Adresse'], ['tel', 'Téléphone'], ['email', 'Email'], ['note', 'Note']];
+      const assigned = new Set();                                  // clés attribuées DANS ce lot (anti-collision homonymes)
+      const estPris = (k) => !!(k && (condRow(k) || assigned.has(k)));
+      const plan = [];
       records.forEach(rec => {
-        const key = (rec.key && rec.key.trim()) ? rec.key.trim().toLowerCase() : normPrenom(rec.name);
-        if (!key) return;
-        const known = drivers.find(d => d.key === key);
-        const changes = {};
-        ['name', 'nom', 'prenom', 'dateNaissance', 'adresse', 'tel', 'email', 'note'].forEach(f => { if (rec[f]) changes[f] = rec[f]; });
-        if (!known) { changes.manuel = true; added++; } else { updated++; }
-        upsertCond(key, changes);
+        // Nom complet = colonne « Conducteur », sinon « Prénom Nom ». ⚠️ JAMAIS le prénom seul pour la clé.
+        const fullName = (rec.name && String(rec.name).trim()) || [rec.prenom, rec.nom].map(s => String(s || '').trim()).filter(Boolean).join(' ');
+        const explicitKey = (rec.key && String(rec.key).trim()) ? String(rec.key).trim().toLowerCase() : '';
+        if (!explicitKey && !fullName) { skipped++; return; }      // ni clé ni nom → inexploitable
+        let key = explicitKey;
+        if (!key) { try { key = FP.condKeyParNom ? FP.condKeyParNom(fullName) : null; } catch (e) { key = null; } }  // même personne déjà enregistrée ? (homonyme-safe)
+        const existing = key ? condRow(key) : null;
+        const isNew = !existing;
+        if (!key) { key = FP.condKeyNouveau ? FP.condKeyNouveau(fullName, rec.nom, estPris) : normPrenom(fullName); }  // nouveau → clé unique (prénom, sinon prénom-nom)
+        if (!key) { skipped++; return; }
+        assigned.add(key);
+        const displayNom = (rec.name && String(rec.name).trim()) || (rec.prenom && String(rec.prenom).trim()) || fullName;
+        const changes = {}, conflicts = [];
+        FIELDS.forEach(([f, lbl]) => {
+          const nv = rec[f] != null ? String(rec[f]).trim() : '';
+          if (!nv) return;                                         // cellule vide → ne touche à rien
+          const ov = existing && existing[f] != null ? String(existing[f]).trim() : '';
+          if (ov && ov !== nv) conflicts.push({ id: key, label: displayNom || key, champ: f, champLabel: lbl, ancienne: ov, nouvelle: rec[f] });
+          else if (!ov) changes[f] = rec[f];                       // remplit un champ vide (jamais un conflit)
+        });
+        if (isNew) { changes.manuel = true; if (displayNom) changes.name = displayNom; }
+        plan.push({ key, isNew, changes, conflicts });
+      });
+      const allConf = plan.flatMap(p => p.conflicts);
+      let approved = new Set();
+      if (allConf.length && FP.confirmEcrasementImport) {
+        const r = await FP.confirmEcrasementImport(allConf);
+        if (r && r.cancelled) { FP.toast('Import annulé — rien n\'a été modifié.'); return; }
+        approved = (r && r.approved) || new Set();
+      }
+      let nEcr = 0;
+      plan.forEach(p => {
+        p.conflicts.forEach(c => { if (approved.has(c.id + '::' + c.champ)) { p.changes[c.champ] = c.nouvelle; nEcr++; } });
+        if (!Object.keys(p.changes).length && !p.isNew) return;    // rien à écrire pour cette fiche
+        if (p.isNew) added++; else updated++;
+        upsertCond(p.key, p.changes);
       });
       drivers = buildDrivers(); renderKPIs(); renderGrid();
-      FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour.`);
+      FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour${nEcr ? `, ${nEcr} valeur(s) remplacée(s)` : ''}${skipped ? `, ${skipped} ignorée(s)` : ''}.`);
     },
   });
 

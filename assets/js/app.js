@@ -5500,6 +5500,24 @@ FP.condGroupKey = function (name, key) {
   } catch (e) {}
   return FP.normPrenom ? FP.normPrenom(name) : String(name || '').trim().toLowerCase().split(/\s+/)[0];
 };
+// ⚠️ CLÉ D'UN NOUVEAU CONDUCTEUR — HOMONYME-SAFE (source unique, même règle que FP.conducteurs.create).
+// Un prénom SEUL ne doit JAMAIS suffire à fusionner deux personnes distinctes. Règle : prénom seul si libre,
+// sinon prénom-nom (nom complet), sinon suffixe numérique → clé garantie UNIQUE. À utiliser pour l'IMPORT en
+// lot (où plusieurs nouveaux homonymes peuvent arriver dans le même fichier) : `estPris(k)` doit répondre vrai
+// si la clé est déjà prise par une fiche existante OU par une ligne déjà traitée plus haut dans le lot.
+// ⚠️ N'appeler QUE pour un conducteur CONFIRMÉ NOUVEAU (après avoir cherché un existant via FP.condKeyParNom) :
+// sinon un ré-import de la même personne se verrait attribuer une clé « prénom-nom » au lieu de retrouver sa fiche.
+FP.condKeyNouveau = function (fullName, nom, estPris) {
+  estPris = (typeof estPris === 'function') ? estPris : () => false;
+  const base = (FP.normPrenom ? FP.normPrenom(fullName) : String(fullName || '').trim().toLowerCase().split(/\s+/)[0]) || '';
+  if (!base) return null;
+  if (!estPris(base)) return base;                               // prénom libre → prénom seul (comportement app)
+  const full = (FP.normNomComplet ? FP.normNomComplet(fullName) : String(fullName || '').toLowerCase()).trim().replace(/\s+/g, '-');
+  if (full && full !== base && !estPris(full)) return full;      // sinon prénom-nom (jamais de fusion d'homonymes)
+  let k = full || base, i = 2;                                   // dernier recours : suffixe → unicité garantie
+  while (estPris(k)) { k = (full || base) + '-' + i; i++; }
+  return k;
+};
 // ⚠️ ANTI-DOUBLON DE NOM AFFICHÉ (évite la FUSION de deux conducteurs distincts au renommage, bug « deux
 // Daniel »). Renvoie le conducteur de la liste qui porte DÉJÀ le même nom affiché que `name` (insensible aux
 // accents, à la casse et aux espaces superflus), en excluant `excludeKey` (le conducteur en cours de
@@ -24517,6 +24535,62 @@ FP.pdfPreview = function (doc, filename, subtitle) {
   ov.querySelector('#fp-pdfprev-frame').src = doc.output('bloburl') + '#toolbar=1&navpanes=0&view=FitH';
   ov.style.display = 'flex';
   if (window.lucide) try { lucide.createIcons(); } catch (e) {}
+};
+
+// ⚠️ CONFIRMATION D'ÉCRASEMENT À L'IMPORT (source unique — véhicules, conducteurs, …). Une cellule VIDE ne
+// doit JAMAIS effacer une valeur (géré par l'appelant : il ne passe ici que les valeurs non vides) ; mais une
+// valeur DIFFÉRENTE d'une valeur déjà remplie ne doit pas écraser SANS validation explicite. On montre, fiche
+// par fiche, « champ : ancienne → nouvelle », et on ne remplace QUE ce que l'utilisateur coche (décoché par
+// défaut = on garde l'existant). conflits = [{ id, label, champ, champLabel, ancienne, nouvelle }].
+// Renvoie une promesse : { cancelled:true } si l'utilisateur annule l'import, sinon { approved:Set('<id>::<champ>') }.
+FP.confirmEcrasementImport = function (conflits) {
+  return new Promise(resolve => {
+    conflits = (conflits || []).filter(c => c && c.id != null && c.champ);
+    if (!conflits.length) { resolve({ approved: new Set() }); return; }
+    const E = FP.esc || (x => String(x == null ? '' : x));
+    const groupes = new Map();
+    conflits.forEach(c => { const k = String(c.id); if (!groupes.has(k)) groupes.set(k, { label: c.label || k, lignes: [] }); groupes.get(k).lignes.push(c); });
+    const ov = document.createElement('div');
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.55)';
+    const rowsHtml = [...groupes.entries()].map(([id, g]) =>
+      '<div style="border:1px solid var(--fp-border,#e2e8f0);border-radius:10px;padding:10px 12px;margin-bottom:8px">'
+      + '<div style="font-weight:700;color:var(--fp-primary,#0f172a);margin-bottom:6px">' + E(g.label) + '</div>'
+      + g.lignes.map(c => {
+        const cid = E(String(c.id) + '::' + c.champ);
+        return '<label style="display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer">'
+          + '<input type="checkbox" class="fp-cei-chk" data-cid="' + cid + '" style="margin-top:3px;width:15px;height:15px;flex:none">'
+          + '<span style="font-size:13px;line-height:1.35"><b>' + E(c.champLabel || c.champ) + '</b> : '
+          + '<span style="color:#64748b;text-decoration:line-through">' + E(c.ancienne == null || c.ancienne === '' ? '(vide)' : c.ancienne) + '</span>'
+          + ' <span style="color:#94a3b8">→</span> <span style="color:#b45309;font-weight:600">' + E(c.nouvelle) + '</span></span></label>';
+      }).join('')
+      + '</div>').join('');
+    ov.innerHTML =
+      '<div style="background:var(--fp-surface,#fff);color:var(--fp-primary,#0f172a);border-radius:16px;max-width:560px;width:100%;box-shadow:0 20px 60px rgba(15,23,42,.3);display:flex;flex-direction:column;max-height:90vh">'
+      + '<div style="padding:16px 18px;border-bottom:1px solid var(--fp-border,#e2e8f0);font-weight:800">⚠️ Des valeurs seraient remplacées</div>'
+      + '<div style="padding:14px 18px;overflow:auto">'
+      + '<p style="font-size:13px;color:#475569;margin-bottom:10px">Le fichier propose des valeurs <b>différentes</b> de données déjà enregistrées. Rien n\'est remplacé sans ton accord : <b>coche</b> uniquement les valeurs à écraser (les cases décochées <b>gardent l\'existant</b>). Les champs vides et les nouvelles fiches ne sont pas concernés.</p>'
+      + '<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button type="button" id="fp-cei-all" class="btn btn-outline text-xs">Tout remplacer</button><button type="button" id="fp-cei-none" class="btn btn-outline text-xs">Ne rien remplacer</button></div>'
+      + rowsHtml
+      + '</div>'
+      + '<div style="display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--fp-border,#e2e8f0)">'
+      + '<button type="button" id="fp-cei-cancel" class="btn btn-outline text-sm" style="flex:1;justify-content:center">Annuler l\'import</button>'
+      + '<button type="button" id="fp-cei-ok" class="btn btn-dark text-sm" style="flex:1;justify-content:center">Valider</button>'
+      + '</div></div>';
+    document.body.appendChild(ov);
+    try { if (FP.scrollLock) FP.scrollLock.on(); } catch (e) {}
+    if (window.lucide) try { lucide.createIcons(); } catch (e) {}
+    const done = (val) => { try { ov.remove(); } catch (e) {} try { if (FP.scrollLock) FP.scrollLock.off(); } catch (e) {} resolve(val); };
+    const chks = () => [...ov.querySelectorAll('.fp-cei-chk')];
+    ov.querySelector('#fp-cei-all').onclick = () => chks().forEach(c => { c.checked = true; });
+    ov.querySelector('#fp-cei-none').onclick = () => chks().forEach(c => { c.checked = false; });
+    ov.querySelector('#fp-cei-cancel').onclick = () => done({ cancelled: true });
+    ov.addEventListener('mousedown', e => { if (e.target === ov) done({ cancelled: true }); });
+    ov.querySelector('#fp-cei-ok').onclick = () => {
+      const approved = new Set(); chks().forEach(c => { if (c.checked) approved.add(c.getAttribute('data-cid')); });
+      done({ approved });
+    };
+  });
 };
 
 // IMPORT PAR COLLAGE EXCEL (ou fichier CSV) — bouton monté dans le repère [data-data-io].
