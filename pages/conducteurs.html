@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261207a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261207b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Conducteurs — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261207a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261207b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261207a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261207b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261207a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261207b">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -701,8 +701,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261207a"></script>
-<script src="../assets/js/supabase-client.js?v=20261207a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261207b"></script>
+<script src="../assets/js/supabase-client.js?v=20261207b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -718,12 +718,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261207a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261207b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261207a"></script>
-<script src="../assets/js/app.min.js?v=20261207a"></script>
+<script src="../assets/js/fleet-docs.js?v=20261207b"></script>
+<script src="../assets/js/app.min.js?v=20261207b"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -3559,53 +3559,77 @@
         points: d.amendes.reduce((s, a) => s + (Number(a.points) || 0), 0),
       };
     }),
-    onImport: async (records) => {
-      let added = 0, updated = 0, skipped = 0;
+    onImport: async (records, opts) => {
+      opts = opts || {};
       const FIELDS = [['nom', 'Nom'], ['prenom', 'Prénom'], ['dateNaissance', 'Date de naissance'], ['adresse', 'Adresse'], ['tel', 'Téléphone'], ['email', 'Email'], ['note', 'Note']];
+      const lu = records.length;                                   // 1 ligne de fichier = 1 résultat (compteurs concordent)
       const assigned = new Set();                                  // clés attribuées DANS ce lot (anti-collision homonymes)
       const estPris = (k) => !!(k && (condRow(k) || assigned.has(k)));
-      const plan = [];
+      const byKey = new Map();                                     // clé → { isNew, changes, conflicts } (1 fiche = 1 entrée)
+      const newByName = new Map();                                 // nom complet → clé (anti-doublon INTRA-fichier des nouveaux)
+      const lignes = [];                                           // { ligne, key?, kind:'new'|'update'|'dup'|'aCorriger', ... }
       records.forEach(rec => {
+        const ligne = rec.__line;
         // Nom complet = colonne « Conducteur », sinon « Prénom Nom ». ⚠️ JAMAIS le prénom seul pour la clé.
         const fullName = (rec.name && String(rec.name).trim()) || [rec.prenom, rec.nom].map(s => String(s || '').trim()).filter(Boolean).join(' ');
         const explicitKey = (rec.key && String(rec.key).trim()) ? String(rec.key).trim().toLowerCase() : '';
-        if (!explicitKey && !fullName) { skipped++; return; }      // ni clé ni nom → inexploitable
-        let key = explicitKey;
+        if (!explicitKey && !fullName) { lignes.push({ ligne, kind: 'aCorriger', colonne: 'Nom', valeur: '', motif: 'Nom du conducteur manquant', action: 'Renseigne le prénom et le nom (ou la colonne « Conducteur »).' }); return; }
+        let key = explicitKey || null;
         if (!key) { try { key = FP.condKeyParNom ? FP.condKeyParNom(fullName) : null; } catch (e) { key = null; } }  // même personne déjà enregistrée ? (homonyme-safe)
         const existing = key ? condRow(key) : null;
         const isNew = !existing;
-        if (!key) { key = FP.condKeyNouveau ? FP.condKeyNouveau(fullName, rec.nom, estPris) : normPrenom(fullName); }  // nouveau → clé unique (prénom, sinon prénom-nom)
-        if (!key) { skipped++; return; }
-        assigned.add(key);
+        if (!key) {                                                // nouveau → clé unique ; même nouvelle personne 2× dans le fichier = MÊME clé
+          const nn = FP.normNomComplet ? FP.normNomComplet(fullName) : fullName.toLowerCase();
+          if (newByName.has(nn)) key = newByName.get(nn);
+          else { key = FP.condKeyNouveau ? FP.condKeyNouveau(fullName, rec.nom, estPris) : normPrenom(fullName); if (key) { assigned.add(key); newByName.set(nn, key); } }
+        }
+        if (!key) { lignes.push({ ligne, kind: 'aCorriger', colonne: 'Nom', valeur: fullName, motif: 'Nom non exploitable', action: 'Vérifie le nom du conducteur.' }); return; }
         const displayNom = (rec.name && String(rec.name).trim()) || (rec.prenom && String(rec.prenom).trim()) || fullName;
+        const prev = byKey.get(key);
         const changes = {}, conflicts = [];
         FIELDS.forEach(([f, lbl]) => {
           const nv = rec[f] != null ? String(rec[f]).trim() : '';
           if (!nv) return;                                         // cellule vide → ne touche à rien
-          const ov = existing && existing[f] != null ? String(existing[f]).trim() : '';
-          if (ov && ov !== nv) conflicts.push({ id: key, label: displayNom || key, champ: f, champLabel: lbl, ancienne: ov, nouvelle: rec[f] });
-          else if (!ov) changes[f] = rec[f];                       // remplit un champ vide (jamais un conflit)
+          // valeur courante = cumul déjà planifié dans ce lot, sinon valeur en base.
+          const cur = prev && prev.changes[f] != null ? String(prev.changes[f]).trim() : (existing && existing[f] != null ? String(existing[f]).trim() : '');
+          if (cur && cur !== nv) conflicts.push({ id: key, label: displayNom || key, champ: f, champLabel: lbl, ancienne: cur, nouvelle: rec[f] });
+          else if (!cur) changes[f] = rec[f];                      // remplit un champ vide (jamais un conflit)
         });
+        if (prev) { Object.assign(prev.changes, changes); prev.conflicts.push.apply(prev.conflicts, conflicts); lignes.push({ ligne, key, kind: 'dup' }); return; }  // même personne déjà dans le fichier
         if (isNew) { changes.manuel = true; if (displayNom) changes.name = displayNom; }
-        plan.push({ key, isNew, changes, conflicts });
+        const entry = { key, isNew, changes, conflicts };
+        byKey.set(key, entry);
+        lignes.push({ ligne, key, kind: isNew ? 'new' : 'update' });
       });
-      const allConf = plan.flatMap(p => p.conflicts);
+      const allConf = [].concat.apply([], [...byKey.values()].map(e => e.conflicts));
       let approved = new Set();
       if (allConf.length && FP.confirmEcrasementImport) {
         const r = await FP.confirmEcrasementImport(allConf);
         if (r && r.cancelled) { FP.toast('Import annulé — rien n\'a été modifié.'); return; }
         approved = (r && r.approved) || new Set();
       }
-      let nEcr = 0;
-      plan.forEach(p => {
-        p.conflicts.forEach(c => { if (approved.has(c.id + '::' + c.champ)) { p.changes[c.champ] = c.nouvelle; nEcr++; } });
-        if (!Object.keys(p.changes).length && !p.isNew) return;    // rien à écrire pour cette fiche
-        if (p.isNew) added++; else updated++;
-        upsertCond(p.key, p.changes);
+      let nEcr = 0; const applied = new Map();
+      byKey.forEach((e, key) => {
+        e.conflicts.forEach(c => { if (approved.has(c.id + '::' + c.champ)) { e.changes[c.champ] = c.nouvelle; nEcr++; } });
+        if (e.isNew) { applied.set(key, 'cree'); upsertCond(key, e.changes); }
+        else if (Object.keys(e.changes).length) { applied.set(key, 'maj'); upsertCond(key, e.changes); }
+        else applied.set(key, 'dejaAJour');
+      });
+      let cree = 0, maj = 0, dejaAJour = 0, aCorriger = 0;
+      const lignesACorriger = [];
+      lignes.forEach(l => {
+        if (l.kind === 'aCorriger') { aCorriger++; lignesACorriger.push({ ligne: l.ligne, colonne: l.colonne, valeur: l.valeur, motif: l.motif, action: l.action, statut: 'aCorriger' }); return; }
+        if (l.kind === 'dup') { dejaAJour++; return; }             // 2e occurrence de la même personne dans le fichier
+        const res = applied.get(l.key);
+        if (res === 'cree') cree++; else if (res === 'maj') maj++; else dejaAJour++;
       });
       drivers = buildDrivers(); renderKPIs(); renderGrid();
-      FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour${nEcr ? `, ${nEcr} valeur(s) remplacée(s)` : ''}${skipped ? `, ${skipped} ignorée(s)` : ''}.`);
+      let societe = ''; try { societe = (FP.activeSociete && FP.activeSociete()) || ''; if (societe === '__all__') societe = ''; } catch (e) {}
+      const bilan = { type: 'conducteurs', societe, fichier: opts.fichier || '', date: new Date().toISOString(), lu, cree, maj, dejaAJour, aCorriger, remplaces: nEcr, attendu: (opts.attendu != null ? opts.attendu : null), present: (drivers || []).length, lignes: lignesACorriger };
+      try { if (FP.bilanImport) { FP.bilanImport.save(bilan); FP.bilanImport.show(bilan); } } catch (e) {}
+      FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}.`);
     },
+    attenduLabel: 'Nombre de conducteurs attendus',
   });
 
   // ---------- Relevé PDF / Excel de la LISTE des conducteurs (colonnes au choix + réordonnables) ----------
