@@ -9168,7 +9168,7 @@ FP.settings = {
     // (bug vécu : loueurs, assurances, puis CONGÉS `condConges`). Règle permanente : une nouvelle donnée
     // keyée par conducteur / véhicule / sinistre / prestataire s'AJOUTE à cette liste. (Les objets de
     // CONFIG qui se remplacent en bloc — profil, societe, groupes, navOrder, sidebarLabels… — n'y sont PAS.)
-    const COLLECTION_KEYS = new Set(['taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
+    const COLLECTION_KEYS = new Set(['importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
       // — Données par CONDUCTEUR (mêmes maps que condDocs, oubliées → d'où la perte des congés) :
       'condConges', 'condSortie', 'condArrivee', 'condLangues', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements',
       // — Historique & données par VÉHICULE :
@@ -24593,6 +24593,101 @@ FP.confirmEcrasementImport = function (conflits) {
   });
 };
 
+// ⚠️ BILAN DE REPRISE (source unique — après chaque import véhicules / conducteurs / affectations). Montre le
+// RÉSULTAT RÉEL de l'enregistrement : lignes lues, puis fiches créées / mises à jour / déjà à jour / à corriger
+// (chaque ligne du fichier = UN seul résultat → les compteurs concordent avec « lignes lues »). Société, nom du
+// fichier, date. Compteur « à corriger » cliquable/déplié (n° de ligne Excel, colonne, valeur d'origine, motif,
+// action). Persisté dans app_settings (synchronisé multi-appareils) → consultable après rechargement.
+// bilan = { type, societe, fichier, date, lu, cree, maj, dejaAJour, aCorriger, remplaces, attendu, present,
+//   lignes:[{ ligne, colonne, valeur, motif, action, statut }] }.
+FP.bilanImport = {
+  _key: 'importBilans',
+  _typeLabel(t) { return t === 'conducteurs' ? 'conducteurs' : (t === 'affectations' ? 'affectations' : 'véhicules'); },
+  save(bilan) {
+    try {
+      if (!bilan || !bilan.type || !FP.settings) return;
+      const b = Object.assign({}, bilan);
+      if (Array.isArray(b.lignes)) b.lignes = b.lignes.slice(0, 60);     // borne la taille persistée
+      const s = FP.settings.get();
+      const map = (s[this._key] && typeof s[this._key] === 'object') ? Object.assign({}, s[this._key]) : {};
+      map[b.type] = b;
+      const next = Object.assign({}, s); next[this._key] = map;
+      FP.settings.save(next);
+    } catch (e) {}
+  },
+  load(type) {
+    try { const m = (FP.settings && FP.settings.get()[this._key]) || {}; return type ? (m[type] || null) : m; } catch (e) { return type ? null : {}; }
+  },
+  show(bilan) {
+    if (!bilan) return;
+    const E = FP.esc || (x => String(x == null ? '' : x));
+    const tl = this._typeLabel(bilan.type);
+    const dateTxt = bilan.date ? (FP.date ? FP.date(String(bilan.date).slice(0, 10)) : String(bilan.date).slice(0, 10)) : '';
+    const aCorr = (bilan.lignes || []).filter(l => l && l.statut === 'aCorriger');
+    const ov = document.createElement('div');
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.55)';
+    const stat = (label, n, color, cls) => `<button type="button" class="fp-bi-stat" data-bi="${cls}" style="flex:1;min-width:118px;text-align:left;border:1px solid ${color}33;background:${color}0d;border-radius:12px;padding:10px 12px;cursor:${cls === 'aCorriger' && n ? 'pointer' : 'default'}"><div style="font-size:22px;font-weight:800;color:${color}">${n}</div><div style="font-size:12px;color:#475569">${label}</div></button>`;
+    const ecart = (bilan.attendu != null && bilan.present != null) ? (Number(bilan.attendu) - Number(bilan.present)) : null;
+    ov.innerHTML =
+      '<div style="background:var(--fp-surface,#fff);color:var(--fp-primary,#0f172a);border-radius:16px;max-width:620px;width:100%;box-shadow:0 20px 60px rgba(15,23,42,.3);display:flex;flex-direction:column;max-height:90vh">'
+      + '<div style="padding:16px 18px;border-bottom:1px solid var(--fp-border,#e2e8f0);display:flex;align-items:center;justify-content:space-between;gap:10px">'
+      + '<div style="font-weight:800">📋 Bilan de reprise — ' + E(tl) + '</div>'
+      + '<button type="button" id="fp-bi-x" style="border:none;background:transparent;cursor:pointer;color:#94a3b8;font-size:20px;line-height:1">&times;</button></div>'
+      + '<div style="padding:16px 18px;overflow:auto">'
+      + '<div style="font-size:12.5px;color:#64748b;margin-bottom:10px">'
+      + (bilan.societe ? 'Société <b>' + E(bilan.societe) + '</b> · ' : '')
+      + (bilan.fichier ? 'Fichier <b>' + E(bilan.fichier) + '</b> · ' : '')
+      + (dateTxt ? 'le ' + E(dateTxt) : '') + '</div>'
+      + '<div style="font-size:14px;margin-bottom:10px"><b>' + (bilan.lu || 0) + '</b> ligne(s) lue(s) dans le fichier</div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'
+      + stat('fiche(s) créée(s)', bilan.cree || 0, '#16a34a', 'cree')
+      + stat('mise(s) à jour', bilan.maj || 0, '#2563eb', 'maj')
+      + stat('déjà à jour', bilan.dejaAJour || 0, '#64748b', 'dejaAJour')
+      + stat('à corriger', bilan.aCorriger || 0, '#dc2626', 'aCorriger')
+      + '</div>'
+      + (ecart != null ? '<div style="font-size:13px;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:' + (ecart === 0 ? '#f0fdf4' : '#fffbeb') + ';border:1px solid ' + (ecart === 0 ? '#bbf7d0' : '#fde68a') + '"><b>' + E(bilan.attendu) + '</b> attendu(s), <b>' + E(bilan.present) + '</b> présent(s) dans la société' + (ecart === 0 ? ' — <span style="color:#16a34a;font-weight:700">tout concorde ✓</span>' : ' — <span style="color:#b45309;font-weight:700">écart de ' + Math.abs(ecart) + '</span>') + '</div>' : '')
+      + (bilan.remplaces ? '<div style="font-size:12px;color:#b45309;margin-bottom:10px">' + bilan.remplaces + ' valeur(s) existante(s) remplacée(s) après confirmation.</div>' : '')
+      + '<div id="fp-bi-detail"></div>'
+      + '</div>'
+      + '<div style="display:flex;gap:10px;padding:14px 18px;border-top:1px solid var(--fp-border,#e2e8f0)">'
+      + (aCorr.length ? '<button type="button" id="fp-bi-copy" class="btn btn-outline text-sm" style="flex:1;justify-content:center">Copier les lignes à corriger</button>' : '')
+      + '<button type="button" id="fp-bi-ok" class="btn btn-dark text-sm" style="flex:1;justify-content:center">Fermer</button>'
+      + '</div></div>';
+    document.body.appendChild(ov);
+    try { if (FP.scrollLock) FP.scrollLock.on(); } catch (e) {}
+    const close = () => { try { ov.remove(); } catch (e) {} try { if (FP.scrollLock) FP.scrollLock.off(); } catch (e) {} };
+    ov.querySelector('#fp-bi-x').onclick = close;
+    ov.querySelector('#fp-bi-ok').onclick = close;
+    ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+    const detail = ov.querySelector('#fp-bi-detail');
+    const renderDetail = () => {
+      if (!aCorr.length) { detail.innerHTML = ''; return; }
+      detail.innerHTML = '<div style="border:1px solid #fecaca;border-radius:10px;overflow:hidden;margin-top:4px">'
+        + '<div style="background:#fef2f2;padding:8px 12px;font-weight:700;color:#b91c1c;font-size:13px">' + aCorr.length + ' ligne(s) à corriger — corrige-les dans le fichier puis réimporte (les fiches déjà enregistrées ne seront pas recréées)</div>'
+        + '<div style="max-height:220px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'
+        + ['Ligne', 'Colonne', 'Valeur', 'Motif', 'Action'].map(h => '<th style="text-align:left;padding:6px 10px;background:#fff;border-bottom:1px solid #fee2e2;white-space:nowrap">' + h + '</th>').join('')
+        + '</tr></thead><tbody>'
+        + aCorr.map(l => '<tr>'
+          + '<td style="padding:5px 10px;border-bottom:1px solid #f1f5f9;font-weight:700">' + E(l.ligne == null ? '—' : l.ligne) + '</td>'
+          + '<td style="padding:5px 10px;border-bottom:1px solid #f1f5f9">' + E(l.colonne || '—') + '</td>'
+          + '<td style="padding:5px 10px;border-bottom:1px solid #f1f5f9;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + E(l.valeur == null || l.valeur === '' ? '(vide)' : l.valeur) + '</td>'
+          + '<td style="padding:5px 10px;border-bottom:1px solid #f1f5f9">' + E(l.motif || '') + '</td>'
+          + '<td style="padding:5px 10px;border-bottom:1px solid #f1f5f9;color:#475569">' + E(l.action || '') + '</td>'
+          + '</tr>').join('')
+        + '</tbody></table></div></div>';
+    };
+    [...ov.querySelectorAll('.fp-bi-stat')].forEach(b => b.addEventListener('click', () => { if (b.getAttribute('data-bi') === 'aCorriger' && aCorr.length) { renderDetail(); try { detail.scrollIntoView({ block: 'nearest' }); } catch (e) {} } }));
+    if (aCorr.length) renderDetail();   // déplié d'office quand il y a des lignes à corriger
+    const copyBtn = ov.querySelector('#fp-bi-copy');
+    if (copyBtn) copyBtn.onclick = () => {
+      const txt = aCorr.map(l => 'Ligne ' + l.ligne + ' · ' + (l.colonne || '') + ' · « ' + (l.valeur == null ? '' : l.valeur) + ' » · ' + (l.motif || '')).join('\n');
+      try { navigator.clipboard && navigator.clipboard.writeText(txt); if (FP.toast) FP.toast('✓ Lignes à corriger copiées'); } catch (e) {}
+    };
+    if (window.lucide) try { lucide.createIcons(); } catch (e) {}
+  },
+};
+
 // IMPORT PAR COLLAGE EXCEL (ou fichier CSV) — bouton monté dans le repère [data-data-io].
 // Complète l'import par scan de document : ici on COLLE un tableau (immat, marque, km, chauffeur…)
 // copié depuis Excel / Google Sheets, et la plateforme crée/complète les fiches d'un coup — idéal
@@ -24722,7 +24817,10 @@ FP.injectDataIO = function (cfg) {
         if (col.parse) { try { val = col.parse(val); } catch (e) {} }
         rec[col.key] = val;
       });
-      if (Object.keys(rec).length) records.push(rec);
+      // Numéro de LIGNE Excel (1 = en-têtes, donc 1re ligne de données = 2) — porté par le record pour le
+      // « Bilan de reprise » (lignes à corriger). Posé APRÈS le test de longueur pour ne pas compter une
+      // ligne « vide de colonnes reconnues » ; clé `__line` ignorée par les onImport (champ technique).
+      if (Object.keys(rec).length) { rec.__line = r + 1; records.push(rec); }
     }
     return { records, mapped, ignored };
   }
@@ -24818,6 +24916,7 @@ FP.injectDataIO = function (cfg) {
         + '<p style="font-size:12.5px;color:#475569;margin-bottom:10px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px">📄 <b>Nouveau client ?</b> <button id="fp-io-dl" type="button" style="border:none;background:transparent;color:var(--fp-accent,#F97316);font-weight:800;cursor:pointer;padding:0">Télécharger un modèle vierge (Excel)</button> à remplir dans Excel : les colonnes sont déjà dans le bon ordre, rien à deviner. Une <b>case vide n\'écrase jamais</b> une valeur, et le reste se complète ensuite (scans, IA). <button id="fp-io-tpl" type="button" style="border:none;background:transparent;color:#64748b;font-weight:700;cursor:pointer;padding:0">ou copier juste la ligne d\'en-têtes</button></p>'
         + '<textarea id="fp-io-text" placeholder="Colle ici tes cellules…" style="width:100%;min-height:120px;border:1px solid #CBD5E1;border-radius:8px;padding:8px 10px;font-family:ui-monospace,monospace;font-size:12px;resize:vertical"></textarea>'
         + '<div style="display:flex;align-items:center;gap:10px;margin:8px 0 12px"><label style="font-size:12px;color:#64748b;cursor:pointer;display:inline-flex;align-items:center;gap:6px"><i data-lucide="file-up" class="w-4 h-4"></i> …ou charger un fichier CSV <input id="fp-io-file" type="file" accept=".csv,text/csv,text/plain" style="display:none"></label></div>'
+        + (cfg.attenduLabel ? '<div style="margin:0 0 12px"><label style="font-size:12px;color:#64748b;display:inline-flex;align-items:center;gap:8px">' + esc(cfg.attenduLabel) + ' <span style="color:#94a3b8">(facultatif)</span> <input id="fp-io-attendu" type="number" min="0" inputmode="numeric" placeholder="ex. 48" style="width:90px;border:1px solid #CBD5E1;border-radius:6px;padding:4px 8px;font-size:13px"></label></div>' : '')
         + '<div id="fp-io-preview"></div>'
         + '</div>'
         + '<div style="display:flex;gap:10px;padding:14px 18px;border-top:1px solid #E2E8F0">'
@@ -24830,8 +24929,9 @@ FP.injectDataIO = function (cfg) {
       ov.querySelector('#fp-io-close').onclick = close;
       ov.querySelector('#fp-io-cancel').onclick = close;
       const ta = ov.querySelector('#fp-io-text');
+      let _fichier = '';                                   // nom du fichier CSV chargé (pour le Bilan de reprise)
       const reparse = () => { parsed = parseText(ta.value); render(); };
-      ta.addEventListener('input', reparse);
+      ta.addEventListener('input', () => { _fichier = ''; reparse(); });
       ov.querySelector('#fp-io-tpl').onclick = () => {
         try { navigator.clipboard && navigator.clipboard.writeText(headerModel); } catch (e) {}
         if (FP.toast) FP.toast('✓ Ligne d\'en-têtes copiée — colle-la en 1re ligne de ton tableau si besoin');
@@ -24841,14 +24941,16 @@ FP.injectDataIO = function (cfg) {
       ov.querySelector('#fp-io-file').addEventListener('change', (e) => {
         const f = (e.target.files || [])[0]; if (!f) return;
         const rd = new FileReader();
-        rd.onload = () => { ta.value = String(rd.result || ''); reparse(); };
+        rd.onload = () => { ta.value = String(rd.result || ''); _fichier = f.name || ''; reparse(); };
         rd.readAsText(f, 'utf-8');
       });
       ov.querySelector('#fp-io-import').onclick = async () => {
         if (!parsed.records.length) return;
         const imp = ov.querySelector('#fp-io-import');
         imp.disabled = true; imp.style.opacity = '.6';
-        try { await cfg.onImport(parsed.records.slice()); } catch (err) { console.error('[injectDataIO onImport]', err); if (FP.toast) FP.toast('Import : une erreur est survenue (voir console).'); }
+        const attEl = ov.querySelector('#fp-io-attendu');
+        const attendu = (attEl && attEl.value !== '') ? Math.max(0, parseInt(attEl.value, 10) || 0) : null;
+        try { await cfg.onImport(parsed.records.slice(), { attendu: attendu, fichier: _fichier }); } catch (err) { console.error('[injectDataIO onImport]', err); if (FP.toast) FP.toast('Import : une erreur est survenue (voir console).'); }
         close();
         ta.value = ''; parsed = { records: [], mapped: [], ignored: [] };
       };
