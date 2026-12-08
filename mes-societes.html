@@ -28,6 +28,7 @@
 </script>
 <style>
   body{background:var(--fp-bg,#F1F4F9);color:var(--fp-primary);font-family:'Inter',system-ui,sans-serif}
+  [hidden]{display:none!important}  /* sinon les règles display:flex/grid écrasent l'attribut hidden */
   .ms-wrap{max-width:1000px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   .ms-f-title{font-family:'Space Grotesk',sans-serif;letter-spacing:-.02em}
   .ms-label{font-family:'Space Mono',ui-monospace,monospace;font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;color:var(--fp-muted)}
@@ -64,13 +65,43 @@
   .ms-legend li{display:flex;gap:9px;align-items:flex-start}
   .ms-skel{height:86px;border-radius:14px;background:linear-gradient(90deg,var(--fp-surface,#fff),var(--fp-surface-2,#f1f5f9),var(--fp-surface,#fff));background-size:200% 100%;animation:msb 1.2s infinite;border:1px solid var(--fp-border)}
   @keyframes msb{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .ms-clic{cursor:pointer}
+  .ms-back2{display:inline-flex;align-items:center;gap:6px;background:none;border:none;color:var(--fp-accent);font-weight:700;font-size:.86rem;cursor:pointer;padding:0;margin-bottom:12px}
+  .ms-d-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--fp-surface,#fff);border:1px solid var(--fp-border);border-radius:16px;padding:16px 18px;margin-bottom:14px}
+  .ms-d-head .ms-av{flex:0 0 52px;height:52px;font-size:1.1rem}
+  .ms-d-ttl{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.4rem;letter-spacing:-.02em;min-width:0}
+  .ms-d-act{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .ms-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin-bottom:14px}
+  .ms-stat{background:var(--fp-surface,#fff);border:1px solid var(--fp-border);border-radius:12px;padding:12px 14px;text-decoration:none;color:inherit;display:block;transition:border-color .12s,transform .12s}
+  .ms-stat:hover{border-color:var(--fp-accent);transform:translateY(-1px)}
+  .ms-stat .n{font-family:'Space Grotesk',sans-serif;font-size:1.6rem;font-weight:700;line-height:1}
+  .ms-stat .l{font-size:.78rem;color:var(--fp-muted);margin-top:3px}
+  .ms-card{background:var(--fp-surface,#fff);border:1px solid var(--fp-border);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+  .ms-card h3{font-family:'Space Grotesk',sans-serif;font-size:.98rem;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+  .ms-steps{display:grid;gap:9px}
+  .ms-step{display:flex;align-items:center;gap:11px;font-size:.9rem}
+  .ms-stbull{flex:0 0 24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:.72rem;font-weight:700}
+  .ms-step.ok .ms-stbull{background:#ECFDF3;color:#15803D;border:1px solid #bbf7d0}
+  .ms-step.ko .ms-stbull{background:var(--fp-surface-2,#f1f5f9);color:var(--fp-muted);border:1px solid var(--fp-border)}
+  .ms-step.ok{color:var(--fp-primary)}.ms-step.ko{color:var(--fp-muted)}
+  .ms-step .go{margin-left:auto}
+  .fp-dark .ms-step.ok .ms-stbull{background:#0C2018}
+  .ms-bcard{display:grid;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;border:1px solid var(--fp-border);border-radius:11px;padding:11px 13px;margin-top:9px;cursor:pointer;transition:border-color .12s}
+  .ms-bcard:hover{border-color:var(--fp-accent)}
+  .ms-bcard .ttl{font-weight:700;font-size:.9rem}
+  .ms-bcard .sub{font-size:.78rem;color:var(--fp-muted)}
+  .ms-bnums{display:flex;gap:7px;flex-wrap:wrap;grid-column:1/-1;margin-top:5px}
+  .ms-bn{font-size:.72rem;font-weight:700;border-radius:7px;padding:2px 8px}
+  .ms-bn.c{background:#ECFDF3;color:#15803D}.ms-bn.m{background:#EFF4FF;color:#2563EB}.ms-bn.d{background:var(--fp-surface-2,#f1f5f9);color:#64748b}.ms-bn.e{background:#FEF2F2;color:#B91C1C}
+  .fp-dark .ms-bn.c{background:#0C2018}.fp-dark .ms-bn.m{background:#101d33}.fp-dark .ms-bn.e{background:#2a1413}
+  .ms-empty{color:var(--fp-muted);font-size:.86rem}
 </style>
 </head>
 <body>
   <div class="ms-wrap">
     <button type="button" class="fp-back" onclick="(function(){try{if(history.length>1&&document.referrer&&document.referrer.indexOf(location.origin)===0&&document.referrer.indexOf('mes-societes.html')<0){history.back();return;}}catch(e){}location.href='dashboard.html';})()"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> Tableau de bord</button>
 
-    <div class="ms-head">
+    <div class="ms-head" id="ms-head">
       <div class="ms-label">Espace CEO</div>
       <h1>Mes sociétés</h1>
       <p>Retrouve un client, vois où en est sa mise en route, ouvre son espace ou reprends l'étape qui bloque.</p>
@@ -85,7 +116,7 @@
       <div class="ms-skel"></div><div class="ms-skel"></div><div class="ms-skel"></div>
     </div>
 
-    <div class="ms-legend">
+    <div class="ms-legend" id="ms-legend">
       <h3>Les 3 statuts de mise en route</h3>
       <ul>
         <li><span class="ms-chip prep"><span class="dot"></span>En préparation</span> <span>Société créée, mais il manque des étapes clés (import véhicules/conducteurs, gestionnaire). <b>La création ou un import seul ne suffit pas.</b></span></li>
@@ -93,6 +124,8 @@
         <li><span class="ms-chip active"><span class="dot"></span>Actif</span> <span>Le gestionnaire utilise l'espace. Mise en route terminée.</span></li>
       </ul>
     </div>
+
+    <div class="ms-detail" id="ms-detail" hidden></div>
   </div>
 
   <script src="assets/js/supabase-client.js?v=20261207c"></script>
@@ -132,7 +165,7 @@
         const a = AGG[s] || { veh:0, cond:0 };
         const sm = statusOf(s), nx = nextOf(s);
         return `<div class="ms-soc">
-          <div class="ms-idn">
+          <div class="ms-idn ms-clic" data-detail="${esc(s)}" title="Voir le détail de ${esc(s)}">
             <div class="ms-av">${esc((initials(s)||s[0]||'?').toUpperCase())}</div>
             <div style="min-width:0">
               <div class="ms-nm">${esc(s)}</div>
@@ -152,29 +185,132 @@
       if (window.lucide) try { lucide.createIcons(); } catch(e){}
     }
 
+    // ---- Vue détail d'une société ----
+    function showView(mode){
+      const detail = mode === 'detail';
+      ['ms-head','ms-toolbar','ms-list','ms-legend'].forEach(id => { const el = id==='ms-toolbar' ? document.querySelector('.ms-toolbar') : $(id); if (el) el.hidden = detail; });
+      $('ms-detail').hidden = !detail;
+      try { window.scrollTo(0, 0); } catch(e){}
+    }
+
+    function renderDetail(s){
+      const a = AGG[s] || blank(); const sm = statusOf(s), nx = nextOf(s);
+      const stepRow = (ok, label, go) => `<div class="ms-step ${ok?'ok':'ko'}"><span class="ms-stbull">${ok?'✓':'•'}</span><span>${esc(label)}</span>${(!ok&&go)?`<a class="ms-pill go" data-next="${esc(s)}">Faire →</a>`:''}</div>`;
+      const stat = (n, label, href) => `<a class="ms-stat" ${href?`href="${href}"`:''}><div class="n">${n}</div><div class="l">${esc(label)}</div></a>`;
+      // Les liens de stat ouvrent l'espace de CETTE société (on pose la société active puis on navigue).
+      const el = $('ms-detail');
+      el.innerHTML =
+        `<button type="button" class="ms-back2" id="ms-d-back"><i data-lucide="arrow-left" class="w-4 h-4"></i> Toutes mes sociétés</button>
+         <div class="ms-d-head">
+           <div class="ms-av">${esc((initials(s)||s[0]||'?').toUpperCase())}</div>
+           <div style="min-width:0">
+             <div class="ms-d-ttl">${esc(s)}</div>
+             <div style="margin-top:5px"><span class="ms-chip ${sm.st}"><span class="dot"></span>${esc(sm.label)}</span></div>
+           </div>
+           <div class="ms-d-act"><button class="btn btn-dark text-sm" data-open="${esc(s)}">Ouvrir l'espace →</button></div>
+         </div>
+         <div class="ms-stats">
+           ${stat(a.veh,'Véhicules','p:pages/vehicules.html')}
+           ${stat(a.cond,'Conducteurs','p:pages/conducteurs.html')}
+           ${stat(a.amd,'Amendes','p:pages/amendes.html')}
+           ${stat(a.fac,'Factures','p:pages/factures.html')}
+           ${stat(a.doc,'Documents','p:pages/vehicules.html')}
+         </div>
+         <div class="ms-card">
+           <h3><i data-lucide="list-checks" class="w-4 h-4"></i> Mise en route</h3>
+           <div class="ms-steps">
+             ${stepRow(a.veh>0,'Véhicules importés','pages/vehicules.html')}
+             ${stepRow(a.cond>0,'Conducteurs importés','pages/conducteurs.html')}
+             ${stepRow(a.gest>0,'Gestionnaire invité','pages/parametres.html?pp=users')}
+             ${stepRow(sm.st==='active','Espace utilisé par le gestionnaire (1ʳᵉ connexion)',null)}
+           </div>
+           ${nx ? `<div style="margin-top:12px"><span class="ms-label">Prochaine action</span> <a class="ms-pill" data-next="${esc(s)}" style="margin-left:6px">${esc(nx.t)}</a></div>` : '<div class="ms-done" style="margin-top:12px"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Mise en route terminée</div>'}
+         </div>
+         <div class="ms-card">
+           <h3><i data-lucide="clipboard-list" class="w-4 h-4"></i> Derniers imports</h3>
+           <div id="ms-bilans"><div class="ms-empty">Chargement…</div></div>
+         </div>`;
+      // Les liens de stat : on les rend cliquables vers l'espace de la société (pose société active).
+      el.querySelectorAll('.ms-stat[href^="p:"]').forEach(x => {
+        const dest = x.getAttribute('href').slice(2); x.removeAttribute('href'); x.style.cursor='pointer';
+        x.addEventListener('click', () => { try { FP.setActiveSociete(s); } catch(e){} location.href = dest; });
+      });
+      $('ms-d-back').addEventListener('click', () => { location.hash = ''; });
+      if (window.lucide) try { lucide.createIcons(); } catch(e){}
+      // Bilans (asynchrone — n'empêche pas l'affichage du reste).
+      loadBilans(s).then(map => {
+        const box = $('ms-bilans'); if (!box) return;
+        const types = ['vehicules','conducteurs','affectations'].filter(t => map[t]);
+        if (!types.length) { box.innerHTML = '<div class="ms-empty">Aucun import enregistré pour cette société. Lance un import depuis Véhicules ou Conducteurs (menu « Importer »).</div>'; return; }
+        const tl = { vehicules:'Véhicules', conducteurs:'Conducteurs', affectations:'Affectations' };
+        box.innerHTML = types.map(t => {
+          const b = map[t]; const dt = b.date ? (FP.date ? FP.date(String(b.date).slice(0,10)) : String(b.date).slice(0,10)) : '';
+          const nums = [
+            b.cree ? `<span class="ms-bn c">${b.cree} créé(s)</span>` : '',
+            b.maj ? `<span class="ms-bn m">${b.maj} màj</span>` : '',
+            b.dejaAJour ? `<span class="ms-bn d">${b.dejaAJour} déjà à jour</span>` : '',
+            b.aCorriger ? `<span class="ms-bn e">${b.aCorriger} à corriger</span>` : ''
+          ].filter(Boolean).join('');
+          return `<div class="ms-bcard" data-bilan="${esc(t)}">
+            <div><div class="ttl">${esc(tl[t]||t)}</div><div class="sub">${b.lu||0} ligne(s) lue(s)${b.fichier?' · '+esc(b.fichier):''}${dt?' · '+esc(dt):''}</div></div>
+            <div style="font-size:.78rem;color:var(--fp-accent);font-weight:700;white-space:nowrap">Voir le bilan →</div>
+            <div class="ms-bnums">${nums||'<span class="ms-bn d">—</span>'}</div>
+          </div>`;
+        }).join('');
+        box.querySelectorAll('[data-bilan]').forEach(c => c.addEventListener('click', () => {
+          const b = map[c.getAttribute('data-bilan')]; if (b && FP.bilanImport) FP.bilanImport.show(b);
+        }));
+      });
+    }
+
+    function openDetail(s){ if (!SOCS.includes(s)) { location.hash=''; return; } renderDetail(s); showView('detail'); }
+    function routeFromHash(){
+      let h = ''; try { h = decodeURIComponent((location.hash||'').replace(/^#/,'')); } catch(e){ h = (location.hash||'').replace(/^#/,''); }
+      if (h.indexOf('s=') === 0) { openDetail(h.slice(2)); }
+      else { showView('list'); }
+    }
+
     function openSpace(s){ try { FP.setActiveSociete(s); } catch(e){} try { FP.warp && FP.warp('Ouverture de ' + s); } catch(e){} location.href = 'dashboard.html'; }
     function goNext(s){ const nx = nextOf(s); if (!nx) { openSpace(s); return; } try { FP.setActiveSociete(s); } catch(e){} location.href = nx.go; }
 
     // Agrégats inter-sociétés (le CEO lit toutes les sociétés via RLS). Requêtes légères (colonne societe).
+    const blank = () => ({ veh:0, cond:0, amd:0, fac:0, doc:0, gest:0, active:false });
     async function loadAgg(){
       const base = {};
-      SOCS.forEach(s => base[s] = { veh:0, cond:0, gest:0, active:false });
+      SOCS.forEach(s => base[s] = blank());
       try {
-        const [veh, cond, prof] = await Promise.all([
+        const [veh, cond, amd, fac, doc, prof] = await Promise.all([
           FP.supabase.from('vehicules').select('societe'),
           FP.supabase.from('conducteurs').select('societe'),
+          FP.supabase.from('amendes').select('societe'),
+          FP.supabase.from('factures').select('societe'),
+          FP.supabase.from('documents').select('societe'),
           FP.supabase.from('profiles').select('societe,role,is_admin')
         ]);
-        (veh.data||[]).forEach(r => { const k = socKey(r.societe); (base[k] = base[k] || {veh:0,cond:0,gest:0,active:false}).veh++; });
-        (cond.data||[]).forEach(r => { const k = socKey(r.societe); (base[k] = base[k] || {veh:0,cond:0,gest:0,active:false}).cond++; });
+        const bump = (rows, key) => (rows||[]).forEach(r => { const k = socKey(r.societe); (base[k] = base[k] || blank())[key]++; });
+        bump(veh.data,'veh'); bump(cond.data,'cond'); bump(amd.data,'amd'); bump(fac.data,'fac'); bump(doc.data,'doc');
         (prof.data||[]).forEach(r => {
-          const k = socKey(r.societe); const b = (base[k] = base[k] || {veh:0,cond:0,gest:0,active:false});
+          const k = socKey(r.societe); const b = (base[k] = base[k] || blank());
           const role = String(r.role||'').toLowerCase();
           if (r.is_admin !== true && (role === 'admin' || role === 'gestionnaire')) b.gest++;  // compte client (hors CEO)
         });
       } catch(e){ /* silencieux : on garde les compteurs à 0 */ }
       // Les sociétés vues dans les données mais absentes de la liste → on ne les invente pas (annuaire = FP.getSocietes).
       return base;
+    }
+
+    // Bilans d'import d'UNE société = app_settings[id=<société>].data.importBilans (map type→bilan).
+    // Le CEO lit toutes les lignes (RLS is_admin). Rendu via FP.bilanImport.show (pur, indépendant de la société active).
+    const _bilansCache = {};
+    async function loadBilans(s){
+      if (_bilansCache[s]) return _bilansCache[s];
+      let map = {};
+      try {
+        const res = await FP.supabase.from('app_settings').select('data').eq('id', s).maybeSingle();
+        const d = res && res.data && res.data.data;
+        if (d && d.importBilans && typeof d.importBilans === 'object') map = d.importBilans;
+      } catch(e){}
+      _bilansCache[s] = map; return map;
     }
 
     async function boot(){
@@ -184,12 +320,17 @@
       AGG = await loadAgg();
       render();
       $('ms-q').addEventListener('input', e => { filter = e.target.value; render(); });
-      $('ms-list').addEventListener('click', e => {
+      // Délégation unique (liste ET détail) : ouvrir le détail / l'espace / la prochaine action.
+      document.querySelector('.ms-wrap').addEventListener('click', e => {
+        const d = e.target.closest('[data-detail]'); if (d){ location.hash = 's=' + encodeURIComponent(d.getAttribute('data-detail')); return; }
         const o = e.target.closest('[data-open]'); if (o){ openSpace(o.getAttribute('data-open')); return; }
         const n = e.target.closest('[data-next]'); if (n){ goNext(n.getAttribute('data-next')); return; }
       });
       // « Ajouter une société » → MÊME assistant « Nouveau client » que Paramètres (source unique).
       $('ms-add').addEventListener('click', () => { location.href = 'pages/parametres.html?pp=nouvelle-societe'; });
+      // Routing par hash (#s=<société>) → lien partageable + bouton Précédent du navigateur.
+      window.addEventListener('hashchange', routeFromHash);
+      routeFromHash();
     }
 
     // Attend que FP + supabase soient prêts (app.js chargé).
