@@ -95,6 +95,45 @@
    Playwright). Quand un bug échappe à `check-bugs`, **y ajouter un contrôle reproductible** (comme le garde
    `pp-build`) plutôt que de se contenter d'un correctif ponctuel.
 
+## 🎨 MÉTHODE DESIGN & VÉRIFICATION NAVIGATEUR — OBLIGATOIRE (consigne explicite 08/12/2026)
+
+> Écrit après des retouches de design à répéter (résultat peu lisible ou incohérent avec le reste de
+> Parc Pilot). Ces étapes sont **permanentes** et valent pour **toute** demande qui touche à l'interface
+> (nouvelle page, nouvel écran, composant, maquette, retouche visuelle). Objectif : **cohérence** avec le
+> reste du site + **lisibilité** + **zéro débordement mobile**, vérifiés **avant** de dire que c'est fini.
+
+**1) AVANT de coder — charger les skills + regarder l'existant.**
+- **Charger les skills pertinents** (outil Skill, de moi-même) : **`frontend-design`** et **`ui-ux-pro-max`**
+  (direction visuelle, typo, hiérarchie, composants), **`parc-pilot-dev`** (conventions du projet),
+  **`dataviz`** (tout graphique), **`web-design-guidelines`** / **`accessibility`** (revue UI/a11y).
+  Les skills de guidage coûtent quasi rien → les prendre. Dire **lesquels** ont été chargés.
+- **Regarder comment Parc Pilot traite déjà le même élément** sur les autres pages et **réutiliser les
+  composants partagés** (jamais une variante maison) : boutons `.btn`/`.btn-outline`/`.btn-dark`,
+  fenêtres/Échap = garde global `app.js`, **Retour** = `.fp-back`/`FP.injectBackButton`, pastilles `.badge*`,
+  tableaux `.fp-table`, filtres `FP.filterResetButton`, sélecteurs `FP.searchSelect`/`FP.conducteurPicker`,
+  feedback `FP.toast`/`FP.notifyError`/`FP.busy`/`FP.confirm`, export `FP.makeExportMenu`, tokens CSS de
+  `styles.css` (`--fp-surface`/`--fp-border`/`--fp-muted`/`--fp-accent`…), thème clair **et** sombre.
+  (Voir le tableau « UN BESOIN → UN COMPOSANT » et « COHÉRENCE UI » plus bas.)
+
+**2) Retouche simple vs nouvel écran.**
+- **Retouche simple** → appliquer **directement le style existant** (mêmes classes/tokens/composants).
+- **Nouvel écran ou refonte importante** → **montrer une vraie prévisualisation PC *et* mobile AVANT
+  d'implémenter**, avec des **exemples réalistes et anonymisés** (jamais de données perso ; repo public).
+
+**3) AVANT de dire que c'est fini — ouvrir le résultat dans un navigateur.**
+- Ouvrir réellement l'écran (Playwright/Chromium headless pré-installé : `chromium.launch()` sans option,
+  screenshot `deviceScaleFactor:2`) et vérifier : **l'action principale ressort**, **les textes restent
+  lisibles**, **les boutons sont cohérents** avec le reste, **rien ne déborde sur mobile** (largeur ~390px,
+  `scrollWidth<=clientWidth`), **clair ET sombre**. Pour les écrans concernés, vérifier aussi les états
+  **vide**, **chargement** et **erreur**.
+- **Montrer les captures** du résultat (PC + mobile) et **préciser noir sur blanc ce qui a réellement été
+  vérifié**. Si la vérif n'est qu'une **émulation mobile** (pas un vrai téléphone), **le dire**. Si une
+  vérif n'a pas pu être faite (session sans navigateur), **le dire** — ne jamais laisser croire qu'un test
+  visuel a été fait (cf. règle « Leçons 04/12 », point 2).
+- **Vocabulaire honnête sur les skills** : distinguer un skill **installé** (dispo dans le projet), **chargé**
+  (invoqué via l'outil Skill cette session) et **appliqué** (ses consignes ont réellement influencé le
+  résultat). Si l'historique ne permet pas de confirmer l'usage d'un skill, **le dire simplement**.
+
 ## ✅ CHECKLIST OBLIGATOIRE — TOUTE NOUVELLE FONCTIONNALITÉ (réflexe AVANT de coder)
 
 > Consigne explicite et permanente de l'utilisateur (2026-11-02) : **toute** nouvelle fonctionnalité, correction
