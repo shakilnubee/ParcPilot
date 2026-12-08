@@ -137,6 +137,20 @@ for (const h of htmlFiles()) {
   }
 }
 
+// 3bis) Dépendance SDK Supabase — toute page qui charge supabase-client.js DOIT charger le SDK
+// (assets/js/vendor/supabase.js) AVANT, sinon supabase-client fait un return précoce → FP.supabase
+// jamais défini → page bloquée (« Chargement impossible »). Bug vécu le 08/12 sur mes-societes.html,
+// invisible aux tests qui mockaient app.js. Garde-fou reproductible (cf. Leçons 04/12, point 4).
+for (const h of htmlFiles()) {
+  const txt = readFileSync(h, 'utf8');
+  const posClient = txt.search(/src\s*=\s*"[^"]*supabase-client\.js/i);
+  if (posClient < 0) continue;                                   // page qui n'utilise pas le client → rien à vérifier
+  const posSdk = txt.search(/src\s*=\s*"[^"]*vendor\/supabase\.js/i);
+  if (posSdk < 0 || posSdk > posClient) {
+    errors.push(`SDK Supabase manquant dans ${h.replace(ROOT + '/', '')} : charge <script src="assets/js/vendor/supabase.js?v=…"> AVANT supabase-client.js (sinon FP.supabase n'est jamais défini → page bloquée « Chargement impossible »).`);
+  }
+}
+
 // 4) RGPD — aucune donnée personnelle dans data.js (repo public)
 const dataPath = join(ROOT, 'assets/js/data.js');
 if (existsSync(dataPath)) {
