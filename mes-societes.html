@@ -37,9 +37,13 @@
   .ms-head p{margin:6px 0 0;color:#aab7cc;font-size:.9rem}
   .ms-head .ms-label{color:#8ea0bd}
   .ms-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
-  .ms-search{position:relative;flex:1;min-width:220px}
-  .ms-search input{width:100%;border:1px solid var(--fp-border);background:var(--fp-surface,#fff);color:var(--fp-primary);border-radius:10px;padding:10px 12px 10px 34px;font-size:.9rem}
-  .ms-search i{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--fp-muted)}
+  .ms-search{position:relative;flex:1 1 260px;min-width:200px}
+  .ms-search input{width:100%;height:44px;border:1px solid var(--fp-border);background:var(--fp-surface,#fff);color:var(--fp-primary);border-radius:10px;padding:0 12px 0 36px;font-size:.9rem}
+  /* loupe DANS le champ : lucide remplace <i data-lucide> par <svg> → on cible les DEUX (sinon l'icône
+     flotte hors du champ, position absolue perdue). pointer-events:none pour ne pas bloquer la saisie. */
+  .ms-search i, .ms-search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--fp-muted);pointer-events:none}
+  #ms-add{height:44px}                     /* aligné avec le champ de recherche */
+  #fp-fab{display:none!important}           /* pas de « + » flottant sur l'annuaire CEO (actions hors contexte société) */
   .ms-list{display:flex;flex-direction:column;gap:10px}
   .ms-soc{display:grid;grid-template-columns:1fr auto;gap:10px 16px;align-items:center;background:var(--fp-surface,#fff);border:1px solid var(--fp-border);border-radius:14px;padding:14px 16px;transition:border-color .12s, transform .12s}
   .ms-soc:hover{border-color:var(--fp-accent);transform:translateY(-1px)}
@@ -59,10 +63,14 @@
   .ms-pill:hover{border-color:var(--fp-accent)}
   .fp-dark .ms-pill{background:#0B1322}
   .ms-done{color:#15803D;font-weight:600;font-size:.86rem;display:inline-flex;align-items:center;gap:6px}
-  .ms-legend{margin-top:16px;background:var(--fp-surface,#fff);border:1px solid var(--fp-border);border-radius:12px;padding:12px 14px;font-size:.82rem;color:var(--fp-primary)}
-  .ms-legend h3{font-size:.82rem;margin:0 0 8px;font-family:'Space Grotesk',sans-serif}
-  .ms-legend ul{margin:0;padding:0;list-style:none;display:grid;gap:7px}
-  .ms-legend li{display:flex;gap:9px;align-items:flex-start}
+  .ms-help{margin-top:18px}
+  .ms-help-btn{display:inline-flex;align-items:center;gap:7px;background:none;border:none;color:var(--fp-muted);font-size:.82rem;font-weight:600;cursor:pointer;padding:4px 0}
+  .ms-help-btn:hover{color:var(--fp-accent)}
+  .ms-help-btn .chev{transition:transform .15s}
+  .ms-help-btn[aria-expanded="true"] .chev{transform:rotate(180deg)}
+  .ms-help-body{margin-top:10px;background:var(--fp-surface,#fff);border:1px solid var(--fp-border);border-radius:12px;padding:12px 14px;font-size:.82rem;color:var(--fp-primary)}
+  .ms-help-body ul{margin:0;padding:0;list-style:none;display:grid;gap:7px}
+  .ms-help-body li{display:flex;gap:9px;align-items:flex-start}
   .ms-skel{height:86px;border-radius:14px;background:linear-gradient(90deg,var(--fp-surface,#fff),var(--fp-surface-2,#f1f5f9),var(--fp-surface,#fff));background-size:200% 100%;animation:msb 1.2s infinite;border:1px solid var(--fp-border)}
   @keyframes msb{0%{background-position:200% 0}100%{background-position:-200% 0}}
   .ms-clic{cursor:pointer}
@@ -122,7 +130,9 @@
 </head>
 <body>
   <div class="ms-wrap">
-    <button type="button" class="fp-back" onclick="(function(){try{if(history.length>1&&document.referrer&&document.referrer.indexOf(location.origin)===0&&document.referrer.indexOf('mes-societes.html')<0){history.back();return;}}catch(e){}location.href='dashboard.html';})()"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> Tableau de bord</button>
+    <!-- id="fp-back" : bouton Retour UNIQUE + composant standard .fp-back. L'id neutralise l'injection
+         automatique de FP.injectBackButton (app.js) qui sort tôt si #fp-back existe déjà → pas de doublon. -->
+    <button type="button" id="fp-back" class="fp-back" title="Revenir à la page précédente" onclick="(function(){try{if(history.length>1&&document.referrer&&document.referrer.indexOf(location.origin)===0&&document.referrer.indexOf('mes-societes.html')<0){history.back();return;}}catch(e){}location.href='dashboard.html';})()"><i data-lucide="arrow-left" style="width:15px;height:15px"></i> Retour</button>
 
     <div class="ms-head" id="ms-head">
       <div class="ms-label">Espace CEO</div>
@@ -139,18 +149,21 @@
       <div class="ms-skel"></div><div class="ms-skel"></div><div class="ms-skel"></div>
     </div>
 
-    <div class="ms-legend" id="ms-legend">
-      <h3>Les 3 statuts de mise en route</h3>
-      <ul>
-        <li><span class="ms-chip prep"><span class="dot"></span>En préparation</span> <span>Société créée, mais il manque des étapes clés (import véhicules/conducteurs, gestionnaire). <b>La création ou un import seul ne suffit pas.</b></span></li>
-        <li><span class="ms-chip ready"><span class="dot"></span>Prêt à démarrer</span> <span>Flotte importée et gestionnaire invité — en attente de sa 1ʳᵉ connexion (boîte mail &amp; invitations détaillées à l'étape suivante).</span></li>
-        <li><span class="ms-chip active"><span class="dot"></span>Actif</span> <span>Le gestionnaire utilise l'espace. Mise en route terminée.</span></li>
-      </ul>
+    <div class="ms-help" id="ms-legend">
+      <button type="button" class="ms-help-btn" id="ms-help-btn" aria-expanded="false" aria-controls="ms-help-body"><i data-lucide="info" class="w-4 h-4"></i> Comprendre les 3 statuts de mise en route <i data-lucide="chevron-down" class="w-4 h-4 chev"></i></button>
+      <div class="ms-help-body" id="ms-help-body" hidden>
+        <ul>
+          <li><span class="ms-chip prep"><span class="dot"></span>En préparation</span> <span>Société créée, mais il manque des étapes clés (import véhicules/conducteurs, gestionnaire). <b>La création ou un import seul ne suffit pas.</b></span></li>
+          <li><span class="ms-chip ready"><span class="dot"></span>Prêt à démarrer</span> <span>Flotte importée et gestionnaire invité — en attente de sa 1ʳᵉ connexion (boîte mail &amp; invitations détaillées à l'étape suivante).</span></li>
+          <li><span class="ms-chip active"><span class="dot"></span>Actif</span> <span>Le gestionnaire utilise l'espace. Mise en route terminée.</span></li>
+        </ul>
+      </div>
     </div>
 
     <div class="ms-detail" id="ms-detail" hidden></div>
   </div>
 
+  <script src="assets/js/vendor/supabase.js?v=20261208a"></script>
   <script src="assets/js/supabase-client.js?v=20261208a"></script>
   <script src="assets/js/app.min.js?v=20261208a"></script>
   <script>
@@ -183,7 +196,7 @@
     function render(){
       const q = filter.trim().toLowerCase();
       const rows = SOCS.filter(s => !q || s.toLowerCase().includes(q));
-      if (!rows.length){ $('ms-list').innerHTML = '<div class="ms-soc" style="color:var(--fp-muted)">Aucune société ne correspond.</div>'; return; }
+      if (!rows.length){ $('ms-list').innerHTML = '<div class="ms-soc" style="color:var(--fp-muted)">' + (q ? ('Aucune société ne correspond à « ' + esc(filter.trim()) + ' ».') : 'Aucune société accessible pour ton compte.') + '</div>'; return; }
       $('ms-list').innerHTML = rows.map(s => {
         const a = AGG[s] || { veh:0, cond:0 };
         const sm = statusOf(s), nx = nextOf(s);
@@ -456,14 +469,19 @@
       if (!$('ms-detail').hidden) routeFromHash();         // rafraîchit la fiche ouverte (journal à jour)
     }
 
-    async function boot(){
-      // Contrôle fin CEO (super-admin) une fois app.js prêt.
-      try { if (FP.isSuperAdmin && !FP.isSuperAdmin()) { location.replace('dashboard.html'); return; } } catch(e){}
-      SOCS = (FP.getSocietes ? FP.getSocietes() : ['PXP']).slice();
-      AGG = await loadAgg();
-      render();
+    // ÉTAT « ERREUR » : message clair + bouton « Réessayer » directement sur la page (pas de rechargement forcé).
+    function showError(msg){
+      const box = $('ms-list'); if (!box) return;
+      box.innerHTML = '<div class="ms-soc" style="display:block"><div style="color:var(--fp-muted);margin-bottom:12px"><b>Impossible de charger tes sociétés pour l\'instant.</b>' + (msg ? ' <span style="opacity:.6">(' + esc(msg) + ')</span>' : '') + '</div><button class="btn btn-dark text-sm" id="ms-retry"><i data-lucide="refresh-cw" class="w-4 h-4"></i> Réessayer</button></div>';
+      const r = $('ms-retry'); if (r) r.onclick = () => { box.innerHTML = '<div class="ms-skel"></div><div class="ms-skel"></div><div class="ms-skel"></div>'; ONBOARD = null; startWait(0); };
+      if (window.lucide) try { lucide.createIcons(); } catch(e){}
+    }
+
+    // Branchement des écouteurs UNE SEULE FOIS (un « Réessayer » ne doit pas les redoubler).
+    let _wired = false;
+    function wireOnce(){
+      if (_wired) return; _wired = true;
       $('ms-q').addEventListener('input', e => { filter = e.target.value; render(); });
-      // Délégation unique (liste ET détail) : ouvrir le détail / l'espace / la prochaine action.
       document.querySelector('.ms-wrap').addEventListener('click', e => {
         const d = e.target.closest('[data-detail]'); if (d){ location.hash = 's=' + encodeURIComponent(d.getAttribute('data-detail')); return; }
         const o = e.target.closest('[data-open]'); if (o){ openSpace(o.getAttribute('data-open')); return; }
@@ -473,19 +491,49 @@
       });
       // « Ajouter une société » → MÊME assistant « Nouveau client » que Paramètres (source unique).
       $('ms-add').addEventListener('click', () => { location.href = 'pages/parametres.html?pp=nouvelle-societe'; });
-      // Routing par hash (#s=<société>) → lien partageable + bouton Précédent du navigateur.
+      // Aide discrète : repli/déplie l'explication des 3 statuts.
+      const hb = $('ms-help-btn');
+      if (hb) hb.addEventListener('click', () => { const open = hb.getAttribute('aria-expanded') === 'true'; hb.setAttribute('aria-expanded', open ? 'false' : 'true'); const body = $('ms-help-body'); if (body) body.hidden = open; });
       window.addEventListener('hashchange', routeFromHash);
-      routeFromHash();
-      // Statut de mise en route (comptes + 1ʳᵉ connexion) chargé en tâche de fond : affine « Actif » puis re-render.
-      ensureOnboarding().then(ob => {
-        SOCS.forEach(s => { const o = ob[s]; if (o){ AGG[s] = AGG[s] || blank(); AGG[s].active = o.active; AGG[s].gest = o.users.length; } });
-        render();                                   // la liste reflète le statut réel
-        if (!$('ms-detail').hidden) routeFromHash(); // rafraîchit la fiche ouverte
-      });
     }
 
-    // Attend que FP + supabase soient prêts (app.js chargé).
-    (function wait(n){ if (window.FP && FP.supabase && FP.getSocietes) { boot(); } else if (n < 100) { setTimeout(() => wait(n+1), 50); } else { try { document.getElementById('ms-list').innerHTML = '<div class="ms-soc">Chargement impossible — recharge la page.</div>'; } catch(e){} } })(0);
+    // Chargement des données (rechargeable via « Réessayer »). loadAgg / loadOnboarding sont en repli
+    // silencieux : si le statut d'onboarding est indisponible, la fiche société reste affichée (compteurs
+    // à 0, statut prudent) et « Ouvrir l'espace » fonctionne — l'essentiel (la LISTE) ne dépend que de FP.getSocietes.
+    async function loadData(){
+      try {
+        SOCS = (FP.getSocietes ? FP.getSocietes() : ['PXP']).slice();
+        AGG = await loadAgg();
+        render();
+        routeFromHash();
+        ensureOnboarding().then(ob => {
+          SOCS.forEach(s => { const o = ob[s]; if (o){ AGG[s] = AGG[s] || blank(); AGG[s].active = o.active; AGG[s].gest = o.users.length; } });
+          render();
+          if (!$('ms-detail').hidden) routeFromHash();
+        });
+      } catch(e){ console.error('[mes-societes] loadData', e); showError((e && e.message) || 'erreur de chargement'); }
+    }
+
+    // Garde CEO : FP.profile peut n'être PAS encore chargé quand boot() démarre (init async de supabase-client)
+    // → on se rabat sur fp_profile (localStorage), comme la garde synchrone du <head>, pour ne pas renvoyer un
+    // vrai CEO au dashboard pendant la fenêtre de chargement. La vraie sécurité reste la RLS serveur (données isolées).
+    function estCeo(){ try { if (window.FP && FP.profile) return FP.profile.is_admin === true; const p = JSON.parse(localStorage.getItem('fp_profile') || 'null'); return !!(p && p.is_admin === true); } catch(e){ return false; } }
+    async function boot(){
+      if (!estCeo()) { location.replace('dashboard.html'); return; }   // droits préservés (CEO uniquement)
+      wireOnce();
+      await loadData();
+    }
+
+    // Attend que le SDK Supabase + app.js soient prêts (FP.supabase posé par supabase-client.js, FP.getSocietes par app.js).
+    // Échoue proprement vers l'état « erreur + Réessayer » au lieu de « recharge la page ».
+    function startWait(n){
+      (function w(k){
+        if (window.FP && FP.supabase && FP.getSocietes) { boot(); }
+        else if (k < 100) { setTimeout(() => w(k + 1), 50); }
+        else { showError('connexion non initialisée'); }
+      })(n || 0);
+    }
+    startWait(0);
     if (window.lucide) try { lucide.createIcons(); } catch(e){}
   })();
   </script>
