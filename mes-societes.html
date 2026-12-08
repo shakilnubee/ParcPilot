@@ -105,6 +105,11 @@
   .ms-mrow:first-child{border-top:none}
   .ms-mlabel{color:var(--fp-muted)}
   .ms-note{font-size:.8rem;color:var(--fp-muted);margin-top:10px;display:flex;gap:7px;align-items:flex-start}
+  .ms-uact{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto}
+  .ms-reinv{display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;border:1px solid var(--fp-accent);color:var(--fp-accent);background:none;border-radius:999px;padding:3px 10px;cursor:pointer;white-space:nowrap}
+  .ms-reinv:hover{background:var(--fp-accent-soft,#FFF3EA)}
+  .ms-reinv:disabled{opacity:.55;cursor:default}
+  .fp-dark .ms-reinv:hover{background:#2a1a0c}
 </style>
 </head>
 <body>
@@ -269,11 +274,15 @@
         const gb = $('ms-gest');
         if (gb) {
           if (!o.users.length) gb.innerHTML = '<div class="ms-empty">Aucun gestionnaire pour cette société. Invite-en un pour qu\'il accède à son espace.</div>';
-          else gb.innerHTML = o.users.map(u => {
-            const on = !!u.lastSignInAt;
-            const rl = u.acces === 'gestionnaire' ? 'Gestionnaire' : (u.acces === 'admin' ? 'Admin' : u.acces);
-            return `<div class="ms-urow"><div style="min-width:0"><div class="ms-uem">${esc(u.email)}</div><div class="ms-meta">${esc(rl)}</div></div><span class="ms-ustat ${on?'on':'off'}">${on?'Connecté':'Invité · en attente'}</span></div>`;
-          }).join('');
+          else {
+            gb.innerHTML = o.users.map(u => {
+              const on = !!u.lastSignInAt;
+              const rl = u.acces === 'gestionnaire' ? 'Gestionnaire' : (u.acces === 'admin' ? 'Admin' : u.acces);
+              const reinv = on ? '' : `<button type="button" class="ms-reinv" data-reinv="1" data-email="${esc(u.email)}" data-acces="${esc(u.acces||'gestionnaire')}" data-soc="${esc(s)}"><i data-lucide="send" class="w-3 h-3"></i> Renvoyer l'invitation</button>`;
+              return `<div class="ms-urow"><div style="min-width:0"><div class="ms-uem">${esc(u.email)}</div><div class="ms-meta">${esc(rl)}</div></div><div class="ms-uact"><span class="ms-ustat ${on?'on':'off'}">${on?'Connecté':'Invité · en attente'}</span>${reinv}</div></div>`;
+            }).join('');
+            gb.querySelectorAll('[data-reinv]').forEach(btn => btn.addEventListener('click', () => reinvite(btn)));
+          }
         }
         // --- Boîte mail & envoi ---
         const mb = $('ms-mail');
@@ -386,6 +395,29 @@
       return by;
     }
     async function ensureOnboarding(){ if (!ONBOARD) ONBOARD = await loadOnboarding(); return ONBOARD; }
+
+    // Appel de manage-users en récupérant le message d'erreur même sur HTTP non-2xx (même pattern que Paramètres).
+    async function muCall(payload){
+      if (!(window.FP && FP.supabase && FP.supabase.functions)) return { error:'Connexion indisponible — recharge la page.' };
+      try {
+        const { data, error } = await FP.supabase.functions.invoke('manage-users', { body: payload });
+        if (error) { let msg = (error && error.message) || 'Erreur serveur'; try { const ctx = error.context && (await error.context.json()); if (ctx && ctx.error) msg = ctx.error; } catch(e){} return { error: msg }; }
+        if (data && data.error) return { error: data.error };
+        return data || {};
+      } catch(e){ return { error: String((e && e.message) || e) }; }
+    }
+    // Renvoi d'invitation à un gestionnaire NON connecté : action serveur 'invite' (re-crée le lien de
+    // définition de mot de passe + e-mail Parc Pilot ; ne change pas le rôle). Feedback visible, jamais silencieux.
+    async function reinvite(btn){
+      const email = btn.getAttribute('data-email'), acces = btn.getAttribute('data-acces') || 'gestionnaire', soc = btn.getAttribute('data-soc');
+      if (FP.confirm && !(await FP.confirm('Renvoyer l\'invitation à ' + email + ' ?\n\nUn e-mail Parc Pilot lui sera envoyé avec un lien pour définir son mot de passe et accéder à son espace.'))) return;
+      const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Envoi…';
+      const r = await muCall({ action:'invite', email, acces, societe: soc, redirectTo: location.origin + '/login.html' });
+      btn.disabled = false; btn.innerHTML = old; if (window.lucide) try { lucide.createIcons(); } catch(e){}
+      if (r.error) { FP.notifyError ? FP.notifyError('Échec du renvoi : ' + r.error) : alert('Échec du renvoi : ' + r.error); return; }
+      if (r.emailSent === false) { FP.notifyError ? FP.notifyError('⚠️ ' + (r.warn || 'Compte prêt mais e-mail non envoyé.')) : alert(r.warn || 'E-mail non envoyé.'); return; }
+      if (FP.toast) FP.toast('✓ Invitation renvoyée à ' + email);
+    }
 
     async function boot(){
       // Contrôle fin CEO (super-admin) une fois app.js prêt.
