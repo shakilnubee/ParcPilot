@@ -101,6 +101,38 @@ Deno.serve(async (req) => {
       return json({ ok: true, users, callerAcces, mySociete });
     }
 
+    // -------- STATUT DE MISE EN ROUTE (lecture seule) --------
+    // Pour la page CEO « Mes sociétés » : renvoie, par société, les comptes NON-CEO (gestionnaires/admins
+    // clients) avec leur DERNIÈRE CONNEXION (auth.users.last_sign_in_at) et leur date de création. Permet
+    // de distinguer « invité, en attente de 1ʳᵉ connexion » (jamais connecté) de « actif » (déjà connecté),
+    // sans exposer la clé service_role côté client. CEO = toutes sociétés ; Admin = la sienne uniquement.
+    if (action === "onboarding_status") {
+      let q = admin.from("profiles").select("id,email,societe,is_admin,role").order("email");
+      if (!isCEO) q = q.eq("societe", mySociete);
+      const { data: profs, error: pErr } = await q;
+      if (pErr) return json({ error: pErr.message }, 500);
+      // Carte id → {last_sign_in_at, created_at} depuis auth (service_role). Paginé (borné, sécurité).
+      const sign: Record<string, { lastSignInAt: string | null; createdAt: string | null }> = {};
+      try {
+        // perPage peut être plafonné par GoTrue : on s'arrête sur une page VIDE (pas sur « < perPage »),
+        // sinon un plafond < perPage ferait manquer les pages suivantes. Borné à 50 pages (sécurité).
+        for (let page = 1; page <= 50; page++) {
+          const res = await admin.auth.admin.listUsers({ page, perPage: 200 });
+          const arr = (res?.data?.users || []) as Array<{ id: string; last_sign_in_at?: string | null; created_at?: string | null }>;
+          for (const u of arr) sign[u.id] = { lastSignInAt: u.last_sign_in_at || null, createdAt: u.created_at || null };
+          if (arr.length === 0) break;
+        }
+      } catch (_e) { /* listUsers indisponible → on renvoie sans les dates (statut « connecté » inconnu) */ }
+      const users = (profs || [])
+        .filter((p) => p.is_admin !== true)                       // les CEO ne sont pas des « gestionnaires client »
+        .map((p) => ({
+          email: p.email, societe: p.societe, acces: profileToAcces(p),
+          lastSignInAt: (sign[p.id] || {}).lastSignInAt || null,
+          createdAt: (sign[p.id] || {}).createdAt || null,
+        }));
+      return json({ ok: true, users });
+    }
+
     // -------- CRÉER --------
     if (action === "create") {
       const email = String(body.email || "").trim().toLowerCase();
