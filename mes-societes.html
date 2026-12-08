@@ -3,16 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261207c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261208a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>Mes sociétés — Parc Pilot</title>
 <meta name="robots" content="noindex">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261207c">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261208a">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="assets/js/lucide.min.js?v=20261207c"></script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261207c">
+<script defer src="assets/js/lucide.min.js?v=20261208a"></script>
+<link rel="stylesheet" href="assets/css/styles.css?v=20261208a">
 <script>
 // Garde synchrone : page RÉSERVÉE AU CEO (super-admin). Non connecté → login. Le contrôle fin (is_admin)
 // est refait après le chargement d'app.js (FP.isSuperAdmin), ci-dessous.
@@ -110,6 +110,14 @@
   .ms-reinv:hover{background:var(--fp-accent-soft,#FFF3EA)}
   .ms-reinv:disabled{opacity:.55;cursor:default}
   .fp-dark .ms-reinv:hover{background:#2a1a0c}
+  .ms-journal{display:grid;gap:2px}
+  .ms-jrow{display:flex;gap:12px;align-items:flex-start;padding:4px 0}
+  .ms-jic{flex:0 0 30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--fp-accent-soft,#FFF3EA);color:var(--fp-accent);position:relative}
+  .ms-jrow:not(:last-child) .ms-jic::after{content:"";position:absolute;top:30px;left:50%;transform:translateX(-50%);width:2px;height:calc(100% + 2px);background:var(--fp-border)}
+  .fp-dark .ms-jic{background:#2a1a0c}
+  .ms-jbody{flex:1;min-width:0;display:flex;justify-content:space-between;gap:12px;padding:4px 0 10px}
+  .ms-jlabel{font-size:.9rem;font-weight:600;min-width:0}
+  .ms-jdate{font-size:.78rem;color:var(--fp-muted);white-space:nowrap;flex:0 0 auto}
 </style>
 </head>
 <body>
@@ -143,8 +151,8 @@
     <div class="ms-detail" id="ms-detail" hidden></div>
   </div>
 
-  <script src="assets/js/supabase-client.js?v=20261207c"></script>
-  <script src="assets/js/app.min.js?v=20261207c"></script>
+  <script src="assets/js/supabase-client.js?v=20261208a"></script>
+  <script src="assets/js/app.min.js?v=20261208a"></script>
   <script>
   (function(){
     const $ = id => document.getElementById(id);
@@ -255,7 +263,7 @@
            <div id="ms-bilans"><div class="ms-empty">Chargement…</div></div>
          </div>
          <div class="ms-card">
-           <h3><i data-lucide="history" class="w-4 h-4"></i> Repères de mise en route</h3>
+           <h3><i data-lucide="history" class="w-4 h-4"></i> Journal d'onboarding</h3>
            <div id="ms-timeline"><div class="ms-empty">Chargement…</div></div>
          </div>`;
       // Les liens de stat : on les rend cliquables vers l'espace de la société (pose société active).
@@ -318,14 +326,28 @@
             bb.querySelectorAll('[data-bilan]').forEach(c => c.addEventListener('click', () => { const b = map[c.getAttribute('data-bilan')]; if (b && FP.bilanImport) FP.bilanImport.show(b); }));
           }
         }
-        // --- Repères de mise en route (dérivés des dates réelles disponibles ; « — » si inconnu) ---
+        // --- Journal d'onboarding : événements RÉELS enregistrés (table onboarding_events) + jalons
+        //     dérivés en repli (dates connues), le tout trié du plus récent au plus ancien. La « 1ʳᵉ
+        //     connexion » n'est jamais journalisée côté serveur → on la synthétise depuis lastSignInAt. ---
         const tb = $('ms-timeline');
         if (tb) {
           const firstImport = ['vehicules','conducteurs','affectations'].map(t => map[t] && map[t].date).filter(Boolean).sort()[0];
           const invited = o.users.map(u => u.createdAt).filter(Boolean).sort()[0];
           const firstLogin = o.users.map(u => u.lastSignInAt).filter(Boolean).sort()[0];
-          const trow = (ok, label, d) => `<div class="ms-step ${ok?'ok':'ko'}"><span class="ms-stbull">${ok?'✓':'•'}</span><span>${esc(label)}</span><span class="go ms-meta">${d?esc(fmtD(d)):'—'}</span></div>`;
-          tb.innerHTML = '<div class="ms-steps">' + trow(!!invited,'Gestionnaire invité',invited) + trow(!!firstImport,'Premier import de données',firstImport) + trow(!!firstLogin,'1ʳᵉ connexion du gestionnaire',firstLogin) + '</div>';
+          loadEvents(s).then(evts => {
+            if ($('ms-detail').hidden) return;
+            const items = (evts || []).map(e => ({ date: e.created_at, type: e.event_type, label: e.label || e.event_type }));
+            if (firstLogin && !items.some(i => i.type === 'premiere_connexion')) items.push({ date: firstLogin, type:'premiere_connexion', label:'1ʳᵉ connexion du gestionnaire' });
+            if (!evts || !evts.length) {   // repli (journal vide : prod avant activation, ou aucune action encore tracée)
+              if (invited) items.push({ date: invited, type:'gestionnaire_invite', label:'Gestionnaire invité' });
+              if (firstImport) items.push({ date: firstImport, type:'import', label:'Premier import de données' });
+            }
+            if (!items.length) { tb.innerHTML = '<div class="ms-empty">Aucun événement pour l\'instant. Les étapes (création, imports, invitations, 1ʳᵉ connexion) s\'afficheront ici.</div>'; return; }
+            items.sort((a,b) => String(b.date||'').localeCompare(String(a.date||'')));
+            const ic = t => t === 'societe_creee' ? 'building-2' : (String(t).indexOf('import') === 0 ? 'download' : (t === 'gestionnaire_invite' ? 'user-plus' : (t === 'invitation_renvoyee' ? 'send' : (t === 'premiere_connexion' ? 'log-in' : 'dot'))));
+            tb.innerHTML = '<div class="ms-journal">' + items.map(i => `<div class="ms-jrow"><span class="ms-jic"><i data-lucide="${ic(i.type)}" class="w-4 h-4"></i></span><div class="ms-jbody"><div class="ms-jlabel">${esc(i.label)}</div><div class="ms-jdate">${i.date?esc(fmtD(i.date)):'—'}</div></div></div>`).join('') + '</div>';
+            if (window.lucide) try { lucide.createIcons(); } catch(e){}
+          });
         }
         if (window.lucide) try { lucide.createIcons(); } catch(e){}
       });
@@ -382,6 +404,18 @@
       _setCache[s] = out; return out;
     }
 
+    // Journal d'onboarding d'UNE société (table onboarding_events, isolée par société via RLS).
+    const _evtCache = {};
+    async function loadEvents(s){
+      if (_evtCache[s]) return _evtCache[s];
+      let rows = [];
+      try {
+        const res = await FP.supabase.from('onboarding_events').select('event_type,label,created_at,meta').eq('societe', s).order('created_at', { ascending:false }).limit(40);
+        if (res && !res.error && Array.isArray(res.data)) rows = res.data;   // table absente (prod avant migration) → [] silencieux
+      } catch(e){}
+      _evtCache[s] = rows; return rows;
+    }
+
     // Statut de mise en route (comptes gestionnaires + 1ʳᵉ connexion) via la fonction serveur manage-users
     // (service_role, lecture seule) → distingue « invité, en attente » de « actif ». ONBOARD[societe] = {users:[…], active}.
     let ONBOARD = null;
@@ -417,6 +451,9 @@
       if (r.error) { FP.notifyError ? FP.notifyError('Échec du renvoi : ' + r.error) : alert('Échec du renvoi : ' + r.error); return; }
       if (r.emailSent === false) { FP.notifyError ? FP.notifyError('⚠️ ' + (r.warn || 'Compte prêt mais e-mail non envoyé.')) : alert(r.warn || 'E-mail non envoyé.'); return; }
       if (FP.toast) FP.toast('✓ Invitation renvoyée à ' + email);
+      try { if (FP.onboardingLog) FP.onboardingLog(soc, 'invitation_renvoyee', 'Invitation renvoyée à ' + email, { email }); } catch(e){}
+      delete _evtCache[soc];                               // vide le cache → le journal se recharge avec le nouvel événement
+      if (!$('ms-detail').hidden) routeFromHash();         // rafraîchit la fiche ouverte (journal à jour)
     }
 
     async function boot(){

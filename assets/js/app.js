@@ -7128,6 +7128,20 @@ FP.getSocietes = () => {
   });
   return arr;
 };
+// ===== Journal d'onboarding (table onboarding_events, 1 événement = 1 ligne, isolée par société) =====
+// Secondaire/informatif : n'altère JAMAIS l'action principale (un échec n'est que journalisé en console).
+// Société posée EXPLICITEMENT (jamais via stampSociete) → l'événement reste rattaché à la bonne société.
+FP.onboardingLog = async (societe, eventType, label, meta) => {
+  try {
+    if (!(window.FP && FP.supabase && eventType)) return;
+    let soc = societe || '';
+    if (!soc) { try { soc = (FP.activeSociete && FP.activeSociete()) || ''; } catch (e) {} }
+    if (!soc || soc === '__all__') return;                 // société inconnue → on ne journalise pas (pas de rattachement hasardeux)
+    let actor = ''; try { actor = FP.userEmail || ''; } catch (e) {}
+    const { error } = await FP.supabase.from('onboarding_events').insert({ societe: soc, event_type: String(eventType), label: label || '', meta: meta || {}, actor });
+    if (error) console.warn('[onboardingLog]', error.message || error);  // table absente (prod avant migration) → ignoré en douceur
+  } catch (e) { console.warn('[onboardingLog]', e && e.message); }
+};
 FP.addSociete = (name) => {
   name = (name || '').trim(); if (!name) return false;
   // Recréer une société supprimée = lever son tombstone (sinon getSocietes la re-filtrerait).
@@ -7147,6 +7161,7 @@ FP.addSociete = (name) => {
     if (!s.societes.some(x => String(x).toLowerCase() === name.toLowerCase())) s.societes.push(name);
     FP.settings.save(s);
   } catch (e) {}
+  try { FP.onboardingLog(name, 'societe_creee', 'Société créée', {}); } catch (e) {}
   return true;
 };
 // Retire une société de la LISTE (registre) — CEO only côté UI. La maison « PXP » est protégée.
@@ -24638,6 +24653,13 @@ FP.bilanImport = {
       map[b.type] = b;
       const next = Object.assign({}, s); next[this._key] = map;
       FP.settings.save(next);
+      // Journal d'onboarding : trace l'import (société = celle FIGÉE dans le bilan, cf. FP.importScope).
+      try {
+        const tl = this._typeLabel(b.type);
+        FP.onboardingLog(b.societe, 'import_' + b.type,
+          'Import ' + tl + ' — ' + (b.cree || 0) + ' créé(s), ' + (b.maj || 0) + ' mis à jour' + (b.aCorriger ? ', ' + b.aCorriger + ' à corriger' : ''),
+          { lu: b.lu || 0, cree: b.cree || 0, maj: b.maj || 0, dejaAJour: b.dejaAJour || 0, aCorriger: b.aCorriger || 0, fichier: b.fichier || '' });
+      } catch (e) {}
     } catch (e) {}
   },
   load(type) {
