@@ -47,27 +47,38 @@ export function buildRappelTargets(veh, data, demain) {
   if (ignores["veh:all:" + veh.id]) return out;   // véhicule mis en sourdine → aucun rappel
 
   // (1) Contrôle technique (colonne prochain_ct), sauf ignoré pour ce véhicule.
+  //     ÉCHÉANCE DISTINCTE → garde son propre rappel (CT + rdv garage le même jour = 2 rappels, légitime).
   const ctYmd = String(veh.prochain_ct ?? "").trim().slice(0, 10);
   if (ctYmd && ctYmd === demain && !ignores["conf:ct:" + veh.id]) push("Contrôle technique");
 
-  // (2) Rendez-vous garage unique (settings.vehRdvGarage[vehId]).
+  // (2)+(3) RENDEZ-VOUS GARAGE — UN SEUL rappel par véhicule et par JOUR.
+  //   ⚠️ Correctif double envoi (09/12/2026, GY-719-JY) : le MÊME rdv peut être saisi à la fois comme
+  //   `vehRdvGarage` ET comme tâche de garage datée du même jour, avec des libellés DIFFÉRENTS
+  //   (« Maintenance » vs « Révision » → EN « Scheduled maintenance »). La dédup par texte de motif ne
+  //   les rapprochait pas → 2 e-mails. On identifie désormais le rappel par (véhicule, date), pas par le
+  //   motif : on ne retient qu'UN motif « garage » pour `demain` (priorité au rdv explicite vehRdvGarage,
+  //   sinon la 1re tâche de garage réelle). Préserve le bug #14 (Johanna) : si vehRdvGarage est périmé
+  //   (date ≠ demain), on retombe sur la tâche réelle.
+  let garageMotif = null;
   const rdvMap = (d.vehRdvGarage && typeof d.vehRdvGarage === "object") ? d.vehRdvGarage : {};
   const rdv = rdvMap[veh.id];
   if (rdv && rdv.date && String(rdv.date).slice(0, 10) === demain && rdv.fait !== true) {
-    push(rdv.motif || "Rendez-vous garage");
+    garageMotif = String(rdv.motif || "").trim() || "Rendez-vous garage";
   }
-
-  // (3) Tâches de garage RÉELLES datées demain — jamais une tâche AUTO (estimation).
-  const taches = Array.isArray(d.taches) ? d.taches : [];
-  for (const t of taches) {
-    if (!t || t.auto === true) continue;                                   // garde-fou : jamais sur une estimation
-    if (String(t.vehiculeId) !== String(veh.id)) continue;                 // autre véhicule
-    if (t.fait === true || t.statut === "done") continue;                  // rdv déjà honoré
-    if (String(t.echeance || "").slice(0, 10) !== demain) continue;        // seulement « la veille »
-    const estGarage = t.type === "rdv" || (Array.isArray(t.etiquettes) && t.etiquettes.includes("garage"));
-    if (!estGarage) continue;                                              // uniquement un rendez-vous (pas une tâche admin)
-    push(t.titre || t.motif || "Rendez-vous garage");
+  if (garageMotif == null) {
+    const taches = Array.isArray(d.taches) ? d.taches : [];
+    for (const t of taches) {
+      if (!t || t.auto === true) continue;                                   // garde-fou : jamais sur une estimation
+      if (String(t.vehiculeId) !== String(veh.id)) continue;                 // autre véhicule
+      if (t.fait === true || t.statut === "done") continue;                  // rdv déjà honoré
+      if (String(t.echeance || "").slice(0, 10) !== demain) continue;        // seulement « la veille »
+      const estGarage = t.type === "rdv" || (Array.isArray(t.etiquettes) && t.etiquettes.includes("garage"));
+      if (!estGarage) continue;                                              // uniquement un rendez-vous (pas une tâche admin)
+      garageMotif = String(t.titre || t.motif || "").trim() || "Rendez-vous garage";
+      break;                                                                 // un seul rappel garage par jour
+    }
   }
+  if (garageMotif != null) push(garageMotif);   // `push` dédoublonne aussi contre un motif CT identique
 
   return out;
 }

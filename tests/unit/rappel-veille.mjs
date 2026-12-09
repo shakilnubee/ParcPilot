@@ -40,6 +40,29 @@ test('vehRdvGarage « Révision » + tâche « Révision » le même jour → un
   assert.deepEqual(buildRappelTargets(veh, data, DEMAIN), ['Révision']);
 });
 
+// ── BUG RÉEL (GY-719-JY, 09/12/2026) : le MÊME rdv saisi 2× avec des LIBELLÉS DIFFÉRENTS
+//    (vehRdvGarage « Maintenance » + tâche « Révision » → EN « Scheduled maintenance ») partait
+//    en DEUX e-mails (la dédup par texte de motif ne les rapprochait pas). Désormais : UN SEUL
+//    rappel garage par véhicule et par jour (priorité au rdv explicite). ──
+test('GY-719-JY : même rdv, libellés différents (« Maintenance » + « Révision ») → UN SEUL rappel', () => {
+  const veh = { id: 'V-719', prochain_ct: '' };
+  const data = {
+    vehRdvGarage: { 'V-719': { date: '2026-11-30', motif: 'Maintenance', fait: false } },
+    taches: [{ vehiculeId: 'V-719', titre: 'Révision', type: 'rdv', echeance: '2026-11-30', fait: false, statut: 'todo' }],
+  };
+  assert.deepEqual(buildRappelTargets(veh, data, DEMAIN), ['Maintenance']);
+});
+
+// ── Deux tâches garage le même jour (sans vehRdvGarage) → un seul rappel (même rdv, 1 e-mail). ──
+test('Deux tâches garage le même jour → un seul rappel garage', () => {
+  const veh = { id: 'V-712', prochain_ct: '' };
+  const data = { taches: [
+    { vehiculeId: 'V-712', titre: 'Maintenance', type: 'rdv', echeance: '2026-11-30', fait: false, statut: 'todo' },
+    { vehiculeId: 'V-712', titre: 'Révision', type: 'rdv', echeance: '2026-11-30', fait: false, statut: 'todo' },
+  ] };
+  assert.deepEqual(buildRappelTargets(veh, data, DEMAIN), ['Maintenance']);
+});
+
 // ── GARDE-FOU : une tâche AUTO (révision ESTIMÉE au km) ne déclenche JAMAIS de rappel. ──
 test('Tâche AUTO (estimation) → aucun rappel', () => {
   const veh = { id: 'V-007', prochain_ct: '' };

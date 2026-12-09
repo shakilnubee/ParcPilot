@@ -42,7 +42,7 @@
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 // ============================================================================
 
-import { buildRappelTargets } from "./rappel-veille.mjs";
+import { buildRappelTargets, normMotif } from "./rappel-veille.mjs";
 import { collecteStart, collecteActive, decideCollecteAction } from "./collecte.mjs";
 
 const CORS = {
@@ -441,6 +441,28 @@ Deno.serve(async (req) => {
     fetch(`${SUPA}/rest/v1/${path}`, { ...(init || {}), headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", ...((init && init.headers) || {}) } });
   const getJson = (path: string) => rest(path).then((r) => (r.ok ? r.json() : [])).catch(() => []);
 
+  // ── GARDE ANTI-REJEU (idempotence) des rappels « la veille » (CT + rdv garage) ──────────────
+  //   Réserve une clé AVANT d'envoyer (INSERT atomique, resolution=ignore-duplicates) → deux exécutions
+  //   simultanées ou une relance technique ne peuvent pas renvoyer un rappel déjà parti. La clé identifie
+  //   le rappel par SOCIÉTÉ + VÉHICULE + ÉCHÉANCE (date) + FAMILLE (ct|garage) — jamais par le texte du
+  //   motif ni le modèle d'e-mail (sinon deux libellés = double envoi, bug 09/12). true = clé NOUVELLE
+  //   (on envoie) ; false = déjà envoyée (on saute) ou table absente (on ne spamme pas). dryRun = ne réserve rien.
+  const claim = async (key: string, soc: string): Promise<boolean> => {
+    if (dryRun) return true;
+    try {
+      const r = await rest("push_log", { method: "POST", headers: { Prefer: "return=representation,resolution=ignore-duplicates" }, body: JSON.stringify({ dedup_key: key, societe: soc }) });
+      if (!r.ok) return false;
+      const arr = await r.json().catch(() => []);
+      return Array.isArray(arr) && arr.length > 0;
+    } catch { return false; }
+  };
+  // Libère la clé si l'envoi échoue → la prochaine exécution pourra retenter (pas de rappel perdu sur un
+  // échec Resend/réseau), sans jamais rouvrir la porte au double envoi d'un rappel RÉUSSI.
+  const releaseClaim = async (key: string): Promise<void> => {
+    if (dryRun) return;
+    try { await rest(`push_log?dedup_key=eq.${encodeURIComponent(key)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }); } catch { /* best-effort */ }
+  };
+
   // --- Chargement des données (service_role = toutes sociétés). ---
   const [settingsRows, vehicules, reqs, conducteurs] = await Promise.all([
     getJson("app_settings?select=id,data"),
@@ -618,6 +640,16 @@ Deno.serve(async (req) => {
           continue;
         }
         const _motif = _tr.text;
+        // GARDE ANTI-REJEU : clé par société + véhicule + date + FAMILLE (ct|garage), indépendante du
+        // texte du motif/modèle → deux libellés du même rdv, une relance ou une exécution simultanée ne
+        // peuvent pas doublonner. famille = CT si le motif d'origine est le contrôle technique, sinon garage.
+        const _famille = normMotif(tg.motif) === normMotif("Contrôle technique") ? "ct" : "garage";
+        const _dedupKey = "rdvveille:" + soc + ":" + String(veh.id) + ":" + demain + ":" + _famille;
+        if (!(await claim(_dedupKey, soc))) {
+          ctBump(soc, "skipped");
+          ctDetails.push({ societe: soc, immat: veh.immat || "", to: toList, motif: tg.motif, status: "deja-envoye" });  // rappel déjà parti pour ce véhicule/jour/famille
+          continue;
+        }
         const mail = buildCtMail({ prenom, immat: veh.immat || "", marque: ((veh.marque || "") + " " + (veh.modele || "")).trim(), dateFr, dateIso: demain, nomSoc, logoUrl, lang: _lang, motif: _motif, modele: pickTxt(p.mailModeleRappelGarage, p.mailModeleRappelGarage_en, DEF_RAPPELGARAGE, DEF_RAPPELGARAGE_EN, _lang), objet: pickTxt(p.mailObjetRappelgarage, p.mailObjetRappelgarage_en, DEF_OBJ_RAPPELGARAGE, DEF_OBJ_RAPPELGARAGE_EN, _lang) });
         const payload: Record<string, unknown> = { from, to: toList, subject: mail.subject, html: mail.html, text: mail.text, headers: { "X-Parc-Pilot-Sent": "1" } };
         if (replyTo) payload.reply_to = replyTo;
@@ -639,9 +671,9 @@ Deno.serve(async (req) => {
         } catch (_) {}
         try {
           const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-          if (!r.ok) { ctBump(soc, "failed"); ctDetails.push({ societe: soc, immat: veh.immat || "", to: toList, motif: tg.motif, status: "resend-echec", error: (await r.text().catch(() => "")).slice(0, 200) }); }
+          if (!r.ok) { await releaseClaim(_dedupKey); ctBump(soc, "failed"); ctDetails.push({ societe: soc, immat: veh.immat || "", to: toList, motif: tg.motif, status: "resend-echec", error: (await r.text().catch(() => "")).slice(0, 200) }); }
           else { ctBump(soc, "sent"); ctDetails.push({ societe: soc, immat: veh.immat || "", to: toList, motif: tg.motif, status: "envoye" }); }
-        } catch (e) { ctBump(soc, "failed"); ctDetails.push({ societe: soc, immat: veh.immat || "", motif: tg.motif, status: "reseau-echec", error: String(e).slice(0, 200) }); }
+        } catch (e) { await releaseClaim(_dedupKey); ctBump(soc, "failed"); ctDetails.push({ societe: soc, immat: veh.immat || "", motif: tg.motif, status: "reseau-echec", error: String(e).slice(0, 200) }); }
       }
     }
   } catch (e) { ctDetails.push({ status: "exception", error: String(e).slice(0, 200) }); }
