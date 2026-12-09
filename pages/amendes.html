@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261209a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261209b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Amendes — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261209a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261209b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261209a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261209b">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -622,8 +622,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261209a"></script>
-<script src="../assets/js/supabase-client.js?v=20261209a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261209b"></script>
+<script src="../assets/js/supabase-client.js?v=20261209b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -639,12 +639,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261209a"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261209a" defer></script>
+<script src="../assets/js/app.min.js?v=20261209b"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261209b" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1216,14 +1216,21 @@
     // e-mails d'amende partagent le même objet → ils restent groupés (le fil est de toute façon
     // garanti par References/In-Reply-To, l'objet peut donc changer sans casser le regroupement).
     const _amEn = !!(window.FP && FP.condLangue && FP.condLangue(a.prenom) === 'en');
+    const _subjPlq = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
+    // Objet PAR TYPE (paiement / désignation « ne pas payer » / relance de paiement / relance de désignation),
+    // source unique FP.amendeMailObjet. Repli legacy si indisponible (ancien objet unique).
     const subjectBase = (window.FP && FP.mailObjet)
-      ? (FP.mailObjet(_amEn ? 'amende_en' : 'amende', { avis: a.numeroAvis, plaque: (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || '')) }) || `CONTRAVENTION${a.numeroAvis ? ' ' + a.numeroAvis : ''}`)
+      ? (FP.mailObjet(_amEn ? 'amende_en' : 'amende', { avis: a.numeroAvis, plaque: _subjPlq }) || `CONTRAVENTION${a.numeroAvis ? ' ' + a.numeroAvis : ''}`)
       : `CONTRAVENTION${a.numeroAvis ? ' ' + a.numeroAvis : ''}`;
     // Une relance doit arriver DANS LA SUITE du 1er e-mail (même fil). On préfixe « Re: » et,
     // surtout, on ancre TOUS les e-mails d'une même amende sur un identifiant RACINE déterministe
     // (dérivé de l'id de l'amende) via les en-têtes RFC References/In-Reply-To → Gmail les regroupe
     // dans le même fil. Aucun stockage nécessaire (marche pour tous les rôles, gestionnaire inclus).
-    const subject = opts.reply ? ('Re: ' + subjectBase) : subjectBase;
+    const subject = (window.FP && FP.amendeMailObjet)
+      ? FP.amendeMailObjet(opts.kind || (opts.reply ? 'relance' : 'paiement'), { avis: a.numeroAvis, plaque: _subjPlq }, _amEn ? 'en' : 'fr', !!opts.reply)
+      : (opts.reply ? ('Re: ' + subjectBase) : subjectBase);
+    // Désignation : on NE met PAS le montant en avant (pas d'incitation à payer).
+    const _amDesign = (opts.kind === 'designation' || opts.kind === 'relanceDesignation');
     const _mailDom = (String(EXPEDITEUR).split('@')[1] || String(_prof.mailDomaineEnvoi || '').replace(/^@/, '') || 'parc-pilot.fr').trim();
     const _rootId = `<pp-amende-${a.id}@${_mailDom}>`;   // ancre STABLE du fil (dérivée de l'amende)
     // ⚠️ CHAQUE e-mail a un Message-ID UNIQUE (jamais deux e-mails avec le même Message-ID : sinon
@@ -1272,7 +1279,7 @@
         let _soc = ''; try { _soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
         const _plaque = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
         const _lang = (FP.condLangue && FP.condLangue(a.prenom) === 'en') ? 'en' : 'fr';   // en-tête e-mail dans la langue du conducteur
-        if (FP.mailAmende || FP.mailBrand) html = (FP.mailAmende || FP.mailBrand)({ lang: _lang, title: opts.title || (_lang === 'en' ? 'Traffic fine notice' : 'Avis de contravention'), prenom: a.prenom || '', plaque: _plaque, vehicule: (function(){try{const v=FP.vehByImmat&&FP.vehByImmat(_plaque);return v?((v.marque||'')+' '+(v.modele||'')).trim():'';}catch(e){return '';}})(), montant: a.montant, numeroAvis: a.numeroAvis, nomSoc: _soc, logoUrl: _logo, bodyHtml: _bodyHtml });
+        if (FP.mailAmende || FP.mailBrand) html = (FP.mailAmende || FP.mailBrand)({ lang: _lang, title: opts.title || (_lang === 'en' ? 'Traffic fine notice' : 'Avis de contravention'), prenom: a.prenom || '', plaque: _plaque, vehicule: (function(){try{const v=FP.vehByImmat&&FP.vehByImmat(_plaque);return v?((v.marque||'')+' '+(v.modele||'')).trim():'';}catch(e){return '';}})(), montant: _amDesign ? null : a.montant, numeroAvis: a.numeroAvis, nomSoc: _soc, logoUrl: _logo, bodyHtml: _bodyHtml });
       } catch (e) { html = _bodyHtml; }
       // Plus de lien dans le corps du message : l'avis de contravention est en PIÈCE JOINTE.
       try {
@@ -1315,12 +1322,17 @@
   // Applique un modèle : remplace {prenom} par le PRÉNOM SEUL (1er mot), jamais le nom de famille.
   // ⚠️ a.prenom peut contenir le NOM COMPLET (prénom + nom, pour l'affichage/rattachement) → on ne
   // garde QUE le 1er mot dans l'e-mail au conducteur (consigne : ne jamais envoyer le nom de famille).
-  function appliquerModele(tpl, p, plaque) {
+  function appliquerModele(tpl, p, plaque, extra) {
+    extra = extra || {};
+    // Source unique des balises amende ({prenom}{plaque}{avis}{infraction}) : FP.applyMailTags (app.js).
+    if (window.FP && FP.applyMailTags) return FP.applyMailTags(tpl, { prenom: p, plaque: plaque, avis: extra.avis, infraction: extra.infraction });
     const first = String(p || '').trim().split(/\s+/)[0] || '';
     const plq = String(plaque || '').trim();
     return String(tpl)
       .replace(/ ?\{prenom\}/gi, first ? ' ' + first : '')
-      .replace(/ ?\{plaque\}/gi, plq ? ' ' + plq : '');
+      .replace(/ ?\{plaque\}/gi, plq ? ' ' + plq : '')
+      .replace(/\{avis\}/gi, String(extra.avis || ''))
+      .replace(/\{infraction\}/gi, String(extra.infraction || ''));
   }
   // Plaque réelle de l'amende ouverte (pour la balise {plaque} des modèles).
   function plaqueCourante() {
@@ -1345,25 +1357,35 @@
     if (v && String(v).trim()) return String(v);
     return defaut;
   }
+  // Contexte amende courante (pour les balises {avis}/{infraction}).
+  function amendeCourante() { return data.amendes.find(x => x.id === state.currentId) || null; }
+  function infractionCourante() { const a = amendeCourante(); const en = !!(window.FP && FP.condLangue && FP.condLangue(a && a.prenom) === 'en'); return (window.FP && FP.amendeInfraction) ? FP.amendeInfraction(a || {}, en ? 'en' : 'fr') : ''; }
   // Email 1 — demande de paiement direct (pas de désignation nécessaire)
   function mailPaiement() {
-    const p = prenomCourant(); const plq = plaqueCourante();
+    const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
     const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.paiement) || `Bonjour {prenom},\n\nUne contravention concerne le véhicule{plaque}\nMerci d'en effectuer le règlement, puis de transmettre le justificatif.\n\nMerci d'avance !`;
-    ouvrirMail(appliquerModele(modeleMail('mailModelePaiement', def, p), p, plq), { title: 'Contravention à régler' });
+    ouvrirMail(appliquerModele(modeleMail('mailModelePaiement', def, p), p, plq, { avis: a && a.numeroAvis }), { title: 'Contravention à régler', kind: 'paiement' });
   }
-  // Email 2 — demande de confirmation pour effectuer la désignation
+  // Email 2 — demande de CONFIRMATION pour effectuer la désignation (on NE demande PAS de payer).
   function mailDesignation() {
-    const p = prenomCourant(); const plq = plaqueCourante();
-    const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.designation) || `Bonjour {prenom},\n\nSauf erreur de ma part, il s'agit de ton véhicule\nPeux-tu me confirmer, afin que je puisse effectuer la désignation ?\n⚠️ Et surtout, ne règle pas la contravention.\n\nMerci d'avance !`;
-    ouvrirMail(appliquerModele(modeleMail('mailModeleDesignation', def, p), p, plq), { title: 'Contravention à désigner' });
+    const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
+    const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.designation) || `Bonjour {prenom},\n\n⚠️ Ne paie pas cet avis — on s'en occupe ensemble.\n\nAvis n° {avis} · véhicule {plaque}.{infraction}\n\nEst-ce que tu conduisais le véhicule {plaque} au moment de l'infraction ?\n\nMerci à toi !`;
+    ouvrirMail(appliquerModele(modeleMail('mailModeleDesignation', def, p), p, plq, { avis: a && a.numeroAvis, infraction: infractionCourante() }), { title: 'Contravention à désigner', kind: 'designation' });
   }
-  // Relance : réponse AUTOMATIQUE en UN CLIC, envoyée DANS LE FIL du 1er e-mail (comme si l'e-mail
+  // Relance de PAIEMENT : réponse AUTOMATIQUE en UN CLIC, envoyée DANS LE FIL du 1er e-mail (comme si l'e-mail
   // initial se répondait à lui-même). Pas de fenêtre, pas d'objet à saisir : ouvrirMail({reply:true})
   // pose In-Reply-To/References = Message-ID racine du 1er e-mail → l'e-mail s'empile dans la conversation.
   function relanceEmail() {
-    const p = prenomCourant(); const plq = plaqueCourante();
+    const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
     const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.relance) || `Bonjour {prenom},\n\nPetit rappel en douceur 😊\nLa contravention est toujours en attente. Un petit geste de ta part et c'est réglé !\n\nMerci beaucoup 🙏`;
-    ouvrirMail(appliquerModele(modeleMail('mailModeleRelance', def, p), p, plq), { reply: true, title: 'Rappel de contravention' });
+    ouvrirMail(appliquerModele(modeleMail('mailModeleRelance', def, p), p, plq, { avis: a && a.numeroAvis }), { reply: true, title: 'Rappel de contravention', kind: 'relance' });
+  }
+  // Relance de DÉSIGNATION : le conducteur n'a pas encore répondu → on reprend l'avertissement « ne pas
+  // payer » et on redemande la réponse (jamais d'invitation à régler). Même fil (reply), montant masqué.
+  function relanceDesignationEmail() {
+    const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
+    const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.relanceDesignation) || `Bonjour {prenom},\n\n⚠️ Petit rappel — et surtout, ne paie pas cet avis.\n\nJ'attends juste ta réponse pour la désignation de l'avis n° {avis} (véhicule {plaque}) : est-ce que tu conduisais au moment de l'infraction ?\n\nMerci à toi !`;
+    ouvrirMail(appliquerModele(modeleMail('mailModeleRelanceDesignation', def, p), p, plq, { avis: a && a.numeroAvis }), { reply: true, title: 'Contravention à désigner', kind: 'relanceDesignation' });
   }
 
   // ---------- ENVOI EN LOT (demandes de paiement / relances) sur les amendes sélectionnées ----------
@@ -1380,10 +1402,14 @@
     const to = lookupEmail(a.prenom);
     if (!to) return 'no-mail';
     const _amEn = !!(window.FP && FP.condLangue && FP.condLangue(a.prenom) === 'en');
+    const _plqA = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
     const subjectBase = (window.FP && FP.mailObjet)
-      ? (FP.mailObjet(_amEn ? 'amende_en' : 'amende', { avis: a.numeroAvis, plaque: (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || '')) }) || `CONTRAVENTION${a.numeroAvis ? ' ' + a.numeroAvis : ''}`)
+      ? (FP.mailObjet(_amEn ? 'amende_en' : 'amende', { avis: a.numeroAvis, plaque: _plqA }) || `CONTRAVENTION${a.numeroAvis ? ' ' + a.numeroAvis : ''}`)
       : `CONTRAVENTION${a.numeroAvis ? ' ' + a.numeroAvis : ''}`;
-    const subject = opts.reply ? ('Re: ' + subjectBase) : subjectBase;
+    // Objet par type (le lot = paiement OU relance de paiement) — source unique FP.amendeMailObjet.
+    const subject = (window.FP && FP.amendeMailObjet)
+      ? FP.amendeMailObjet(opts.kind || (opts.reply ? 'relance' : 'paiement'), { avis: a.numeroAvis, plaque: _plqA }, _amEn ? 'en' : 'fr', !!opts.reply)
+      : (opts.reply ? ('Re: ' + subjectBase) : subjectBase);
     const _mailDom = (String(EXPEDITEUR).split('@')[1] || String(_prof.mailDomaineEnvoi || '').replace(/^@/, '') || 'parc-pilot.fr').trim();
     const _rootId = `<pp-amende-${a.id}@${_mailDom}>`;
     const _ownId = `<pp-amende-${a.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@${_mailDom}>`;
@@ -1805,6 +1831,7 @@
           <div class="grid gap-2">
             <button type="button" id="mail-paiement" class="btn btn-outline text-sm justify-center"><i data-lucide="mail" class="w-4 h-4"></i> Demande de paiement</button>
             <button type="button" id="mail-designation" class="btn btn-outline text-sm justify-center"><i data-lucide="user-check" class="w-4 h-4"></i> Demande de désignation</button>
+            <button type="button" id="mail-relance-designation" class="btn btn-outline text-sm justify-center" title="Relancer la désignation (pas encore de réponse) — rappelle « ne pas payer » et redemande la réponse"><i data-lucide="bell" class="w-4 h-4"></i> Relancer la désignation</button>
           </div>
           <div class="mt-3">
             <div class="field-label">Commentaire</div>
@@ -1866,6 +1893,7 @@
     document.querySelectorAll('#drawer [data-piece-view]').forEach(b => { b.onclick = () => togglePiecePreview(b.getAttribute('data-piece-view')); });
     const mp = $('mail-paiement'); if (mp) mp.onclick = mailPaiement;
     const md = $('mail-designation'); if (md) md.onclick = mailDesignation;
+    const mrd = $('mail-relance-designation'); if (mrd) mrd.onclick = relanceDesignationEmail;
     const tv = $('am-tel-val'); if (tv) tv.onclick = () => editAmField(tv, 'numeroTelepaiement', 'text');
     const cv = $('am-cle-val'); if (cv) cv.onclick = () => editAmField(cv, 'cle', 'text');
     const mtv = $('am-montant-val'); if (mtv) mtv.onclick = () => (FP.estPayee(a)) ? editPaidAmount(a) : editAmField(mtv, 'montant', 'number');

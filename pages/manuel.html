@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261209a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261209b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{if(localStorage.getItem("fp_dark_mode")!=="0"){var d=document.documentElement;d.classList.add("fp-dark");d.style.background="#0b1220";d.style.colorScheme="dark";}}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261209a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261209b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261209a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261209b">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -653,6 +653,7 @@
         <div class="man-zone">La fiche d'une amende</div>
         <div class="man-item">Statuts : <b>À payer</b> (rouge), <b>Payée</b> (vert), <b>Contestée</b> (bleu), <b>Désignée</b> (violet = conducteur désigné, plus à votre charge). <b>Points</b> déduits automatiquement du motif (téléphone 3, feu rouge 4, stop 4, vitesse selon dépassement) — une case « amende étrangère » coupe le retrait. <b>N° d'avis</b>, <b>n° de télépaiement</b> + <b>clé</b> (avec boutons copier) pour payer en ligne.</div>
         <div class="man-item"><b>Désignation</b> — indique à l'ANTAI qui conduisait (l'amende n'est plus à la charge de l'entreprise). Le bouton « Désigner » envoie un e-mail au conducteur ; joindre le justificatif passe l'amende en « désignée ». <b>Astuce</b> : le justificatif de désignation compte que tu l'ajoutes via le bouton « Désigner » <b>ou</b> via « Ajouter un document » (libellé « Justificatif de désignation » / « Avis après désignation ») — dans les deux cas l'amende passe automatiquement en « désignée », sans redemander de pièce. <b>3 modèles d'e-mail</b> personnalisables (demande de paiement / de désignation / <b>relance</b>), avec le <b>prénom</b> ({prenom}) et la <b>plaque</b> ({plaque}) insérés automatiquement — modifiables dans Paramètres → Société. <b>🇬🇧 Version anglaise</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> : 3 modèles EN en plus. Si le conducteur est en <b>anglais</b> (fiche Conducteur → « Langue des e-mails »), l'e-mail part en anglais — <b>même en envoi groupé</b>, chacun dans sa langue. <b>✉️ Mise en page soignée</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> : chaque e-mail part avec un bel <b>en-tête</b> (nom/logo de ta société, la <b>plaque</b> en grand, le <b>destinataire</b>, le <b>montant</b> et le <b>n° d'avis</b>) et un <b>pied de page</b> « Ta société · via Parc Pilot ». <b>Tous les e-mails de la plateforme suivent désormais ce même design</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> (relevé km, rendez-vous garage, état des lieux, bienvenue…) : même en-tête sombre, même ligne orange et même pied de page que l'e-mail d'amende — tes conducteurs reçoivent une communication cohérente.</div>
+        <div class="man-item"><b>🚫 E-mail de désignation « ne pas payer » + objets séparés</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — pour que le conducteur comprenne bien qu'il doit <b>confirmer qui conduisait</b> et <b>attendre</b> avant de payer, l'e-mail de <b>demande de désignation</b> a été revu : il affiche <b>« Ne paie pas cet avis »</b> tout en haut, pose <b>une seule question</b> — <i>« est-ce que tu conduisais le véhicule {plaque} au moment de l'infraction ? »</i> (avec la <b>date/heure</b> de l'infraction si on les connaît) — et propose <b>deux réponses</b> : <b>« Oui, je conduisais »</b> (il confirme juste que son permis déjà transmis est à jour, sinon il le renvoie en pièce jointe) ou <b>« Non, je ne conduisais pas »</b>. Le <b>montant n'est plus mis en avant</b> et il n'y a <b>aucun bouton de paiement</b> sur ce mail (l'avis d'origine reste joint <b>pour information</b>, le n° d'avis et la plaque restent visibles) ; c'est le <b>gestionnaire qui s'occupe de la désignation</b> après la réponse. <b>Objets d'e-mail séparés</b> : tu peux régler <b>trois objets distincts</b> dans <b>Paramètres → E-mails → Amendes</b> — <b>paiement</b>, <b>désignation</b> (par défaut « ATTENTION — NE PAS PAYER | Contravention n° {avis} — Confirmation du conducteur ») et <b>relance de paiement</b>. Enfin, un bouton <b>« Relancer la désignation »</b> (fiche amende) renvoie, dans le même fil, un rappel qui <b>reprend l'avertissement « ne pas payer »</b> et redemande la réponse — <b>sans jamais inviter à régler</b>. <i>(La « Relance » classique, elle, reste la relance de PAIEMENT.)</i></div>
         <div class="man-item"><b>📁 Télécharger les avis (ZIP)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — le bouton <b>« Télécharger les avis »</b> (en haut) récupère les <b>PDF des avis</b> dans un seul fichier ZIP, <b>rangés par conducteur</b>. Même logique que partout : s'il y a des amendes <b>cochées</b>, il prend celles-là ; sinon il prend <b>toutes les amendes filtrées</b> à l'écran. Un récapitulatif te dit combien de PDF seront inclus avant de lancer. Un <b>rapport_export.csv</b> (date, conducteur, motif, montant, n° d'avis, statut) est joint dans le ZIP. (Les avis hébergés sur Google Drive ne peuvent pas être mis dans le ZIP — leurs liens sont listés dans un fichier texte à l'intérieur.)</div>
         <div class="man-item"><b>Relancer</b> — envoie automatiquement, en un clic, une <b>relance dans le fil du 1er e-mail</b> envoyé pour cette amende (même conversation chez le destinataire, objet « Re: … »). Le texte vient du modèle « relance » (modifiable dans Paramètres).</div>
         <div class="man-item"><b>Envoi groupé (sélection multiple)</b> — coche plusieurs amendes (ou « Tout sélectionner ») : la barre propose <b>« Envoyer les demandes de paiement »</b> (1ᵉʳ e-mail à chaque conducteur) et <b>« Relancer les paiements »</b> (relance dans le fil de chacun). Un seul clic envoie tout, avec l'<b>avis en pièce jointe</b> pour chaque amende. Un récapitulatif final liste ce qui est parti et ce qui a été <b>ignoré</b> (amende sans e-mail conducteur ou sans avis PDF — on n'envoie jamais sans pièce jointe). Idéal en fin de mois pour traiter toutes les amendes « à payer » d'un coup.</div>
@@ -1286,8 +1287,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261209a"></script>
-<script src="../assets/js/supabase-client.js?v=20261209a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261209b"></script>
+<script src="../assets/js/supabase-client.js?v=20261209b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1303,10 +1304,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261209a"></script>
+<script src="../assets/js/app.min.js?v=20261209b"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
