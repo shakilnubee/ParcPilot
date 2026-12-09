@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261209f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261209g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209f">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209g">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261209f"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261209g"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261209f">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261209g">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -350,6 +350,7 @@
         <div class="man-item"><b>➕ Ajouter tes propres colonnes</b> — le bouton <b>« ＋ Colonne »</b> (en haut à droite) crée une colonne de suivi <b>que tu coches toi-même</b> (ex. « Gilet + triangle », « Vignette Crit'Air », « Kit mains-libres »). Elle apparaît pour <b>tous les véhicules</b>, en « à faire » tant que tu ne l'as pas cochée. Comme le reste, une colonne perso se coche fait / non suivi / auto, et se <b>supprime</b> (via la fenêtre « ＋ Colonne » ou en tapant une de ses cases → « 🗑️ Supprimer la colonne »). Tes colonnes sont <b>synchronisées</b> sur tous tes appareils.</div>
         <div class="man-zone">Onglet « 📣 Relances » <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span></div>
         <div class="man-item"><b>Tout ce qu'il faut relancer, au même endroit</b> — fini de cliquer partout : cet onglet regroupe en une seule liste les <b>entretiens / contrôles techniques qui approchent</b> (ou en retard), les <b>relevés km non reçus</b>, les <b>amendes à payer</b>, et les <b>états des lieux à signer</b>. Autrement dit : <b>tout ce où tu attends une réponse de quelqu'un</b>. Une pastille rouge sur l'onglet indique le nombre en attente.</div>
+        <div class="man-item"><b>🧾 Amendes : « relance » seulement si tu as déjà demandé</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Mis à jour</span> — une amende « à payer » <b>n'apparaît plus dans « Relances » tant qu'aucune demande de paiement n'a été envoyée</b> au conducteur (une relance, par définition, suppose qu'on a déjà demandé une fois). Les amendes à payer <b>jamais demandées</b> sont désormais dans <b>📝 À compléter → « Demande de paiement à envoyer »</b> : tu ouvres la fiche, tu cliques <b>« Demande de paiement »</b>, et dès l'envoi elles <b>basculent dans « Relances »</b> (où « Relancer » renvoie un rappel dans le même fil). Fini les amendes créées le jour même qui s'affichaient déjà comme « à relancer ».</div>
         <div class="man-item"><b>🖊️ États des lieux à signer</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — un état des lieux envoyé pour <b>signature électronique</b> et pas encore signé apparaît ici (catégorie « État des lieux à signer »), avec le <b>nom de la personne dont on attend la signature</b> et depuis combien de temps. Le bouton <b>« Relancer »</b> renvoie à cette personne <b>son lien de signature</b> (le même e-mail que la 1re fois), par e-mail (et le lien est aussi copiable en SMS/WhatsApp). Dès que c'est signé, la ligne <b>disparaît toute seule</b>. <i>(L'état des lieux reste aussi visible dans l'onglet Alertes, où tu peux l'« Annuler » s'il a été envoyé par erreur.)</i></div>
         <div class="man-item"><b>Relancer en 1 tap</b> — sur chaque ligne (véhicule + conducteur), le bouton <b>« Relancer »</b> ouvre le message <b>déjà rédigé</b> et te laisse choisir <b>💬 WhatsApp</b>, <b>📱 SMS</b> ou <b>📧 e-mail</b>. Tu appuies sur Envoyer — c'est <b>gratuit</b>, ça part de ton téléphone/ton adresse. Le message reprend le bon ton (plaque sur une ligne, échéance, « pour éviter une majoration » pour les amendes).</div>
         <div class="man-item"><b>📧 Tout relancer par e-mail</b> — un seul clic envoie d'un coup les rappels par e-mail à <b>toutes les personnes dont on connaît l'adresse</b> (le site les envoie tout seul, tu n'ouvres rien). Pratique pour relancer plusieurs conducteurs en une fois. Pour WhatsApp/SMS (gratuits), ça reste un tap par personne depuis la liste.</div>
@@ -1290,8 +1291,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261209f"></script>
-<script src="../assets/js/supabase-client.js?v=20261209f"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261209g"></script>
+<script src="../assets/js/supabase-client.js?v=20261209g"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1307,10 +1308,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261209f"></script>
+<script src="../assets/js/app.min.js?v=20261209g"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
