@@ -650,6 +650,19 @@
         <button type="button" id="ps-skip" class="btn btn-dark justify-center">Fermer sans envoyer</button>
       </div>
     </div>
+    <!-- Import multiple : écran d'actions après CHAQUE avis enregistré (demander paiement / désignation / avis suivant) -->
+    <div id="am-multiact" class="hidden space-y-3 py-2">
+      <div class="text-center">
+        <div class="text-green-700 font-bold text-lg"><i data-lucide="check-circle" class="w-5 h-5 inline"></i> Avis enregistré — <span id="ma-progress">1 sur 1</span></div>
+        <div id="ma-recap" class="text-sm text-slate-600 mt-1"></div>
+      </div>
+      <div id="ma-block" class="hidden text-xs rounded-lg px-3 py-2" style="background:#FEF3C7;color:#92400E;"></div>
+      <div class="grid grid-cols-1 gap-2 text-left">
+        <button type="button" id="ma-paiement" class="btn btn-outline justify-center"><i data-lucide="mail" class="w-4 h-4"></i> Demander le paiement</button>
+        <button type="button" id="ma-designation" class="btn btn-outline justify-center"><i data-lucide="user-check" class="w-4 h-4"></i> Demander la désignation</button>
+        <button type="button" id="ma-next" class="btn btn-dark justify-center">Passer à l'avis suivant</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1370,7 +1383,7 @@
     const COPIE_MAIL = _prof.mailCopie || '';
     if (!EXPEDITEUR) {
       FP.notifyError("Aucune adresse d'envoi n'est configurée pour cette société.\nRenseigne-la dans Paramètres → Sociétés (e-mail d'envoi des amendes).");
-      return;
+      return 'no-config';
     }
     const to = lookupEmail(a.prenom);
     // Objet ÉDITABLE (Paramètres → E-mails → « Objet — amendes »), balises {avis}{plaque}. Les 3
@@ -1421,7 +1434,7 @@
     } else {
       // Aucun scan d'avis rattaché à l'amende → rien à joindre. Confirmation explicite requise.
       const sansPJ = await FP.confirm("⚠️ Aucun avis (PDF) n'est rattaché à cette amende → l'e-mail partira SANS pièce jointe.\n\nConseil : ajoute d'abord le scan de l'avis sur la fiche de l'amende (il sera alors joint automatiquement).\n\nOK = envoyer quand même sans PJ · Annuler = ne rien faire.");
-      if (!sansPJ) return;
+      if (!sansPJ) return 'cancelled';
     }
     // Corps du mail : uniquement le texte — plus de lien (seule la pièce jointe fait foi).
     // On ajoute la SIGNATURE de la société (Paramètres → Société) sur l'envoi AUTOMATIQUE (Resend) :
@@ -1447,7 +1460,7 @@
         if (FP.toast) FP.toast('Envoi de l\'e-mail…');
         await FP.sendEmail({ to, cc: COPIE_MAIL, subject, html, text: sigBody, replyTo: EXPEDITEUR, attachments, headers: mailHeaders });
         if (FP.toast) FP.toast('✓ E-mail envoyé à ' + to); else alert('✓ E-mail envoyé à ' + to);
-        return;
+        return 'sent';
       } catch (e) {
         const em = (e && e.message) ? e.message : String(e);
         console.warn('[sendEmail] échec → repli Gmail', e);
@@ -1457,7 +1470,7 @@
           + "\n\n(Souvent : le domaine de l'adresse d'envoi n'est pas encore « Verified » dans Resend.)\n\n"
           + (avisSigned ? "⚠️ Le repli Gmail n'attache PAS le PDF tout seul : l'avis va s'ouvrir dans un onglet, glisse-le dans le mail avant d'envoyer.\n\n" : "")
           + "OK = ouvrir Gmail" + (avisSigned ? " (+ l'avis)" : "") + " pour envoyer à la main · Annuler = ne rien faire.");
-        if (!goGmail) return;
+        if (!goGmail) return 'cancelled';
         // sinon on continue vers le repli Gmail ci-dessous
       }
     }
@@ -1466,7 +1479,7 @@
       const go = await FP.confirm("Ce conducteur n'a pas d'e-mail enregistré → l'envoi automatique est impossible.\n\n"
         + "Ajoute son adresse dans sa fiche (Conducteurs → Modifier → Email) pour envoyer en un clic.\n\n"
         + "OK = ouvrir Gmail pour l'envoyer à la main · Annuler = ne rien faire.");
-      if (!go) return;
+      if (!go) return 'cancelled';
     }
     // 2) Repli : ouvre la fenêtre de rédaction Gmail (comportement d'origine)
     const url = `https://mail.google.com/mail/?view=cm&fs=1&authuser=${encodeURIComponent(EXPEDITEUR)}`
@@ -1474,6 +1487,7 @@
     window.open(url, '_blank', 'noopener');
     // Gmail ne peut pas attacher le PDF automatiquement → on l'ouvre pour que l'utilisateur le glisse dans le mail.
     if (avisSigned) { try { window.open(avisSigned, '_blank', 'noopener'); } catch (e) {} }
+    return 'gmail';
   }
   // Prénom du collaborateur lié à l'amende ouverte
   function prenomCourant() {
@@ -1526,15 +1540,15 @@
     const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
     if (a && a.id && FP.amendeDemarcheSet) FP.amendeDemarcheSet(a.id, 'paiement');   // démarche en cours = PAIEMENT
     const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.paiement) || `Bonjour {prenom},\n\nUne contravention concerne le véhicule{plaque}\nMerci d'en effectuer le règlement, puis de transmettre le justificatif.\n\nMerci d'avance !`;
-    ouvrirMail(appliquerModele(modeleMail('mailModelePaiement', def, p), p, plq, { avis: a && a.numeroAvis }), { title: 'Contravention à régler', kind: 'paiement' });
+    return ouvrirMail(appliquerModele(modeleMail('mailModelePaiement', def, p), p, plq, { avis: a && a.numeroAvis }), { title: 'Contravention à régler', kind: 'paiement' });
   }
   // Email 2 — demande de CONFIRMATION pour effectuer la désignation (on NE demande PAS de payer).
   function mailDesignation() {
     const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
-    if (a && FP.estFps && FP.estFps(a)) { if (FP.notifyError) FP.notifyError('Un FPS (forfait post-stationnement) ne se désigne pas — seule la demande de paiement s\'applique.'); return; }
+    if (a && FP.estFps && FP.estFps(a)) { if (FP.notifyError) FP.notifyError('Un FPS (forfait post-stationnement) ne se désigne pas — seule la demande de paiement s\'applique.'); return 'fps'; }
     if (a && a.id && FP.amendeDemarcheSet) FP.amendeDemarcheSet(a.id, 'designation');   // démarche en cours = DÉSIGNATION
     const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.designation) || `Bonjour {prenom},\n\n⚠️ Ne paie pas cet avis — on s'en occupe ensemble.\n\nAvis n° {avis} · véhicule {plaque}.{infraction}\n\nEst-ce que tu conduisais le véhicule {plaque} au moment de l'infraction ?\n\nMerci à toi !`;
-    ouvrirMail(appliquerModele(modeleMail('mailModeleDesignation', def, p), p, plq, { avis: a && a.numeroAvis, infraction: infractionCourante() }), { title: 'Contravention à désigner', kind: 'designation' });
+    return ouvrirMail(appliquerModele(modeleMail('mailModeleDesignation', def, p), p, plq, { avis: a && a.numeroAvis, infraction: infractionCourante() }), { title: 'Contravention à désigner', kind: 'designation' });
   }
   // Relance de PAIEMENT : réponse AUTOMATIQUE en UN CLIC, envoyée DANS LE FIL du 1er e-mail (comme si l'e-mail
   // initial se répondait à lui-même). Pas de fenêtre, pas d'objet à saisir : ouvrirMail({reply:true})
@@ -2860,6 +2874,7 @@
     resetAmendeFormFields();
     $('amende-form').classList.remove('hidden');
     $('am-postsave').classList.add('hidden');
+    $('am-multiact').classList.add('hidden');
     _avisFile = file;
     handleAvis(file);
     updateQueueBanner();
@@ -2929,11 +2944,12 @@
     const avSt = $('av-status'); if (avSt) { avSt.classList.add('hidden'); avSt.innerHTML = ''; }
     $('amende-form').classList.remove('hidden');
     $('am-postsave').classList.add('hidden');
+    $('am-multiact').classList.add('hidden');
     $('amende-modal').classList.add('open');
     setTimeout(() => $('am-prenom').focus(), 50);
     lucide.createIcons();
   }
-  function closeAmendeModal() { _avisQueue = []; _avisQueueTotal = 0; const b = $('av-queue-banner'); if (b) { b.classList.add('hidden'); b.innerHTML = ''; } $('amende-modal').classList.remove('open'); }
+  function closeAmendeModal() { _avisQueue = []; _avisQueueTotal = 0; const b = $('av-queue-banner'); if (b) { b.classList.add('hidden'); b.innerHTML = ''; } const ma = $('am-multiact'); if (ma) ma.classList.add('hidden'); $('amende-modal').classList.remove('open'); }
   // Rattache une majoration à l'amende d'origine (met à jour, ne crée pas de doublon)
   function lierMajoration(parent, montantMaj, dateMaj, numAvisMaj) {
     FP.history.commit();
@@ -3044,16 +3060,55 @@
     if (_gmailAmendeApplique && _avisQueue.length === 0) { try { _gmailAmendeApplique(); } catch (e) {} _gmailAmendeApplique = null; }
     // Persiste la ventilation des 3 montants + dates limites lue par l'IA (réglages société, pas de colonne DB).
     if (_scanBreakdown && FP.setAmendeMontants) { FP.setAmendeMontants(newA.id, _scanBreakdown); _scanBreakdown = null; }
-    // #4 : import multiple en cours -> on enchaîne sur l'avis suivant (sans l'écran e-mail par avis)
+    // #4 : import multiple en cours -> écran d'actions (demander paiement / désignation / avis suivant),
+    // SANS rouvrir la fiche. Après un envoi réussi on avance ; « Passer » conserve l'amende sans message.
     if (_avisQueueTotal > 1) {
-      const fait = _avisQueueTotal - _avisQueue.length;
-      if (FP.toast) FP.toast(`✓ Amende enregistrée (${fait}/${_avisQueueTotal})`);
-      if (_avisQueue.length > 0) { loadNextQueued(); return; }
-      _avisQueueTotal = 0; updateQueueBanner(); closeAmendeModal();
-      if (FP.toast) FP.toast('✓ Import multiple terminé');
+      const fait = _avisQueueTotal - _avisQueue.length; // avis traité (1-based) — l'avis courant est déjà sorti de la file
+      showMultiAvisActions(newA, fait, _avisQueueTotal);
       return;
     }
     showPostSaveMail(newA); // propose d'envoyer l'email au conducteur (sans avoir à rouvrir la fiche)
+  }
+  // Import multiple : écran court après CHAQUE avis enregistré. Réutilise mailPaiement/mailDesignation
+  // (mêmes modèles, destinataires, règles). Un envoi réussi ('sent') passe à l'avis suivant ; 'cancelled'
+  // ou 'fps' reste sur les 3 choix. Désignation masquée pour un FPS. Pas de doublon : l'amende est déjà créée.
+  function showMultiAvisActions(a, fait, total) {
+    state.currentId = a.id; // pour que mailPaiement/mailDesignation/prenomCourant ciblent CETTE amende
+    const hasMore = _avisQueue.length > 0;
+    $('amende-form').classList.add('hidden');
+    $('am-postsave').classList.add('hidden');
+    $('am-multiact').classList.remove('hidden');
+    $('ma-progress').textContent = `${fait} sur ${total}`;
+    const plq = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || '')) || '—';
+    const cond = (prenomCourant && prenomCourant()) || (a.prenom || '').trim() || '';
+    $('ma-recap').innerHTML = `Avis n° <b>${FP.esc ? FP.esc(a.numeroAvis || '—') : (a.numeroAvis || '—')}</b> · plaque <b>${FP.esc ? FP.esc(plq) : plq}</b>`
+      + (cond ? ` · conducteur <b>${FP.esc ? FP.esc(cond) : cond}</b>` : '');
+    // FPS : pas de désignation possible
+    const isFps = FP.estFps && FP.estFps(a);
+    const dsgBtn = $('ma-designation');
+    if (dsgBtn) dsgBtn.classList.toggle('hidden', !!isFps);
+    // Bloc d'avertissement si conducteur / e-mail manquant (on laisse quand même continuer)
+    const blk = $('ma-block');
+    const hasEmail = cond && (function(){ try { const c = FP.conducteurs && FP.conducteurs.find && FP.conducteurs.find(cond); return !!(c && (c.email || '').trim()); } catch(e){ return true; } })();
+    if (blk) {
+      if (!cond) { blk.textContent = '⚠️ Aucun conducteur rattaché — renseigne-le sur la fiche pour pouvoir envoyer une demande.'; blk.classList.remove('hidden'); }
+      else if (!hasEmail) { blk.textContent = `⚠️ Pas d'e-mail connu pour ${cond} — l'envoi proposera SMS/WhatsApp, ou complète sa fiche.`; blk.classList.remove('hidden'); }
+      else blk.classList.add('hidden');
+    }
+    const nextBtn = $('ma-next');
+    if (nextBtn) nextBtn.innerHTML = hasMore ? 'Passer à l\'avis suivant' : 'Terminer l\'import';
+    lucide.createIcons();
+  }
+  // Avance vers l'avis suivant OU termine l'import (après un envoi réussi, ou via « Passer »).
+  function multiAvisAvancer() {
+    if (_avisQueue.length > 0) {
+      $('am-multiact').classList.add('hidden');
+      $('amende-form').classList.remove('hidden');
+      loadNextQueued();
+      return;
+    }
+    _avisQueueTotal = 0; updateQueueBanner(); closeAmendeModal();
+    if (FP.toast) FP.toast('✓ Import multiple terminé');
   }
   // Affiche le panneau d'envoi de mail juste après l'enregistrement d'une amende
   function showPostSaveMail(a) {
@@ -3580,6 +3635,26 @@
   $('ps-paiement').addEventListener('click', () => { mailPaiement(); closeAmendeModal(); });
   $('ps-designation').addEventListener('click', () => { mailDesignation(); closeAmendeModal(); });
   $('ps-skip').addEventListener('click', closeAmendeModal);
+
+  // Import multiple — écran d'actions après chaque avis enregistré
+  (function wireMultiActions(){
+    const btnP = $('ma-paiement'), btnD = $('ma-designation'), btnN = $('ma-next');
+    const lock = (on) => { [btnP, btnD, btnN].forEach(b => { if (b) b.disabled = on; }); };
+    if (btnP) btnP.addEventListener('click', async () => {
+      lock(true);
+      let r; try { r = await mailPaiement(); } catch (e) { r = 'error'; }
+      lock(false);
+      if (r === 'sent') multiAvisAvancer();           // envoi réussi → avis suivant / terminer
+      // 'cancelled' / 'no-config' / autre → on reste sur les 3 choix (l'utilisateur peut réessayer)
+    });
+    if (btnD) btnD.addEventListener('click', async () => {
+      lock(true);
+      let r; try { r = await mailDesignation(); } catch (e) { r = 'error'; }
+      lock(false);
+      if (r === 'sent') multiAvisAvancer();
+    });
+    if (btnN) btnN.addEventListener('click', multiAvisAvancer); // conserve l'amende, aucun message
+  })();
 
   // ---------- Import / Export CSV ----------
   FP.injectDataIO({
