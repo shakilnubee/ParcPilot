@@ -52,6 +52,9 @@
   .am-ref { display: flex; align-items: center; gap: .6rem; background: var(--fp-surface); border: 1px solid var(--fp-border); border-radius: .6rem; padding: .55rem .7rem; margin-bottom: .5rem; }
   .am-ref .k { font-size: .66rem; color: var(--fp-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
   .am-ref .v { font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: .9rem; margin-top: 2px; word-break: break-all; color: var(--fp-text); cursor: pointer; }
+  /* n° de télépaiement dont la forme est atypique : marqué « à vérifier » (valeur conservée) */
+  .am-tel-flag { font-family: system-ui, sans-serif; font-size: .64rem; font-weight: 800; color: #92400E; background: #FEF3C7; border-radius: 9999px; padding: 1px 7px; white-space: nowrap; vertical-align: middle; }
+  .am-tel-note { font-size: .72rem; color: var(--fp-muted); margin: -.25rem 0 .55rem; line-height: 1.35; }
   /* liste de documents compacte (un appui = lecteur PDF partagé en grand) */
   .am-doc { display: flex; align-items: center; gap: .7rem; background: var(--fp-surface); border: 1px solid var(--fp-border); border-radius: .65rem; padding: .6rem .7rem; margin-bottom: .5rem; cursor: pointer; }
   .am-doc:hover { border-color: var(--fp-accent); }
@@ -2031,9 +2034,10 @@
             ${a.numeroAvis ? `<button type="button" id="am-avis-copy" class="btn btn-outline !p-2 flex-shrink-0" title="Copier le n° d'avis"><i data-lucide="copy" class="w-4 h-4"></i></button>` : ''}
           </div>
           <div class="am-ref">
-            <div class="min-w-0" style="flex:1"><div class="k">N° de télépaiement</div><div class="v" id="am-tel-val" title="Cliquer pour saisir / modifier">${fmtTel(a.numeroTelepaiement) || '<span style="color:var(--fp-muted);font-weight:600">— ajouter</span>'}</div></div>
+            <div class="min-w-0" style="flex:1"><div class="k">N° de télépaiement</div><div class="v" id="am-tel-val" title="Cliquer pour saisir / modifier">${(() => { const vf = telVerdict(a); if (vf.etat === 'vide') return '<span style="color:var(--fp-muted);font-weight:600">— ajouter</span>'; return fmtTel(a.numeroTelepaiement) + (vf.etat === 'douteux' ? ' <span class="am-tel-flag" title="La forme ne correspond pas à un n° de télépaiement complet — relis-le sur l\'avis.">⚠️ à vérifier</span>' : ''); })()}</div></div>
             ${a.numeroTelepaiement ? `<button type="button" id="am-tel-copy" class="btn btn-outline !p-2 flex-shrink-0" title="Copier le n° de télépaiement"><i data-lucide="copy" class="w-4 h-4"></i></button>` : ''}
           </div>
+          ${(() => { const vf = telVerdict(a); if (vf.etat !== 'douteux') return ''; return `<div class="am-tel-note">Numéro de télépaiement <b>à vérifier</b>${a.avisUrl ? ' — Parc Pilot peut le <b>relire sur l\'avis</b> :' : ' (aucun avis joint pour le relire — corrige-le à la main en cliquant le numéro).'}${a.avisUrl ? ` <button type="button" id="am-tel-reread" class="btn btn-outline !py-1 !px-2 text-xs mt-1"><i data-lucide="scan-line" class="w-3.5 h-3.5"></i> Relire sur l'avis</button>` : ''}</div>`; })()}
           <div class="am-ref">
             <div class="min-w-0" style="flex:1"><div class="k">Clé</div><div class="v" id="am-cle-val" title="Cliquer pour saisir / modifier">${escAmende(a.cle) || '<span style="color:var(--fp-muted);font-weight:600">— ajouter</span>'}</div></div>
             ${a.cle ? `<button type="button" id="am-cle-copy" class="btn btn-outline !p-2 flex-shrink-0" title="Copier la clé"><i data-lucide="copy" class="w-4 h-4"></i></button>` : ''}
@@ -2118,6 +2122,42 @@
     const mrd = $('mail-relance-designation'); if (mrd) mrd.onclick = relanceDesignationEmail;
     const mrp = $('mail-relance-paiement'); if (mrp) mrp.onclick = relanceEmail;   // « Relancer le paiement » (bloc Suivi)
     const tv = $('am-tel-val'); if (tv) tv.onclick = () => editAmField(tv, 'numeroTelepaiement', 'text');
+    // 🔁 RELIRE le n° de télépaiement SUR L'AVIS (uniquement si un avis PDF est joint). On corrige la
+    // valeur enregistrée SEULEMENT si la relecture est FIABLE (14 chiffres, ou 2 lectures du document
+    // concordantes via relireTelepaiement) — sinon on NE TOUCHE À RIEN (valeur conservée). On ne devine pas.
+    const trr = $('am-tel-reread');
+    if (trr) trr.onclick = async () => {
+      if (!a.avisUrl) { if (FP.notifyError) FP.notifyError("Aucun avis (PDF) n'est joint à cette amende — impossible de relire le numéro."); return; }
+      trr.disabled = true; const _old = trr.innerHTML; trr.innerHTML = '🔁 Relecture…';
+      try {
+        if (!(window.FP && FP.signedScanUrl)) throw new Error('fonction indisponible');
+        const signed = await FP.signedScanUrl(a.avisUrl, 600);
+        if (!signed) throw new Error('PDF introuvable');
+        const resp = await fetch(signed); if (!resp.ok) throw new Error('téléchargement impossible');
+        const blob = await resp.blob();
+        const file = new File([blob], 'avis.pdf', { type: blob.type || 'application/pdf' });
+        const better = await relireTelepaiement(file);
+        const neuf = better && String(better.tel || '').replace(/\D/g, '');
+        // FIABLE = exactement 14 chiffres (le format ANTAI complet). Sinon on laisse la valeur en place.
+        if (neuf && neuf.length === 14) {
+          const ancien = String(a.numeroTelepaiement || '').replace(/\D/g, '');
+          if (neuf === ancien) { if (FP.toast) FP.toast('✓ Numéro confirmé sur l\'avis (inchangé).'); }
+          else {
+            FP.history.commit(); a.numeroTelepaiement = neuf;
+            if (better.cle && !a.cle) a.cle = better.cle;
+            FP.persist.update('amendes', a.id, { numeroTelepaiement: neuf, cle: a.cle || null });
+            if (FP.toast) FP.toast('✓ Numéro de télépaiement corrigé depuis l\'avis.');
+          }
+          openDrawer(a.id);
+        } else {
+          if (FP.notifyError) FP.notifyError("Le numéro n'a pas pu être relu de façon fiable sur l'avis (illisible).\nLa valeur enregistrée est conservée — tu peux la corriger à la main en cliquant le numéro.");
+          trr.disabled = false; trr.innerHTML = _old; lucide.createIcons();
+        }
+      } catch (e) {
+        if (FP.notifyError) FP.notifyError('Relecture impossible : ' + (e.message || e) + '.\nLa valeur enregistrée est conservée.');
+        trr.disabled = false; trr.innerHTML = _old; try { lucide.createIcons(); } catch (_) {}
+      }
+    };
     const cv = $('am-cle-val'); if (cv) cv.onclick = () => editAmField(cv, 'cle', 'text');
     const mtv = $('am-montant-val'); if (mtv) mtv.onclick = () => (FP.estPayee(a)) ? editPaidAmount(a) : editAmField(mtv, 'montant', 'number');
     const ptv = $('am-points-val'); if (ptv) ptv.onclick = () => editAmField(ptv, 'points', 'number');
@@ -3301,6 +3341,21 @@
 
   // Formate un n° de télépaiement par groupes de 4 chiffres (comme sur l'avis : 3333 8593 2214 71)
   function fmtTel(s){ return String(s || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 '); }
+  // ⚠️ FIABILITÉ du n° de télépaiement AFFICHÉ (LIRE, JAMAIS DEVINER) : on n'affirme un numéro comme
+  // « le » n° de télépaiement que si sa forme est COHÉRENTE avec ce qui est imprimé sur l'avis — sinon
+  // on l'affiche quand même (valeur conservée, jamais effacée) mais marqué « à vérifier ». Calibré sur
+  // les vrais avis : contravention ANTAI = 14 chiffres (4-4-4-2) ; FPS = n° d'avis groupé 12 ch. (réf. de
+  // paiement stationnement.gouv.fr) OU forme combinée longue (préfixe 14 + avis 12 ≈ 24-40 ch.).
+  // 'vide' = aucun numéro · 'ok' = forme plausible · 'douteux' = longueur atypique (à relire sur l'avis).
+  function telVerdict(a){
+    const d = String((a && a.numeroTelepaiement) || '').replace(/\D/g, '');
+    if (!d) return { etat: 'vide' };
+    const isFps = FP.estFps ? FP.estFps(a) : /stationnement/i.test((a && a.motif) || '');
+    if (d.length === 14) return { etat: 'ok' };           // contravention (ou préfixe FPS seul)
+    if (d.length >= 20) return { etat: 'ok' };            // FPS : forme combinée complète
+    if (isFps && d.length === 12) return { etat: 'ok' };  // FPS : n° d'avis groupé = réf. de paiement
+    return { etat: 'douteux', raison: 'longueur ' + d.length + ' chiffres (attendu 14, ou 12/≥20 pour un FPS)' };
+  }
 
   // Barème officiel des points pour excès de vitesse (dépassement = vitesse retenue − limite)
   function pointsExcesVitesse(retenue, limite){
