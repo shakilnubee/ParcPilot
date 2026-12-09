@@ -86,19 +86,19 @@ test('dépôt dossier : société figée, fichier refusé, bilan + reprise SANS 
     const stt = FP._arcdocTest.state();
     const nfiles = document.getElementById('arcdoc-nfiles').textContent;
     const folderInfoVisible = document.getElementById('arcdoc-folderinfo').style.display !== 'none';
-    const folderInfoTxt = document.getElementById('arcdoc-folderinfo').textContent;
+    const folderNameVal = (document.getElementById('arcdoc-foldername') || {}).value || '';   // nom de dossier éditable (prérempli)
     const nRows = document.querySelectorAll('#arcdoc-files .arcdoc-frow').length;
     const koPre = Array.from(document.querySelectorAll('#arcdoc-files .ad-ko-tag')).map(e => e.textContent).join('|');
     await FP._arcdocTest.doDeposit();
     const socName = document.getElementById('arcdoc-soc-name').textContent;
     const retryVisible = document.getElementById('arcdoc-retry').style.display !== 'none';
     const statusTxt = document.getElementById('arcdoc-status').textContent;
-    return { folderLabel: stt.folderLabel, nfiles, folderInfoVisible, folderInfoTxt, nRows, koPre, socName, retryVisible, statusTxt };
+    return { folderLabel: stt.folderLabel, nfiles, folderInfoVisible, folderNameVal, nRows, koPre, socName, retryVisible, statusTxt };
   });
   expect(r1.folderLabel).toBe('Lot');
   expect(r1.nfiles).toContain('3 fichiers');
   expect(r1.folderInfoVisible).toBe(true);
-  expect(r1.folderInfoTxt).toContain('Lot');
+  expect(r1.folderNameVal).toBe('Lot');   // le champ « Nom du dossier » est prérempli avec le nom d'origine
   expect(r1.nRows).toBe(3);
   expect(r1.koPre).toContain('format non pris en charge');   // note.txt refusé AVANT upload
   expect(r1.socName).toBe('PXP');                            // société de destination figée
@@ -128,4 +128,38 @@ test('dépôt dossier : société figée, fichier refusé, bilan + reprise SANS 
   const n3 = await page.evaluate(async () => { const before = window.__up.n; await FP._arcdocTest.doDeposit(); return window.__up.n - before; });
   expect(n3).toBe(0);
   expect(await docsCount(page)).toBe(2);
+});
+
+test('dossier : nom éditable au dépôt + renommage depuis l’archive (chemins réécrits, sous-dossiers conservés)', async ({ page }) => {
+  await setup(page);
+  // Dépôt d’un dossier « Lot » (a.pdf à la racine, sub/b.pdf) en RENOMMANT le dossier à la volée en « Attestations 2026 ».
+  const r1 = await page.evaluate(async () => {
+    const mk = (p) => { const f = new File(['x'], p.split('/').pop(), { type: 'application/pdf' }); Object.defineProperty(f, 'webkitRelativePath', { value: p }); return f; };
+    FP._arcdocTest.openDeposit([mk('Lot/a.pdf'), mk('Lot/sub/b.pdf')]);
+    FP._arcdocTest.setFolderName('Attestations 2026');   // l’utilisateur édite le nom du dossier
+    await FP._arcdocTest.doDeposit();
+    const docs = Object.values(FP.settings.get().archiveDocs || {});
+    return docs.map(d => ({ folder: d.folder, path: d.path, fn: d.fileName })).sort((a, b) => a.fn.localeCompare(b.fn));
+  });
+  // Le nom saisi prime, l’arborescence (sous-dossier) est réécrite dessous.
+  expect(r1.find(d => d.fn === 'a.pdf').folder).toBe('Attestations 2026');
+  expect(r1.find(d => d.fn === 'a.pdf').path).toBe('Attestations 2026');
+  expect(r1.find(d => d.fn === 'b.pdf').folder).toBe('Attestations 2026');
+  expect(r1.find(d => d.fn === 'b.pdf').path).toBe('Attestations 2026/sub');
+
+  // Renommage depuis l’archive : « Attestations 2026 » → « Dossier RH ». Tous les docs suivent, PDF (url) inchangés.
+  const r2 = await page.evaluate(async () => {
+    const urlsBefore = Object.values(FP.settings.get().archiveDocs || {}).map(d => d.url).sort();
+    await FP._arcdocTest.renameFolder('Attestations 2026', 'Dossier RH');   // nom forcé (saute l’invite)
+    const docs = Object.values(FP.settings.get().archiveDocs || {});
+    const urlsAfter = docs.map(d => d.url).sort();
+    return {
+      folders: docs.map(d => d.folder),
+      paths: docs.map(d => d.path).sort(),
+      urlsSame: JSON.stringify(urlsBefore) === JSON.stringify(urlsAfter),
+    };
+  });
+  expect(r2.folders.every(f => f === 'Dossier RH')).toBe(true);
+  expect(r2.paths).toEqual(['Dossier RH', 'Dossier RH/sub']);
+  expect(r2.urlsSame).toBe(true);   // les PDF ne bougent pas (liens/métadonnées conservés)
 });

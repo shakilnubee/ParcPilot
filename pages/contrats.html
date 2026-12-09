@@ -382,8 +382,13 @@
         </div>
         <!-- Société de destination FIGÉE au lancement (ne change pas si on bascule de société pendant le dépôt) -->
         <div id="arcdoc-soc" class="arcdoc-soc" style="display:none"><i data-lucide="building-2" class="w-4 h-4"></i> <span>Dépôt dans <b id="arcdoc-soc-name"></b></span></div>
-        <!-- Rappel dossier (nom + nombre de fichiers détectés) quand on importe un dossier entier -->
-        <div id="arcdoc-folderinfo" class="text-xs mb-3" style="display:none;color:var(--fp-muted)"></div>
+        <div id="arcdoc-soc-note" class="text-xs mb-3" style="display:none;color:var(--fp-muted)">La société vient de <b>ton espace actif</b> — jamais du nom du dossier. Elle reste la même même si tu changes de société pendant le dépôt.</div>
+        <!-- Nom du dossier ÉDITABLE (prérempli avec le nom d'origine) quand on importe un dossier entier -->
+        <div id="arcdoc-folderinfo" class="mb-3" style="display:none">
+          <label class="block text-xs font-semibold text-slate-600 mb-1"><i data-lucide="folder" class="w-3.5 h-3.5 inline" style="color:var(--fp-accent)"></i> Nom du dossier <span class="text-slate-400 font-normal">(modifiable)</span></label>
+          <input id="arcdoc-foldername" class="field-input w-full" placeholder="Nom du dossier">
+          <div id="arcdoc-foldermeta" class="text-xs text-slate-400 mt-1"></div>
+        </div>
         <div class="grid grid-cols-2 gap-3 mb-1">
           <div><label class="block text-xs font-semibold text-slate-600 mb-1">Catégorie <span class="text-slate-400 font-normal">(tout le lot)</span></label><select id="arcdoc-cat" class="field-input w-full"></select></div>
           <div><label class="block text-xs font-semibold text-slate-600 mb-1">Année <span class="text-slate-400 font-normal">(tout le lot)</span></label><input id="arcdoc-year" type="number" min="1990" max="2099" class="field-input w-full"></div>
@@ -4056,7 +4061,9 @@
           + '<i data-lucide="chevron-right" class="w-4 h-4 ad-chev"></i>'
           + '<i data-lucide="folder" class="w-4 h-4" style="color:var(--fp-accent);flex:0 0 auto"></i>'
           + '<span class="arcdoc-folder-name" title="' + esc(fo) + '">' + esc(fo) + '</span>'
-          + '<span class="arcdoc-folder-meta">' + docs.length + ' doc' + (docs.length > 1 ? 's' : '') + '</span></div>'
+          + '<span class="arcdoc-folder-meta">' + docs.length + ' doc' + (docs.length > 1 ? 's' : '') + '</span>'
+          + (canEdit() ? '<button type="button" class="btn btn-outline !py-0.5 !px-1.5 text-xs" data-fold-ren="' + esc(fo) + '" title="Renommer le dossier" style="flex:0 0 auto;margin-left:6px"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' : '')
+          + '</div>'
           + '<div class="arcdoc-folder-body">';
         // Groupé par sous-dossier (chemin relatif dans le dossier)
         const bySub = {};
@@ -4109,8 +4116,15 @@
       // Bannière société de destination (figée au dépôt ; ici on AFFICHE la société active comme destination prévue)
       let socPrev = depositSoc; if (!socPrev) { try { socPrev = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { socPrev = 'PXP'; } }
       const socBox = $('arcdoc-soc'); if (socBox) { if (socPrev === '__all__') { socBox.style.display = ''; $('arcdoc-soc-name').textContent = '⚠️ choisis une société'; } else { socBox.style.display = ''; $('arcdoc-soc-name').textContent = socPrev; } }
+      const socNote = $('arcdoc-soc-note'); if (socNote) socNote.style.display = (socPrev && socPrev !== '__all__') ? '' : 'none';
       const fi = $('arcdoc-folderinfo');
-      if (fi) { if (folderLabel) { fi.style.display = ''; fi.innerHTML = '📁 Dossier <b>' + esc(folderLabel) + '</b> — ' + pending.length + ' fichier' + (pending.length > 1 ? 's' : '') + ' détecté' + (pending.length > 1 ? 's' : '') + ' (arborescence conservée).'; } else { fi.style.display = 'none'; } }
+      if (fi) {
+        if (folderLabel) {
+          fi.style.display = '';
+          const fn = $('arcdoc-foldername'); if (fn) { fn.value = folderLabel; fn.oninput = () => { /* la saisie reste en place pendant la frappe (var lue au dépôt) */ }; }
+          const fm = $('arcdoc-foldermeta'); if (fm) fm.innerHTML = pending.length + ' fichier' + (pending.length > 1 ? 's' : '') + ' détecté' + (pending.length > 1 ? 's' : '') + ' — arborescence (sous-dossiers) conservée.';
+        } else { fi.style.display = 'none'; }
+      }
       const cat = $('arcdoc-cat'); if (cat) { cat.innerHTML = CATS.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(''); cat.value = CATS[0]; }
       const yr = $('arcdoc-year'); if (yr) yr.value = defYear || guessYear(pending[0] && pending[0].file && pending[0].file.name);
       const vs = $('arcdoc-veh');
@@ -4131,9 +4145,9 @@
         const dis = (p.status === 'done') ? ' disabled' : '';
         return '<div class="arcdoc-frow" data-i="' + i + '">'
           + '<i data-lucide="' + iconFor(p.file && p.file.name) + '" class="w-4 h-4 text-slate-400" style="flex:0 0 auto"></i>'
-          + '<input class="arcdoc-name field-input !py-1 !text-sm" data-idx="' + i + '" value="' + esc(p.name) + '" style="flex:1 1 150px;min-width:110px"' + dis + '>'
-          + '<select class="arcdoc-rcat field-input !py-1 !text-sm" data-idx="' + i + '" style="flex:0 1 auto;width:auto"' + dis + '>' + CATS.map(c => `<option value="${esc(c)}"${c === p.cat ? ' selected' : ''}>${esc(c)}</option>`).join('') + '</select>'
-          + '<input class="arcdoc-ryear field-input !py-1 !text-sm" type="number" min="1990" max="2099" data-idx="' + i + '" value="' + esc(p.year) + '" style="flex:0 0 72px;width:72px"' + dis + '>'
+          + '<input class="arcdoc-name field-input !py-1 !text-sm" data-idx="' + i + '" value="' + esc(p.name) + '" title="Titre du document" placeholder="Titre du document" style="flex:1 1 180px;min-width:130px"' + dis + '>'
+          + '<select class="arcdoc-rcat field-input !py-1 !text-sm" data-idx="' + i + '" title="Catégorie" style="flex:0 1 auto;width:auto;min-width:130px"' + dis + '>' + CATS.map(c => `<option value="${esc(c)}"${c === p.cat ? ' selected' : ''}>${esc(c)}</option>`).join('') + '</select>'
+          + '<input class="arcdoc-ryear field-input !py-1 !text-sm" type="number" min="1990" max="2099" data-idx="' + i + '" value="' + esc(p.year) + '" title="Année" style="flex:0 0 88px;width:88px"' + dis + '>'
           + (tag ? '<span style="flex:0 0 auto;margin-left:auto">' + tag + '</span>' : '')
           + (sub ? '<div class="ad-path">📁 ' + esc((folderLabel ? folderLabel + ' / ' : '') + sub) + '</div>' : (folderLabel ? '<div class="ad-path">📁 ' + esc(folderLabel) + '</div>' : ''))
           + '</div>';
@@ -4157,6 +4171,15 @@
       if (!pending.length) return;
       if (!(FP.uploadScan && FP.supabase && FP.supabase.storage)) { FP.notifyError ? FP.notifyError('Stockage indisponible. Recharge la page (Ctrl+Maj+R) et réessaie.') : alert('Stockage indisponible.'); return; }
       const vehicule = ($('arcdoc-veh') || {}).value || '';
+      // Nom de dossier ÉDITABLE : la saisie prime sur le nom d'origine. On réécrit aussi la 1ʳᵉ partie
+      // de chaque chemin (sous-dossiers conservés) pour que l'arborescence reste cohérente avec le nouveau nom.
+      const folderFinal = (folderLabel ? (String((($('arcdoc-foldername') || {}).value) || '').trim() || folderLabel) : '');
+      const rewritePath = (pth) => {
+        const p = String(pth || ''); if (!folderLabel || !p) return p;
+        if (p === folderLabel) return folderFinal;
+        if (p.indexOf(folderLabel + '/') === 0) return folderFinal + p.slice(folderLabel.length);
+        return p;
+      };
       // ⚠️ ISOLATION : on FIGE la société de destination au lancement (FP.importScope). Tant que le pin est posé,
       // le chemin storage ET l'écriture app_settings visent CETTE société, même si on bascule de société pendant le dépôt.
       const soc0 = FP.importScope ? FP.importScope.begin('de déposer') : ((FP.activeSociete && FP.activeSociete()) || 'PXP');
@@ -4178,7 +4201,7 @@
             const url = await FP.uploadScan(p.file, 'archives');
             if (!url) throw new Error('upload vide');
             const id = 'ARCH-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
-            added[id] = { id, name: p.name || String(p.file.name || 'Document').replace(/\.[a-z0-9]+$/i, ''), categorie: p.cat || 'Autre', annee: parseInt(p.year, 10) || new Date().getFullYear(), vehicule, url, fileName: (p.file && p.file.name) || '', size: (p.file && p.file.size) || null, folder: folderLabel || '', path: p.path || '', folderId: folderId || '', createdAt: new Date().toISOString() };
+            added[id] = { id, name: p.name || String(p.file.name || 'Document').replace(/\.[a-z0-9]+$/i, ''), categorie: p.cat || 'Autre', annee: parseInt(p.year, 10) || new Date().getFullYear(), vehicule, url, fileName: (p.file && p.file.name) || '', size: (p.file && p.file.size) || null, folder: folderFinal || '', path: rewritePath(p.path) || '', folderId: folderId || '', createdAt: new Date().toISOString() };
             p.status = 'done'; p.id = id; p.reason = ''; ok++;
           } catch (e) {
             console.error('[archiveDocs]', e);
@@ -4232,6 +4255,32 @@
       const nv = FP.prompt ? await FP.prompt('Nouveau nom du document :', d.name || '') : window.prompt('Nouveau nom :', d.name || '');
       if (nv == null) return; const name = String(nv).trim(); if (!name) return;
       const s = FP.settings.get(); if (s.archiveDocs && s.archiveDocs[id]) { s.archiveDocs[id].name = name; FP.settings.save(s); render(); }
+    }
+    // Renomme un DOSSIER entier : met à jour le champ `folder` de TOUS ses documents (et réécrit la 1ʳᵉ
+    // partie des chemins pour que les sous-dossiers restent corrects). Les PDF ne bougent pas (même url),
+    // seules les étiquettes changent → les liens et les métadonnées restent valides. Persiste après rechargement.
+    async function renameFolder(oldName, forcedName) {
+      if (!canEdit()) { FP.notifyError && FP.notifyError("Seuls l'administrateur et le gestionnaire peuvent renommer un dossier."); return; }
+      if (!oldName) return;
+      let nv = forcedName;   // forcedName : chemin de test (saute l'invite). Sinon on demande à l'utilisateur.
+      if (nv == null) nv = FP.prompt ? await FP.prompt('Nouveau nom du dossier :', oldName) : window.prompt('Nouveau nom du dossier :', oldName);
+      if (nv == null) return; const name = String(nv).trim(); if (!name || name === oldName) return;
+      const s = FP.settings.get(); const map = s.archiveDocs; if (!map || typeof map !== 'object') return;
+      let n = 0;
+      Object.keys(map).forEach(id => {
+        const d = map[id]; if (!d || d.folder !== oldName) return;
+        d.folder = name;
+        const p = String(d.path || '');
+        if (p === oldName) d.path = name;
+        else if (p.indexOf(oldName + '/') === 0) d.path = name + p.slice(oldName.length);
+        n++;
+      });
+      if (!n) return;
+      // Conserve l'état « déplié » sur le nouveau nom.
+      try { if (st.open[oldName]) { st.open[name] = true; delete st.open[oldName]; } } catch (e) {}
+      FP.settings.save(s);
+      if (FP.toast) FP.toast('✓ Dossier renommé (' + n + ' document' + (n > 1 ? 's' : '') + ')');
+      render();
     }
     async function delDoc(id) {
       const d = findDoc(id); if (!d) return;
@@ -4287,6 +4336,7 @@
     { const c = $('arcdoc-f-cat'); if (c) c.addEventListener('change', (e) => { st.cat = e.target.value; render(); }); }
     { const y = $('arcdoc-f-year'); if (y) y.addEventListener('change', (e) => { st.year = e.target.value; render(); }); }
     { const host = $('arcdoc-list'); if (host) host.addEventListener('click', (e) => {
+        const fr = e.target.closest('[data-fold-ren]'); if (fr) { e.stopPropagation(); renameFolder(fr.getAttribute('data-fold-ren')); return; }   // AVANT le toggle (le bouton est dans l'en-tête)
         const ft = e.target.closest('[data-fold-toggle]'); if (ft) { const k = ft.getAttribute('data-fold-toggle'); st.open[k] = !st.open[k]; render(); return; }
         const o = e.target.closest('[data-ad-open]'); if (o) { openDoc(o.getAttribute('data-ad-open'), false); return; }
         const dl = e.target.closest('[data-ad-dl]'); if (dl) { openDoc(dl.getAttribute('data-ad-dl'), true); return; }
@@ -4301,7 +4351,7 @@
     }); }
     window.renderArchiveDocs = render;
     // Point d'entrée de test (non-régression e2e) : piloter le dépôt sans vrai drag-drop de dossier.
-    try { FP._arcdocTest = { openDeposit, doDeposit, render, pending: () => pending, setFolder: (l) => { folderLabel = l; }, state: () => ({ folderLabel, folderId, depositSoc }) }; } catch (e) {}
+    try { FP._arcdocTest = { openDeposit, doDeposit, render, renameFolder, setFolderName: (v) => { const el = $('arcdoc-foldername'); if (el) el.value = v; }, pending: () => pending, setFolder: (l) => { folderLabel = l; }, state: () => ({ folderLabel, folderId, depositSoc }) }; } catch (e) {}
     document.addEventListener('fp:data-ready', () => { try { render(); } catch (e) {} });
     try { render(); } catch (e) {}
   })();
