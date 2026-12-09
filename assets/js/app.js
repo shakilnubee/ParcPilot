@@ -7288,10 +7288,10 @@ FP.MAIL_DEFAUT = {
   prevRevision:  `Bonjour {prenom},\n🛠️ Le véhicule {immat} réclame bientôt un petit passage au garage 🚗 (révision / entretien à prévoir).`,
   prevAnnonce:   `Bonjour,\n🏷️ Bonne affaire en vue ! Le véhicule {immat} est à vendre. Photos et caractéristiques par ici 👇\n{lien}`,
   // Annonce d'un rendez-vous garage (envoyée QUAND on programme le RDV) — avec la DATE.
-  rdvgarage: `Bonjour {prenom},\n\nUn rendez-vous est prévu pour le véhicule {immat} le {date}. 🗓️\nMotif : {motif}\n\nTu recevras un petit rappel la veille, pas d'inquiétude 🙂\nEt n'hésite pas si tu as la moindre question !`,
+  rdvgarage: `Bonjour {prenom},\n\nUn rendez-vous est prévu pour le véhicule {immat} le {date}. 🗓️\nMotif : {motif}{infos}\n\nTu recevras un petit rappel la veille, pas d'inquiétude 🙂\nEt n'hésite pas si tu as la moindre question !`,
   // DEMANDE de rendez-vous (révision / CT « à organiser ») — PAS un RDV confirmé : on demande de PRENDRE
   // le rendez-vous et de COMMUNIQUER la date (jamais « rendez-vous est prévu le … » ni de date théorique).
-  demandeRdv: `Bonjour {prenom},\n\n🔧 {motif} à prévoir pour le véhicule {immat}. Peux-tu prendre rendez-vous auprès d'un garage, puis me transmettre la date dès que tu l'auras confirmée ?\n\nMerci à toi !`,
+  demandeRdv: `Bonjour {prenom},\n\n🔧 {motif} à prévoir pour le véhicule {immat}. Peux-tu prendre rendez-vous auprès d'un garage, puis me transmettre la date dès que tu l'auras confirmée ?{infos}\n\nMerci à toi !`,
   // RELANCE (J+5 sans RDV) — ton de rappel courtois, demande la date prévue.
   relanceRdv: `Bonjour {prenom},\n\nJe reviens vers toi concernant {motif} du véhicule {immat}. 🔧\n\nAs-tu pu prendre rendez-vous auprès d'un garage ? Peux-tu me confirmer la date prévue, s'il te plaît ?\n\nMerci à toi !`,
   // Rappel automatique la VEILLE (reprend les infos du rendez-vous).
@@ -7317,10 +7317,10 @@ FP.MAIL_DEFAUT = {
   prevEdl_en:       `Hello {prenom},\n📋 Quick reminder: the condition report for vehicle {immat} needs doing 📸 (photos + mileage). It's quick, everything is here 👇\n{lien}`,
   prevCt_en:        `Hello {prenom},\n🔧 The roadworthiness test for vehicle {immat} is coming up (due {date}) ⏳. Time to book a slot! 📅`,
   prevRevision_en:  `Hello {prenom},\n🛠️ Vehicle {immat} will soon need a trip to the garage 🚗 (service / maintenance due).`,
-  demandeRdv_en:    `Hello {prenom},\n\n{motif} due for vehicle {immat}. 🔧\n\nCould you book an appointment at a garage and let me know the planned date? I'll record it afterwards.\n\nThank you!`,
+  demandeRdv_en:    `Hello {prenom},\n\n{motif} due for vehicle {immat}. 🔧\n\nCould you book an appointment at a garage and let me know the planned date? I'll record it afterwards.{infos}\n\nThank you!`,
   relanceRdv_en:    `Hello {prenom},\n\nFollowing up about {motif} for vehicle {immat}. 🔧\n\nWere you able to book a garage appointment? Could you confirm the planned date, please?\n\nThank you!`,
   prevAnnonce_en:   `Hello,\n🏷️ Good deal ahead! Vehicle {immat} is for sale. Photos and details here 👇\n{lien}`,
-  rdvgarage_en: `Hello {prenom},\n\nAn appointment is scheduled for vehicle {immat} on {date}. 🗓️\nReason: {motif}\n\nYou'll get a quick reminder the day before, no worries 🙂\nAnd feel free to ask if you have any question!`,
+  rdvgarage_en: `Hello {prenom},\n\nAn appointment is scheduled for vehicle {immat} on {date}. 🗓️\nReason: {motif}{infos}\n\nYou'll get a quick reminder the day before, no worries 🙂\nAnd feel free to ask if you have any question!`,
   rappelgarage_en: `Hello {prenom},\n\nQuick reminder: an appointment is scheduled tomorrow for vehicle {immat}. 🗓️\nReason: {motif}\n\nHave a great day, and see you soon! 🙂`,
   invitation_en: `Hello,\n\nWelcome to Parc Pilot! 🎉 Your access to the fleet management platform is ready.\n\nChoose your password in one click (button just below) and you can log in right away. Everything in one place, simple and fast.\n\nYour login: {email}\n\nSee you soon! 🚗`,
   signature_en: `Hello {prenom},\n\nLast step before hitting the road! 🚀 Sign the condition report for your {modele} ({immat}) in seconds, right from this email.`,
@@ -7342,6 +7342,10 @@ FP.fillTags = function (tpl, o) {
     const v = String(map[k] == null ? '' : map[k]).trim();
     s = s.replace(new RegExp('\\{' + k + '\\}', 'gi'), v);   // remplacement DIRECT (pas d'espace ajouté)
   });
+  // Balise {infos} = emplacement des INFOS PRATIQUES (lieu/horaire) + NOTE du conducteur, insérées ENTRE les
+  // infos principales et la formule de fin du modèle. NON trimée (ses sauts de ligne sont significatifs) ;
+  // absente → vide (un modèle sans infos reste propre). Source unique : FP.composerMsgConducteur la remplit.
+  s = s.replace(/\{infos\}/gi, o.infos != null ? String(o.infos) : '');
   // Nettoyage : parenthèses vides, doubles espaces, espace avant . , ) ] (PAS avant : ; ! ? — le
   // français garde l'espace), espaces/ lignes en trop.
   return s.replace(/\(\s*\)/g, '')
@@ -7350,6 +7354,36 @@ FP.fillTags = function (tpl, o) {
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+};
+// ===== SOURCE UNIQUE — ordre des paragraphes d'un message conducteur (consigne 09/12/2026) =====
+// Ordre voulu, pour TOUTES les catégories : salutation + infos principales (du modèle) → infos PRATIQUES
+// (lieu/horaire) → NOTE/consignes (retours à la ligne conservés) → FORMULE DE FIN du modèle (puis signature).
+// Avant, les écrans ajoutaient lieu + note APRÈS le modèle → ils tombaient APRÈS la formule de fin (bug :
+// « Tu recevras un rappel la veille » apparaissait avant « Lieu » et la consigne).
+//   tplRaw : le modèle NON rempli (peut contenir la balise {infos} = emplacement voulu du bloc pratique+note).
+//   tags   : balises à remplir ({prenom}{immat}{motif}{date}…).
+//   extra  : { infos:[lignes prêtes "Lieu : …"], note:"texte libre", avecFin:true si le modèle a une formule de fin }.
+// Règle : si le modèle a {infos} → on place le bloc là (défauts à jour). Sinon, pour un modèle AVEC formule de
+// fin (RDV) on insère le bloc AVANT le dernier paragraphe (= la formule) ; pour un message simple, à la suite.
+FP.composerMsgConducteur = function (tplRaw, tags, extra) {
+  extra = extra || {};
+  const lignes = (extra.infos || []).map(x => String(x == null ? '' : x).trim()).filter(Boolean);
+  const note = extra.note != null ? String(extra.note).replace(/^\n+/, '').replace(/\s+$/, '') : '';
+  let bloc = '';
+  if (lignes.length) bloc += '\n' + lignes.join('\n');   // infos pratiques collées aux infos principales
+  if (note) bloc += '\n\n' + note;                       // note = paragraphe séparé (sauts de ligne conservés)
+  tplRaw = String(tplRaw == null ? '' : tplRaw);
+  // 1) Emplacement EXPLICITE {infos} (modèles à jour) → fillTags y place le bloc, puis nettoie les sauts.
+  if (/\{infos\}/i.test(tplRaw)) return FP.fillTags(tplRaw, Object.assign({}, tags, { infos: bloc }));
+  let msg = FP.fillTags(tplRaw, tags);
+  if (!bloc) return msg;
+  // 2) Ancien modèle AVEC formule de fin, sans {infos} → insérer AVANT le dernier paragraphe (la formule).
+  if (extra.avecFin) {
+    const parts = msg.split(/\n\n+/);
+    if (parts.length >= 2) { const fin = parts.pop(); return (parts.join('\n\n') + bloc + '\n\n' + fin).replace(/\n{3,}/g, '\n\n'); }
+  }
+  // 3) Message simple (sans formule de fin) → à la suite.
+  return (msg + bloc).replace(/\n{3,}/g, '\n\n');
 };
 // ⚠️ MODÈLES PÉRIMÉS à IGNORER (auto-upgrade propre, SANS réécrire les réglages) : un texte enregistré qui est
 // en fait un ANCIEN défaut (formulation « échéance le {date} » qui devient moche avec la nouvelle balise) est

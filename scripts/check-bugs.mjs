@@ -238,6 +238,7 @@ try {
   } else {
     const allow = new Set((mapM[1].match(/[a-zA-Z_]+\s*:/g) || []).map(s => s.replace(/\s*:$/, '')));
     allow.add('lien'); // résolu par les messages « Prévenir » (FP.msg/prev*), pas par fillTags
+    allow.add('infos'); // résolu par fillTags via une ligne dédiée (s.replace(/{infos}/…)) = infos pratiques + note
     const used = [...new Set((templates.match(/\{[a-zA-Z_]+\}/g) || []).map(t => t.slice(1, -1)))];
     const unknown = used.filter(t => !allow.has(t));
     if (unknown.length) errors.push(`Balise(s) e-mail INCONNUE(S) dans FP.MAIL_DEFAUT/MAIL_OBJET_DEFAUT : {${unknown.join('}, {')}} — non résolue(s) par FP.fillTags (partirait(ent) littéralement dans l'e-mail, comme le bug {revision}). Ajoute la balise à la map de FP.fillTags (app.js), ou corrige le modèle.`);
