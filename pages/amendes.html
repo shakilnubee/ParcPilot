@@ -3841,10 +3841,12 @@
       const ov = document.createElement('div');
       ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
       ov.style.cssText = 'position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.5)';
-      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;max-width:640px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:18px">'
-        + '<div style="font-weight:800;font-size:1.05rem;margin-bottom:2px">Rattacher le reçu à cet avis</div>'
-        + '<div style="font-size:.85rem;color:var(--fp-muted,#64748b);margin-bottom:10px">Avis <b>' + FP.esc(a.numeroAvis || '(sans n°)') + '</b> · ' + FP.esc(a.prenom || '—') + (base ? (' · dû <b>' + FP.euroPrecis(base) + '</b>') : '') + '</div>'
-        + '<div id="rj-prev" style="border:1px solid var(--fp-border,#e2e8f0);border-radius:12px;overflow:hidden;margin-bottom:12px;min-height:240px;background:var(--fp-bg,#f8fafc)"></div>'
+      // GRAND panneau (reçu LISIBLE en grand) : colonne flex → l'aperçu occupe toute la hauteur dispo,
+      // les boutons restent visibles en bas. (Plein écran ⛶ disponible dans la barre du lecteur.)
+      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;width:min(900px,96vw);max-width:96vw;height:min(94vh,1000px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:16px 18px">'
+        + '<div style="font-weight:800;font-size:1.05rem">Rattacher le reçu à cet avis</div>'
+        + '<div style="font-size:.85rem;color:var(--fp-muted,#64748b);margin:2px 0 10px">Avis <b>' + FP.esc(a.numeroAvis || '(sans n°)') + '</b> · ' + FP.esc(a.prenom || '—') + (base ? (' · dû <b>' + FP.euroPrecis(base) + '</b>') : '') + '</div>'
+        + '<div id="rj-prev" style="flex:1;min-height:0;--fpdr-stage-h:72vh;border:1px solid var(--fp-border,#e2e8f0);border-radius:12px;overflow:hidden;margin-bottom:12px;background:var(--fp-bg,#f8fafc)"></div>'
         + '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">'
         + '<button type="button" class="rj-cancel btn btn-outline text-sm">Annuler</button>'
         + '<button type="button" class="rj-correct btn btn-outline text-sm"><i data-lucide="pencil" class="w-4 h-4"></i> Corriger le rattachement</button>'
@@ -3860,7 +3862,22 @@
         const mount = ov.querySelector('#rj-prev');
         if (FP.docReview && FP.docReview.build) {
           _dr = FP.docReview.build(file, { label: '📄 Reçu de paiement', showName: false });
-          if (_dr && _dr.url) { mount.innerHTML = _dr.html; _dr.wire(mount); }
+          if (_dr && _dr.url) {
+            mount.innerHTML = _dr.html; _dr.wire(mount);
+            // Démarrer en « ajuster à la largeur » → le reçu remplit la largeur et devient LISIBLE (le défaut
+            // « ajuster à la page » le laissait petit au centre). pdf.js se charge en asynchrone : on ATTEND que
+            // la 1re page soit rendue (canvas) avant de cliquer, sinon le clic part dans le vide. Plein écran ⛶ dispo.
+            try {
+              const fw = mount.querySelector('[data-pdf="fitwidth"]');
+              if (fw) {
+                let n = 0;
+                const iv = setInterval(() => {
+                  const cv = mount.querySelector('canvas');
+                  if ((cv && cv.width > 0) || ++n > 40) { clearInterval(iv); try { fw.click(); } catch (e) {} }
+                }, 120);
+              }
+            } catch (e) {}
+          }
           else {
             _dr = null;
             if (FP.docReview.openOverlay) { mount.innerHTML = '<button type="button" class="btn btn-outline text-sm" id="rj-open" style="margin:16px">👁 Ouvrir le reçu</button>'; mount.querySelector('#rj-open').addEventListener('click', () => FP.docReview.openOverlay(file)); }
