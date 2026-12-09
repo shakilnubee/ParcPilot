@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261209b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261209c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>Onboarding — Parc Pilot</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261209b">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261209c">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="assets/js/lucide.min.js?v=20261209b"></script>
-<script defer src="assets/js/import-template.js?v=20261209b"></script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261209b">
+<script defer src="assets/js/lucide.min.js?v=20261209c"></script>
+<script defer src="assets/js/import-template.js?v=20261209c"></script>
+<link rel="stylesheet" href="assets/css/styles.css?v=20261209c">
 <script>
 // Garde PROPRIÉTAIRE (JIS) — outil interne d'intégration client : seul l'e-mail du propriétaire peut ouvrir, même par URL.
 (function(){
@@ -53,7 +53,7 @@
   @media (max-width:640px){ .frame.doc{height:1500px} }
 </style>
 </head>
-<body><script>try{if(localStorage.getItem("fp_dark_mode")!=="0")document.body.classList.add("fp-dark")}catch(e){}</script>
+<body><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <div class="ob-wrap">
   <button type="button" class="fp-back" onclick="(function(){try{if(history.length>1&&document.referrer&&document.referrer.indexOf(location.origin)===0&&document.referrer.indexOf('onboarding.html')<0){history.back();return;}}catch(e){}location.href='dashboard.html';})()"><i data-lucide="arrow-left" class="w-4 h-4 inline"></i> Retour</button>
   <div class="ob-head">

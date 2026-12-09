@@ -9484,7 +9484,7 @@ FP.settings = {
   // Vrai si le thème sombre est ACTUELLEMENT appliqué (classe peinte sur <body> = source de vérité
   // affichée). ⚠️ Était NON DÉFINI → FP.chartInk/FP.setupChartTheme retombaient toujours sur le thème
   // clair (graphiques peu lisibles en sombre). Source unique de l'état sombre pour le JS.
-  isDark() { try { return !!(document.body && document.body.classList.contains('fp-dark')); } catch (e) { return false; } },
+  isDark() { return false; },   // ☀️ thème clair unique — plus de mode sombre (09/12/2026)
   applyTheme() {
     const s = this.get();
     Object.entries(s.groupes).forEach(([k, v]) => {
@@ -9512,20 +9512,18 @@ FP.settings = {
     document.documentElement.style.setProperty('--fp-logo-bg', useWhite ? '#FFFFFF' : '#111111');
     document.documentElement.style.setProperty('--fp-logo-fg', useWhite ? pc : '#FFFFFF');
     document.documentElement.style.setProperty('--fp-logo-border', useWhite ? 'rgba(0,0,0,.18)' : '#000000');
-    // Mode sombre 🌙 — SYNCHRONISÉ (règle 0-sync). ⚠️ ANTI-FLASH : le cache local `fp_dark_mode` est la
-    // MÊME source que la garde synchrone du <head> (qui peint la page en sombre AVANT tout). On le lit donc
-    // EN PRIORITÉ ici — sinon la valeur par défaut `prefs.darkMode=false` (avant la synchro serveur)
-    // retirait la classe `fp-dark` posée par la garde → gros flash clair→sombre. Le cache local est tenu
-    // à jour par FP.darkMode.set (écrit localStorage + réglage serveur) → cohérent avec la garde <head>.
-    if (document.body) { try {
-      const ls = localStorage.getItem('fp_dark_mode');
-      const p = (this.get().prefs || {});
-      // 🏎️ DÉFAUT = SOMBRE (Cockpit). Priorité : choix explicite de l'appareil (localStorage '1'/'0'),
-      // sinon réglage serveur explicite (prefs.darkMode), sinon SOMBRE. Un clair explicite ('0' ou
-      // prefs.darkMode===false) est TOUJOURS respecté ; seul « jamais choisi » bascule en sombre.
-      const dk = (ls === '1' || ls === '0') ? (ls === '1') : (p.darkMode != null ? !!p.darkMode : true);
-      document.body.classList.toggle('fp-dark', dk);
-    } catch (e) {} }
+    // ☀️ THÈME CLAIR UNIQUE (décision 09/12/2026 : le mode sombre a été RETIRÉ de toute la plateforme).
+    // On force le clair partout, à chaque rendu : jamais de classe `fp-dark`, `data-theme="light"` sur <html>
+    // (neutralise aussi les rares `@media (prefers-color-scheme: dark)` gardés par :not([data-theme="light"])),
+    // et on fige le cache `fp_dark_mode='0'` pour que la garde synchrone du <head> parte clair dès le 1er pixel
+    // (anti-flash) — y compris pour un compte qui avait choisi le sombre ou un appareil en mode sombre système.
+    try {
+      document.documentElement.classList.remove('fp-dark');
+      document.documentElement.setAttribute('data-theme', 'light');
+      document.documentElement.style.colorScheme = 'light';
+      if (document.body) document.body.classList.remove('fp-dark');
+      try { if (localStorage.getItem('fp_dark_mode') !== '0') localStorage.setItem('fp_dark_mode', '0'); } catch (e) {}
+    } catch (e) {}
   },
 };
 
@@ -9619,25 +9617,17 @@ FP.pref = {
   },
 };
 
-// Mode sombre 🌙 — SYNCHRONISÉ sur tous les appareils (via FP.settings.prefs.darkMode) + cache local.
+// ☀️ THÈME CLAIR UNIQUE (09/12/2026) — le mode sombre a été RETIRÉ. L'API FP.darkMode reste présente (pour
+// ne casser aucun appelant) mais renvoie/force TOUJOURS le clair : get()=false, set()/toggle() repassent au
+// clair et figent le cache 'fp_dark_mode=0' (anti-flash). Aucun chemin ne peut plus activer le sombre.
 FP.darkMode = {
-  get() {
-    try { const p = FP.settings.get().prefs || {}; if (p.darkMode != null) return !!p.darkMode; } catch (e) {}
-    try { const ls = localStorage.getItem('fp_dark_mode'); if (ls === '1') return true; if (ls === '0') return false; } catch (e) {}
-    return true; // défaut = sombre (Cockpit)
-  },
-  set(v) {
-    v = !!v;
-    try { localStorage.setItem('fp_dark_mode', v ? '1' : '0'); } catch (e) {}
-    try { const s = FP.settings.get(); s.prefs = s.prefs || {}; s.prefs.darkMode = v; FP.settings.save(s); } catch (e) {}
+  get() { return false; },
+  set() {
+    try { if (localStorage.getItem('fp_dark_mode') !== '0') localStorage.setItem('fp_dark_mode', '0'); } catch (e) {}
+    try { const s = FP.settings.get(); if (s.prefs && s.prefs.darkMode) { s.prefs.darkMode = false; FP.settings.save(s); } } catch (e) {}
     if (FP.settings && FP.settings.applyTheme) FP.settings.applyTheme();
-    // ⚠️ BASCULEMENT INSTANTANÉ (sans refresh) : le CSS bascule tout seul via la classe `fp-dark`, mais les
-    // éléments peints en JS (graphiques Chart.js) gardaient leurs couleurs → on les re-thème ici, et on
-    // émet `fp:theme-change` pour tout rendu dynamique qui voudrait réagir.
-    try { if (FP.retheme) FP.retheme(v); } catch (e) {}
-    try { document.dispatchEvent(new CustomEvent('fp:theme-change', { detail: { dark: v } })); } catch (e) {}
   },
-  toggle() { this.set(!this.get()); return this.get(); },
+  toggle() { this.set(); return false; },
 };
 
 // === Aide clavier (touche « ? ») — liste CONTEXTUELLE des raccourcis, adaptée au thème (clair/sombre) ===
@@ -23124,30 +23114,11 @@ FP.injectGlobalSearch = () => {
   });
 };
 
-// === Bouton bascule Clair / Sombre (injecté juste SOUS le logo, dans toutes les sidebars) ===
-// Utilise FP.darkMode (synchronisé Supabase + localStorage). La sidebar est toujours sombre → texte clair OK.
+// === Bascule Clair / Sombre RETIRÉE (09/12/2026 — thème clair unique) ===
+// On ne crée plus le bouton ; on RETIRE aussi toute bascule qu'un ancien snapshot de sidebar aurait pu
+// ré-injecter (fp_nav_snap en cache sur un appareil) → la sidebar reste propre, sans bouton mort.
 FP.injectDarkToggle = () => {
-  document.querySelectorAll('.fp-sidebar').forEach(sb => {
-    if (sb.querySelector('.fp-dark-toggle')) return;
-    const logo = sb.querySelector('.fp-logo');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'fp-dark-toggle';
-    const render = () => {
-      const on = (FP.darkMode && FP.darkMode.get) ? FP.darkMode.get() : (document.body && document.body.classList.contains('fp-dark'));
-      btn.innerHTML = '<span class="fp-dt-ic" aria-hidden="true">' + (on ? '☀️' : '🌙') + '</span><span class="fp-dt-label">' + (on ? 'Mode clair' : 'Mode sombre') + '</span>';
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      btn.title = on ? 'Passer en mode clair' : 'Passer en mode sombre';
-    };
-    render(); btn._render = render;
-    btn.addEventListener('click', () => {
-      try { if (FP.darkMode && FP.darkMode.toggle) FP.darkMode.toggle(); } catch (e) {}
-      // reflète l'état sur TOUTES les sidebars ouvertes (mobile + bureau)
-      document.querySelectorAll('.fp-dark-toggle').forEach(b => { try { b._render && b._render(); } catch (e) {} });
-    });
-    if (logo && logo.parentNode) logo.insertAdjacentElement('afterend', btn);
-    else sb.insertBefore(btn, sb.firstChild);
-  });
+  try { document.querySelectorAll('.fp-dark-toggle').forEach(b => b.remove()); } catch (e) {}
 };
 
 FP.searchAll = (q) => {
@@ -27431,10 +27402,8 @@ FP.saveNavSnapshot = () => {
     c.querySelectorAll('.active, .sub-open').forEach(x => x.classList.remove('active', 'sub-open'));
     c.querySelectorAll('.fp-subnav.open').forEach(x => x.classList.remove('open'));
     c.querySelectorAll('a[href]').forEach(a => { const h = a.getAttribute('href'); if (h && h.charAt(0) !== '#') a.setAttribute('href', a.href); });
-    let dark = '';
-    const dk = sb.querySelector('.fp-dark-toggle');
-    if (dk) { const d = dk.cloneNode(true); d.setAttribute('data-fp-snap', '1'); dark = d.outerHTML; }
-    const val = JSON.stringify({ k: FP.navSnapKey(), html: c.innerHTML, dark });
+    // Bascule sombre RETIRÉE → on ne la capture plus dans le snapshot (dark toujours vide).
+    const val = JSON.stringify({ k: FP.navSnapKey(), html: c.innerHTML, dark: '' });
     if (localStorage.getItem(FP.NAV_SNAP_KEY) !== val) localStorage.setItem(FP.NAV_SNAP_KEY, val);
   } catch (e) {}
 };

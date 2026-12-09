@@ -22,7 +22,7 @@
   var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
-    if(snap.dark&&!sb.querySelector('.fp-dark-toggle')){var lg=sb.querySelector('.fp-logo');if(lg)lg.insertAdjacentHTML('afterend',snap.dark);}
+    /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
   }else{
     var lb=s.sidebarLabels||{};
     [].slice.call(nav.querySelectorAll('a[data-nav]')).forEach(function(a){var t=lb[a.dataset.nav];if(!t)return;
