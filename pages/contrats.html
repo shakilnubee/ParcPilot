@@ -4259,10 +4259,11 @@
     // Renomme un DOSSIER entier : met à jour le champ `folder` de TOUS ses documents (et réécrit la 1ʳᵉ
     // partie des chemins pour que les sous-dossiers restent corrects). Les PDF ne bougent pas (même url),
     // seules les étiquettes changent → les liens et les métadonnées restent valides. Persiste après rechargement.
-    async function renameFolder(oldName) {
+    async function renameFolder(oldName, forcedName) {
       if (!canEdit()) { FP.notifyError && FP.notifyError("Seuls l'administrateur et le gestionnaire peuvent renommer un dossier."); return; }
       if (!oldName) return;
-      const nv = FP.prompt ? await FP.prompt('Nouveau nom du dossier :', oldName) : window.prompt('Nouveau nom du dossier :', oldName);
+      let nv = forcedName;   // forcedName : chemin de test (saute l'invite). Sinon on demande à l'utilisateur.
+      if (nv == null) nv = FP.prompt ? await FP.prompt('Nouveau nom du dossier :', oldName) : window.prompt('Nouveau nom du dossier :', oldName);
       if (nv == null) return; const name = String(nv).trim(); if (!name || name === oldName) return;
       const s = FP.settings.get(); const map = s.archiveDocs; if (!map || typeof map !== 'object') return;
       let n = 0;
@@ -4350,7 +4351,7 @@
     }); }
     window.renderArchiveDocs = render;
     // Point d'entrée de test (non-régression e2e) : piloter le dépôt sans vrai drag-drop de dossier.
-    try { FP._arcdocTest = { openDeposit, doDeposit, render, pending: () => pending, setFolder: (l) => { folderLabel = l; }, state: () => ({ folderLabel, folderId, depositSoc }) }; } catch (e) {}
+    try { FP._arcdocTest = { openDeposit, doDeposit, render, renameFolder, setFolderName: (v) => { const el = $('arcdoc-foldername'); if (el) el.value = v; }, pending: () => pending, setFolder: (l) => { folderLabel = l; }, state: () => ({ folderLabel, folderId, depositSoc }) }; } catch (e) {}
     document.addEventListener('fp:data-ready', () => { try { render(); } catch (e) {} });
     try { render(); } catch (e) {}
   })();
