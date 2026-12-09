@@ -26,68 +26,52 @@
   <!-- Inter HÉBERGÉE EN LOCAL (rendu identique en ligne ET dans le PDF téléchargé ; cf. assets/fonts/inter.css) -->
   <link href="assets/fonts/inter.css" rel="stylesheet" />
   <style>
-    :root { --primary:#111827; --primary-2:#000000; --accent:#F97316; --accent-2:#FB923C; --ink:#111827; --muted:#64748B; }
+    :root { --navy:#0F1E3D; --navy-2:#16294d; --accent:#F97316; --accent-2:#FB923C; --ink:#0F1E3D; --muted:#5B6B86; }
     * { font-family:'Inter',system-ui,sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-    body { color:var(--ink); background:#04060B; margin:0; }
-    .sheet { width:210mm; min-height:297mm; margin:18px auto; background:#fff; box-shadow:0 24px 70px rgba(0,0,0,.5); overflow:hidden; }
+    body { color:var(--ink); background:#EEF2F8; margin:0; }
+    .sheet { width:210mm; min-height:297mm; margin:18px auto; background:#fff; box-shadow:0 24px 70px rgba(15,30,61,.18); overflow:hidden; }
     .print-btn { position:fixed; right:20px; bottom:20px; z-index:50; }
 
-    /* ===== Thème sombre « cockpit / 21st » (feuille client) ===== */
-    .sheet-dark { position:relative; background:#080B12; color:#E7EDF6; border:1px solid rgba(255,255,255,.07); }
-    .sheet-dark::before { content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
-      background:
-        radial-gradient(58% 30% at 84% 0%, rgba(249,115,22,.18), transparent 60%),
-        radial-gradient(46% 26% at 8% 3%, rgba(14,165,233,.13), transparent 62%); }
-    .sheet-dark::after { content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
-      background-image:radial-gradient(rgba(255,255,255,.05) 1px, transparent 1px); background-size:26px 26px;
-      -webkit-mask-image:linear-gradient(180deg,#000,transparent 55%); mask-image:linear-gradient(180deg,#000,transparent 55%); }
-    .sheet-dark > * { position:relative; z-index:1; }
+    /* ===== Thème CLAIR (feuille client) — identité Parc Pilot : bleu marine + orange ===== */
+    .sheet-light { position:relative; background:#fff; color:var(--ink); }
 
-    .hero { position:relative; }
-    .sheet-dark .hero { background:transparent; }
+    /* HERO : bandeau bleu marine, texte blanc lisible + lueur orange discrète */
+    .hero { position:relative; overflow:hidden; }
+    .sheet-light .hero { background:linear-gradient(160deg,#0F1E3D 0%,#16294d 74%); }
+    .sheet-light .hero::before { content:""; position:absolute; inset:0; pointer-events:none;
+      background:radial-gradient(56% 34% at 86% -4%, rgba(249,115,22,.26), transparent 60%),
+                radial-gradient(42% 28% at 4% 2%, rgba(56,132,255,.18), transparent 62%); }
+    .sheet-light .hero > * { position:relative; z-index:1; }
 
+    /* Chips : translucide blanc dans le héros (fond marine), contour marine ailleurs (fond clair) */
     .chip { border-radius:9999px; }
-    .sheet-dark .chip { background:rgba(255,255,255,.06); color:#CBD6E6; border:1px solid rgba(255,255,255,.13); }
-    .feat, .plan { border:1px solid #ECEFF3; border-radius:16px; transition:.22s; }
-    .sheet-dark .feat, .sheet-dark .plan { background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.09);
-      -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
-    .sheet-dark .feat:hover, .sheet-dark .plan:hover { transform:translateY(-3px); border-color:rgba(249,115,22,.42);
-      box-shadow:0 30px 60px -30px rgba(0,0,0,.85), 0 0 0 1px rgba(249,115,22,.18); }
-    .ic { width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center; background:linear-gradient(135deg,var(--accent) 0%,#EA580C 100%); color:#fff; }
-    .ic-2 { background:linear-gradient(135deg,var(--primary) 0%,#000 100%); }
-    .sheet-dark .ic { background:linear-gradient(145deg,var(--accent-2),var(--accent)); box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 22px -12px rgba(249,115,22,.7); }
-    .sheet-dark .ic-2 { background:linear-gradient(145deg,#24344f,#0b1220); box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 10px 22px -12px rgba(0,0,0,.7); }
-    .band { background:linear-gradient(135deg,#EA580C 0%,var(--accent) 100%); }
-    .sheet-dark .band { background:radial-gradient(120% 150% at 50% -30%, rgba(249,115,22,.26), transparent 60%), linear-gradient(160deg,#13233f,#0a1120 72%);
-      border-top:1px solid rgba(255,255,255,.08); border-bottom:1px solid rgba(255,255,255,.08); }
-    .sheet-dark footer { background:#05070B !important; border-top:1px solid rgba(255,255,255,.08); }
+    .sheet-light .hero .chip { background:rgba(255,255,255,.09); color:#DCE6F5; border:1px solid rgba(255,255,255,.20); }
+    .sheet-light .chip { background:#F2F5FA; color:var(--navy); border:1px solid #E1E8F2; }
 
-    /* Remap des utilitaires Tailwind clairs → sombre (scopé feuille client) */
-    .sheet-dark .text-slate-900 { color:#F4F8FF !important; }
-    .sheet-dark .text-slate-800 { color:#EAF1FB !important; }
-    .sheet-dark .text-slate-700, .sheet-dark .text-slate-600, .sheet-dark .text-slate-500 { color:#95A5BE !important; }
-    .sheet-dark .text-slate-400 { color:#7C8AA0 !important; }
-    .sheet-dark .bg-white { background:transparent !important; }
-    .sheet-dark .border-slate-200 { border-color:rgba(255,255,255,.12) !important; }
-    .sheet-dark h1, .sheet-dark h2, .sheet-dark h3 { color:#F4F8FF; }
-    .sheet-dark b, .sheet-dark strong { color:#EAF1FB; }
+    /* Cartes claires */
+    .feat, .plan { border:1px solid #E6EBF2; border-radius:16px; background:#fff; transition:.22s; box-shadow:0 1px 2px rgba(15,30,61,.04); }
+    .sheet-light .feat:hover, .sheet-light .plan:hover { transform:translateY(-3px); border-color:rgba(249,115,22,.5);
+      box-shadow:0 24px 50px -28px rgba(15,30,61,.38), 0 0 0 1px rgba(249,115,22,.12); }
+
+    .ic { width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+      background:linear-gradient(135deg,var(--accent) 0%,#EA580C 100%); color:#fff; box-shadow:0 10px 22px -12px rgba(249,115,22,.7); }
+    .ic-2 { background:linear-gradient(135deg,var(--navy) 0%,#0A1326 100%); box-shadow:0 10px 22px -12px rgba(15,30,61,.5); }
+
+    /* Bandeaux orange (IA / avantages) — restent orange, texte blanc */
+    .band { background:linear-gradient(135deg,#EA580C 0%,var(--accent) 100%); }
+    /* Footer marine */
+    .sheet-light footer { background:var(--navy) !important; }
 
     @media print {
-      html, body { background:#04060B; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      html, body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
       .sheet { box-shadow:none; margin:0; width:auto; min-height:auto; overflow:visible; }
-      .sheet-dark { border:none; }
-      .hero, .band, .ic, .ic-2, footer, .sheet-dark, .feat, .plan { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+      .hero, .band, .ic, .ic-2, footer, .feat, .plan { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
       .print-btn { display:none !important; }
       @page { size:A4; margin:0; }
       header, footer, .band, .feat, .plan, .grid > * { break-inside:avoid; page-break-inside:avoid; }
       h2, h3 { break-after:avoid; page-break-after:avoid; }
     }
-    /* ===== Mouvement d'ambiance (cohérent avec le portail QR) — SCOPÉ ÉCRAN ===== */
-    /* ⚠️ `@media screen` → l'impression et le PDF ne sont PAS affectés : le contenu reste toujours
-       entièrement visible (aucune révélation masquante, aucune régénération de PDF nécessaire). */
     @media screen and (prefers-reduced-motion: no-preference) {
-      @keyframes pp-drift { from { transform:translate(0,0) scale(1); } to { transform:translate(2.5%,2%) scale(1.07); } }
-      .sheet-dark::before { animation: pp-drift 20s ease-in-out infinite alternate; }
       @keyframes pp-sheetin { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:none; } }
       .sheet { animation: pp-sheetin .7s cubic-bezier(.2,.7,.2,1) both; }
     }
@@ -102,7 +86,7 @@
     <i data-lucide="printer" class="w-4 h-4"></i> Imprimer
   </button>
 
-  <div class="sheet sheet-dark">
+  <div class="sheet sheet-light">
 
     <!-- HERO -->
     <header class="hero text-white px-12 pt-12 pb-10">
@@ -143,7 +127,7 @@
         </div>
 
         <!-- Aperçu produit : le menu de l'application -->
-        <div style="flex-shrink:0;width:188px;background:#0B1220;border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:13px 11px;box-shadow:0 22px 45px rgba(0,0,0,.45)">
+        <div style="flex-shrink:0;width:188px;background:#fff;border:1px solid #E6EBF2;border-radius:16px;padding:13px 11px;box-shadow:0 22px 45px rgba(15,30,61,.28)">
           <!-- logo -->
           <div style="display:flex;align-items:center;gap:7px;padding:2px 4px 11px">
             <svg width="20" height="15" viewBox="0 0 28 22" style="overflow:visible">
@@ -151,15 +135,15 @@
               <line x1="0" y1="11" x2="24" y2="11" stroke="#F97316" stroke-width="2.4" stroke-linecap="round"/>
               <line x1="4" y1="18" x2="17" y2="18" stroke="#FB923C" stroke-width="2.4" stroke-linecap="round"/>
             </svg>
-            <span style="font-weight:900;font-style:italic;font-size:14px;color:#fff;letter-spacing:-.2px">Parc<span style="color:#FB923C">Pilot</span></span>
+            <span style="font-weight:900;font-style:italic;font-size:14px;color:#0F1E3D;letter-spacing:-.2px">Parc<span style="color:#F97316">Pilot</span></span>
           </div>
           <!-- recherche -->
-          <div style="display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.06);border-radius:9px;padding:6px 9px;font-size:10px;color:#94A3B8;margin-bottom:9px">
+          <div style="display:flex;align-items:center;gap:6px;background:#F2F5FA;border:1px solid #E6EBF2;border-radius:9px;padding:6px 9px;font-size:10px;color:#8A97AC;margin-bottom:9px">
             <i data-lucide="search" style="width:11px;height:11px"></i> Rechercher…
           </div>
           <!-- navigation -->
-          <div style="display:flex;flex-direction:column;gap:1px;font-size:10.5px;color:#CBD5E1">
-            <div style="display:flex;align-items:center;gap:9px;padding:6px 9px;border-radius:8px;background:rgba(255,255,255,.09);color:#fff;font-weight:700;border-left:3px solid #F97316"><i data-lucide="layout-dashboard" style="width:13px;height:13px"></i> Tableau de bord</div>
+          <div style="display:flex;flex-direction:column;gap:1px;font-size:10.5px;color:#4A5B74">
+            <div style="display:flex;align-items:center;gap:9px;padding:6px 9px;border-radius:8px;background:#FFF4EC;color:#0F1E3D;font-weight:700;border-left:3px solid #F97316"><i data-lucide="layout-dashboard" style="width:13px;height:13px"></i> Tableau de bord</div>
             <div style="display:flex;align-items:center;gap:9px;padding:6px 9px"><i data-lucide="users" style="width:13px;height:13px"></i> Conducteurs</div>
             <div style="display:flex;align-items:center;gap:9px;padding:6px 9px"><i data-lucide="car" style="width:13px;height:13px"></i> Véhicules</div>
             <div style="display:flex;align-items:center;gap:9px;padding:6px 9px"><i data-lucide="ticket" style="width:13px;height:13px"></i> Amendes</div>
