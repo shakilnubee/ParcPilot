@@ -2622,6 +2622,36 @@ FP.amendeStatut = (a) => {
   if (s === 'contestee') return 'contestee';
   return 'atraiter';
 };
+// ⚠️ DÉMARCHE EN COURS d'une amende = la DERNIÈRE demande réellement envoyée (paiement OU désignation).
+// Aucun statut ne la porte → on la mémorise par société dans app_settings.amendeDemarche[id] (synchronisé,
+// ajouté à COLLECTION_KEYS + _PRECIOUS). Sert à faire suivre « Relancer » à la bonne démarche.
+FP.amendeDemarcheGet = (id) => { try { const m = FP.settings.get().amendeDemarche; return (m && m[id]) || ''; } catch (e) { return ''; } };
+FP.amendeDemarcheSet = (id, v) => {
+  try {
+    const s = FP.settings.get();
+    const m = (s.amendeDemarche && typeof s.amendeDemarche === 'object') ? s.amendeDemarche : {};
+    if (v) m[id] = v; else delete m[id];
+    s.amendeDemarche = m; FP.settings.save(s);
+  } catch (e) {}
+};
+// ⚠️ SOURCE UNIQUE — quelle relance proposer pour cette amende ? (utilisée par le bouton « Relancer » ET
+// par le bloc « Suivi » → même logique, même aperçu). Renvoie :
+//  'paiement'    → relance de PAIEMENT (j'attends un règlement) ;
+//  'designation' → relance de DÉSIGNATION (j'attends la confirmation du conducteur ; objet « NE PAS PAYER ») ;
+//  'termine'     → démarche finie (payée / désignée / contestée) → pas de relance ;
+//  'ambigu'      → les deux parcours possibles, aucune démarche encore engagée → demander à l'utilisateur.
+// Règles : payée/désignée/contestée = terminé ; FPS = JAMAIS de désignation (toujours paiement tant qu'à payer) ;
+// sinon la démarche mémorisée ; à défaut, ambigu.
+FP.amendeRelanceCible = (a) => {
+  if (!a) return 'ambigu';
+  const st = FP.amendeStatut(a);
+  if (st === 'payee' || st === 'designee' || st === 'contestee') return 'termine';
+  if (FP.estFps && FP.estFps(a)) return 'paiement';           // FPS : pas de désignation ANTAI
+  const d = FP.amendeDemarcheGet(a.id);
+  if (d === 'designation') return 'designation';
+  if (d === 'paiement') return 'paiement';
+  return 'ambigu';
+};
 // ⚠️ HELPER CANONIQUE — plaque d'une amende. L'amende NE STOCKE PAS de plaque : elle est liée au
 // CONDUCTEUR (prenom). On renvoie donc, dans l'ordre : un champ plaque explicite s'il existe, sinon la
 // plaque du véhicule du conducteur — UNIQUEMENT si UN SEUL véhicule (non vendu) correspond (sinon on
@@ -9101,7 +9131,7 @@ FP.settings = {
     'affectations', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
     'leasingContrats', 'localeaseContrats', 'loueurs', 'prestatairesPerso', 'prestataires',
     'vehMasse', 'vehNotes', 'vehRestit', 'vehEntree', 'vehCession', 'vehPneus', 'kmMajDates', 'antiPollDates',
-    'controleStatuts', 'amendeMontantPaye', 'amendeMontants', 'docStatus', 'docTypes', 'docExpire',
+    'controleStatuts', 'amendeMontantPaye', 'amendeMontants', 'amendeDemarche', 'docStatus', 'docTypes', 'docExpire',
     'docTrash', 'permisMasque', 'inspections', 'reservations', 'budget', 'budgets', 'objectifs',
     'pointsManuel', 'vehCarteCarb', 'vehBadge', 'vehCarteCarbExp', 'vehBadgeExp', 'vehFournCarb',
     'rapprIgnore', 'tfAnomOk', 'ignores', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes',
@@ -9257,7 +9287,7 @@ FP.settings = {
     // (bug vécu : loueurs, assurances, puis CONGÉS `condConges`). Règle permanente : une nouvelle donnée
     // keyée par conducteur / véhicule / sinistre / prestataire s'AJOUTE à cette liste. (Les objets de
     // CONFIG qui se remplacent en bloc — profil, societe, groupes, navOrder, sidebarLabels… — n'y sont PAS.)
-    const COLLECTION_KEYS = new Set(['importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
+    const COLLECTION_KEYS = new Set(['importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'amendeDemarche', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
       // — Données par CONDUCTEUR (mêmes maps que condDocs, oubliées → d'où la perte des congés) :
       'condConges', 'condSortie', 'condArrivee', 'condLangues', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements',
       // — Historique & données par VÉHICULE :
