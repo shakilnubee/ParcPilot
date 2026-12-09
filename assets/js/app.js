@@ -27030,11 +27030,15 @@ FP.relances = {
     return out;
   },
 
-  // --- AMENDES à payer (statut « à payer », montant dû via FP.montantDu) ---
+  // --- AMENDES à RELANCER = demande de PAIEMENT DÉJÀ ENVOYÉE, toujours à payer (montant dû via FP.montantDu) ---
+  // ⚠️ Une « relance » suppose qu'on a DÉJÀ demandé une fois : une amende à payer dont aucune demande de
+  // paiement n'a été envoyée n'est PAS une relance (elle apparaît dans « À compléter » → « Demande de
+  // paiement à envoyer »). On s'appuie sur la démarche mémorisée (FP.amendeDemarcheGet === 'paiement').
   amendes() {
     const out = [];
     (data.amendes || []).forEach(a => {
       if (FP.estAPayer && !FP.estAPayer(a)) return;
+      if (FP.amendeDemarcheGet && FP.amendeDemarcheGet(a.id) !== 'paiement') return;   // pas encore relancé = pas une relance
       const montant = FP.montantDu ? FP.montantDu(a) : a.montant; if (!montant) return;
       const chauffeur = (a.prenom && a.prenom !== '—') ? String(a.prenom).trim() : '';
       // ⚠️ dateLimiteMinore vit dans settings.amendeMontants (pas sur la ligne amende) → lire via FP.getAmendeMontants.
