@@ -54,6 +54,45 @@ test('genre inconnu → taxé mais categorieAVerifier', () => {
   assert.ok(r.applicable && r.categorieAVerifier === true);
 });
 
+console.log('\nTVS — PRORATA TEMPORIS (période de détention dans l\'année)');
+const AN = FP.TVS_ANNEE; // 2026
+test('Tucson HL-724-CD : co2=126 → barème plein 613 €', () => {
+  const r = FP.tvsDetail({ categorie: 'SUV', marque: 'Hyundai', carburant: 'Essence / Hybride', co2: 126 });
+  assert.equal(r.co2, 483);          // tvsCo2(126)
+  assert.equal(r.polluant, 130);     // essence/hybride récent
+  assert.equal(r.total, 613);        // barème ANNÉE PLEINE (le « taux »)
+});
+test('Tucson mis en circulation le 02/06/2026 → TVS réelle PRORATISÉE (213/365 j → 358 €)', () => {
+  const r = FP.tvsDetail({ categorie: 'SUV', carburant: 'Essence / Hybride', co2: 126, dateMiseEnCirculation: '2026-06-02' });
+  assert.equal(r.prorata.jours, 213);
+  assert.equal(r.prorata.joursAn, 365);
+  assert.ok(r.prorata.partiel === true);
+  assert.equal(r.totalAnnee, Math.round(613 * 213 / 365)); // 358
+  assert.equal(r.totalAnnee, 358);
+});
+test('véhicule détenu TOUTE l\'année (MEC 2023) → coef 1, montant INCHANGÉ (613)', () => {
+  const r = FP.tvsDetail({ categorie: 'SUV', carburant: 'Essence / Hybride', co2: 126, dateMiseEnCirculation: '2023-04-10' });
+  assert.equal(r.prorata.coef, 1);
+  assert.equal(r.prorata.partiel, false);
+  assert.equal(r.totalAnnee, 613);   // aucun changement pour la majorité de la flotte
+});
+test('MEC inconnue → coef 1 (on ne minore JAMAIS sans preuve)', () => {
+  const r = FP.tvsDetail({ categorie: 'SUV', carburant: 'Essence', co2: 100, dateMiseEnCirculation: '' });
+  assert.equal(r.prorata.coef, 1);
+  assert.equal(r.totalAnnee, r.total);
+});
+test('VP SANS CO₂ → polluants seuls proratisés + co2Manquant (→ « Total incomplet »)', () => {
+  const r = FP.tvsDetail({ categorie: 'Berline', carburant: 'Essence', co2: null, dateMiseEnCirculation: '2026-06-02' });
+  assert.equal(r.co2Manquant, true);
+  assert.equal(r.total, 130);                       // polluants plein
+  assert.equal(r.totalAnnee, Math.round(130 * 213 / 365)); // 76
+  assert.equal(r.co2Annee, null);                   // CO₂ inconnu → pas de part CO₂
+});
+test('tvsProrata : MEC année future → coef 0 (pas encore détenu)', () => {
+  const pr = FP.tvsProrata({ dateMiseEnCirculation: '2027-03-01' }, AN);
+  assert.equal(pr.coef, 0);
+});
+
 console.log('\nCatégorie VP / VU (FP.estUtilitaire)');
 test('N1 = utilitaire', () => assert.equal(FP.estUtilitaire({ categorie: 'N1' }), true));
 test('Utilitaire = utilitaire', () => assert.equal(FP.estUtilitaire({ categorie: 'Utilitaire' }), true));

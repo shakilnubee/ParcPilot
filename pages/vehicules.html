@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261209g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261209h",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209g">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209h">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261209g"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261209h"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261209g">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261209h">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1305,8 +1305,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261209g"></script>
-<script src="../assets/js/supabase-client.js?v=20261209g"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261209h"></script>
+<script src="../assets/js/supabase-client.js?v=20261209h"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1322,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209h"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261209g"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261209g"></script>
+<script src="../assets/js/fleet-docs.js?v=20261209h"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261209h"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261209g"></script><script>
+<script src="../assets/js/app.min.js?v=20261209h"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -3767,7 +3767,11 @@
     (function fillReadouts(){
       const box = $('drawer-readouts'); if (!box) return;
       const td = (window.FP && FP.tvsDetail) ? FP.tvsDetail(v) : null;
-      const tvsTxt = td && td.applicable ? (td.total != null ? FP.euro(td.total) : '—') : 'Non soumis';
+      // Montant RÉEL de l'année = proratisé sur la période de détention (.totalAnnee). « Total incomplet » si
+      // le CO₂ manque (seule la part polluants est chiffrée). La tuile reste compacte ; le détail explique le prorata.
+      const tvsTxt = td && td.applicable
+        ? (td.totalAnnee != null ? (FP.euro(td.totalAnnee) + (td.co2Manquant ? ' <span style="color:#B45309;font-size:.7em;font-weight:700">incomplet</span>' : '')) : '—')
+        : 'Non soumis';
       const kmMajDate = (() => { try { const m = FP.settings.get().kmMajDates || {}; return m[v.immat] || ''; } catch (e) { return ''; } })();
       const ct = (v.prochainCT && v.prochainCT !== '—') ? FP.dateNum(v.prochainCT) : '—';
       // DERNIÈRE RÉVISION (tuile + panneau + tableau) : SOURCE UNIQUE = FP.derniereRevision → la date la
@@ -4264,7 +4268,7 @@
           <div class="flex justify-between"><span class="text-slate-600">Puissance fiscale <span class="text-slate-400 text-xs">(P.6)</span></span><span class="font-medium" data-df="puissanceFiscale" data-dt="number">${(v.puissanceFiscale != null && v.puissanceFiscale !== '') ? FP.num(v.puissanceFiscale) + ' CV' : '<span class="text-slate-400">—</span>'}</span></div>
           <div class="flex justify-between items-center"><span class="text-slate-600">Masse <span class="text-slate-400 text-xs">(champ G)</span></span><span class="font-medium" style="display:inline-flex;align-items:center;gap:4px"><input class="veh-masse" data-id="${v.id}" type="number" value="${((FP.settings.get().vehMasse || {})[v.id]) ?? ''}" placeholder="${(function(){ try { const c = FP.masseCG && FP.masseCG(v); return c != null ? c : '—'; } catch (e) { return '—'; } })()}" title="Valeur grisée = masse connue d'après le modèle (carte grise) ; saisis pour figer" style="width:72px;text-align:right;border:1px solid var(--fp-border);border-radius:6px;padding:2px 6px;font-size:.9rem"> kg</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Autonomie</span><span class="font-medium" data-df="autonomie" data-dt="text">${escapeHtml(v.autonomie) || '<span class="text-slate-400">—</span>'}</span></div>
-          <div class="flex justify-between"><span class="text-slate-600">TVS ${FP.TVS_ANNEE} détail</span><span class="font-medium text-right">${tvsDet.applicable ? (tvsDet.total != null ? `CO₂ ${FP.euro(tvsDet.co2)} + polluants ${FP.euro(tvsDet.polluant)}` : '<span class="text-amber-600">CO₂ manquant</span>') : '<span class="text-slate-400">' + (tvsDet.raison || 'Non soumis') + '</span>'}</span></div>
+          <div class="flex justify-between"><span class="text-slate-600">TVS ${FP.TVS_ANNEE} détail</span><span class="font-medium text-right">${tvsDet.applicable ? ((tvsDet.co2 != null ? `CO₂ ${FP.euro(tvsDet.co2)} + ` : '') + `polluants ${FP.euro(tvsDet.polluant)}` + (tvsDet.co2Manquant ? ' <span class="text-amber-600">· CO₂ à compléter</span>' : '') + ((tvsDet.prorata && tvsDet.prorata.partiel) ? ` <span class="text-slate-400 text-xs">· proratisé ${tvsDet.prorata.jours}/${tvsDet.prorata.joursAn} j</span>` : '')) : '<span class="text-slate-400">' + (tvsDet.raison || 'Non soumis') + '</span>'}</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Avantage en nature <span class="text-slate-400 text-xs">(forfait)</span></span><span class="font-medium text-right">${(() => {
             if (!aen) return '<span class="text-slate-400">—</span>';
             if (!aen.applicable) return `<span class="text-amber-600" title="Complète la donnée pour calculer l'AEN">${aen.reason || 'à compléter'}</span>`;
@@ -4308,7 +4312,7 @@
           <div class="flex justify-between"><span class="text-slate-600">dont décaissé / an <span class="text-slate-400 text-xs">(trésorerie)</span></span><span class="font-medium text-right">${FP.euro(Math.round(fiscTco.tresorerie))}</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Coût / mois</span><span class="font-medium text-right">${FP.euro(Math.round(fiscTco.economique / 12))}</span></div>` : ''}
           <div class="flex justify-between items-center"><span class="text-slate-600">Genre fiscal <span class="text-slate-400 text-xs">(carte grise)</span></span><select class="veh-genrefiscal" data-id="${v.id}" title="VP = voiture particulière (taxes + plafond d'amortissement) · Utilitaire/Moto = non soumis à la TVS, amortissement intégralement déductible. « Auto » = déduit du modèle/segment." style="border:1px solid var(--fp-border);border-radius:6px;padding:2px 6px;font-size:.85rem;background:var(--fp-card)">${(function(){ const cur = (function(){ try { return (FP.settings.get().vehGenreFiscal||{})[v.id]||''; } catch(e){ return ''; } })(); const det = (FP.categorieFiscale?FP.categorieFiscale(v):'inconnu'); const lab = {VP:'VP (tourisme)',VU:'Utilitaire',moto:'Moto',inconnu:'à vérifier'}[det]||det; const opts=[['','Auto'+(cur?'':' ('+lab+')')],['VP','VP (tourisme)'],['VU','Utilitaire'],['moto','Moto']]; return opts.map(o=>`<option value="${o[0]}"${o[0]===cur?' selected':''}>${o[1]}</option>`).join(''); })()}</select></div>
-          <div class="flex justify-between"><span class="text-slate-600">Taxes annuelles <span class="text-slate-400 text-xs">(CO₂+polluants)</span></span><span class="font-medium text-right">${tvsDet.applicable ? (tvsDet.total != null ? FP.euro(tvsDet.total) : '<span class="text-amber-600">CO₂ manquant</span>') : '<span class="text-slate-400">' + (tvsDet.raison || 'non soumis') + '</span>'}</span></div>
+          <div class="flex justify-between"><span class="text-slate-600">Taxes annuelles <span class="text-slate-400 text-xs">(CO₂+polluants${(tvsDet.prorata && tvsDet.prorata.partiel) ? ', proratisées' : ''})</span></span><span class="font-medium text-right">${tvsDet.applicable ? (tvsDet.totalAnnee != null ? (FP.euro(tvsDet.totalAnnee) + (tvsDet.co2Manquant ? ' <span class="text-amber-600 text-xs">(Total incomplet)</span>' : '')) : '<span class="text-amber-600">—</span>') : '<span class="text-slate-400">' + (tvsDet.raison || 'non soumis') + '</span>'}</span></div>
           ${tvaCarbPct != null ? `<div class="flex justify-between"><span class="text-slate-600">TVA récup. — énergie</span><span class="font-medium text-right">${Math.round(tvaCarbPct)} %</span></div>
           <div class="flex justify-between"><span class="text-slate-600">TVA récup. — achat / loyer</span><span class="font-medium text-right">${Math.round(tvaAchatPct)} %</span></div>` : ''}
           ${fiscAmortLine}
@@ -7421,7 +7425,7 @@
     const jsPDF = window.jspdf.jsPDF;
     const clean = s => String(s == null ? '' : s).replace(/[  -​  ⁠　]/g, ' ').replace(/₂/g, '2');
     const tvsDet = FP.tvsDetail(v);
-    const tvsTxt = tvsDet.applicable ? (tvsDet.total != null ? clean(FP.euro(tvsDet.total)) : 'CO2 a completer') : 'Non soumis';
+    const tvsTxt = tvsDet.applicable ? (tvsDet.totalAnnee != null ? (clean(FP.euro(tvsDet.totalAnnee)) + (tvsDet.co2Manquant ? ' (Total incomplet)' : '')) : 'CO2 a completer') : 'Non soumis';
     const annPdf = String(new Date().getFullYear());
     // ⚠️ Même « Dépensé {année} » que la fiche à l'écran (helper unique : dédup entretien + sinistres).
     const coutAnn = FP.coutExploitAnnee(v, annPdf, data.factures);
