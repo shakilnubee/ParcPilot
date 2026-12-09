@@ -105,6 +105,35 @@
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
   .field-input:focus { outline: none; border-color: var(--fp-accent); box-shadow: 0 0 0 3px rgba(249,115,22,.15); }
+  /* « Voir le barème » (points) : pastille + popover COMPACT (jamais plein écran) */
+  .am-voir-bareme { font-size: 11px; font-weight: 700; color: var(--fp-accent); background: #FFF4EC; border: 1px solid #FFD9BF; border-radius: 999px; padding: 2px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; text-transform: none; letter-spacing: 0; }
+  .am-voir-bareme:hover { background: #FFE9D6; }
+  .bareme-pop { position: fixed; z-index: 90; width: min(360px, 94vw); max-height: min(70vh, 560px); display: flex; flex-direction: column; background: var(--fp-surface, #fff); color: var(--fp-text, #0f172a); border: 1px solid var(--fp-border, #e2e8f0); border-radius: 14px; box-shadow: 0 18px 50px -20px rgba(15,30,61,.45); overflow: hidden; }
+  .bareme-pop .bp-h { display: flex; align-items: center; gap: 8px; padding: 11px 13px; border-bottom: 1px solid var(--fp-border, #e2e8f0); }
+  .bareme-pop .bp-h .bp-t { font-weight: 800; font-size: 13.5px; }
+  .bareme-pop .bp-chip { margin-left: auto; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 3px 9px; background: #FEE2E2; color: #B91C1C; }
+  .bareme-pop .bp-x { border: none; background: none; cursor: pointer; font-size: 16px; color: var(--fp-muted, #64748b); line-height: 1; padding: 2px 4px; }
+  .bareme-pop .bp-b { padding: 11px 13px; overflow: auto; }
+  .bareme-pop .bp-search { width: 100%; border: 1px solid var(--fp-border, #e2e8f0); border-radius: 9px; padding: 7px 10px; font-size: 13px; margin-bottom: 10px; background: #fff; }
+  .bareme-pop .bp-ctx { font-size: 12.5px; background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 9px; padding: 8px 10px; line-height: 1.45; margin-bottom: 10px; }
+  .bareme-pop .bp-ctx.warn { background: #FEF3C7; border-color: #FDE68A; }
+  .bareme-pop .bp-ctx .big { font-size: 15px; font-weight: 900; }
+  .bareme-pop table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .bareme-pop th { text-align: left; color: var(--fp-muted, #64748b); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 5px 6px; border-bottom: 1px solid var(--fp-border, #e2e8f0); }
+  .bareme-pop td { padding: 7px 6px; border-bottom: 1px solid #F1F5F9; }
+  .bareme-pop tr.bp-tr { cursor: pointer; }
+  .bareme-pop tr.bp-tr:hover td { background: #F8FAFC; }
+  .bareme-pop tr.on td { background: #FFF4EC; }
+  .bareme-pop tr.on td:first-child { box-shadow: inset 3px 0 0 var(--fp-accent); }
+  .bareme-pop .bp-pts { font-weight: 900; color: #DC2626; white-space: nowrap; text-align: right; }
+  .bareme-pop .bp-pts.z { color: #16A34A; }
+  .bareme-pop .bp-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid #F1F5F9; cursor: pointer; font-size: 13px; }
+  .bareme-pop .bp-row:hover { background: #F8FAFC; }
+  .bareme-pop .bp-row .c { font-size: 11px; color: var(--fp-muted, #64748b); }
+  .bareme-pop .bp-f { padding: 9px 13px; border-top: 1px solid var(--fp-border, #e2e8f0); font-size: 11px; color: var(--fp-muted, #64748b); line-height: 1.5; }
+  .bareme-pop .bp-f a { color: var(--fp-accent); font-weight: 700; text-decoration: none; }
+  body.fp-dark .bareme-pop { background: #0b1220; border-color: #243044; }
+  body.fp-dark .bareme-pop .bp-search { background: #0b1220; color: inherit; border-color: #243044; }
   .modal-backdrop { position: fixed; inset: 0; background: rgba(15,30,61,.5); display: none; align-items: center; justify-content: center; z-index: 70; padding: 1rem; }
   .modal-backdrop.open { display: flex; }
   .modal { background: white; border-radius: 1rem; width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; }
@@ -564,7 +593,9 @@
       </div>
       <div class="grid grid-cols-2 gap-4">
         <div><div class="field-label">Montant (€) *</div><input class="field-input" type="text" inputmode="decimal" id="am-montant" placeholder="0" required /></div>
-        <div><div class="field-label">Points retirés *</div><input class="field-input" type="number" id="am-points" min="0" step="1" placeholder="0" required /><div class="text-xs text-slate-400 mt-0.5">Calculés selon l'infraction — modifiable</div></div>
+        <div><div class="field-label" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Points retirés *
+          <button type="button" id="am-voir-bareme" class="am-voir-bareme" title="Voir le barème des points (Service Public)">📖 Voir le barème</button>
+        </div><input class="field-input" type="number" id="am-points" min="0" step="1" placeholder="0" required /><div class="text-xs text-slate-400 mt-0.5">Points <b>prévus au barème</b> selon l'infraction — modifiable.</div><div id="am-points-calc" class="hidden" style="font-size:12px;margin-top:5px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:9px;padding:7px 9px;line-height:1.4"></div></div>
       </div>
       <!-- Contrôle « 3 tarifs lus » après un scan d'avis (minoré / forfaitaire / majoré) : l'utilisateur
            vérifie d'un coup d'œil que l'IA a bien séparé les montants (le retenu = minoré, en gras). -->
@@ -836,6 +867,136 @@
     if (m.includes('alcool') || m.includes('stupéfiant') || m.includes('stupefiant')) return 6;
     return null;                                                      // motif inconnu → laisser à l'utilisateur
   }
+
+  // ===== « VOIR LE BARÈME » (points de permis) — panneau COMPACT (déroulant), source Service Public =====
+  // Valeurs = EXACTEMENT celles de pointsRetrait/pointsExcesVitesse (source unique → même résultat que le
+  // préremplissage). Les vitesses du dernier avis scanné sont mémorisées pour afficher le calcul live.
+  const BAREME_SOURCE = 'https://www.service-public.gouv.fr/particuliers/vosdroits/F31551';
+  let _scanVitesse = { retenue: null, limite: null };   // posé par le scan (ia.vitesseRetenue/Limite)
+  const VITESSE_TRANCHES = [
+    { label: 'Moins de 20 km/h', pts: 1 }, { label: '20 à 29 km/h', pts: 2 },
+    { label: '30 à 39 km/h', pts: 3 }, { label: '40 à 49 km/h', pts: 4 }, { label: '50 km/h et plus', pts: 6 },
+  ];
+  const BAREME_INFRACTIONS = [
+    { label: 'Excès de vitesse', cat: 'vitesse', pts: null, note: 'selon l\'excès retenu' },
+    { label: 'Téléphone tenu en main', cat: 'telephone', pts: 3 },
+    { label: 'Feu rouge / stop non respecté', cat: 'feu', pts: 4 },
+    { label: 'Stop ou priorité non respectés', cat: 'autre', pts: 4 },
+    { label: 'Ceinture de sécurité', cat: 'autre', pts: 3 },
+    { label: 'Distance de sécurité', cat: 'autre', pts: 3 },
+    { label: 'Alcool / stupéfiants', cat: 'autre', pts: 6 },
+    { label: 'Stationnement gênant / arrêt', cat: 'stationnement', pts: 0 },
+    { label: 'Circulation voie bus / bande d\'arrêt d\'urgence', cat: 'voie', pts: 0 },
+  ];
+  // Indice de la tranche d'excès (0..4) pour un excès donné, ou -1.
+  function trancheExces(exc) {
+    if (exc == null || !(exc >= 0)) return -1;
+    if (exc < 20) return 0; if (exc < 30) return 1; if (exc < 40) return 2; if (exc < 50) return 3; return 4;
+  }
+  // Excès lisible pour le calcul live : d'abord les vitesses scannées, sinon null (→ « À vérifier »).
+  function excesCourant() {
+    const r = Number(_scanVitesse.retenue), l = Number(_scanVitesse.limite);
+    if (isFinite(r) && isFinite(l) && r > 0 && l > 0) return { retenue: r, limite: l, exc: r - l };
+    return null;
+  }
+  // Met à jour le bandeau de calcul SOUS le champ (vert = calcul, ambre = « À vérifier »), seulement pour
+  // un motif de vitesse. Les champs ne sont jamais touchés (lecture seule d'info).
+  function majPointsCalc() {
+    const el = document.getElementById('am-points-calc'); if (!el) return;
+    const motif = (document.getElementById('am-motif') || {}).value || '';
+    const cat = (typeof categorize === 'function') ? categorize(motif) : '';
+    if (cat !== 'vitesse') { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    const ec = excesCourant();
+    el.classList.remove('hidden');
+    if (ec && ec.exc > 0) {
+      const pts = pointsExcesVitesse(ec.retenue, ec.limite);
+      el.style.cssText = 'font-size:12px;margin-top:5px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:9px;padding:7px 9px;line-height:1.4';
+      el.innerHTML = '🚗 <b>' + ec.retenue + ' km/h</b> retenus − <b>' + ec.limite + ' km/h</b> autorisés = <b>+' + ec.exc + ' km/h</b> → <b>' + pts + ' point' + (pts > 1 ? 's' : '') + '</b> prévu' + (pts > 1 ? 's' : '') + ' au barème.';
+    } else {
+      el.style.cssText = 'font-size:12px;margin-top:5px;background:#FEF3C7;border:1px solid #FDE68A;border-radius:9px;padding:7px 9px;line-height:1.4';
+      el.innerHTML = '⚠️ Excès non lisible sur l\'avis → <b>À vérifier</b>. Le barème se base sur la <b>vitesse retenue</b>, jamais sur le montant.';
+    }
+  }
+  let _baremePop = null;
+  function closeBaremePanel() { try { if (_baremePop) { _baremePop.remove(); _baremePop = null; document.removeEventListener('keydown', _baremeKey, true); window.removeEventListener('resize', closeBaremePanel); } } catch (e) {} }
+  function _baremeKey(e) { if (e.key === 'Escape' || e.keyCode === 27) { e.stopImmediatePropagation(); closeBaremePanel(); } }
+  function appliquerPoints(n) {
+    const inp = document.getElementById('am-points'); if (!inp || n == null) return;
+    inp.value = n; try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+    try { if (typeof _pointsTouched !== 'undefined') _pointsTouched = true; } catch (e) {}
+    if (FP.toast) FP.toast('Points : ' + n + ' (prévus au barème)');
+    closeBaremePanel();
+  }
+  // Ouvre le panneau COMPACT ancré au lien. NE TOUCHE À AUCUN CHAMP → ouvrir/fermer conserve tout (et la
+  // position dans l'import multiple, géré ailleurs). Ouvre sur le motif courant ; recherche dans tout le barème.
+  function openBaremePanel(anchor) {
+    if (_baremePop) { closeBaremePanel(); return; }
+    const esc = (window.FP && FP.esc) ? FP.esc : (s => String(s == null ? '' : s));
+    const motif = (document.getElementById('am-motif') || {}).value || '';
+    const cat = (typeof categorize === 'function') ? categorize(motif) : '';
+    const pop = document.createElement('div');
+    pop.className = 'bareme-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-modal', 'false');
+    const chip = (motif && cat === 'vitesse') ? '<span class="bp-chip">Excès de vitesse</span>' : '';
+    pop.innerHTML = '<div class="bp-h"><span class="bp-t">📖 Barème des points</span>' + chip + '<button type="button" class="bp-x" aria-label="Fermer">✕</button></div>'
+      + '<div class="bp-b"><input type="text" class="bp-search" placeholder="Rechercher une infraction…" aria-label="Rechercher une infraction"><div class="bp-content"></div></div>'
+      + '<div class="bp-f">Points <b>prévus au barème</b> — pas un retrait déjà confirmé sur le permis. Source : <a href="' + BAREME_SOURCE + '" target="_blank" rel="noopener">service-public.gouv.fr ↗</a></div>';
+    document.body.appendChild(pop);
+    _baremePop = pop;
+    // vue vitesse (tranches + calcul) ou liste cherchable
+    const content = pop.querySelector('.bp-content');
+    const renderVitesse = () => {
+      const ec = excesCourant(); const on = ec ? trancheExces(ec.exc) : -1;
+      let ctx;
+      if (ec && ec.exc > 0) {
+        const pts = pointsExcesVitesse(ec.retenue, ec.limite);
+        ctx = '<div class="bp-ctx">D\'après l\'avis : <b>' + ec.retenue + ' km/h</b> retenus − <b>' + ec.limite + ' km/h</b> autorisés<br><span class="big">= +' + ec.exc + ' km/h → ' + pts + ' point' + (pts > 1 ? 's' : '') + '</span> prévu' + (pts > 1 ? 's' : '') + ' au barème.</div>';
+      } else {
+        ctx = '<div class="bp-ctx warn">⚠️ <b>À vérifier</b> — la vitesse retenue et la vitesse autorisée ne sont pas lisibles sur l\'avis. Choisis la tranche d\'excès, ou saisis les points à la main.</div>';
+      }
+      content.innerHTML = ctx + '<table><tr><th>Excès mesuré</th><th style="text-align:right">Points</th></tr>'
+        + VITESSE_TRANCHES.map((t, i) => '<tr class="bp-tr' + (i === on ? ' on' : '') + '" data-pts="' + t.pts + '"><td>' + esc(t.label) + '</td><td class="bp-pts">−' + t.pts + '</td></tr>').join('') + '</table>';
+      content.querySelectorAll('.bp-tr').forEach(tr => tr.addEventListener('click', () => appliquerPoints(Number(tr.dataset.pts))));
+    };
+    const renderListe = (q) => {
+      const nq = (q || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const list = BAREME_INFRACTIONS.filter(x => !nq || x.label.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(nq));
+      content.innerHTML = list.length ? list.map(x => {
+        const ptsTxt = x.cat === 'vitesse' ? '<span class="c">selon l\'excès ›</span>' : (x.pts === 0 ? '<span class="bp-pts z">0</span>' : '<span class="bp-pts">−' + x.pts + '</span>');
+        return '<div class="bp-row" data-cat="' + x.cat + '"' + (x.pts != null && x.cat !== 'vitesse' ? ' data-pts="' + x.pts + '"' : '') + '><span class="nm">' + esc(x.label) + '</span>' + ptsTxt + '</div>';
+      }).join('') : '<div style="font-size:12.5px;color:var(--fp-muted,#64748b);padding:8px 2px">Aucune infraction ne correspond.</div>';
+      content.querySelectorAll('.bp-row').forEach(row => row.addEventListener('click', () => {
+        if (row.dataset.cat === 'vitesse') { pop.querySelector('.bp-search').value = ''; renderVitesse(); return; }
+        appliquerPoints(Number(row.dataset.pts));
+      }));
+    };
+    // Ouverture : sur le motif courant si c'est de la vitesse, sinon la liste complète.
+    if (cat === 'vitesse') renderVitesse(); else renderListe('');
+    const srch = pop.querySelector('.bp-search');
+    srch.addEventListener('input', () => { const v = srch.value.trim(); if (!v && cat === 'vitesse') renderVitesse(); else renderListe(v); });
+    pop.querySelector('.bp-x').addEventListener('click', closeBaremePanel);
+    // Positionnement : ancré sous le lien (desktop) ; en bas d'écran si trop bas / mobile. Jamais plein écran.
+    const place = () => {
+      const r = (anchor && anchor.getBoundingClientRect) ? anchor.getBoundingClientRect() : { left: 20, bottom: 80, top: 60 };
+      const w = pop.offsetWidth || 340, h = pop.offsetHeight || 360;
+      let left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+      let top = r.bottom + 6;
+      if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+      if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
+      pop.style.left = Math.round(left) + 'px'; pop.style.top = Math.round(top) + 'px';
+    };
+    place();
+    // Fermer au clic dehors / Échap / resize.
+    setTimeout(() => { document.addEventListener('mousedown', _baremeOutside, true); }, 0);
+    document.addEventListener('keydown', _baremeKey, true);
+    window.addEventListener('resize', closeBaremePanel);
+  }
+  function _baremeOutside(e) {
+    if (!_baremePop) { document.removeEventListener('mousedown', _baremeOutside, true); return; }
+    if (_baremePop.contains(e.target) || (e.target && e.target.id === 'am-voir-bareme')) return;
+    document.removeEventListener('mousedown', _baremeOutside, true);
+    closeBaremePanel();
+  }
+
   const CAT_META = {
     vitesse:        { label: 'Vitesse',       icon: 'gauge',         color: '#DC2626' },
     stationnement:  { label: 'Stationnement', icon: 'parking-circle', color: '#F59E0B' },
@@ -2625,6 +2786,7 @@
     $('am-telepaiement').value = ''; $('am-cle').value = '';
     if ($('am-immat')) $('am-immat').value = ''; if ($('am-veh-choix')) $('am-veh-choix').innerHTML = '';
     _avisFile = null; _pointsTouched = false; _scanBreakdown = null; // ⚠️ sinon la ventilation 3 tarifs d'un avis scanné reste collée à l'amende suivante saisie à la main
+    _scanVitesse = { retenue: null, limite: null }; try { closeBaremePanel(); majPointsCalc(); } catch (e) {}   // réinit barème/calcul live
     $('am-etrangere').checked = false; $('am-points').removeAttribute('disabled');
     if ($('am-avis')) { $('am-avis').setAttribute('required', 'required'); $('am-avis').placeholder = 'ex. 0012345678'; } // réinit : avis obligatoire (sauf si « étrangère » re-cochée)
     renderScanBreakdown(); // efface la ligne « 3 tarifs lus » de l'amende précédente
@@ -2706,6 +2868,7 @@
   let _pointsTouched = false; // l'utilisateur a-t-il saisi les points à la main ? (sinon on les calcule)
   // Calcule les points retirés à partir du motif choisi (sauf si l'utilisateur les a saisis lui-même)
   function autoPointsFromMotif() {
+    try { majPointsCalc(); } catch (e) {}   // bandeau de calcul live sous le champ (vitesse)
     if (_pointsTouched) return;
     if ($('am-etrangere') && $('am-etrangere').checked) return; // amende étrangère : 0 point
     const pts = pointsRetrait($('am-motif').value.trim(), '');
@@ -3190,6 +3353,8 @@
             // Le document fait foi, AVANT le barème vitesse (bug vécu : un excès <5 km/h, avis à 0 point,
             // devenait 1 à cause du barème retenue−limite). On LIT ce qui est écrit, on ne devine pas.
             if (parsed.zeroPointExplicite) pts = 0;
+            // Mémorise les vitesses lues → calcul live « Voir le barème » (retenue − autorisée).
+            _scanVitesse = { retenue: (ia.vitesseRetenue != null ? ia.vitesseRetenue : null), limite: (ia.vitesseLimite != null ? ia.vitesseLimite : null) };
             if (pts == null && ia.vitesseRetenue != null && ia.vitesseLimite != null) pts = pointsExcesVitesse(ia.vitesseRetenue, ia.vitesseLimite);
             if (pts == null && ia.points != null) pts = ia.points;
             if (pts == null) { const pm = pointsParMotif(ia.motif || parsed.motif); if (pm != null) pts = pm; }
@@ -3266,6 +3431,7 @@
       }
       if (parsed.motif      && !$('am-motif').value)   { $('am-motif').value   = parsed.motif;      filled.push('motif'); }
       if (parsed.points != null && !_pointsTouched && !$('am-etrangere').checked) { $('am-points').value = parsed.points; filled.push('points retirés'); }
+      try { majPointsCalc(); } catch (e) {}   // bandeau de calcul live (vitesse retenue − autorisée) après scan
       if (parsed.montant    && !$('am-montant').value) { $('am-montant').value = parsed.montant;    filled.push('montant'); }
       if (parsed.date)      { $('am-date').value    = parsed.date;       filled.push('date'); }
       if (parsed.numeroAvis && !$('am-avis').value)    { $('am-avis').value    = parsed.numeroAvis; filled.push('n° d\'avis'); }
@@ -3397,6 +3563,7 @@
   $('am-points').addEventListener('input', () => { _pointsTouched = true; });
   $('am-motif').addEventListener('change', autoPointsFromMotif);
   $('am-motif').addEventListener('input', autoPointsFromMotif);
+  { const vb = $('am-voir-bareme'); if (vb) vb.addEventListener('click', (e) => { e.preventDefault(); openBaremePanel(vb); }); }
   // Amende étrangère : 0 point, champ points désactivé
   $('am-etrangere').addEventListener('change', (e) => {
     if (e.target.checked) {
