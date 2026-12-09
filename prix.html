@@ -26,10 +26,10 @@
   <!-- Inter HÉBERGÉE EN LOCAL (rendu identique en ligne ET dans le PDF téléchargé ; cf. assets/fonts/inter.css) -->
   <link href="assets/fonts/inter.css" rel="stylesheet" />
   <style>
-    :root { --primary:#111827; --primary-2:#000000; --accent:#F97316; --accent-2:#FB923C; --ink:#111827; --muted:#64748B; }
+    :root { --primary:#111827; --primary-2:#000000; --accent:#F97316; --accent-2:#FB923C; --navy:#0F1E3D; --navy-2:#16294d; --ink:#0F1E3D; --muted:#5B6B86; }
     * { font-family:'Inter',system-ui,sans-serif; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-    body { color:var(--ink); background:#04060B; margin:0; }
-    .sheet { width:210mm; min-height:297mm; margin:18px auto; background:#fff; box-shadow:0 24px 70px rgba(0,0,0,.5); overflow:hidden; }
+    body { color:var(--ink); background:#EEF2F8; margin:0; }
+    .sheet { width:210mm; min-height:297mm; margin:18px auto; background:#fff; box-shadow:0 24px 70px rgba(15,30,61,.18); overflow:hidden; }
     .print-btn { position:fixed; right:20px; bottom:20px; z-index:50; }
     /* Boutons INTERNES (générer devis/contrat) : CACHÉS par défaut → invisibles pour un visiteur/client
        à qui on partage le lien public. Affichés UNIQUEMENT si le propriétaire est connecté (body.pp-owner,
@@ -48,42 +48,26 @@
     .check { color:var(--accent); }
     .band { background:linear-gradient(135deg,#EA580C 0%,var(--accent) 100%); }
 
-    /* ===== Thème sombre « cockpit / 21st » (feuille client uniquement) ===== */
-    .sheet-dark { position:relative; background:#080B12; color:#E7EDF6; border:1px solid rgba(255,255,255,.07); }
-    .sheet-dark::before { content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
-      background:
-        radial-gradient(58% 32% at 84% 0%, rgba(249,115,22,.18), transparent 60%),
-        radial-gradient(46% 26% at 8% 3%, rgba(14,165,233,.13), transparent 62%); }
-    .sheet-dark::after { content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
-      background-image:radial-gradient(rgba(255,255,255,.05) 1px, transparent 1px); background-size:26px 26px;
-      -webkit-mask-image:linear-gradient(180deg,#000,transparent 55%); mask-image:linear-gradient(180deg,#000,transparent 55%); }
-    .sheet-dark > * { position:relative; z-index:1; }
-    .sheet-dark .hero { background:transparent; }
-    .sheet-dark .chip { background:rgba(255,255,255,.06); color:#CBD6E6; border:1px solid rgba(255,255,255,.13); }
-    .sheet-dark .plan { background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.09); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
-    .sheet-dark .plan:hover { transform:translateY(-3px); border-color:rgba(249,115,22,.42); box-shadow:0 30px 60px -30px rgba(0,0,0,.85), 0 0 0 1px rgba(249,115,22,.18); }
-    .sheet-dark .plan.popular { border-color:rgba(249,115,22,.55); box-shadow:0 0 0 1px rgba(249,115,22,.25), 0 30px 60px -28px rgba(249,115,22,.4); }
-    .sheet-dark .ic { background:linear-gradient(145deg,var(--accent-2),var(--accent)); box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 22px -12px rgba(249,115,22,.7); }
-    .sheet-dark .ic-2 { background:linear-gradient(145deg,#24344f,#0b1220); box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 10px 22px -12px rgba(0,0,0,.7); }
-    .sheet-dark .badge-pop { color:#0b1220; }
-    .sheet-dark .check { color:var(--accent-2); }
-    .sheet-dark .band { background:radial-gradient(120% 150% at 50% -30%, rgba(249,115,22,.26), transparent 60%), linear-gradient(160deg,#13233f,#0a1120 72%);
-      border-top:1px solid rgba(255,255,255,.08); border-bottom:1px solid rgba(255,255,255,.08); }
-    .sheet-dark footer { background:#05070B !important; border-top:1px solid rgba(255,255,255,.08); }
-    .sheet-dark .text-slate-900 { color:#F4F8FF !important; }
-    .sheet-dark .text-slate-800 { color:#EAF1FB !important; }
-    .sheet-dark .text-slate-700, .sheet-dark .text-slate-600, .sheet-dark .text-slate-500 { color:#95A5BE !important; }
-    .sheet-dark .text-slate-400 { color:#7C8AA0 !important; }
-    .sheet-dark .bg-white { background:transparent !important; }
-    .sheet-dark .border-slate-200 { border-color:rgba(255,255,255,.12) !important; }
-    .sheet-dark h1, .sheet-dark h2, .sheet-dark h3 { color:#F4F8FF; }
-    .sheet-dark b, .sheet-dark strong { color:#EAF1FB; }
+    /* ===== Thème CLAIR (feuille client) — identité Parc Pilot : bleu marine + orange ===== */
+    .sheet-light { position:relative; background:#fff; color:var(--ink); }
+    .sheet-light .hero { background:linear-gradient(160deg,#0F1E3D 0%,#16294d 74%); overflow:hidden; }
+    .sheet-light .hero::before { content:""; position:absolute; inset:0; pointer-events:none;
+      background:radial-gradient(56% 34% at 86% -4%, rgba(249,115,22,.26), transparent 60%),
+                radial-gradient(42% 28% at 4% 2%, rgba(56,132,255,.18), transparent 62%); }
+    .sheet-light .hero > * { position:relative; z-index:1; }
+    .sheet-light .hero .chip { background:rgba(255,255,255,.09); color:#DCE6F5; border:1px solid rgba(255,255,255,.20); }
+    .sheet-light .chip { background:#F2F5FA; color:var(--navy); border:1px solid #E1E8F2; }
+    .plan { background:#fff; box-shadow:0 1px 2px rgba(15,30,61,.04); }
+    .sheet-light .plan:hover { transform:translateY(-3px); border-color:rgba(249,115,22,.5); box-shadow:0 24px 50px -28px rgba(15,30,61,.38), 0 0 0 1px rgba(249,115,22,.12); }
+    .sheet-light .plan.popular { border-color:rgba(249,115,22,.55); box-shadow:0 0 0 1px rgba(249,115,22,.3), 0 26px 54px -26px rgba(249,115,22,.4); }
+    .ic-2 { background:linear-gradient(135deg,var(--navy) 0%,#0A1326 100%); box-shadow:0 10px 22px -12px rgba(15,30,61,.5); }
+    .ic { box-shadow:0 10px 22px -12px rgba(249,115,22,.7); }
+    .sheet-light footer { background:var(--navy) !important; }
 
     @media print {
-      html, body { background:#04060B; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      html, body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
       .sheet { box-shadow:none; margin:0; width:auto; min-height:auto; }
-      .sheet-dark { border:none; }
-      .hero, .band, .ic, .ic-2, footer, .sheet-dark, .plan { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+      .hero, .band, .ic, .ic-2, footer, .plan { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
       .print-btn, .devis-btn, .contrat-btn { display:none !important; }
       /* Calculateur : le curseur brut n'a pas de sens sur un PDF → on le masque, on garde le
          « Votre nombre de véhicules : N » (renseigné en direct) et les 3 cartes de résultat. */
@@ -95,8 +79,6 @@
     /* ===== Mouvement d'ambiance (cohérent avec la brochure et le portail) — SCOPÉ ÉCRAN ===== */
     /* ⚠️ `@media screen` → impression/PDF NON affectés : contenu toujours entièrement visible. */
     @media screen and (prefers-reduced-motion: no-preference) {
-      @keyframes pp-drift { from { transform:translate(0,0) scale(1); } to { transform:translate(2.5%,2%) scale(1.07); } }
-      .sheet-dark::before { animation: pp-drift 20s ease-in-out infinite alternate; }
       @keyframes pp-sheetin { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:none; } }
       .sheet { animation: pp-sheetin .7s cubic-bezier(.2,.7,.2,1) both; }
     }
@@ -122,7 +104,7 @@
     <i data-lucide="file-signature" class="w-4 h-4"></i> Générer un contrat
   </a>
 
-  <div class="sheet sheet-dark">
+  <div class="sheet sheet-light">
 
     <!-- HERO -->
     <header class="hero text-white px-12 pt-12 pb-10">
@@ -177,18 +159,18 @@
             <div class="mt-5 flex items-center gap-3" style="background:rgba(249,115,22,.07);border:1px solid rgba(249,115,22,.22);border-radius:14px;padding:12px 16px">
               <div class="ic" style="width:38px;height:38px;border-radius:11px;flex-shrink:0"><i data-lucide="receipt" style="width:18px;height:18px"></i></div>
               <div>
-                <div class="font-bold" style="color:#F4F8FF;font-size:13.5px">Une simple facture, pas une embauche</div>
-                <div style="color:#9FADC4;font-size:12.5px;line-height:1.5;margin-top:2px">Pas de salaire ni de charges sociales, pas de congés ni d'arrêts à gérer.</div>
+                <div class="font-bold" style="color:#0F1E3D;font-size:13.5px">Une simple facture, pas une embauche</div>
+                <div style="color:#5B6B86;font-size:12.5px;line-height:1.5;margin-top:2px">Pas de salaire ni de charges sociales, pas de congés ni d'arrêts à gérer.</div>
               </div>
             </div>
           </div>
           <div class="text-center rounded-2xl border border-slate-200 px-6 py-5 flex flex-col justify-center min-w-[220px]" style="background:rgba(255,255,255,.05)">
             <div style="font-size:12px;color:#94a3b8">à partir de</div>
             <div class="mt-1"><span class="text-4xl font-black" style="color:var(--accent)">590 €</span><span style="font-size:13px;color:#94a3b8;font-weight:600"> / mois</span></div>
-            <div style="font-size:13px;color:#F4F8FF;font-weight:700;margin-top:6px">puis 65 € <span style="color:#94a3b8;font-weight:500">/ véhicule / mois</span> <span style="color:#94a3b8;font-weight:500;font-size:11px">(dégressif)</span></div>
+            <div style="font-size:13px;color:#0F1E3D;font-weight:700;margin-top:6px">puis 65 € <span style="color:#94a3b8;font-weight:500">/ véhicule / mois</span> <span style="color:#94a3b8;font-weight:500;font-size:11px">(dégressif)</span></div>
             <div style="font-size:11px;color:#94a3b8;margin-top:8px">logiciel inclus · engagement 12 mois recommandé</div>
             <div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(148,163,184,.22)">
-              <div style="font-size:11px;color:#9FADC4;line-height:1.45">plutôt qu'un gestionnaire salarié à<br><span style="color:#F4F8FF;font-weight:800;font-size:13px">~30 000 €/an</span></div>
+              <div style="font-size:11px;color:#5B6B86;line-height:1.45">plutôt qu'un gestionnaire salarié à<br><span style="color:#0F1E3D;font-weight:800;font-size:13px">~30 000 €/an</span></div>
             </div>
           </div>
         </div>
@@ -207,19 +189,19 @@
           </div>
         </div>
         <div style="margin-top:16px;max-width:520px">
-          <label style="font-size:13px;color:#cbd5e1;font-weight:600">Votre nombre de véhicules&nbsp;: <span id="calc-n" style="color:var(--accent);font-weight:800">20</span></label>
+          <label style="font-size:13px;color:#334155;font-weight:600">Votre nombre de véhicules&nbsp;: <span id="calc-n" style="color:var(--accent);font-weight:800">20</span></label>
           <input id="calc-range" type="range" min="1" max="79" value="20" style="width:100%;margin-top:10px;accent-color:#f97316;cursor:pointer">
           <div id="calc-minmax" style="display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-top:2px"><span>1</span><span>79 · (80+ sur devis)</span></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:16px">
           <div style="background:rgba(255,255,255,.05);border:1px solid rgba(148,163,184,.2);border-radius:14px;padding:14px 16px">
             <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Gestion déléguée</div>
-            <div style="font-size:26px;font-weight:900;color:#F4F8FF;margin-top:4px"><span id="calc-deleg">530</span> €<span style="font-size:13px;color:#94a3b8;font-weight:600"> /mois</span></div>
+            <div style="font-size:26px;font-weight:900;color:#0F1E3D;margin-top:4px"><span id="calc-deleg">530</span> €<span style="font-size:13px;color:#94a3b8;font-weight:600"> /mois</span></div>
             <div id="calc-deleg-an" style="font-size:11px;color:#94a3b8;margin-top:2px">soit 6 360 €/an, tout compris</div>
           </div>
           <div style="background:rgba(255,255,255,.05);border:1px solid rgba(148,163,184,.2);border-radius:14px;padding:14px 16px">
             <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Un gestionnaire salarié</div>
-            <div style="font-size:26px;font-weight:900;color:#cbd5e1;margin-top:4px">~30 000 €<span style="font-size:13px;color:#94a3b8;font-weight:600"> /an</span></div>
+            <div style="font-size:26px;font-weight:900;color:#334155;margin-top:4px">~30 000 €<span style="font-size:13px;color:#94a3b8;font-weight:600"> /an</span></div>
             <div style="font-size:11px;color:#94a3b8;margin-top:2px">salaire chargé, hors congés &amp; risques</div>
           </div>
           <div style="background:linear-gradient(145deg,var(--accent-2),var(--accent));border-radius:14px;padding:14px 16px;color:#fff">
