@@ -194,5 +194,27 @@ t('_tabDeFacture : source=presta-p_dkv → sous-onglet « p_dkv »', A._tabDeFac
 const facNew = Object.assign({}, facMail, { pieces: [{ filename: 'facture_garage_2027-123.pdf', attachmentId: 'F9' }] });
 t('facture NON importée → bouton normal « Vérifier la facture »', /Vérifier la facture/.test(A.actionBtnLabel(facNew)), A.actionBtnLabel(facNew));
 
+// --- SINISTRE multi-pièces : cocher plusieurs + type par pièce + « Rattacher les N » (cas Verspieren) ---
+// Un mail d'assureur avec 3 PDF (expertise + facture + courrier) → multi-sélection directe dans le panneau.
+t('PIECE_TYPES expose « Rapport d’expertise » (catégorie existante, pas une nouvelle)', A.PIECE_TYPES.some(x => x.v === 'expertise' && /expertise/i.test(x.label)));
+t('typeDePiece détecte l’expertise au nom de fichier', A.typeDePiece('Rapport-expertise-263059636.pdf') === 'expertise');
+t('typeDePiece détecte la facture', A.typeDePiece('Facture-CAR-WORLD-F-2026-626.pdf') === 'facture');
+const sinMulti = { id: 'AV-s1', message_id: 'ms1', from_email: 'ghaese@verspieren.com', objet: 'FF-304-GL N°AGH 30702538', recu_le: '2026-12-09T09:00:00Z', extrait: '', domaine: 'sinistre', action: 'sinistre_piece', statut: 'a_verifier', dossier_ref: { plaque: 'FF-304-GL' }, pieces: [
+  { attachmentId: 'S1', filename: '263059636_5666782.pdf' },
+  { attachmentId: 'S2', filename: 'Facture-CAR-WORLD-F-2026-626.pdf' },
+  { attachmentId: 'S3', filename: 'Dom-inferieurs-franchise.pdf' },
+] };
+const detSM = A.detailHtml(sinMulti);
+t('multi : 3 cases à cocher', (detSM.match(/gav-pcm-sel/g) || []).length === 3);
+t('multi : 3 sélecteurs de rubrique', (detSM.match(/gav-pcm-type/g) || []).length === 3);
+t('multi : bouton « Tout sélectionner »', /gav-pcm-all/.test(detSM));
+t('multi : bouton « Rattacher les pièces sélectionnées (3) » + data-sinmulti', /Rattacher les pièces sélectionnées \(3\)/.test(detSM) && /data-sinmulti="1"/.test(detSM));
+t('multi : plus de « Importer celle-ci » (remplacé par la multi-sélection)', !/Importer celle-ci/.test(detSM));
+// Sinistre à UNE seule pièce → PAS de multi (parcours classique conservé).
+const sin1 = Object.assign({}, sinMulti, { pieces: [{ attachmentId: 'S1', filename: 'courrier.pdf' }] });
+t('1 pièce → pas de multi-sélection', !/gav-pcm-sel/.test(A.detailHtml(sin1)));
+// Un sinistre traité ne montre pas le multi-sélecteur (lecture seule).
+t('sinistre traité → pas de multi-sélection', !/gav-pcm-sel/.test(A.detailHtml(Object.assign({}, sinMulti, { statut: 'applique' }))));
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

@@ -138,8 +138,37 @@
     var veh = A.vehLabel(it);
     var retire = it.statut === 'retire';
     var cls = A.classerPieces(it);
-    var piecesHtml = pieces.length
-      ? '<div class="gav-pc-list">' + cls.pieces.map(function (p) {
+    // SINISTRE à plusieurs pièces → MULTI-sélection directe (cocher plusieurs + type par pièce + aperçu),
+    // au lieu de « Importer celle-ci » (qui ne garde qu'une pièce). Toutes les pièces cochées sont rattachées
+    // au MÊME dossier en une validation (chacune dans sa rubrique : expertise → Rapport d'expertise, facture →
+    // circuit de facturation, courrier → Courrier assureur). Repli « 1 pièce » pour les autres domaines.
+    var sinMulti = (it.domaine === 'sinistre' && !traite && !retire
+      && cls.pieces.filter(function (p) { return p.attachmentId; }).length >= 2);
+    var nSel = 0;
+    var piecesHtml;
+    if (!pieces.length) {
+      piecesHtml = '<div class="gav-d-nopj">Aucune pièce jointe PDF.</div>';
+    } else if (sinMulti) {
+      var topts = function (t) { return A.PIECE_TYPES.map(function (o) { return '<option value="' + o.v + '"' + (o.v === t ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join(''); };
+      var rows = cls.pieces.map(function (p) {
+        var hasPdf = !!p.attachmentId;
+        var tdef = (p.type != null ? p.type : A.typeDePiece(p.filename)) || '';
+        var checked = hasPdf && (p.selected !== false);   // par défaut : toutes les pièces PDF cochées
+        if (checked) nSel++;
+        return '<div class="gav-pcm' + (checked ? ' sel' : '') + '">'
+          + '<label class="gav-pcm-chk"><input type="checkbox" class="gav-pcm-sel" data-i="' + p.idx + '"' + (checked ? ' checked' : '') + (hasPdf ? '' : ' disabled') + '></label>'
+          + '<div class="gav-pcm-main">'
+          +   '<div class="gav-pc-name">' + esc(p.filename) + '</div>'
+          +   (hasPdf ? '<select class="gav-pcm-type" data-i="' + p.idx + '" title="Rubrique de rattachement — corrige-la si besoin">' + topts(tdef) + '</select>' : '<span class="gav-pc-no">pas de PDF</span>')
+          + '</div>'
+          + (hasPdf ? '<button type="button" class="gav-pc-open" data-piece="' + p.idx + '">👁 Ouvrir</button>' : '')
+          + '</div>';
+      }).join('');
+      piecesHtml = '<div class="gav-pcm-head"><button type="button" class="gav-pcm-all" data-all="0">☑︎ Tout sélectionner</button>'
+        + '<span class="gav-muted" style="font-size:.74rem">Coche les pièces à rattacher et vérifie leur rubrique.</span></div>'
+        + '<div class="gav-pcm-list">' + rows + '</div>';
+    } else {
+      piecesHtml = '<div class="gav-pc-list">' + cls.pieces.map(function (p) {
           var isSel = (p.idx === cls.factureIdx);
           return '<div class="gav-pc gav-pc-' + p.role + (isSel ? ' sel' : '') + '">'
             + '<div class="gav-pc-info">'
@@ -153,8 +182,8 @@
           + '</div>';
         }).join('')
         + (cls.choixRequis && !traite && !retire ? '<div class="gav-pc-choix">⚠️ Plusieurs documents possibles — choisis la <b>facture</b> à importer (« Importer celle-ci »). Le relevé reste consultable dans le mail, il ne crée pas de facture.</div>' : '')
-        + '</div>'
-      : '<div class="gav-d-nopj">Aucune pièce jointe PDF.</div>';
+        + '</div>';
+    }
     var actions;
     if (retire) {
       actions = '<div class="gav-d-done" style="color:#64748b">🗑️ Retiré de Parc Pilot</div>'
@@ -180,7 +209,7 @@
         + '</div>' + A._statutMenuHtml(it) + '<div class="gav-reprise" id="gav-reprise" hidden></div>';
     } else {
       actions = '<div class="gav-d-actions">'
-        + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '">' + esc(A.actionBtnLabel(it)) + '</button>'
+        + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '"' + (sinMulti ? ' data-sinmulti="1"' : '') + '>' + esc(sinMulti ? ('📎 Rattacher les pièces sélectionnées (' + nSel + ')') : A.actionBtnLabel(it)) + '</button>'
         + '<button type="button" class="btn btn-outline gav-correct" data-id="' + esc(it.id) + '">✎ Corriger le rattachement</button>'
         + '<button type="button" class="btn btn-outline gav-ignore" data-id="' + esc(it.id) + '">✕ Ignorer</button>'
         + '<button type="button" class="btn btn-outline gav-retirer">🗑️ Retirer</button>'
@@ -264,6 +293,22 @@
       '.gav-pc-open:hover{border-color:var(--fp-primary,#2563EB)}',
       '.gav-pc-choix{font-size:.78rem;color:#92400E;background:#FEF3C7;border-radius:8px;padding:7px 10px;margin-top:4px}',
       'body.fp-dark .gav-pc-choix{background:#78350F;color:#FDE68A}',
+      /* Multi-sélection (sinistre : plusieurs pièces rattachées en 1 fois) */
+      '.gav-pcm-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 7px}',
+      '.gav-pcm-all{border:1px solid var(--fp-border,#E2E8F0);background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:.76rem;font-weight:700;color:inherit}',
+      'body.fp-dark .gav-pcm-all{background:#0b1220;border-color:#243044}',
+      '.gav-pcm-all:hover{border-color:var(--fp-primary,#2563EB)}',
+      '.gav-pcm-list{display:flex;flex-direction:column;gap:7px}',
+      '.gav-pcm{display:flex;align-items:center;gap:10px;border:1px solid var(--fp-border,#E2E8F0);border-radius:10px;padding:8px 10px;background:var(--fp-bg,#F8FAFC)}',
+      'body.fp-dark .gav-pcm{background:#0b1220;border-color:#243044}',
+      '.gav-pcm.sel{border-color:#16a34a;box-shadow:0 0 0 2px rgba(22,163,74,.15);background:#F0FDF4}',
+      'body.fp-dark .gav-pcm.sel{background:#052e16;border-color:#16a34a}',
+      '.gav-pcm-chk{flex:0 0 auto;display:flex;align-items:center}',
+      '.gav-pcm-chk input{width:17px;height:17px;cursor:pointer}',
+      '.gav-pcm-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}',
+      '.gav-pcm-type{border:1px solid var(--fp-border,#E2E8F0);border-radius:7px;padding:3px 8px;font-size:.76rem;font-weight:600;color:inherit;background:#fff;max-width:220px}',
+      'body.fp-dark .gav-pcm-type{background:#0b1220;border-color:#243044}',
+      '.gav-pc-no{font-size:.73rem;color:var(--fp-muted,#64748B)}',
       '.gav-d-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}',
       '.gav-d-actions .btn{font-size:.82rem}',
       '.gav-d-statut{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px dashed var(--fp-border,#E2E8F0)}',
@@ -540,7 +585,34 @@
     host.querySelectorAll('.gav-pc-pick').forEach(function (b) {
       b.addEventListener('click', function () { if (!sel) return; A._pieceSel[sel.id] = Number(b.dataset.pick) || 0; A.paint(host); });
     });
-    var go = host.querySelector('.gav-go'); if (go) go.addEventListener('click', function () { if (sel) A.action(host, sel); });
+    // MULTI-sélection sinistre : cases + « Tout sélectionner » + compteur du bouton « Rattacher les N », SANS repaint.
+    var refreshMultiCount = function () {
+      var chks = host.querySelectorAll('.gav-pcm-sel');
+      var n = 0; chks.forEach(function (c) { if (c.checked) n++; var row = c.closest('.gav-pcm'); if (row) row.classList.toggle('sel', c.checked); });
+      var g = host.querySelector('.gav-go[data-sinmulti="1"]'); if (g) g.textContent = '📎 Rattacher les pièces sélectionnées (' + n + ')';
+      var allBtn = host.querySelector('.gav-pcm-all');
+      if (allBtn) { var total = chks.length; var allOn = (n >= total && total > 0); allBtn.dataset.all = allOn ? '1' : '0'; allBtn.textContent = allOn ? '☐ Tout désélectionner' : '☑︎ Tout sélectionner'; }
+    };
+    host.querySelectorAll('.gav-pcm-sel').forEach(function (c) { c.addEventListener('change', refreshMultiCount); });
+    var allB = host.querySelector('.gav-pcm-all');
+    if (allB) allB.addEventListener('click', function () {
+      var on = allB.dataset.all !== '1';   // si pas déjà tout coché → tout cocher
+      host.querySelectorAll('.gav-pcm-sel').forEach(function (c) { if (!c.disabled) c.checked = on; });
+      refreshMultiCount();
+    });
+    var go = host.querySelector('.gav-go'); if (go) go.addEventListener('click', function () {
+      if (!sel) return;
+      if (go.dataset.sinmulti === '1') {   // écrit la sélection + les types choisis sur les pièces, puis rattache tout
+        var any = false;
+        host.querySelectorAll('.gav-pcm-sel').forEach(function (c) {
+          var i = Number(c.dataset.i); var p = (sel.pieces || [])[i]; if (!p) return;
+          p.selected = !!c.checked; if (c.checked) any = true;
+          var tsel = host.querySelector('.gav-pcm-type[data-i="' + i + '"]'); if (tsel) p.type = tsel.value || p.type || null;
+        });
+        if (!any) { err('Coche au moins une pièce à rattacher.'); return; }
+      }
+      A.action(host, sel);
+    });
     var co = host.querySelector('.gav-correct'); if (co) co.addEventListener('click', function () { if (sel) A.openCorrect(host, sel.id); });
     var ig = host.querySelector('.gav-ignore'); if (ig) ig.addEventListener('click', function () {
       if (!sel) return; ig.disabled = true;
@@ -643,6 +715,7 @@
     // courrier assureur, AUCUN versement). Repli sur le nom de fichier si la pièce n'a pas de type.
     var mapPT = function (t, fn) {
       if (t === 'devis') return 'Devis'; if (t === 'facture') return 'Facture';
+      if (t === 'expertise') return 'Expertise';
       if (t === 'prise_en_charge') return 'Prise en charge'; if (t === 'constat') return 'Constat';
       if (t === 'assurance') return 'Attestation';
       var low = (String(fn) + ' ' + (it.objet || '')).toLowerCase();
@@ -1107,6 +1180,7 @@
   ];
   A.PIECE_TYPES = [
     { v: '', label: '— type —' }, { v: 'facture', label: 'Facture' }, { v: 'devis', label: 'Devis' },
+    { v: 'expertise', label: 'Rapport d’expertise' },
     { v: 'prise_en_charge', label: 'Prise en charge' }, { v: 'constat', label: 'Constat' },
     { v: 'avis_amende', label: 'Avis d’amende' }, { v: 'carte_grise', label: 'Carte grise' },
     { v: 'assurance', label: 'Attestation assurance' }, { v: 'autre', label: 'Autre document' }
@@ -1222,6 +1296,7 @@
   A.typeDePiece = function (filename) {
     var n = A._norm(filename); if (!n) return '';
     if (/\bdevis\b|quote|chiffrage|estimation|proforma/.test(n)) return 'devis';
+    if (/expertise|\bexpert\b|rapport.?expert|\bre?dr\b/.test(n)) return 'expertise';
     if (/prise en charge|\bpec\b|\bead\b|accord.*prise/.test(n)) return 'prise_en_charge';
     if (/\bconstat\b|amiable/.test(n)) return 'constat';
     if (/factur|invoice|\bfac\b/.test(n)) return 'facture';
