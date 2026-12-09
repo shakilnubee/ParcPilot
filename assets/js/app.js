@@ -7265,13 +7265,18 @@ FP.condLangueRaw = function (nameOrCond) {
 FP.MAIL_DEFAUT = {
   // ① Demande de paiement (neutre). {plaque} = plaque réelle du véhicule.
   paiement: `Bonjour {prenom},\n\nUne contravention concerne le véhicule{plaque}\nMerci d'en effectuer le règlement, puis de transmettre le justificatif.\n\nMerci d'avance !`,
-  // ② Demande de désignation (tutoiement).
-  designation: `Bonjour {prenom},\n\nSauf erreur de ma part, il s'agit de ton véhicule\nPeux-tu me confirmer, afin que je puisse effectuer la désignation ?\n⚠️ Et surtout, ne règle pas la contravention.\n\nMerci d'avance !`,
+  // ② Demande de désignation (tutoiement) — on NE demande PAS de payer : on demande de CONFIRMER qui
+  //    conduisait, et d'attendre la suite. Balises : {prenom} {plaque} {avis} {infraction} (date/heure si connues).
+  designation: `Bonjour {prenom},\n\n⚠️ Ne paie pas cet avis — on s'en occupe ensemble.\n\nAvis n° {avis} · véhicule {plaque}.{infraction}\n\nUne seule chose à confirmer pour la désignation : est-ce que tu conduisais le véhicule {plaque} au moment de l'infraction ?\n\nRéponds simplement à ce mail :\n• Oui, je conduisais → confirme juste que ton permis déjà transmis est toujours à jour (si tu n'en as jamais envoyé, ou s'il a changé, renvoie-le en pièce jointe de ta réponse).\n• Non, je ne conduisais pas → dis-moi, si tu le sais, qui conduisait.\n\nDès que tu réponds, le gestionnaire s'occupe de la désignation. L'avis original est joint à ce mail pour information.\n\nMerci à toi !`,
+  // ②b Relance de DÉSIGNATION (conducteur qui n'a pas encore répondu) : reprend l'avertissement, redemande
+  //    la réponse — JAMAIS d'invitation à payer. Balises : {prenom} {plaque} {avis}.
+  relanceDesignation: `Bonjour {prenom},\n\n⚠️ Petit rappel — et surtout, ne paie pas cet avis.\n\nJ'attends juste ta réponse pour la désignation de l'avis n° {avis} (véhicule {plaque}) : est-ce que tu conduisais au moment de l'infraction ?\n\nRéponds « Oui, je conduisais » (et confirme que ton permis est à jour) ou « Non, je ne conduisais pas ». Dès que tu réponds, je m'occupe du reste.\n\nMerci à toi !`,
   // ③ Relance (bouton « Relancer ») : rappel sympa/léger, tutoiement.
   relance: `Bonjour {prenom},\n\nPetit rappel en douceur 😊\nLa contravention est toujours en attente. Un petit geste de ta part et c'est réglé !\n\nMerci beaucoup 🙏`,
   // Versions ANGLAISES (envoyées aux conducteurs dont la langue est « English »).
   paiement_en: `Hello {prenom},\n\nA fine concerns vehicle{plaque}\nPlease settle it, then send me the receipt.\n\nThank you in advance!`,
-  designation_en: `Hello {prenom},\n\nUnless I'm mistaken, this is your vehicle\nCould you confirm, so that I can complete the driver designation?\n⚠️ And above all, do not pay the fine.\n\nThank you in advance!`,
+  designation_en: `Hello {prenom},\n\n⚠️ Do not pay this fine — we'll handle it together.\n\nNotice no. {avis} · vehicle {plaque}.{infraction}\n\nJust one thing to confirm for the driver designation: were you driving vehicle {plaque} at the time of the offence?\n\nSimply reply to this email:\n• Yes, I was driving → just confirm that the driving licence you already sent is still up to date (if you never sent one, or it has changed, attach it to your reply).\n• No, I wasn't driving → let me know who was driving, if you know.\n\nAs soon as you reply, the manager handles the designation. The original notice is attached to this email for your information.\n\nThank you!`,
+  relanceDesignation_en: `Hello {prenom},\n\n⚠️ Quick reminder — and please, do not pay this fine.\n\nI'm just waiting for your reply to designate the driver for notice no. {avis} (vehicle {plaque}): were you driving at the time of the offence?\n\nReply "Yes, I was driving" (and confirm your licence is up to date) or "No, I wasn't driving". As soon as you reply, I'll take care of the rest.\n\nThank you!`,
   relance_en: `Hello {prenom},\n\nJust a gentle reminder 😊\nThe fine is still pending. A small action on your side and it's all sorted!\n\nThank you so much 🙏`,
   // ===== Autres e-mails (tous ÉDITABLES dans Paramètres → E-mails). La mise en page (logo, plaque,
   // bouton) reste fixe ; SEUL le message ci-dessous est modifiable. Balises entre {…}. =====
@@ -7437,6 +7442,12 @@ FP.mailModeleProfilL = function (profilKey, defKey, lang) {
 FP.MAIL_OBJET_DEFAUT = {
   amende: 'CONTRAVENTION {avis}',
   amende_en: 'FINE {avis}',
+  // Objet DÉDIÉ à la demande de désignation : avertit « ne pas payer » dès la boîte de réception.
+  amendeDesignation: 'ATTENTION — NE PAS PAYER | Contravention n° {avis} — Confirmation du conducteur',
+  amendeDesignation_en: 'ACTION REQUIRED — DO NOT PAY | Fine no. {avis} — Driver confirmation',
+  // Objet de la RELANCE DE PAIEMENT (repli sur l'objet « amende » si pas personnalisé, cf. FP.amendeMailObjet).
+  amendeRelance: 'CONTRAVENTION {avis}',
+  amendeRelance_en: 'FINE {avis}',
   signature: "Signature de l'état des lieux — {immat}",
   bienvenue: "Bienvenue à bord 🚗 — ton espace véhicule",
   relevekm: 'Relevé kilométrique — {immat}',
@@ -7574,14 +7585,18 @@ FP.PROFIL_CHAMPS = [
   // formulaire Paramètres (les valeurs restent en base pour la rétro-compat / le repli PXP).
   // Objet (titre) PARTAGÉ par les 3 e-mails d'amende (paiement/désignation/relance) — ils restent
   // ainsi groupés chez le destinataire. Balises : {avis} (n° d'avis), {plaque}.
-  { key: 'mailObjetAmende',      label: "Objet e-mail — amendes (paiement / désignation / relance)", type: 'text', ph: 'Balises : {avis}, {plaque}.', default: FP.MAIL_OBJET_DEFAUT.amende },
+  { key: 'mailObjetAmende',      label: "Objet e-mail — amende : demande de PAIEMENT", type: 'text', ph: 'Balises : {avis}, {plaque}.', default: FP.MAIL_OBJET_DEFAUT.amende },
+  { key: 'mailObjetAmendeDesignation', label: "Objet e-mail — amende : demande de DÉSIGNATION (avertit « ne pas payer »)", type: 'text', ph: 'Balises : {avis}, {plaque}. Sert aussi à la relance de désignation.', default: FP.MAIL_OBJET_DEFAUT.amendeDesignation },
+  { key: 'mailObjetAmendeRelance', label: "Objet e-mail — amende : relance de PAIEMENT", type: 'text', ph: 'Balises : {avis}, {plaque}. Vide → reprend l’objet de paiement.', default: FP.MAIL_OBJET_DEFAUT.amendeRelance },
   { key: 'mailModelePaiement',   label: "Modèle e-mail — demande de paiement",     type: 'textarea', ph: 'Écris {prenom} pour insérer le prénom.', default: FP.MAIL_DEFAUT.paiement },
-  { key: 'mailModeleDesignation',label: "Modèle e-mail — demande de désignation",  type: 'textarea', ph: 'Écris {prenom}.', default: FP.MAIL_DEFAUT.designation },
-  { key: 'mailModeleRelance',    label: "Amende — relance depuis la FICHE (bouton « Relancer »)",  type: 'textarea', ph: "Envoyé quand tu cliques « Relancer » sur une amende (PDF de l'avis joint). Balises : {prenom}. ⚠️ À NE PAS confondre avec « Relance — amende à régler » (écran 📣 Relances, rappel multi-canal).", default: FP.MAIL_DEFAUT.relance },
+  { key: 'mailModeleDesignation',label: "Modèle e-mail — demande de désignation",  type: 'textarea', ph: 'Balises : {prenom}, {plaque}, {avis}, {infraction} (date/heure si connues). On demande de CONFIRMER qui conduisait — jamais de payer.', default: FP.MAIL_DEFAUT.designation },
+  { key: 'mailModeleRelanceDesignation', label: "Modèle e-mail — relance de désignation (pas encore de réponse)", type: 'textarea', ph: 'Balises : {prenom}, {plaque}, {avis}. Reprend l’avertissement « ne pas payer » et redemande la réponse.', default: FP.MAIL_DEFAUT.relanceDesignation },
+  { key: 'mailModeleRelance',    label: "Amende — relance de PAIEMENT depuis la FICHE (bouton « Relancer »)",  type: 'textarea', ph: "Envoyé quand tu cliques « Relancer » sur une amende à payer (PDF de l'avis joint). Balises : {prenom}. ⚠️ À NE PAS confondre avec « Relance — amende à régler » (écran 📣 Relances, rappel multi-canal).", default: FP.MAIL_DEFAUT.relance },
   // Versions ANGLAISES (utilisées pour les conducteurs en langue « English »).
   { key: 'mailModelePaiement_en',   label: "E-mail EN — payment request",      type: 'textarea', ph: 'Use {prenom} for the first name.', default: FP.MAIL_DEFAUT.paiement_en, lang: 'en' },
-  { key: 'mailModeleDesignation_en',label: "E-mail EN — driver designation",   type: 'textarea', ph: 'Use {prenom}.', default: FP.MAIL_DEFAUT.designation_en, lang: 'en' },
-  { key: 'mailModeleRelance_en',    label: "E-mail EN — reminder",             type: 'textarea', ph: 'Use {prenom}.', default: FP.MAIL_DEFAUT.relance_en, lang: 'en' },
+  { key: 'mailModeleDesignation_en',label: "E-mail EN — driver designation",   type: 'textarea', ph: 'Tags: {prenom}, {plaque}, {avis}, {infraction}.', default: FP.MAIL_DEFAUT.designation_en, lang: 'en' },
+  { key: 'mailModeleRelanceDesignation_en', label: "E-mail EN — designation reminder", type: 'textarea', ph: 'Tags: {prenom}, {plaque}, {avis}.', default: FP.MAIL_DEFAUT.relanceDesignation_en, lang: 'en' },
+  { key: 'mailModeleRelance_en',    label: "E-mail EN — payment reminder",     type: 'textarea', ph: 'Use {prenom}.', default: FP.MAIL_DEFAUT.relance_en, lang: 'en' },
   { key: 'mailObjetSignature',   label: "Objet e-mail — signature état des lieux", type: 'text', ph: 'Balises : {immat}, {modele}, {prenom}.', default: FP.MAIL_OBJET_DEFAUT.signature },
   { key: 'mailModeleSignature',  label: "Modèle e-mail — demande de signature (état des lieux)", type: 'textarea', ph: 'Message envoyé au conducteur pour signer. Balises : {prenom}, {immat}, {modele}, {date}. Le bouton « Signer le document » et les infos du véhicule sont ajoutés automatiquement (mise en page soignée).', default: 'Bonjour {prenom},\n\nDernière étape avant de rouler ! 🚀 Signe l\'état des lieux de ta {modele} ({immat}) en quelques secondes, directement depuis ce mail.' },
   { key: 'mailObjetEdlsigne',    label: "Objet e-mail — état des lieux signé", type: 'text', ph: 'Balises : {immat}, {modele}.', default: FP.MAIL_OBJET_DEFAUT.edlsigne },
@@ -7622,7 +7637,9 @@ FP.PROFIL_CHAMPS = [
   // ===== VERSIONS ANGLAISES ÉDITABLES (section « English e-mails » des Paramètres). lang:'en' →
   //   le formulaire les regroupe à part. Chaque champ ALIMENTE l'e-mail réel (mailModeleProfilL /
   //   mailObjetL) : quand on l'édite, le mail EN change (jamais en dur). Vide = défaut EN traduit. =====
-  { key: 'mailObjetAmende_en', label: "EN subject — fines (payment / designation / reminder)", type: 'text', ph: 'Tags: {avis}, {plaque}.', default: FP.MAIL_OBJET_DEFAUT.amende_en, lang: 'en' },
+  { key: 'mailObjetAmende_en', label: "EN subject — fine: PAYMENT request", type: 'text', ph: 'Tags: {avis}, {plaque}.', default: FP.MAIL_OBJET_DEFAUT.amende_en, lang: 'en' },
+  { key: 'mailObjetAmendeDesignation_en', label: "EN subject — fine: DESIGNATION (warns « do not pay »)", type: 'text', ph: 'Tags: {avis}, {plaque}.', default: FP.MAIL_OBJET_DEFAUT.amendeDesignation_en, lang: 'en' },
+  { key: 'mailObjetAmendeRelance_en', label: "EN subject — fine: PAYMENT reminder", type: 'text', ph: 'Tags: {avis}, {plaque}.', default: FP.MAIL_OBJET_DEFAUT.amendeRelance_en, lang: 'en' },
   { key: 'mailObjetSignature_en', label: "EN subject — condition report to sign", type: 'text', ph: 'Tags: {immat}, {modele}, {prenom}.', default: FP.MAIL_OBJET_DEFAUT.signature_en, lang: 'en' },
   { key: 'mailObjetBienvenue_en', label: "EN subject — welcome (driver)", type: 'text', ph: 'Tags: {prenom}, {plaque}.', default: FP.MAIL_OBJET_DEFAUT.bienvenue_en, lang: 'en' },
   { key: 'mailObjetRelevekm_en', label: "EN subject — mileage request", type: 'text', ph: 'Tags: {prenom}, {immat}.', default: FP.MAIL_OBJET_DEFAUT.relevekm_en, lang: 'en' },
@@ -26271,13 +26288,44 @@ FP.applyMailTags = function (tpl, o) {
   o = o || {};
   const first = String(o.prenom || '').trim().split(/\s+/)[0] || '';
   const plq = String(o.plaque || '').trim();
+  const avis = String(o.avis == null ? '' : o.avis).trim();
+  const infra = (o.infraction == null ? '' : String(o.infraction));   // phrase déjà formatée (avec son espace) ou ''
   return String(tpl == null ? '' : tpl)
     .replace(/ ?\{prenom\}/gi, first ? ' ' + first : '')
-    .replace(/ ?\{plaque\}/gi, plq ? ' ' + plq : '');
+    .replace(/ ?\{plaque\}/gi, plq ? ' ' + plq : '')
+    .replace(/\{avis\}/gi, avis)
+    .replace(/\{infraction\}/gi, infra)
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n');
+};
+// Phrase « date (et heure) de l'infraction » pour la balise {infraction} (vide si la date est inconnue).
+// Commence par un espace → se colle proprement derrière « … véhicule {plaque}.{infraction} ».
+FP.amendeInfraction = function (a, lang) {
+  a = a || {}; const en = String(lang) === 'en';
+  const d = a.date ? (FP.date ? FP.date(a.date) : String(a.date)) : '';
+  if (!d) return '';
+  const h = String(a.heure || a.heureInfraction || '').trim();
+  return (en ? ' 📅 Offence on ' : ' 📅 Infraction le ') + d + (h ? (en ? ' at ' + h : ' à ' + h) : '') + '.';
+};
+// OBJET d'un e-mail d'amende PAR TYPE (consigne 09/12/2026). paiement → objet « amende » ; désignation /
+// relance de désignation → objet d'avertissement « NE PAS PAYER » ; relance de paiement → objet dédié, avec
+// REPLI sur l'objet « amende » personnalisé (préserve une perso existante). `reply` ajoute « Re: » (même fil).
+FP.amendeMailObjet = function (kind, tags, lang, reply) {
+  const en = String(lang) === 'en'; tags = tags || {};
+  let prof = {}; try { prof = FP.societeProfil ? FP.societeProfil() : {}; } catch (e) {}
+  const custom = (cap) => { const v = (en ? prof['mailObjet' + cap + '_en'] : '') || prof['mailObjet' + cap]; return v && String(v).trim() ? String(v) : ''; };
+  const def = (key) => ((en && FP.MAIL_OBJET_DEFAUT[key + '_en']) ? FP.MAIL_OBJET_DEFAUT[key + '_en'] : (FP.MAIL_OBJET_DEFAUT[key] || ''));
+  let raw;
+  if (kind === 'designation' || kind === 'relanceDesignation') raw = custom('AmendeDesignation') || def('amendeDesignation');
+  else if (kind === 'relance') raw = custom('AmendeRelance') || custom('Amende') || def('amendeRelance') || def('amende');
+  else raw = custom('Amende') || def('amende');
+  let base = FP.fillTags ? FP.fillTags(raw, { avis: tags.avis, plaque: tags.plaque }) : String(raw || '');
+  if (!base) base = 'CONTRAVENTION' + (tags.avis ? ' ' + tags.avis : '');
+  return (reply ? 'Re: ' : '') + base;
 };
 // Modèle d'e-mail d'amende ACTIF (custom société sinon défaut), bilingue FR/EN selon la langue du conducteur.
 FP.mailModeleAmende = function (kind, prenom) {
-  const map = { paiement: 'mailModelePaiement', designation: 'mailModeleDesignation', relance: 'mailModeleRelance' };
+  const map = { paiement: 'mailModelePaiement', designation: 'mailModeleDesignation', relance: 'mailModeleRelance', relanceDesignation: 'mailModeleRelanceDesignation' };
   const base = map[kind]; if (!base) return '';
   let prof = {}; try { prof = FP.societeProfil ? FP.societeProfil() : {}; } catch (e) {}
   const en = !!(FP.condLangue && FP.condLangue(prenom) === 'en');
@@ -26295,20 +26343,21 @@ FP.renderMailAmende = function (kind, a, ctx) {
   const prenom = a.prenom || '';
   const _amEn = !!(FP.condLangue && FP.condLangue(prenom) === 'en');
   const titleMap = _amEn
-    ? { paiement: 'Fine to pay', designation: 'Fine to designate', relance: 'Fine reminder' }
-    : { paiement: 'Contravention à régler', designation: 'Contravention à désigner', relance: 'Rappel de contravention' };
+    ? { paiement: 'Fine to pay', designation: 'Fine to designate', relance: 'Fine reminder', relanceDesignation: 'Fine to designate' }
+    : { paiement: 'Contravention à régler', designation: 'Contravention à désigner', relance: 'Rappel de contravention', relanceDesignation: 'Contravention à désigner' };
   const plaque = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
-  const bodyText = FP.applyMailTags(FP.mailModeleAmende(kind, prenom), { prenom, plaque });
+  const isDesign = (kind === 'designation' || kind === 'relanceDesignation');   // désignation = on n'invite PAS à payer
+  const bodyText = FP.applyMailTags(FP.mailModeleAmende(kind, prenom), { prenom, plaque, avis: a.numeroAvis, infraction: FP.amendeInfraction(a, _amEn ? 'en' : 'fr') });
   const bodyHtml = esc(bodyText).replace(/\n/g, '<br>');
   const html = FP.mailBrand({
     title: titleMap[kind] || (_amEn ? 'Fine notice' : 'Avis de contravention'),
-    prenom, plaque, montant: a.montant, numeroAvis: a.numeroAvis, lang: _amEn ? 'en' : 'fr',
+    // ⚠️ DÉSIGNATION : pas de montant mis en avant (on ne veut PAS inciter au paiement) ni de bouton de paiement.
+    prenom, plaque, montant: isDesign ? null : a.montant, numeroAvis: a.numeroAvis, lang: _amEn ? 'en' : 'fr',
     nomSoc: ctx.nomSoc || '', logoUrl: ctx.logoUrl || '', bodyHtml
   });
-  // Objet ÉDITABLE (Paramètres → E-mails → « Objet — amendes »), partagé par les 3 types → même fil.
-  const _defSubj = 'CONTRAVENTION' + (a.numeroAvis ? ' ' + a.numeroAvis : '');
-  const subjectBase = (FP.mailObjet ? (FP.mailObjet(_amEn ? 'amende_en' : 'amende', { avis: a.numeroAvis, plaque }) || _defSubj) : _defSubj);
-  return { subject: (kind === 'relance' ? 'Re: ' : '') + subjectBase, html, text: bodyText };
+  const reply = (kind === 'relance' || kind === 'relanceDesignation');
+  const subject = FP.amendeMailObjet(kind, { avis: a.numeroAvis, plaque }, _amEn ? 'en' : 'fr', reply);
+  return { subject, html, text: bodyText };
 };
 
 // ===== REGISTRE CENTRAL DES E-MAILS — APERÇU + ENVOI DE TEST (auto-branché) =====
@@ -26359,10 +26408,10 @@ FP.sendMailTest = async function (key, to, lang) {
   // Corps = message ÉDITABLE (texte simple, sauts de ligne conservés). La mise en page reste fixe.
   const bodyText = (t) => '<div style="white-space:pre-wrap;line-height:1.55">' + esc(t).replace(/\n/g, '<br>') + '</div>';
   const tpl = (profilKey, defKey, tags, lang) => FP.fillTags(FP.mailModeleProfilL(profilKey, defKey, lang || 'fr'), tags || {});
-  const amendeSample = () => ({ prenom: 'Alex Martin', immatriculation: 'AA-123-AA', montant: 90, numeroAvis: '2026ABCD1234567' });
+  const amendeSample = () => ({ prenom: 'Alex Martin', immatriculation: 'AA-123-AA', montant: 90, numeroAvis: '2026ABCD1234567', date: '2026-07-01', heure: '09h30' });
   // 1) AMENDES (exactement l'e-mail réel — FP.renderMailAmende)
-  ['paiement', 'designation', 'relance'].forEach(kind => {
-    const lbl = { paiement: 'Amende — demande de paiement', designation: 'Amende — demande de désignation', relance: 'Amende — relance' }[kind];
+  ['paiement', 'designation', 'relanceDesignation', 'relance'].forEach(kind => {
+    const lbl = { paiement: 'Amende — demande de paiement', designation: 'Amende — demande de désignation', relanceDesignation: 'Amende — relance de désignation', relance: 'Amende — relance de paiement' }[kind];
     FP.registerMail({
       key: 'amende-' + kind, label: lbl, group: 'Amendes', sample: amendeSample,
       build: (d) => FP.renderMailAmende(kind, d, { nomSoc: d.nomSoc, logoUrl: d.logoUrl })
