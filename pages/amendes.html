@@ -3853,12 +3853,22 @@
       document.body.appendChild(ov);
       if (window.lucide) try { lucide.createIcons(); } catch (e) {}
       // Aperçu via le moteur unique FP.docReview (canvas pdf.js, pas d'iframe) — le fichier est déjà chargé.
+      // build(file, opts) RENVOIE { html, url, wire(root), destroy() } : il faut injecter .html PUIS wire(mount)
+      // (il ne monte pas tout seul). Repli « Ouvrir le reçu » si pas d'URL exploitable.
+      let _dr = null;
       try {
         const mount = ov.querySelector('#rj-prev');
-        if (FP.docReview && FP.docReview.build) FP.docReview.build(file, { mount });
-        else if (FP.docReview && FP.docReview.openOverlay) { mount.innerHTML = '<button type="button" class="btn btn-outline text-sm" id="rj-open">👁 Ouvrir le reçu</button>'; mount.querySelector('#rj-open').addEventListener('click', () => FP.docReview.openOverlay(file)); }
+        if (FP.docReview && FP.docReview.build) {
+          _dr = FP.docReview.build(file, { label: '📄 Reçu de paiement', showName: false });
+          if (_dr && _dr.url) { mount.innerHTML = _dr.html; _dr.wire(mount); }
+          else {
+            _dr = null;
+            if (FP.docReview.openOverlay) { mount.innerHTML = '<button type="button" class="btn btn-outline text-sm" id="rj-open" style="margin:16px">👁 Ouvrir le reçu</button>'; mount.querySelector('#rj-open').addEventListener('click', () => FP.docReview.openOverlay(file)); }
+            else { mount.innerHTML = '<div style="padding:16px;color:var(--fp-muted,#64748b);font-size:.85rem">Aperçu indisponible — le reçu sera quand même rattaché.</div>'; }
+          }
+        } else if (FP.docReview && FP.docReview.openOverlay) { mount.innerHTML = '<button type="button" class="btn btn-outline text-sm" id="rj-open" style="margin:16px">👁 Ouvrir le reçu</button>'; mount.querySelector('#rj-open').addEventListener('click', () => FP.docReview.openOverlay(file)); }
       } catch (e) {}
-      const close = () => { try { ov.remove(); } catch (e) {} };
+      const close = () => { try { if (_dr) _dr.destroy(); } catch (e) {} try { ov.remove(); } catch (e) {} };
       ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
       ov.querySelector('.rj-cancel').addEventListener('click', close);
       ov.querySelector('.rj-correct').addEventListener('click', () => { close(); justifPicker(file, null); });
