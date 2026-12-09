@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261209g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261209h",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209g">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209h">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261209g"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261209h"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261209g">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261209h">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -392,7 +392,7 @@
         <div class="man-zone">Les 5 chiffres du haut</div>
         <div class="man-item"><b>Coût d'usage</b> — tout ce que la flotte a coûté « à rouler » : entretien, réparations, leasing, sinistres, carburant, péages/Ulys. <b>Exclus</b> : achat et cession du véhicule. ⚠️ Les <b>sinistres sont comptés au « reste à charge »</b> (coût − remboursement de l'assurance), pas au montant brut → le vrai coût pour l'entreprise. Idem pour le coût/km et le tableau TCO. (Les graphes « dépenses » et le KPI « Coût des sinistres = total réparations », eux, restent au brut.)</div>
         <div class="man-item"><b>Achat véhicules</b> — total des acquisitions (prix d'achat), volontairement séparé du coût d'usage.</div>
-        <div class="man-item"><b>Total TVS</b> — taxe annuelle sur les véhicules de société pour toute la flotte possédée (barème 2026). « X véhicules soumis » = ceux réellement taxés (hors électriques à 0 €). Voir le glossaire pour le calcul.</div>
+        <div class="man-item"><b>Total TVS</b> — taxe annuelle sur les véhicules de société pour toute la flotte possédée (barème 2026). « X véhicules soumis » = ceux réellement taxés (hors électriques à 0 €). <b>Proratisée sur la période de détention</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> : un véhicule mis en circulation <b>en cours d'année</b> n'est taxé que pour sa part de l'année (ex. un véhicule du 02/06/2026 → 213/365 j, donc ≈ 58 % du barème plein). La fiche affiche le montant réel de l'année (le détail indique « proratisé N/365 j ») ; un véhicule détenu toute l'année est <b>inchangé</b>. Si le <b>CO₂ manque</b>, seule la taxe polluants est chiffrée et le montant est marqué <b>« Total incomplet »</b> (jamais présenté comme certain). ⚠️ Le prorata se base sur la <b>date de mise en circulation</b> connue de PP ; si la vraie <b>date de mise à disposition</b> du contrat de leasing diffère, saisis-la pour un montant exact. Voir le glossaire pour le calcul.</div>
         <div class="man-item"><b>Coût d'usage / km</b> — combien coûte 1 km. <b>Toujours calculé « à vie »</b> (coût d'usage total ÷ km cumulé au compteur), même si vous filtrez une année.</div>
         <div class="man-item"><b>Top dépense</b> — la plus grosse facture unique d'usage de la période (hors achat), avec sa plaque et son fournisseur.</div>
 
@@ -1293,8 +1293,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261209g"></script>
-<script src="../assets/js/supabase-client.js?v=20261209g"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261209h"></script>
+<script src="../assets/js/supabase-client.js?v=20261209h"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1310,10 +1310,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209h"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261209g"></script>
+<script src="../assets/js/app.min.js?v=20261209h"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();

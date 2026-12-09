@@ -431,10 +431,11 @@ const FP = {
     const diff = Math.round((d - now) / (1000*60*60*24));
     return diff;
   },
-  // Calcul TVS approximatif (Taxe sur les Véhicules de Société) — démo
+  // TVS annuelle RÉELLE d'un véhicule = montant barème PRORATISÉ sur sa période de détention dans l'année
+  // (un véhicule entré en cours d'année n'est pas taxé toute l'année). Source unique = FP.tvsDetail.totalAnnee.
   tvsAnnuelle(v) {
     const d = FP.tvsDetail(v);
-    return (d.applicable && d.total != null) ? d.total : 0;
+    return (d.applicable && d.totalAnnee != null) ? d.totalAnnee : 0;
   },
 };
 
@@ -516,6 +517,28 @@ FP.categorieFiscale = (v) => {
   return 'inconnu';
 };
 // Détail TVS d'un véhicule : { applicable, raison?, co2, polluant, total, ... }
+// ⚠️ PRORATA TEMPORIS de la TVS (source unique) — un véhicule entré EN COURS D'ANNÉE n'est taxé que sur
+// sa période de détention. Base FACTUELLE = date de 1re mise en circulation (champ réel) → AUCUNE date
+// inventée. coef=1 si détenu toute l'année (MEC avant l'année) ou si MEC inconnue (on ne minore pas sans
+// preuve). MEC dans l'année → prorata du jour de MEC au 31/12. Un véhicule dont la MEC est une année
+// FUTURE → coef=0 (pas encore détenu). ⚠️ La sortie en cours d'année (restitution/vente) n'est PAS
+// proratisée ici (le hors-flotte est déjà exclu des totaux) — raffinement ultérieur si besoin, avec la
+// vraie date de sortie. Le prorata réel d'un leasing peut différer (date de MISE À DISPOSITION du contrat,
+// ≠ MEC) : si tu as cette date, elle prime — ici on prend la donnée dont PP dispose, sans deviner.
+FP.tvsProrata = (v, annee) => {
+  const an = Number(annee) || FP.TVS_ANNEE;
+  const joursAn = (((an % 4 === 0) && (an % 100 !== 0)) || (an % 400 === 0)) ? 366 : 365;
+  const mecRaw = (v && (v.dateMiseEnCirculation || v.dateImmat)) || '';
+  const mec = mecRaw ? new Date(mecRaw) : null;
+  if (!mec || isNaN(mec.getTime())) return { coef: 1, jours: joursAn, joursAn: joursAn, depuis: null, partiel: false };
+  const y = mec.getFullYear();
+  if (y < an) return { coef: 1, jours: joursAn, joursAn: joursAn, depuis: null, partiel: false };     // détenu toute l'année
+  if (y > an) return { coef: 0, jours: 0, joursAn: joursAn, depuis: mecRaw.slice(0, 10), partiel: true }; // pas encore détenu
+  const fin = new Date(an, 11, 31); fin.setHours(0, 0, 0, 0);
+  const d0 = new Date(mec); d0.setHours(0, 0, 0, 0);
+  const jours = Math.max(0, Math.min(joursAn, Math.round((fin - d0) / 86400000) + 1)); // du jour de MEC au 31/12 inclus
+  return { coef: jours / joursAn, jours: jours, joursAn: joursAn, depuis: mecRaw.slice(0, 10), partiel: jours < joursAn };
+};
 FP.tvsDetail = (v) => {
   const genre = FP.categorieFiscale ? FP.categorieFiscale(v) : 'VP';
   const carb = v.carburant || '';
@@ -525,13 +548,24 @@ FP.tvsDetail = (v) => {
   // mais on le SIGNALE (categorieAVerifier) pour que l'UI n'affiche pas un montant présumé certain.
   const aVerifier = genre === 'inconnu';
   const polluant = FP.tvsPolluant(carb, (v.dateMiseEnCirculation || v.dateImmat || '').slice(0, 4));
-  if (/lectri|hydrog/i.test(carb)) return { applicable: true, elec: true, co2: 0, polluant: 0, total: 0, categorieAVerifier: aVerifier };
-  const co2 = Number(v.co2);
-  // CO₂ inconnu : la taxe "polluants atmosphériques" reste due → on compte au moins le polluant
-  // (la part CO₂ reste inconnue, signalée par co2Manquant), au lieu de tout mettre à 0.
-  if (!Number.isFinite(co2) || co2 <= 0) return { applicable: true, co2Manquant: true, co2: null, polluant, total: polluant, categorieAVerifier: aVerifier };
-  const co2Tax = FP.tvsCo2(co2);
-  return { applicable: true, co2: co2Tax, polluant, total: co2Tax + polluant, categorieAVerifier: aVerifier };
+  let base;
+  if (/lectri|hydrog/i.test(carb)) base = { applicable: true, elec: true, co2: 0, polluant: 0, total: 0, categorieAVerifier: aVerifier };
+  else {
+    const co2 = Number(v.co2);
+    // CO₂ inconnu : la taxe "polluants atmosphériques" reste due → on compte au moins le polluant
+    // (la part CO₂ reste inconnue, signalée par co2Manquant), au lieu de tout mettre à 0.
+    if (!Number.isFinite(co2) || co2 <= 0) base = { applicable: true, co2Manquant: true, co2: null, polluant, total: polluant, categorieAVerifier: aVerifier };
+    else { const co2Tax = FP.tvsCo2(co2); base = { applicable: true, co2: co2Tax, polluant, total: co2Tax + polluant, categorieAVerifier: aVerifier }; }
+  }
+  // ⚠️ PRORATA : .total/.co2/.polluant restent le barème ANNÉE PLEINE (le « taux ») ; on AJOUTE les montants
+  // réellement dus sur l'année (.totalAnnee/.co2Annee/.polluantAnnee) proratisés sur la période de détention.
+  // Les écrans affichent .totalAnnee (montant réel) ; .total reste dispo pour le détail « plein » du barème.
+  const pr = FP.tvsProrata(v, FP.TVS_ANNEE);
+  base.prorata = pr;
+  base.totalAnnee = (base.total != null) ? Math.round(base.total * pr.coef) : null;
+  base.co2Annee = (base.co2 != null) ? Math.round(base.co2 * pr.coef) : null;
+  base.polluantAnnee = (base.polluant != null) ? Math.round(base.polluant * pr.coef) : null;
+  return base;
 };
 /*</tvs>*/
 
@@ -1482,7 +1516,7 @@ FP.assuranceAnnuelle = (vehicules) => {
 // À utiliser PARTOUT où l'on somme la TVS de la flotte (dashboard, budget, stats, contrats, écran,
 // recherche) — un seul périmètre, plus de reduce recopié à la main dans chaque page.
 FP.tvsAnnuelleFlotte = (vehicules) => (vehicules || []).filter(v => !FP.horsFlotte(v))
-  .reduce((s, v) => { const d = FP.tvsDetail(v); return s + (d && d.applicable && d.total != null ? d.total : 0); }, 0);
+  .reduce((s, v) => { const d = FP.tvsDetail(v); return s + (d && d.applicable && d.totalAnnee != null ? d.totalAnnee : 0); }, 0);
 
 // ============================================================================
 // AVANTAGE EN NATURE (AEN) — méthode FORFAIT (barème URSSAF, national). DEUX barèmes coexistent :
@@ -1845,7 +1879,7 @@ FP.tco = function (v, opts) {
   const leasingAnnuel = (am.mode === 'location' && am.loyerAnnuel != null) ? am.loyerAnnuel : 0;
   const amortAnnuel = (am.mode === 'achat' && am.annuel != null) ? am.annuel : 0;
   const tvs = FP.tvsDetail ? FP.tvsDetail(v) : null;
-  const taxes = (tvs && tvs.applicable && tvs.total != null) ? tvs.total : 0;
+  const taxes = (tvs && tvs.applicable && tvs.totalAnnee != null) ? tvs.totalAnnee : 0;   // TVS réelle de l'année (proratisée)
   const emp = FP.aenCoutEmployeur(v);
   const cotis = emp.cotisationsAnnuelles || 0;
   // Prime d'assurance annuelle du véhicule — MÊME source que Contrats/Budget/Statistiques (FP.primeVeh, hors

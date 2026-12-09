@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261209g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261209h",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Contrats — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209g">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209h">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261209g"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261209h"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261209g">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261209h">
 <style>
   .filter-chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .filter-chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -904,8 +904,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261209g"></script>
-<script src="../assets/js/supabase-client.js?v=20261209g"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261209h"></script>
+<script src="../assets/js/supabase-client.js?v=20261209h"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -921,11 +921,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209h"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261209g"></script>
+<script src="../assets/js/app.min.js?v=20261209h"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1358,7 +1358,7 @@
 
   }
   // TVS annuelle totale de la flotte (même barème central que Statistiques / fiche véhicule).
-  function fleetTVS(){ try { return FP.tvsAnnuelleFlotte ? FP.tvsAnnuelleFlotte(data.vehicules) : owned().reduce((s, v) => { const d = FP.tvsDetail ? FP.tvsDetail(v) : null; return s + (d && d.applicable && d.total != null ? d.total : 0); }, 0); } catch (e) { return 0; } }
+  function fleetTVS(){ try { return FP.tvsAnnuelleFlotte ? FP.tvsAnnuelleFlotte(data.vehicules) : owned().reduce((s, v) => { const d = FP.tvsDetail ? FP.tvsDetail(v) : null; return s + (d && d.applicable && d.totalAnnee != null ? d.totalAnnee : 0); }, 0); } catch (e) { return 0; } }
 
   // Prime d'assurance annuelle de la flotte (un seul montant, saisi par l'utilisateur, sync par société)
   // Primes d'assurance PAR VÉHICULE (importées de l'état de parc), indexées par plaque
@@ -2232,7 +2232,7 @@
         <td><span class="cursor-pointer" data-edit-lease="${FP.esc(v.immat)}" title="Modifier la date de fin (et le contrat)">${finContratCell(l)}</span></td>
         <td class="font-semibold">${totalTheo > 0 ? FP.euroPrecis(totalTheo) : '<span class="text-slate-400">—</span>'}</td>
         <td>${moyMens != null && moyMens > 0 ? FP.euroPrecis(moyMens) : '<span class="text-slate-400">—</span>'}</td>
-        <td>${(() => { const d = FP.tvsDetail(v); return (d && d.applicable && d.total != null) ? FP.euro(d.total) : '<span class="text-slate-400">—</span>'; })()}</td>
+        <td>${(() => { const d = FP.tvsDetail(v); return (d && d.applicable && d.totalAnnee != null) ? (FP.euro(d.totalAnnee) + (d.co2Manquant ? ' <span style="color:#B45309;font-size:.7em;font-weight:700" title="CO₂ manquant — seuls les polluants sont chiffrés">incomplet</span>' : '')) : '<span class="text-slate-400">—</span>'; })()}</td>
         <td style="white-space:nowrap">
           ${bpceDocsHtml(v.immat)}
           ${(() => { const jf = (l && l.finContrat && !isNaN(l.finContrat)) ? (FP.joursRestants ? FP.joursRestants(l.finContrat) : Math.ceil((l.finContrat - new Date()) / 86400000)) : null; const urg = jf !== null && jf <= 120; return `<button type="button" class="btn btn-outline text-xs !px-2" data-restit-lease="${FP.esc(v.immat)}" title="Checklist de restitution (compte à rebours 120/90/60/30 j)"${urg ? ' style="border-color:var(--fp-accent);color:var(--fp-accent)"' : ''}><i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i></button>`; })()}
@@ -2270,7 +2270,7 @@
           <div><span class="k">Début</span><b>${l && l.debut ? FP.dateNum(l.debut) : '—'}</b></div>
           <div><span class="k">Fin de contrat</span><b>${finContratCell(l)}</b></div>
           <div><span class="k">Total versé ${TOTAL_VERSE_TIP}</span><b>${totalTheo > 0 ? FP.euroPrecis(totalTheo) : '—'}</b></div>
-          <div><span class="k">TVS / an</span><b>${(tvsD && tvsD.applicable && tvsD.total != null) ? FP.euro(tvsD.total) : '—'}</b></div>
+          <div><span class="k">TVS / an${(tvsD && tvsD.prorata && tvsD.prorata.partiel) ? ' <span class="text-slate-400" style="font-weight:400">(proratisée)</span>' : ''}</span><b>${(tvsD && tvsD.applicable && tvsD.totalAnnee != null) ? (FP.euro(tvsD.totalAnnee) + (tvsD.co2Manquant ? ' <span style="color:#B45309;font-size:.7em">incomplet</span>' : '')) : '—'}</b></div>
         </div>
         <div class="ls-actions" style="flex-wrap:wrap">
           ${bpceDocsHtml(v.immat)}
@@ -4707,7 +4707,7 @@
       const projHtml = proj != null ? '~' + FP.num(proj) + ' km' : '<span class="text-slate-400">—</span>';
       const totalVerseHtml = totalVerse != null ? `<span${totalVerseEst ? ' class="cursor-help" title="Estimation basée sur la date de mise en circulation. Clique la date de « Début de contrat » pour saisir la vraie date et obtenir le montant exact."' : ''}>${totalVerseEst ? '~' : ''}${FP.euroPrecis(totalVerse)}</span>` : '<span class="text-slate-400">—</span>';
       const loyerHtml = loyerCourant != null ? FP.euroPrecis(loyerCourant) : '<span class="text-slate-400">—</span>';
-      const tvsHtml = (() => { const d = (linkedV && FP.tvsDetail) ? FP.tvsDetail(linkedV) : null; const val = (d && d.applicable && d.total != null) ? d.total : tvsEst(c); return FP.euro(val); })();
+      const tvsHtml = (() => { const d = (linkedV && FP.tvsDetail) ? FP.tvsDetail(linkedV) : null; const val = (d && d.applicable && d.totalAnnee != null) ? d.totalAnnee : tvsEst(c); return FP.euro(val) + ((d && d.co2Manquant) ? ' <span style="color:#B45309;font-size:.7em;font-weight:700">incomplet</span>' : ''); })();
       // ⚠️ MÊMES BOUTONS QUE LES LIGNES BPCE (source unique de la forme) : dans le même ordre et le même
       // style → Contrat (téléverser), Restitution, Modifier, Supprimer. Avant, les lignes Ayvens et BPCE
       // avaient des boutons différents dans la dernière colonne.
