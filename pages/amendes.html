@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261209c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261209d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Amendes — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261209d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261209c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261209d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261209c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261209d">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -622,8 +622,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261209c"></script>
-<script src="../assets/js/supabase-client.js?v=20261209c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261209d"></script>
+<script src="../assets/js/supabase-client.js?v=20261209d"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -639,12 +639,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261209d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261209c"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261209c" defer></script>
+<script src="../assets/js/app.min.js?v=20261209d"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261209d" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2276,12 +2276,14 @@
     "Renvoie UNIQUEMENT un objet JSON valide, sans aucun texte autour, avec ces cles (mets null si l info est absente ou illisible) :",
     "datePaiement : la date a laquelle le paiement a ete effectue, format AAAA-MM-JJ (jour/mois/annee europeen). C est une date passee ou du jour, JAMAIS future.",
     "montantPaye : le MONTANT REELLEMENT PAYE en euros, nombre a point decimal sans symbole ni separateur de milliers (ex 35.00). C est le montant debite / regle (libelle souvent 'Montant paye', 'Montant regle', 'Montant de la transaction', 'Total'). En cas de paiement rapide il est MINORE (plus petit que l amende forfaitaire). NE prends JAMAIS comme montant un numero d avis, de transaction, de carte, une reference, un code ou une date.",
+    "estPaiement : true SI ce document PROUVE un reglement DEJA EFFECTUE (recu de paiement, confirmation de telepaiement, debit carte/virement encaisse, ticket). false si c est une simple DEMANDE de paiement / un avis a payer / un rappel, ou si ce n est pas une preuve de reglement.",
+    "numeroAvis : le NUMERO D AVIS / de la contravention imprime sur le document (souvent 11 a 15 chiffres, parfois precede de 'avis', 'telepaiement', 'reference'), ou null si absent.",
     "IMPORTANT : ne devine ni n invente rien ; une valeur illisible = null.",
   ].join("\n");
-  // Lit un justificatif de paiement via l'IA (scan-doc) : { datePaiement, montantPaye }.
+  // Lit un justificatif de paiement via l'IA (scan-doc) : { datePaiement, montantPaye, estPaiement, numeroAvis }.
   // Secours : OCR local pour la date si l'IA n'a rien renvoyé.
   async function extractJustifInfo(file) {
-    let datePaiement = null, montantPaye = null;
+    let datePaiement = null, montantPaye = null, estPaiement = null, numeroAvis = null;
     try {
       const ia = await FP.scanIA(file, 'justificatif', JUSTIF_PROMPT);
       if (ia) {
@@ -2290,11 +2292,28 @@
           const n = Number(String(ia.montantPaye).replace(',', '.').replace(/[^0-9.]/g, ''));
           if (isFinite(n) && n > 0) montantPaye = Math.round(n * 100) / 100;
         }
+        if (ia.estPaiement === true || ia.estPaiement === false) estPaiement = ia.estPaiement;
+        if (ia.numeroAvis != null && String(ia.numeroAvis).trim()) numeroAvis = String(ia.numeroAvis).replace(/\s/g, '');
       }
     } catch (e) { console.warn('[justif] IA indisponible', e); }
     if (!datePaiement) { try { datePaiement = await extractDatePaiement(file); } catch (_) {} }
-    return { datePaiement, montantPaye };
+    return { datePaiement, montantPaye, estPaiement, numeroAvis };
   }
+  // VERDICT PUR (testable) du rattachement d'un reçu à une amende :
+  //  • 'mismatch' : le reçu porte un AUTRE n° d'avis → corriger le rattachement avant de continuer ;
+  //  • 'full'     : règlement INTÉGRAL prouvé (preuve de paiement + montant ≥ dû) → passer « payée » ;
+  //  • 'review'   : partiel / illisible / pas une preuve → « Paiement à vérifier » (reste « à payer »).
+  function amJustifVerdict(info, base, avisAmende) {
+    info = info || {};
+    const nA = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (info.numeroAvis && avisAmende && nA(info.numeroAvis) !== nA(avisAmende)) return { kind: 'mismatch', avis: info.numeroAvis };
+    if (info.estPaiement === true && info.montantPaye != null && base > 0 && info.montantPaye >= base - 0.5) return { kind: 'full' };
+    const reason = (info.estPaiement === false) ? 'le document ne prouve pas un règlement'
+      : (info.montantPaye != null && base > 0 && info.montantPaye < base - 0.5) ? ('montant partiel — ' + FP.euroPrecis(info.montantPaye) + ' sur ' + FP.euroPrecis(base))
+        : 'montant illisible';
+    return { kind: 'review', reason };
+  }
+  try { if (window.FP) FP._amJustifVerdict = amJustifVerdict; } catch (e) {}
   // Copie un texte dans le presse-papier + petit retour visuel sur le bouton
   function copierTexte(txt, btn) {
     if (!txt) return;
@@ -3812,14 +3831,82 @@
       try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {}
     };
     const normA = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    // Dépose le justificatif sur une amende précise (ouvre le tiroir → parcours manuel attachJustif).
-    const applyTo = async (a, file) => {
+    const normMontant = (a) => (a.majoree && a.montantMajore) ? Number(a.montantMajore) : (Number(a.montant) || 0);
+    // Panneau de RATTACHEMENT : ouvre la fiche + APERÇU du reçu (PDF déjà en mémoire, aucun re-téléchargement)
+    // + bouton « Rattacher le reçu à cet avis » (le contenu est vérifié au clic, pas avant). Le gestionnaire
+    // peut prévisualiser, rattacher, ou « Corriger le rattachement » (choisir une autre amende).
+    const reviewJustif = (a, file) => {
       openDrawer(a.id);
-      justifIntent = 'pay';
-      await attachJustif(file);
-      const now = String((data.amendes.find(x => x.id === a.id) || {}).statut || '');
-      if (/pay[eé]e?/i.test(now)) markApplique();   // marqué « traité » SEULEMENT si l'amende est bien passée payée
+      const base = normMontant(a);
+      const ov = document.createElement('div');
+      ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.5)';
+      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;max-width:640px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:18px">'
+        + '<div style="font-weight:800;font-size:1.05rem;margin-bottom:2px">Rattacher le reçu à cet avis</div>'
+        + '<div style="font-size:.85rem;color:var(--fp-muted,#64748b);margin-bottom:10px">Avis <b>' + FP.esc(a.numeroAvis || '(sans n°)') + '</b> · ' + FP.esc(a.prenom || '—') + (base ? (' · dû <b>' + FP.euroPrecis(base) + '</b>') : '') + '</div>'
+        + '<div id="rj-prev" style="border:1px solid var(--fp-border,#e2e8f0);border-radius:12px;overflow:hidden;margin-bottom:12px;min-height:240px;background:var(--fp-bg,#f8fafc)"></div>'
+        + '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">'
+        + '<button type="button" class="rj-cancel btn btn-outline text-sm">Annuler</button>'
+        + '<button type="button" class="rj-correct btn btn-outline text-sm"><i data-lucide="pencil" class="w-4 h-4"></i> Corriger le rattachement</button>'
+        + '<button type="button" class="rj-ok btn btn-dark text-sm"><i data-lucide="paperclip" class="w-4 h-4"></i> Rattacher le reçu à cet avis</button>'
+        + '</div></div>';
+      document.body.appendChild(ov);
+      if (window.lucide) try { lucide.createIcons(); } catch (e) {}
+      // Aperçu via le moteur unique FP.docReview (canvas pdf.js, pas d'iframe) — le fichier est déjà chargé.
+      try {
+        const mount = ov.querySelector('#rj-prev');
+        if (FP.docReview && FP.docReview.build) FP.docReview.build(file, { mount });
+        else if (FP.docReview && FP.docReview.openOverlay) { mount.innerHTML = '<button type="button" class="btn btn-outline text-sm" id="rj-open">👁 Ouvrir le reçu</button>'; mount.querySelector('#rj-open').addEventListener('click', () => FP.docReview.openOverlay(file)); }
+      } catch (e) {}
+      const close = () => { try { ov.remove(); } catch (e) {} };
+      ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+      ov.querySelector('.rj-cancel').addEventListener('click', close);
+      ov.querySelector('.rj-correct').addEventListener('click', () => { close(); justifPicker(file, null); });
+      ov.querySelector('.rj-ok').addEventListener('click', () => { close(); finalizeJustif(a, file); });
     };
+    // VÉRIFIE le reçu puis décide : règlement intégral confirmé → « payée » + arrêt des relances ;
+    // partiel / illisible / ambigu → pièce jointe + « Paiement à vérifier » (reste « à payer ») ;
+    // n° d'avis différent → propose de corriger ; déjà payé → ne duplique rien.
+    const finalizeJustif = async (a, file) => {
+      const isPaid = FP.estPayee ? FP.estPayee(a) : /pay[eé]/i.test(String(a.statut || ''));
+      if (a.justifUrl && isPaid) { if (FP.toast) FP.toast('Reçu déjà rattaché — l\'amende est déjà payée.'); markApplique(); return; }   // anti-doublon
+      const bz = FP.busy ? FP.busy('Lecture du reçu…') : null;
+      let info = {}; try { info = (await extractJustifInfo(file)) || {}; } catch (e) {}
+      const base = normMontant(a);
+      const verdict = amJustifVerdict(info, base, a.numeroAvis);   // source UNIQUE de décision (mismatch / full / review)
+      // n° d'avis DIFFÉRENT → corriger le rattachement avant de continuer.
+      if (verdict.kind === 'mismatch') {
+        if (bz) bz.done('');
+        const corr = FP.confirm ? await FP.confirm('Le reçu mentionne l\'avis n° ' + verdict.avis + ', différent de l\'amende ouverte (n° ' + a.numeroAvis + ').\n\nCorriger le rattachement (choisir la bonne amende) ?') : true;
+        if (corr) { justifPicker(file, info.montantPaye); return; }
+        if (bz) bz.done(''); return;   // l'utilisateur refuse → on ne rattache pas sur la mauvaise amende
+      }
+      if (verdict.kind === 'full') {
+        if (bz) bz.done('');
+        openDrawer(a.id); justifIntent = 'pay';
+        await attachJustif(file);   // → « payée » (confirmation si le montant lu diffère) ; relances de paiement arrêtées (payée)
+        const now = String((data.amendes.find(x => x.id === a.id) || {}).statut || '');
+        if (/pay[eé]e?/i.test(now)) markApplique();
+        return;
+      }
+      // PARTIEL / ILLISIBLE / AMBIGU → joindre le reçu, GARDER « à payer », marquer « Paiement à vérifier ».
+      let url = ''; try { url = (await FP.uploadScan(file, 'justificatifs', { name: a.numeroAvis ? 'justif-' + a.numeroAvis : '' })) || ''; } catch (e) { console.error(e); }
+      if (bz) bz.done('');
+      if (!url) { if (FP.notifyError) FP.notifyError('Le reçu n\'a pas pu être envoyé. Réessaie.'); return; }
+      const mention = '⚠️ Paiement à vérifier (' + verdict.reason + ') — reçu joint le ' + FP.date(new Date().toISOString().slice(0, 10));
+      const prev = (a.commentaire || '').replace(/^⚠️ Paiement à vérifier[^\n]*\n?/i, '').trim();
+      const newComment = prev ? (mention + '\n' + prev) : mention;
+      if (FP.history) FP.history.commit();
+      a.justifUrl = url; a.commentaire = newComment;   // statut INCHANGÉ (reste « à payer » → relances non arrêtées)
+      try { setJustifWatch(a.id, false); } catch (e) {}
+      renderKPIs(); renderTable(); renderCharts();
+      FP.persist.update('amendes', a.id, { justifUrl: url, commentaire: newComment });
+      openDrawer(a.id);
+      if (FP.toast) FP.toast('Reçu joint · « Paiement à vérifier » — l\'amende reste à payer.');
+      // On NE marque PAS le mail « traité » : une vérification reste à faire (il reste dans « À vérifier »).
+    };
+    // Dépose le justificatif sur une amende précise → passe par le panneau de rattachement (aperçu + vérif).
+    const applyTo = async (a, file) => { reviewJustif(a, file); };
     const run = async () => {
       let file = null;
       try {

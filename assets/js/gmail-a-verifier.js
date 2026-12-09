@@ -728,9 +728,23 @@
   A.verifierAmende = function (host, it) {
     var ref = it.dossier_ref || {};
     // Amende DÉJÀ au dossier (n° d'avis reconnu, ou fil PP) → OUVRIR le dossier existant (pas de doublon,
-    // statut de paiement inchangé). Le gestionnaire peut y corriger la référence / rattacher la pièce à la
-    // main. On NE scanne PAS une nouvelle amende dans ce cas (sinon doublon).
+    // statut de paiement inchangé). Le gestionnaire peut y corriger la référence / rattacher la pièce à la main.
     if (ref.numeroAvis || ref.dossierId) {
+      // ⚠️ Si une pièce PDF est jointe/sélectionnée (reçu, confirmation…), on ouvre l'amende EN MODE
+      // « rattacher le reçu » : la fiche s'ouvre avec le PDF + le bouton « Rattacher le reçu à cet avis »,
+      // et le contenu du justificatif est vérifié avant de passer l'amende « payée » (sinon « Paiement à
+      // vérifier »). Sans PDF → simple ouverture du dossier. Société FIGÉE (celle du mail).
+      var cls0 = A.classerPieces(it);
+      if (cls0 && cls0.factureIdx != null && it.message_id) {
+        var pj0 = (it.pieces || [])[cls0.factureIdx];
+        if (pj0 && pj0.attachmentId) {
+          var payloadJ = { avId: it.id, societe: A.societeDe(it), messageId: it.message_id, attachmentId: pj0.attachmentId, filename: pj0.filename || 'recu.pdf', numeroAvis: ref.numeroAvis || '', dossierId: ref.dossierId || '', review: true };
+          try { sessionStorage.setItem('fp_gmailjustif', JSON.stringify(payloadJ)); }
+          catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+          try { location.href = 'amendes.html?gmailjustif=' + encodeURIComponent(it.id); return; }
+          catch (e) { err('Navigation impossible.'); return; }
+        }
+      }
       try {
         var q = ref.numeroAvis ? ('avis=' + encodeURIComponent(ref.numeroAvis)) : ('amende=' + encodeURIComponent(ref.dossierId));
         location.href = 'amendes.html?' + q;
