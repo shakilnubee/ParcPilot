@@ -163,3 +163,30 @@ test('dossier : nom éditable au dépôt + renommage depuis l’archive (chemins
   expect(r2.paths).toEqual(['Dossier RH', 'Dossier RH/sub']);
   expect(r2.urlsSame).toBe(true);   // les PDF ne bougent pas (liens/métadonnées conservés)
 });
+
+test('drop d’un dossier : PAS de faux « type de fichier non accepté » (zone opt-out du drop global)', async ({ page }) => {
+  await setup(page);
+  // Garde-fou DOM : la zone Archive doit opter-out du handler de drop GLOBAL d’app.js (sinon double
+  // traitement : dossier via le handler Archive + fichier via le handler global → faux message de rejet).
+  const hasOptOut = await page.evaluate(() => {
+    const z = document.getElementById('arcdoc-drop');
+    return !!(z && z.hasAttribute('data-no-fp-drop'));
+  });
+  expect(hasOptOut).toBe(true);
+
+  // Simule le dépôt d’un fichier sur la zone et vérifie que le TOAST GLOBAL « pas accepté » ne part JAMAIS.
+  const r = await page.evaluate(async () => {
+    const msgs = [];
+    const realToast = FP.toast; FP.toast = (m) => { msgs.push(String(m || '')); };
+    try {
+      const zone = document.getElementById('arcdoc-drop');
+      const dt = new DataTransfer();
+      dt.items.add(new File(['x'], 'releve.pdf', { type: 'application/pdf' }));
+      const ev = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+      zone.dispatchEvent(ev);                 // bulle jusqu’au handler global (document) ET au handler Archive
+      await new Promise(r => setTimeout(r, 60));
+    } finally { FP.toast = realToast; }
+    return { msgs, rejet: msgs.some(m => /pas accepté/i.test(m)) };
+  });
+  expect(r.rejet).toBe(false);   // le handler global IGNORE la zone (data-no-fp-drop) → aucun faux rejet
+});
