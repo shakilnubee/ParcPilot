@@ -1055,7 +1055,7 @@
   A.facturesMatch = function (it) {
     if (!(window.FP && FP.supabase)) return Promise.resolve([]);
     var soc = A.societeDe(it);
-    var q = FP.supabase.from('factures').select('id,numero_facture,fournisseur,montant_ttc,vehicule_immat,file_id,file_name,date');
+    var q = FP.supabase.from('factures').select('id,numero_facture,fournisseur,montant_ttc,vehicule_immat,file_id,file_name,date,type');
     if (soc) q = q.eq('societe', soc);
     return q.then(function (r) {
       if (r.error || !r.data) return [];
@@ -1080,6 +1080,20 @@
           return mots.length && mots.some(function (w) { return hay.indexOf(N(w)) !== -1; });
         });
         return corrobore.slice(0, 6); // corroboré par le fournisseur ; vide si rien ne colle → formulaire direct
+      }
+      // Repli ULYS / VINCI (télépéage) : la facture n'a ni plaque ni toujours un n° extractible → quand le
+      // mail vient d'Ulys/Vinci, on PROPOSE les factures Ulys SANS PDF (créées par l'API FP.ulysApi), la plus
+      // récente d'abord, pour rattacher le PDF à la bonne facture Ulys existante (sans doublon).
+      var hayU = N((it.from_email || '') + ' ' + (it.objet || ''));
+      var refF = A._norm((it.dossier_ref && it.dossier_ref.fournisseur) || '');
+      var estUlysMail = /ulys|vinciautoroutes|vinci/.test(hayU) || refF.indexOf('ulys') !== -1;
+      if (estUlysMail) {
+        var ulysSansPdf = r.data.filter(function (f) {
+          var frn = A._norm(f.fournisseur || '');
+          var isU = frn.indexOf('ulys') !== -1 || (f.type && String(f.type).toLowerCase() === 'ulys');
+          return isU && !f.file_id; // sans PDF
+        }).sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+        return ulysSansPdf.slice(0, 6);
       }
       return [];
     }).catch(function () { return []; });
@@ -1140,14 +1154,23 @@
     if (!f || !(window.FP && FP.uploadScan && FP.persist && FP.persist.update)) { err('Enregistrement en ligne indisponible.'); return; }
     if (btn) btn.disabled = true;
     var busy = (FP.busy ? FP.busy('Récupération du PDF…') : null);
+    var _fn = '';   // nom du fichier, capturé pour la MAJ locale après upload
     A._fetchPdfBlob(it).then(function (d) {
       if (busy && busy.update) busy.update('Enregistrement du document…');
+      _fn = d.filename;
       var file = new File([d.bytes], d.filename, { type: d.mime });
       return FP.uploadScan(file, 'factures').then(function (url) {
         if (!url) throw new Error('dépôt du PDF échoué');
-        return FP.persist.update('factures', f.id, { fileId: url, fileName: d.filename });
+        return FP.persist.update('factures', f.id, { fileId: url, fileName: d.filename }).then(function () { return url; });
       });
-    }).then(function () {
+    }).then(function (url) {
+      // MAJ LOCALE immédiate (FP_DATA) → le compteur « N facture(s) Ulys sans PDF » du panneau se
+      // décrémente tout de suite, sans attendre un rechargement. Puis re-render du panneau Ulys si présent.
+      try {
+        var lf = (window.FP_DATA && FP_DATA.factures || []).find(function (x) { return String(x.id) === String(f.id); });
+        if (lf) { lf.fileId = url; lf.fileName = _fn; }
+      } catch (e) {}
+      try { if (window.renderUlys) window.renderUlys(); else if (window.FP && FP.ulysRenderPanel) { var _el = document.getElementById('ulys-api-panel'); if (_el) FP.ulysRenderPanel(_el); } } catch (e) {}
       return A.majStatut(it.id, 'applique');
     }).then(function () {
       if (busy && busy.done) busy.done('✓ PDF joint à la facture.');

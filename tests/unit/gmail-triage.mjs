@@ -355,5 +355,27 @@ r = T.classify({
 }, ctx);
 check('V7. sinistre fort + 2 dossiers plaque → a_verifier', r.domaine === 'sinistre' && r.action === 'a_verifier', r);
 
+// V8) ULYS / VINCI AUTOROUTES — facture télépéage SANS plaque dans le mail → doit être RETENUE (domaine facture).
+r = T.classify({
+  id: 'ulys1', from: 'Facturation Vinci Autoroutes <noreply@vinci-autoroutes.com>', fromEmail: 'noreply@vinci-autoroutes.com',
+  subject: 'Votre facture de télépéage', snippet: 'Veuillez trouver votre facture ci-jointe.',
+  pdfs: [{ filename: 'Facture_MK02654543.pdf', attachmentId: 'a1' }], hasPdf: true,
+}, ctx);
+check('V8. facture Vinci Autoroutes (domaine) + PDF → facture_saisir, fournisseur Ulys', r.domaine === 'facture' && r.action === 'facture_saisir' && r.refs.fournisseur === 'Ulys', r);
+
+// V8b) Relevé Ulys mentionné dans l'objet + PDF → facture.
+r = T.classify({
+  id: 'ulys2', from: 'Ulys <service@ulys.com>', fromEmail: 'service@ulys.com',
+  subject: 'Relevé Ulys du mois', snippet: 'Votre relevé mensuel.', pdfs: [{ filename: 'releve.pdf', attachmentId: 'a2' }], hasPdf: true,
+}, ctx);
+check('V8b. relevé Ulys (objet) + PDF → facture', r.domaine === 'facture' && r.action === 'facture_saisir', r);
+
+// V8c) Pub Ulys SANS PDF → reste ignorée (pas de faux positif marketing).
+r = T.classify({
+  id: 'ulys3', from: 'Ulys <promo@ulys.com>', fromEmail: 'promo@ulys.com',
+  subject: 'Offre spéciale abonnement', snippet: 'Profitez de -20%.', pdfs: [], hasPdf: false,
+}, ctx);
+check('V8c. pub Ulys sans PDF → ignorée (pas facture)', r.action === 'ignore' && r.domaine !== 'facture', r);
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
