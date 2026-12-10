@@ -9225,7 +9225,7 @@ FP.settings = {
   // utilisateur normale (on ne supprime pas 12 congés d'un coup) → on le BLOQUE et on RESTAURE la clé
   // depuis la dernière valeur connue (snapshot serveur, sinon cache local). Une édition normale
   // (12 → 11 congés) n'est pas concernée (11 > 0).
-  _PRECIOUS: ['condConges', 'condSortie', 'condArrivee', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements', 'condDocs', 'revisionKmRef',
+  _PRECIOUS: ['condConges', 'condSortie', 'condArrivee', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements', 'ulysBadgeVeh', 'condDocs', 'revisionKmRef',
     'affectations', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
     'leasingContrats', 'localeaseContrats', 'loueurs', 'prestatairesPerso', 'prestataires',
     'vehMasse', 'vehNotes', 'vehRestit', 'vehEntree', 'vehCession', 'vehPneus', 'kmMajDates', 'antiPollDates',
@@ -9387,7 +9387,7 @@ FP.settings = {
     // CONFIG qui se remplacent en bloc — profil, societe, groupes, navOrder, sidebarLabels… — n'y sont PAS.)
     const COLLECTION_KEYS = new Set(['importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'amendeDemarche', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
       // — Données par CONDUCTEUR (mêmes maps que condDocs, oubliées → d'où la perte des congés) :
-      'condConges', 'condSortie', 'condArrivee', 'condLangues', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements',
+      'condConges', 'condSortie', 'condArrivee', 'condLangues', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements', 'ulysBadgeVeh',
       // — Historique & données par VÉHICULE :
       'affectations', 'affectationsArchive', 'antiPollDates', 'leasingDocs', 'leasingNumero', 'restitutionChecklist', 'controleStatuts', 'suiviFlotte', 'suiviColsPerso', 'vehRdvGarage', 'revisionKmRef', 'revSuivi',
       // — Données par SINISTRE :
@@ -17310,16 +17310,31 @@ FP.ulysApi = (function () {
     // 0) Lien EXPLICITE badge → conducteur (bouton « Relier », ou n° saisi sur la fiche conducteur /
     //    véhicule qui a écrit condBadgeUlys). C'est le signal le plus fort → priorité.
     if (bn && FP.conducteurParBadgeUlys) { try { const c = FP.conducteurParBadgeUlys(b.badgeNumber); if (c && c.key) { condKey = c.key; via = 'badge'; } } catch (e) {} }
-    // 1) Véhicule par immatriculation Ulys.
+    // 0-bis) OVERRIDE explicite badge→véhicule (boutons « Changer » / « Délier » du panneau Ulys) : PRIORITAIRE
+    //        sur l'immatriculation renvoyée par Ulys (sinon « Changer » n'a aucun effet, la plaque Ulys gagnant
+    //        toujours). Valeur = id véhicule ; valeur VIDE (clé présente) = délié = badge SANS véhicule (ex. badge
+    //        sans propriétaire). Clé absente = comportement par défaut (immat Ulys puis vehBadge).
+    let vehForced = false;
     try {
+      const ov = FP.settings.get().ulysBadgeVeh || {};
+      if (bn && Object.prototype.hasOwnProperty.call(ov, bn)) {
+        vehForced = true;
+        const vid = ov[bn];
+        if (vid) veh = (window.FP_DATA && FP_DATA.vehicules || []).find(v => String(v.id) === String(vid)) || null;
+        // vid vide → délié explicitement : on NE résout AUCUN véhicule (on saute les étapes 1 et 2).
+      }
+    } catch (e) {}
+    // 1) Véhicule par immatriculation Ulys (sauf override explicite).
+    if (!vehForced) try {
       const ni = FP.normImmat ? FP.normImmat(immat) : immat;
       if (ni) veh = (window.FP_DATA && FP_DATA.vehicules || []).find(v => (FP.normImmat ? FP.normImmat(v.immat) : v.immat) === ni) || null;
     } catch (e) {}
     // 2) Véhicule par n° de badge saisi sur une fiche VÉHICULE (« Badge télépéage » = settings.vehBadge)
     //    → utile quand Ulys n'a pas d'immat sur le badge mais que tu l'as rattaché à un véhicule dans PP.
-    if (!veh && bn) {
+    if (!vehForced && !veh && bn) {
       try { const vb = FP.settings.get().vehBadge || {}; for (const vid in vb) { if (FP.carteParts(vb[vid]).some(p => String(p).replace(/\D/g, '') === bn)) { veh = (window.FP_DATA && FP_DATA.vehicules || []).find(x => String(x.id) === String(vid)) || null; if (veh) break; } } } catch (e) {}
     }
+    const vehForcedNone = vehForced && !veh;
     if (!condKey && veh && veh.chauffeur) { try { condKey = FP.condKeyParNom(veh.chauffeur); if (condKey) via = 'véhicule'; } catch (e) {} }
     // Repli HISTORIQUE : véhicule ancien/vendu sans chauffeur actuel → on prend le DERNIER conducteur
     // connu dans l'historique d'affectation (FP.affectations) — la conso lui revient.
@@ -17331,7 +17346,7 @@ FP.ulysApi = (function () {
     }
     if (!condKey && det.assignment) { try { condKey = FP.condKeyParNom(det.assignment); if (condKey) via = 'affectation'; } catch (e) {} }
     let cond = null; if (condKey) { try { cond = FP.conducteursTous().find(c => c.key === condKey) || null; } catch (e) {} }
-    return { immat, veh, cond, condKey, via };
+    return { immat, veh, cond, condKey, via, vehForcedNone };
   }
 
   // Anomalies simples (Palier 1) : badge inactif encore affecté, immat hors flotte, badge non renseigné.
@@ -17385,6 +17400,16 @@ FP.ulysApi = (function () {
         FP.settings.save(s);
         return true;
       } catch (e) { return false; }
+    },
+    // OVERRIDE véhicule d'un badge (le véhicule est INDICATIF, le badge est nominatif) : settings.ulysBadgeVeh.
+    // vid = id véhicule → ce véhicule (prioritaire sur l'immat Ulys) ; vid '' ou null → DÉLIÉ (badge sans voiture).
+    // Prioritaire sur l'immatriculation renvoyée par Ulys dans matchBadge (sinon « Changer » resterait sans effet).
+    setVehBadge: function (badgeNumber, vid) {
+      try { const s = FP.settings.get(); s.ulysBadgeVeh = s.ulysBadgeVeh || {}; const bk = String(badgeNumber || '').replace(/\D/g, ''); if (!bk) return false; s.ulysBadgeVeh[bk] = vid ? String(vid) : ''; FP.settings.save(s); return true; } catch (e) { return false; }
+    },
+    // Revient au comportement PAR DÉFAUT (immat Ulys) : retire l'override (clé absente ≠ délié).
+    clearVehBadge: function (badgeNumber) {
+      try { const s = FP.settings.get(); const bk = String(badgeNumber || '').replace(/\D/g, ''); if (s.ulysBadgeVeh && Object.prototype.hasOwnProperty.call(s.ulysBadgeVeh, bk)) { delete s.ulysBadgeVeh[bk]; FP.settings.save(s); return true; } return false; } catch (e) { return false; }
     },
     // Importe les factures Ulys (en-tête HT/TVA/TTC) dans la table `factures` — MÊME pipeline que
     // les autres factures (anti-doublon, fournisseur « Ulys » → apparaît dans l'onglet Ulys). On
@@ -17536,16 +17561,17 @@ FP.ulysRenderPanel = function (el) {
       // RELIER MANUELLEMENT à un véhicule de la flotte : on écrit le n° de badge sur la fiche véhicule
       // (settings.vehBadge, même stockage que « Badge télépéage ») → le rapprochement se fait ensuite
       // tout seul (matchBadge étape 2), même quand Ulys ne donne pas l'immat (cas « Dépôt PXP »).
-      // Le véhicule est INDICATIF (le badge est nominatif, il suit le conducteur). On peut toujours le
-      // CHANGER (choisir une autre voiture) ou le DÉLIER (retirer le lien local badge→véhicule = settings.vehBadge).
-      // « Délier » n'a de sens que si le lien vient de PP (vehBadge) ; si la plaque vient d'Ulys lui-même, on le dit.
-      let vehLocal = false;
-      try { if (m.veh && b.badgeNumber) { const vb = (FP.settings.get().vehBadge || {})[m.veh.id]; const bn = String(b.badgeNumber).replace(/\D/g, ''); vehLocal = !!(vb && FP.carteParts(vb).some(p => String(p).replace(/\D/g, '') === bn)); } } catch (e) {}
+      // Le véhicule est INDICATIF (le badge est nominatif, il suit le conducteur). On peut TOUJOURS le
+      // CHANGER (choisir une autre voiture) ou le DÉLIER (badge sans voiture) — même quand la plaque vient
+      // d'Ulys : l'override (settings.ulysBadgeVeh, écrit par ces boutons) est prioritaire dans matchBadge.
       const vehCell = m.veh ? (FP.lienVehicule(m.veh.immat)
           + ' <button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" title="Rattacher ce badge à une autre voiture" data-uls-chgveh="' + esc(b.badgeNumber) + '">Changer</button>'
-          + (vehLocal ? ' <button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" title="Retirer le lien badge → véhicule (le badge reste nominatif)" data-uls-unveh="' + esc(b.badgeNumber) + '" data-uls-unveh-vid="' + esc(m.veh.id) + '">Délier</button>' : ''))
-        : ((det.immatriculation ? (esc(det.immatriculation) + ' <span class="fp-ech warn" style="font-size:.6rem">hors flotte</span> ') : '')
-          + '<button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" data-uls-linkveh="' + esc(b.badgeNumber) + '">Relier au véhicule…</button>');
+          + ' <button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" title="Badge sans véhicule (le badge reste nominatif ; sa consommation déjà enregistrée n\'est pas touchée)" data-uls-unveh="' + esc(b.badgeNumber) + '">Délier</button>')
+        : (m.vehForcedNone
+          ? ('<span class="text-slate-400" title="Ce badge n\'est rattaché à aucun véhicule">— aucun</span> '
+             + '<button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" data-uls-linkveh="' + esc(b.badgeNumber) + '">Relier au véhicule…</button>')
+          : ((det.immatriculation ? (esc(det.immatriculation) + ' <span class="fp-ech warn" style="font-size:.6rem">hors flotte</span> ') : '')
+             + '<button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" data-uls-linkveh="' + esc(b.badgeNumber) + '">Relier au véhicule…</button>'));
       return '<tr>'
         + '<td style="font-family:monospace;font-size:.8rem">' + esc(b.badgeNumber || '—') + '</td>'
         + '<td><span class="fp-ech ' + (actif ? 'ok' : 'neutral') + '">' + esc(b.state || '—') + '</span></td>'
@@ -17622,9 +17648,7 @@ FP.ulysRenderPanel = function (el) {
     // CHANGER le véhicule d'un badge : on retire d'abord TOUT lien local badge→véhicule (vehBadge), puis on
     // propose de choisir une autre voiture. Le badge reste nominatif (lié au conducteur) — la plaque est indicative.
     el.querySelectorAll('[data-uls-chgveh]').forEach(b => b.addEventListener('click', () => {
-      const num = b.getAttribute('data-uls-chgveh'); const bn = String(num).replace(/\D/g, '');
-      // Retire le badge de tous les véhicules qui le portaient (vehBadge) pour éviter un double lien.
-      try { const vb = FP.settings.get().vehBadge || {}; (window.FP_DATA && FP_DATA.vehicules || []).forEach(v => { if (vb[v.id] && FP.carteParts(vb[v.id]).some(p => String(p).replace(/\D/g, '') === bn)) { try { FP.removeNumCarteVehicule(v, 'vehBadge', num); } catch (e) {} } }); } catch (e) {}
+      const num = b.getAttribute('data-uls-chgveh');
       const vehs = (window.FP_DATA && FP_DATA.vehicules || []).slice().sort((x, y) => String(x.immat || '').localeCompare(String(y.immat || '')));
       if (!vehs.length) { FP.toast && FP.toast('Aucun véhicule en flotte.'); return; }
       const sel = document.createElement('select');
@@ -17635,18 +17659,20 @@ FP.ulysRenderPanel = function (el) {
       sel.addEventListener('change', () => {
         const vid = sel.value; if (!vid) { draw(); return; }
         const v = vehs.find(x => String(x.id) === String(vid)); if (!v) return;
-        if (FP.addNumCarteVehicule && FP.addNumCarteVehicule(v, 'vehBadge', num)) { FP.toast && FP.toast('Badge rattaché au véhicule ' + (v.immat || '') + ' ✓'); draw(); }
+        // OVERRIDE (prioritaire sur l'immat Ulys) → le changement est RÉELLEMENT visible, même si Ulys renvoie une plaque.
+        if (FP.ulysApi.setVehBadge(num, vid)) { FP.toast && FP.toast('Badge rattaché au véhicule ' + (v.immat || '') + ' ✓'); draw(); }
       });
       if (FP.searchSelect) { try { FP.searchSelect(sel, { placeholder: 'Tape une plaque…' }); } catch (e) {} }
       try { sel.focus(); } catch (e) {}
     }));
-    // DÉLIER le véhicule (retire le lien local badge→véhicule = vehBadge). Le badge reste nominatif.
+    // DÉLIER le véhicule : le badge n'est plus rattaché à AUCUNE voiture (override « aucun », prioritaire sur
+    // l'immat Ulys). Le badge reste nominatif ; la consommation déjà enregistrée n'est pas touchée.
     el.querySelectorAll('[data-uls-unveh]').forEach(b => b.addEventListener('click', async () => {
-      const num = b.getAttribute('data-uls-unveh'), vid = b.getAttribute('data-uls-unveh-vid');
-      const v = (window.FP_DATA && FP_DATA.vehicules || []).find(x => String(x.id) === String(vid)); if (!v) { draw(); return; }
-      const ok = FP.confirm ? await FP.confirm('Retirer le lien entre le badge ' + num + ' et le véhicule ' + (v.immat || '') + ' ?\n\nLe badge reste relié au conducteur ; seule la plaque indicative est retirée.') : true;
+      const num = b.getAttribute('data-uls-unveh');
+      const ok = FP.confirm ? await FP.confirm('Détacher le badge ' + num + ' de son véhicule ?\n\nLe badge ne sera rattaché à aucune voiture (il reste nominatif, lié au conducteur). La consommation déjà enregistrée n\'est pas supprimée.') : true;
       if (!ok) return;
-      try { FP.removeNumCarteVehicule(v, 'vehBadge', num); FP.toast && FP.toast('Lien véhicule retiré ✓'); draw(); } catch (e) { (FP.notifyError || FP.alert || alert)('Impossible de retirer ce lien véhicule.'); }
+      if (FP.ulysApi.setVehBadge(num, '')) { FP.toast && FP.toast('Véhicule détaché ✓'); draw(); }
+      else { (FP.notifyError || FP.alert || alert)('Impossible de détacher le véhicule.'); }
     }));
     // Relier MANUELLEMENT un badge non rapproché à N'IMPORTE QUEL conducteur (choisir OU créer) →
     // permet p.ex. de rattacher plusieurs badges au conducteur « Dépôt PXP ».
@@ -17679,7 +17705,9 @@ FP.ulysRenderPanel = function (el) {
       sel.addEventListener('change', () => {
         const vid = sel.value; if (!vid) return;
         const v = vehs.find(x => String(x.id) === String(vid)); if (!v) return;
-        if (FP.addNumCarteVehicule && FP.addNumCarteVehicule(v, 'vehBadge', num)) {
+        // OVERRIDE (prioritaire sur l'immat Ulys) → même source que « Changer », rend le rattachement visible
+        // et lève un éventuel « délié » précédent.
+        if (FP.ulysApi.setVehBadge(num, vid)) {
           FP.toast && FP.toast('Badge relié au véhicule ' + (v.immat || '') + ' ✓'); draw();
         }
       });
