@@ -190,3 +190,29 @@ test('drop d’un dossier : PAS de faux « type de fichier non accepté » (zone
   });
   expect(r.rejet).toBe(false);   // le handler global IGNORE la zone (data-no-fp-drop) → aucun faux rejet
 });
+
+test('bouton « Ajouter un dossier » : utilise showDirectoryPicker (vrai sélecteur de dossier) → arborescence conservée', async ({ page }) => {
+  await setup(page);
+  // On STUBE le vrai sélecteur de dossier (impossible à automatiser nativement) : un dossier « Attestations »
+  // avec un PDF à la racine + un PDF dans un sous-dossier. On vérifie que le clic bouton ouvre « Classer »
+  // avec le bon nom de dossier et l'arborescence (chemins) conservée.
+  const r = await page.evaluate(async () => {
+    const mkFile = (nm) => new File(['x'], nm, { type: 'application/pdf' });
+    const fileEntry = (nm) => ({ kind: 'file', getFile: async () => mkFile(nm) });
+    const dirEntry = (nm, children) => ({ kind: 'directory', name: nm, entries: async function* () { for (const [k, v] of children) yield [k, v]; } });
+    const root = dirEntry('Attestations', [
+      ['a.pdf', fileEntry('a.pdf')],
+      ['sub', dirEntry('sub', [['b.pdf', fileEntry('b.pdf')]])],
+    ]);
+    window.showDirectoryPicker = async () => root;   // stub du vrai sélecteur
+    document.getElementById('arcdoc-browse-folder').click();
+    await new Promise(r => setTimeout(r, 120));
+    const open = document.getElementById('arcdoc-ov').classList.contains('open');
+    const nfiles = document.getElementById('arcdoc-nfiles').textContent;
+    const folderName = (document.getElementById('arcdoc-foldername') || {}).value || '';
+    return { open, nfiles, folderName };
+  });
+  expect(r.open).toBe(true);                 // la fenêtre « Classer » s'ouvre (le bouton n'est plus un cul-de-sac)
+  expect(r.nfiles).toContain('2 fichiers');  // les 2 PDF (racine + sous-dossier) détectés
+  expect(r.folderName).toBe('Attestations'); // nom du dossier prérempli
+});
