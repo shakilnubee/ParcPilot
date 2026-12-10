@@ -491,6 +491,28 @@
         }
         A.paint(host);
       });
+    A._loadConn();   // état de la connexion Gmail (jeton révoqué, suivi en pause…) → bandeau clair, pas de silence
+  };
+
+  // Vérifie l'état LÉGER de la connexion Gmail (action serveur « status », aucun appel Gmail) et pose A._conn.
+  // → évite le trompeur « Rien à vérifier » quand c'est en réalité un jeton révoqué / une boîte déconnectée.
+  A._loadConn = function () {
+    try {
+      if (!(window.FP && FP.supabase)) return;
+      var soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+      FP.supabase.functions.invoke('gmail-read', { body: { action: 'status', societe: soc } }).then(function (r) {
+        var d = (r && r.data) || {};
+        var probleme = false, titre = '', detail = '';
+        if (r && r.error && !d.ok) { return; }                 // 403/erreur réseau → on ne bloque pas l'affichage
+        if (d.configured === false) { probleme = true; titre = 'Automatisation Gmail non configurée'; detail = 'Les mails de flotte ne sont pas récupérés sur cette plateforme.'; }
+        else if (d.connected === false) { probleme = true; titre = 'Aucune boîte Gmail connectée'; detail = 'Connecte une boîte dans Paramètres pour voir tes mails de flotte ici.'; }
+        else if (d.revoked) { probleme = true; titre = 'Connexion Gmail à renouveler'; detail = 'Le lien avec Gmail a expiré ou a été révoqué — reconnecte la boîte pour reprendre la récupération automatique des mails (factures, amendes, sinistres…).'; }
+        else if (d.syncErreur) { probleme = true; titre = 'Erreur de synchronisation Gmail'; detail = String(d.syncErreur); }
+        else if (d.suiviActif === false) { probleme = true; titre = 'Suivi Gmail en pause'; detail = 'Réactive le suivi dans Paramètres pour reprendre la détection des mails.'; }
+        A._conn = { probleme: probleme, titre: titre, detail: detail, raw: d };
+        if (probleme && A._host) { try { A.paint(A._host); } catch (e) {} }
+      }).catch(function () {});
+    } catch (e) {}
   };
 
   // Un item « à reprendre » = ancienne proposition de FACTURE confirmée AVANT le correctif du parcours
@@ -539,10 +561,19 @@
       cleanup = '<div class="gav-clean"><span>Ces <b>' + nSort + '</b> e-mail' + (nSort > 1 ? 's' : '') + ' ont été <b>envoyés par Parc Pilot</b>. Les retirer ne touche ni les mails Gmail, ni les vraies réponses, ni le journal des envois.</span>'
         + '<button type="button" class="btn btn-dark gav-clean-go">🧹 Tout retirer de la file (' + nSort + ')</button></div>';
     }
+    // BANDEAU CONNEXION : au lieu d'un silencieux « Rien à vérifier », on affiche l'état réel de la boîte
+    // Gmail (jeton révoqué / non connecté / suivi en pause / erreur de synchro) + un lien pour reconnecter.
+    var connB = '';
+    if (A._conn && A._conn.probleme) {
+      connB = '<div class="gav-clean" style="background:#FEF3C7;border-color:#FDE68A;color:#92400E">'
+        + '<span>⚠️ <b>' + esc(A._conn.titre) + '</b> — ' + esc(A._conn.detail) + '</span>'
+        + '<a href="parametres.html" class="btn btn-dark" style="white-space:nowrap;text-decoration:none">Reconnecter Gmail</a></div>';
+    }
     var sel = items.filter(function (x) { return x.id === A._selId; })[0] || null;
+    var pbTxt = (A._conn && A._conn.probleme) ? ('<br><span style="font-size:.78rem;color:#B45309">La récupération des mails est interrompue : ' + esc(A._conn.titre.toLowerCase()) + ' (voir le bandeau ci-dessus).</span>') : '<br><span style="font-size:.78rem">Les mails de flotte détectés apparaîtront ici.</span>';
     var emptyMsg = A._q
       ? '<div class="gav-empty">Aucun mail trouvé pour « ' + esc(A._q) + ' ».</div>'
-      : '<div class="gav-empty">Rien ' + (A._state === 'a_verifier' ? 'à vérifier' : 'dans cette vue') + ' pour le moment.<br><span style="font-size:.78rem">Les mails de flotte détectés apparaîtront ici.</span></div>';
+      : '<div class="gav-empty">Rien ' + (A._state === 'a_verifier' ? 'à vérifier' : 'dans cette vue') + ' pour le moment.' + pbTxt + '</div>';
     var list = items.length ? items.map(function (it) { return A.listItemHtml(it, A._selId); }).join('') : emptyMsg;
     var searchBar = '<div class="gav-search">'
       + '<input id="gav-q" type="search" placeholder="Rechercher un mail…" value="' + esc(A._q) + '" autocomplete="off" spellcheck="false">'
@@ -552,7 +583,7 @@
     var md = '<div class="gav-md' + (A._showDetail ? ' show-detail' : '') + '">'
       + leftCol
       + '<div class="gav-detail">' + A.detailHtml(sel) + '</div></div>';
-    host.innerHTML = '<div class="card p-5"><div class="gav-wrap">' + bar + cleanup + md + '</div></div>';
+    host.innerHTML = '<div class="card p-5"><div class="gav-wrap">' + bar + connB + cleanup + md + '</div></div>';
     try { window.lucide && lucide.createIcons && lucide.createIcons(); } catch (e) {}
     A.wire(host);
     // Garde le focus dans la recherche pendant la frappe (le re-rendu recrée l'input).

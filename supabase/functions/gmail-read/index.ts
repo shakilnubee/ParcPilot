@@ -148,6 +148,27 @@ Deno.serve(async (req) => {
   const { data: conx } = await admin.from("gmail_connexions").select("refresh_token,email,created_at").eq("societe", societe).maybeSingle();
   if (!conx || !conx.refresh_token) return json({ ok: true, configured: true, connected: false, messages: [], error: "Aucune boîte Gmail connectée pour cette société." });
 
+  // ---- status : état LÉGER de la connexion (AUCUN appel Gmail) → l'UI affiche une erreur claire
+  //      (« jeton révoqué », « jamais synchronisé ») au lieu d'un silencieux « Rien à vérifier ».
+  //      Placé AVANT l'échange de jeton : si le jeton est révoqué, accessTokenFrom lèverait un 502. ----
+  if (action === "status") {
+    const { data: full } = await admin.from("gmail_connexions")
+      .select("email,created_at,sync_erreur,derniere_sync,suivi_actif,watch_label_name")
+      .eq("societe", societe).maybeSingle();
+    const se = full ? String(full.sync_erreur || "") : "";
+    const revoked = /invalide|r[ée]voqu|revoked|invalid_grant|reconnect/i.test(se);
+    return json({
+      ok: true, configured: true, connected: true,
+      email: (full && full.email) || conx.email || null,
+      syncErreur: se || null,
+      revoked,
+      derniereSync: (full && full.derniere_sync) || null,
+      suiviActif: full ? (full.suivi_actif !== false) : true,
+      label: (full && full.watch_label_name) || null,
+      depuis: (full && full.created_at) || conx.created_at || null,
+    });
+  }
+
   let access: string;
   try { access = await accessTokenFrom(String(conx.refresh_token), CLIENT_ID, CLIENT_SECRET); }
   catch (e) { return json({ ok: false, configured: true, connected: true, error: String((e as Error).message || e) }, 502); }
