@@ -549,7 +549,13 @@
     var bar = '<div class="gav-bar">'
       + '<span style="font-weight:800;color:var(--fp-primary)">📨 À vérifier (mails)</span>'
       + '<span class="gav-statut" style="background:#FEE2E2;color:#B91C1C">' + nA + ' en attente</span>'
-      + '<select id="gav-filter" class="text-sm border border-slate-200 rounded-lg px-2 py-1" style="margin-left:auto">'
+      // RÉCUPÉRER (backfill) : relit Gmail sur une fenêtre choisie (même anciens/archivés) et re-trie — utile
+      // après une reconnexion, ou pour rattraper des factures/amendes reçues avant la connexion de la boîte.
+      + '<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px">'
+      + '<select id="gav-bf-days" class="text-sm border border-slate-200 rounded-lg px-2 py-1" title="Période à récupérer dans Gmail"><option value="30">30 jours</option><option value="90" selected>90 jours</option><option value="365">1 an</option></select>'
+      + '<button type="button" id="gav-backfill" class="btn btn-outline" style="padding:4px 10px;font-size:12px;white-space:nowrap" title="Relire Gmail sur cette période (même mails anciens ou archivés) et re-trier : récupère les factures, amendes, sinistres… non encore remontés">⟳ Récupérer les mails</button>'
+      + '</span>'
+      + '<select id="gav-filter" class="text-sm border border-slate-200 rounded-lg px-2 py-1">'
       + filtOpts.map(function (o) { var p = o.split('|'); return '<option value="' + p[0] + '"' + (p[0] === A._state ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
       + '</select></div>';
     // Bandeau de NETTOYAGE : propose de retirer d'un coup les e-mails envoyés par Parc Pilot (copies) de la file.
@@ -594,6 +600,35 @@
   A.wire = function (host) {
     var f = document.getElementById('gav-filter');
     if (f) f.addEventListener('change', function () { A._state = f.value; A._selId = null; A._showDetail = false; A.paint(host); });
+    // RÉCUPÉRER (backfill) : relance la synchro Gmail sur la fenêtre choisie, puis recharge la file.
+    var bf = document.getElementById('gav-backfill');
+    if (bf) bf.addEventListener('click', function () {
+      if (bf.disabled) return;
+      var days = 90; try { days = Number((document.getElementById('gav-bf-days') || {}).value) || 90; } catch (e) {}
+      var soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+      bf.disabled = true; var old = bf.innerHTML; bf.innerHTML = '⟳ Récupération…';
+      try { (FP.busy ? FP.busy('Récupération des mails Gmail…') : 0); } catch (e) {}
+      FP.supabase.functions.invoke('gmail-actions', { body: { action: 'run', backfillDays: days, societe: soc } }).then(function (r) {
+        try { (FP.busyStop ? FP.busyStop() : 0); } catch (e) {}
+        var d = (r && r.data) || {};
+        if ((r && r.error) || d.ok === false || d.run === false) {
+          var m = (r && r.error && r.error.message) || d.info || 'Récupération impossible.';
+          // Jeton révoqué → message clair + on recharge l'état de connexion (bandeau).
+          err(/jeton|invalide|r[ée]voqu|revoked|non connect/i.test(String(m)) ? 'Connexion Gmail à renouveler — reconnecte la boîte dans Paramètres, puis réessaie.' : ('Récupération : ' + m));
+          try { A._loadConn(); } catch (e) {}
+          bf.disabled = false; bf.innerHTML = old; return;
+        }
+        var ps = Array.isArray(d.par_societe) ? d.par_societe : [];
+        var mine = ps.filter(function (x) { return x && x.societe === soc; })[0] || ps[0] || {};
+        var nb = Number(mine.proposes || 0);
+        toast(nb ? (nb + ' mail' + (nb > 1 ? 's' : '') + ' de flotte récupéré' + (nb > 1 ? 's' : '') + ' ✓') : 'Aucun nouveau mail de flotte sur cette période.');
+        bf.disabled = false; bf.innerHTML = old;
+        A.render(host);   // recharge la file (les nouvelles propositions apparaissent)
+      }).catch(function (e) {
+        try { (FP.busyStop ? FP.busyStop() : 0); } catch (e2) {}
+        err('Récupération impossible : ' + (e && e.message || e)); bf.disabled = false; bf.innerHTML = old;
+      });
+    });
     var cs = host.querySelector('.gav-clean-see'); if (cs) cs.addEventListener('click', function () { A._state = 'sortantpp'; A._selId = null; A._showDetail = false; A.paint(host); });
     var cg = host.querySelector('.gav-clean-go'); if (cg) cg.addEventListener('click', function () { A.retirerSortantsPP(host); });
     // Recherche : filtre à la frappe (débouncé), garde le focus, croix pour effacer.
