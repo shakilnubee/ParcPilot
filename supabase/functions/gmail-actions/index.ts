@@ -190,7 +190,12 @@ Deno.serve(async (req) => {
 
     const startedAt = new Date().toISOString();
     const onlySoc = String((body as Record<string, unknown>).societe || "").trim();
-    const maxMsg = Math.min(Math.max(Number((body as Record<string, unknown>).max || 40) || 40, 1), 60);
+    // BACKFILL (rattrapage) : fenêtre en jours (0 = synchro normale depuis la date de connexion). En backfill
+    // on IGNORE le plancher created_at (on remonte plus loin) ET on RE-TRIE même les mails déjà « ignorés »
+    // (la règle de tri a pu changer, ex. Ulys) — sans jamais dupliquer une proposition (upsert id ignore-dup).
+    const backfillDays = Math.min(Math.max(Number((body as Record<string, unknown>).backfillDays || 0) || 0, 0), 400);
+    const backfill = backfillDays > 0;
+    const maxMsg = Math.min(Math.max(Number((body as Record<string, unknown>).max || 40) || 40, 1), backfill ? 120 : 60);
 
     // select('*') → tolère l'absence des colonnes de config (watch_label_*, suivi_actif…) avant migration.
     let q = admin.from("gmail_connexions").select("*");
@@ -206,7 +211,10 @@ Deno.serve(async (req) => {
       if (c.suivi_actif === false) { (res as Record<string, unknown>).pause = true; parSociete.push(res); continue; }
       try {
         const access = await accessTokenFrom(String(c.refresh_token), CLIENT_ID, CLIENT_SECRET);
-        const since = Math.floor(new Date(c.created_at || Date.now()).getTime() / 1000);
+        // Plancher : normalement la date de connexion ; en BACKFILL on remonte « now - N jours » (rattrapage).
+        const since = backfill
+          ? (Math.floor(Date.now() / 1000) - backfillDays * 86400)
+          : Math.floor(new Date(c.created_at || Date.now()).getTime() / 1000);
         // Sources = « Principale » + libellé surveillé propre à la société (même archivé), Promotions /
         // Réseaux sociaux TOUJOURS exclus — requête SOURCE UNIQUE partagée avec le « Tester la config ».
         const query = T.gmailQuery({ sinceUnix: since, labelName: c.watch_label_name || "" });
@@ -256,11 +264,15 @@ Deno.serve(async (req) => {
         };
 
         for (const id of uniq) {
-          // Claim idempotent : n'insère la clé que si neuve (sinon déjà traité).
+          const dkey = T.cleIdempotence(id, null);
+          // Claim idempotent : n'insère la clé que si neuve (sinon déjà traité). En BACKFILL, on RE-TRIE même
+          // un mail déjà claimé (la règle de tri a pu changer) : on ne saute pas, mais on ne duplique jamais
+          // une proposition (upsert gmail_a_verifier par id, ignore-duplicates).
           const { data: claimed } = await admin.from("gmail_traites")
-            .upsert({ dedup_key: T.cleIdempotence(id, null), societe: soc, message_id: id, resultat: "propose" }, { onConflict: "dedup_key", ignoreDuplicates: true })
+            .upsert({ dedup_key: dkey, societe: soc, message_id: id, resultat: "propose" }, { onConflict: "dedup_key", ignoreDuplicates: true })
             .select();
-          if (!claimed || !claimed.length) { res.deja++; continue; }
+          const isNew = !!(claimed && claimed.length);
+          if (!isNew && !backfill) { res.deja++; continue; }
 
           const mr = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=full`, { headers: { Authorization: `Bearer ${access}` } });
           if (!mr.ok) { res.erreurs++; continue; }
@@ -271,11 +283,13 @@ Deno.serve(async (req) => {
           res.lus++;
           if (decision.domaine === "horsflotte" || decision.action === "ignore") {
             res.ignores++;
-            await admin.from("gmail_traites").update({ resultat: "ignore", action: decision.action }).eq("dedup_key", T.cleIdempotence(id, null));
+            await admin.from("gmail_traites").update({ resultat: "ignore", action: decision.action }).eq("dedup_key", dkey);
             continue;
           }
           const prop = T.buildProposal(parsed, decision, soc);
           await admin.from("gmail_a_verifier").upsert(prop, { onConflict: "id", ignoreDuplicates: true });
+          // Backfill : un mail autrefois « ignoré » redevient une proposition → on aligne son claim.
+          if (!isNew) { try { await admin.from("gmail_traites").update({ resultat: "propose", action: decision.action }).eq("dedup_key", dkey); } catch (_) { /* best-effort */ } }
           res.proposes++;
         }
         // Nouveaux mails « à vérifier » détectés → NOTIFICATION PUSH au(x) gestionnaire(s) de la société
