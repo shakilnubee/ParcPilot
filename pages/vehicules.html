@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261210f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261210g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261210f">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261210g">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261210f"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261210g"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261210f">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261210g">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1305,8 +1305,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261210f"></script>
-<script src="../assets/js/supabase-client.js?v=20261210f"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261210g"></script>
+<script src="../assets/js/supabase-client.js?v=20261210g"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1322,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261210f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261210g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261210f"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261210f"></script>
+<script src="../assets/js/fleet-docs.js?v=20261210g"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261210g"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261210f"></script><script>
+<script src="../assets/js/app.min.js?v=20261210g"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -4097,17 +4097,28 @@
     const notesListHTML = _notes.length
       ? FP.clampList(_notes.map((n, idx) => `<div class="flex justify-between items-start gap-2 py-1.5 border-b border-slate-100"><div><div class="text-xs text-slate-400">${_noteMeta(n)}</div><div class="text-sm text-slate-700">${escapeHtml(n.text || '')}</div></div><button class="p-1 text-slate-300 hover:text-red-600" data-note-del="${idx}" title="Supprimer">✕</button></div>`))
       : '<p class="text-xs text-slate-400">Aucune note pour ce véhicule.</p>';
+    // ⚠️ LECTURE SEULE : les cartes/badges se gèrent UNIQUEMENT sur la fiche CONDUCTEUR (source unique).
+    // Ici on AFFICHE les cartes/badges du conducteur affecté au véhicule + un lien vers sa fiche pour les gérer.
+    let carteInnerRO;
+    if (_condLie) {
+      const _roChip = (p) => `<span style="display:inline-block;padding:2px 9px;border:1px solid var(--fp-border);border-radius:9999px;font-size:.8rem;font-family:monospace;background:var(--fp-surface,#f8fafc);color:var(--fp-primary,#0b1220)">${escapeHtml(p)}</span>`;
+      const _lignes = (FP.prestataires ? FP.prestataires() : []).map(p => {
+        const parts = FP.carteParts ? FP.carteParts(FP.condNum ? FP.condNum(_condLie, p.numKey) : '') : [];
+        if (!parts.length) return '';
+        const lbl = (p.type === 'peage' ? 'Badge télépéage' : 'Carte carburant');
+        return `<div class="flex flex-col gap-1"><span class="text-slate-600">${lbl} <b>${escapeHtml(p.nom)}</b></span><div class="flex flex-wrap gap-1.5">${parts.map(_roChip).join('')}</div></div>`;
+      }).filter(Boolean).join('');
+      const _nomCond = escapeHtml(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur);
+      carteInnerRO = `<div class="text-sm space-y-2.5 mt-3">${_lignes || '<p class="text-xs text-slate-400">Aucune carte ni badge enregistré pour ce conducteur.</p>'}</div>
+        <p class="text-xs text-slate-400 mt-2" style="line-height:1.45">🔗 Les <b>cartes et badges sont rattachés au CONDUCTEUR</b> (${_nomCond}) — ils le suivent même s'il change de voiture. On les ajoute / modifie sur sa fiche.</p>
+        <a href="conducteurs.html?cond=${encodeURIComponent(_condLie)}" class="btn btn-outline text-xs" style="display:inline-flex;align-items:center;gap:.4rem;margin-top:.15rem"><i data-lucide="id-card" class="w-3.5 h-3.5"></i> Gérer sur la fiche conducteur</a>`;
+    } else {
+      carteInnerRO = `<p class="text-xs text-slate-400 mt-3" style="line-height:1.45">Aucun conducteur affecté — les <b>cartes et badges sont rattachés aux conducteurs</b>. Assigne un chauffeur à ce véhicule pour voir ici ses cartes et badges.</p>`;
+    }
     const infoNotesHTML = `
       <div class="fp-panel">
         <div class="font-semibold mb-2 text-slate-900 border-b border-slate-200 pb-1 flex items-center gap-2"><i data-lucide="credit-card" class="w-4 h-4"></i> Carte carburant & télépéage</div>
-        <div class="text-sm space-y-2 mt-3">
-          <div class="flex flex-col gap-1.5"><span class="text-slate-600">Carte carburant (n°)</span>${FP.badgeChipsHTML({ scope: 'veh', numkey: 'vehCarteCarb', vehid: v.id, placeholder: 'N° de carte…' })}</div>
-          <div class="flex justify-between items-center gap-2"><span class="text-slate-600">Carte carburant — expire le</span><input type="date" class="veh-carte" data-k="vehCarteCarbExp" data-id="${v.id}" value="${escapeHtml(_cce)}" style="${_inp}"></div>
-          <div class="flex justify-between items-center gap-2"><span class="text-slate-600">Fournisseur carburant</span><input class="veh-carte" data-k="vehFournCarb" data-id="${v.id}" value="${escapeHtml(_fc)}" placeholder="ex. TotalEnergies" style="${_inp}"></div>
-          <div class="flex flex-col gap-1.5"><span class="text-slate-600">Badge télépéage (n°)</span>${FP.badgeChipsHTML({ scope: 'veh', numkey: 'vehBadge', vehid: v.id, placeholder: 'N° de badge…' })}</div>
-          <div class="flex justify-between items-center gap-2"><span class="text-slate-600">Badge télépéage — expire le</span><input type="date" class="veh-carte" data-k="vehBadgeExp" data-id="${v.id}" value="${escapeHtml(_bte)}" style="${_inp}"></div>
-        </div>
-        <p class="text-xs text-slate-400 mt-2" style="line-height:1.45">🏠 <b>C'est ici la « maison » du n° de carte / badge</b> — on l'ajoute et le modifie sur cette fiche véhicule. ${_condLie ? `Il apparaît <b>automatiquement</b> sur la fiche du conducteur (${escapeHtml(FP.prenomAffiche?FP.prenomAffiche(v.chauffeur):v.chauffeur)}, en lecture seule) et dans Contrats, et rattache sa conso Total&nbsp;Fleet / Ulys au bon conducteur.` : `Assigne un <b>chauffeur</b> à ce véhicule pour qu'il apparaisse aussi sur sa fiche conducteur et que sa conso lui soit rattachée automatiquement.`}</p>
+        ${carteInnerRO}
       </div>
       <div class="fp-panel">
         <div class="font-semibold mb-2 text-slate-900 border-b border-slate-200 pb-1 flex items-center gap-2"><i data-lucide="sticky-note" class="w-4 h-4"></i> Notes / journal</div>
@@ -5828,6 +5839,10 @@
   }
   populateEntiteFilters();
   document.addEventListener('fp:data-ready', populateEntiteFilters);
+  // Migration douce (une fois) : recopie vers la fiche CONDUCTEUR les n° de carte/badge qui n'existaient
+  // que côté véhicule (vehCarteCarb/vehBadge) → la fiche conducteur devient la source unique. 100% additif.
+  (function(){ var _mig = function(){ try { if (window.FP && FP.migrerCartesVehVersCond) FP.migrerCartesVehVersCond(); } catch(e){} };
+    document.addEventListener('fp:data-ready', _mig); setTimeout(_mig, 400); })();
   // Revenir à sa place (défilement de la LISTE) en fermant une fiche — helper commun FP.viewState
   // (restaure uniquement au RETOUR d'une fiche conducteur/véhicule ou via Précédent, jamais sinon).
   (function(){ if (!(window.FP && FP.viewState)) return; let _vsY = 0, _vsR = false;

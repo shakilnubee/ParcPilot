@@ -6245,6 +6245,35 @@ FP.setNumCarteVehicule = (v, vehKey, val) => {
   if (condKey && condMapKey) { s[condMapKey] = s[condMapKey] || {}; if (val) s[condMapKey][condKey] = val; else delete s[condMapKey][condKey]; }
   FP.settings.save(s);
 };
+// MIGRATION DOUCE (une fois par société / appareil) : les n° de carte/badge qui n'existaient QUE côté
+// VÉHICULE (settings.vehCarteCarb / vehBadge) sont recopiés sur la fiche du CONDUCTEUR affecté — la fiche
+// conducteur devient la SOURCE UNIQUE. 100 % ADDITIF : addCondNum n'écrase jamais et ne retire rien ; les
+// n° par véhicule sont CONSERVÉS (repli conso en dernier recours). Idempotent (flag localStorage par société).
+// ⚠️ Ne tourne qu'APRÈS le chargement des données serveur (FP_DATA prêt) ; sinon on réessaie au prochain appel.
+FP.migrerCartesVehVersCond = function () {
+  try {
+    const soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+    const FLAG = 'fp_cartes_veh_mig_' + soc;
+    try { if (localStorage.getItem(FLAG) === '1') return 0; } catch (e) {}
+    const vehs = (window.FP_DATA && FP_DATA.vehicules) || []; if (!vehs.length) return 0;  // données pas prêtes
+    const s = FP.settings.get();
+    const MAP = FP.carteCondMap ? FP.carteCondMap() : (FP.CARTE_COND_MAP || {});
+    let n = 0;
+    vehs.forEach(v => {
+      const condKey = FP.condKeyDuVehicule && FP.condKeyDuVehicule(v); if (!condKey) return;
+      Object.keys(MAP).forEach(vehKey => {
+        const condMapKey = MAP[vehKey]; const raw = (s[vehKey] || {})[v.id]; if (!raw) return;
+        FP.carteParts(raw).forEach(p => {
+          // Existence = valeur BRUTE sur le conducteur (PAS FP.condNum, qui inclut le repli véhicule → faux positif).
+          const cur = FP.carteParts(((FP.settings.get()[condMapKey]) || {})[condKey] || '');
+          if (!cur.some(q => FP.normCarte(q) === FP.normCarte(p))) { if (FP.addCondNum && FP.addCondNum(condKey, condMapKey, p)) n++; }
+        });
+      });
+    });
+    try { localStorage.setItem(FLAG, '1'); } catch (e) {}
+    return n;
+  } catch (e) { return 0; }
+};
 // Lu depuis une fiche CONDUCTEUR : n° enregistré sur le conducteur, sinon repli d'affichage sur un
 // n° saisi par le passé sur un VÉHICULE qu'il conduit (pour que les deux fiches montrent la même
 // valeur avant première édition). condMapKey ∈ { 'condCarteTotal', 'condBadgeUlys' }.
