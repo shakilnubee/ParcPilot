@@ -233,13 +233,24 @@ Deno.serve(async (req) => {
         const uniq = ids.filter((x, i) => ids.indexOf(x) === i);
 
         // Contexte société (vehicules + amendes + expéditeurs connus + DOSSIERS SINISTRES).
-        const [{ data: vehs }, { data: ams }, { data: conds }, { data: sinFacts }, { data: cfgRows }] = await Promise.all([
+        const [{ data: vehs }, { data: ams }, { data: conds }, { data: sinFacts }, { data: cfgRows }, { data: factPdf }] = await Promise.all([
           admin.from("vehicules").select("immat").eq("societe", soc),
           admin.from("amendes").select("numero_avis").eq("societe", soc),
           admin.from("conducteurs").select("email").eq("societe", soc),
           admin.from("factures").select("id,vehicule_immat").eq("societe", soc).eq("type", "sinistre"),
           admin.from("app_settings").select("id,data").in("id", [soc, "global"]),
+          admin.from("factures").select("numero_facture,file_id").eq("societe", soc),
         ]);
+        // GARDE ANTI-DOUBLON (backfill surtout) : ne pas re-proposer une facture DÉJÀ ENREGISTRÉE **ET COMPLÈTE**
+        // (file_id présent = PDF attaché). ⚠️ On garde celles SANS PDF (ex. factures Ulys créées par l'API) pour
+        // que le mail remonte et qu'on puisse rattacher son PDF. Match par n° de facture (≥ 7 car. = distinctif).
+        const factNumAvecPdf = new Set<string>();
+        (factPdf || []).forEach((f: Record<string, unknown>) => {
+          if (String(f.file_id || "").trim()) {
+            const n = String(f.numero_facture || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+            if (n.length >= 7) factNumAvecPdf.add(n);
+          }
+        });
         const knownSenders = (conds || [])
           .map((c2: Record<string, unknown>) => String(c2.email || "").toLowerCase().trim())
           .filter((e: string) => e.indexOf("@") > 0);
@@ -294,6 +305,19 @@ Deno.serve(async (req) => {
             res.ignores++;
             await admin.from("gmail_traites").update({ resultat: "ignore", action: decision.action }).eq("dedup_key", dkey);
             continue;
+          }
+          // ANTI-DOUBLON facture : si un n° de facture lisible dans l'objet/snippet correspond à une facture
+          // DÉJÀ ENREGISTRÉE AVEC SON PDF → on ne re-propose pas (évite d'encombrer la file sur un gros backfill).
+          // Les factures sans PDF (Ulys…) ne sont PAS dans le set → elles remontent toujours pour rattacher le PDF.
+          if (decision.domaine === "facture" && factNumAvecPdf.size) {
+            const hayNum = (String(parsed.subject || "") + " " + String(parsed.snippet || "")).toUpperCase().replace(/[^A-Z0-9]/g, "");
+            let dejaComplet = false;
+            if (hayNum) { for (const n of factNumAvecPdf) { if (hayNum.indexOf(n) !== -1) { dejaComplet = true; break; } } }
+            if (dejaComplet) {
+              res.deja++;
+              await admin.from("gmail_traites").update({ resultat: "ignore", action: "doublon-pdf" }).eq("dedup_key", dkey);
+              continue;
+            }
           }
           const prop = T.buildProposal(parsed, decision, soc);
           await admin.from("gmail_a_verifier").upsert(prop, { onConflict: "id", ignoreDuplicates: true });
