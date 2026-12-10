@@ -5351,7 +5351,35 @@ FP.purgeCondKey = function (key) {
     if (changed) FP.settings.save(s);
     // Table des congés (source) : supprime aussi les congés de ce conducteur.
     try { if (FP.persist && FP.persist.rpc) { const soc = FP._condSocForDb(); FP.persist.rpc(FP.congesTable.FN_REMPLACER, { p_societe: soc, p_cond_key: key, p_conges: [] }, { table: 'driver_absences', remplace: 'conges:' + soc + ':' + key }); } } catch (e) {}
+    // ⚠️ Liaison véhicule → conducteur SUPPRIMÉ : le champ `vehicules.chauffeur` (texte) reste pointé sur
+    // l'ancien nom → un badge/une carte paraît encore « relié » (repli véhicule). On vide le chauffeur des
+    // véhicules qui désignaient EXACTEMENT ce conducteur supprimé (match par clé normalisée), pour ne plus
+    // orpheliner. Le n° de badge reste sur le véhicule (il lui appartient) mais ne résout plus personne
+    // (grâce à la garde _condOut). Historique d'affectation (vehicle_assignments) conservé.
+    try { FP.purgeCondChauffeurVehicules(key); } catch (e) {}
   } catch (e) { console.warn('[purgeCondKey]', e); }
+};
+// Vide `vehicules.chauffeur` pour TOUS les véhicules dont le chauffeur désigne la clé conducteur `key`
+// (conducteur supprimé). Utilisé par purgeCondKey (suppression) ET par l'assainissement Ulys au chargement.
+// Ne touche QUE les véhicules dont le chauffeur correspond exactement à `key` → aucun véhicule à conducteur
+// actif différent n'est impacté. Renvoie le nombre de véhicules nettoyés.
+FP.purgeCondChauffeurVehicules = function (key) {
+  if (!key) return 0;
+  let n = 0;
+  try {
+    const vehs = (window.FP_DATA && Array.isArray(FP_DATA.vehicules)) ? FP_DATA.vehicules : [];
+    vehs.forEach(v => {
+      const ch = v && v.chauffeur ? String(v.chauffeur).trim() : '';
+      if (!ch || ch === '—') return;
+      let k = null; try { k = FP.condKeyParNom ? FP.condKeyParNom(ch) : null; } catch (e) {}
+      if (k && k === key) {
+        v.chauffeur = '';
+        try { if (FP.persist && FP.persist.update && v.id != null) FP.persist.update('vehicules', v.id, { chauffeur: '' }); } catch (e) {}
+        n++;
+      }
+    });
+  } catch (e) { console.warn('[purgeCondChauffeurVehicules]', e); }
+  return n;
 };
 // Le conducteur `condKey` est-il en congé à la date ISO (bornes incluses) ? Renvoie le congé couvrant, ou null.
 FP.congeCouvrant = (condKey, dateISO) => {
@@ -6129,11 +6157,36 @@ FP._condParNumero = (settingKey, lu) => {
     }
   } catch (e) {}
   return null; // 0 ou ≥2 correspondances → on laisse le repli nom/plaque décider
-  function _condOut(key) { let name = key; try { const all = FP.conducteursTous ? FP.conducteursTous() : FP.conducteurs.list(); const c = all.find(x => x.key === key); if (c) name = FP.conducteurs.displayName(c); } catch (e) {} return { key, name }; }
+  // ⚠️ GARDE « conducteur ACTIF » : on ne résout un n° de carte/badge que vers un conducteur qui EXISTE
+  // ENCORE (fiche présente). Sinon (conducteur supprimé) → null : un badge ne doit plus jamais apparaître
+  // « relié » à une fiche disparue (bug Samila/Samira : badge orphelin resté « relié » via le véhicule).
+  function _condOut(key) { try { const all = FP.conducteursTous ? FP.conducteursTous() : (FP.conducteurs && FP.conducteurs.list ? FP.conducteurs.list() : []); const c = all.find(x => x.key === key); return c ? { key, name: FP.conducteurs.displayName(c) } : null; } catch (e) { return null; } }
 };
 // Conducteur associé à un n° de carte Total / badge Ulys enregistré sur une fiche conducteur (ou null).
 FP.conducteurParCarteTotal = (lu) => FP._condParNumero('condCarteTotal', lu);
 FP.conducteurParBadgeUlys  = (lu) => FP._condParNumero('condBadgeUlys', lu);
+// Résolution « DIRECTE » d'un badge Ulys : UNIQUEMENT via le lien explicite stocké sur une FICHE CONDUCTEUR
+// (settings.condBadgeUlys[condKey]), SANS le repli véhicule, ET seulement si le conducteur EXISTE encore.
+// Sert à distinguer, dans le panneau Ulys, un badge « relié » (vert, lien explicite) d'un conducteur
+// seulement DÉDUIT via le véhicule (orange, à confirmer). Renvoie { key, name } ou null.
+FP.conducteurParBadgeUlysDirect = function (lu) {
+  try {
+    const n = String(lu == null ? '' : lu).replace(/\D/g, ''); if (!n) return null;
+    const map = (FP.settings.get() || {}).condBadgeUlys || {};
+    const all = FP.conducteursTous ? FP.conducteursTous() : (FP.conducteurs && FP.conducteurs.list ? FP.conducteurs.list() : []);
+    // 1) match EXACT puis 2) suffixe non ambigu (une seule fiche) — même logique que _condParNumero, sans véhicule.
+    let exact = null; const suff = [];
+    for (const condKey in map) {
+      const parts = FP.carteParts ? FP.carteParts(map[condKey]) : [String(map[condKey] || '')];
+      if (parts.some(p => String(p).replace(/\D/g, '') === n)) { exact = condKey; break; }
+      if (parts.some(p => FP.carteMatch && FP.carteMatch(p, lu))) suff.push(condKey);
+    }
+    const condKey = exact || (suff.length === 1 ? suff[0] : null);
+    if (!condKey) return null;
+    const c = all.find(x => x.key === condKey);
+    return c ? { key: condKey, name: FP.conducteurs.displayName(c) } : null;
+  } catch (e) { return null; }
+};
 // Attribution d'une conso Total à partir du n° de carte : 1) fiche CONDUCTEUR (prioritaire) ;
 // 2) fiche VÉHICULE (rubrique Contrats → réglage `vehCarteCarb`) → chauffeur + plaque du véhicule.
 // Renvoie { conducteur, plaque } ou null (on laisse alors le repli nom/plaque habituel).
@@ -17412,25 +17465,29 @@ FP.ulysRenderPanel = function (el) {
     let pdfMiss = 0; try { pdfMiss = (window.FP_DATA && FP_DATA.factures || []).filter(f => { const t = (f.type || '').toLowerCase(); return (t === 'ulys' || /ulys/i.test(f.fournisseur || '')) && !(f.url || f.fileId); }).length; } catch (e) {}
     const anos = FP.ulysApi.anomalies(badges);
     const collapsed = isCollapsed();
-    const _estRelie = (b, condKey) => { try { const c = FP.conducteurParBadgeUlys && FP.conducteurParBadgeUlys(b.badgeNumber); return !!(c && condKey && c.key === condKey); } catch (e) { return false; } };
-    let nbRelies = 0; try { (badges || []).forEach(b => { const m = FP.ulysApi.matchBadge(b); if (m.condKey && _estRelie(b, m.condKey)) nbRelies++; }); } catch (e) {}
+    // « relié » (vert) = lien EXPLICITE badge→conducteur EXISTANT (settings.condBadgeUlys). On NE compte PAS
+    // comme « relié » un conducteur seulement DÉDUIT via le véhicule (chauffeur) : il reste « à confirmer ».
+    const _direct = (b) => { try { return FP.conducteurParBadgeUlysDirect ? FP.conducteurParBadgeUlysDirect(b.badgeNumber) : null; } catch (e) { return null; } };
+    let nbRelies = 0; try { (badges || []).forEach(b => { if (_direct(b)) nbRelies++; }); } catch (e) {}
     const rows = (badges || []).map(b => {
       const det = b.detailBadge || {};
       const actif = String(b.state || '').toLowerCase().indexOf('actif') === 0;
       const m = FP.ulysApi.matchBadge(b);
-      // « relié » vient UNIQUEMENT du stockage (condBadgeUlys via conducteurParBadgeUlys) → l'état
-      // survit à un « Synchroniser » / rechargement, même si la fiche conducteur n'est pas encore en
-      // mémoire (sinon un lien enregistré paraissait « à relier » et il fallait re-relier à chaque fois).
-      let lien = null; try { lien = FP.conducteurParBadgeUlys ? FP.conducteurParBadgeUlys(b.badgeNumber) : null; } catch (e) {}
+      const direct = _direct(b);
       let condCell;
-      if (lien) {
-        condCell = esc(lien.name || lien.key) + ' <span class="fp-ech ok" style="font-size:.6rem">relié</span>';
-      } else if (m.cond || m.condKey) {
-        const nom = m.cond ? (m.cond.prenom || m.cond.name || m.cond.key) : m.condKey;
-        condCell = esc(nom) + (m.via ? ' <span class="text-xs text-slate-400">(' + m.via + ')</span>' : '')
+      if (direct) {
+        // Lien explicite vers une fiche existante → VERT « relié » (survit à la synchro / au rechargement).
+        condCell = esc(direct.name || direct.key) + ' <span class="fp-ech ok" style="font-size:.6rem">relié</span>';
+      } else if (m.cond) {
+        // Conducteur ACTIF seulement DÉDUIT via le véhicule (chauffeur / historique) → ORANGE « via véhicule »,
+        // à confirmer : un clic « Relier » écrit le lien explicite (condBadgeUlys) → passera au vert.
+        const nom = m.cond.prenom || m.cond.name || m.cond.key;
+        condCell = esc(nom) + ' <span class="fp-ech warn" style="font-size:.6rem">via véhicule</span>'
           + ' <button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" data-uls-link="' + esc(b.badgeNumber) + '" data-uls-cond="' + esc(m.condKey) + '">Relier</button>';
       } else {
-        condCell = '<button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" data-uls-linkto="' + esc(b.badgeNumber) + '" data-uls-assign="' + esc(det.assignment || '') + '">Relier à…' + (det.assignment ? ' <span class="text-xs text-slate-400">(' + esc(det.assignment) + ')</span>' : '') + '</button>';
+        // Aucun conducteur actif (ou conducteur supprimé) → — + proposer de relier.
+        condCell = '<span class="text-slate-400">—</span> '
+          + '<button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" data-uls-linkto="' + esc(b.badgeNumber) + '" data-uls-assign="' + esc(det.assignment || '') + '">Relier à…' + (det.assignment ? ' <span class="text-xs text-slate-400">(' + esc(det.assignment) + ')</span>' : '') + '</button>';
       }
       // Véhicule = celui résolu par matchBadge (immat Ulys OU n° de badge saisi sur la fiche véhicule =
       // settings.vehBadge). ⚠️ Ne PAS conditionner l'affichage à la seule immat Ulys : un badge sans

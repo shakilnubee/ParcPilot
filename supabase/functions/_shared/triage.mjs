@@ -216,6 +216,22 @@ T.classify = (msg, ctx) => {
   const wId = ctx.watchLabelId ? String(ctx.watchLabelId).toUpperCase() : '';
   const force = !!(msg.viaLibelle || (wId && cats.indexOf(wId) !== -1) ||
     (msg.labels && msg.labels.some((l) => /parc[\s_-]?pilot/i.test(String(l)))));
+
+  // ── ULYS / VINCI AUTOROUTES (télépéage) ──────────────────────────────────────────────────────────
+  //  Les factures/relevés Ulys n'ont PAS de plaque dans le mail → sans règle dédiée, le garde « lien
+  //  flotte » les écarte (« Pas de lien flotte fiable »). On les reconnaît par l'EXPÉDITEUR (domaine
+  //  ulys.com / vinci-autoroutes.com) OU une mention « Ulys » / « Vinci Autoroutes » dans l'objet/expéditeur,
+  //  AVEC une pièce PDF et un terme facture/relevé/péage → domaine 'facture' (le PDF remonte dans « À
+  //  vérifier » et se rattache à la facture Ulys déjà créée par l'API). ⚠️ Placé après l'exclusion
+  //  Promotions/Réseaux sociaux (une pub Ulys reste écartée) et après le filtre e-mail sortant PP.
+  const _ulysFrom = String(msg.from || msg.fromEmail || '');
+  const _ulysSender = /@([a-z0-9.-]+\.)?(ulys|vinci-autoroutes)\.(com|fr)\b/i.test(_ulysFrom)
+    || /\bulys\b|vinci[\s-]*autoroutes/i.test(sujet) || /\bulys\b|vinci[\s-]*autoroutes/i.test(_ulysFrom);
+  if (hasPdf && _ulysSender && /factur|invoice|relev[ée]|t[ée]l[ée]p[ée]age|p[ée]age/i.test(texte)) {
+    return out({ domaine: 'facture', action: 'facture_saisir', confidence: 'haute', besoinIA: false, bloque: false,
+      refs: { fournisseur: 'Ulys', plaque: plaques[0] || null },
+      motif: 'Facture / relevé Ulys (télépéage) — à rattacher à la facture Ulys' });
+  }
   // ---- Signaux de LIEN FLOTTE (source unique de la décision « retenir / écarter ») ----
   const RE_FACT = T.RE_FACTURE.test(texte);
   // FACTURE RÉELLE (≠ mention d'une facture à venir) : on écarte le parcours Factures quand le SEUL signal
