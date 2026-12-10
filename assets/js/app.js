@@ -17386,7 +17386,21 @@ FP.ulysApi = (function () {
       const actif = String(b.state || '').toLowerCase().indexOf('actif') === 0; // "Actif" vs "Inactif"
       const m = matchBadge(b);
       if (!actif && (det.assignment || det.immatriculation)) out.push({ b, type: 'inactif', txt: 'Badge inactif encore affecté (' + (det.assignment || det.immatriculation) + ')' });
-      if (det.immatriculation && !m.veh) out.push({ b, type: 'hors-flotte', txt: 'Immatriculation « ' + det.immatriculation + ' » absente de la flotte' });
+      // « Absente de la flotte » UNIQUEMENT si la plaque Ulys n'existe NULLE PART dans Parc Pilot (ni active,
+      // ni vendue/sortie) ET que le badge n'a pas été DÉLIÉ volontairement. Sinon c'est une fausse alerte :
+      // un véhicule sorti/vendu (FP.vehByImmat le retrouve même hors flotte) ou un badge « délié » (override
+      // ulysBadgeVeh vide) ne doit pas déclencher « absente de la flotte ».
+      if (det.immatriculation && !m.veh) {
+        let suppress = false;
+        try {
+          const vreel = FP.vehByImmat ? FP.vehByImmat(det.immatriculation) : null;    // existe dans la base (même vendu/sorti)
+          const bn = String(b.badgeNumber || '').replace(/\D/g, '');
+          const ov = (FP.settings.get().ulysBadgeVeh) || {};
+          const delie = !!(bn && Object.prototype.hasOwnProperty.call(ov, bn) && !ov[bn]);  // badge délié volontairement
+          if (vreel || delie) suppress = true;
+        } catch (e) {}
+        if (!suppress) out.push({ b, type: 'hors-flotte', txt: 'Immatriculation « ' + det.immatriculation + ' » absente de la flotte' });
+      }
       // « Vide » = badge sans immat NI affectation côté Ulys ET non rattaché dans Parc Pilot. Si tu l'as
       // relié à un véhicule (n° saisi = settings.vehBadge) ou à un conducteur, ce n'est PLUS une anomalie.
       if (!det.immatriculation && !det.assignment && !m.veh && !m.condKey) out.push({ b, type: 'vide', txt: 'Badge ' + (b.badgeNumber || '') + ' sans immatriculation ni affectation' });
