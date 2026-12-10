@@ -6430,7 +6430,10 @@ FP.titulaireCarteALaDate = function (mapKey, carte, dateISO) {
       .filter(p => p && p.key && (!p.from || d >= p.from) && (!p.to || d <= p.to))
       .sort((a, b) => String(b.from || '').localeCompare(String(a.from || '')))[0];   // la plus récemment commencée gagne (chevauchement)
     if (hit) {
-      let name = hit.key;
+      // Nom lisible : on privilégie la fiche vivante (un nom corrigé se reflète) ; si la fiche a été
+      // SUPPRIMÉE, on retombe sur le nom FIGÉ dans la période (hit.nom) → un trajet reste étiqueté
+      // « Samira » même après suppression de sa fiche, au lieu de retomber sur la clé brute.
+      let name = hit.nom || hit.key;
       try { const all = FP.conducteursTous ? FP.conducteursTous() : FP.conducteurs.list(); const c = all.find(x => x.key === hit.key); if (c) name = FP.conducteurs.displayName(c); } catch (e) {}
       return { key: hit.key, name, dated: true };
     }
@@ -6441,8 +6444,12 @@ FP.titulaireCarteALaDate = function (mapKey, carte, dateISO) {
   const cur = FP._condParNumero(mapKey, carte); return cur ? { key: cur.key, name: cur.name, dated: false } : null;
 };
 // Ajoute une période (UI). Additif, persiste via FP.settings.save.
+// Nom lisible d'une clé conducteur AU MOMENT de l'écriture (figé dans la période → survit à la suppression).
+FP._nomDeKeyFige = function (condKey) {
+  try { const all = FP.conducteursTous ? FP.conducteursTous() : (FP.conducteurs && FP.conducteurs.list ? FP.conducteurs.list() : []); const c = all.find(x => x.key === condKey); return c ? (FP.conducteurs.displayName(c) || '') : ''; } catch (e) { return ''; }
+};
 FP.setCartePeriode = function (mapKey, carte, condKey, from, to) {
-  try { if (!mapKey || !carte || !condKey) return false; const s = FP.settings.get(); s.cartePeriodes = s.cartePeriodes || {}; s.cartePeriodes[mapKey] = s.cartePeriodes[mapKey] || {}; const nk = FP._cartePeriodeKey(mapKey, carte); const arr = Array.isArray(s.cartePeriodes[mapKey][nk]) ? s.cartePeriodes[mapKey][nk] : []; arr.push({ key: condKey, from: String(from || '').slice(0, 10), to: String(to || '').slice(0, 10) }); s.cartePeriodes[mapKey][nk] = arr; FP.settings.save(s); return true; } catch (e) { return false; }
+  try { if (!mapKey || !carte || !condKey) return false; const s = FP.settings.get(); s.cartePeriodes = s.cartePeriodes || {}; s.cartePeriodes[mapKey] = s.cartePeriodes[mapKey] || {}; const nk = FP._cartePeriodeKey(mapKey, carte); const arr = Array.isArray(s.cartePeriodes[mapKey][nk]) ? s.cartePeriodes[mapKey][nk] : []; const ent = { key: condKey, from: String(from || '').slice(0, 10), to: String(to || '').slice(0, 10) }; const nm = FP._nomDeKeyFige(condKey); if (nm) ent.nom = nm; arr.push(ent); s.cartePeriodes[mapKey][nk] = arr; FP.settings.save(s); return true; } catch (e) { return false; }
 };
 FP.removeCartePeriode = function (mapKey, carte, idx) {
   try { const s = FP.settings.get(); const nk = FP._cartePeriodeKey(mapKey, carte); const arr = ((s.cartePeriodes || {})[mapKey] || {})[nk]; if (!Array.isArray(arr)) return false; arr.splice(idx, 1); if (arr.length) s.cartePeriodes[mapKey][nk] = arr; else { delete s.cartePeriodes[mapKey][nk]; } FP.settings.save(s); return true; } catch (e) { return false; }
@@ -6465,11 +6472,15 @@ FP.reattribuerCarte = function (mapKey, carte, nouveauKey, dateISO, ancienKey) {
       if (p && p.key && p.key !== nouveauKey && (!p.to || p.to === '') && (!p.from || p.from <= veille)) return Object.assign({}, p, { to: veille });
       return p;
     });
+    // Nom lisible FIGÉ dans chaque période (survit à la suppression de la fiche → l'historique garde « Samira »).
+    const _nm = (k) => { const n = FP._nomDeKeyFige ? FP._nomDeKeyFige(k) : ''; return n || ''; };
     // 2) Si rien ne couvre la veille et qu'on connaît l'ancien titulaire → lui donner l'historique [.., veille].
     const couvreVeille = arr.some(p => p && p.key && (!p.from || p.from <= veille) && (!p.to || p.to >= veille));
-    if (!couvreVeille && ancienKey && ancienKey !== nouveauKey) arr.push({ key: ancienKey, from: '', to: veille });
+    if (!couvreVeille && ancienKey && ancienKey !== nouveauKey) { const e = { key: ancienKey, from: '', to: veille }; const n = _nm(ancienKey); if (n) e.nom = n; arr.push(e); }
     // 3) Période du nouveau titulaire [d, …] (évite un doublon strict).
-    if (!arr.some(p => p && p.key === nouveauKey && p.from === d && (!p.to || p.to === ''))) arr.push({ key: nouveauKey, from: d, to: '' });
+    if (!arr.some(p => p && p.key === nouveauKey && p.from === d && (!p.to || p.to === ''))) { const e = { key: nouveauKey, from: d, to: '' }; const n = _nm(nouveauKey); if (n) e.nom = n; arr.push(e); }
+    // Complète le nom figé sur les périodes existantes qui n'en ont pas encore (titulaires toujours en fiche).
+    arr.forEach(p => { if (p && p.key && !p.nom) { const n = _nm(p.key); if (n) p.nom = n; } });
     s.cartePeriodes[mapKey][nk] = arr;
     FP.settings.save(s);
     return true;
@@ -17503,6 +17514,9 @@ FP.ulysRenderPanel = function (el) {
         // Bouton « Délier » : retire le lien si le badge a été rattaché à la mauvaise personne (cas vécu :
         // un badge collé par erreur à un conducteur existant qui ne le porte pas réellement).
         condCell = esc(direct.name || direct.key) + ' <span class="fp-ech ok" style="font-size:.6rem">relié</span>'
+          // « Réattribuer » = PASSATION DATÉE (badge nominatif) : l'ancien titulaire garde ses trajets jusqu'à
+          // la veille, le nouveau prend à partir de la date → les anciens trajets ne sont JAMAIS réécrits.
+          + ' <button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" title="Passer ce badge à un nouveau conducteur à une date donnée (les anciens trajets restent à l\'ancien)" data-uls-reattr="' + esc(b.badgeNumber) + '" data-uls-reattr-cond="' + esc(direct.key) + '">Réattribuer</button>'
           + ' <button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" title="Détacher ce badge de ce conducteur" data-uls-unlink="' + esc(b.badgeNumber) + '" data-uls-unlink-cond="' + esc(direct.key) + '" data-uls-unlink-name="' + esc(direct.name || direct.key) + '">Délier</button>';
       } else if (m.cond) {
         // Conducteur ACTIF seulement DÉDUIT via le véhicule (chauffeur / historique) → ORANGE « via véhicule »,
@@ -17522,7 +17536,14 @@ FP.ulysRenderPanel = function (el) {
       // RELIER MANUELLEMENT à un véhicule de la flotte : on écrit le n° de badge sur la fiche véhicule
       // (settings.vehBadge, même stockage que « Badge télépéage ») → le rapprochement se fait ensuite
       // tout seul (matchBadge étape 2), même quand Ulys ne donne pas l'immat (cas « Dépôt PXP »).
-      const vehCell = m.veh ? FP.lienVehicule(m.veh.immat)
+      // Le véhicule est INDICATIF (le badge est nominatif, il suit le conducteur). On peut toujours le
+      // CHANGER (choisir une autre voiture) ou le DÉLIER (retirer le lien local badge→véhicule = settings.vehBadge).
+      // « Délier » n'a de sens que si le lien vient de PP (vehBadge) ; si la plaque vient d'Ulys lui-même, on le dit.
+      let vehLocal = false;
+      try { if (m.veh && b.badgeNumber) { const vb = (FP.settings.get().vehBadge || {})[m.veh.id]; const bn = String(b.badgeNumber).replace(/\D/g, ''); vehLocal = !!(vb && FP.carteParts(vb).some(p => String(p).replace(/\D/g, '') === bn)); } } catch (e) {}
+      const vehCell = m.veh ? (FP.lienVehicule(m.veh.immat)
+          + ' <button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" title="Rattacher ce badge à une autre voiture" data-uls-chgveh="' + esc(b.badgeNumber) + '">Changer</button>'
+          + (vehLocal ? ' <button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" title="Retirer le lien badge → véhicule (le badge reste nominatif)" data-uls-unveh="' + esc(b.badgeNumber) + '" data-uls-unveh-vid="' + esc(m.veh.id) + '">Délier</button>' : ''))
         : ((det.immatriculation ? (esc(det.immatriculation) + ' <span class="fp-ech warn" style="font-size:.6rem">hors flotte</span> ') : '')
           + '<button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" data-uls-linkveh="' + esc(b.badgeNumber) + '">Relier au véhicule…</button>');
       return '<tr>'
@@ -17557,7 +17578,7 @@ FP.ulysRenderPanel = function (el) {
               ? '<div style="overflow-x:auto"><table class="fp-table" style="width:100%"><thead><tr>'
                 + '<th>N° badge</th><th>Statut</th><th>Véhicule</th><th>Affectation Ulys</th><th>Conducteur (auto)</th><th>Comm.</th>'
                 + '</tr></thead><tbody>' + rows + '</tbody></table></div>'
-                + '<div class="text-xs text-slate-400 mt-2">Rapprochement automatique : par immatriculation (→ véhicule → conducteur, y compris via l\'<b>historique d\'affectation</b> pour un véhicule vendu) ou par le nom de l\'affectation. « Relier » (ou « Relier à… » pour choisir/créer un conducteur) enregistre le n° de badge sur la fiche conducteur — la conso se rattache ensuite toute seule. Un <b>même conducteur peut porter plusieurs badges</b> (ex. « Dépôt PXP ») : chaque « Relier » <b>ajoute</b> un badge sans effacer les autres. Si la colonne <b>Véhicule</b> reste vide (Ulys ne donne pas toujours la plaque du badge), clique <b>« Relier au véhicule… »</b> et choisis la voiture : le n° de badge s\'enregistre sur sa fiche et la plaque s\'affiche automatiquement. Tu peux <b>replier</b> ce panneau (les mêmes infos sont dans « Cartes & badges »).</div>'
+                + '<div class="text-xs text-slate-400 mt-2"><b>Le badge est nominatif : il suit le CONDUCTEUR, pas la voiture.</b> La colonne <b>Véhicule</b> est seulement <b>indicative</b> (elle ne verrouille pas le conducteur) : tu peux la <b>Changer</b> ou la <b>Délier</b> à tout moment sans rien casser. Un badge est <b>« relié »</b> (vert) uniquement s\'il est explicitement attribué à un conducteur (« Relier »/« Relier à… ») ; sinon il est seulement <b>déduit</b> du véhicule (orange « via véhicule »). Un <b>même conducteur peut porter plusieurs badges</b> (chaque « Relier » <b>ajoute</b> sans effacer). <b>Changer de titulaire = « Réattribuer »</b> : tu indiques la <b>date du changement</b> → les trajets <b>d\'avant</b> restent à l\'ancien conducteur, ceux <b>d\'après</b> vont au nouveau (l\'historique de consommation n\'est <b>jamais</b> réécrit, et le nom de l\'ancien titulaire est conservé <b>même si sa fiche est supprimée</b>). « Délier » retire le lien sans toucher à la consommation déjà enregistrée. Tu peux <b>replier</b> ce panneau (mêmes infos dans « Cartes & badges »).</div>'
               : '<div class="text-sm text-slate-500">Aucun badge chargé. Clique <b>« Synchroniser »</b> pour récupérer tes badges Ulys via l\'API.</div>')
         ))
       + '</div>';
@@ -17590,6 +17611,42 @@ FP.ulysRenderPanel = function (el) {
       if (!ok) return;
       if (FP.ulysApi.delier(ck, num)) { FP.toast && FP.toast('Badge détaché ✓'); draw(); }
       else { (FP.notifyError || FP.alert || alert)('Impossible de détacher ce badge (lien introuvable).'); }
+    }));
+    // RÉATTRIBUER (passation datée) : réutilise l'assistant commun (nouveau titulaire + date + aperçu avant/après).
+    // Les anciens trajets restent à l'ancien titulaire (cartePeriodes) → jamais de réécriture rétroactive.
+    el.querySelectorAll('[data-uls-reattr]').forEach(b => b.addEventListener('click', () => {
+      const num = b.getAttribute('data-uls-reattr'), ck = b.getAttribute('data-uls-reattr-cond');
+      if (FP.reattribuerAssistant) FP.reattribuerAssistant('condBadgeUlys', num, ck, draw);
+      else (FP.notifyError || FP.alert || alert)('Assistant de réattribution indisponible.');
+    }));
+    // CHANGER le véhicule d'un badge : on retire d'abord TOUT lien local badge→véhicule (vehBadge), puis on
+    // propose de choisir une autre voiture. Le badge reste nominatif (lié au conducteur) — la plaque est indicative.
+    el.querySelectorAll('[data-uls-chgveh]').forEach(b => b.addEventListener('click', () => {
+      const num = b.getAttribute('data-uls-chgveh'); const bn = String(num).replace(/\D/g, '');
+      // Retire le badge de tous les véhicules qui le portaient (vehBadge) pour éviter un double lien.
+      try { const vb = FP.settings.get().vehBadge || {}; (window.FP_DATA && FP_DATA.vehicules || []).forEach(v => { if (vb[v.id] && FP.carteParts(vb[v.id]).some(p => String(p).replace(/\D/g, '') === bn)) { try { FP.removeNumCarteVehicule(v, 'vehBadge', num); } catch (e) {} } }); } catch (e) {}
+      const vehs = (window.FP_DATA && FP_DATA.vehicules || []).slice().sort((x, y) => String(x.immat || '').localeCompare(String(y.immat || '')));
+      if (!vehs.length) { FP.toast && FP.toast('Aucun véhicule en flotte.'); return; }
+      const sel = document.createElement('select');
+      sel.style.cssText = 'width:210px;padding:3px 7px;border:1px solid var(--fp-border);border-radius:6px;font-size:12px';
+      sel.innerHTML = '<option value="">Choisir un véhicule…</option>'
+        + vehs.map(v => '<option value="' + esc(v.id) + '">' + esc((v.immat || '?') + ' — ' + ((v.marque || '') + ' ' + (v.modele || '')).trim()) + '</option>').join('');
+      b.replaceWith(sel);
+      sel.addEventListener('change', () => {
+        const vid = sel.value; if (!vid) { draw(); return; }
+        const v = vehs.find(x => String(x.id) === String(vid)); if (!v) return;
+        if (FP.addNumCarteVehicule && FP.addNumCarteVehicule(v, 'vehBadge', num)) { FP.toast && FP.toast('Badge rattaché au véhicule ' + (v.immat || '') + ' ✓'); draw(); }
+      });
+      if (FP.searchSelect) { try { FP.searchSelect(sel, { placeholder: 'Tape une plaque…' }); } catch (e) {} }
+      try { sel.focus(); } catch (e) {}
+    }));
+    // DÉLIER le véhicule (retire le lien local badge→véhicule = vehBadge). Le badge reste nominatif.
+    el.querySelectorAll('[data-uls-unveh]').forEach(b => b.addEventListener('click', async () => {
+      const num = b.getAttribute('data-uls-unveh'), vid = b.getAttribute('data-uls-unveh-vid');
+      const v = (window.FP_DATA && FP_DATA.vehicules || []).find(x => String(x.id) === String(vid)); if (!v) { draw(); return; }
+      const ok = FP.confirm ? await FP.confirm('Retirer le lien entre le badge ' + num + ' et le véhicule ' + (v.immat || '') + ' ?\n\nLe badge reste relié au conducteur ; seule la plaque indicative est retirée.') : true;
+      if (!ok) return;
+      try { FP.removeNumCarteVehicule(v, 'vehBadge', num); FP.toast && FP.toast('Lien véhicule retiré ✓'); draw(); } catch (e) { (FP.notifyError || FP.alert || alert)('Impossible de retirer ce lien véhicule.'); }
     }));
     // Relier MANUELLEMENT un badge non rapproché à N'IMPORTE QUEL conducteur (choisir OU créer) →
     // permet p.ex. de rattacher plusieurs badges au conducteur « Dépôt PXP ».
