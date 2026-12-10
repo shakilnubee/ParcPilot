@@ -551,10 +551,23 @@
       + '<span class="gav-statut" style="background:#FEE2E2;color:#B91C1C">' + nA + ' en attente</span>'
       // RÉCUPÉRER (backfill) : relit Gmail sur une fenêtre choisie (même anciens/archivés) et re-trie — utile
       // après une reconnexion, ou pour rattraper des factures/amendes reçues avant la connexion de la boîte.
-      + '<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px">'
-      + '<select id="gav-bf-days" class="text-sm border border-slate-200 rounded-lg px-2 py-1" title="Période à récupérer dans Gmail"><option value="30">30 jours</option><option value="90" selected>90 jours</option><option value="365">1 an</option></select>'
-      + '<button type="button" id="gav-backfill" class="btn btn-outline" style="padding:4px 10px;font-size:12px;white-space:nowrap" title="Relire Gmail sur cette période (même mails anciens ou archivés) et re-trier : récupère les factures, amendes, sinistres… non encore remontés">⟳ Récupérer les mails</button>'
-      + '</span>'
+      + (function () {
+          var sel = A._bfSel || '90';
+          var du = esc(A._bfDu || ''), au = esc(A._bfAu || '');
+          var opt = function (v, lbl) { return '<option value="' + v + '"' + (sel === v ? ' selected' : '') + '>' + lbl + '</option>'; };
+          var dinp = 'text-sm border border-slate-200 rounded-lg px-2 py-1';
+          return '<span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end">'
+            + '<select id="gav-bf-days" class="text-sm border border-slate-200 rounded-lg px-2 py-1" title="Période à récupérer dans Gmail">'
+            + opt('30', '30 jours') + opt('90', '90 jours') + opt('365', '1 an') + opt('custom', 'Dates précises…')
+            + '</select>'
+            + '<span id="gav-bf-range" style="align-items:center;gap:4px;' + (sel === 'custom' ? 'display:inline-flex' : 'display:none') + '">'
+            + '<input type="date" id="gav-bf-du" class="' + dinp + '" value="' + du + '" title="Du" style="width:150px">'
+            + '<span style="color:#64748B">→</span>'
+            + '<input type="date" id="gav-bf-au" class="' + dinp + '" value="' + au + '" title="Au (optionnel)" style="width:150px">'
+            + '</span>'
+            + '<button type="button" id="gav-backfill" class="btn btn-outline" style="padding:4px 10px;font-size:12px;white-space:nowrap" title="Relire Gmail sur cette période (même mails anciens ou archivés) et re-trier : récupère les factures, amendes, sinistres… non encore remontés">⟳ Récupérer les mails</button>'
+            + '</span>';
+        })()
       + '<select id="gav-filter" class="text-sm border border-slate-200 rounded-lg px-2 py-1">'
       + filtOpts.map(function (o) { var p = o.split('|'); return '<option value="' + p[0] + '"' + (p[0] === A._state ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('')
       + '</select></div>';
@@ -600,15 +613,33 @@
   A.wire = function (host) {
     var f = document.getElementById('gav-filter');
     if (f) f.addEventListener('change', function () { A._state = f.value; A._selId = null; A._showDetail = false; A.paint(host); });
-    // RÉCUPÉRER (backfill) : relance la synchro Gmail sur la fenêtre choisie, puis recharge la file.
+    // Sélecteur de période : mémorise le choix + affiche/masque les dates « Du → Au » (mode « Dates précises »).
+    var bfd = document.getElementById('gav-bf-days');
+    if (bfd) bfd.addEventListener('change', function () {
+      A._bfSel = bfd.value;
+      var rg = document.getElementById('gav-bf-range'); if (rg) rg.style.display = (bfd.value === 'custom') ? 'inline-flex' : 'none';
+    });
+    var bfdu = document.getElementById('gav-bf-du'); if (bfdu) bfdu.addEventListener('change', function () { A._bfDu = bfdu.value; });
+    var bfau = document.getElementById('gav-bf-au'); if (bfau) bfau.addEventListener('change', function () { A._bfAu = bfau.value; });
+    // RÉCUPÉRER (backfill) : relance la synchro Gmail sur la période choisie (preset OU dates précises), puis recharge.
     var bf = document.getElementById('gav-backfill');
     if (bf) bf.addEventListener('click', function () {
       if (bf.disabled) return;
-      var days = 90; try { days = Number((document.getElementById('gav-bf-days') || {}).value) || 90; } catch (e) {}
-      var soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+      var mode = A._bfSel || '90';
+      var payload = { action: 'run', societe: (FP.activeSociete && FP.activeSociete()) || 'PXP' };
+      if (mode === 'custom') {
+        var du = (document.getElementById('gav-bf-du') || {}).value || A._bfDu || '';
+        var au = (document.getElementById('gav-bf-au') || {}).value || A._bfAu || '';
+        if (!du) { err('Indique au moins la date « Du ».'); return; }
+        if (au && au < du) { err('La date « Au » est avant « Du ».'); return; }
+        payload.backfillSince = du; if (au) payload.backfillUntil = au;
+      } else {
+        payload.backfillDays = Number(mode) || 90;
+      }
+      var soc = payload.societe;
       bf.disabled = true; var old = bf.innerHTML; bf.innerHTML = '⟳ Récupération…';
       try { (FP.busy ? FP.busy('Récupération des mails Gmail…') : 0); } catch (e) {}
-      FP.supabase.functions.invoke('gmail-actions', { body: { action: 'run', backfillDays: days, societe: soc } }).then(function (r) {
+      FP.supabase.functions.invoke('gmail-actions', { body: payload }).then(function (r) {
         try { (FP.busyStop ? FP.busyStop() : 0); } catch (e) {}
         var d = (r && r.data) || {};
         if ((r && r.error) || d.ok === false || d.run === false) {
