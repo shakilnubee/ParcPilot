@@ -44,3 +44,19 @@ test('le bouton « Récupérer les mails » lance gmail-actions run avec backfil
   expect(runCall.body.backfillDays).toBe(365);
   expect(runCall.body.societe).toBe('PXP');
 });
+
+test('mode « Dates précises » : envoie backfillSince / backfillUntil (Du → Au)', async ({ page }) => {
+  await loadRender(page);
+  await page.selectOption('#gav-bf-days', 'custom');
+  // les champs de dates apparaissent
+  expect(await page.locator('#gav-bf-range').evaluate(el => getComputedStyle(el).display)).not.toBe('none');
+  await page.fill('#gav-bf-du', '2025-03-01');
+  await page.fill('#gav-bf-au', '2025-06-30');
+  await page.click('#gav-backfill');
+  await page.waitForTimeout(250);
+  const runCall = await page.evaluate(() => (window.__calls || []).filter(c => c.name === 'gmail-actions' && c.body && c.body.action === 'run')[0] || null);
+  expect(runCall).not.toBeNull();
+  expect(runCall.body.backfillSince).toBe('2025-03-01');
+  expect(runCall.body.backfillUntil).toBe('2025-06-30');
+  expect(runCall.body.backfillDays).toBeUndefined();
+});

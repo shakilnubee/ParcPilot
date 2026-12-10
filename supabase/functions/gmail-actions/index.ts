@@ -194,7 +194,12 @@ Deno.serve(async (req) => {
     // on IGNORE le plancher created_at (on remonte plus loin) ET on RE-TRIE même les mails déjà « ignorés »
     // (la règle de tri a pu changer, ex. Ulys) — sans jamais dupliquer une proposition (upsert id ignore-dup).
     const backfillDays = Math.min(Math.max(Number((body as Record<string, unknown>).backfillDays || 0) || 0, 0), 400);
-    const backfill = backfillDays > 0;
+    // PÉRIODE PRÉCISE (Du → Au) : backfillSince / backfillUntil (YYYY-MM-DD ou ISO) priment sur backfillDays.
+    const _day = (s: string): number => { const v = String(s || "").trim(); if (!v) return 0; const ms = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + "T00:00:00Z" : v); return isNaN(ms) ? 0 : Math.floor(ms / 1000); };
+    const bfSinceUnix = _day(String((body as Record<string, unknown>).backfillSince || ""));
+    const bfUntilRaw = _day(String((body as Record<string, unknown>).backfillUntil || ""));
+    const bfUntilUnix = bfUntilRaw ? (bfUntilRaw + 86400) : 0;   // +1 jour → inclut la journée « Au »
+    const backfill = backfillDays > 0 || bfSinceUnix > 0;
     const maxMsg = Math.min(Math.max(Number((body as Record<string, unknown>).max || 40) || 40, 1), backfill ? 120 : 60);
 
     // select('*') → tolère l'absence des colonnes de config (watch_label_*, suivi_actif…) avant migration.
@@ -211,13 +216,17 @@ Deno.serve(async (req) => {
       if (c.suivi_actif === false) { (res as Record<string, unknown>).pause = true; parSociete.push(res); continue; }
       try {
         const access = await accessTokenFrom(String(c.refresh_token), CLIENT_ID, CLIENT_SECRET);
-        // Plancher : normalement la date de connexion ; en BACKFILL on remonte « now - N jours » (rattrapage).
-        const since = backfill
-          ? (Math.floor(Date.now() / 1000) - backfillDays * 86400)
-          : Math.floor(new Date(c.created_at || Date.now()).getTime() / 1000);
+        // Plancher : date précise « Du » > fenêtre N jours > date de connexion (synchro normale).
+        const since = bfSinceUnix
+          ? bfSinceUnix
+          : (backfill
+            ? (Math.floor(Date.now() / 1000) - backfillDays * 86400)
+            : Math.floor(new Date(c.created_at || Date.now()).getTime() / 1000));
         // Sources = « Principale » + libellé surveillé propre à la société (même archivé), Promotions /
         // Réseaux sociaux TOUJOURS exclus — requête SOURCE UNIQUE partagée avec le « Tester la config ».
-        const query = T.gmailQuery({ sinceUnix: since, labelName: c.watch_label_name || "" });
+        // Borne haute « Au » (before:) si une période précise Du → Au est demandée.
+        let query = T.gmailQuery({ sinceUnix: since, labelName: c.watch_label_name || "" });
+        if (bfUntilUnix) query += " before:" + bfUntilUnix;
         const lr = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${maxMsg}&q=${encodeURIComponent(query)}`, { headers: { Authorization: `Bearer ${access}` } });
         const ld = await lr.json().catch(() => null) as Record<string, unknown> | null;
         const ids: string[] = (ld && Array.isArray(ld.messages)) ? (ld.messages as Array<{ id: string }>).map((m) => m.id) : [];
