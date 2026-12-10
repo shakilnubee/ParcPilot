@@ -598,7 +598,7 @@
         <div><div class="field-label">Montant (€) *</div><input class="field-input" type="text" inputmode="decimal" id="am-montant" placeholder="0" required /></div>
         <div><div class="field-label" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Points retirés *
           <button type="button" id="am-voir-bareme" class="am-voir-bareme" title="Voir le barème des points (Service Public)">📖 Voir le barème</button>
-        </div><input class="field-input" type="number" id="am-points" min="0" step="1" placeholder="0" required /><div class="text-xs text-slate-400 mt-0.5">Points <b>prévus au barème</b> selon l'infraction — modifiable.</div><div id="am-points-calc" class="hidden" style="font-size:12px;margin-top:5px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:9px;padding:7px 9px;line-height:1.4"></div></div>
+        </div><div id="am-points-calc" class="hidden" style="font-size:12px;margin:0 0 6px;background:#F0FDF4;border:1px solid #BBF7D0;border-radius:9px;padding:7px 9px;line-height:1.4"></div><input class="field-input" type="number" id="am-points" min="0" step="1" placeholder="0" required /><div class="text-xs text-slate-400 mt-0.5">Points <b>prévus au barème</b> selon l'infraction — modifiable.</div></div>
       </div>
       <!-- Contrôle « 3 tarifs lus » après un scan d'avis (minoré / forfaitaire / majoré) : l'utilisateur
            vérifie d'un coup d'œil que l'IA a bien séparé les montants (le retenu = minoré, en gras). -->
