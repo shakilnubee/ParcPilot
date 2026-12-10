@@ -17352,6 +17352,29 @@ FP.ulysApi = (function () {
     transactionsCsv: (invoiceId) => call('transactions', { invoiceId }),
     // Relie un badge à un conducteur (AJOUTE à condBadgeUlys, sans écraser → plusieurs badges possibles).
     relier: (condKey, badgeNumber) => FP.addCondNum(condKey, 'condBadgeUlys', badgeNumber),
+    // Inverse de « relier » : DÉTACHE un badge d'un conducteur (retire l'entrée condBadgeUlys).
+    // ⚠️ On retire EXACTEMENT la (les) valeur(s) stockée(s) qui matche(nt) ce badge — exact OU suffixe,
+    //    MÊME logique que FP.conducteurParBadgeUlysDirect — car la valeur stockée peut différer du
+    //    badgeNumber affiché (ex. un zéro de plus) ; sinon un removeCondNum « exact » ne retirerait rien.
+    //    La conso déjà enregistrée n'est PAS supprimée (on enlève juste le lien). Retour : true si retiré.
+    delier: function (condKey, badgeNumber) {
+      try {
+        if (!condKey || !badgeNumber) return false;
+        const s = FP.settings.get(); s.condBadgeUlys = s.condBadgeUlys || {};
+        const nDig = String(badgeNumber).replace(/\D/g, ''); if (!nDig) return false;
+        const parts = FP.carteParts ? FP.carteParts(s.condBadgeUlys[condKey]) : [String(s.condBadgeUlys[condKey] || '')];
+        const kept = parts.filter(p => {
+          const pd = String(p).replace(/\D/g, '');
+          if (pd === nDig) return false;                                  // exact
+          if (FP.carteMatch && FP.carteMatch(p, badgeNumber)) return false; // suffixe non ambigu
+          return true;
+        });
+        if (kept.length === parts.length) return false;                   // rien ne matchait
+        if (kept.length) s.condBadgeUlys[condKey] = kept.join(', '); else delete s.condBadgeUlys[condKey];
+        FP.settings.save(s);
+        return true;
+      } catch (e) { return false; }
+    },
     // Importe les factures Ulys (en-tête HT/TVA/TTC) dans la table `factures` — MÊME pipeline que
     // les autres factures (anti-doublon, fournisseur « Ulys » → apparaît dans l'onglet Ulys). On
     // ignore silencieusement celles déjà présentes (par n° de facture). Détail transaction par
@@ -17477,7 +17500,10 @@ FP.ulysRenderPanel = function (el) {
       let condCell;
       if (direct) {
         // Lien explicite vers une fiche existante → VERT « relié » (survit à la synchro / au rechargement).
-        condCell = esc(direct.name || direct.key) + ' <span class="fp-ech ok" style="font-size:.6rem">relié</span>';
+        // Bouton « Délier » : retire le lien si le badge a été rattaché à la mauvaise personne (cas vécu :
+        // un badge collé par erreur à un conducteur existant qui ne le porte pas réellement).
+        condCell = esc(direct.name || direct.key) + ' <span class="fp-ech ok" style="font-size:.6rem">relié</span>'
+          + ' <button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px" title="Détacher ce badge de ce conducteur" data-uls-unlink="' + esc(b.badgeNumber) + '" data-uls-unlink-cond="' + esc(direct.key) + '" data-uls-unlink-name="' + esc(direct.name || direct.key) + '">Délier</button>';
       } else if (m.cond) {
         // Conducteur ACTIF seulement DÉDUIT via le véhicule (chauffeur / historique) → ORANGE « via véhicule »,
         // à confirmer : un clic « Relier » écrit le lien explicite (condBadgeUlys) → passera au vert.
@@ -17555,6 +17581,15 @@ FP.ulysRenderPanel = function (el) {
     el.querySelectorAll('[data-uls-link]').forEach(b => b.addEventListener('click', () => {
       const num = b.getAttribute('data-uls-link'), ck = b.getAttribute('data-uls-cond');
       if (FP.ulysApi.relier(ck, num)) { FP.toast && FP.toast('Badge relié au conducteur ✓'); draw(); }
+    }));
+    // DÉLIER : détache un badge rattaché par erreur à un conducteur (état « relié »). Confirmation brandée
+    // (FP.confirm) ; la conso déjà enregistrée n'est pas touchée (on enlève juste le lien badge→conducteur).
+    el.querySelectorAll('[data-uls-unlink]').forEach(b => b.addEventListener('click', async () => {
+      const num = b.getAttribute('data-uls-unlink'), ck = b.getAttribute('data-uls-unlink-cond'), nm = b.getAttribute('data-uls-unlink-name') || ck;
+      const ok = FP.confirm ? await FP.confirm('Détacher le badge ' + num + ' de « ' + nm + ' » ?\n\nLe badge ne sera plus relié à ce conducteur. La consommation déjà enregistrée n\'est pas supprimée.') : true;
+      if (!ok) return;
+      if (FP.ulysApi.delier(ck, num)) { FP.toast && FP.toast('Badge détaché ✓'); draw(); }
+      else { (FP.notifyError || FP.alert || alert)('Impossible de détacher ce badge (lien introuvable).'); }
     }));
     // Relier MANUELLEMENT un badge non rapproché à N'IMPORTE QUEL conducteur (choisir OU créer) →
     // permet p.ex. de rattacher plusieurs badges au conducteur « Dépôt PXP ».
