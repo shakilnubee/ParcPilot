@@ -189,7 +189,7 @@ globalThis.FP_DATA = globalThis.window.FP_DATA;
 const facMail = { id: 'AV-f1', message_id: 'mf1', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: {},
   pieces: [{ filename: '4302800060_2026-11-30_FR_E-INVOICE_26-656284890-001.pdf', attachmentId: 'F1' }] };
 t('factureDkvExistante : relevé DKV déjà importé (source=presta) est retrouvé par le n° du nom de PDF', !!A.factureDkvExistante(facMail));
-t('bouton facture déjà dans Contrôle → « Voir la facture dans Contrôle »', /Voir la facture dans Contrôle/.test(A.actionBtnLabel(facMail)), A.actionBtnLabel(facMail));
+t('bouton facture prestataire (DKV déjà enregistrée) → « Vérifier dans DKV » (destination affichée)', /Vérifier dans DKV/.test(A.actionBtnLabel(facMail)), A.actionBtnLabel(facMail));
 t('_tabDeFacture : source=presta-p_dkv → sous-onglet « p_dkv »', A._tabDeFacture({ source: 'presta-p_dkv' }) === 'p_dkv');
 const facNew = Object.assign({}, facMail, { pieces: [{ filename: 'facture_garage_2027-123.pdf', attachmentId: 'F9' }] });
 t('facture NON importée → bouton normal « Vérifier la facture »', /Vérifier la facture/.test(A.actionBtnLabel(facNew)), A.actionBtnLabel(facNew));

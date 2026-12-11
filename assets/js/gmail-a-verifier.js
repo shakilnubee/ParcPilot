@@ -58,7 +58,7 @@
       return nAvis === 1 ? '🅿️ Scanner l’amende' : '↗ Ouvrir le dossier';
     }
     switch (it && it.action) {
-      case 'facture_saisir': return A.factureDkvExistante(it) ? '📂 Voir la facture dans Contrôle' : '🧾 Vérifier la facture';
+      case 'facture_saisir': { var _p = A.prestataireDeFacture(it); return _p ? ('📂 Vérifier dans ' + _p.nom) : '🧾 Vérifier la facture'; }
       case 'amende_payee': return '🧾 Déposer le justificatif';
       case 'rdv_update': return '🗓️ Enregistrer le RDV';
       case 'sinistre_piece': return '📎 Rattacher la pièce au sinistre';
@@ -1066,15 +1066,87 @@
   // On passe par sessionStorage les IDENTIFIANTS (pas les octets) ; factures.html récupère le PDF via
   // gmail-read (jeton côté serveur), préremplit, et l'enregistrement (parcours métier existant) marquera
   // le mail « traité » seulement après succès. Anti-doublon FP.dupe à l'enregistrement.
+  // Identifie le PRESTATAIRE d'une facture-mail (Ulys / DKV / TotalEnergies / prestataire configuré dans
+  // Contrôle) depuis : le fournisseur déduit par le tri (refs.fournisseur), le NOM DU PDF, l'expéditeur/objet,
+  // et la liste des prestataires ACTIFS (FP.prestatairesActifs = source de référence : ajouter un prestataire
+  // le rend reconnu SANS toucher à ce code). Gère l'alias émetteur↔marque (ex. ASF = émetteur, Ulys =
+  // destination télépéage). Renvoie { nom } si un prestataire à parcours d'import est reconnu, sinon null
+  // (→ facture ordinaire = formulaire générique).
+  A.prestataireDeFacture = function (it) {
+    try {
+      // Normalisé AVEC séparateurs réduits à des espaces → « facture_asf_2026.pdf » devient « … asf … » pour
+      // que les bornes de mot (\b) et les alias d'émetteur fonctionnent dans les NOMS DE FICHIER.
+      var hay = ' ' + A._norm([(it && it.dossier_ref && it.dossier_ref.fournisseur) || '',
+        (Array.isArray(it && it.pieces) ? it.pieces.map(function (p) { return (p && p.filename) || ''; }).join(' ') : ''),
+        (it && it.objet) || '', (it && it.from_email) || ''].join('  ')).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+      var presta = [];
+      try { presta = (window.FP && FP.prestatairesActifs) ? FP.prestatairesActifs() : []; } catch (e) {}
+      // 1) un prestataire CONFIGURÉ dont le nom apparaît dans le mail/PDF (DKV, TotalEnergies, Ulys, perso…).
+      for (var i = 0; i < presta.length; i++) {
+        var nm = A._norm(presta[i] && presta[i].nom);
+        if (nm && nm.length >= 3 && hay.indexOf(nm) !== -1) return { nom: presta[i].nom };
+      }
+      // 2) alias d'ÉMETTEUR → marque de destination (sociétés d'autoroute = Ulys ; variantes DKV / Total).
+      var aliases = [
+        { nom: 'Ulys', re: /\bulys\b|vinci ?autoroutes?|\basf\b|\bescota\b|\bcofiroute\b|\bsanef\b|\bsapn\b|\baprr\b|\barea\b/ },
+        { nom: 'DKV', re: /\bdkv\b|euro ?service/ },
+        { nom: 'TotalEnergies', re: /totalenergies|total ?(?:card|fleet|energies)/ }
+      ];
+      for (var j = 0; j < aliases.length; j++) { if (aliases[j].re.test(hay)) return { nom: aliases[j].nom }; }
+      // 3) une FACTURE PRESTATAIRE DÉJÀ ENREGISTRÉE (en cache) correspond par le n° du nom de PDF — même si le
+      //    texte ne nomme pas le prestataire (ex. relevé DKV « …26-656284890-001.pdf » sans « DKV » dans l'objet).
+      try {
+        var facs = (window.FP_DATA && Array.isArray(FP_DATA.factures)) ? FP_DATA.factures : [];
+        if (facs.length) {
+          var cands = [];
+          (Array.isArray(it && it.pieces) ? it.pieces : []).forEach(function (p) {
+            var fn = p && p.filename; if (!fn) return;
+            var base = String(fn).replace(/\.[a-z0-9]+$/i, '');
+            cands.push(A._numFacNorm(base));   // nom de fichier COMPLET (le n° peut être « collé », ex. « 26-656284890-001 »)
+            base.split(/[^A-Za-z0-9]+/).forEach(function (t) { if (t && t.length >= 5) cands.push(A._numFacNorm(t)); });
+          });
+          var prestaNoms = {}; presta.forEach(function (p) { prestaNoms[A._norm(p && p.nom)] = p.nom; });
+          var hit = cands.length ? facs.filter(function (f) {
+            var fnum = A._numFacNorm(f.numeroFacture != null ? f.numeroFacture : f.numero_facture);
+            if (!fnum || fnum.length < 5) return false;
+            if (!cands.some(function (c) { return c === fnum || c.indexOf(fnum) !== -1; })) return false;
+            var src = String((f && f.source) || '').toLowerCase();
+            var frn = A._norm(f.fournisseur || '');
+            return /^presta-/.test(src) || prestaNoms[frn] || /\bulys\b|\bdkv\b|totalenergies/.test(frn);
+          })[0] : null;
+          if (hit && hit.fournisseur) return { nom: hit.fournisseur };
+          if (hit) return { nom: String(hit.source || '').replace(/^presta-/i, '') || 'ce prestataire' };
+        }
+      } catch (e) {}
+      return null;
+    } catch (e) { return null; }
+  };
+
+  // FACTURE : si c'est une facture PRESTATAIRE (Ulys/DKV/Total/configuré) → parcours de rattachement à la
+  // facture déjà enregistrée (ouvrir / joindre le PDF, SANS doublon). Sinon → formulaire de scan générique.
   A.verifierFacture = function (host, it) {
-    // Déjà importée comme facture prestataire (DKV…) ? → on OUVRE la facture dans Contrôle (son sous-onglet),
-    // au lieu de re-scanner (jamais de doublon). « Voir la facture dans Contrôle ».
-    var dkv = A.factureDkvExistante(it);
-    if (dkv) {
-      try { location.href = 'controle.html?tab=' + encodeURIComponent(A._tabDeFacture(dkv)); }
-      catch (e) { err('Navigation impossible.'); }
-      return;
-    }
+    var presta = A.prestataireDeFacture(it);
+    if (presta) { A.verifierFacturePrestataire(host, it, presta); return; }
+    A.ouvrirFormulaireFacture(host, it);
+  };
+
+  // Parcours PRESTATAIRE : retrouve la facture déjà enregistrée (Ulys/DKV/Total) et propose de l'OUVRIR ou d'y
+  // RATTACHER le PDF du mail — jamais de doublon. Le mail reste « à vérifier » tant qu'aucune action réelle
+  // n'a abouti (renderReprise ne marque « traité » qu'après un rattachement / « c'est celle-ci »).
+  A.verifierFacturePrestataire = function (host, it, presta) {
+    var box = document.getElementById('gav-reprise');
+    if (!box) { A.ouvrirFormulaireFacture(host, it); return; }
+    box.hidden = false;
+    box.innerHTML = '<div class="gav-rep-card">Vérifier dans <b>' + esc(presta.nom) + '</b> — recherche de la facture déjà enregistrée…</div>';
+    try { box.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    A.facturesMatch(it).then(function (matches) { A.renderReprise(host, it, matches, presta); })
+      .catch(function () { A.ouvrirFormulaireFacture(host, it); });
+  };
+
+  // Formulaire de scan GÉNÉRIQUE (factures.html) avec le PDF d'origine déjà chargé (factures ordinaires :
+  // garage sans parcours prestataire dédié). Enregistrement = parcours métier existant ; mail « traité »
+  // seulement après succès. Anti-doublon FP.dupe à l'enregistrement.
+  A.ouvrirFormulaireFacture = function (host, it) {
     var pieces = Array.isArray(it.pieces) ? it.pieces : [];
     var cls = A.classerPieces(it);
     if (cls.aucun) { err('Aucun PDF joint à cette facture — impossible d’ouvrir le formulaire.'); return; }
@@ -1213,8 +1285,18 @@
       var num = A.numFacture(fn) || A.numFacture(it.objet);
       var plaque = (it.dossier_ref && it.dossier_ref.plaque) || '';
       var N = function (s) { return A._norm(s).replace(/[^a-z0-9]/g, ''); };
+      // Candidats de n° de facture : n° déduit + JETONS du NOM DE FICHIER (ex. « MK02654543_633443376.pdf »
+      // → « MK02654543 »). Indispensable pour les prestataires (Ulys/DKV/Total) dont le n° (« MK02654543 »)
+      // n'a pas de format AAAA/F reconnu par A.numFacture → permet de retrouver la facture même AVEC un PDF.
+      var fnBase = String(fn).replace(/\.[a-z0-9]+$/i, '');
+      var numCands = [];
+      if (num) numCands.push(N(num));
+      String(fnBase).split(/[^A-Za-z0-9]+/).forEach(function (t) { if (t && t.length >= 5) numCands.push(N(t)); });
+      numCands.push(N(fnBase));
+      numCands = numCands.filter(function (c, i, a) { return c && c.length >= 5 && a.indexOf(c) === i; });
       var byStrong = r.data.filter(function (f) {
-        var byNum = num && f.numero_facture && N(f.numero_facture).indexOf(N(num)) !== -1 && N(num).length >= 4;
+        var fnum = f.numero_facture ? N(f.numero_facture) : '';
+        var byNum = fnum && fnum.length >= 5 && numCands.some(function (c) { return c === fnum || c.indexOf(fnum) !== -1; });
         var byFile = f.file_name && fn && N(f.file_name) === N(fn);
         return byNum || byFile;
       });
@@ -1263,10 +1345,11 @@
     A.facturesMatch(it).then(function (matches) { A.renderReprise(host, it, matches); });
   };
 
-  A.renderReprise = function (host, it, matches) {
+  A.renderReprise = function (host, it, matches, presta) {
     var box = document.getElementById('gav-reprise'); if (!box) return;
     var euro = function (x) { return (window.FP && FP.euro) ? FP.euro(x) : (x == null ? '—' : x); };
     var html = '';
+    if (presta) { html += '<div style="font-weight:800;font-size:.82rem;margin-bottom:6px">📂 Vérifier dans <b>' + esc(presta.nom) + '</b> <span style="font-weight:600;color:var(--fp-muted,#64748b)">— rattache le PDF à la bonne facture (aucun doublon)</span></div>'; }
     if (matches && matches.length) {
       html += '<div style="font-weight:700;font-size:.82rem;margin-bottom:4px">' + matches.length + ' facture(s) déjà enregistrée(s) qui pourrai(en)t correspondre :</div>';
       matches.slice(0, 6).forEach(function (f, i) {
@@ -1286,8 +1369,10 @@
     box.innerHTML = html;
     box.querySelectorAll('.gav-rep-done').forEach(function (b) { b.addEventListener('click', function () { A.markApplique(host, it, matches[+b.dataset.fi]); }); });
     box.querySelectorAll('.gav-rep-attach').forEach(function (b) { b.addEventListener('click', function () { A.attachToFacture(host, it, matches[+b.dataset.fi], b); }); });
+    // Repli : « aucune / rouvrir le formulaire » → formulaire GÉNÉRIQUE directement (jamais A.verifierFacture,
+    // qui re-détecterait le prestataire et rouvrirait ce même panneau = boucle).
     var bf = box.querySelector('.gav-rep-form'); if (bf) bf.addEventListener('click', function () {
-      A.majStatut(it.id, 'a_verifier').then(function () { it.statut = 'a_verifier'; A.verifierFacture(host, it); }).catch(function () { A.verifierFacture(host, it); });
+      A.majStatut(it.id, 'a_verifier').then(function () { it.statut = 'a_verifier'; A.ouvrirFormulaireFacture(host, it); }).catch(function () { A.ouvrirFormulaireFacture(host, it); });
     });
   };
 
