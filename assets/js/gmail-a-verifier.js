@@ -639,20 +639,33 @@
       var soc = payload.societe;
       bf.disabled = true; var old = bf.innerHTML; bf.innerHTML = '⟳ Récupération…';
       try { (FP.busy ? FP.busy('Récupération des mails Gmail…') : 0); } catch (e) {}
-      FP.supabase.functions.invoke('gmail-actions', { body: payload }).then(function (r) {
+      // 1) On récupère d'abord le LIBELLÉ surveillé enregistré, et on le transmet au run → « Récupérer »
+      //    utilise EXACTEMENT la même source que « Tester la config » (sinon un mail rangé dans un libellé,
+      //    hors Principale, ne remonte jamais). Si aucun libellé n'est enregistré, on le signalera.
+      FP.supabase.functions.invoke('gmail-read', { body: { action: 'status', societe: soc } }).then(function (sr) {
+        var lbl = (sr && sr.data && sr.data.label) || '';
+        if (lbl) payload.labelName = lbl;
+        return FP.supabase.functions.invoke('gmail-actions', { body: payload }).then(function (r) { return { r: r, lbl: lbl }; });
+      }).then(function (o) {
+        var r = o.r, lbl = o.lbl;
         try { (FP.busyStop ? FP.busyStop() : 0); } catch (e) {}
         var d = (r && r.data) || {};
         if ((r && r.error) || d.ok === false || d.run === false) {
           var m = (r && r.error && r.error.message) || d.info || 'Récupération impossible.';
-          // Jeton révoqué → message clair + on recharge l'état de connexion (bandeau).
           err(/jeton|invalide|r[ée]voqu|revoked|non connect/i.test(String(m)) ? 'Connexion Gmail à renouveler — reconnecte la boîte dans Paramètres, puis réessaie.' : ('Récupération : ' + m));
           try { A._loadConn(); } catch (e) {}
           bf.disabled = false; bf.innerHTML = old; return;
         }
         var ps = Array.isArray(d.par_societe) ? d.par_societe : [];
         var mine = ps.filter(function (x) { return x && x.societe === soc; })[0] || ps[0] || {};
-        var nb = Number(mine.proposes || 0);
-        toast(nb ? (nb + ' mail' + (nb > 1 ? 's' : '') + ' de flotte récupéré' + (nb > 1 ? 's' : '') + ' ✓') : 'Aucun nouveau mail de flotte sur cette période.');
+        var nb = Number(mine.proposes || 0), deja = Number(mine.deja || 0), ign = Number(mine.ignores || 0), erreurs = Number(mine.erreurs || 0);
+        // BILAN simple et complet (demande utilisateur) : nouveaux / déjà présents / écartés / erreurs.
+        var plur = function (n, s) { return n + ' ' + s + (n > 1 ? 's' : ''); };
+        var bilan = plur(nb, 'nouveau') + ' · ' + plur(deja, 'déjà présent') + ' · ' + plur(ign, 'écarté') + (erreurs ? (' · ' + plur(erreurs, 'erreur')) : '');
+        toast((nb ? '✓ ' : '') + bilan);
+        // Si AUCUN libellé surveillé n'est enregistré, les mails archivés hors « Principale » ne peuvent pas
+        // remonter → on l'explique clairement (c'est la cause n°1 d'un mail « vu au test » mais pas récupéré).
+        if (!lbl) { try { FP.notifyError && FP.notifyError('Aucun libellé Gmail surveillé n’est enregistré : les mails rangés dans un libellé (hors « Principale ») ne remontent pas. Va dans Paramètres → Gmail, choisis le libellé puis clique « Enregistrer le libellé » (le bouton « Tester » ne l’enregistre pas).'); } catch (e) {} }
         bf.disabled = false; bf.innerHTML = old;
         A.render(host);   // recharge la file (les nouvelles propositions apparaissent)
       }).catch(function (e) {

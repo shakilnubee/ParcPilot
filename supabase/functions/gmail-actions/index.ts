@@ -195,11 +195,33 @@ Deno.serve(async (req) => {
     // (la règle de tri a pu changer, ex. Ulys) — sans jamais dupliquer une proposition (upsert id ignore-dup).
     const backfillDays = Math.min(Math.max(Number((body as Record<string, unknown>).backfillDays || 0) || 0, 0), 400);
     // PÉRIODE PRÉCISE (Du → Au) : backfillSince / backfillUntil (YYYY-MM-DD ou ISO) priment sur backfillDays.
-    const _day = (s: string): number => { const v = String(s || "").trim(); if (!v) return 0; const ms = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + "T00:00:00Z" : v); return isNaN(ms) ? 0 : Math.floor(ms / 1000); };
+    // ⚠️ HEURE DE PARIS : une date « AAAA-MM-JJ » désigne la JOURNÉE à Paris (pas UTC) — sinon la 1re heure
+    //    (00:00→01:00 Paris) du jour « Du » serait manquée et la dernière heure du jour « Au » fuirait sur
+    //    le lendemain. On décale donc de l'offset Paris réel de CETTE date (gère l'heure d'été/hiver).
+    const _parisOffsetSec = (ymd: string): number => {
+      try {
+        const d = new Date(ymd + "T12:00:00Z");   // midi UTC = évite les bascules DST à minuit
+        const p = new Date(d.toLocaleString("en-US", { timeZone: "Europe/Paris" }));
+        const u = new Date(d.toLocaleString("en-US", { timeZone: "UTC" }));
+        return Math.round((p.getTime() - u.getTime()) / 1000);   // secondes dont Paris est en avance sur UTC
+      } catch { return 3600; }
+    };
+    const _day = (s: string, endOfDay = false): number => {
+      const v = String(s || "").trim(); if (!v) return 0;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+        const base = Math.floor(Date.parse(v + "T00:00:00Z") / 1000) - _parisOffsetSec(v);   // minuit Paris
+        return base + (endOfDay ? 86400 : 0);                                                  // minuit Paris du lendemain = fin de journée incluse
+      }
+      const ms = Date.parse(v); return isNaN(ms) ? 0 : Math.floor(ms / 1000);
+    };
     const bfSinceUnix = _day(String((body as Record<string, unknown>).backfillSince || ""));
-    const bfUntilRaw = _day(String((body as Record<string, unknown>).backfillUntil || ""));
-    const bfUntilUnix = bfUntilRaw ? (bfUntilRaw + 86400) : 0;   // +1 jour → inclut la journée « Au »
+    const bfUntilUnix = _day(String((body as Record<string, unknown>).backfillUntil || ""), true);   // inclut toute la journée « Au » (Paris)
     const backfill = backfillDays > 0 || bfSinceUnix > 0;
+    // Libellé surveillé TRANSMIS par l'appli (ex. « Récupérer les mails » depuis À vérifier) → il PRIME sur la
+    // config enregistrée, pour que « Récupérer » utilise EXACTEMENT la même source que « Tester la config »
+    // (même si le libellé n'a pas encore été enregistré dans gmail_connexions). Vide = on garde la config.
+    const ovLabelName = String((body as Record<string, unknown>).labelName || "").trim();
+    const ovLabelId = String((body as Record<string, unknown>).labelId || "").trim();
     const maxMsg = Math.min(Math.max(Number((body as Record<string, unknown>).max || 40) || 40, 1), backfill ? 120 : 60);
 
     // select('*') → tolère l'absence des colonnes de config (watch_label_*, suivi_actif…) avant migration.
@@ -225,7 +247,7 @@ Deno.serve(async (req) => {
         // Sources = « Principale » + libellé surveillé propre à la société (même archivé), Promotions /
         // Réseaux sociaux TOUJOURS exclus — requête SOURCE UNIQUE partagée avec le « Tester la config ».
         // Borne haute « Au » (before:) si une période précise Du → Au est demandée.
-        let query = T.gmailQuery({ sinceUnix: since, labelName: c.watch_label_name || "" });
+        let query = T.gmailQuery({ sinceUnix: since, labelName: ovLabelName || c.watch_label_name || "" });
         if (bfUntilUnix) query += " before:" + bfUntilUnix;
         const lr = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${maxMsg}&q=${encodeURIComponent(query)}`, { headers: { Authorization: `Bearer ${access}` } });
         const ld = await lr.json().catch(() => null) as Record<string, unknown> | null;
@@ -280,7 +302,7 @@ Deno.serve(async (req) => {
           amendes: (ams || []).map((a: Record<string, unknown>) => ({ numeroAvis: a.numero_avis })),
           sinistres,
           knownSenders,                          // e-mails connus de la société → indice « expéditeur connu »
-          watchLabelId: c.watch_label_id || null, // libellé surveillé → « force » (jamais écarté, même archivé)
+          watchLabelId: ovLabelId || c.watch_label_id || null, // libellé surveillé → « force » (jamais écarté, même archivé)
         };
 
         for (const id of uniq) {
