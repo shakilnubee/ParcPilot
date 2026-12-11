@@ -1093,6 +1093,31 @@
         { nom: 'TotalEnergies', re: /totalenergies|total ?(?:card|fleet|energies)/ }
       ];
       for (var j = 0; j < aliases.length; j++) { if (aliases[j].re.test(hay)) return { nom: aliases[j].nom }; }
+      // 3) une FACTURE PRESTATAIRE DÉJÀ ENREGISTRÉE (en cache) correspond par le n° du nom de PDF — même si le
+      //    texte ne nomme pas le prestataire (ex. relevé DKV « …26-656284890-001.pdf » sans « DKV » dans l'objet).
+      try {
+        var facs = (window.FP_DATA && Array.isArray(FP_DATA.factures)) ? FP_DATA.factures : [];
+        if (facs.length) {
+          var cands = [];
+          (Array.isArray(it && it.pieces) ? it.pieces : []).forEach(function (p) {
+            var fn = p && p.filename; if (!fn) return;
+            var base = String(fn).replace(/\.[a-z0-9]+$/i, '');
+            cands.push(A._numFacNorm(base));   // nom de fichier COMPLET (le n° peut être « collé », ex. « 26-656284890-001 »)
+            base.split(/[^A-Za-z0-9]+/).forEach(function (t) { if (t && t.length >= 5) cands.push(A._numFacNorm(t)); });
+          });
+          var prestaNoms = {}; presta.forEach(function (p) { prestaNoms[A._norm(p && p.nom)] = p.nom; });
+          var hit = cands.length ? facs.filter(function (f) {
+            var fnum = A._numFacNorm(f.numeroFacture != null ? f.numeroFacture : f.numero_facture);
+            if (!fnum || fnum.length < 5) return false;
+            if (!cands.some(function (c) { return c === fnum || c.indexOf(fnum) !== -1; })) return false;
+            var src = String((f && f.source) || '').toLowerCase();
+            var frn = A._norm(f.fournisseur || '');
+            return /^presta-/.test(src) || prestaNoms[frn] || /\bulys\b|\bdkv\b|totalenergies/.test(frn);
+          })[0] : null;
+          if (hit && hit.fournisseur) return { nom: hit.fournisseur };
+          if (hit) return { nom: String(hit.source || '').replace(/^presta-/i, '') || 'ce prestataire' };
+        }
+      } catch (e) {}
       return null;
     } catch (e) { return null; }
   };
