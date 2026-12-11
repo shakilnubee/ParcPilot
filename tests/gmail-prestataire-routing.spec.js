@@ -51,3 +51,25 @@ test('verbeAction affiche « Vérifier dans Ulys » pour une facture Ulys', asyn
   const lbl = await page.evaluate(() => window.FP_AVERIFIER.actionBtnLabel({ action: 'facture_saisir', objet: 'ULYS', dossier_ref: { fournisseur: 'Ulys' }, pieces: [{ filename: 'MK02654543_633443376.pdf' }] }));
   expect(lbl).toContain('Vérifier dans Ulys');
 });
+
+test('verifierFacturePrestataire → handoff Contrôle (sessionStorage fp_gmailpresta + pid)', async ({ page }) => {
+  await page.goto('http://127.0.0.1:8899/');   // origine http → sessionStorage autorisé
+  await page.evaluate(() => {
+    const esc = (x) => String(x == null ? '' : x);
+    window.FP = { esc, activeSociete: () => 'PXP', notifyError() {}, toast() {},
+      prestatairesActifs: () => [{ id: 'ulys', nom: 'Ulys' }] };
+    document.body.innerHTML = '<div id="host"></div>';
+  });
+  await page.addScriptTag({ path: path.resolve('assets/js/gmail-a-verifier.js') });
+  const res = await page.evaluate(() => {
+    window.FP_AVERIFIER.societeDe = () => 'PXP';
+    try { Object.defineProperty(window.location, 'assign', { configurable: true, value: function () {} }); } catch (e) {}
+    const it = { id: 'AV9', message_id: 'm9', societe: 'PXP', pieces: [{ filename: 'MK02654543_633443376.pdf', attachmentId: 'a1' }] };
+    window.FP_AVERIFIER.verifierFacturePrestataire(null, it, { id: 'ulys', nom: 'Ulys' });
+    return { ss: sessionStorage.getItem('fp_gmailpresta') };
+  });
+  const p = JSON.parse(res.ss);
+  expect(p.pid).toBe('ulys');        // destination = sous-onglet du prestataire dans Contrôle
+  expect(p.avId).toBe('AV9');
+  expect(p.attachmentId).toBe('a1'); // PDF du mail transmis (pas de re-sélection de fichier)
+});
