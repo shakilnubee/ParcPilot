@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261211c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261211d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Contrôle — Parc Pilot</title>
@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261211c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261211d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261211c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261211d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261211c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261211d">
 <style>
   /* ===== Barre d'onglets = contrôle segmenté (cohérent avec la plateforme) ===== */
   .ctrl-tabs { display:flex; gap:.3rem; flex-wrap:wrap; background:#fff; border:1px solid var(--fp-border); border-radius:.9rem; padding:.35rem; margin-bottom:1.5rem; box-shadow:0 1px 2px rgba(15,30,61,.04); }
@@ -328,8 +328,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261211c"></script>
-<script src="../assets/js/supabase-client.js?v=20261211c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261211d"></script>
+<script src="../assets/js/supabase-client.js?v=20261211d"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -345,11 +345,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261211c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261211d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
 <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261211c"></script>
+<script src="../assets/js/app.min.js?v=20261211d"></script>
 <!-- ⚡ fleet-views.js (~160 Ko : Total Fleet + Ulys) N'EST PLUS chargé ici en SYNCHRONE : l'onglet
      par défaut est « Contrôle » et n'en a pas besoin. Il est injecté à la demande (1re ouverture de
      Total/Ulys) via ensureFleetViews(), et préchargé en douceur sur temps mort → l'arrivée sur
@@ -382,7 +382,7 @@
     _flPromise = new Promise(res => {
       try {
         const s = document.createElement('script');
-        s.src = '../assets/js/fleet-views.min.js?v=20261211c';
+        s.src = '../assets/js/fleet-views.min.js?v=20261211d';
         s.onload = () => res(!!(window.FP && FP.mountTotal));
         s.onerror = () => res(false);
         document.head.appendChild(s);
@@ -922,6 +922,38 @@
     const _target = tabNames().includes(t) ? t : (tabNames().includes(last) ? last : 'controle');
     setTimeout(function(){ try { switchTab(_target); } catch (e) { console.error('[controle init]', e); try { switchTab('controle'); } catch (_) {} } }, 0); }
 
+  // ===== Depuis « Suivi & alertes → À vérifier (mails) » : « Vérifier dans <prestataire> » =====
+  // On rejoue EXACTEMENT l'import manuel du prestataire (même aperçu du relevé, mêmes détails par badge /
+  // conducteur, mêmes contrôles et mêmes boutons de validation) — la SEULE différence est l'origine du PDF
+  // (pièce jointe du mail au lieu d'un fichier choisi). Le PDF est récupéré via gmail-read (jeton serveur),
+  // transformé en File, et passé à importPrestaReleve(file, pid). Le mail ne passe « traité » qu'APRÈS un
+  // enregistrement/rattachement réussi (événement pp:presta-import-done) ; annulation/échec → reste à vérifier.
+  (function openPrestaFromGmail(){
+    var avId = ''; try { avId = new URLSearchParams(location.search).get('gmailpresta') || ''; } catch (e) {}
+    if (!avId) return;
+    var info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailpresta') || 'null'); } catch (e) {}
+    var clean = function(){ try { var u = new URL(location.href); u.searchParams.delete('gmailpresta'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
+    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId || !info.pid) { clean(); try { FP.notifyError && FP.notifyError('La pièce du mail n’est plus disponible — rouvre-la depuis « À vérifier ».'); } catch (e) {} return; }
+    try { sessionStorage.removeItem('fp_gmailpresta'); } catch (e) {}
+    clean();
+    var marked = false;
+    var onDone = function(){ if (marked) return; marked = true; try { window.removeEventListener('pp:presta-import-done', onDone); } catch (e) {}
+      try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function(){}, function(){}); } catch (e) {}
+      try { FP.toast && FP.toast('✓ Relevé importé/rattaché — mail marqué traité.'); } catch (e) {}
+    };
+    window.addEventListener('pp:presta-import-done', onDone);
+    setTimeout(function(){
+      if (!(window.FP && FP.supabase && FP.supabase.functions)) { try { window.removeEventListener('pp:presta-import-done', onDone); } catch (e) {} return; }
+      FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: info.societe } })
+        .then(function(r){ var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
+          var bin = atob(d.dataB64), by = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) by[i] = bin.charCodeAt(i);
+          var file = new File([by], info.filename || 'releve.pdf', { type: d.mimeType || 'application/pdf' });
+          try { switchTab(info.pid); } catch (e) {}
+          importPrestaReleve(file, info.pid);   // MÊME parcours que l'import manuel (aperçu + détails + validation)
+        }).catch(function(e){ try { window.removeEventListener('pp:presta-import-done', onDone); } catch (_) {} try { FP.notifyError && FP.notifyError('Import depuis le mail impossible : ' + (e && e.message || e) + ' — le mail reste à vérifier.'); } catch (_) {} });
+    }, 60);
+  })();
+
   // Clics dans les panneaux prestataire : ouvrir une facture (la gestion du prestataire — statut,
   // suppression — est centralisée dans « Cartes & badges », gardée par les droits).
   $('presta-panes').addEventListener('click', async (e) => {
@@ -1068,6 +1100,9 @@
         ? ('✓ Facture enregistrée' + (already ? ' (déjà présente)' : '') + ' — ventilation par conducteur incomplète (pas de détail dans ce document).' + warnUp)
         : ('✓ Relevé importé — ' + okTx + ' transaction(s)' + (already ? ' (facture déjà présente)' : '') + warnTx + warnUp);
       if (busy) { if (koTx || upFail) busy.fail(doneMsg); else busy.done(doneMsg); }
+      // Signal de fin d'import (succès réel, hors échec d'upload) — utilisé par le parcours « Vérifier dans X »
+      // venant d'un mail pour marquer le mail « traité » seulement après un enregistrement/rattachement réussi.
+      try { if (!(koTx || upFail)) window.dispatchEvent(new CustomEvent('pp:presta-import-done', { detail: { pid: p.id, numeroFacture: num || '', attached: !!(already && url) } })); } catch (e) {}
     } catch (e) { console.warn('[presta commit]', e); if (busy) busy.fail('Import incomplet'); }
   }
 

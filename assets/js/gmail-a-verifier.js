@@ -1068,23 +1068,33 @@
   // le mail « traité » seulement après succès. Anti-doublon FP.dupe à l'enregistrement.
   // Identifie le PRESTATAIRE d'une facture-mail (Ulys / DKV / TotalEnergies / prestataire configuré dans
   // Contrôle) depuis : le fournisseur déduit par le tri (refs.fournisseur), le NOM DU PDF, l'expéditeur/objet,
-  // et la liste des prestataires ACTIFS (FP.prestatairesActifs = source de référence : ajouter un prestataire
+  // et la liste des prestataires ACTIFS (FP.prestatairesActifs = SOURCE DE RÉFÉRENCE : ajouter un prestataire
   // le rend reconnu SANS toucher à ce code). Gère l'alias émetteur↔marque (ex. ASF = émetteur, Ulys =
-  // destination télépéage). Renvoie { nom } si un prestataire à parcours d'import est reconnu, sinon null
-  // (→ facture ordinaire = formulaire générique).
+  // destination télépéage). Renvoie { id, nom } du PRESTATAIRE CONFIGURÉ (pour ouvrir son import dans Contrôle)
+  // si reconnu, sinon null (→ facture ordinaire = formulaire générique).
   A.prestataireDeFacture = function (it) {
     try {
+      var presta = [];
+      try { presta = (window.FP && FP.prestatairesActifs) ? FP.prestatairesActifs() : []; } catch (e) {}
+      if (!presta.length) return null;
+      // Résout une marque/nom détecté → le prestataire CONFIGURÉ correspondant (id + nom).
+      var pick = function (brand) {
+        var bn = A._norm(brand); if (!bn) return null;
+        var hit = presta.filter(function (p) { var pn = A._norm(p && p.nom); return pn && (pn === bn || pn.indexOf(bn) !== -1 || bn.indexOf(pn) !== -1); })[0];
+        if (!hit && /ulys|vinci|autoroute/.test(bn)) hit = presta.filter(function (p) { return p.id === 'ulys' || /ulys/.test(A._norm(p.nom)); })[0];
+        if (!hit && /dkv|euroservice/.test(bn)) hit = presta.filter(function (p) { return p.id === 'p_dkv' || /dkv/.test(A._norm(p.nom)); })[0];
+        if (!hit && /total/.test(bn)) hit = presta.filter(function (p) { return p.id === 'total' || /total/.test(A._norm(p.nom)); })[0];
+        return hit ? { id: hit.id, nom: hit.nom } : null;
+      };
       // Normalisé AVEC séparateurs réduits à des espaces → « facture_asf_2026.pdf » devient « … asf … » pour
       // que les bornes de mot (\b) et les alias d'émetteur fonctionnent dans les NOMS DE FICHIER.
       var hay = ' ' + A._norm([(it && it.dossier_ref && it.dossier_ref.fournisseur) || '',
         (Array.isArray(it && it.pieces) ? it.pieces.map(function (p) { return (p && p.filename) || ''; }).join(' ') : ''),
         (it && it.objet) || '', (it && it.from_email) || ''].join('  ')).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
-      var presta = [];
-      try { presta = (window.FP && FP.prestatairesActifs) ? FP.prestatairesActifs() : []; } catch (e) {}
       // 1) un prestataire CONFIGURÉ dont le nom apparaît dans le mail/PDF (DKV, TotalEnergies, Ulys, perso…).
       for (var i = 0; i < presta.length; i++) {
         var nm = A._norm(presta[i] && presta[i].nom);
-        if (nm && nm.length >= 3 && hay.indexOf(nm) !== -1) return { nom: presta[i].nom };
+        if (nm && nm.length >= 3 && hay.indexOf(nm) !== -1) return { id: presta[i].id, nom: presta[i].nom };
       }
       // 2) alias d'ÉMETTEUR → marque de destination (sociétés d'autoroute = Ulys ; variantes DKV / Total).
       var aliases = [
@@ -1092,7 +1102,7 @@
         { nom: 'DKV', re: /\bdkv\b|euro ?service/ },
         { nom: 'TotalEnergies', re: /totalenergies|total ?(?:card|fleet|energies)/ }
       ];
-      for (var j = 0; j < aliases.length; j++) { if (aliases[j].re.test(hay)) return { nom: aliases[j].nom }; }
+      for (var j = 0; j < aliases.length; j++) { if (aliases[j].re.test(hay)) { var pk = pick(aliases[j].nom); if (pk) return pk; } }
       // 3) une FACTURE PRESTATAIRE DÉJÀ ENREGISTRÉE (en cache) correspond par le n° du nom de PDF — même si le
       //    texte ne nomme pas le prestataire (ex. relevé DKV « …26-656284890-001.pdf » sans « DKV » dans l'objet).
       try {
@@ -1102,10 +1112,10 @@
           (Array.isArray(it && it.pieces) ? it.pieces : []).forEach(function (p) {
             var fn = p && p.filename; if (!fn) return;
             var base = String(fn).replace(/\.[a-z0-9]+$/i, '');
-            cands.push(A._numFacNorm(base));   // nom de fichier COMPLET (le n° peut être « collé », ex. « 26-656284890-001 »)
+            cands.push(A._numFacNorm(base));
             base.split(/[^A-Za-z0-9]+/).forEach(function (t) { if (t && t.length >= 5) cands.push(A._numFacNorm(t)); });
           });
-          var prestaNoms = {}; presta.forEach(function (p) { prestaNoms[A._norm(p && p.nom)] = p.nom; });
+          var prestaNoms = {}; presta.forEach(function (p) { prestaNoms[A._norm(p && p.nom)] = p; });
           var hit = cands.length ? facs.filter(function (f) {
             var fnum = A._numFacNorm(f.numeroFacture != null ? f.numeroFacture : f.numero_facture);
             if (!fnum || fnum.length < 5) return false;
@@ -1114,33 +1124,40 @@
             var frn = A._norm(f.fournisseur || '');
             return /^presta-/.test(src) || prestaNoms[frn] || /\bulys\b|\bdkv\b|totalenergies/.test(frn);
           })[0] : null;
-          if (hit && hit.fournisseur) return { nom: hit.fournisseur };
-          if (hit) return { nom: String(hit.source || '').replace(/^presta-/i, '') || 'ce prestataire' };
+          if (hit) {
+            var srcId = String(hit.source || '').replace(/^presta-/i, '');
+            if (srcId && presta.some(function (p) { return p.id === srcId; })) return { id: srcId, nom: hit.fournisseur || srcId };
+            var pk2 = pick(hit.fournisseur || srcId); if (pk2) return pk2;
+          }
         }
       } catch (e) {}
       return null;
     } catch (e) { return null; }
   };
 
-  // FACTURE : si c'est une facture PRESTATAIRE (Ulys/DKV/Total/configuré) → parcours de rattachement à la
-  // facture déjà enregistrée (ouvrir / joindre le PDF, SANS doublon). Sinon → formulaire de scan générique.
+  // FACTURE : si c'est une facture PRESTATAIRE (Ulys/DKV/Total/configuré) → on OUVRE la section du prestataire
+  // dans Contrôle et on relance SON import manuel avec le PDF du mail déjà fourni (même aperçu du relevé, mêmes
+  // détails par badge/conducteur, mêmes contrôles et boutons de validation — seule l'origine du PDF change ; la
+  // facture déjà présente est rattachée sans doublon). Sinon → formulaire de scan générique (garage ordinaire).
   A.verifierFacture = function (host, it) {
     var presta = A.prestataireDeFacture(it);
-    if (presta) { A.verifierFacturePrestataire(host, it, presta); return; }
+    if (presta && presta.id) { A.verifierFacturePrestataire(host, it, presta); return; }
     A.ouvrirFormulaireFacture(host, it);
   };
 
-  // Parcours PRESTATAIRE : retrouve la facture déjà enregistrée (Ulys/DKV/Total) et propose de l'OUVRIR ou d'y
-  // RATTACHER le PDF du mail — jamais de doublon. Le mail reste « à vérifier » tant qu'aucune action réelle
-  // n'a abouti (renderReprise ne marque « traité » qu'après un rattachement / « c'est celle-ci »).
+  // Ouvre Contrôle → sous-onglet du prestataire + relance son import manuel avec la pièce du mail.
   A.verifierFacturePrestataire = function (host, it, presta) {
-    var box = document.getElementById('gav-reprise');
-    if (!box) { A.ouvrirFormulaireFacture(host, it); return; }
-    box.hidden = false;
-    box.innerHTML = '<div class="gav-rep-card">Vérifier dans <b>' + esc(presta.nom) + '</b> — recherche de la facture déjà enregistrée…</div>';
-    try { box.scrollIntoView({ block: 'nearest' }); } catch (e) {}
-    A.facturesMatch(it).then(function (matches) { A.renderReprise(host, it, matches, presta); })
-      .catch(function () { A.ouvrirFormulaireFacture(host, it); });
+    var pieces = Array.isArray(it.pieces) ? it.pieces : [];
+    var cls = A.classerPieces(it);
+    if (cls.aucun) { err('Aucun PDF joint à cette facture — impossible d’ouvrir l’import.'); return; }
+    if (cls.factureIdx == null) { err('Plusieurs documents sont joints : choisis d’abord la pièce à importer (bouton « Importer celle-ci »).'); return; }
+    var pj = pieces[cls.factureIdx];
+    if (!pj || !pj.attachmentId || !it.message_id) { err('Pièce jointe indisponible.'); return; }
+    var payload = { avId: it.id, societe: A.societeDe(it), messageId: it.message_id, attachmentId: pj.attachmentId, filename: pj.filename || 'releve.pdf', pid: presta.id };
+    try { sessionStorage.setItem('fp_gmailpresta', JSON.stringify(payload)); }
+    catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+    try { location.href = 'controle.html?tab=' + encodeURIComponent(presta.id) + '&gmailpresta=' + encodeURIComponent(it.id); }
+    catch (e) { err('Navigation impossible.'); }
   };
 
   // Formulaire de scan GÉNÉRIQUE (factures.html) avec le PDF d'origine déjà chargé (factures ordinaires :
