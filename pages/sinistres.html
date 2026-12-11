@@ -4858,9 +4858,7 @@
         { id: 'franchise',     label: 'Franchise',       def: false, align: 'right', get: r => r.franchise != null ? eur(r.franchise) : '—', sum: r => r.franchise, fmt: eur },
         { id: 'regle',         label: 'Montant réglé',   def: false, align: 'right', get: r => r.regle != null ? eur(r.regle) : '—', sum: r => r.regle, fmt: eur },
         { id: 'destinataire',  label: 'Destinataire',    def: false, get: r => r.destinataire || '—' },
-        { id: 'recours',       label: 'Recours',         def: false, get: r => 'À confirmer' },
         { id: 'resteCharge',   label: 'Reste à charge',  def: true,  align: 'right', get: r => r.resteCharge != null ? eur(r.resteCharge) : '—', sum: r => r.resteCharge, fmt: eur },
-        { id: 'impact',        label: 'Impact cotisation', def: false, get: r => 'À confirmer' },
         { id: 'description',   label: 'Description',      def: false, get: r => r.description || '—' },
       ],
     };
