@@ -60,3 +60,55 @@ test('mode « Dates précises » : envoie backfillSince / backfillUntil (Du → 
   expect(runCall.body.backfillUntil).toBe('2025-06-30');
   expect(runCall.body.backfillDays).toBeUndefined();
 });
+
+// ── Fenêtre de récupération ANNULABLE (Échap + bouton « Annuler ») ──
+async function loadRenderHang(page) {
+  await page.setContent('<!doctype html><html><head></head><body><div id="host"></div></body></html>');
+  await page.evaluate(() => {
+    const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    window.__toasts = [];
+    const thenable = { order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) };
+    window.FP = {
+      esc: esc, activeSociete: () => 'PXP', toast(m) { window.__toasts.push(m); }, notifyError() {}, busy() {}, busyStop() {},
+      supabase: {
+        from: () => ({ select: () => thenable }),
+        functions: {
+          invoke: (name, opts) => {
+            var action = opts && opts.body && opts.body.action;
+            if (action === 'status') return Promise.resolve({ data: { ok: true, label: '09. Voiture' } });
+            if (action === 'run') return new Promise(() => {});   // ne se résout JAMAIS → overlay reste
+            return Promise.resolve({ data: {} });
+          }
+        }
+      }
+    };
+  });
+  await page.addScriptTag({ path: path.resolve('assets/js/gmail-a-verifier.js') });
+  await page.evaluate(() => window.FP_AVERIFIER.render(document.getElementById('host')));
+  await page.waitForTimeout(200);
+}
+
+test('Échap ferme la fenêtre de récupération et rend la main', async ({ page }) => {
+  await loadRenderHang(page);
+  await page.click('#gav-backfill');
+  await page.waitForTimeout(150);
+  expect(await page.locator('#gav-bf-overlay').count()).toBe(1);          // overlay affiché
+  expect(await page.locator('#gav-backfill').evaluate(b => b.disabled)).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  expect(await page.locator('#gav-bf-overlay').count()).toBe(0);          // overlay fermé
+  expect(await page.locator('#gav-backfill').evaluate(b => b.disabled)).toBe(false); // main rendue
+  const t = await page.evaluate(() => (window.__toasts || []).join(' | '));
+  expect(t).toMatch(/interrompue/i);
+});
+
+test('le bouton « Annuler » ferme la fenêtre de récupération', async ({ page }) => {
+  await loadRenderHang(page);
+  await page.click('#gav-backfill');
+  await page.waitForTimeout(150);
+  expect(await page.locator('#gav-bf-cancel').count()).toBe(1);
+  await page.click('#gav-bf-cancel');
+  await page.waitForTimeout(150);
+  expect(await page.locator('#gav-bf-overlay').count()).toBe(0);
+  expect(await page.locator('#gav-backfill').evaluate(b => b.disabled)).toBe(false);
+});
