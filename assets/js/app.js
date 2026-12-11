@@ -4909,8 +4909,12 @@ FP.presta.lireReleve = async function (file, p) {
     f.fournisseur = f.fournisseur || (p && p.nom) || '';
     f.montantHT = num(f.montantHT); f.montantTVA = num(f.montantTVA); f.montantTTC = num(f.montantTTC);
     if (f.date) f.date = FP._parseDateLue ? (FP._parseDateLue(f.date) || f.date) : f.date;
-    if (f.montantTTC == null && out.tx.length) f.montantTTC = out.tx.reduce((a, t) => a + (Number(t.montantTtc) || 0), 0);
+    if (f.montantTTC == null && out.tx.length) f.montantTTC = +(out.tx.reduce((a, t) => a + (Number(t.montantTtc) || 0), 0)).toFixed(2);
     if (f.montantTVA == null) f.montantTVA = 0;
+    // Autoliquidation / exonéré (ex. DKV France, dont la couche texte désordonnée passe par l'IA) : si la TVA
+    // de la FACTURE = 0, alors HT = TTC. Mathématiquement vrai (TTC = HT + 0), et ça bloque la lecture d'une
+    // « valeur de référence HT » (avant remise/frais) < TTC. Ne touche PAS une facture à vraie TVA (ex. Ulys).
+    if ((Number(f.montantTVA) || 0) === 0 && f.montantTTC != null) f.montantHT = f.montantTTC;
     if (f.montantHT == null && f.montantTTC != null) f.montantHT = +(f.montantTTC - (Number(f.montantTVA) || 0)).toFixed(2);
   }
   out.incomplet = !!(out.facture && !out.tx.length);
@@ -5005,13 +5009,29 @@ FP.dkv = {
     const mDate = T.match(/Date de facturation\s*:?\s*(\d{2}\.\d{2}\.\d{4})/i);
     const numero = mFac ? mFac[1].trim() : '';
     const dateISO = mDate ? this._iso(mDate[1]) : '';
-    // Total facture : section « Statistiques TVA » (… HT  TVA  TTC). Repli = somme des « TOTAL » par carte.
+    // Total FACTURÉ (après remise + frais de service) — JAMAIS la « Valeur de référence HT » (avant ajustements).
+    // Source d'autorité : bloc « Statistiques TVA » (… baseHT  TVA  TTC), sinon la ligne de grand total du
+    // « Relevé des sommes totales » (… réfTTC réfHT remise frais  VAL-TOTALE-HT  TVA  VAL-TOTALE-TTC). Dans les
+    // deux cas, les 3 DERNIERS montants « ,dd » de la ligne de total = (HT facturé, TVA, TTC). Le lookahead
+    // (?!\d) évite d'attraper les litres (« 78,350 » = 3 décimales) comme un montant.
     let ht = null, tva = null, ttc = null;
+    const readTriple = (l) => {
+      const nums = (String(l).match(/-?\d[\d.]*,\d{2}(?!\d)/g) || []).map(x => this._num(x));
+      return nums.length >= 3 ? { ht: nums[nums.length - 3], tva: nums[nums.length - 2], ttc: nums[nums.length - 1] } : null;
+    };
     const idxStat = lines.findIndex(l => /Statistiques TVA/i.test(l));
     if (idxStat !== -1) {
-      for (let i = idxStat; i < Math.min(idxStat + 6, lines.length); i++) {
-        const nums = (lines[i].match(/-?\d[\d.]*,\d{2}/g) || []).map(x => this._num(x));
-        if (nums.length >= 3) { ht = nums[nums.length - 3]; tva = nums[nums.length - 2]; ttc = nums[nums.length - 1]; break; }
+      for (let i = idxStat; i < Math.min(idxStat + 8, lines.length); i++) {
+        const r = readTriple(lines[i]); if (r) { ht = r.ht; tva = r.tva; ttc = r.ttc; }   // garde la DERNIÈRE ligne (total «»»)
+      }
+    }
+    if (ttc == null) {   // repli : ligne de grand total du « Relevé des sommes totales par type de prestation »
+      const idxRel = lines.findIndex(l => /Relev[ée] des sommes totales/i.test(l));
+      if (idxRel !== -1) {
+        for (let i = idxRel; i < Math.min(idxRel + 10, lines.length); i++) {
+          if (!/^\s*»/.test(lines[i])) continue;                 // seul le grand total commence par « » »
+          const r = readTriple(lines[i]); if (r) { ht = r.ht; tva = r.tva; ttc = r.ttc; }
+        }
       }
     }
     // Transactions : rattachées à la CARTE courante (CARD NO.). Le champ VEHICLE = libellé (souvent un prénom).
@@ -5043,9 +5063,14 @@ FP.dkv = {
         categorie: (FP.txCat ? FP.txCat(produit) : 'carburant') || 'carburant'
       });
     }
-    // Repli total : somme des montants de transaction si la section stat n'a pas été lue.
-    if (ttc == null && tx.length) { ttc = tx.reduce((a, t) => a + (Number(t.montantTtc) || 0), 0); ht = ttc; tva = 0; }
-    if (tva == null) tva = 0; if (ht == null && ttc != null) ht = ttc;   // DKV FR autoliquidation : HT = TTC, TVA = 0
+    // Repli total : somme des « Valeur totale TTC » des transactions si aucun total lu.
+    if (ttc == null && tx.length) { ttc = +(tx.reduce((a, t) => a + (Number(t.montantTtc) || 0), 0)).toFixed(2); }
+    if (tva == null) tva = 0;
+    // DKV France = autoliquidation (TVA 0%) : le montant FACTURÉ HT = TTC. On ne retient JAMAIS la « Valeur
+    // de référence HT » (avant remise/frais de service) comme HT de la facture — c'était la cause du bug
+    // « HT 1 291,46 ≠ TTC 1 311,77 ». (Si une vraie TVA existe un jour, HT≠TTC est préservé.)
+    if (Math.abs(Number(tva) || 0) < 0.005) { tva = 0; if (ttc != null) ht = ttc; }
+    if (ht == null && ttc != null) ht = +(ttc - (Number(tva) || 0)).toFixed(2);
     return { facture: { numero, date: dateISO, fournisseur: 'DKV', montantHT: ht, montantTVA: tva, montantTTC: ttc }, tx };
   }
 };
@@ -22043,7 +22068,18 @@ FP.ulys = {
       }
       if (bestT) ttc = +(bestT.b + bestT.tv).toFixed(2);
     }
-    if (ttc != null){
+    // ── HT / TVA via le tableau « Répartition TVA » (AUTORITÉ) : additionne TOUTES les bases HT, Y COMPRIS
+    //    celles à 0 % (bug vécu : HT 1 800,99 au lieu de 1 821,79 car la base à 0 % de 20,80 était oubliée).
+    //    Chaque ligne : « TVA (code N) <baseHT> <taux> <montantTVA> ». TTC = somme(base) + somme(TVA).
+    const mRep = t.match(/R[ée]partition\s+TVA([\s\S]{0,500}?)(?:NET\s*A\s*PAYER|ICS\s*:|$)/i);
+    if (mRep) {
+      const rowRx = /TVA\s*\(code[^)]*\)\s+([\d\s]*\d,\d{2})\s+([\d\s]*\d,\d{2})\s+([\d\s]*\d,\d{2})/gi;
+      let sHt = 0, sTva = 0, nRows = 0, rm;
+      while ((rm = rowRx.exec(mRep[1]))) { sHt += N(rm[1]); sTva += N(rm[3]); nRows++; }   // rm[1]=base HT, rm[3]=montant TVA
+      if (nRows) { ht = +sHt.toFixed(2); tva = +sTva.toFixed(2); if (ttc == null) ttc = +(sHt + sTva).toFixed(2); }
+    }
+    // Repli (pas de tableau « Répartition TVA » lisible) : couple base/TVA cohérent ≈ 20 %, puis HT = TTC − TVA.
+    if (ttc != null && ht == null){
       let best = null;
       for (const b of p1nums) for (const tv of p1nums){
         if (tv > 0 && Math.abs(b * 0.20 - tv) <= 0.02 && b + tv <= ttc + 0.05){ if (!best || b > best.b) best = { b, tv }; }
@@ -22105,8 +22141,24 @@ FP.ulys = {
   },
   // Enregistrements prêts pour la base — MÊMES ids/formats que l'import de la page Factures.
   factureRecord(p, prev){ return { id:'ULYS-'+p.numero, date:p.date||null, vehiculeImmat:(prev && prev.vehiculeImmat) || null, fournisseur:'Ulys', numeroFacture:p.numero, description:'Péages Ulys — '+this.moisLabel(p.mois), type:'peage', montantHT:p.ht, montantTVA:p.tva, montantTTC:p.ttc }; },
-  consoRecord(c, societe){ return { id:'ULYSC-'+c.mois+'-'+this.slug(c.conducteur), mois:c.mois, conducteur:c.conducteur, nbTrajets:c.nb, km:c.km, totalTtc:c.ttc, numeroFacture:c.numero, societe: societe||'PXP' }; }
+  consoRecord(c, societe){ return { id:'ULYSC-'+c.mois+'-'+this.slug(c.conducteur), mois:c.mois, conducteur:c.conducteur, nbTrajets:c.nb, km:c.km, totalTtc:c.ttc, numeroFacture:c.numero, societe: societe||'PXP' }; },
+  // Détection d'un relevé Ulys à partir du texte extrait (couche texte propre, péage VINCI/ASF).
+  detect(t){ const s = String(t||''); return /\bULYS\b/i.test(s) && (/Badge\s*n[°ºo]/i.test(s) || /NET\s*A\s*PAYER\s*TTC/i.test(s) || /R[ée]partition\s+TVA/i.test(s)); },
+  // Adaptateur au format prestataire ({facture, tx}) → branché sur FP.presta pour l'import Contrôle / mail.
+  // Chaque consommation datée (txConso) devient une transaction TTC rattachée au conducteur PAR N° DE BADGE.
+  // Les « frais de gestion » (ligne de facture, pas un passage) ne sont PAS ajoutés comme transaction : ils
+  // sont déjà inclus dans le total facture (Répartition TVA), mais ne gonflent pas le détail des passages.
+  parsePresta(text){
+    const r = this.parse(text);
+    const tx = (r.txConso || []).filter(x => x.montant != null).map(x => ({
+      dateTx: x.date, date: x.date, carte: String(x.badge || ''), conducteur: String(x.conducteur || ''),
+      produit: 'Péage', montantTtc: x.montant, litres: null, station: '',
+      categorie: (FP.txCat ? FP.txCat('peage') : 'peage') || 'peage'
+    }));
+    return { facture: { numero: r.numero, date: r.date, fournisseur: 'Ulys', montantHT: r.ht, montantTVA: r.tva, montantTTC: r.ttc }, tx };
+  }
 };
+try { FP.presta.registerParser('ulys', { detect: (t) => FP.ulys.detect(t), pdfToText: (f) => FP.ulys.pdfToText(f), parse: (t) => FP.ulys.parsePresta(t) }); } catch (e) {}
 
 // ================= DÉTECTION DE DOUBLONS (toute la plateforme) =================
 // Un helper unique pour éviter d'ajouter deux fois le même élément (factures, amendes,
