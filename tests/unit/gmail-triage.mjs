@@ -377,5 +377,22 @@ r = T.classify({
 }, ctx);
 check('V8c. pub Ulys sans PDF → ignorée (pas facture)', r.action === 'ignore' && r.domaine !== 'facture', r);
 
+// V8d) CAS RÉEL : objet réduit à « ULYS », PDF « MK… », corps SANS le mot facture/relevé/péage →
+//      doit tout de même être reconnu comme facture Ulys (sender + PDF suffisent ; n°/période lus dans le PDF).
+r = T.classify({
+  id: 'ulys4', from: 'ULYS <noreply@ulys.com>', fromEmail: 'noreply@ulys.com',
+  subject: 'ULYS', snippet: 'Bonjour, votre document est disponible.',
+  pdfs: [{ filename: 'MK02654543_633443376.pdf', attachmentId: 'a4' }], hasPdf: true,
+}, ctx);
+check('V8d. « ULYS » + PDF (sans mot-clé) → facture Ulys', r.domaine === 'facture' && r.action === 'facture_saisir' && r.refs && r.refs.fournisseur === 'Ulys', r);
+
+// V8e) Ulys dans l'onglet PROMOTIONS (pub), même avec un PDF → reste écartée (l'exclusion Promotions prime).
+r = T.classify({
+  id: 'ulys5', from: 'ULYS <promo@ulys.com>', fromEmail: 'promo@ulys.com',
+  subject: 'ULYS — offre', snippet: 'Abonnez-vous.', labels: ['CATEGORY_PROMOTIONS'],
+  pdfs: [{ filename: 'pub.pdf', attachmentId: 'a5' }], hasPdf: true,
+}, ctx);
+check('V8e. Ulys en Promotions + PDF → écartée (promo prime)', r.action === 'ignore' && r.domaine === 'horsflotte', r);
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
