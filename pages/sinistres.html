@@ -623,10 +623,10 @@
         </select>
         <select id="filter-resp" class="text-sm border border-slate-200 rounded-lg px-3 py-2" title="Filtrer par responsabilité">
           <option value="all">Toute responsabilité</option>
-          <option value="responsable">Responsable</option>
-          <option value="non-responsable">Non responsable</option>
-          <option value="partagee">Partagée</option>
-          <option value="en-cours">En cours</option>
+          <option value="non-responsable">Non responsable — 0 %</option>
+          <option value="partagee">Responsabilité partagée — 50 %</option>
+          <option value="responsable">Responsable — 100 %</option>
+          <option value="en-cours">À confirmer</option>
         </select>
         <select id="sin-sort-key" class="text-sm border border-slate-200 rounded-lg px-3 py-2" title="Trier">
           <option value="date">Tri : Date</option>
@@ -1165,7 +1165,10 @@
   function saveSinCollapsed(){ try { localStorage.setItem(SIN_COLLAPSE_KEY, JSON.stringify([...sinCollapsed])); } catch (e) {} }
 
   // ---- Suivi d'étapes d'un dossier sinistre (déclaration → réponse assureur → réparation → remboursement → clôture) ----
-  const RESP_LABEL = { 'responsable': 'Responsable', 'non-responsable': 'Non responsable', 'partagee': 'Partagée', 'en-cours': 'En cours' };
+  // Libellés de responsabilité (source unique) — affichent le TAUX retenu par l'assureur.
+  // ⚠️ Les VALEURS stockées ('responsable'/'non-responsable'/'partagee'/'en-cours') restent inchangées
+  //    (aucune migration de données) ; seuls les libellés affichés changent.
+  const RESP_LABEL = { 'responsable': 'Responsable — 100 %', 'non-responsable': 'Non responsable — 0 %', 'partagee': 'Responsabilité partagée — 50 %', 'en-cours': 'À confirmer' };
   function sinSteps(g, dv, cur, fin) {
     fin = fin || {};
     const repaired = (fin.coutFacture != null);   // « Réparation » = FACTURE définitive rattachée (un devis seul = chiffrage, pas une réparation faite)
@@ -1389,7 +1392,7 @@
   }
 
   // ─── Helpers de rendu du DOSSIER, partagés par la carte de liste ET la fiche détail (source unique) ───
-  const SIN_RESP_OPTS = [['', '—'], ['responsable', 'Responsable'], ['non-responsable', 'Non responsable'], ['partagee', 'Partagée'], ['en-cours', 'En cours']];
+  const SIN_RESP_OPTS = [['', '—'], ['non-responsable', 'Non responsable — 0 %'], ['partagee', 'Responsabilité partagée — 50 %'], ['responsable', 'Responsable — 100 %'], ['en-cours', 'À confirmer']];
   const SIN_INP_CSS = 'width:100%;margin-top:2px;font-size:13px;padding:3px 6px;border:1px solid var(--fp-border);border-radius:6px';
   const SIN_DOC_ACT = 'font-size:11.5px;color:var(--fp-accent);background:none;border:none;cursor:pointer;display:inline-flex;align-items:center;gap:3px;padding:3px 7px;border:1px solid var(--fp-border);border-radius:7px';
   // Ligne « document » : fichier présent → « Voir » + menu « ⋯ » (actions regroupées) ; sinon → bouton de dépôt.
@@ -4757,39 +4760,108 @@
   })();
 
   // ---------- Export CSV ----------
+  // ─── EXPORT ASSUREUR — UNE SEULE LIGNE PAR SINISTRE (jamais par document) ───
+  // Source UNIQUE : visibleGroups() (respecte société + période + filtres) + FP.sinistreFin (financier,
+  // source unique) + sinistreAssurance (dossier). Garanties exigées par la demande :
+  //  • 1 ligne par sinistre (groupage sinistreGroupes) — les événements à plusieurs documents ne se répètent plus ;
+  //  • un DEVIS n'est JAMAIS compté comme « total facturé » (FP.sinistreFin.coutFacture exclut les devis) ;
+  //  • les 3 natures de montant ont CHACUNE leur total séparé : Dommages évalués / Total facturé / Montant réglé ;
+  //  • franchise, prise en charge, reste à charge et recours restent distincts (pas de cumul) ;
+  //  • « À confirmer » quand l'info n'est pas renseignée (recours, impact cotisation).
+  const RESP_EXPORT_LBL = { 'responsable': 'Responsable — 100 %', 'non-responsable': 'Non responsable — 0 %', 'partagee': 'Responsabilité partagée — 50 %', 'en-cours': 'À confirmer' };
+  function sinExportRows() {
+    const doss = FP.settings.get().sinistreAssurance || {};
+    return visibleGroups().map(g => {
+      const rep = g.rep || {};
+      const dv = doss[g.key] || {};
+      const fin = FP.sinistreFin ? FP.sinistreFin(g.key, sinistres) : {};
+      // Date du SINISTRE = date de l'ÉVÉNEMENT (ligne la plus ANCIENNE du groupe), pas la date de la
+      // facture/du devis (souvent postérieure). Garage = la ligne qui porte un fournisseur.
+      const linesAsc = (g.lines || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      const event = linesAsc[0] || rep;
+      const garageLine = (g.lines || []).find(l => l && l.fournisseur) || rep;
+      const cond = sinConducteurResolu(event, dv);
+      const regle = (Number(fin.encaisse) || 0) + (Number(fin.verseGarage) || 0);
+      const dest = ((fin.verseGarage || 0) > 0 && (fin.encaisse || 0) > 0) ? 'Garage + entreprise'
+        : ((fin.verseGarage || 0) > 0 ? 'Garage' : ((fin.encaisse || 0) > 0 ? 'Entreprise' : ''));
+      const pec = (fin.pecConfirmee != null) ? fin.pecConfirmee : (fin.pecGarage != null ? fin.pecGarage : null);
+      const etat = (FP.sinistreDecisionLabel ? (FP.sinistreDecisionLabel(fin) || '') : '');
+      return {
+        _key: g.key,
+        date: event.date || rep.date || '',
+        vehiculeImmat: (event.vehiculeImmat || rep.vehiculeImmat) || '',
+        conducteur: cond.nom || '',
+        conducteurAVerifier: !!cond.aVerifier,
+        fournisseur: garageLine.fournisseur || '',
+        description: event.description || rep.description || '',
+        numeroDossier: dv.numeroDossier || '',
+        police: dv.police || '',
+        resp: dv.resp || '',
+        respLabel: dv.resp ? (RESP_EXPORT_LBL[dv.resp] || dv.resp) : '',
+        etat: etat || (dv.dateCloture ? 'Clôturé' : (dv.dateReponse ? 'En cours' : 'En attente')),
+        cloture: !!dv.dateCloture,
+        evalue: (fin.coutEstime != null ? fin.coutEstime : null),
+        facture: (fin.coutFacture != null ? fin.coutFacture : null),
+        pec: pec,
+        franchise: (fin.franchiseAppliquee != null ? fin.franchiseAppliquee : null),
+        regle: regle > 0 ? regle : null,
+        destinataire: dest,
+        resteCharge: (fin.resteChargePrev != null ? fin.resteChargePrev : null),
+      };
+    });
+  }
+
   FP.injectDataIO({
     exportOnly: true,
     filename: `parc-pilot-sinistres-${new Date().toISOString().slice(0,10)}.csv`,
     columns: [
-      { key: 'date',          label: 'Date' },
+      { key: 'date',          label: 'Date du sinistre' },
       { key: 'vehiculeImmat', label: 'Véhicule' },
-      { key: 'fournisseur',   label: 'Fournisseur' },
+      { key: 'conducteur',    label: 'Conducteur au moment du sinistre' },
+      { key: 'numeroDossier', label: 'N° sinistre assureur' },
+      { key: 'police',        label: 'Police' },
+      { key: 'respLabel',     label: 'Responsabilité (taux)' },
+      { key: 'etat',          label: 'État du dossier' },
+      { key: 'evalue',        label: 'Dommages évalués (€)',    format: FP.csv.numFormat },
+      { key: 'facture',       label: 'Total facturé (€)',       format: FP.csv.numFormat },
+      { key: 'pec',           label: 'Prise en charge (€)',     format: FP.csv.numFormat },
+      { key: 'franchise',     label: 'Franchise appliquée (€)', format: FP.csv.numFormat },
+      { key: 'regle',         label: 'Montant réglé (€)',       format: FP.csv.numFormat },
+      { key: 'destinataire',  label: 'Destinataire du règlement' },
+      { key: 'resteCharge',   label: 'Reste à charge (€)',      format: FP.csv.numFormat },
       { key: 'description',   label: 'Description' },
-      { key: 'montantTTC',    label: 'TTC (€)', format: FP.csv.numFormat },
-      { key: 'numeroFacture', label: 'N° facture' },
-      { key: 'fileName',      label: 'Fichier' },
     ],
-    getRows: () => filtered(),
+    getRows: () => sinExportRows(),
   });
 
   // Relevé PDF des sinistres (aperçu + téléchargement) — pour l'assureur. Config factorisée (réutilisée
-  // par le centre unifié « Exporter »).
+  // par le centre unifié « Exporter »). Mêmes lignes/totaux que le CSV ci-dessus (source unique sinExportRows).
   function sinFicheConfig() {
-    const rows = filtered().slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const rows = sinExportRows();
+    const eur = FP.euroPrecis;
     return {
       key: 'sinistres',
       title: 'Relevé des sinistres',
       rows: rows,
-      date: s => s.date,
+      date: r => r.date,
       cols: [
-        { id: 'date',          label: 'Date',        def: true,  get: s => s.date ? FP.dateNum(s.date) : '—' },
-        { id: 'vehiculeImmat', label: 'Véhicule',    def: true,  mono: true, get: s => s.vehiculeImmat || '—' },
-        { id: 'conducteur',    label: 'Conducteur',  def: true,  get: s => { const d = (FP.settings.get().sinistreAssurance || {})[groupKeyOf(s.id)] || {}; if ((d.conducteur || '').trim()) return d.conducteur.trim(); const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(s.vehiculeImmat)); return (v && v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : '—'; } },
-        { id: 'fournisseur',   label: 'Garage',      def: true,  get: s => s.fournisseur || '—' },
-        { id: 'description',   label: 'Description', def: false, get: s => s.description || '—' },
-        { id: 'resp',          label: 'Responsabilité', def: true, get: s => { const r = ((FP.settings.get().sinistreAssurance || {})[groupKeyOf(s.id)] || {}).resp; return r ? ({ 'responsable': 'Responsable', 'non-responsable': 'Non responsable', 'partagee': 'Partagée', 'en-cours': 'En cours' }[r] || r) : '—'; }, tint: v => (/responsable/i.test(v) && !/non/i.test(v)) ? [185, 28, 28] : null },
-        { id: 'numeroFacture', label: 'N° facture',  def: false, mono: true, get: s => s.numeroFacture || '—' },
-        { id: 'montantTTC',    label: 'Montant TTC', def: true,  align: 'right', get: s => (s.montantTTC != null && s.montantTTC !== '') ? FP.euroPrecis(s.montantTTC) : '—', sum: s => s.montantTTC, fmt: FP.euroPrecis },
+        { id: 'date',          label: 'Date sinistre',   def: true,  get: r => r.date ? FP.dateNum(r.date) : '—' },
+        { id: 'vehiculeImmat', label: 'Véhicule',        def: true,  mono: true, get: r => r.vehiculeImmat || '—' },
+        { id: 'conducteur',    label: 'Conducteur',      def: true,  get: r => r.conducteur || (r.conducteurAVerifier ? 'À vérifier' : '—') },
+        { id: 'numeroDossier', label: 'N° assureur',     def: true,  mono: true, get: r => r.numeroDossier || '—' },
+        { id: 'police',        label: 'Police',          def: false, mono: true, get: r => r.police || '—' },
+        { id: 'resp',          label: 'Responsabilité',  def: true,  get: r => r.respLabel || '—', tint: v => (/responsable/i.test(v) && !/non/i.test(v)) ? [185, 28, 28] : null },
+        { id: 'etat',          label: 'État dossier',    def: true,  get: r => r.etat || '—' },
+        { id: 'evalue',        label: 'Dommages évalués', def: false, align: 'right', get: r => r.evalue != null ? eur(r.evalue) : '—', sum: r => r.evalue, fmt: eur },
+        { id: 'facture',       label: 'Total facturé',   def: true,  align: 'right', get: r => r.facture != null ? eur(r.facture) : '—', sum: r => r.facture, fmt: eur },
+        { id: 'pec',           label: 'Prise en charge', def: false, align: 'right', get: r => r.pec != null ? eur(r.pec) : '—', sum: r => r.pec, fmt: eur },
+        { id: 'franchise',     label: 'Franchise',       def: false, align: 'right', get: r => r.franchise != null ? eur(r.franchise) : '—', sum: r => r.franchise, fmt: eur },
+        { id: 'regle',         label: 'Montant réglé',   def: false, align: 'right', get: r => r.regle != null ? eur(r.regle) : '—', sum: r => r.regle, fmt: eur },
+        { id: 'destinataire',  label: 'Destinataire',    def: false, get: r => r.destinataire || '—' },
+        { id: 'recours',       label: 'Recours',         def: false, get: r => 'À confirmer' },
+        { id: 'resteCharge',   label: 'Reste à charge',  def: true,  align: 'right', get: r => r.resteCharge != null ? eur(r.resteCharge) : '—', sum: r => r.resteCharge, fmt: eur },
+        { id: 'impact',        label: 'Impact cotisation', def: false, get: r => 'À confirmer' },
+        { id: 'description',   label: 'Description',      def: false, get: r => r.description || '—' },
       ],
     };
   }
