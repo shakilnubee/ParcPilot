@@ -28,7 +28,8 @@ jobs:
       - name: Installer le CLI Supabase
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.121.0   # version FIGÉE : « latest » interroge l'API GitHub (dernière release) et échoue
+                             # par intermittence sur « rate limit exceeded ». Même version que sauvegarde.yml.
 
       - name: Déployer toutes les Edge Functions
         env:
