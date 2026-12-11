@@ -638,23 +638,61 @@
       }
       var soc = payload.societe;
       bf.disabled = true; var old = bf.innerHTML; bf.innerHTML = '⟳ Récupération…';
-      try { (FP.busy ? FP.busy('Récupération des mails Gmail…') : 0); } catch (e) {}
-      // 1) On récupère d'abord le LIBELLÉ surveillé enregistré, et on le transmet au run → « Récupérer »
-      //    utilise EXACTEMENT la même source que « Tester la config » (sinon un mail rangé dans un libellé,
-      //    hors Principale, ne remonte jamais). Si aucun libellé n'est enregistré, on le signalera.
-      FP.supabase.functions.invoke('gmail-read', { body: { action: 'status', societe: soc } }).then(function (sr) {
+      // ── Fenêtre de récupération ANNULABLE (Échap + bouton « Annuler » + clic sur le fond) ──
+      // On n'utilise PAS FP.busy (surcouche non annulable). Overlay dédié, front-most. « Annuler » rend la main
+      // IMMÉDIATEMENT en conservant dates / filtres / mail sélectionné (aucun re-render), tente d'abandonner la
+      // requête, et prévient honnêtement qu'une récupération déjà lancée peut se terminer côté serveur (le
+      // traitement est idempotent : relancer ne crée pas de doublon).
+      var cancelled = false, done = false;
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      if (!document.getElementById('gav-spin-style')) { var stl = document.createElement('style'); stl.id = 'gav-spin-style'; stl.textContent = '@keyframes gavspin{to{transform:rotate(360deg)}}'; document.head.appendChild(stl); }
+      var ov = document.createElement('div');
+      ov.id = 'gav-bf-overlay'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Récupération des mails Gmail');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.45);padding:16px';
+      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border:1px solid var(--fp-border,#e2e8f0);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.28);padding:20px 22px;max-width:360px;width:100%;text-align:center">'
+        + '<div style="width:34px;height:34px;margin:2px auto 12px;border:3px solid var(--fp-border,#e2e8f0);border-top-color:var(--fp-accent,#f97316);border-radius:50%;animation:gavspin .8s linear infinite"></div>'
+        + '<div style="font-weight:700;font-size:14px">Récupération des mails Gmail…</div>'
+        + '<div style="font-size:12px;color:var(--fp-muted,#64748b);margin-top:4px">Lecture de ta boîte sur la période choisie.</div>'
+        + '<button type="button" id="gav-bf-cancel" class="btn btn-outline" style="margin-top:14px;padding:6px 16px;font-size:13px">Annuler</button>'
+        + '</div>';
+      document.body.appendChild(ov);
+      function closeOv() { try { document.removeEventListener('keydown', onKey, true); } catch (e) {} try { ov.remove(); } catch (e) {} }
+      function giveBack() { bf.disabled = false; bf.innerHTML = old; }   // rend la main sans toucher aux filtres/sélection
+      function cancel() {
+        if (cancelled || done) return; cancelled = true;
+        try { ctrl && ctrl.abort(); } catch (e) {}
+        closeOv(); giveBack();
+        toast('Récupération interrompue. Une récupération déjà lancée peut se terminer côté serveur — relance « Récupérer » pour voir les mails restants (aucun doublon). Le mail et son PDF déjà affichés restent consultables.');
+      }
+      function onKey(e) { if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); cancel(); } }
+      document.addEventListener('keydown', onKey, true);   // capture → Échap agit sur CETTE fenêtre uniquement
+      ov.addEventListener('mousedown', function (e) { if (e.target === ov) cancel(); });   // clic sur le fond = annuler
+      var cb = ov.querySelector('#gav-bf-cancel'); if (cb) { cb.addEventListener('click', cancel); try { cb.focus(); } catch (e) {} }
+      // Garde-fou d'expiration : jamais de spinner bloqué indéfiniment si Gmail ne répond pas.
+      var timer = setTimeout(function () {
+        if (cancelled || done) return; done = true;
+        try { ctrl && ctrl.abort(); } catch (e) {}
+        closeOv(); giveBack();
+        err('La récupération a expiré (Gmail met trop de temps à répondre). Réessaie, éventuellement sur une période plus courte.');
+      }, 90000);
+      function finish() { if (!done) { done = true; clearTimeout(timer); closeOv(); } }
+      function invokeOpts(body) { var o = { body: body }; if (ctrl) o.signal = ctrl.signal; return o; }
+      // 1) Libellé surveillé enregistré → transmis au run (même source que « Tester la config »).
+      FP.supabase.functions.invoke('gmail-read', invokeOpts({ action: 'status', societe: soc })).then(function (sr) {
+        if (cancelled || done) return null;
         var lbl = (sr && sr.data && sr.data.label) || '';
         if (lbl) payload.labelName = lbl;
-        return FP.supabase.functions.invoke('gmail-actions', { body: payload }).then(function (r) { return { r: r, lbl: lbl }; });
+        return FP.supabase.functions.invoke('gmail-actions', invokeOpts(payload)).then(function (r) { return { r: r, lbl: lbl }; });
       }).then(function (o) {
+        if (cancelled || done || !o) return;   // annulé / expiré / abandonné → on ne touche à rien
+        finish();
         var r = o.r, lbl = o.lbl;
-        try { (FP.busyStop ? FP.busyStop() : 0); } catch (e) {}
         var d = (r && r.data) || {};
         if ((r && r.error) || d.ok === false || d.run === false) {
           var m = (r && r.error && r.error.message) || d.info || 'Récupération impossible.';
           err(/jeton|invalide|r[ée]voqu|revoked|non connect/i.test(String(m)) ? 'Connexion Gmail à renouveler — reconnecte la boîte dans Paramètres, puis réessaie.' : ('Récupération : ' + m));
           try { A._loadConn(); } catch (e) {}
-          bf.disabled = false; bf.innerHTML = old; return;
+          giveBack(); return;
         }
         var ps = Array.isArray(d.par_societe) ? d.par_societe : [];
         var mine = ps.filter(function (x) { return x && x.societe === soc; })[0] || ps[0] || {};
@@ -666,11 +704,12 @@
         // Si AUCUN libellé surveillé n'est enregistré, les mails archivés hors « Principale » ne peuvent pas
         // remonter → on l'explique clairement (c'est la cause n°1 d'un mail « vu au test » mais pas récupéré).
         if (!lbl) { try { FP.notifyError && FP.notifyError('Aucun libellé Gmail surveillé n’est enregistré : les mails rangés dans un libellé (hors « Principale ») ne remontent pas. Va dans Paramètres → Gmail, choisis le libellé puis clique « Enregistrer le libellé » (le bouton « Tester » ne l’enregistre pas).'); } catch (e) {} }
-        bf.disabled = false; bf.innerHTML = old;
+        giveBack();
         A.render(host);   // recharge la file (les nouvelles propositions apparaissent)
       }).catch(function (e) {
-        try { (FP.busyStop ? FP.busyStop() : 0); } catch (e2) {}
-        err('Récupération impossible : ' + (e && e.message || e)); bf.disabled = false; bf.innerHTML = old;
+        if (cancelled || done) return;   // abandon volontaire / expiration déjà gérés
+        finish();
+        err('Récupération impossible : ' + (e && e.message || e)); giveBack();
       });
     });
     var cs = host.querySelector('.gav-clean-see'); if (cs) cs.addEventListener('click', function () { A._state = 'sortantpp'; A._selId = null; A._showDetail = false; A.paint(host); });
