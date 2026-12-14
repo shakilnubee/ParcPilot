@@ -670,6 +670,26 @@ FP.estFps = (a) => {
   if (/stationnement/.test(m) && !/(genant|interdit|dangereux|abusif|arret|double|trottoir|passage|livraison|bande|couloir|\bbus\b)/.test(m)) return true;
   return false;
 };
+// ⚠️ SOURCE UNIQUE — portail OFFICIEL de télépaiement d'une amende (utilisé par la FICHE « Payer en ligne »
+// ET les e-mails de demande/relance de paiement → même destination). Règles (consigne 14/12/2026) :
+//   • contravention FR, OU FPS MAJORÉ (relève du portail national Trésor public) → amendes.gouv.fr/fr/tai ;
+//   • FPS NON majoré → stationnement.gouv.fr/fps ;
+//   • avis étranger / destination incertaine → { url:null, certain:false } → « suivre les modalités de l'avis ».
+// On ne met JAMAIS le n° de télépaiement ni la clé dans l'URL (aucun préremplissage promis).
+FP.PORTAIL_TAI = 'https://www.amendes.gouv.fr/fr/tai';
+FP.PORTAIL_FPS = 'https://www.stationnement.gouv.fr/fps';
+FP.portailPaiement = (a) => {
+  try {
+    if (!a) return { url: null, label: '', certain: false, fps: false };
+    const fps = !!(FP.estFps && FP.estFps(a));
+    const majore = !!(a.majoree && a.montantMajore != null && a.montantMajore !== '');
+    // Avis hors France (si le pays est renseigné et différent de FR) → destination incertaine, on ne devine pas.
+    const pays = String(a.pays || a.paysAmende || a.paysImmat || '').trim().toLowerCase();
+    if (pays && !/^(fr|france)$/.test(pays)) return { url: null, label: '', certain: false, fps };
+    if (fps && !majore) return { url: FP.PORTAIL_FPS, label: 'stationnement.gouv.fr', certain: true, fps: true };
+    return { url: FP.PORTAIL_TAI, label: 'amendes.gouv.fr', certain: true, fps };   // contravention OU FPS majoré
+  } catch (e) { return { url: null, label: '', certain: false, fps: false }; }
+};
 // Enregistre (ou efface si val vide) le montant réellement payé d'une amende — réglages par société, partagé entre postes.
 FP.setAmendeMontantPaye = (id, val) => {
   if (!FP.settings || id == null) return;
