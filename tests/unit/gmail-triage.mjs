@@ -394,5 +394,58 @@ r = T.classify({
 }, ctx);
 check('V8e. Ulys en Promotions + PDF → écartée (promo prime)', r.action === 'ignore' && r.domaine === 'horsflotte', r);
 
+// ── Plaque dans le CORPS (au-delà du snippet) + lecture PDF (besoinLecturePdf) ───────────────────────
+
+// P1) Facture d'un garage, objet « FACTURES », corps court SANS plaque, PDF joint → le TEXTE ne donne pas
+//     de lien flotte → « ignore », MAIS c'est un candidat à la lecture IA du PDF (besoinLecturePdf = true).
+let pf = { id: 'cw1', from: 'Car World <carworld@gmail.com>', fromEmail: 'carworld@gmail.com',
+  subject: 'FACTURES', snippet: 'Bonjour, Voici vos factures. Cordialement', bodyText: 'Bonjour, Voici vos factures. Cordialement',
+  hasPdf: true, pdfs: [{ filename: 'facture.pdf', attachmentId: 'a1' }] };
+r = T.classify(pf, ctx);
+check('P1a. facture garage sans plaque dans le texte → ignore (pas de lien flotte)', r.action === 'ignore', r);
+check('P1b. … mais candidat à la lecture IA du PDF', T.besoinLecturePdf(pf, r) === true);
+
+// P2) Même mail APRÈS lecture IA : la plaque connue lue dans le PDF est réinjectée dans le corps → re-tri
+//     → le mail ENTRE dans la file (facture, véhicule proposé). (Simule la réinjection faite par le serveur.)
+r = T.classify(Object.assign({}, pf, { bodyText: pf.bodyText + ' [plaque] AA-123-BB' }), ctx);
+check('P2. plaque PDF réinjectée → facture à vérifier (plus ignoré)', r.action !== 'ignore' && (r.domaine === 'facture' || r.refs.plaque), r);
+
+// P3) Variante avec ESPACES puis TIRETS : même résultat (normImmat).
+['AA 123 BB', 'aa-123-bb', 'AA123BB'].forEach((variante, i) => {
+  const rr = T.classify(Object.assign({}, pf, { bodyText: pf.bodyText + ' [plaque] ' + variante }), ctx);
+  check('P3.' + (i + 1) + ' variante « ' + variante + ' » → plaque reconnue (non ignoré)', rr.action !== 'ignore', rr);
+});
+
+// P4) CONTROLE VGP … IVECO : aucun terme flotte reconnu, corps sans plaque, PDF → ignore + candidat IA.
+const vgp = { id: 'cw2', from: 'Car World <carworld@gmail.com>', fromEmail: 'carworld@gmail.com',
+  subject: 'CONTROLE VGP NON CONFORME HAYON IVECO', snippet: 'À la suite de la vérification générale périodique (VGP)…',
+  bodyText: 'À la suite de la vérification générale périodique (VGP) obligatoire tous les six mois…',
+  hasPdf: true, pdfs: [{ filename: 'rapport.pdf', attachmentId: 'a2' }] };
+r = T.classify(vgp, ctx);
+check('P4a. VGP IVECO sans plaque → ignore', r.action === 'ignore', r);
+check('P4b. … candidat à la lecture IA du PDF', T.besoinLecturePdf(vgp, r) === true);
+r = T.classify(Object.assign({}, vgp, { bodyText: vgp.bodyText + ' [plaque] GP-333-QJ' }), ctx);
+check('P4c. plaque PDF réinjectée → remonte (nature à préciser / véhicule)', r.action !== 'ignore', r);
+
+// P5) HORS FLOTTE : newsletter RH avec un PDF → PAS candidat à la lecture IA (on ne dépense pas l'IA).
+const rh = { id: 'rh1', from: 'RH <rh@societe.fr>', subject: 'Bulletin de paie', snippet: 'Votre fiche de paie est disponible.',
+  bodyText: 'Votre bulletin de paie du mois est en pièce jointe.', hasPdf: true, pdfs: [{ filename: 'paie.pdf', attachmentId: 'a3' }] };
+r = T.classify(rh, ctx);
+check('P5a. bulletin de paie + PDF → ignore (RH)', r.action === 'ignore' && r.domaine === 'horsflotte', r);
+check('P5b. … PAS candidat à la lecture IA du PDF (hors flotte)', T.besoinLecturePdf(rh, r) === false);
+
+// P6) Facture d'ÉLECTRICITÉ boutique + PDF → ignore ET pas candidat IA (sauf carburant/péage).
+const elec = { id: 'el1', from: 'TotalEnergies <noreply@totalenergies.fr>', subject: 'Votre facture d\'électricité',
+  snippet: 'Facture électricité de votre boutique.', bodyText: 'Votre facture d\'électricité (kWh) pour la boutique.',
+  hasPdf: true, pdfs: [{ filename: 'facture-elec.pdf', attachmentId: 'a4' }] };
+r = T.classify(elec, ctx);
+check('P6a. facture électricité boutique → ignore', r.action === 'ignore', r);
+check('P6b. … PAS candidat à la lecture IA du PDF', T.besoinLecturePdf(elec, r) === false);
+
+// P7) Mail SANS PDF et sans plaque → pas candidat IA (rien à lire).
+const noPdf = { id: 'np1', from: 'x@y.fr', subject: 'Information', snippet: 'Bonjour', bodyText: 'Bonjour.' };
+r = T.classify(noPdf, ctx);
+check('P7. sans PDF → besoinLecturePdf = false', T.besoinLecturePdf(noPdf, r) === false);
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

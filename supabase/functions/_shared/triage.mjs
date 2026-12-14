@@ -421,6 +421,29 @@ T.simuler = (msgs, ctx, ledger) => {
   });
 };
 
+// ── LECTURE DU PDF (plaque à l'INTÉRIEUR) : garde pur (testable) ───────────────────────────────────
+//  Un mail peut être une facture/doc de flotte dont la SEULE plaque est DANS le PDF (ex. factures d'un
+//  garage : objet « FACTURES » ou « CONTROLE VGP … », corps vide). Le tri par texte l'écarte (« pas de
+//  lien flotte »). On autorise alors une lecture IA du PDF — mais SEULEMENT si le mail n'est pas déjà
+//  clairement hors flotte (RH, bâtiment/IT, électricité/boutique) : on ne dépense pas l'IA pour rien, et
+//  le mail n'entrera dans la file QUE si une plaque CONNUE est effectivement lue dans le PDF (cf. serveur).
+//  Retourne true quand il FAUT tenter la lecture IA du PDF après un classement « ignore ».
+T.besoinLecturePdf = (msg, decision) => {
+  msg = msg || {}; decision = decision || {};
+  if (decision.action !== 'ignore') return false;                 // déjà retenu → inutile
+  const hasPdf = !!(msg.hasPdf || (msg.pdfs && msg.pdfs.length));
+  if (!hasPdf) return false;                                      // pas de PDF → rien à lire
+  // Si une plaque a DÉJÀ été trouvée dans le texte, le tri ne l'aurait pas « ignoré » → pas ce cas.
+  const sujet = String(msg.subject || '');
+  const noms = (msg.pdfs || []).map((p) => String(p.filename || '')).join('  ');
+  const texte = [sujet, msg.snippet || '', msg.bodyText || '', msg.from || '', noms].join('  ');
+  // Clairement hors flotte → NE PAS dépenser l'IA (mêmes exclusions dures que le tri).
+  if (T.RE_HORSFLOTTE.test(texte) && !T.RE_FLOTTE_SPEC.test(texte)) return false;
+  if (T.RE_BATIMENT_IT.test(texte) && !T.RE_FLOTTE_SPEC.test(texte)) return false;
+  if (T.RE_ELEC_BOUTIQUE.test(texte) && !T.RE_CARB_PEAGE.test(texte) && !T.RE_FLOTTE_SPEC.test(texte)) return false;
+  return true;
+};
+
 // Identifiant déterministe d'une proposition (anti-doublon natif via la PK).
 T.idFor = (messageId, n) => 'AV-' + String(messageId || 'x') + (n ? '-' + n : '');
 

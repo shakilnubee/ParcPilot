@@ -67,6 +67,43 @@ function collectPdfs(payload: any, out: Array<{ filename: string; attachmentId: 
   const parts = Array.isArray(payload.parts) ? payload.parts : [];
   for (const p of parts) collectPdfs(p, out);
 }
+// Décodage base64url (corps Gmail) → texte UTF-8.
+function b64urlToText(data: string): string {
+  try {
+    const b64 = String(data).replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return new TextDecoder("utf-8").decode(bytes);
+  } catch (_) { return ""; }
+}
+// deno-lint-ignore no-explicit-any
+function collectBody(payload: any, acc: { plain: string[]; html: string[] }): void {
+  if (!payload || typeof payload !== "object") return;
+  const mt = String(payload.mimeType || "");
+  const data = payload.body && payload.body.data;
+  if (data) {
+    if (mt === "text/plain") acc.plain.push(b64urlToText(String(data)));
+    else if (mt === "text/html") acc.html.push(b64urlToText(String(data)));
+  }
+  const parts = Array.isArray(payload.parts) ? payload.parts : [];
+  for (const p of parts) collectBody(p, acc);
+}
+// CORPS COMPLET du mail (texte) — ⚠️ le snippet Gmail ne donne que ~100 caractères : une plaque / un
+// « véhicule » plus bas dans le corps était invisible pour le tri. On privilégie text/plain, repli HTML nettoyé.
+// deno-lint-ignore no-explicit-any
+function bodyTextOf(payload: any): string {
+  const acc = { plain: [] as string[], html: [] as string[] };
+  collectBody(payload, acc);
+  let txt = acc.plain.join("\n").trim();
+  if (!txt && acc.html.length) {
+    txt = acc.html.join("\n")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&#39;/g, "'").replace(/&quot;/gi, '"')
+      .replace(/\s+/g, " ").trim();
+  }
+  return txt.slice(0, 8000);
+}
 // deno-lint-ignore no-explicit-any
 function parseFull(msg: any) {
   const payload = (msg && msg.payload) || {};
@@ -80,7 +117,7 @@ function parseFull(msg: any) {
   return {
     id: String((msg && msg.id) || ""), threadId: String((msg && msg.threadId) || ""),
     from, fromEmail: emailOf(from), subject: headerOf(headers, "Subject"),
-    snippet: String((msg && msg.snippet) || ""), dateISO,
+    snippet: String((msg && msg.snippet) || ""), bodyText: bodyTextOf(payload), dateISO,
     headers: { references: headerOf(headers, "References"), inReplyTo: headerOf(headers, "In-Reply-To") },
     labels: Array.isArray(msg && msg.labelIds) ? msg.labelIds : [],
     // Marqueur « envoyé par Parc Pilot » (en-tête posé par send-email / km-relance) → la copie reçue est
@@ -88,6 +125,72 @@ function parseFull(msg: any) {
     ppOutgoing: !!headerOf(headers, "X-Parc-Pilot-Sent"),
     pdfs, hasPdf: pdfs.length > 0,
   };
+}
+
+// ── LECTURE IA DE LA PLAQUE DANS LE PDF ──────────────────────────────────────────────────────────────
+//  Quand un mail avec PDF a été « ignoré » (aucune plaque dans l'objet/corps/nom de PDF) et reste un
+//  candidat flotte plausible (T.besoinLecturePdf), on fait LIRE le PDF par l'IA (Anthropic, même clé que
+//  scan-doc) pour n'en extraire QUE les plaques, et on ne garde QUE celles CONNUES de la société. Le mail
+//  n'entre dans la file que si une plaque connue est réellement lue → les mails hors flotte restent dehors.
+//  Best-effort, borné (taille PDF, 1re pièce) : toute erreur ⇒ null (comportement d'avant).
+const ANTHROPIC_PLAQUE_MODELS = (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-4-5-20251001,claude-3-5-sonnet-20241022,claude-3-5-sonnet-latest").split(",").map((s) => s.trim()).filter(Boolean);
+const PLAQUE_PROMPT = "Tu lis un document de flotte automobile (facture, rapport de contrôle, courrier). Donne UNIQUEMENT un objet JSON { \"plaques\": [ ... ] } listant TOUTES les plaques d'immatriculation françaises visibles (format AA-123-BB ou variantes). N'invente rien : si aucune plaque, renvoie { \"plaques\": [] }. Aucun texte autour du JSON.";
+
+async function fetchAttachmentBase64(access: string, messageId: string, attachmentId: string, maxBytes: number): Promise<string | null> {
+  try {
+    const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`, { headers: { Authorization: `Bearer ${access}` } });
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => null) as Record<string, unknown> | null;
+    const data = j && typeof j.data === "string" ? j.data : "";
+    if (!data) return null;
+    // base64url → base64 standard (attendu par Anthropic). Borne de taille (approx. 4/3 en base64).
+    const b64 = data.replace(/-/g, "+").replace(/_/g, "/");
+    if (b64.length > Math.ceil(maxBytes * 1.37)) return null;
+    return b64;
+  } catch (_) { return null; }
+}
+
+// Renvoie la plaque CONNUE (format d'origine) lue dans le PDF, ou null. `knownByNorm` = Map(normImmat → immat).
+async function plaqueConnueDansPdf(
+  access: string, messageId: string, pdfs: Array<{ filename: string; attachmentId: string; size: number }>,
+  knownByNorm: Map<string, string>, anthropicKey: string,
+): Promise<string | null> {
+  if (!anthropicKey || !pdfs || !pdfs.length || !knownByNorm.size) return null;
+  const MAX = 9 * 1024 * 1024; // ~9 Mo : au-delà on ne lit pas (coût/latence)
+  for (const pj of pdfs.slice(0, 2)) {
+    if (!pj.attachmentId) continue;
+    if (pj.size && pj.size > MAX) continue;
+    const b64 = await fetchAttachmentBase64(access, messageId, pj.attachmentId, MAX);
+    if (!b64) continue;
+    for (const model of ANTHROPIC_PLAQUE_MODELS) {
+      try {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-api-key": anthropicKey, "anthropic-version": "2023-06-01" },
+          body: JSON.stringify({
+            model, max_tokens: 400,
+            messages: [{ role: "user", content: [
+              { type: "document", source: { type: "base64", media_type: "application/pdf", data: b64 } },
+              { type: "text", text: PLAQUE_PROMPT },
+            ] }],
+          }),
+        });
+        if (res.status === 404) continue; // modèle absent → suivant
+        if (!res.ok) break;               // autre erreur → abandon pour ce PDF
+        const j = await res.json().catch(() => null) as Record<string, unknown> | null;
+        // deno-lint-ignore no-explicit-any
+        const blocks: Array<Record<string, unknown>> = Array.isArray((j as any)?.content) ? (j as any).content : [];
+        const txt = blocks.map((b) => (b && b.type === "text" ? String(b.text || "") : "")).join(" ");
+        const mJson = txt.match(/\{[\s\S]*\}/);
+        let plaques: string[] = [];
+        if (mJson) { try { const o = JSON.parse(mJson[0]); if (Array.isArray(o.plaques)) plaques = o.plaques.map((x: unknown) => String(x)); } catch (_) { /* ignore */ } }
+        if (!plaques.length) { const m2 = txt.match(/\b[A-Z]{2}[-\s]?\d{3}[-\s]?[A-Z]{2}\b/gi); if (m2) plaques = m2; }
+        for (const p of plaques) { const k = T.normImmat(p); if (k.length >= 5 && knownByNorm.has(k)) return knownByNorm.get(k) as string; }
+        break; // IA a répondu (plaques lues mais aucune connue) → inutile d'essayer un autre modèle
+      } catch (_) { /* modèle suivant */ }
+    }
+  }
+  return null;
 }
 
 // --- Notification PUSH (Web Push / VAPID) — MÊME mécanisme que l'EDL et le scan QR (km-collect, edl-sign).
@@ -304,6 +407,15 @@ Deno.serve(async (req) => {
           knownSenders,                          // e-mails connus de la société → indice « expéditeur connu »
           watchLabelId: ovLabelId || c.watch_label_id || null, // libellé surveillé → « force » (jamais écarté, même archivé)
         };
+        // Plaques connues (normalisées → format d'origine) pour la lecture IA de la plaque DANS le PDF.
+        const knownByNorm = new Map<string, string>();
+        for (const v of (vehs || [])) {
+          const immat = String((v as Record<string, unknown>).immat || "");
+          const k = T.normImmat(immat);
+          if (k.length >= 5 && !knownByNorm.has(k)) knownByNorm.set(k, immat);
+        }
+        const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY") || "";
+        let aiBudget = backfill ? 20 : 8;   // lectures IA de PDF max par synchro (coût/latence bornés)
 
         for (const id of uniq) {
           const dkey = T.cleIdempotence(id, null);
@@ -321,8 +433,23 @@ Deno.serve(async (req) => {
           const mj = await mr.json().catch(() => null);
           if (!mj) { res.erreurs++; continue; }
           const parsed = parseFull(mj);
-          const decision = T.classify(parsed, ctx);
+          let decision = T.classify(parsed, ctx);
           res.lus++;
+          // ── Plaque DANS le PDF : mail « ignoré » mais candidat flotte plausible avec PDF → l'IA lit le PDF
+          //    et n'extrait QUE les plaques ; on ne retient QUE celles CONNUES de la société. Si une plaque
+          //    connue est lue, on la réinjecte dans le texte et on re-classifie → le mail entre dans la file
+          //    (facture / « nature à préciser »), avec ses pièces. Sinon le mail reste écarté (file propre).
+          if (decision.action === "ignore" && anthropicKey && aiBudget > 0 && T.besoinLecturePdf(parsed, decision)) {
+            aiBudget--;
+            try {
+              const plaquePdf = await plaqueConnueDansPdf(access, id, parsed.pdfs, knownByNorm, anthropicKey);
+              if (plaquePdf) {
+                const parsed2 = Object.assign({}, parsed, { bodyText: (parsed.bodyText || "") + " [plaque] " + plaquePdf });
+                const d2 = T.classify(parsed2, ctx);
+                if (d2.action !== "ignore") { decision = d2; decision.motif = (decision.motif || "À vérifier") + " · plaque « " + plaquePdf + " » lue dans le PDF"; }
+              }
+            } catch (_) { /* best-effort : aucune lecture → comportement d'avant */ }
+          }
           if (decision.domaine === "horsflotte" || decision.action === "ignore") {
             res.ignores++;
             await admin.from("gmail_traites").update({ resultat: "ignore", action: decision.action }).eq("dedup_key", dkey);
