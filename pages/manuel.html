@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261214g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261214h",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214g">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214h">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261214g"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261214h"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261214g">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261214h">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -344,6 +344,7 @@
         <div class="man-item"><b>📱 « À traiter » en haut du tableau de bord (mobile)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — sur téléphone, le tableau de bord <b>commence</b> par ce qui demande ton action : un bandeau avec les <b>alertes urgentes</b> (rouge), les <b>mails « À vérifier »</b> (si l'intégration Gmail est activée) et les <b>échéances bientôt</b> (CT, révisions…). Chaque ligne indique le <b>nombre</b> et <b>s'ouvre d'un tap</b> sur la bonne page. Ce sont <b>exactement</b> les mêmes chiffres que « À traiter cette semaine » et « Mails à vérifier » plus bas. Pour gagner de la place, l'<b>horloge</b> et la <b>météo</b> ne s'affichent plus sur téléphone (elles restent sur ordinateur). <i>Sur ordinateur, le tableau de bord ne change pas.</i></div>
 
         <div class="man-zone">Onglet « 📏 Relevé KM » <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span></div>
+        <div class="man-item"><b>📸 Relevés KM reçus (photos conducteur)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Déplacé ici</span> — quand un conducteur <b>relève son kilométrage depuis le QR</b> de sa voiture (avec photo du compteur), sa demande apparaît désormais <b>en haut de cet onglet</b> (avant, c'était dans <b>Sinistres → Demandes conducteur</b>). Chaque relevé montre la <b>plaque</b>, le <b>véhicule</b>, le <b>conducteur</b>, la <b>date</b>, le <b>km annoncé</b> et la <b>photo</b>. Boutons : <b>« Voir le véhicule »</b>, <b>« SMS / WhatsApp / Email »</b> (accuser réception au conducteur) et <b>« Marquer traité »</b>. Tu retrouves les relevés déjà <b>traités</b> via « Voir les traités ». Rien n'a changé pour le reste : le <b>formulaire conducteur</b>, le <b>QR</b>, les statuts, l'historique et les compteurs sont identiques — c'est juste le <b>bon endroit</b> pour les relevés km (les vrais <b>sinistres</b> restent, eux, dans Sinistres).</div>
         <div class="man-item">Le <b>tableau de bord complet des kilométrages</b> : en haut, 4 compteurs (flotte <b>à jour</b> en %, relevés à jour, <b>en attente</b> de réponse, <b>manquants / à relancer</b>). En dessous, les <b>réglages</b> des rappels — modifiables ici <b>ou</b> dans Paramètres, c'est synchronisé.</div>
         <div class="man-item"><b>Bien comprendre les 2 réglages</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Important</span> : <b>« Un relevé reste valable X jours »</b> = durée de validité d'un relevé. Un véhicule est « à jour » tant qu'il a donné son km il y a moins de X jours ; après, il repasse « à faire ». ⚠️ C'est une <b>durée de validité</b>, pas un bouton « tout le monde doit répondre » : mettre un grand nombre (ex. 100) fait que les véhicules restent « à jour » <b>plus longtemps</b> (l'inverse de ce qu'on croit). 👉 Pour <b>forcer TOUTE la flotte à redonner son km maintenant</b>, mets la <b>date du jour</b> dans <b>« Tout le monde redonne son km à partir du… »</b> : tous ceux qui n'ont pas donné leur km depuis cette date repassent « à faire ». La <b>relance auto par mail</b> renvoie ensuite la demande toute seule à ceux qui ne répondent pas. Puis la <b>liste de tous les véhicules</b> avec, pour chacun : le chauffeur, le km actuel, la <b>date du dernier relevé</b> (et par quel canal : e-mail ou QR scanné), et un <b>badge de statut</b> (à jour / en attente / à relancer / jamais reçu). Les véhicules qui demandent une action sont <b>remontés en haut</b>.</div>
         <div class="man-item"><b>Historique par véhicule</b> : clique une ligne pour la déplier → tu vois <b>tous les relevés dans le temps</b> avec, entre deux relevés, le <b>km parcouru sur la période</b> (« +2 350 km en 45 j »). Un vrai suivi de qui roule combien. Boutons d'action : <b>« Demander »</b> (relance un chauffeur par mail) sur chaque ligne, et <b>« Demander aux manquants »</b> en haut pour relancer d'un coup tous ceux qui ne sont pas à jour (et qui ont un e-mail).</div>
@@ -1308,8 +1309,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261214g"></script>
-<script src="../assets/js/supabase-client.js?v=20261214g"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261214h"></script>
+<script src="../assets/js/supabase-client.js?v=20261214h"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1325,10 +1326,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214h"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261214g"></script>
+<script src="../assets/js/app.min.js?v=20261214h"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
