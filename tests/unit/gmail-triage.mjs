@@ -447,5 +447,15 @@ const noPdf = { id: 'np1', from: 'x@y.fr', subject: 'Information', snippet: 'Bon
 r = T.classify(noPdf, ctx);
 check('P7. sans PDF → besoinLecturePdf = false', T.besoinLecturePdf(noPdf, r) === false);
 
+// ── Requête Gmail : toute la boîte de réception (in:inbox), pas seulement l'onglet « Principale » ─────
+(() => {
+  const q = T.gmailQuery({ sinceUnix: 1700000000, labelName: '09. Voiture' });
+  check('Q1. requête = in:inbox OU libellé surveillé (plus category:primary)', /\{in:inbox label:"09\. Voiture"\}/.test(q) && !/category:primary/.test(q), q);
+  check('Q2. exclut toujours Promotions + Réseaux sociaux', /-category:promotions/.test(q) && /-category:social/.test(q), q);
+  check('Q3. plancher de date pris en compte', /after:1700000000/.test(q), q);
+  const q2 = T.gmailQuery({});
+  check('Q4. sans libellé → in:inbox (boîte de réception)', /\bin:inbox\b/.test(q2) && !/category:primary/.test(q2), q2);
+})();
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
