@@ -75,6 +75,56 @@ test('③ une FACTURE réelle plus récente prime sur l\'intervention pour la de
   expect(r.fromInter).toBe(false);
 });
 
+test('⑤ FP.entretienSeulModal écrit UNE intervention (pas de facture) et préremplit le véhicule', async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    window.FP_DATA = window.FP_DATA || {};
+    FP_DATA.interventions = []; FP_DATA.factures = [];
+    FP_DATA.vehicules = [{ id: 'VM', immat: 'FF-600-FF', km: 80000 }];
+    // Stubs réseau : pas d'écriture réelle, pas d'upload.
+    FP.db = FP.db || {}; FP.db.insert = async () => ({});
+    FP.uploadScan = async () => '';
+    const nbFacturesAvant = FP_DATA.factures.length;
+    FP.entretienSeulModal({ prefill: { immat: 'FF600FF' }, autoScan: false, source: 'test' });  // pas de file → pas de scan/upload
+    await new Promise(r => setTimeout(r, 60));
+    const ov = document.getElementById('fp-entretien-modal');
+    const vehVal = ov ? (ov.querySelector('#es-veh') || {}).value : null;
+    ov.querySelector('#es-km').value = '81000';
+    ov.querySelector('#es-garage').value = 'BPCE Car Lease';
+    ov.querySelector('#es-travaux').value = 'Révision 80 000 km';
+    ov.querySelector('#es-rev').checked = true;
+    ov.querySelector('.es-ok').click();
+    await new Promise(r => setTimeout(r, 120));
+    return {
+      vehPrefill: vehVal, nbInter: FP_DATA.interventions.length,
+      nbFacturesApres: FP_DATA.factures.length, nbFacturesAvant,
+      lastImmat: (FP_DATA.interventions[0] || {}).immat,
+      lastRev: (FP_DATA.interventions[0] || {}).revision,
+      modalClosed: !document.getElementById('fp-entretien-modal')
+    };
+  });
+  expect(r.vehPrefill).toBe('FF-600-FF');      // véhicule prérempli depuis la plaque du mail
+  expect(r.nbInter).toBe(1);                   // 1 intervention créée
+  expect(r.nbFacturesApres).toBe(r.nbFacturesAvant);  // AUCUNE facture créée
+  expect(r.lastImmat).toBe('FF600FF');
+  expect(r.lastRev).toBe(true);
+  expect(r.modalClosed).toBe(true);
+});
+
+test('⑥ anti-doublon : un mail_piece déjà enregistré ne recrée pas d\'intervention', async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    window.FP_DATA = window.FP_DATA || {};
+    FP_DATA.vehicules = [{ id: 'VN', immat: 'GG-700-GG' }];
+    FP_DATA.interventions = [{ id: 'INT-X', immat: 'GG700GG', date: '2026-10-01', mailPiece: 'MSG1:ATT1', revision: true }];
+    let doneRes = null;
+    FP.entretienSeulModal({ prefill: { immat: 'GG700GG' }, mailPiece: 'MSG1:ATT1', autoScan: false, onDone: (res) => { doneRes = res; } });
+    await new Promise(r => setTimeout(r, 60));
+    return { modalOuverte: !!document.getElementById('fp-entretien-modal'), nbInter: FP_DATA.interventions.length, dejaFait: doneRes && doneRes.dejaFait };
+  });
+  expect(r.modalOuverte).toBe(false);   // pas de modale : doublon détecté en amont
+  expect(r.nbInter).toBe(1);            // aucune nouvelle intervention
+  expect(r.dejaFait).toBe(true);        // onDone signale « déjà fait »
+});
+
 test('④ intervention PNEUS seule → met à jour le suivi pneus, pas la révision', async ({ page }) => {
   const r = await page.evaluate(() => {
     window.FP_DATA = window.FP_DATA || {}; FP_DATA.vehicules = FP_DATA.vehicules || [];

@@ -3083,6 +3083,101 @@ FP.applyInterventionToVehicule = function (it, vehicules) {
     return { veh: v, patch };
   } catch (e) { return null; }
 };
+// ⚠️ Modale « Enregistrer l'entretien uniquement » (entretien inclus leasing, SANS facture) — réutilisable
+// depuis « À vérifier (mails) » ET le scanner. Lit le PDF (prefill IA), montre un APERÇU + un formulaire
+// éditable, puis écrit une INTERVENTION (JAMAIS une facture → aucun impact KPI/TCO). Anti-doublon mail_piece.
+// opts : { file, prefill:{immat,date,km,garage,travaux,revision,pneus}, mailPiece, source, autoScan, onDone(res) }
+FP.entretienSeulModal = function (opts) {
+  opts = opts || {};
+  try {
+    if (opts.mailPiece && FP.interventions && FP.interventions.dejaImporte(opts.mailPiece)) {
+      if (FP.toast) FP.toast('Cet entretien a déjà été enregistré (pas de doublon).');
+      if (typeof opts.onDone === 'function') opts.onDone({ dejaFait: true });
+      return;
+    }
+    const esc = FP.esc || (s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
+    const pre = Object.assign({}, opts.prefill || {});
+    const vehs = (window.FP_DATA && FP_DATA.vehicules) || [];
+    const ov = document.createElement('div');
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.id = 'fp-entretien-modal';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.5)';
+    const optVeh = vehs.map(v => '<option value="' + esc(v.immat) + '">' + esc(v.immat) + (v.marque ? ' · ' + esc(v.marque) : '') + (v.modele ? ' ' + esc(v.modele) : '') + '</option>').join('');
+    ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;width:min(560px,96vw);max-height:94vh;overflow:auto;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:18px 20px">'
+      + '<div style="font-weight:800;font-size:1.05rem">🔧 Enregistrer l\'entretien uniquement</div>'
+      + '<div style="font-size:.84rem;color:var(--fp-muted,#64748b);margin:3px 0 12px">Entretien <b>inclus dans le leasing</b> : ajouté au carnet, <b>sans facture</b> ni montant à payer (aucun impact sur les dépenses / le TCO). <span id="es-scan" style="color:var(--fp-accent)"></span></div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+      + '<label style="grid-column:1/3"><div class="field-label">Véhicule</div><select id="es-veh" class="field-input"><option value="">— choisir —</option>' + optVeh + '</select></label>'
+      + '<label><div class="field-label">Date</div><input type="date" id="es-date" class="field-input"></label>'
+      + '<label><div class="field-label">Kilométrage</div><input type="number" id="es-km" class="field-input" placeholder="laisser vide = à vérifier"></label>'
+      + '<label style="grid-column:1/3"><div class="field-label">Garage</div><input type="text" id="es-garage" class="field-input"></label>'
+      + '<label style="grid-column:1/3"><div class="field-label">Travaux réalisés</div><textarea id="es-travaux" class="field-input" rows="2" data-no-enter></textarea></label>'
+      + '<label style="display:flex;align-items:center;gap:7px;font-size:.9rem"><input type="checkbox" id="es-rev"> C\'est une révision</label>'
+      + '<label style="display:flex;align-items:center;gap:7px;font-size:.9rem"><input type="checkbox" id="es-pneus"> Changement de pneus</label>'
+      + '</div>'
+      + '<div id="es-prev" style="margin-top:12px;--fpdr-stage-h:40vh"></div>'
+      + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">'
+      + '<button type="button" class="es-cancel btn btn-outline text-sm">Annuler</button>'
+      + '<button type="button" class="es-ok btn btn-dark text-sm">Enregistrer dans le carnet</button>'
+      + '</div></div>';
+    document.body.appendChild(ov);
+    const q = id => ov.querySelector(id);
+    const setVeh = (immat) => { if (!immat) return; const nk = FP.normImmat(immat); const v = vehs.find(x => FP.normImmat(x.immat) === nk); if (v) q('#es-veh').value = v.immat; };
+    setVeh(pre.immat);
+    q('#es-date').value = (pre.date && /^\d{4}-\d{2}-\d{2}/.test(pre.date)) ? String(pre.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    if (pre.km != null && pre.km !== '') q('#es-km').value = pre.km;
+    if (pre.garage) q('#es-garage').value = pre.garage;
+    if (pre.travaux) q('#es-travaux').value = pre.travaux;
+    q('#es-rev').checked = !!pre.revision; q('#es-pneus').checked = !!pre.pneus;
+    try { if (FP.searchSelect) FP.searchSelect(q('#es-veh'), { placeholder: 'Rechercher un véhicule…' }); } catch (e) {}
+    // Aperçu du PDF (moteur unique docReview, pas d'iframe).
+    let _dr = null;
+    try { if (opts.file && FP.docReview && FP.docReview.build) { _dr = FP.docReview.build(opts.file, { label: '📄 Document', showName: false }); if (_dr && _dr.url) { q('#es-prev').innerHTML = _dr.html; _dr.wire(q('#es-prev')); } } } catch (e) {}
+    // Lecture IA du PDF pour pré-remplir les champs VIDES (garage, date, km, travaux, véhicule) — ne remplace
+    // jamais une valeur déjà saisie/proposée. Le montant est ignoré (entretien sans facture).
+    if (opts.autoScan !== false && opts.file && FP.scanIA) {
+      q('#es-scan').textContent = '· lecture du document…';
+      (async () => {
+        try {
+          const ia = await FP.scanIA(opts.file, 'facture');
+          if (ia) {
+            if (!q('#es-veh').value && ia.vehiculeImmat) setVeh(ia.vehiculeImmat);
+            if (!q('#es-garage').value && ia.fournisseur) q('#es-garage').value = ia.fournisseur;
+            if (!q('#es-km').value && ia.km != null && ia.km !== '') q('#es-km').value = ia.km;
+            if (ia.date && /^\d{4}-\d{2}-\d{2}/.test(ia.date) && q('#es-date').value === new Date().toISOString().slice(0, 10)) q('#es-date').value = String(ia.date).slice(0, 10);
+            if (!q('#es-travaux').value && ia.description) q('#es-travaux').value = String(ia.description).slice(0, 300);
+            const d = ((ia.description || '') + ' ' + (ia.type || '')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+            if (/revision|vidange|entretien|service/.test(d)) q('#es-rev').checked = true;
+            if (/pneu/.test(d)) q('#es-pneus').checked = true;
+          }
+        } catch (e) {}
+        try { q('#es-scan').textContent = ''; } catch (e) {}
+      })();
+    }
+    const close = () => { try { if (_dr) _dr.destroy(); } catch (e) {} try { ov.remove(); } catch (e) {} };
+    ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+    ov.querySelector('.es-cancel').addEventListener('click', close);
+    ov.querySelector('.es-ok').addEventListener('click', async () => {
+      const immat = q('#es-veh').value.trim();
+      if (!immat) { if (FP.notifyError) FP.notifyError('Choisis le véhicule concerné.'); return; }
+      const okBtn = ov.querySelector('.es-ok'); okBtn.disabled = true; okBtn.textContent = 'Enregistrement…';
+      const kmv = q('#es-km').value.trim();
+      const rec = {
+        immat, date: q('#es-date').value || new Date().toISOString().slice(0, 10),
+        km: kmv === '' ? null : (Number(kmv) || null), garage: q('#es-garage').value.trim(),
+        travaux: q('#es-travaux').value.trim() || 'Entretien', revision: q('#es-rev').checked, pneus: q('#es-pneus').checked,
+        source: opts.source || 'leasing-inclus', mailPiece: opts.mailPiece || ''
+      };
+      let docUrl = '';
+      try { if (opts.file && FP.uploadScan) docUrl = (await FP.uploadScan(opts.file, 'interventions', {})) || ''; } catch (e) {}
+      if (docUrl) rec.docUrl = docUrl;
+      let saved = null;
+      try { saved = await FP.interventions.add(rec); } catch (e) { if (FP.notifyError) FP.notifyError('Échec de l\'enregistrement : ' + (e.message || e)); okBtn.disabled = false; okBtn.textContent = 'Enregistrer dans le carnet'; return; }
+      if (FP.toast) FP.toast('✓ Entretien enregistré dans le carnet (inclus au leasing) — aucune facture créée.');
+      close();
+      if (typeof opts.onDone === 'function') opts.onDone({ ok: true, rec: saved || rec });
+    });
+  } catch (e) { console.error('[entretienSeulModal]', e); if (FP.notifyError) FP.notifyError('Impossible d\'ouvrir l\'enregistrement de l\'entretien.'); }
+};
 // Modale « Carnet d'entretien » (lecture seule) — réutilise FP.carnetEntretien. Fermable par le garde
 // Échap global (role=dialog + bouton fermer). Chaque facture renvoie vers sa fiche (factures.html?facture=fileId).
 FP.carnetEntretienModal = function (v) {
