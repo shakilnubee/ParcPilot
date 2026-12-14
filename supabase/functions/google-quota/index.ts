@@ -122,8 +122,8 @@ Deno.serve(async (req) => {
     });
     // ÉTAT RÉEL de la clé Google Maps = présence du secret GOOGLE_MAPS_API_KEY (même secret que la
     // passerelle `google-maps`). On NE fait AUCUN appel Google ici (aucun coût, aucune facturation).
-    //   • pas de clé            → cleConfiguree:false → l'écran affiche « non activé » + services « Inactif ».
-    //   • clé + suivi en place  → cleConfiguree:true, erreur:null → services à leur état réel (OK/alerte/coupé).
+    //   • pas de clé            → clé non configurée → l'écran affiche « non activé » + services « Inactif ».
+    //   • clé + suivi en place  → clé configurée, sans erreur → services à leur état réel (OK/alerte/coupé).
     //   • clé SANS suivi (table de comptage absente) → erreur explicite (sans jamais exposer la clé).
     const cleConfiguree = !!(Deno.env.get("GOOGLE_MAPS_API_KEY") || "").trim();
     let erreur: string | null = null;
