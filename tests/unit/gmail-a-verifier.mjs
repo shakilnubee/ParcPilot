@@ -217,5 +217,31 @@ t('1 pièce → pas de multi-sélection', !/gav-pcm-sel/.test(A.detailHtml(sin1)
 // Un sinistre traité ne montre pas le multi-sélecteur (lecture seule).
 t('sinistre traité → pas de multi-sélection', !/gav-pcm-sel/.test(A.detailHtml(Object.assign({}, sinMulti, { statut: 'applique' }))));
 
+// --- MULTI-factures (3 factures Car World dans un mail « facture ») ---
+const facMail3 = { id: 'FV-1', message_id: 'mF', from_email: 'carworld@gmail.com', objet: 'FACTURES', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { plaque: 'GA313PK' },
+  pieces: [{ filename: 'Facture-634.pdf', attachmentId: 'F634' }, { filename: 'Facture-635.pdf', attachmentId: 'F635' }, { filename: 'Facture-636.pdf', attachmentId: 'F636' }] };
+t('facAttachments : les 3 factures PDF', A.facAttachments(facMail3).length === 3 && A.facAttachments(facMail3)[0].attachmentId === 'F634');
+const fprg0 = A.facProgress(facMail3);
+t('facProgress initial : total 3, 0 fait, 3 restantes', fprg0.total === 3 && fprg0.done.length === 0 && fprg0.restants.length === 3 && !fprg0.partiel);
+const detF = A.detailHtml(facMail3);
+t('détail multi-factures : cases + Tout sélectionner + bouton « Vérifier les factures sélectionnées (3) »',
+  /gav-pcm-sel/.test(detF) && /gav-pcm-all/.test(detF) && /data-facmulti="1"/.test(detF) && /Vérifier les factures sélectionnées \(3\)/.test(detF));
+t('détail multi-factures : PAS de « Importer celle-ci » (ancien mono-choix)', !/Importer celle-ci/.test(detF));
+t('A.verifierFacturesMulti branché', typeof A.verifierFacturesMulti === 'function');
+// REPRISE : une facture déjà enregistrée (facProgress.done) → non cochable + compteur sur restantes.
+const facResume = Object.assign({}, facMail3, { payload: { facProgress: { total: 3, done: ['F634'] } } });
+const fprg1 = A.facProgress(facResume);
+t('facProgress reprise : 1 fait / 2 restantes / partiel', fprg1.done.length === 1 && fprg1.restants.length === 2 && fprg1.partiel === true);
+const detR = A.detailHtml(facResume);
+t('reprise : facture faite « déjà enregistrée » + bouton compte 2 restantes', /déjà enregistrée/.test(detR) && /Vérifier les factures sélectionnées \(2\)/.test(detR) && /déjà enregistrée\(s\) sur 3/.test(detR));
+// Un relevé prestataire (DKV/Ulys/Total) n'est PAS un multi-factures (parcours prestataire conservé).
+const relDkv = { id: 'FV-2', message_id: 'mD', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: {},
+  pieces: [{ filename: 'DKV-releve.pdf', attachmentId: 'D1' }, { filename: 'DKV-detail.pdf', attachmentId: 'D2' }] };
+t('relevé DKV (prestataire) → pas de multi-factures', !/data-facmulti/.test(A.detailHtml(relDkv)));
+// Facture unique → parcours classique (pas de multi).
+t('1 seule facture → pas de multi-factures', !/data-facmulti/.test(A.detailHtml(Object.assign({}, facMail3, { pieces: [{ filename: 'Facture-634.pdf', attachmentId: 'F634' }] }))));
+// Facture traitée → lecture seule, pas de multi.
+t('facture traitée → pas de multi-factures', !/data-facmulti/.test(A.detailHtml(Object.assign({}, facMail3, { statut: 'applique' }))));
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
