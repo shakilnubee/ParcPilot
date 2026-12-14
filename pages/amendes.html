@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261214c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261214d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Amendes — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261214c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261214d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261214c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261214d">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -667,8 +667,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261214c"></script>
-<script src="../assets/js/supabase-client.js?v=20261214c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261214d"></script>
+<script src="../assets/js/supabase-client.js?v=20261214d"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -684,12 +684,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261214c"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261214c" defer></script>
+<script src="../assets/js/app.min.js?v=20261214d"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261214d" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1372,6 +1372,29 @@
       });
     }).catch(() => {});
   }
+  // ⚠️ Bloc PAIEMENT (demande/relance de PAIEMENT uniquement — JAMAIS une désignation) : bouton
+  //    « Payer sur le site officiel » + consigne, placés SOUS le texte et AVANT la signature. Le portail
+  //    est la SOURCE UNIQUE FP.portailPaiement (même destination que le bouton « Payer en ligne » de la
+  //    fiche). On ne met NI n° de télépaiement NI clé dans l'URL (aucun préremplissage promis).
+  //    Destination incertaine → pas de bouton, on renvoie aux modalités de l'avis.
+  const AM_PAY_CONSIGNE = 'Utilise le numéro de télépaiement et la clé indiqués sur l’avis joint. Une fois le règlement effectué, réponds à ce mail avec le justificatif.';
+  function amPayBlock(a) {
+    const escH = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const p = (window.FP && FP.portailPaiement) ? FP.portailPaiement(a) : null;
+    if (p && p.url && p.certain) {
+      return {
+        html: `<div style="margin:18px 0 2px"><a href="${escH(p.url)}" target="_blank" rel="noopener" style="display:inline-block;background:#F97316;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 22px;border-radius:10px">Payer sur le site officiel</a></div>`
+            + `<div style="font-size:13px;line-height:1.55;color:#475569;margin:7px 0 2px">${escH(AM_PAY_CONSIGNE)}</div>`,
+        text: '\n\nPayer sur le site officiel : ' + p.url + '\n' + AM_PAY_CONSIGNE
+      };
+    }
+    // Portail incertain (ex. avis étranger) → pas de bouton, on renvoie à l'avis.
+    return {
+      html: `<div style="font-size:13px;line-height:1.55;color:#475569;margin:14px 0 2px">Suis les modalités de paiement indiquées sur l’avis joint. ${escH(AM_PAY_CONSIGNE)}</div>`,
+      text: '\n\nSuis les modalités de paiement indiquées sur l’avis joint.\n' + AM_PAY_CONSIGNE
+    };
+  }
+  try { if (window.FP) FP._amPayBlock = amPayBlock; } catch (e) {}
   // ⚠️ Plus de « signature » manuelle (champ retiré le 2026-09-25) : les e-mails d'amende partent via
   //    la plateforme avec un pied de page brandé (société · via Parc Pilot) généré par FP.mailBrand.
   async function ouvrirMail(body, opts) {
@@ -1440,13 +1463,17 @@
     // Corps du mail : uniquement le texte — plus de lien (seule la pièce jointe fait foi).
     // On ajoute la SIGNATURE de la société (Paramètres → Société) sur l'envoi AUTOMATIQUE (Resend) :
     // le repli Gmail, lui, garde la signature Gmail native (sinon on en aurait deux).
-    let fullBody = body;
+    // Bloc PAIEMENT (bouton portail officiel + consigne) : UNIQUEMENT pour une demande/relance de PAIEMENT,
+    // JAMAIS pour une désignation (qui garde « NE PAS PAYER » et aucun bouton de paiement). Calculé une fois
+    // → repris dans l'envoi Resend (HTML + texte) ET dans le repli Gmail (fullBody texte).
+    const _pay = _amDesign ? null : amPayBlock(a);
+    let fullBody = body + (_pay ? _pay.text : '');
     // 1) Envoi AUTOMATIQUE via la fonction Resend (si déployée) — un clic = envoyé.
     if (to && window.FP && FP.sendEmail) {
-      const sigBody = body;   // corps en TEXTE (repli) — plus de signature manuelle
+      const sigBody = body + (_pay ? _pay.text : '');   // corps TEXTE (repli) + lien officiel en version texte
       // Version HTML : le message échappé (les sauts de ligne → <br>).
       const escH = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      const _bodyHtml = escH(body).replace(/\n/g, '<br>');
+      const _bodyHtml = escH(body).replace(/\n/g, '<br>') + (_pay ? _pay.html : '');   // bouton SOUS le texte, avant la signature
       // Habillage BRANDÉ (en-tête sombre plaque/montant/n° d'avis + pied Parc Pilot) — cf. FP.mailBrand.
       let html = _bodyHtml;
       try {
@@ -1648,9 +1675,11 @@
     let signed = null; try { signed = await FP.signedScanUrl(a.avisUrl, 600); } catch (e) { console.warn('[bulk avis PJ]', e); }
     if (!signed) return 'no-pdf';
     attachments = [{ filename: `avis-${a.numeroAvis || 'contravention'}.pdf`, path: signed }];
-    const sigBody = body;   // corps en TEXTE (repli) — plus de signature manuelle
+    // Lot = demandes/relances de PAIEMENT (jamais désignation) → bouton « Payer sur le site officiel » + consigne.
+    const _pay = amPayBlock(a);
+    const sigBody = body + (_pay ? _pay.text : '');   // corps TEXTE + lien officiel
     const escH = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const _bodyHtml = escH(body).replace(/\n/g, '<br>');
+    const _bodyHtml = escH(body).replace(/\n/g, '<br>') + (_pay ? _pay.html : '');
     let html = _bodyHtml;
     try {
       let _logo = ''; try { if (FP.hostSocieteLogo) _logo = await FP.hostSocieteLogo(); } catch (e) {}
@@ -2196,7 +2225,9 @@
       // Copie le n° de télépaiement pour un collage direct sur le site officiel.
       if (num) { try { if (FP.copy) FP.copy(num); else if (navigator.clipboard) navigator.clipboard.writeText(num); } catch (_) {} }
       if (FP.toast) FP.toast(num ? '✓ N° de télépaiement copié — collez-le sur le site' : 'Ouverture du site de télépaiement');
-      const url = isFps ? 'https://www.stationnement.gouv.fr/' : 'https://amendes.gouv.fr/';
+      // Source UNIQUE du portail (même destination que les e-mails de paiement) : FP.portailPaiement.
+      const _p = (window.FP && FP.portailPaiement) ? FP.portailPaiement(a) : null;
+      const url = (_p && _p.url) ? _p.url : (isFps ? 'https://www.stationnement.gouv.fr/fps' : 'https://www.amendes.gouv.fr/fr/tai');
       window.open(url, '_blank', 'noopener');
     };
     const antaiBtn = $('am-antai-designer');
