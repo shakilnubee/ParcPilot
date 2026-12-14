@@ -386,16 +386,19 @@ T.classify = (msg, ctx) => {
 };
 
 // Requête de recherche Gmail (SOURCE UNIQUE, utilisée par le cron `run` ET le « Tester la config ») :
-// onglet « Principale » (category:primary) + libellé surveillé (label:"…", capté MÊME archivé),
-// en EXCLUANT TOUJOURS Promotions et Réseaux sociaux (règle prioritaire, vaut aussi pour le test).
+// toute la BOÎTE DE RÉCEPTION (`in:inbox`, quel que soit l'onglet Principale/Notifications/Forums)
+// + libellé surveillé (label:"…", capté MÊME archivé), en EXCLUANT TOUJOURS Promotions et Réseaux
+// sociaux. ⚠️ `in:inbox` (et non `category:primary`) : une facture peut arriver dans la boîte de
+// réception sous un autre onglet que « Principale » — on la veut quand même. (Un mail ARCHIVÉ hors du
+// libellé surveillé n'est, lui, pas repris : c'est un choix volontaire de l'utilisateur de le sortir.)
 //   opts = { sinceUnix?, labelName? }
 T.gmailQuery = (opts) => {
   opts = opts || {};
   const parts = ['-category:promotions', '-category:social'];
   if (opts.sinceUnix) parts.push('after:' + opts.sinceUnix);
   const name = opts.labelName ? String(opts.labelName).replace(/"/g, '') : '';
-  // {a b} = OU dans Gmail : « dans Principale » OU « porte le libellé » (ce dernier capte l'archivé).
-  parts.push(name ? '{category:primary label:"' + name + '"}' : 'category:primary');
+  // {a b} = OU dans Gmail : « dans la boîte de réception » OU « porte le libellé » (ce dernier capte l'archivé).
+  parts.push(name ? '{in:inbox label:"' + name + '"}' : 'in:inbox');
   return parts.join(' ');
 };
 
