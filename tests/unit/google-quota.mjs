@@ -70,9 +70,14 @@ test('tolérant si la table/fonction est absente en prod (ne casse pas)', () => 
   assert.match(fn, /configured = false/);
   assert.match(fn, /Quota non initialisé/);
 });
-test('aucune clé Google dans la fonction (Lot 2a)', () => {
-  assert.ok(!/AIza|GOOGLE_MAPS|MAPS_API_KEY/.test(fn), 'aucune clé Google ne doit apparaître au Lot 2a');
-  assert.match(fn, /cleConfiguree: false/);
+test('aucune VALEUR de clé Google en dur (sécurité) + état réel lu depuis le secret', () => {
+  // Aucune clé en clair dans le code (une vraie clé Google commence par « AIza »).
+  assert.ok(!/AIza[0-9A-Za-z_\-]{10,}/.test(fn), 'aucune valeur de clé Google ne doit apparaître dans le code');
+  // L'état « clé configurée » est DÉRIVÉ de la présence du secret GOOGLE_MAPS_API_KEY (plus codé en dur).
+  assert.match(fn, /cleConfiguree\s*=\s*!!\(Deno\.env\.get\("GOOGLE_MAPS_API_KEY"\)/, 'cleConfiguree doit lire le secret');
+  assert.ok(!/cleConfiguree:\s*false/.test(fn), 'cleConfiguree ne doit plus être codé en dur à false');
+  // Un champ « erreur » explicite est renvoyé (clé posée mais suivi non initialisé), sans exposer la clé.
+  assert.match(fn, /erreur/);
 });
 
 console.log('\nClient + écran Paramètres');
