@@ -3901,10 +3901,17 @@
     const carnet = (data.factures || [])
       .filter(f => sameVeh(f) && FP.estEntretien(f))
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    const carnetHTML = carnet.length ? `
+    // ⚠️ Le carnet s'affiche sur TOUTES les fiches (achetées ET louées) — avant, le bloc disparaissait
+    // complètement quand il n'y avait aucune facture d'entretien (cas fréquent des véhicules en LEASING dont
+    // l'entretien est inclus dans le loyer) → la fiche semblait ne pas avoir de carnet. Désormais : état vide
+    // « Aucun entretien enregistré ». Les interventions prises en charge par le loueur apparaissent dès
+    // qu'elles sont enregistrées comme facture d'entretien (même à 0 € / sans montant facturé à notre société).
+    const _vEstLeasing = (window.FP && FP.estLeasing) ? !!FP.estLeasing(v) : false;
+    const carnetVideHTML = `<div class="text-sm text-slate-400 mt-3">Aucun entretien enregistré${_vEstLeasing ? ' — l’entretien est souvent inclus dans le contrat de leasing ; les interventions prises en charge par le loueur s’afficheront ici dès qu’elles sont enregistrées.' : ' — les factures d’entretien et de réparation de ce véhicule s’afficheront ici.'}</div>`;
+    const carnetHTML = `
       <div>
-        <div class="font-semibold mb-2 text-slate-900 border-b border-slate-200 pb-1">Carnet d'entretien <span class="text-slate-400 font-normal text-sm">(${carnet.length})</span></div>
-        <div class="text-sm mt-3 space-y-1.5">
+        <div class="font-semibold mb-2 text-slate-900 border-b border-slate-200 pb-1">Carnet d'entretien${carnet.length ? ` <span class="text-slate-400 font-normal text-sm">(${carnet.length})</span>` : ''}</div>
+        ${carnet.length ? `<div class="text-sm mt-3 space-y-1.5">
           ${FP.clampList(carnet.map(f => { const _ref = f.url || f.fileId || ''; const _isRev = FP.compteCommeRevision ? FP.compteCommeRevision(f) : false; const _fid = escapeHtml(String(f.id));
             const _revChip = _isRev
               ? `<span class="cursor-pointer" data-rev-toggle="${_fid}" data-rev-val="non" title="Retirer cette facture des révisions" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:800;color:#0E9F6E;background:color-mix(in srgb,#10B981 14%, var(--fp-surface));border-radius:9999px;padding:1px 7px;margin-top:3px">🔧 Révision ✕</span>`
@@ -3921,8 +3928,8 @@
                 ${_ref ? `<button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px;display:inline-flex;align-items:center;gap:4px" data-carnet-pdf="${escapeHtml(_ref)}"><i data-lucide="eye" class="w-3 h-3"></i>Voir</button>` : ''}
               </div>
             </div>`; }), 3)}
-        </div>
-      </div>` : '';
+        </div>` : carnetVideHTML}
+      </div>`;
     const tvs = FP.tvsAnnuelle(v);
     const tvsDet = FP.tvsDetail(v);
     const aen = (window.FP && FP.aenDetail) ? FP.aenDetail(v) : null;
