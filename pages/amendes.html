@@ -1377,21 +1377,52 @@
   //    est la SOURCE UNIQUE FP.portailPaiement (même destination que le bouton « Payer en ligne » de la
   //    fiche). On ne met NI n° de télépaiement NI clé dans l'URL (aucun préremplissage promis).
   //    Destination incertaine → pas de bouton, on renvoie aux modalités de l'avis.
-  const AM_PAY_CONSIGNE = 'Utilise le numéro de télépaiement et la clé indiqués sur l’avis joint. Une fois le règlement effectué, réponds à ce mail avec le justificatif.';
+  const AM_PAY_JUSTIF = 'Une fois le règlement effectué, réponds à ce mail avec le justificatif.';
+  const AM_PAY_CONSIGNE = 'Utilise le numéro de télépaiement et la clé indiqués sur l’avis joint. ' + AM_PAY_JUSTIF;
+  // Références de télépaiement SOUS le bouton (texte SÉLECTIONNABLE, jamais dans l'URL). On réutilise le
+  // verdict de la fiche (telVerdict) : n° affiché seulement s'il est FIABLE pour ce type d'avis ; sinon on
+  // renvoie à l'avis joint (jamais un numéro douteux/au mauvais format). La clé (2 chiffres ANTAI) suit si
+  // elle est présente ET valide. Couleurs lisibles sur le fond SOMBRE du mail brandé (#0F1626).
+  function amPayRefs(a, escH) {
+    const _fmt = (typeof fmtTel === 'function') ? fmtTel : (s => String(s || '').replace(/\D/g, ''));
+    const tv = (typeof telVerdict === 'function') ? telVerdict(a) : { etat: (a && a.numeroTelepaiement) ? 'ok' : 'vide' };
+    const cle = String((a && a.cle) || '').replace(/\D/g, '');
+    const cleOk = cle.length === 2;
+    if (tv.etat === 'ok' && a && a.numeroTelepaiement) {
+      const numFmt = _fmt(a.numeroTelepaiement);
+      const mono = 'font-family:Consolas,Menlo,monospace;font-weight:700;letter-spacing:.5px;color:#ffffff;-webkit-user-select:all;user-select:all';
+      const html = '<div style="font-size:13px;line-height:1.8;color:#AEBBD2;margin:12px 0 2px">'
+        + '<div><span>N° de télépaiement :</span> <span style="' + mono + '">' + escH(numFmt) + '</span></div>'
+        + (cleOk ? '<div><span>Clé de télépaiement :</span> <span style="' + mono + '">' + escH(cle) + '</span></div>' : '')
+        + '</div>';
+      const text = '\nN° de télépaiement : ' + numFmt + (cleOk ? '\nClé de télépaiement : ' + cle : '');
+      return { html, text };
+    }
+    // Absent / douteux / mauvais format pour ce type d'avis → on indique OÙ le retrouver (jamais inventer).
+    return {
+      html: '<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:12px 0 2px">Le <b style="color:#E6EDF8">numéro de télépaiement</b> et la <b style="color:#E6EDF8">clé</b> figurent sur l’avis joint (en haut du document).</div>',
+      text: '\nLe numéro de télépaiement et la clé figurent sur l’avis joint (en haut du document).'
+    };
+  }
   function amPayBlock(a) {
     const escH = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const p = (window.FP && FP.portailPaiement) ? FP.portailPaiement(a) : null;
+    const refs = amPayRefs(a, escH);
     if (p && p.url && p.certain) {
       return {
-        html: `<div style="margin:18px 0 2px"><a href="${escH(p.url)}" target="_blank" rel="noopener" style="display:inline-block;background:#F97316;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 22px;border-radius:10px">Payer sur le site officiel</a></div>`
-            + `<div style="font-size:13px;line-height:1.55;color:#475569;margin:7px 0 2px">${escH(AM_PAY_CONSIGNE)}</div>`,
-        text: '\n\nPayer sur le site officiel : ' + p.url + '\n' + AM_PAY_CONSIGNE
+        // Bouton CENTRÉ horizontalement (text-align:center sur le conteneur pleine largeur).
+        html: `<div style="text-align:center;margin:18px 0 2px"><a href="${escH(p.url)}" target="_blank" rel="noopener" style="display:inline-block;background:#F97316;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 24px;border-radius:10px">Payer sur le site officiel</a></div>`
+            + refs.html
+            + `<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:8px 0 2px">${escH(AM_PAY_JUSTIF)}</div>`,
+        text: '\n\nPayer sur le site officiel : ' + p.url + refs.text + '\n' + AM_PAY_JUSTIF
       };
     }
-    // Portail incertain (ex. avis étranger) → pas de bouton, on renvoie à l'avis.
+    // Portail incertain (ex. avis étranger) → pas de bouton, on renvoie à l'avis (+ où trouver les réfs).
     return {
-      html: `<div style="font-size:13px;line-height:1.55;color:#475569;margin:14px 0 2px">Suis les modalités de paiement indiquées sur l’avis joint. ${escH(AM_PAY_CONSIGNE)}</div>`,
-      text: '\n\nSuis les modalités de paiement indiquées sur l’avis joint.\n' + AM_PAY_CONSIGNE
+      html: `<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:14px 0 2px">Suis les modalités de paiement indiquées sur l’avis joint.</div>`
+          + refs.html
+          + `<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:8px 0 2px">${escH(AM_PAY_JUSTIF)}</div>`,
+      text: '\n\nSuis les modalités de paiement indiquées sur l’avis joint.' + refs.text + '\n' + AM_PAY_JUSTIF
     };
   }
   try { if (window.FP) FP._amPayBlock = amPayBlock; } catch (e) {}

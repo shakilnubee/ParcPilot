@@ -35,7 +35,7 @@ test('① portail : contravention FR → amendes.gouv.fr/fr/tai ; FPS non major�
   expect(r.etr.certain).toBe(false);
 });
 
-test('② bloc e-mail : bouton « Payer sur le site officiel » + consigne, URL sans n° ni clé', async ({ page }) => {
+test('② bloc e-mail : bouton CENTRÉ + réfs télépaiement (n° + clé) sélectionnables, hors URL', async ({ page }) => {
   const r = await page.evaluate(() => {
     const blk = FP._amPayBlock({ motif: 'Excès de vitesse', numeroTelepaiement: '33312345678901', cle: '42' });
     return blk;
@@ -43,10 +43,33 @@ test('② bloc e-mail : bouton « Payer sur le site officiel » + consigne, URL 
   expect(r.html).toContain('Payer sur le site officiel');
   expect(r.html).toContain('https://www.amendes.gouv.fr/fr/tai');
   expect(r.html).toContain('réponds à ce mail avec le justificatif');
-  // L'URL ne contient NI le n° de télépaiement NI la clé (aucun préremplissage).
-  expect(r.html).not.toContain('33312345678901');
+  // Bouton CENTRÉ (conteneur text-align:center).
+  expect(r.html).toMatch(/text-align:center[^>]*>\s*<a [^>]*>Payer sur le site officiel/);
+  // Réfs affichées (n° fiable, 14 chiffres) : n° FORMATÉ + clé, texte sélectionnable (user-select:all).
+  expect(r.html).toContain('N° de télépaiement');
+  expect(r.html).toContain('3331 2345 6789 01');   // formaté par fmtTel
+  expect(r.html).toContain('Clé de télépaiement');
+  expect(r.html).toContain('user-select:all');
+  expect(r.text).toContain('N° de télépaiement : 3331 2345 6789 01');
+  expect(r.text).toContain('Clé de télépaiement : 42');
+  // L'URL ne contient NI le n° (brut) NI la clé (aucun préremplissage).
+  expect(r.html).not.toContain('tai?');
   expect(r.html).not.toContain('cle=42');
   expect(r.text).toContain('Payer sur le site officiel : https://www.amendes.gouv.fr/fr/tai');
+});
+
+test('②bis réfs : n° DOUTEUX (mauvais format) → PAS de numéro affiché, renvoi à l\'avis', async ({ page }) => {
+  const r = await page.evaluate(() => FP._amPayBlock({ motif: 'Excès de vitesse', numeroTelepaiement: '12345' }));
+  expect(r.html).toContain('Payer sur le site officiel');          // bouton toujours là
+  expect(r.html).not.toContain('1234 5');                          // on n'affiche JAMAIS un n° douteux
+  expect(r.html).not.toContain('12345');
+  expect(r.html).toContain('figurent sur l’avis joint');           // on dit où le trouver
+});
+
+test('②ter réfs : n° ABSENT → renvoi à l\'avis, pas de ligne « N° de télépaiement »', async ({ page }) => {
+  const r = await page.evaluate(() => FP._amPayBlock({ motif: 'Excès de vitesse' }));
+  expect(r.html).not.toContain('N° de télépaiement :');
+  expect(r.html).toContain('figurent sur l’avis joint');
 });
 
 test('③ portail incertain (étranger) → PAS de bouton, « suivre les modalités de l\'avis »', async ({ page }) => {
