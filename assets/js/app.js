@@ -16534,8 +16534,8 @@ FP.buildAlertes = (data) => {
       out.push({
         niveau: 'info', categorie: 'Relevé km',
         message: nKm > 1 ? `${nKm} relevés kilométriques reçus` : `1 relevé kilométrique reçu`,
-        detail: 'Un conducteur a relevé son kilométrage depuis le QR véhicule — à consulter dans « Demandes conducteur » (onglet Sinistres).',
-        sort: -80, target: 'sinistres.html',
+        detail: 'Un conducteur a relevé son kilométrage depuis le QR véhicule — à consulter dans « Contrôle des consommations → Suivi des relevés ».',
+        sort: -80, target: 'controle.html?tab=relevekm',
         muteKey: 'declkm|' + nKm,
       });
     }
@@ -26315,6 +26315,119 @@ FP.share = function (opts) {
   };
   FP.railArrowsAll = function (selector, root) {
     try { (root || document).querySelectorAll(selector).forEach(el => FP.railArrows(el)); } catch (e) {}
+  };
+})();
+
+// ===== INBOX « Relevés KM » reçus du QR véhicule (déclarations conducteur type 'km') =====================
+// Déplacé de la page Sinistres vers « Contrôle des consommations → Suivi des relevés » (14/12). Lit
+// declarations_conducteur (type='km'), par société. Conserve statuts/historique/photos : on ne RECRÉE rien,
+// on CHANGE juste l'emplacement d'affichage. Les déclarations de SINISTRE restent, elles, sur la page Sinistres.
+FP.releveKmInbox = (function () {
+  const esc = (s) => (FP.esc ? FP.esc(s) : String(s == null ? '' : s));
+  let _box = null, _rows = [];
+  function vehDe(plaque) {
+    try { return (window.FP_DATA && FP_DATA.vehicules || []).find(v => FP.immatEq ? FP.immatEq(v.immat, plaque || '') : (FP.normImmat(v.immat) === FP.normImmat(plaque || ''))); } catch (e) { return null; }
+  }
+  function photosHTML(d) {
+    let ph = []; try { ph = Array.isArray(d.photos) ? d.photos : JSON.parse(d.photos || '[]'); } catch (e) { ph = []; }
+    if (!ph.length) return '';
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;margin-top:8px">'
+      + ph.map(u => `<a data-signsrc="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" data-signsrc="${esc(u)}" alt="" style="width:100%;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--fp-border)"></a>`).join('') + '</div>';
+  }
+  async function signPhotos(box) {
+    if (!(box && FP.signedScanUrl)) return;
+    await Promise.all(Array.from(box.querySelectorAll('[data-signsrc]')).map(async el => {
+      try { const s = await FP.signedScanUrl(el.getAttribute('data-signsrc'), 3600); if (el.tagName === 'IMG') el.src = s; else el.setAttribute('href', s); } catch (e) {}
+    }));
+  }
+  function cardHTML(d) {
+    const v = vehDe(d.plaque);
+    const vehTxt = v ? [v.marque, v.modele].filter(Boolean).join(' ') : '';
+    const chauf = (v && v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
+    const when = d.created_at ? FP.dateNum(String(d.created_at).slice(0, 10)) : '';
+    const traite = d.statut === 'traite';
+    const pref = (location.pathname.indexOf('/pages/') !== -1) ? '' : 'pages/';
+    const line = (lbl, val) => val ? `<div class="text-sm"><span class="text-slate-500">${lbl} :</span> <b>${esc(val)}</b></div>` : '';
+    // Prévenir le conducteur (accusé de réception) : 3 canaux (SMS + WhatsApp + Email) via le helper commun.
+    let msgBtn = '';
+    const _c = chauf && FP.conducteurContact ? (FP.conducteurContact(chauf) || {}) : {};
+    const prenom = chauf ? chauf.split(/\s+/)[0] : '';
+    if (_c.tel || _c.email) {
+      const txt = `Bonjour ${prenom},\n👍 Ton relevé de kilométrage pour ${d.plaque ? ('le véhicule ' + d.plaque) : 'ton véhicule'} est bien reçu. Merci !`;
+      msgBtn = `<button type="button" class="btn btn-outline text-xs" data-msg-open data-msg-phone="${esc(_c.tel || '')}" data-msg-email="${esc(_c.email || '')}" data-msg-nom="${esc(prenom)}" data-msg-title="Prévenir ${esc(prenom || 'le conducteur')}" data-msg-text="${esc(txt)}"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> SMS / WhatsApp / Email</button>`;
+    }
+    const borderCol = traite ? 'var(--fp-border)' : '#FDBA74';
+    const bgCol = traite ? '#fff' : '#FFF7ED';
+    return `<div style="border:1px solid ${borderCol};border-left:5px solid ${traite ? '#CBD5E1' : '#FB923C'};border-radius:12px;padding:14px 16px;background:${bgCol};box-shadow:0 2px 8px -4px rgba(15,30,61,.18)" data-rki="${esc(d.id)}">
+        <div class="flex items-center gap-2.5 flex-wrap mb-2">
+          <span class="font-mono font-extrabold text-sm" style="background:#0F1E3D;color:#fff;padding:3px 11px;border-radius:7px;letter-spacing:.5px">${esc((FP.immatFmt && d.plaque) ? FP.immatFmt(d.plaque) : (d.plaque || '—'))}</span>
+          ${vehTxt ? `<b class="text-sm text-slate-700">${esc(vehTxt)}</b>` : ''}
+          ${chauf ? `<span class="text-sm" style="display:inline-flex;align-items:center;gap:3px;color:var(--fp-primary);font-weight:700"><i data-lucide="user" class="w-3.5 h-3.5" style="display:inline;vertical-align:-2px"></i>${esc(chauf)}</span>` : ''}
+          <span style="background:#FFEDD5;color:#9A3412;padding:1px 8px;border-radius:9999px;font-size:11px;font-weight:800">📸 Relevé KM</span>
+          <span class="text-xs text-slate-400">reçu le ${esc(when)}</span>
+          ${traite ? '<span class="text-xs" style="color:#16a34a;font-weight:700">✓ traité</span>' : ''}
+        </div>
+        ${line('Quand', d.date_incident)}${line('Lieu', d.lieu)}
+        <div class="text-sm mt-1">${esc(d.description || '')}</div>
+        ${photosHTML(d)}
+        <div class="flex gap-2 mt-3 flex-wrap">
+          ${d.plaque ? `<a class="btn btn-outline text-xs" href="${pref}vehicules.html?immat=${encodeURIComponent(d.plaque || '')}"><i data-lucide="car" class="w-3.5 h-3.5"></i> Voir le véhicule</a>` : ''}
+          ${msgBtn}
+          <button type="button" class="btn ${traite ? 'btn-outline' : 'btn-dark'} text-xs" data-rki-done="${esc(d.id)}">${traite ? '↩ Rouvrir' : '✓ Marquer traité'}</button>
+        </div>
+      </div>`;
+  }
+  function render() {
+    if (!_box) return;
+    const nouv = _rows.filter(d => d.statut !== 'traite');
+    const traites = _rows.filter(d => d.statut === 'traite');
+    if (!_rows.length) { _box.innerHTML = ''; return; }   // rien → pas d'encart (le Suivi des relevés reste dessous)
+    const resume = [
+      nouv.length ? `<b style="color:#C2410C">${nouv.length}</b> à traiter` : '<span style="color:#16a34a;font-weight:700">tout est traité 🎉</span>',
+      traites.length ? `<b>${traites.length}</b> traité${traites.length > 1 ? 's' : ''}` : ''
+    ].filter(Boolean).join(' <span style="color:var(--fp-border)">·</span> ');
+    _box._showTraites = _box._showTraites || false;
+    const head = `<div class="flex items-center justify-between gap-3 flex-wrap mb-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <span style="flex:none;width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#FFEDD5,#FED7AA);display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px #FDBA74"><i data-lucide="gauge" class="w-5 h-5" style="color:#C2410C"></i></span>
+          <div class="min-w-0"><div class="font-extrabold leading-tight" style="color:var(--fp-primary);font-size:15px">📸 Relevés KM reçus ${nouv.length ? `<span style="background:#F97316;color:#fff;border-radius:9999px;padding:1px 8px;font-size:12px;vertical-align:1px">${nouv.length}</span>` : ''}</div>
+            <div class="text-xs text-slate-500 mt-0.5">${resume} <span style="opacity:.75">· envoyés par les conducteurs depuis le QR véhicule</span></div></div>
+        </div>
+        ${traites.length ? `<button type="button" id="rki-toggle" class="btn btn-outline text-xs">${_box._showTraites ? '↩ Masquer les traités' : `✓ Voir les traités (${traites.length})`}</button>` : ''}
+      </div>`;
+    const scope = _box._showTraites ? _rows.slice() : nouv;
+    const list = scope.length ? scope.map(cardHTML).join('') : '<div class="text-sm text-slate-400" style="padding:4px 2px">Aucun relevé en attente. 🎉</div>';
+    _box.innerHTML = `<div class="card p-5" style="border-left:4px solid #F97316;margin-bottom:16px">${head}<div class="space-y-4">${list}</div></div>`;
+    if (window.lucide) lucide.createIcons();
+    signPhotos(_box);
+  }
+  async function setStatut(id, statut) {
+    const row = _rows.find(d => d.id === id); if (row) row.statut = statut;
+    render(); if (FP.refreshDeclCondBadge) FP.refreshDeclCondBadge();
+    try {
+      if (FP.persist && FP.persist.update) await FP.persist.update('declarations_conducteur', id, { statut });
+      else { const r = await FP.supabase.from('declarations_conducteur').update({ statut }).eq('id', id); if (r && r.error) throw r.error; }
+    } catch (e) { if (FP.notifyError) FP.notifyError('Statut non enregistré — vérifie la connexion et réessaie'); }
+  }
+  return {
+    async mount(box) {
+      _box = box; if (!_box || !FP.supabase) return;
+      _box.innerHTML = '';
+      if (!_box._rkiWired) {
+        _box._rkiWired = true;
+        _box.addEventListener('click', (e) => {
+          const t = e.target.closest('#rki-toggle'); if (t) { _box._showTraites = !_box._showTraites; render(); return; }
+          const done = e.target.closest('[data-rki-done]'); if (done) { const id = done.getAttribute('data-rki-done'); const row = _rows.find(d => d.id === id); setStatut(id, row && row.statut === 'traite' ? 'nouveau' : 'traite'); }
+        });
+      }
+      try {
+        const r = await FP.supabase.from('declarations_conducteur').select('*').eq('type', 'km').order('created_at', { ascending: false });
+        if (r.error) return;
+        let soc = '__all__'; try { soc = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {}
+        _rows = (r.data || []).filter(d => soc === '__all__' ? true : ((d.societe || 'PXP') === soc));
+        render();
+      } catch (e) {}
+    }
   };
 })();
 
