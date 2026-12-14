@@ -457,5 +457,44 @@ check('P7. sans PDF → besoinLecturePdf = false', T.besoinLecturePdf(noPdf, r) 
   check('Q4. sans libellé → in:inbox (boîte de réception)', /\bin:inbox\b/.test(q2) && !/category:primary/.test(q2), q2);
 })();
 
+// ── TÉLÉCOM / INTERNET hors flotte (14/12/2026) : un expéditeur INTERNE connu + un mot générique
+//    (« RDV », « facture », « commande ») sur un contenu TÉLÉCOM ne doit PAS remonter, même sous le libellé.
+(() => {
+  const interne = 'enguerrand.lechevalier@projectxparis.fr';
+  const ctxT = { vehicules: [{ immat: 'GA-313-PK' }], amendes: [], sinistres: [],
+    knownSenders: { emails: [interne], domaines: [] }, watchLabelId: 'Label_9' };
+  const forced = ['INBOX', 'Label_9'];   // libellé surveillé appliqué
+  const cl = (o) => T.classify(Object.assign({ id: o.id || 't', fromEmail: o.from, labels: forced, pdfs: o.pdfs || [], hasPdf: !!(o.pdfs && o.pdfs.length) }, o), ctxT);
+
+  let d = cl({ from: interne, subject: 'Fwd: C\'est important pour votre RDV Fibre', bodyText: 'Pré rendez-vous : installation de la box + 2 répéteurs wifi, décodeurs télé.' });
+  check('T1. RDV Fibre (interne, labellisé, sans PDF) → hors flotte ignore', d.domaine === 'horsflotte' && d.action === 'ignore', d);
+  check('T1b. … motif télécom', /T[eé]l[eé]com|internet|fibre/i.test(d.motif), d.motif);
+
+  d = cl({ from: interne, subject: 'Fwd: Activez votre compte Orange', bodyText: 'Activez votre compte Orange pour gérer votre offre internet.' });
+  check('T2. compte Orange (interne, labellisé) → hors flotte ignore', d.domaine === 'horsflotte' && d.action === 'ignore', d);
+
+  d = cl({ from: interne, subject: 'Fwd: Confirmation de commande Internet', bodyText: 'Votre commande internet est confirmée. Facture jointe.', pdfs: [{ filename: 'recap.pdf', attachmentId: 'a1' }, { filename: 'facture-orange.pdf', attachmentId: 'a2' }] });
+  check('T3. commande Internet + 2 PDF (interne, labellisé) → hors flotte ignore', d.domaine === 'horsflotte' && d.action === 'ignore', d);
+
+  // Un « RDV » générique d'un interne SANS aucun signal auto ne route plus vers Maintenance (ni télécom).
+  d = cl({ from: interne, subject: 'Fwd: RDV lundi', bodyText: 'On se voit lundi pour le rendez-vous.' });
+  check('T4. « RDV » générique interne (ni auto ni télécom) → PAS maintenance', d.domaine !== 'maintenance', d);
+
+  // DOIVENT REMONTER : un vrai RDV garage (plaque ou contexte auto) reste retenu.
+  d = cl({ from: 'garage@ex.fr', subject: 'RDV révision GA-313-PK', bodyText: 'Rendez-vous révision du véhicule GA-313-PK mardi.' });
+  check('T5. RDV garage + plaque → maintenance (retenu)', d.domaine === 'maintenance', d);
+  d = cl({ from: 'garage@ex.fr', subject: 'RDV pour votre véhicule', bodyText: 'Rendez-vous pour la révision de votre véhicule au garage.' });
+  check('T6. RDV + contexte auto (véhicule/garage) → maintenance (retenu)', d.domaine === 'maintenance', d);
+
+  // 3 factures garage, plaques UNIQUEMENT dans les PDF → classé ignore MAIS candidat lecture IA du PDF.
+  const m3 = { id: 'f3', fromEmail: 'carworld@gmail.com', subject: 'FACTURES', bodyText: 'Bonjour, ci-joint.', labels: ['INBOX'], pdfs: [{ filename: 'F-634.pdf' }, { filename: 'F-635.pdf' }, { filename: 'F-636.pdf' }], hasPdf: true };
+  const d3 = T.classify(m3, ctxT);
+  check('T7. 3 factures garage (texte générique) → lecture IA du PDF demandée (plaque lue dedans)', T.besoinLecturePdf(m3, d3) === true, d3);
+
+  // Un carburant/péage désamorce l'exclusion télécom (ex. « réseau » dans un relevé carte carburant).
+  d = cl({ from: interne, subject: 'Relevé carte carburant', bodyText: 'Relevé mensuel carte carburant DKV — réseau stations.' });
+  check('T8. carburant/péage non écarté par le filtre télécom', d.domaine !== 'horsflotte' || !/T[eé]l[eé]com/i.test(d.motif || ''), d);
+})();
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
