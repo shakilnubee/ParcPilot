@@ -59,6 +59,16 @@ T.RE_CARB_PEAGE = /(\bdkv|euro\s*service|carte[s]? carburant|carte[s]? gr\b|\bgr
 // Électricité / gaz / boutique (NON flotte) : une facture d'énergie de local/magasin (ex. TotalEnergies
 // électricité d'une boutique) est écartée SAUF si un indice carburant/péage/recharge est présent.
 T.RE_ELEC_BOUTIQUE = /([eé]lectricit[eé]|\bkwh\b|\bmwh\b|m[eé]gawatt|gaz naturel|abonnement [eé]lectricit|\bboutique\b|\bmagasin\b|point de vente|[eé]clairage|compteur (?:linky|[eé]lectrique)|tarif bleu|heures creuses)/i;
+// Télécom / internet / mobile (NON flotte) : fibre, box internet, abonnement internet/mobile, wifi,
+// répéteur, décodeur, opérateur… Écarté même sous le libellé surveillé (sauf indice flotte FORT). On
+// s'ancre sur des termes télécom NON ambigus (jamais le seul nom d'opérateur, qui peut être une couleur
+// « orange » : on exige « compte orange »/« activez votre compte … »). Couvre les faux positifs du 14/12
+// (« RDV Fibre », « Activez votre compte Orange », « Confirmation de commande Internet »).
+T.RE_TELECOM = /(\bfibre\b|box\s*internet|\blivebox\b|\bfreebox\b|\bbbox\b|\badsl\b|\bvdsl\b|wi-?fi|r[eé]p[eé]teur|d[eé]codeur|abonnement (?:internet|mobile|t[eé]l[eé]phonique|t[eé]l[eé]com|fibre|box)|forfait mobile|op[eé]rateur (?:mobile|internet|t[eé]l[eé]com)|ligne (?:internet|t[eé]l[eé]phonique|fixe)|internet (?:tr[eè]s haut d[eé]bit|haut d[eé]bit|fibre)|commande internet|activez votre compte|compte (?:orange|sfr|bouygues)\b|r[eé]seau (?:mobile|wifi|4g|5g))/i;
+// Maintenance AUTO-SPÉCIFIQUE (exclut le « rdv »/« rendez-vous » GÉNÉRIQUE, trop faible seul pour établir
+// un lien flotte) : sert à corroborer un expéditeur connu / router vers Maintenance. Un simple « RDV » sans
+// aucun terme auto (ni « véhicule/garage », ni plaque) ne doit PLUS suffire (faux positif « RDV Fibre »).
+T.RE_MAINT_SPEC = /(r[eé]vision|vidange|entretien|garage|carrosserie|pneus?|contr[oô]le technique|r[eé]paration|atelier|m[eé]canic)/i;
 // Plaque au FORMAT SIV (AA-123-BB), même si le véhicule n'est pas (encore) reconnu dans la flotte.
 T.RE_IMMAT_FORMAT = /\b[A-Z]{2}[-\s]?\d{3}[-\s]?[A-Z]{2}\b/;
 // Mots GÉNÉRIQUES (jamais suffisants seuls) : regroupés pour le comptage d'indices.
@@ -251,6 +261,10 @@ T.classify = (msg, ctx) => {
   const autoCtx = T.RE_AUTO_CONTEXT.test(texte);
   const fleetSpec = T.RE_FLOTTE_SPEC.test(texte) || T.RE_IMMAT_FORMAT.test(texte) || T.RE_CARB_PEAGE.test(texte);
   const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte);
+  // Thème AUTO-SPÉCIFIQUE (sans le « rdv »/« rendez-vous » générique) : seul celui-ci corrobore un
+  // EXPÉDITEUR CONNU. Un « RDV » générique d'un collègue interne ne vaut plus « lien flotte » (faux positif
+  // « RDV Fibre »/« compte Orange » du 14/12 : expéditeur interne + mot générique ≠ flotte).
+  const actionThemeSpec = T.RE_MAINT_SPEC.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte);
   const senderKnown = !!(ctx.knownSenders && msg.fromEmail && T.senderConnu(msg.fromEmail, ctx.knownSenders));
   const refFlotteForte = ancres.length || numeroAvis || plaques.length;
   const lienFlotteFort = !!(refFlotteForte || fleetSpec);
@@ -262,7 +276,7 @@ T.classify = (msg, ctx) => {
   //  (facture/maintenance/sinistre/amende) ; OU un expéditeur connu corroboré de la même façon.
   const lienFlotte = lienFlotteFort
     || (autoCtx && (RE_FACT || actionTheme))
-    || (senderKnown && (autoCtx || fleetSpec || actionTheme));
+    || (senderKnown && (autoCtx || fleetSpec || actionThemeSpec));   // expéditeur connu : thème AUTO-spécifique (plus « rdv » seul)
 
   // RH / newsletter / promo clairement hors flotte → écarté MÊME avec le libellé (tant qu'aucun lien fort).
   if (!lienFlotteFort && T.RE_HORSFLOTTE.test(texte) &&
@@ -290,6 +304,13 @@ T.classify = (msg, ctx) => {
     if (T.RE_ELEC_BOUTIQUE.test(texte) && !T.RE_CARB_PEAGE.test(texte) && !T.RE_FLOTTE_SPEC.test(texte)) {
       return out({ domaine: 'horsflotte', action: 'ignore', confidence: 'haute', besoinIA: false,
         motif: 'Facture électricité / gaz / boutique (hors carburant-péage) — hors flotte' });
+    }
+    // TÉLÉCOM / INTERNET / MOBILE (fibre, box, abonnement, opérateur, wifi, décodeur…) → écarté, même sous
+    // le libellé. Un mot générique (« RDV », « facture », « commande ») sur un contenu télécom ne crée PAS
+    // de lien flotte. (Un carburant/péage ou un indice flotte fort désamorce l'exclusion.)
+    if (T.RE_TELECOM.test(texte) && !T.RE_CARB_PEAGE.test(texte)) {
+      return out({ domaine: 'horsflotte', action: 'ignore', confidence: 'haute', besoinIA: false,
+        motif: 'Télécom / internet / mobile (fibre, box, opérateur) — hors flotte' });
     }
     // Pas de lien flotte établi ET pas de libellé de revue → écarté (règle GÉNÉRALE, pas une liste de mots).
     if (!force && !lienFlotte) {
@@ -376,7 +397,12 @@ T.classify = (msg, ctx) => {
       motif: indemn2 ? 'Indemnisation / remboursement annoncé — à valider' : (sinDoss.length > 1 ? 'Plusieurs dossiers sinistres pour cette plaque' : 'Sinistre sans dossier identifié') });
   }
 
-  if (T.RE_MAINT.test(texte)) return T.classifyMaintenance(out, texte, plaques, ctx, pieces, {});
+  // Maintenance : un terme auto-SPÉCIFIQUE (révision/garage/pneus/CT…) OU un « rdv » générique CORROBORÉ
+  // (véhicule/garage, plaque, indice flotte). Un simple « RDV » sans aucun signal auto NE route PLUS vers
+  // Maintenance (il retombe en « nature à préciser » ci-dessous) → fini le « RDV Fibre » classé RDV garage.
+  if (T.RE_MAINT.test(texte) && (T.RE_MAINT_SPEC.test(texte) || autoCtx || fleetSpec || plaques.length)) {
+    return T.classifyMaintenance(out, texte, plaques, ctx, pieces, {});
+  }
 
   if (plaques.length || force) {
     return out({ domaine: 'inconnu', action: 'a_verifier', confidence: 'faible', besoinIA: true, bloque: true,
