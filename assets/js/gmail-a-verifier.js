@@ -162,7 +162,7 @@
         return '<div class="gav-pcm' + (checked ? ' sel' : '') + '">'
           + '<label class="gav-pcm-chk"><input type="checkbox" class="gav-pcm-sel" data-i="' + p.idx + '"' + (checked ? ' checked' : '') + (isDone ? ' disabled' : '') + '></label>'
           + '<div class="gav-pcm-main"><div class="gav-pc-name">' + esc(p.filename) + '</div>'
-          +   (isDone ? '<span class="gav-pc-no">✓ déjà enregistrée</span>' : '<span class="gav-muted" style="font-size:.72rem">🧾 facture — vérifiée séparément</span>') + '</div>'
+          +   (isDone ? '<span class="gav-pc-no">✓ déjà enregistrée</span>' : '<span class="gav-pcm-hint gav-muted" style="font-size:.72rem">🧾 facture — vérifiée séparément</span>') + '</div>'
           + '<button type="button" class="gav-pc-open" data-piece="' + p.idx + '">👁 Ouvrir</button>'
           + '</div>';
       }).join('');
@@ -763,7 +763,13 @@
     // MULTI-sélection sinistre : cases + « Tout sélectionner » + compteur du bouton « Rattacher les N », SANS repaint.
     var refreshMultiCount = function () {
       var chks = host.querySelectorAll('.gav-pcm-sel');
-      var n = 0; chks.forEach(function (c) { if (c.checked) n++; var row = c.closest('.gav-pcm'); if (row) row.classList.toggle('sel', c.checked); });
+      var n = 0; chks.forEach(function (c) {
+        if (c.checked) n++;
+        var row = c.closest('.gav-pcm'); if (row) row.classList.toggle('sel', c.checked);
+        // Pièce décochée (non désactivée) → mention « Non sélectionnée » : elle ne sera pas traitée et ne
+        // bloque pas la clôture du mail (consultable quand même via « Ouvrir »).
+        if (row && !c.disabled) { var h = row.querySelector('.gav-pcm-hint'); if (h) { if (c.checked) { h.textContent = '🧾 facture — vérifiée séparément'; h.style.color = ''; } else { h.textContent = '○ Non sélectionnée — ne sera pas traitée'; h.style.color = 'var(--fp-muted)'; } } }
+      });
       var g = host.querySelector('.gav-go[data-sinmulti="1"]'); if (g) g.textContent = '📎 Rattacher les pièces sélectionnées (' + n + ')';
       var gf = host.querySelector('.gav-go[data-facmulti="1"]'); if (gf) gf.textContent = '🧾 Vérifier les factures sélectionnées (' + n + ')';
       var allBtn = host.querySelector('.gav-pcm-all');
