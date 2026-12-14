@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261214d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261214e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Factures — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261214d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261214e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261214d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261214e">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -628,13 +628,19 @@
         <button type="button" class="btn btn-outline flex-1 justify-center" id="facture-cancel">Annuler</button>
         <button type="submit" class="btn btn-dark flex-1 justify-center"><i data-lucide="check" class="w-4 h-4"></i> Enregistrer</button>
       </div>
+      <!-- Entretien d'un véhicule en LEASING inclus au loyer : enregistrer l'intervention au carnet SANS facture
+           (aucune dépense/KPI/TCO). Choix laissé à l'utilisateur ; n'apparaît que si un document est chargé. -->
+      <div id="fa-entretien-wrap" class="pt-1" hidden>
+        <button type="button" class="btn btn-outline w-full justify-center text-sm" id="fa-entretien-seul" title="Entretien inclus dans le leasing — ajouter au carnet sans créer de facture ni de dépense">🔧 Enregistrer l'entretien uniquement (inclus leasing)</button>
+        <div class="text-xs mt-1" style="color:var(--fp-muted)">Pour un véhicule en leasing dont l'entretien est compris dans le loyer : garde la date et le km dans le carnet, sans créer de facture.</div>
+      </div>
     </form>
     </div>
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261214d"></script>
-<script src="../assets/js/supabase-client.js?v=20261214d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261214e"></script>
+<script src="../assets/js/supabase-client.js?v=20261214e"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -650,13 +656,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261214d"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261214d"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261214d" defer></script>
+<script src="../assets/js/app.min.js?v=20261214e"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261214e"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261214e" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1490,6 +1496,7 @@
     try{ if(_faPane){ _faPane.destroy(); _faPane=null; } }catch(e){}
     var dv=$('fa-docview'); if(dv){ dv.hidden=true; dv.innerHTML=''; }
     var m=document.querySelector('#facture-modal .modal'); if(m) m.classList.remove('has-doc');
+    var ew=$('fa-entretien-wrap'); if(ew) ew.hidden=true;
   }
   function showFacturePreview(file){
     var dv=$('fa-docview'); if(!dv||!file||!(window.FP&&FP.docReview)) return;
@@ -1500,6 +1507,7 @@
     dv.hidden=false;
     var m=document.querySelector('#facture-modal .modal'); if(m) m.classList.add('has-doc');
     _faPane.wire(dv);
+    var ew=$('fa-entretien-wrap'); if(ew) ew.hidden=false;   // « Entretien seul » disponible dès qu'un document est chargé
   }
 
   async function handleFacture(file){
@@ -2101,6 +2109,28 @@
   try { $('fa-desc').addEventListener('input', () => { try { updatePneusBlock(); } catch(e){} }); } catch(e){}
   $('fa-trigger').addEventListener('click', () => $('fa-file').click());
   $('fa-file').addEventListener('change', (e) => { const file = e.target.files && e.target.files[0]; _faFileName = file ? file.name : ''; _faFile = file || null; handleFacture(file); e.target.value = ''; });
+  // « Enregistrer l'entretien uniquement » : ouvre la modale commune (FP.entretienSeulModal) préremplie avec
+  // les champs DÉJÀ saisis/lus (plaque, date, km, garage, travaux) + le document chargé. Écrit une INTERVENTION
+  // (carnet) sans créer de facture ni de dépense. Au succès, on ferme le formulaire de facture sans rien enregistrer.
+  try { const _ebtn = $('fa-entretien-seul'); if (_ebtn) _ebtn.addEventListener('click', () => {
+    if (!(window.FP && FP.entretienSeulModal)) { if (FP.notifyError) FP.notifyError('Module entretien indisponible — recharge la page.'); return; }
+    if (!_faFile) { if (FP.notifyError) FP.notifyError('Charge d’abord le document d’entretien.'); return; }
+    const desc = ($('fa-desc') && $('fa-desc').value || '').trim();
+    const dl = (desc + ' ' + ($('fa-type') && $('fa-type').value || '')).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    FP.entretienSeulModal({
+      file: _faFile, autoScan: false, source: 'scan',
+      prefill: {
+        immat: ($('fa-immat') && $('fa-immat').value || '').trim(),
+        date: ($('fa-date') && $('fa-date').value) || '',
+        km: ($('fa-km') && $('fa-km').value || '').replace(/[^\d]/g, ''),
+        garage: ($('fa-fournisseur') && $('fa-fournisseur').value || '').trim(),
+        travaux: desc,
+        revision: /revision|vidange|entretien|service/.test(dl),
+        pneus: /pneu/.test(dl)
+      },
+      onDone: (res) => { if (res && res.ok) { try { const c = $('facture-cancel'); if (c) c.click(); } catch (e) {} } }
+    });
+  }); } catch (e) {}
   // Pont réutilisable : importer une facture depuis un fichier fourni par PROGRAMME (ex. pièce jointe Gmail,
   // Lot 3). Réutilise EXACTEMENT le flux d'import manuel — openFactureModal + lecture scanIA (handleFacture)
   // + aperçu + contrôle HT+TVA=TTC + anti-doublon FP.dupe à l'enregistrement. L'utilisateur relit et valide

@@ -232,6 +232,10 @@
     } else {
       actions = '<div class="gav-d-actions">'
         + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '"' + (sinMulti ? ' data-sinmulti="1"' : (facMulti ? ' data-facmulti="1"' : '')) + '>' + esc(sinMulti ? ('📎 Rattacher les pièces sélectionnées (' + nSel + ')') : (facMulti ? ('🧾 Vérifier les factures sélectionnées (' + nSel + ')') : A.actionBtnLabel(it))) + '</button>'
+        // Entretien d'un véhicule en LEASING pris en charge par le loueur (inclus au loyer) : enregistrer
+        // l'intervention dans le carnet SANS créer de facture. Choix laissé à l'utilisateur (le fait qu'un
+        // montant figure / qu'un véhicule soit en leasing ne suffit pas à décider — on propose les 2 actions).
+        + (it.domaine === 'facture' && !facMulti ? '<button type="button" class="btn btn-outline gav-entretien" data-id="' + esc(it.id) + '" title="Entretien inclus dans le leasing — ajouter au carnet sans créer de facture ni de dépense">🔧 Entretien seul (inclus leasing)</button>' : '')
         + '<button type="button" class="btn btn-outline gav-correct" data-id="' + esc(it.id) + '">✎ Corriger le rattachement</button>'
         + '<button type="button" class="btn btn-outline gav-ignore" data-id="' + esc(it.id) + '">✕ Ignorer</button>'
         + '<button type="button" class="btn btn-outline gav-retirer">🗑️ Retirer</button>'
@@ -796,6 +800,7 @@
       A.action(host, sel);
     });
     var co = host.querySelector('.gav-correct'); if (co) co.addEventListener('click', function () { if (sel) A.openCorrect(host, sel.id); });
+    var ent = host.querySelector('.gav-entretien'); if (ent) ent.addEventListener('click', function () { if (sel) A.enregistrerEntretienSeul(host, sel); });
     var ig = host.querySelector('.gav-ignore'); if (ig) ig.addEventListener('click', function () {
       if (!sel) return; ig.disabled = true;
       A.majStatut(sel.id, 'ignore').then(function () { toast('Proposition ignorée.'); A._after(host, sel.id, 'ignore'); })
@@ -1250,6 +1255,45 @@
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }
     try { location.href = 'factures.html?gmailfac=' + encodeURIComponent(it.id); }
     catch (e) { err('Navigation impossible.'); }
+  };
+
+  // « Entretien seul » : le PDF d'entretien d'un véhicule en LEASING pris en charge par le loueur (inclus au
+  // loyer) → on enregistre l'INTERVENTION dans le carnet (date/km/garage/travaux, révision/pneus), SANS créer
+  // de facture ni de dépense (aucun impact KPI/TCO). On récupère les octets du PDF (gmail-read, jeton serveur),
+  // on ouvre la modale commune FP.entretienSeulModal (aperçu + lecture IA des champs vides + anti-doublon
+  // mail_piece) ; au succès le mail passe « appliqué ». Ne s'affiche que sur une facture SIMPLE (pas le multi).
+  A.enregistrerEntretienSeul = function (host, it) {
+    if (!(window.FP && FP.entretienSeulModal)) { err('Module entretien indisponible — recharge la page.'); return; }
+    var pieces = Array.isArray(it.pieces) ? it.pieces : [];
+    // Pièce : choix manuel (A._pieceSel) > classement « facture » > 1re pièce avec PDF.
+    var idx = (A._pieceSel[it.id] != null) ? A._pieceSel[it.id] : null;
+    if (idx == null) { var cls = A.classerPieces(it); idx = (cls.factureIdx != null) ? cls.factureIdx : null; }
+    if (idx == null) { for (var i = 0; i < pieces.length; i++) { if (pieces[i] && pieces[i].attachmentId) { idx = i; break; } } }
+    var pj = (idx != null) ? pieces[idx] : null;
+    if (!pj || !pj.attachmentId || !it.message_id) { err('Pièce jointe indisponible.'); return; }
+    var ref = it.dossier_ref || {};
+    var fn = pj.filename || 'entretien.pdf';
+    var mailPiece = it.message_id + ':' + pj.attachmentId;
+    var ent = host.querySelector('.gav-entretien'); if (ent) { ent.disabled = true; ent.textContent = '⏳ Chargement…'; }
+    var reset = function () { if (ent) { ent.disabled = false; ent.textContent = '🔧 Entretien seul (inclus leasing)'; } };
+    FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: it.message_id, attachmentId: pj.attachmentId, societe: A.societeDe(it) } })
+      .then(function (r) {
+        var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
+        var bin = atob(d.dataB64); var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        var file = new File([bytes], fn, { type: d.mimeType || 'application/pdf' });
+        reset();
+        FP.entretienSeulModal({
+          file: file, autoScan: true, source: 'gmail', mailPiece: mailPiece,
+          prefill: { immat: ref.plaque || '' },
+          onDone: function (res) {
+            if (!res || !res.ok) return;                         // annulé / déjà fait : le mail reste à vérifier
+            A.majStatut(it.id, 'applique').then(function () { toast('Entretien enregistré — mail traité.'); A._after(host, it.id, 'applique'); })
+              .catch(function (e) { err('Entretien enregistré, mais le marquage du mail a échoué : ' + (e.message || e)); });
+          }
+        });
+      })
+      .catch(function (e) { reset(); err('Impossible d’ouvrir le document : ' + (e.message || e)); });
   };
 
   // Domaines NON facture : AUCUN enregistrement automatique pour l'instant (honnêteté). Le bouton OUVRE le
