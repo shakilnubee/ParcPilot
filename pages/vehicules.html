@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261214a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261214b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261214a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261214b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261214a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261214b">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1305,8 +1305,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261214a"></script>
-<script src="../assets/js/supabase-client.js?v=20261214a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261214b"></script>
+<script src="../assets/js/supabase-client.js?v=20261214b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1322,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261214a"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261214a"></script>
+<script src="../assets/js/fleet-docs.js?v=20261214b"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261214b"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261214a"></script><script>
+<script src="../assets/js/app.min.js?v=20261214b"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -3781,9 +3781,11 @@
       // Km « à la révision » (même source unique que la fiche technique). ⚠️ La DATE reste la valeur
       // en gros (comme les autres cadrans) ; le km s'affiche en PETIT dans la sous-ligne, sinon
       // « date · km » passait sur 2 lignes et agrandissait le cadran voisin.
-      const revKm = (revInfo.km != null) ? revInfo.km : ((Number(v.kmDernierReleve) > 0) ? Number(v.kmDernierReleve) : null);
+      // km « à la dernière révision » : repli kmDernierReleve SAUF si la révision vient d'une facture SANS
+      // km lisible (revInfo.kmAVerifier) → on affiche « Kilométrage à vérifier », jamais un ancien km trompeur.
+      const revKm = (revInfo.km != null) ? revInfo.km : (revInfo.kmAVerifier ? null : ((Number(v.kmDernierReleve) > 0) ? Number(v.kmDernierReleve) : null));
       const revTxt = revInfo.date ? FP.dateNum(revInfo.date) : '—';
-      const revKmTxt = (revInfo.date && revKm != null) ? (FP.num(revKm) + ' km') : '';
+      const revKmTxt = (revInfo.date && revKm != null) ? (FP.num(revKm) + ' km') : ((revInfo.date && revInfo.kmAVerifier) ? '⚠️ Kilométrage à vérifier' : '');
       let revSub = '';
       if (revInfo.facture) {
         const fref = revInfo.facture.url || revInfo.facture.fileId || '';
@@ -3950,8 +3952,10 @@
     // et empêchait TOUTE ouverture de fiche.
     const _drRev = (window.FP && FP.derniereRevision) ? FP.derniereRevision(v, data.factures) : { date: (v.derniereRevision || null), km: ((Number(v.kmDernierReleve) > 0) ? Number(v.kmDernierReleve) : null) };
     const drRevDate = _drRev.date || null;
-    // Km « à la révision » — même source unique que la date (facture de révision, repli kmDernierReleve).
-    const drRevKm = (_drRev.km != null) ? _drRev.km : ((Number(v.kmDernierReleve) > 0) ? Number(v.kmDernierReleve) : null);
+    // Km « à la révision » — même source unique que la date (facture de révision, repli kmDernierReleve) ;
+    // SAUF révision sur facture SANS km lisible (kmAVerifier) → « km à vérifier », jamais un ancien km.
+    const drRevKm = (_drRev.km != null) ? _drRev.km : (_drRev.kmAVerifier ? null : ((Number(v.kmDernierReleve) > 0) ? Number(v.kmDernierReleve) : null));
+    const drRevKmAV = (drRevKm == null && !!_drRev.kmAVerifier);
     // Véhicule neuf : pas encore de révision attendue (0 km et aucune révision enregistrée)
     const estNeuf = !rev.hasRev && (Number(v.km) || 0) < 1000;
     const revColor = rev.niveau === 'danger' ? 'color:var(--fp-danger)' : rev.niveau === 'warn' ? 'color:var(--fp-warn)' : '';
@@ -4162,7 +4166,7 @@
       <div class="fp-panel">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.5rem"><div class="fiche-title" style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--fp-muted)">Entretien &amp; échéances</div><button type="button" data-carnet class="btn btn-outline" style="font-size:.7rem;padding:.18rem .55rem;white-space:nowrap" title="Historique d'entretien complet de ce véhicule">📖 Carnet</button></div>
       <div class="grid grid-cols-2 gap-3">
-        <div class="kpi p-3 cursor-pointer" data-rev-edit title="Cliquer pour saisir la date ET le km de la dernière révision"><div class="kpi-label">Dernière révision <span style="color:var(--fp-accent)">✏️</span></div><div class="kpi-value" style="font-size:1rem">${drRevDate ? FP.dateNum(drRevDate) : (estNeuf ? '<span class="text-emerald-600" style="font-size:.85rem">Véhicule neuf</span>' : '<span class="text-slate-400">à saisir</span>')}</div><div class="text-xs text-slate-500" style="margin-top:1px">${estNeuf && !drRevDate ? 'pas encore de révision' : 'à ' + ((drRevKm != null) ? FP.num(drRevKm) + ' km' : '— km')}</div></div>
+        <div class="kpi p-3 cursor-pointer" data-rev-edit title="Cliquer pour saisir la date ET le km de la dernière révision"><div class="kpi-label">Dernière révision <span style="color:var(--fp-accent)">✏️</span></div><div class="kpi-value" style="font-size:1rem">${drRevDate ? FP.dateNum(drRevDate) : (estNeuf ? '<span class="text-emerald-600" style="font-size:.85rem">Véhicule neuf</span>' : '<span class="text-slate-400">à saisir</span>')}</div><div class="text-xs text-slate-500" style="margin-top:1px">${estNeuf && !drRevDate ? 'pas encore de révision' : ((drRevKm != null) ? 'à ' + FP.num(drRevKm) + ' km' : (drRevKmAV ? '⚠️ km à vérifier' : 'à — km'))}</div></div>
         <div class="kpi p-3"><div class="kpi-label">Prochaine révision (est.)</div><div class="kpi-value" style="font-size:1rem;${revColor}">${revProchaine}${rev.niveau ? ' ⚠️' : ''}</div>${revStatutPill}</div>
       </div>
       </div>
@@ -4304,7 +4308,7 @@
             if (!showAP) return '';
             return `<div class="flex justify-between"><span class="text-slate-600">Dernier anti-pollution réalisé</span><span class="font-medium cursor-pointer" data-antipol-dernier="1" style="border-bottom:1px dashed var(--fp-border)" title="Cliquer pour saisir la date du dernier contrôle — la prochaine échéance se calera +1 an">${ap ? FP.dateNum(ap) : '<span class="text-slate-400">— cliquer</span>'}</span></div>`;
           })()}
-          <div class="flex justify-between"><span class="text-slate-600">Dernière révision</span><span class="font-medium text-right">${(!drRevDate && estNeuf) ? '<span class="text-emerald-600">Véhicule neuf — pas encore de révision</span>' : `<span data-df="derniereRevision" data-dt="date">${drRevDate ? FP.dateNum(drRevDate) : '<span class="text-slate-400">—</span>'}</span> · <span data-df="kmDernierReleve" data-dt="number" class="text-slate-500">${(drRevKm != null) ? FP.num(drRevKm) + ' km' : '—'}</span>`}</span></div>
+          <div class="flex justify-between"><span class="text-slate-600">Dernière révision</span><span class="font-medium text-right">${(!drRevDate && estNeuf) ? '<span class="text-emerald-600">Véhicule neuf — pas encore de révision</span>' : `<span data-df="derniereRevision" data-dt="date">${drRevDate ? FP.dateNum(drRevDate) : '<span class="text-slate-400">—</span>'}</span> · <span data-df="kmDernierReleve" data-dt="number" class="text-slate-500">${(drRevKm != null) ? FP.num(drRevKm) + ' km' : (drRevKmAV ? '⚠️ km à vérifier' : '—')}</span>`}</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Révision préconisée</span><span class="font-medium cursor-pointer" data-rev-interval="${escapeHtml(v.id)}" title="Cliquer pour personnaliser l'intervalle de révision de CE véhicule">tous les ${FP.num(rev.intervalle.km)} km / ${rev.intervalle.mois} mois${(window.FP && FP.revisionIntervallePerso && FP.revisionIntervallePerso(v)) ? ' <span style="color:var(--fp-accent);font-size:.7rem;font-weight:700">(perso)</span>' : ''} <span style="color:var(--fp-accent)">✏️</span></span></div>
           <div class="flex justify-between"><span class="text-slate-600">Prochaine révision (est.)</span><span class="font-medium" style="${revColor}">${revProchaine}${rev.niveau ? ' ⚠️' : ''}</span></div>${leaseHTML}
           <div class="flex justify-between"><span class="text-slate-600">Valeur d'achat</span><span class="font-medium" data-df="valeurAchat" data-dt="number">${v.valeurAchat ? FP.euro(v.valeurAchat) : '<span class="text-slate-400">—</span>'}</span></div>
