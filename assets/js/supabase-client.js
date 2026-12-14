@@ -342,13 +342,14 @@
     async loadAll() {
       // Tri explicite par id : sans ça, PostgreSQL renvoie les lignes dans l'ordre
       // du tas (heap), et toute ligne modifiée passe en dernier → ordre instable.
-      const [v, a, f, c] = await Promise.all([
+      const [v, a, f, c, iv] = await Promise.all([
         fetchAllRows('vehicules', 'id'),
         fetchAllRows('amendes', 'id'),
         fetchAllRows('factures', 'id'),
         fetchAllRows('conducteurs', null),
+        fetchAllRows('interventions', 'id'),   // entretien SANS facture ; NON bloquant (table récente : absente en prod avant migration → [])
       ]);
-      const errors = [v.error, a.error, f.error].filter(Boolean); // conducteurs non bloquant (compteur)
+      const errors = [v.error, a.error, f.error].filter(Boolean); // conducteurs/interventions non bloquants
       if (errors.length) {
         console.error('[FP.db.loadAll] erreurs :', errors);
         throw new Error(errors.map(e => e.message).join(' | '));
@@ -362,6 +363,8 @@
         // vide (sinon disparition en mémoire + cache, bug « 46 → 0 »). Les gardes Array.isArray + _writeDataCache
         // (repli sur window.FP_DATA) préservent l'existant.
         conducteurs: c.error ? null : filterSociete((c.data || []).map(toClient)),
+        // interventions (entretien inclus leasing, sans facture) : non bloquant ; table absente / erreur → [].
+        interventions: iv.error ? [] : filterSociete((iv.data || []).map(toClient)),
       };
     },
 
@@ -434,7 +437,8 @@
          + '#' + (d.amendes || []).map(a => (a.id || '') + ':' + ((a.pieces || []).length) + ':' + ((a.pieces || []).map(p => (p && (p.id || p.url)) || '').join(','))).join(';')
          + '#' + f(d.factures, ['id','montantHT','montantTVA','montantTTC','type','date','vehiculeImmat','fournisseur','numeroFacture','km','description','categorie','source','conducteur','fileName','fileId','archived','url','fileUrl'])
          + '#' + (d.factures || []).map(x => (x.id || '') + ':' + ((x.pieces || []).length) + ':' + ((x.pieces || []).map(p => (p && (p.id || p.url)) || '').join(','))).join(';')
-         + '#' + f(d.conducteurs, ['key','name','nom','prenom','masque','dateNaissance','poste','tel','email','adresse','permisNumero','permisExpiration','permisObtention','permisType','note']);
+         + '#' + f(d.conducteurs, ['key','name','nom','prenom','masque','dateNaissance','poste','tel','email','adresse','permisNumero','permisExpiration','permisObtention','permisType','note'])
+         + '#' + f(d.interventions, ['id','immat','date','km','garage','travaux','revision','pneus','typeEntretien','source','docUrl']);
   }
 
   // Écrit le cache local des dernières données live (affichage initial de la prochaine page → zéro « flash »).
@@ -463,6 +467,7 @@
     if (!Array.isArray(window.FP_DATA.amendes))   window.FP_DATA.amendes   = [];
     if (!Array.isArray(window.FP_DATA.factures))  window.FP_DATA.factures  = [];
     if (!Array.isArray(window.FP_DATA.conducteurs)) window.FP_DATA.conducteurs = [];
+    if (!Array.isArray(window.FP_DATA.interventions)) window.FP_DATA.interventions = [];
 
     // Profil multi-société : récupère la société de l'utilisateur + s'il est super-admin.
     // Un CLIENT (non-admin) est verrouillé sur SA société (le filtre + l'étiquetage suivent),
@@ -558,6 +563,7 @@
       replaceArrayInPlace(window.FP_DATA.amendes,   data.amendes);
       replaceArrayInPlace(window.FP_DATA.factures,  data.factures);
       if (Array.isArray(data.conducteurs)) replaceArrayInPlace(window.FP_DATA.conducteurs, data.conducteurs);
+      if (Array.isArray(data.interventions)) replaceArrayInPlace(window.FP_DATA.interventions, data.interventions);
       const dataChanged = (sigBefore !== sigAfter);
       // Cache local des dernières données live → sert d'affichage initial à la prochaine ouverture
       // (évite le "flash" data.js figé → vraies données). On cache TOUT (source unique _writeDataCache).

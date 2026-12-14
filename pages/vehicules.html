@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261214b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261214c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261214b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261214c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261214b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261214c">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1305,8 +1305,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261214b"></script>
-<script src="../assets/js/supabase-client.js?v=20261214b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261214c"></script>
+<script src="../assets/js/supabase-client.js?v=20261214c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1322,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261214b"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261214b"></script>
+<script src="../assets/js/fleet-docs.js?v=20261214c"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261214c"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261214b"></script><script>
+<script src="../assets/js/app.min.js?v=20261214c"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -3897,9 +3897,14 @@
           <span class="font-bold" style="color:var(--fp-primary)">${coutKm.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} €/km</span>
         </div>
         <div class="text-xs text-slate-400 mt-1">${FP.euro(coutExploitTotal)} de frais d'exploitation ÷ ${FP.num(kmCompteur)} km</div>` : '';
-    // Carnet d'entretien : toutes les factures entretien/réparation du véhicule (toutes années), récentes en premier
+    // Carnet d'entretien : factures entretien/réparation + INTERVENTIONS « incluses au leasing » (sans facture),
+    // toutes années, récentes en premier. Les interventions ne portent jamais de montant (prises en charge loueur).
     const carnet = (data.factures || [])
       .filter(f => sameVeh(f) && FP.estEntretien(f))
+      .concat((window.FP && FP.interventions ? FP.interventions.duVeh(v) : []).map(i => ({
+        _inclus: true, id: i.id, date: i.date, description: i.travaux || 'Entretien', fournisseur: i.garage || '',
+        km: i.km, montantTTC: null, type: i.typeEntretien || 'entretien', revision: !!i.revision, docUrl: i.docUrl || ''
+      })))
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     // ⚠️ Le carnet s'affiche sur TOUTES les fiches (achetées ET louées) — avant, le bloc disparaissait
     // complètement quand il n'y avait aucune facture d'entretien (cas fréquent des véhicules en LEASING dont
@@ -3912,19 +3917,22 @@
       <div>
         <div class="font-semibold mb-2 text-slate-900 border-b border-slate-200 pb-1">Carnet d'entretien${carnet.length ? ` <span class="text-slate-400 font-normal text-sm">(${carnet.length})</span>` : ''}</div>
         ${carnet.length ? `<div class="text-sm mt-3 space-y-1.5">
-          ${FP.clampList(carnet.map(f => { const _ref = f.url || f.fileId || ''; const _isRev = FP.compteCommeRevision ? FP.compteCommeRevision(f) : false; const _fid = escapeHtml(String(f.id));
-            const _revChip = _isRev
-              ? `<span class="cursor-pointer" data-rev-toggle="${_fid}" data-rev-val="non" title="Retirer cette facture des révisions" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:800;color:#0E9F6E;background:color-mix(in srgb,#10B981 14%, var(--fp-surface));border-radius:9999px;padding:1px 7px;margin-top:3px">🔧 Révision ✕</span>`
-              : `<span class="cursor-pointer" data-rev-toggle="${_fid}" data-rev-val="oui" title="Marquer cette facture comme LA révision" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;color:var(--fp-faint);border:1px dashed var(--fp-border);border-radius:9999px;padding:1px 7px;margin-top:3px">+ Révision</span>`;
+          ${FP.clampList(carnet.map(f => { const _inclus = !!f._inclus; const _ref = _inclus ? (f.docUrl || '') : (f.url || f.fileId || ''); const _isRev = _inclus ? !!f.revision : (FP.compteCommeRevision ? FP.compteCommeRevision(f) : false); const _fid = escapeHtml(String(f.id));
+            const _revChip = _inclus
+              ? (_isRev ? `<span title="Révision enregistrée (inclus au leasing)" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:800;color:#0E9F6E;background:color-mix(in srgb,#10B981 14%, var(--fp-surface));border-radius:9999px;padding:1px 7px;margin-top:3px">🔧 Révision</span>` : '')
+              : (_isRev
+                ? `<span class="cursor-pointer" data-rev-toggle="${_fid}" data-rev-val="non" title="Retirer cette facture des révisions" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:800;color:#0E9F6E;background:color-mix(in srgb,#10B981 14%, var(--fp-surface));border-radius:9999px;padding:1px 7px;margin-top:3px">🔧 Révision ✕</span>`
+                : `<span class="cursor-pointer" data-rev-toggle="${_fid}" data-rev-val="oui" title="Marquer cette facture comme LA révision" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;color:var(--fp-faint);border:1px dashed var(--fp-border);border-radius:9999px;padding:1px 7px;margin-top:3px">+ Révision</span>`);
+            const _incChip = _inclus ? `<span title="Entretien pris en charge par le loueur — aucun montant facturé à notre société" style="display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:800;color:#1E3A8A;background:color-mix(in srgb,#3B82F6 14%, var(--fp-surface));border-radius:9999px;padding:1px 7px;margin-top:3px">🚗 Inclus au leasing</span>` : '';
             return `
             <div class="flex justify-between items-start gap-2 border-b border-slate-100 pb-1.5">
               <div>
-                <div class="text-slate-700">${escapeHtml(f.description || f.fournisseur || f.numeroFacture || 'Facture')}</div>
+                <div class="text-slate-700">${escapeHtml(f.description || f.fournisseur || f.numeroFacture || 'Entretien')}</div>
                 <div class="text-xs text-slate-400">${FP.dateNum(f.date)}${f.fournisseur && f.description ? ' · ' + escapeHtml(f.fournisseur) : ''}${f.km ? ' · ' + FP.num(f.km) + ' km' : ''}</div>
-                <div>${_revChip}</div>
+                <div style="display:flex;gap:5px;flex-wrap:wrap">${_revChip}${_incChip}</div>
               </div>
               <div class="flex items-center gap-2 whitespace-nowrap">
-                <span class="font-semibold">${FP.euro(f.montantTTC)}</span>
+                ${_inclus ? '' : `<span class="font-semibold">${FP.euro(f.montantTTC)}</span>`}
                 ${_ref ? `<button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px;display:inline-flex;align-items:center;gap:4px" data-carnet-pdf="${escapeHtml(_ref)}"><i data-lucide="eye" class="w-3 h-3"></i>Voir</button>` : ''}
               </div>
             </div>`; }), 3)}

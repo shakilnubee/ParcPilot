@@ -2737,16 +2737,26 @@ FP.compteCommeRevision = (f) => {
 // dans la fiche, et à recaler v.derniereRevision. Renvoie {date:null, facture:null} si aucune.
 FP.derniereRevisionInfo = (v, factures) => {
   try {
-    if (!v || !v.immat) return { date: null, facture: null };
+    if (!v || !v.immat) return { date: null, facture: null, intervention: null };
     const nk = FP.normImmat(v.immat);
     // Index plaque→factures mémorisé (évite de refiltrer toute la table factures à chaque véhicule).
     const scope = FP.facturesParImmat ? (FP.facturesParImmat(factures).get(nk) || [])
       : (factures || (window.FP_DATA && FP_DATA.factures) || []).filter(f => f && FP.normImmat(f.vehiculeImmat) === nk);
     const mine = scope.filter(f => f && FP.compteCommeRevision(f) && f.date)
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    const last = mine.length ? mine[mine.length - 1] : null;
-    return { date: last ? last.date : null, facture: last };
-  } catch (e) { return { date: null, facture: null }; }
+    const lastFac = mine.length ? mine[mine.length - 1] : null;
+    // Interventions (entretien inclus leasing) comptant comme révision — même rang qu'une facture-révision.
+    const ints = (FP.interventions ? FP.interventions.duVeh(v) : []).filter(i => i && i.revision && i.date)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const lastInt = ints.length ? ints[ints.length - 1] : null;
+    const fd = lastFac ? String(lastFac.date) : null;
+    const idt = lastInt ? String(lastInt.date) : null;
+    // la plus récente des deux ; à égalité de date, la FACTURE prime (porte en général le km).
+    if (fd && idt) return (fd >= idt) ? { date: fd, facture: lastFac, intervention: null } : { date: idt, facture: null, intervention: lastInt };
+    if (fd) return { date: fd, facture: lastFac, intervention: null };
+    if (idt) return { date: idt, facture: null, intervention: lastInt };
+    return { date: null, facture: null, intervention: null };
+  } catch (e) { return { date: null, facture: null, intervention: null }; }
 };
 // ⚠️ SOURCE UNIQUE — « DERNIÈRE RÉVISION » affichée PARTOUT (en-tête fiche, panneau « Entretien &
 // échéances », colonne du tableau, exports). Prend la date la PLUS RÉCENTE entre : (1) la révision
@@ -2773,15 +2783,16 @@ FP.derniereRevision = (v, factures) => {
     if (stored && fdate) date = (stored >= fdate) ? stored : fdate;   // la plus récente des deux
     else date = stored || fdate;
     const fac = (fdate && date === fdate) ? info.facture : null;
-    const facKm = (fac && Number(fac.km) > 0) ? Number(fac.km) : null;
+    const interv = (fdate && date === fdate) ? info.intervention : null;   // révision issue d'une intervention (inclus leasing)
+    const facKm = (fac && Number(fac.km) > 0) ? Number(fac.km) : ((interv && Number(interv.km) > 0) ? Number(interv.km) : null);
     // km AFFICHÉ « à la dernière révision » : source unique FP.kmRevision (réf stable = saisie manuelle
-    // OU km de la facture de révision) ; repli historique kmDernierReleve si rien d'autre (affichage only).
+    // OU km de la facture/intervention de révision) ; repli historique kmDernierReleve si rien d'autre (affichage only).
     const kmRef = FP.kmRevision ? FP.kmRevision(v, factures) : null;
-    // « km à vérifier » : la dernière révision vient d'une FACTURE mais SANS km lisible ET sans réf stable
+    // « km à vérifier » : la dernière révision vient d'une FACTURE/INTERVENTION mais SANS km lisible ET sans réf
     // → on NE reprend PAS un ancien km (kmDernierReleve) qui laisserait croire que la révision était à ce km.
-    const kmAVerifier = !!(fac && kmRef == null && facKm == null);
+    const kmAVerifier = !!((fac || interv) && kmRef == null && facKm == null);
     const km = (kmRef != null) ? kmRef : ((facKm != null) ? facKm : (kmAVerifier ? null : ((Number(v.kmDernierReleve) > 0) ? Number(v.kmDernierReleve) : null)));
-    return { date: date || null, facture: fac, km, kmAVerifier };
+    return { date: date || null, facture: fac, intervention: interv, km, kmAVerifier };
   } catch (e) { return { date: null, facture: null, km: null }; }
 };
 // ⚠️ SOURCE UNIQUE — « km À LA DERNIÈRE RÉVISION » = base du SEUIL KILOMÉTRIQUE de la prochaine révision.
@@ -2794,7 +2805,7 @@ FP.derniereRevision = (v, factures) => {
 FP.kmRevision = (v, factures) => {
   if (!v) return null;
   try { const r = (FP.settings.get().revisionKmRef || {})[v.id]; if (r != null && Number(r) > 0) return Number(r); } catch (e) {}
-  try { const info = FP.derniereRevisionInfo ? FP.derniereRevisionInfo(v, factures) : null; if (info && info.facture && Number(info.facture.km) > 0) return Number(info.facture.km); } catch (e) {}
+  try { const info = FP.derniereRevisionInfo ? FP.derniereRevisionInfo(v, factures) : null; const src = info && (info.facture || info.intervention); if (src && Number(src.km) > 0) return Number(src.km); } catch (e) {}
   return null;
 };
 // Écrit/efface la réf « km à la révision » (persistée + synchronisée ; dans COLLECTION_KEYS + _PRECIOUS).
@@ -2961,11 +2972,96 @@ FP.carnetEntretien = function (v, factures) {
         revision: !!(FP.estRevision && FP.estRevision(f))
       });
     });
+    // Interventions SANS facture (« inclus dans le leasing ») : apparaissent dans le carnet, SANS montant.
+    try {
+      (FP.interventions ? FP.interventions.duVeh(v) : []).forEach(it => {
+        out.push({
+          date: String(it.date || '').slice(0, 10),
+          type: (it.typeEntretien || 'entretien'),
+          label: it.travaux || (String(it.typeEntretien) === 'reparation' ? 'Réparation' : 'Entretien'),
+          montant: null,              // JAMAIS de montant : pris en charge par le loueur
+          inclusLeasing: true,        // → badge « Inclus dans le leasing »
+          fournisseur: it.garage || '',
+          km: (it.km != null && it.km !== '') ? Number(it.km) : null,
+          revision: !!it.revision,
+          interventionId: it.id
+        });
+      });
+    } catch (e) {}
     if (v.dateDernierCT) out.push({ date: String(v.dateDernierCT).slice(0, 10), type: 'ct', label: 'Contrôle technique', jalon: true });
     if (v.dateChangementPneus) out.push({ date: String(v.dateChangementPneus).slice(0, 10), type: 'pneus', label: 'Changement de pneus', jalon: true });
   } catch (e) {}
   out.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   return out;
+};
+// ===== INTERVENTIONS (entretien SANS facture — « Inclus dans le leasing ») =====
+// 1 ligne = 1 intervention (table `interventions`, RLS société). JAMAIS une facture → AUCUN impact sur les
+// KPI/dépenses/coût véhicule/TCO/exports (par CONSTRUCTION : ces calculs ne lisent que `factures`). Alimente
+// le CARNET d'entretien et le suivi révision/pneus, comme une facture, mais sans montant à payer.
+FP.interventions = {
+  all() { try { return (window.FP_DATA && Array.isArray(window.FP_DATA.interventions)) ? window.FP_DATA.interventions : []; } catch (e) { return []; } },
+  duVeh(v) {
+    if (!v) return [];
+    const nk = FP.normImmat ? FP.normImmat(v.immat) : String(v.immat || '').toUpperCase();
+    return this.all().filter(i => i && !i.deletedAt && (FP.normImmat ? FP.normImmat(i.immat || '') : String(i.immat || '').toUpperCase()) === nk);
+  },
+  // anti-doublon de ré-import d'un mail : clé stable mail_piece = '<messageId>:<attachmentId>'
+  dejaImporte(mailPiece) {
+    if (!mailPiece) return null;
+    return this.all().find(i => i && !i.deletedAt && i.mailPiece === mailPiece) || null;
+  },
+  async add(rec) {
+    rec = rec || {};
+    const id = rec.id || ('INT-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
+    const row = Object.assign({ source: 'leasing-inclus', typeEntretien: 'entretien' }, rec, { id });
+    row.immat = FP.normImmat ? FP.normImmat(row.immat || '') : String(row.immat || '').toUpperCase();
+    row.revision = !!row.revision; row.pneus = !!row.pneus;
+    try { this.all().push(row); } catch (e) {}                                  // optimiste
+    try { if (FP.db && FP.db.insert) await FP.db.insert('interventions', row); } catch (e) { console.error('[interventions.add]', e); }
+    try { const v = FP.vehByImmat ? FP.vehByImmat(row.immat) : null; if (v && FP.applyInterventionToVehicule) FP.applyInterventionToVehicule(row, [v]); } catch (e) {}
+    try { document.dispatchEvent(new CustomEvent('fp:data-ready', { detail: { source: 'intervention-add' } })); } catch (e) {}
+    return row;
+  },
+  async remove(id) {
+    try { const arr = this.all(); const i = arr.findIndex(x => x && x.id === id); if (i >= 0) arr.splice(i, 1); } catch (e) {}
+    try { if (FP.db && FP.db.update) await FP.db.update('interventions', id, { deletedAt: new Date().toISOString() }); } catch (e) {}
+    try { document.dispatchEvent(new CustomEvent('fp:data-ready', { detail: { source: 'intervention-remove' } })); } catch (e) {}
+  }
+};
+// Applique une intervention (entretien inclus) au véhicule : met à jour km relevé (à la hausse), dernière
+// révision (+ km de révision via revisionKmRef) et date pneus — EXACTEMENT comme FP.applyFactureToVehicule,
+// mais sans créer de facture. km absent sur une révision plus récente → efface la réf (« km à vérifier »).
+FP.applyInterventionToVehicule = function (it, vehicules) {
+  try {
+    if (!it || !it.immat) return null;
+    const list = vehicules || (typeof window !== 'undefined' && window.FP_DATA && window.FP_DATA.vehicules) || [];
+    const v = list.find(x => FP.normImmat(x.immat) === FP.normImmat(it.immat));
+    if (!v) return null;
+    const patch = {};
+    const km = (it.km != null && it.km !== '' && Number.isFinite(Number(it.km))) ? Number(it.km) : null;
+    if (km != null && km > 0 && (!v.kmDernierReleve || km >= Number(v.kmDernierReleve))) {
+      v.kmDernierReleve = km; patch.kmDernierReleve = km;
+      if (!v.km || km > Number(v.km)) { v.km = km; patch.km = km; }
+    }
+    if (it.revision && it.date) {
+      const _oldRev = (v.derniereRevision && v.derniereRevision !== '—') ? v.derniereRevision : null;
+      const _plusRecente = !_oldRev || it.date > _oldRev;
+      const _auMoinsRecente = !_oldRev || it.date >= _oldRev;
+      if (_plusRecente) { v.derniereRevision = it.date; patch.derniereRevision = it.date; }
+      if (FP.setRevisionKmRef) {
+        try {
+          if (km != null && km > 0 && _auMoinsRecente) FP.setRevisionKmRef(v.id, km);
+          else if (_plusRecente) FP.setRevisionKmRef(v.id, null);
+        } catch (e) {}
+      }
+    }
+    if (it.pneus && it.date && (!v.dateChangementPneus || it.date > v.dateChangementPneus)) {
+      v.dateChangementPneus = it.date; patch.dateChangementPneus = it.date;
+    }
+    if (!Object.keys(patch).length) return null;
+    if (FP.persist && FP.persist.update) { try { FP.persist.update('vehicules', v.id, patch); } catch (e) {} }
+    return { veh: v, patch };
+  } catch (e) { return null; }
 };
 // Modale « Carnet d'entretien » (lecture seule) — réutilise FP.carnetEntretien. Fermable par le garde
 // Échap global (role=dialog + bouton fermer). Chaque facture renvoie vers sa fiche (factures.html?facture=fileId).
@@ -2980,8 +3076,9 @@ FP.carnetEntretienModal = function (v) {
     const icon = (e) => e.type === 'ct' ? '🛠️' : e.type === 'pneus' ? '🛞' : e.revision ? '🔧' : e.type === 'reparation' ? '⚙️' : '🧰';
     const dOf = (d) => d ? (FP.dateNum ? FP.dateNum(d) : d) : '—';
     const rows = ev.length ? ev.map(e => {
-      const right = e.jalon ? '' : `<div style="text-align:right;white-space:nowrap">${e.montant != null ? '<b>' + (FP.euroPrecis ? FP.euroPrecis(e.montant) : e.montant + ' €') + '</b>' : '<span style="color:var(--fp-muted)">—</span>'}${(e.km != null) ? `<div style="font-size:.72rem;color:var(--fp-muted)">${FP.num ? FP.num(e.km) : e.km} km</div>` : ''}</div>`;
-      const sub = [e.fournisseur, e.revision ? 'révision' : ''].filter(Boolean).map(esc).join(' · ');
+      const montantCell = e.inclusLeasing ? '<span style="font-size:.72rem;font-weight:800;color:#1E3A8A">🚗 Inclus au leasing</span>' : (e.montant != null ? '<b>' + (FP.euroPrecis ? FP.euroPrecis(e.montant) : e.montant + ' €') + '</b>' : '<span style="color:var(--fp-muted)">—</span>');
+      const right = e.jalon ? '' : `<div style="text-align:right;white-space:nowrap">${montantCell}${(e.km != null) ? `<div style="font-size:.72rem;color:var(--fp-muted)">${FP.num ? FP.num(e.km) : e.km} km</div>` : ''}</div>`;
+      const sub = [e.fournisseur, e.revision ? 'révision' : '', e.inclusLeasing ? 'inclus au leasing' : ''].filter(Boolean).map(esc).join(' · ');
       const open = (!e.jalon && e.fileId) ? ` data-carnet-fid="${esc(e.fileId)}" style="cursor:pointer"` : '';
       return `<div class="carnet-row" ${open}><div style="min-width:0;flex:1"><div style="font-weight:600">${icon(e)} ${esc(e.label)}</div><div style="font-size:.74rem;color:var(--fp-muted)">${dOf(e.date)}${sub ? ' · ' + sub : ''}</div></div>${right}</div>`;
     }).join('') : '<div style="color:var(--fp-muted);padding:1rem 0;text-align:center">Aucun entretien enregistré pour ce véhicule.</div>';
@@ -3203,13 +3300,14 @@ FP.recomputeVehiculeFromFactures = function (v, factures) {
     // de révision (FP.revisionInfo, ancrée sur kmDernierReleve) faussée.
     const allMine = (factures || []).filter(f => f && FP.normImmat(f.vehiculeImmat) === nk);
     const patch = {};
-    // Dernière révision = date la plus récente parmi les VRAIES révisions restantes (FP.compteCommeRevision :
-    // auto-détection + corrections manuelles ; une géométrie/pneu/clim ne compte PAS comme révision).
-    const dates = mine.filter(f => FP.compteCommeRevision(f)).map(f => f.date).filter(Boolean).sort();
-    const derniere = dates.length ? dates[dates.length - 1] : null;
+    // Dernière révision = la plus récente entre factures-révision ET interventions-révision (inclus leasing)
+    // → source unique FP.derniereRevisionInfo (qui considère les deux). Une géométrie/pneu/clim ne compte pas.
+    const revInfo = FP.derniereRevisionInfo ? FP.derniereRevisionInfo(v, factures) : null;
+    const derniere = (revInfo && revInfo.date) || null;
     if ((v.derniereRevision || null) !== (derniere || null)) { v.derniereRevision = derniere; patch.derniereRevision = derniere; }
-    // Km relevé = max km parmi TOUTES les factures restantes (même périmètre qu'apply), sinon vide.
-    const kms = allMine.map(f => Number(f.km)).filter(n => Number.isFinite(n) && n > 0);
+    // Km relevé = max km parmi TOUTES les factures restantes + interventions (même périmètre qu'apply), sinon vide.
+    const kms = allMine.map(f => Number(f.km)).filter(n => Number.isFinite(n) && n > 0)
+      .concat((FP.interventions ? FP.interventions.duVeh(v) : []).map(i => Number(i.km)).filter(n => Number.isFinite(n) && n > 0));
     const kmRev = kms.length ? Math.max(...kms) : null;
     if ((Number(v.kmDernierReleve) || null) !== (kmRev || null)) { v.kmDernierReleve = kmRev; patch.kmDernierReleve = kmRev; }
     // ⚠️ km À LA RÉVISION (base STABLE du seuil de prochaine révision) = km de la FACTURE de révision
@@ -3217,10 +3315,9 @@ FP.recomputeVehiculeFromFactures = function (v, factures) {
     // (source unique FP.kmRevision, lue aussi par l'Edge km-collect). N'écrit que si ça change.
     try {
       if (derniere && FP.setRevisionKmRef) {
-        const revFac = mine.filter(f => FP.compteCommeRevision(f) && f.date === derniere)
-          .sort((a, b) => (Number(b.km) || 0) - (Number(a.km) || 0))[0];
-        const rk = (revFac && Number(revFac.km) > 0) ? Number(revFac.km) : null;
-        if (rk != null) FP.setRevisionKmRef(v.id, rk);   // ne touche pas une réf saisie à la main si pas de km facture
+        const src = revInfo && (revInfo.facture || revInfo.intervention);   // facture OU intervention de révision retenue
+        const rk = (src && Number(src.km) > 0) ? Number(src.km) : null;
+        if (rk != null) FP.setRevisionKmRef(v.id, rk);   // ne touche pas une réf saisie à la main si pas de km
       }
     } catch (e) {}
     // Date pneus = date la plus récente parmi les factures « pneu » RESTANTES du véhicule (sinon vide).
@@ -3229,7 +3326,9 @@ FP.recomputeVehiculeFromFactures = function (v, factures) {
     // « recalculer » après suppression d'une autre facture EFFAÇAIT à tort une date de pneus pourtant valide.
     const pneuDates = (factures || [])
       .filter(f => f && FP.normImmat(f.vehiculeImmat) === nk && ((String(f.type || '').toLowerCase().trim() === 'pneus') || /pneu/i.test(String(f.description || ''))))
-      .map(f => f.date).filter(Boolean).sort();
+      .map(f => f.date).filter(Boolean)
+      .concat((FP.interventions ? FP.interventions.duVeh(v) : []).filter(i => i.pneus).map(i => i.date).filter(Boolean))
+      .sort();
     const pneu = pneuDates.length ? pneuDates[pneuDates.length - 1] : null;
     if ((v.dateChangementPneus || null) !== (pneu || null)) { v.dateChangementPneus = pneu; patch.dateChangementPneus = pneu; }
     if (!Object.keys(patch).length) return null;
