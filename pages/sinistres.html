@@ -3584,6 +3584,7 @@
           } catch (_) {}
         }
         FP.settings.save(s);
+        const _srcDecl = sdSource;   // capturé AVANT remise à null (sert au PDF de la notification « dossier créé »)
         // Créé DEPUIS une déclaration conducteur (QR) → rattacher ses photos au dossier + marquer la déclaration traitée.
         if (sdSource) {
           try {
@@ -3613,11 +3614,71 @@
         if (FP.toast) FP.toast('Dossier sinistre créé' + (nbPhotos ? (' — ' + nbPhotos + ' photo(s) rattachée(s)') : '') + '. Complète le montant quand tu auras la facture.');
         // ⚠️ Ne pas masquer un échec : si des photos n'ont pas pu être envoyées, on le dit clairement.
         if (nbFail > 0) { try { FP.notifyError('⚠️ ' + nbFail + ' photo(s) n\'ont PAS pu être envoyées (connexion / stockage). Rouvre le dossier et réessaie de les joindre.'); } catch (e) {} }
+        // NOTIFICATION « Dossier sinistre créé » au gestionnaire (n° dossier + lien + rapport PDF joint).
+        // Non bloquant (le dossier existe déjà), une seule fois par dossier, échec visible + relançable.
+        try { notifyDossierCree(fact, _dv || {}, immat, _srcDecl); } catch (e) { console.warn('[notif dossier]', e); }
       } catch (e) {
         console.error('[sin declare]', e);
         setSt('⚠️ Erreur — réessaie.', '#B91C1C');
       } finally { if (btn) btn.disabled = false; }
     });
+
+    // ── NOTIFICATION « Dossier sinistre créé » au gestionnaire (e-mail + rapport PDF joint) ───────────────
+    // Destinataires = l'adresse d'envoi de la société (mailExpediteur) + l'e-mail du gestionnaire qui crée le
+    // dossier (FP.userEmail) ; la copie systématique (mailCopie) est ajoutée par FP.sendEmail. Le CEO voit tout
+    // via l'adresse société. Non bloquant (le dossier existe déjà), UNE fois par dossier, échec visible + relançable.
+    async function notifyDossierCree(fact, dv, immat, srcDecl) {
+      try {
+        if (!fact || !fact.id || !(window.FP && FP.sendEmail)) return;
+        if (!window._sinNotified) window._sinNotified = new Set();
+        if (window._sinNotified.has(fact.id)) return;                 // une seule fois par dossier
+        const prof = (FP.societeProfil && FP.societeProfil()) || {};
+        const dest = [];
+        const exp = String(prof.mailExpediteur || '').trim(); if (exp) dest.push(exp);
+        const me = String(FP.userEmail || '').trim(); if (me) dest.push(me);
+        const to = [...new Set(dest.map(x => x.toLowerCase()))];
+        if (!to.length) { if (FP.notifyError) FP.notifyError('Dossier créé, mais aucune adresse d\'envoi configurée (Paramètres → Société) : notification e-mail non envoyée.'); return; }
+        const plaque = immat || fact.vehiculeImmat || '';
+        const dd = {
+          id: fact.id, type: 'sinistre', plaque: plaque,
+          created_at: fact.date || new Date().toISOString().slice(0, 10),
+          date_incident: fact.date ? FP.date(fact.date) : '',
+          lieu: (dv && dv.lieu) || (srcDecl && srcDecl.lieu) || '',
+          description: (srcDecl && srcDecl.description) || fact.description || '',
+          tiers: (srcDecl && srcDecl.tiers) || '',
+          conducteur: (dv && dv.conducteur) || (srcDecl && srcDecl.conducteur) || ''
+        };
+        let pdf = null;
+        try { pdf = await DeclCond.exportPdf(dd, null, { returnBase64: true }); } catch (e) { pdf = null; }
+        const ref = 'SIN-' + String(plaque).replace(/[^A-Za-z0-9]/g, '').toUpperCase() + '-' + String(dd.created_at).slice(0, 10).replace(/-/g, '');
+        const veh = FP.vehByImmat ? FP.vehByImmat(plaque) : null;
+        const vehTxt = veh ? [veh.marque, veh.modele].filter(Boolean).join(' ') : '';
+        const lien = location.origin + location.pathname;
+        const esc = FP.esc || (x => String(x == null ? '' : x));
+        const plaqueFmt = FP.immatFmt ? FP.immatFmt(plaque) : plaque;
+        const body = 'Un dossier sinistre vient d\'être créé dans Parc Pilot.<br><br>'
+          + '<b>Véhicule :</b> ' + esc(plaqueFmt) + (vehTxt ? ' — ' + esc(vehTxt) : '') + '<br>'
+          + '<b>N° de dossier :</b> ' + esc(ref) + '<br>'
+          + (dd.date_incident ? '<b>Date :</b> ' + esc(dd.date_incident) + '<br>' : '')
+          + (dd.conducteur ? '<b>Conducteur :</b> ' + esc(dd.conducteur) + '<br>' : '')
+          + (dd.description ? '<br>' + esc(dd.description) + '<br>' : '')
+          + '<br><a href="' + esc(lien) + '" style="color:#F97316;font-weight:700">Ouvrir le dossier dans Parc Pilot</a>'
+          + (pdf ? '<br><br><i>Le rapport PDF du sinistre est joint à cet e-mail.</i>' : '<br><br><i>(Le rapport PDF n\'a pas pu être généré — tu peux le régénérer via « Rapport PDF » sur le dossier.)</i>');
+        let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+        const html = FP.mailBrand ? FP.mailBrand({ lang: 'fr', title: 'Dossier sinistre créé', plaque: plaque, vehicule: vehTxt, numeroAvis: ref, nomSoc: soc, bodyHtml: body }) : body;
+        const msg = { to: to.join(', '), subject: 'Dossier sinistre créé — ' + plaqueFmt + ' (' + ref + ')', html: html, text: 'Dossier sinistre ' + ref + ' créé pour ' + plaque + '. Ouvrir : ' + lien };
+        if (pdf && pdf.base64) msg.attachments = [{ filename: pdf.filename || (ref + '.pdf'), content: pdf.base64 }];
+        try {
+          await FP.sendEmail(msg);
+          window._sinNotified.add(fact.id);
+          if (FP.toast) FP.toast('📧 Notification « dossier créé » envoyée au gestionnaire.');
+        } catch (e) {
+          let retry = false; try { retry = FP.confirm ? await FP.confirm('La notification e-mail du dossier n\'a pas pu partir :\n' + (e.message || e) + '\n\nRéessayer maintenant ?') : false; } catch (_) {}
+          if (retry) { try { await FP.sendEmail(msg); window._sinNotified.add(fact.id); if (FP.toast) FP.toast('📧 Notification envoyée.'); return; } catch (e2) {} }
+          if (FP.notifyError) FP.notifyError('Notification e-mail du dossier non envoyée : ' + (e.message || e) + '. Le dossier est bien créé — tu peux renvoyer le rapport via « Rapport PDF ».');
+        }
+      } catch (e) { console.warn('[notifyDossierCree]', e); }
+    }
   })();
 
   // Sélection multiple d'incidents (supprime toutes les factures/lignes de chaque incident coché)
@@ -4349,7 +4410,10 @@
     // complet (VIN, conducteur, assureur du véhicule), circonstances et photos intégrées.
     // ⚠️ Source UNIQUE : ce générateur sert AUSSI bien une demande conducteur qu'un dossier sinistre
     // (objet « déclaration » synthétisé). Ne pas dupliquer ailleurs.
-    async exportPdf(idOrDecl, btn) {
+    // opts.returnBase64 = true → NE sauvegarde PAS le fichier, renvoie { filename, base64 } pour l'attacher
+    // à un e-mail (notification « Dossier sinistre créé »). Même générateur = PDF identique au bouton.
+    async exportPdf(idOrDecl, btn, opts) {
+      opts = opts || {};
       const d = (idOrDecl && typeof idOrDecl === 'object') ? idOrDecl : this.rows.find(x => x.id === idOrDecl); if (!d) return;
       if (!(window.jspdf && window.jspdf.jsPDF) && FP.ensureJsPDF) { await FP.ensureJsPDF(); }
       if (!(window.jspdf && window.jspdf.jsPDF)) { FP.notifyError('Générateur PDF indisponible.'); return; }
@@ -4670,8 +4734,14 @@
         }
 
         const clean = s => String(s || '').replace(/[^A-Za-z0-9]/g, '');
-        doc.save(((isSin ? 'sinistre' : 'incident') + '-' + clean(d.plaque) + '-' + String(d.created_at || today).slice(0, 10) + '.pdf').replace(/-+/g, '-'));
-      } catch (e) { FP.notifyError('Échec de la génération du PDF : ' + (e && e.message || e)); }
+        const fname = ((isSin ? 'sinistre' : 'incident') + '-' + clean(d.plaque) + '-' + String(d.created_at || today).slice(0, 10) + '.pdf').replace(/-+/g, '-');
+        if (opts.returnBase64) {
+          // base64 brut (sans préfixe data:) pour l'attachement e-mail (send-email → Resend).
+          const b64 = String(doc.output('datauristring')).split(',')[1] || '';
+          return { filename: fname, base64: b64 };
+        }
+        doc.save(fname);
+      } catch (e) { if (opts.returnBase64) return null; FP.notifyError('Échec de la génération du PDF : ' + (e && e.message || e)); }
       finally { if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; } }
     },
   };
