@@ -1207,30 +1207,58 @@
     // ⚠️ Ce bandeau + ces compteurs ne concernent QUE les services Google MAPS (Geocoding, Carte Maps JS,
     //    Routes, Places) — PAS Gmail (qui se configure séparément via OAuth, bloc « Intégration Gmail »).
     //    Libellé explicite pour éviter de croire que « désactivé » veut dire « Gmail coupé ».
-    const banner = (st && st.cleConfiguree)
-      ? '<div class="p-3 rounded-lg mb-3" style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46"><b>✅ Services Google Maps actifs.</b> Les appels de cartographie sont comptés et coupés à 90 % de la limite gratuite. <span style="opacity:.85">(Sans rapport avec Gmail.)</span></div>'
-      : '<div class="p-3 rounded-lg mb-3" style="background:#fff7ed;border:1px solid #fed7aa;color:#9a3412"><b>🔌 Services Google Maps non configurés.</b> Aucune clé Google Maps n\'est posée pour le moment : aucun appel, aucun coût pour la cartographie (adresse→GPS, carte, itinéraires, lieux). <span style="opacity:.85">Sans rapport avec <b>Gmail</b>, qui se configure plus haut.</span> Le suivi ci-dessous s\'activera dès qu\'une clé Maps sera posée.</div>';
+    // 3 états RÉELS (l'affichage par service suit l'état global, plus de « OK » quand rien n'est activé) :
+    //   • échec de lecture (hors ligne / session) → « Impossible de vérifier » + services « Indisponible »
+    //   • clé posée + erreur réelle (ex. suivi non initialisé) → cause en clair (jamais la clé) + « Indisponible »
+    //   • clé posée, tout va bien → « actifs » + état réel (OK / proche limite / coupé)
+    //   • aucune clé → « non activé » (neutre) + services « Inactif »
+    const callFailed = !(st && st.ok);
+    const actif = !!(st && st.cleConfiguree);
+    const errMsg = (st && st.erreur) ? String(st.erreur) : '';
+    const enErreur = actif && !!errMsg;
+    let banner;
+    if (callFailed) {
+      banner = '<div class="p-3 rounded-lg mb-3" style="background:#fff7ed;border:1px solid #fed7aa;color:#9a3412"><b>⚠️ État des services Google Maps indisponible.</b> Impossible de vérifier la configuration pour le moment (connexion requise). <span style="opacity:.85">Réessaie dans un instant.</span></div>';
+    } else if (enErreur) {
+      banner = '<div class="p-3 rounded-lg mb-3" style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b"><b>⛔ Services Google Maps en erreur.</b> ' + esc(errMsg) + ' <span style="opacity:.85">Aucune clé n\'est affichée ici pour des raisons de sécurité.</span></div>';
+    } else if (actif) {
+      banner = '<div class="p-3 rounded-lg mb-3" style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46"><b>✅ Services Google Maps actifs.</b> Les appels de cartographie sont comptés et coupés à 90 % de la limite gratuite. <span style="opacity:.85">(Sans rapport avec Gmail.)</span></div>';
+    } else {
+      banner = '<div class="p-3 rounded-lg mb-3" style="background:#f8fafc;border:1px solid #e2e8f0;color:#475569"><b>🔌 Google Maps non activé.</b> Aucune clé Google Maps n\'est configurée : les services de cartographie (adresse→GPS, carte, itinéraires, lieux) sont <b>inactifs</b> — aucun appel, aucun coût. <span style="opacity:.85">Sans rapport avec <b>Gmail</b>, qui se configure plus haut.</span> Le suivi ci-dessous s\'activera dès qu\'une clé Maps sera posée.</div>';
+    }
     const apis = (st && Array.isArray(st.apis)) ? st.apis : [];
     let resetTxt = '';
-    try { if (st && st.reset) { const d = new Date(st.reset); resetTxt = d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long' }); } } catch (e) {}
+    try { if (actif && !enErreur && st && st.reset) { const d = new Date(st.reset); resetTxt = d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long' }); } } catch (e) {}
+    const GRIS = '#94a3b8';
     const rows = apis.map(a => {
-      const pct = (a.pct != null) ? a.pct : 0;
-      const col = a.suspendu ? '#dc2626' : (a.alerte ? '#d97706' : '#059669');
+      const indispo = callFailed || enErreur;
+      const pct = (actif && !indispo && a.pct != null) ? a.pct : 0;
+      // Couleur + libellé d'état alignés sur l'état GLOBAL : gris tant que Maps n'est pas actif.
+      let etat, col;
+      if (indispo) { etat = 'Indisponible'; col = enErreur ? '#dc2626' : GRIS; }
+      else if (!actif) { etat = 'Inactif'; col = GRIS; }
+      else if (a.suspendu) { etat = '⛔ Coupé (90 %)'; col = '#dc2626'; }
+      else if (a.alerte) { etat = '⚠️ Proche de la limite (80 %)'; col = '#d97706'; }
+      else { etat = 'OK'; col = '#059669'; }
+      const barCol = (!actif || indispo) ? '#e2e8f0' : col;
       const w = Math.max(2, Math.min(100, pct));
-      const etat = a.suspendu ? '⛔ Coupé (90 %)' : (a.alerte ? '⚠️ Proche de la limite (80 %)' : 'OK');
+      // Compteur masqué (« — ») tant que le suivi n'est pas actif (éviter un faux « 0 / 10 000 · 0% » rassurant).
+      const compteurTxt = (actif && !indispo)
+        ? `<b>${(a.compteur || 0).toLocaleString('fr-FR')}</b> / ${(a.plafond || 0).toLocaleString('fr-FR')}${a.pct != null ? ' · ' + a.pct + '%' : ''}`
+        : `— / ${(a.plafond || 0).toLocaleString('fr-FR')}`;
       return `<div style="padding:10px 0;border-bottom:1px solid var(--fp-border,#e2e8f0)">
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline">
           <div><b>${esc(a.label)}</b> <span class="text-xs text-slate-400">· palier ${esc(a.palier || '')}</span></div>
           <div class="text-xs" style="color:${col};font-weight:700">${esc(etat)}</div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;margin-top:5px">
-          <div style="flex:1;height:8px;border-radius:9999px;background:#eef2f7;overflow:hidden"><div style="height:100%;width:${w}%;background:${col}"></div></div>
-          <div class="text-xs" style="white-space:nowrap;color:#475569"><b>${(a.compteur || 0).toLocaleString('fr-FR')}</b> / ${(a.plafond || 0).toLocaleString('fr-FR')} ${a.pct != null ? '· ' + a.pct + '%' : ''}</div>
+          <div style="flex:1;height:8px;border-radius:9999px;background:#eef2f7;overflow:hidden"><div style="height:100%;width:${w}%;background:${barCol}"></div></div>
+          <div class="text-xs" style="white-space:nowrap;color:#475569">${compteurTxt}</div>
         </div>
       </div>`;
     }).join('');
     box.innerHTML = banner
-      + '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px"><div class="text-xs text-slate-500">Consommation du mois en cours (limite gratuite mensuelle par API).</div>'
+      + '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px"><div class="text-xs text-slate-500">' + (actif && !enErreur && !callFailed ? 'Consommation du mois en cours (limite gratuite mensuelle par API).' : 'Plafonds gratuits par API (le comptage démarrera dès l\'activation de Google Maps).') + '</div>'
       + (resetTxt ? `<div class="text-xs text-slate-500">Réinitialisation le <b>${esc(resetTxt)}</b></div>` : '') + '</div>'
       + (rows || '<div class="text-slate-500 text-sm">Aucune API suivie pour le moment.</div>')
       + '<p class="text-xs text-slate-400 mt-3">🔒 Les clés et jetons restent côté serveur. Le comptage est fiable même si plusieurs personnes utilisent l\'app en même temps. En cas d\'indisponibilité de Google, Parc Pilot reste utilisable (lien Maps, saisie manuelle, export local).</p>';
