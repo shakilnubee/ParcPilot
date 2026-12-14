@@ -2007,32 +2007,37 @@ FP.estProprioLeasing = (proprietaire) => {
 FP.leasingMensuelFlotte = (data) => {
   data = data || {};
   const actifs = (data.vehicules || []).filter(v => !FP.horsFlotte(v));
+  const norm = (x) => FP.normImmat ? FP.normImmat(x || '') : String(x || '').trim().toUpperCase();
+  // ⚠️ ANTI-DOUBLE-COMPTAGE (bug audit 14/12) : la plaque de FICHE (« HL-724-CD ») et la plaque de
+  // FACTURE (« HL724CD », normalisée) désignent le MÊME véhicule. Avant, un Set mélangeant les deux
+  // formats bruts créait DEUX entrées → le loyer BPCE était compté 2× (Budget ≠ Contrats). On indexe
+  // désormais TOUT par plaque NORMALISÉE, exactement comme contrats.html (rebuildLeasingData).
   const byVeh = {};
   (data.factures || []).filter(f => f.type === 'leasing').forEach(f => {
-    const k = f.vehiculeImmat; if (!k) return;
+    const k = norm(f.vehiculeImmat); if (!k) return;
     (byVeh[k] = byVeh[k] || []); if ((f.montantTTC || 0) > 0) byVeh[k].push(f.montantTTC);
   });
   const median = arr => { if (!arr || !arr.length) return null; const s = [...arr].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-  const immats = new Set([
-    ...actifs.filter(v => FP.estProprioLeasing(v.proprietaire)).map(v => v.immat),   // SOURCE UNIQUE (canonicalisé)
-    ...Object.keys(byVeh),
-  ]);
-  // ⚠️ ANTI-DOUBLE-COMPTAGE : les plaques ayant un contrat LLD (settings.localeaseContrats) sont déjà
-  // comptées par FP.leasingLocaleaseAnnuel → on les EXCLUT ici (sinon leur loyer, aussi présent en
-  // factures 'leasing', serait compté deux fois dans le total Budget/Contrats).
+  // 1 entrée par véhicule PHYSIQUE (clé normalisée). On garde une plaque « représentative » au format
+  // d'origine (fiche de préférence) pour FP.leasingContrat, qui résout déjà tiret/espace/casse.
+  const rep = {};
+  actifs.filter(v => FP.estProprioLeasing(v.proprietaire)).forEach(v => { const k = norm(v.immat); if (k && !rep[k]) rep[k] = v.immat; });
+  Object.keys(byVeh).forEach(k => { if (!rep[k]) rep[k] = k; });
+  // Les plaques ayant un contrat LLD (settings.localeaseContrats) sont déjà comptées par
+  // FP.leasingLocaleaseAnnuel → on les EXCLUT ici (sinon double compte Budget/Contrats).
   const lldSet = new Set();
-  try { (FP.settings.get().localeaseContrats || []).forEach(c => { const k = FP.normImmat(c && c.immat || ''); if (k) lldSet.add(k); }); } catch (e) {}
-  // Index plaque → véhicule (pour exclure les véhicules SORTIS de la flotte : vendu/restitué/hors service).
-  const vehByImmat = {}; (data.vehicules || []).forEach(v => { const k = FP.normImmat(v && v.immat || ''); if (k) vehByImmat[k] = v; });
+  try { (FP.settings.get().localeaseContrats || []).forEach(c => { const k = norm(c && c.immat); if (k) lldSet.add(k); }); } catch (e) {}
+  // Index plaque normalisée → véhicule (pour exclure les véhicules SORTIS : vendu/restitué/hors service).
+  const vehByImmat = {}; (data.vehicules || []).forEach(v => { const k = norm(v && v.immat); if (k) vehByImmat[k] = v; });
   let mens = 0;
-  immats.forEach(immat => {
-    if (lldSet.has(FP.normImmat(immat || ''))) return; // déjà compté par leasingLocaleaseAnnuel
-    const _v = vehByImmat[FP.normImmat(immat || '')];
+  Object.keys(rep).forEach(k => {
+    if (lldSet.has(k)) return; // déjà compté par leasingLocaleaseAnnuel
+    const _v = vehByImmat[k];
     if (_v && FP.horsFlotte(_v)) return; // véhicule vendu/restitué/sorti → on ne projette plus son loyer (cohérent TCO)
-    const c = FP.leasingContrat ? FP.leasingContrat(immat) : null;
+    const c = FP.leasingContrat ? FP.leasingContrat(rep[k]) : null;
     if (c && FP.leasingTermine && FP.leasingTermine(c)) return; // contrat fini → plus de loyer projeté
     const off = (c && FP.leasingLoyerCourant) ? FP.leasingLoyerCourant(c) : null;
-    const m = (off != null) ? off : median(byVeh[immat]);
+    const m = (off != null) ? off : median(byVeh[k]);
     if (m > 0) mens += m;
   });
   return mens;
@@ -3037,14 +3042,24 @@ FP.interventions = {
     row.immat = FP.normImmat ? FP.normImmat(row.immat || '') : String(row.immat || '').toUpperCase();
     row.revision = !!row.revision; row.pneus = !!row.pneus;
     try { this.all().push(row); } catch (e) {}                                  // optimiste
-    try { if (FP.db && FP.db.insert) await FP.db.insert('interventions', row); } catch (e) { console.error('[interventions.add]', e); }
+    // ⚠️ 0-perte ③/⑥ : écriture via FP.persist (file DURABLE + pastille + FP.notifyError), jamais FP.db
+    // directement (qui n'avale PAS l'erreur mais ne lève pas → échec invisible). Comme le patch véhicule
+    // (applyInterventionToVehicule) est déjà persisté durablement, l'intervention DOIT l'être aussi sinon
+    // le carnet et la fiche divergent (fiche à jour, intervention perdue).
+    try {
+      if (FP.persist && FP.persist.insert) await FP.persist.insert('interventions', row);
+      else if (FP.db && FP.db.insert) await FP.db.insert('interventions', row);
+    } catch (e) { console.error('[interventions.add]', e); }
     try { const v = FP.vehByImmat ? FP.vehByImmat(row.immat) : null; if (v && FP.applyInterventionToVehicule) FP.applyInterventionToVehicule(row, [v]); } catch (e) {}
     try { document.dispatchEvent(new CustomEvent('fp:data-ready', { detail: { source: 'intervention-add' } })); } catch (e) {}
     return row;
   },
   async remove(id) {
     try { const arr = this.all(); const i = arr.findIndex(x => x && x.id === id); if (i >= 0) arr.splice(i, 1); } catch (e) {}
-    try { if (FP.db && FP.db.update) await FP.db.update('interventions', id, { deletedAt: new Date().toISOString() }); } catch (e) {}
+    try {
+      if (FP.persist && FP.persist.update) await FP.persist.update('interventions', id, { deletedAt: new Date().toISOString() });
+      else if (FP.db && FP.db.update) await FP.db.update('interventions', id, { deletedAt: new Date().toISOString() });
+    } catch (e) { console.error('[interventions.remove]', e); }
     try { document.dispatchEvent(new CustomEvent('fp:data-ready', { detail: { source: 'intervention-remove' } })); } catch (e) {}
   }
 };
@@ -3167,12 +3182,17 @@ FP.entretienSeulModal = function (opts) {
         travaux: q('#es-travaux').value.trim() || 'Entretien', revision: q('#es-rev').checked, pneus: q('#es-pneus').checked,
         source: opts.source || 'leasing-inclus', mailPiece: opts.mailPiece || ''
       };
-      let docUrl = '';
-      try { if (opts.file && FP.uploadScan) docUrl = (await FP.uploadScan(opts.file, 'interventions', {})) || ''; } catch (e) {}
+      let docUrl = '', docFail = false;
+      if (opts.file && FP.uploadScan) {
+        try { docUrl = (await FP.uploadScan(opts.file, 'interventions', {})) || ''; if (!docUrl) docFail = true; }
+        catch (e) { docFail = true; }
+      }
       if (docUrl) rec.docUrl = docUrl;
       let saved = null;
       try { saved = await FP.interventions.add(rec); } catch (e) { if (FP.notifyError) FP.notifyError('Échec de l\'enregistrement : ' + (e.message || e)); okBtn.disabled = false; okBtn.textContent = 'Enregistrer dans le carnet'; return; }
-      if (FP.toast) FP.toast('✓ Entretien enregistré dans le carnet (inclus au leasing) — aucune facture créée.');
+      // 0-perte ③ : un justificatif qui n'a pas pu être téléversé ne doit JAMAIS être perdu en silence.
+      if (docFail && FP.notifyError) FP.notifyError('Entretien enregistré, mais le justificatif n\'a pas pu être joint — rouvre l\'entretien pour réessayer le document.');
+      else if (FP.toast) FP.toast('✓ Entretien enregistré dans le carnet (inclus au leasing) — aucune facture créée.');
       close();
       if (typeof opts.onDone === 'function') opts.onDone({ ok: true, rec: saved || rec });
     });
@@ -9657,6 +9677,9 @@ FP.settings = {
     // keyée par conducteur / véhicule / sinistre / prestataire s'AJOUTE à cette liste. (Les objets de
     // CONFIG qui se remplacent en bloc — profil, societe, groupes, navOrder, sidebarLabels… — n'y sont PAS.)
     const COLLECTION_KEYS = new Set(['importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'amendeDemarche', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
+      // — Favoris d'export NOMMÉS par l'utilisateur (map keyée par module : factures/sinistres/amendes/… →
+      //   fusion fine par module, sinon un favori créé sur un appareil efface ceux d'un autre module) :
+      'ficheFavoris',
       // — Données par CONDUCTEUR (mêmes maps que condDocs, oubliées → d'où la perte des congés) :
       'condConges', 'condSortie', 'condArrivee', 'condLangues', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements', 'ulysBadgeVeh',
       // — Historique & données par VÉHICULE :
