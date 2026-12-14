@@ -47,9 +47,41 @@ test('② PDF AMBIGU → « review » (reçu joint, « Paiement à vérifier »,
   expect(r.illisible.kind).toBe('review');
   expect(r.illisible.reason).toContain('illisible');
   expect(r.partiel.kind).toBe('review');
-  expect(r.partiel.reason).toContain('partiel');       // montant partiel — 20 € sur 45 €
+  expect(r.partiel.reason).toContain('à vérifier');     // « montant à vérifier — payé 20 €, avis affiche 45 € » (pas de « reste »)
+  expect(r.partiel.paye).toBe(20);                       // on CONSERVE le montant réellement payé
   expect(r.pasPreuve.kind).toBe('review');
   expect(r.pasPreuve.reason).toContain('prouve');       // le document ne prouve pas un règlement
+});
+
+test('⑤ FPS : reçu « préfixe + n° d\'avis » + clé séparée → RAPPROCHE le bon avis (pas de mismatch, pas de boucle)', async ({ page }) => {
+  // Cas réel Daniel DIKOUME : reçu stationnement.gouv.fr = « 2193005140011 261330666036 » + clé « 90 » ;
+  // l'amende PP porte « 26 1 330 666 036 90 ». Le CŒUR de l'avis (261330666036) est commun → rapprochement OK.
+  const r = await page.evaluate(() => {
+    const avisAmende = '26 1 330 666 036 90', base = 34;
+    return {
+      // reçu : n° d'avis = préfixe de paiement + cœur d'avis, clé lue séparément
+      avecCle: FP._amJustifVerdict({ estPaiement: true, montantPaye: 24, numeroAvis: '2193005140011261330666036', cleTelepaiement: '90' }, base, avisAmende),
+      // même cas mais la clé n'a pas été lue sur le reçu → le cœur d'avis (12 ch.) suffit
+      sansCle: FP._amJustifVerdict({ estPaiement: true, montantPaye: 24, numeroAvis: '2193005140011261330666036', cleTelepaiement: null }, base, avisAmende),
+      // un VRAI autre avis (aucun cœur commun) → mismatch (on ne rattache pas à tort)
+      autre: FP._amJustifVerdict({ estPaiement: true, montantPaye: 24, numeroAvis: '2193005140011999888777666', cleTelepaiement: '12' }, base, avisAmende),
+    };
+  });
+  // rapprochement reconnu → PAS de mismatch ; montant payé (24) < dû (34) → « à vérifier » + montant conservé
+  expect(r.avecCle.kind).toBe('review');
+  expect(r.avecCle.reason).toContain('à vérifier');
+  expect(r.avecCle.paye).toBe(24);
+  expect(r.sansCle.kind).toBe('review');     // le cœur d'avis seul (≥ 10 ch.) suffit à rapprocher
+  expect(r.sansCle.paye).toBe(24);
+  expect(r.autre.kind).toBe('mismatch');     // aucun cœur commun → on bloque bien
+});
+
+test('⑥ anti-boucle : finalizeJustif ne repropose PAS de corriger quand l\'amende a été choisie (picked)', async ({ page }) => {
+  // Le garde « picked » (choix explicite via justifPicker) évite la boucle mismatch → confirm → picker → mismatch.
+  const src = await page.evaluate(async () => (await fetch('/pages/amendes.html').then(r => r.text())));
+  expect(src).toContain('finalizeJustif = async (a, file, picked)');   // le flag est bien propagé
+  expect(src).toContain('verdict.kind === \'mismatch\' && !picked');    // on ne propose de corriger qu'au 1er passage auto
+  expect(src).toContain('applyTo(a, file, true)');                      // le picker marque le choix comme explicite
 });
 
 test('③ AUTRE n° d\'avis → « mismatch » (corriger le rattachement) ; accents/espaces/casse tolérés', async ({ page }) => {
