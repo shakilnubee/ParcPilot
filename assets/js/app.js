@@ -2777,8 +2777,11 @@ FP.derniereRevision = (v, factures) => {
     // km AFFICHÉ « à la dernière révision » : source unique FP.kmRevision (réf stable = saisie manuelle
     // OU km de la facture de révision) ; repli historique kmDernierReleve si rien d'autre (affichage only).
     const kmRef = FP.kmRevision ? FP.kmRevision(v, factures) : null;
-    const km = (kmRef != null) ? kmRef : ((facKm != null) ? facKm : ((Number(v.kmDernierReleve) > 0) ? Number(v.kmDernierReleve) : null));
-    return { date: date || null, facture: fac, km };
+    // « km à vérifier » : la dernière révision vient d'une FACTURE mais SANS km lisible ET sans réf stable
+    // → on NE reprend PAS un ancien km (kmDernierReleve) qui laisserait croire que la révision était à ce km.
+    const kmAVerifier = !!(fac && kmRef == null && facKm == null);
+    const km = (kmRef != null) ? kmRef : ((facKm != null) ? facKm : (kmAVerifier ? null : ((Number(v.kmDernierReleve) > 0) ? Number(v.kmDernierReleve) : null)));
+    return { date: date || null, facture: fac, km, kmAVerifier };
   } catch (e) { return { date: null, facture: null, km: null }; }
 };
 // ⚠️ SOURCE UNIQUE — « km À LA DERNIÈRE RÉVISION » = base du SEUIL KILOMÉTRIQUE de la prochaine révision.
@@ -12876,8 +12879,21 @@ FP.applyFactureToVehicule = function (f, vehicules) {
     // manuelle) — pas n'importe quel entretien. Bug corrigé : une géométrie/parallélisme (type
     // 'entretien') faisait sauter la « dernière révision » à sa date. On s'ancre sur le libellé + override.
     if (FP.compteCommeRevision(f)) {
-      if (f.date && (!v.derniereRevision || v.derniereRevision === '—' || f.date > v.derniereRevision)) {
+      const _oldRev = (v.derniereRevision && v.derniereRevision !== '—') ? v.derniereRevision : null;
+      const _plusRecente = !!(f.date && (!_oldRev || f.date > _oldRev));        // strictement plus récente
+      const _auMoinsRecente = !!(f.date && (!_oldRev || f.date >= _oldRev));     // >= (inclut la même date)
+      if (_plusRecente) {
         v.derniereRevision = f.date; patch.derniereRevision = f.date; bits.push('révision ' + FP.date(f.date));
+      }
+      // ⚠️ km À LA RÉVISION (base STABLE du seuil de prochaine révision, source unique FP.kmRevision) : la
+      // facture-révision la PLUS RÉCENTE fait foi. Bug corrigé : applyFactureToVehicule ne touchait PAS
+      // revisionKmRef → une VIEILLE réf (ex. 138 400) restait PRIORITAIRE sur le km de la nouvelle facture
+      // (ex. 140 485) et faussait « dernière révision à X km » ET « prochaine révision ». On aligne la réf.
+      if (FP.setRevisionKmRef) {
+        try {
+          if (km != null && km > 0 && _auMoinsRecente) FP.setRevisionKmRef(v.id, km);   // révision la + récente + km fiable → cale la réf
+          else if (_plusRecente) FP.setRevisionKmRef(v.id, null);                        // nouvelle révision SANS km lisible → efface l'ancienne réf (« km à vérifier », jamais l'ancien km)
+        } catch (e) {}
       }
     }
     // Pneus : entretien/réparation portant la mention « pneu », OU une facture explicitement typée « pneus »
