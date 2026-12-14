@@ -4302,8 +4302,30 @@
       renderKPIs(); renderTable(); renderCharts();
       FP.persist.update('amendes', a.id, { justifUrl: url, commentaire: newComment });
       openDrawer(a.id);
-      if (FP.toast) FP.toast('Reçu joint · « Paiement à vérifier » — l\'amende reste à payer.');
-      // On NE marque PAS le mail « traité » : une vérification reste à faire (il reste dans « À vérifier »).
+      // Reçu prouvant un montant PAYÉ < dû (ex. FPS minoré 24 € vs 34 €) → DEMANDER si on solde l'amende à ce
+      // montant (jamais imposé). « Oui » → « payée » (montant = celui du reçu) + relances arrêtées ;
+      // « Annuler » → reste « à payer » avec « Montant à vérifier ».
+      let soldee = false;
+      if (verdict.paye != null && FP.confirm) {
+        const ok = await FP.confirm('Le reçu prouve un paiement de ' + FP.euroPrecis(verdict.paye) + ', alors que l\'avis affiche ' + FP.euroPrecis(base) + ' dû (souvent le montant minoré d\'un FPS payé à temps).\n\nMarquer l\'amende « Payée » pour ' + FP.euroPrecis(verdict.paye) + ' et arrêter les relances ?\n\n« Annuler » : elle reste « à payer » avec « Montant à vérifier ».');
+        if (ok) {
+          if (FP.history) FP.history.commit();
+          try { FP.setAmendeMontantPaye(a.id, verdict.paye); } catch (e) {}
+          const payMention = 'Payée le ' + FP.date(new Date().toISOString().slice(0, 10)) + ' · réglée ' + FP.euroPrecis(verdict.paye) + ' (avis ' + FP.euroPrecis(base) + ')';
+          const prevC = (a.commentaire || '').replace(/^⚠️ Paiement à vérifier[^\n]*\n?/i, '').replace(/^Payée le [^\n]*\n?/i, '').trim();
+          a.statut = 'payée'; a.commentaire = prevC ? (payMention + '\n' + prevC) : payMention;
+          try { setJustifWatch(a.id, false); } catch (e) {}
+          renderKPIs(); renderTable(); renderCharts();
+          FP.persist.update('amendes', a.id, { statut: 'payée', commentaire: a.commentaire });
+          openDrawer(a.id); soldee = true;
+          if (FP.toast) FP.toast('Amende marquée « payée » (' + FP.euroPrecis(verdict.paye) + ') — relances arrêtées.');
+        }
+      }
+      if (!soldee && FP.toast) FP.toast('Reçu joint · « Paiement à vérifier » — l\'amende reste à payer.');
+      // Le reçu est DÉPOSÉ → le mail quitte « À vérifier » (sauf si le document n'est PAS une preuve de paiement,
+      // ex. un avis à régler joint par erreur → il reste à vérifier). La mention « Montant à vérifier » reste
+      // visible sur la FICHE de l'amende, c'est là qu'on la traite — pas dans la file des mails.
+      if (info.estPaiement !== false) markApplique();
     };
     // Dépose le justificatif sur une amende précise → passe par le panneau de rattachement (aperçu + vérif).
     // picked = l'utilisateur a choisi cette amende lui-même (via justifPicker) → pas de boucle de correction.
