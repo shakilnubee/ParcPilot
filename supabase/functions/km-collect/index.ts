@@ -682,6 +682,71 @@ async function sendPush(
   } catch { /* push best-effort : ne bloque jamais la soumission du chauffeur */ }
 }
 
+// Adresses e-mail de la société (gestionnaire) depuis app_settings.data.profil — comme FP.societeProfil côté client.
+async function societeMail(db: ReturnType<typeof createClient>, societe: string) {
+  const soc = societe || "PXP";
+  try {
+    const { data } = await db.from("app_settings").select("data").eq("id", soc).maybeSingle();
+    const s = (data && data.data && typeof data.data === "object") ? data.data as Record<string, unknown> : {};
+    const prof = (s.profil && typeof s.profil === "object") ? s.profil as Record<string, unknown> : {};
+    const socObj = (s.societe && typeof s.societe === "object") ? s.societe as Record<string, unknown> : {};
+    // Repli historique PXP (mêmes valeurs que le client), sinon ce qui est configuré.
+    const exp = String(prof.mailExpediteur || (soc === "PXP" ? "shakil.nubee@projectxparis.fr" : "")).trim();
+    const copie = String(prof.mailCopie || (soc === "PXP" ? "shakil.nubee@projectxparis.fr,mallaury.herembert@projectxparis.fr" : "")).trim();
+    return { expediteur: exp, copie, nom: String(socObj.nom || "").trim() };
+  } catch { return { expediteur: "", copie: "", nom: "" }; }
+}
+
+// E-mail « Déclaration de sinistre reçue » au gestionnaire (best-effort, Resend direct — km-collect est
+// PUBLIQUE, elle ne peut pas appeler send-email qui exige un jeton utilisateur). Une seule fois par
+// déclaration (l'insert est déjà idempotent via clientToken → on n'arrive ici que pour une vraie 1re insertion).
+async function sendDeclEmail(
+  db: ReturnType<typeof createClient>,
+  qr: Record<string, unknown>,
+  rec: Record<string, unknown>,
+) {
+  try {
+    const KEY = Deno.env.get("RESEND_API_KEY"); if (!KEY) return;
+    const soc = String(qr.societe || "PXP");
+    const m = await societeMail(db, soc);
+    // Destinataires = la boîte du gestionnaire (adresse d'envoi + copies configurées de la société).
+    const dedup = new Set<string>(); const to: string[] = [];
+    (m.expediteur + "," + m.copie).split(/[,;]+/).map((x) => x.trim()).forEach((a) => {
+      if (a.includes("@") && !dedup.has(a.toLowerCase())) { dedup.add(a.toLowerCase()); to.push(a); }
+    });
+    if (!to.length) return;                                  // aucune adresse → pas d'envoi (push déjà fait)
+    const FROM = (Deno.env.get("EMAIL_FROM") || "Parc Pilot <envoi@parc-pilot.fr>").trim();
+    const plaque = String(rec.plaque || qr.plaque || "");
+    const type = String(rec.type || "sinistre");
+    const titre = type === "probleme" ? "Problème signalé par un conducteur" : "Déclaration de sinistre reçue";
+    const esc = (x: unknown) => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const lien = "https://parc-pilot.fr/pages/sinistres.html";
+    const resume = String(rec.description || "").slice(0, 600);
+    const html = '<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0f1e3d">'
+      + '<div style="background:#0F1626;color:#fff;padding:18px 20px;border-radius:12px 12px 0 0">'
+      + '<div style="font-weight:800;font-size:17px">🚨 ' + esc(titre) + '</div></div>'
+      + '<div style="border:1px solid #E3E8F0;border-top:none;border-radius:0 0 12px 12px;padding:18px 20px;font-size:14px;line-height:1.6">'
+      + 'Un conducteur vient de faire une déclaration depuis le QR de son véhicule.<br><br>'
+      + '<b>Véhicule :</b> ' + esc(plaque) + '<br>'
+      + (rec.date_incident ? '<b>Quand :</b> ' + esc(rec.date_incident) + '<br>' : '')
+      + (rec.lieu ? '<b>Lieu :</b> ' + esc(rec.lieu) + '<br>' : '')
+      + (resume ? '<br>' + esc(resume) + '<br>' : '')
+      + '<br><a href="' + lien + '" style="display:inline-block;background:#F97316;color:#fff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:9px">Ouvrir la demande à traiter</a>'
+      + '<div style="color:#64748B;font-size:12px;margin-top:14px">Parc Pilot — notification automatique</div>'
+      + '</div></div>';
+    const payload: Record<string, unknown> = {
+      from: FROM, to, subject: titre + " — " + plaque, html,
+      text: titre + " — " + plaque + (rec.date_incident ? (" (" + rec.date_incident + ")") : "") + "\n" + resume + "\n\n" + lien,
+    };
+    if (m.expediteur && m.expediteur.includes("@")) payload.reply_to = m.expediteur;   // répondre = la société
+    await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch { /* best-effort : ne bloque jamais la soumission */ }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
@@ -893,6 +958,9 @@ Deno.serve(async (req) => {
           body: `${qr.plaque || "Véhicule"} — un conducteur vient de faire une déclaration.`,
           url: "./pages/sinistres.html", tag: "decl-" + (qr.vehicule_id || ""),
         });
+        // E-mail « Déclaration de sinistre reçue » au gestionnaire (une seule fois : on n'arrive ici que
+        // pour une vraie 1re insertion ; un renvoi sous le même jeton est intercepté plus haut). Best-effort.
+        await sendDeclEmail(db, qr as Record<string, unknown>, rec as Record<string, unknown>);
         return json({ ok: true, type, photos: photos.length, saved: _up.saved, sent: _up.sent, dropped: _up.dropped });
       }
 
