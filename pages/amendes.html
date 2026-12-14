@@ -2538,13 +2538,14 @@
     "datePaiement : la date a laquelle le paiement a ete effectue, format AAAA-MM-JJ (jour/mois/annee europeen). C est une date passee ou du jour, JAMAIS future.",
     "montantPaye : le MONTANT REELLEMENT PAYE en euros, nombre a point decimal sans symbole ni separateur de milliers (ex 35.00). C est le montant debite / regle (libelle souvent 'Montant paye', 'Montant regle', 'Montant de la transaction', 'Total'). En cas de paiement rapide il est MINORE (plus petit que l amende forfaitaire). NE prends JAMAIS comme montant un numero d avis, de transaction, de carte, une reference, un code ou une date.",
     "estPaiement : true SI ce document PROUVE un reglement DEJA EFFECTUE (recu de paiement, confirmation de telepaiement, debit carte/virement encaisse, ticket). false si c est une simple DEMANDE de paiement / un avis a payer / un rappel, ou si ce n est pas une preuve de reglement.",
-    "numeroAvis : le NUMERO D AVIS / de la contravention imprime sur le document (souvent 11 a 15 chiffres, parfois precede de 'avis', 'telepaiement', 'reference'), ou null si absent.",
+    "numeroAvis : le NUMERO D AVIS / de la contravention imprime sur le document (souvent 11 a 15 chiffres, parfois precede de 'avis', 'telepaiement', 'reference'). Pour un recu de FPS (stationnement.gouv.fr) c est le 'Numero de l avis de paiement' (groupe de ~12 chiffres, parfois precede d un prefixe de paiement). Renvoie les chiffres tels quels, ou null si absent.",
+    "cleTelepaiement : la CLE de telepaiement si elle est imprimee SEPAREMENT du numero d avis (souvent 2 chiffres, libelle 'cle', 'cle de telepaiement'), ou null si absente.",
     "IMPORTANT : ne devine ni n invente rien ; une valeur illisible = null.",
   ].join("\n");
   // Lit un justificatif de paiement via l'IA (scan-doc) : { datePaiement, montantPaye, estPaiement, numeroAvis }.
   // Secours : OCR local pour la date si l'IA n'a rien renvoyé.
   async function extractJustifInfo(file) {
-    let datePaiement = null, montantPaye = null, estPaiement = null, numeroAvis = null;
+    let datePaiement = null, montantPaye = null, estPaiement = null, numeroAvis = null, cleTelepaiement = null;
     try {
       const ia = await FP.scanIA(file, 'justificatif', JUSTIF_PROMPT);
       if (ia) {
@@ -2555,24 +2556,43 @@
         }
         if (ia.estPaiement === true || ia.estPaiement === false) estPaiement = ia.estPaiement;
         if (ia.numeroAvis != null && String(ia.numeroAvis).trim()) numeroAvis = String(ia.numeroAvis).replace(/\s/g, '');
+        if (ia.cleTelepaiement != null && String(ia.cleTelepaiement).trim()) cleTelepaiement = String(ia.cleTelepaiement).replace(/\D/g, '') || null;
       }
     } catch (e) { console.warn('[justif] IA indisponible', e); }
     if (!datePaiement) { try { datePaiement = await extractDatePaiement(file); } catch (_) {} }
-    return { datePaiement, montantPaye, estPaiement, numeroAvis };
+    return { datePaiement, montantPaye, estPaiement, numeroAvis, cleTelepaiement };
   }
   // VERDICT PUR (testable) du rattachement d'un reçu à une amende :
   //  • 'mismatch' : le reçu porte un AUTRE n° d'avis → corriger le rattachement avant de continuer ;
   //  • 'full'     : règlement INTÉGRAL prouvé (preuve de paiement + montant ≥ dû) → passer « payée » ;
   //  • 'review'   : partiel / illisible / pas une preuve → « Paiement à vérifier » (reste « à payer »).
+  // ⚠️ RAPPROCHEMENT DU N° D'AVIS — TOLÉRANT (consigne FPS 13/12) : un reçu FPS (stationnement.gouv.fr)
+  // porte « préfixe de paiement + n° d'avis » (ex. 2193005140011 261330666036) et la CLÉ de télépaiement
+  // SÉPARÉMENT (ex. 90), alors que PP enregistre souvent l'avis AVEC sa clé collée (ex. 26 1 330 666 036 90).
+  // On reconnaît un rapprochement quand le CŒUR du n° d'avis (≥ 10 chiffres, distinctif) est COMMUN aux deux
+  // (l'un contient l'autre), jamais sur une simple fin de numéro ni un montant identique. La clé lue (si
+  // présente) sert de confirmation. amCore = n° d'avis sans ses 2 derniers chiffres (= sa clé).
   function amJustifVerdict(info, base, avisAmende) {
     info = info || {};
-    const nA = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (info.numeroAvis && avisAmende && nA(info.numeroAvis) !== nA(avisAmende)) return { kind: 'mismatch', avis: info.numeroAvis };
+    const d = s => String(s || '').replace(/\D/g, '');            // chiffres seuls
+    const rec = d(info.numeroAvis), am = d(avisAmende);
+    if (info.numeroAvis && avisAmende && rec && am) {
+      const recCle = d(info.cleTelepaiement);
+      const amCore = am.length > 2 ? am.slice(0, -2) : am;         // avis sans sa clé (2 derniers chiffres)
+      const amCle = am.length > 2 ? am.slice(-2) : '';
+      const dans = (big, small) => small.length >= 10 && big.indexOf(small) !== -1;   // ≥ 10 chiffres = distinctif
+      const match = rec === am || dans(rec, am) || dans(am, rec)
+        || (dans(rec, amCore) && (!recCle || !amCle || recCle === amCle));             // cœur d'avis + clé (FPS)
+      if (!match) return { kind: 'mismatch', avis: info.numeroAvis };
+    }
     if (info.estPaiement === true && info.montantPaye != null && base > 0 && info.montantPaye >= base - 0.5) return { kind: 'full' };
+    const partiel = (info.estPaiement !== false && info.montantPaye != null && base > 0 && info.montantPaye < base - 0.5);
     const reason = (info.estPaiement === false) ? 'le document ne prouve pas un règlement'
-      : (info.montantPaye != null && base > 0 && info.montantPaye < base - 0.5) ? ('montant partiel — ' + FP.euroPrecis(info.montantPaye) + ' sur ' + FP.euroPrecis(base))
+      : partiel ? ('montant à vérifier — payé ' + FP.euroPrecis(info.montantPaye) + ', avis affiche ' + FP.euroPrecis(base))
         : 'montant illisible';
-    return { kind: 'review', reason };
+    const out = { kind: 'review', reason };
+    if (partiel) out.paye = info.montantPaye;   // on CONSERVE le montant réellement payé (sans en déduire un reste)
+    return out;
   }
   try { if (window.FP) FP._amJustifVerdict = amJustifVerdict; } catch (e) {}
   // Copie un texte dans le presse-papier + petit retour visuel sur le bouton
@@ -4178,7 +4198,7 @@
     // Panneau de RATTACHEMENT : ouvre la fiche + APERÇU du reçu (PDF déjà en mémoire, aucun re-téléchargement)
     // + bouton « Rattacher le reçu à cet avis » (le contenu est vérifié au clic, pas avant). Le gestionnaire
     // peut prévisualiser, rattacher, ou « Corriger le rattachement » (choisir une autre amende).
-    const reviewJustif = (a, file) => {
+    const reviewJustif = (a, file, picked) => {
       openDrawer(a.id);
       const base = normMontant(a);
       const ov = document.createElement('div');
@@ -4232,25 +4252,31 @@
       ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
       ov.querySelector('.rj-cancel').addEventListener('click', close);
       ov.querySelector('.rj-correct').addEventListener('click', () => { close(); justifPicker(file, null); });
-      ov.querySelector('.rj-ok').addEventListener('click', () => { close(); finalizeJustif(a, file); });
+      ov.querySelector('.rj-ok').addEventListener('click', () => { close(); finalizeJustif(a, file, picked); });
     };
     // VÉRIFIE le reçu puis décide : règlement intégral confirmé → « payée » + arrêt des relances ;
     // partiel / illisible / ambigu → pièce jointe + « Paiement à vérifier » (reste « à payer ») ;
     // n° d'avis différent → propose de corriger ; déjà payé → ne duplique rien.
-    const finalizeJustif = async (a, file) => {
+    // picked = l'utilisateur a CHOISI cette amende explicitement (via justifPicker) → on NE repropose PAS
+    // de corriger (sinon boucle : re-sélection → re-mismatch → re-picker). On rattache alors en signalant
+    // « référence à vérifier » si elle diffère (sortie claire). Au 1er passage auto (picked faux), on propose.
+    const finalizeJustif = async (a, file, picked) => {
       const isPaid = FP.estPayee ? FP.estPayee(a) : /pay[eé]/i.test(String(a.statut || ''));
       if (a.justifUrl && isPaid) { if (FP.toast) FP.toast('Reçu déjà rattaché — l\'amende est déjà payée.'); markApplique(); return; }   // anti-doublon
       const bz = FP.busy ? FP.busy('Lecture du reçu…') : null;
       let info = {}; try { info = (await extractJustifInfo(file)) || {}; } catch (e) {}
       const base = normMontant(a);
       const verdict = amJustifVerdict(info, base, a.numeroAvis);   // source UNIQUE de décision (mismatch / full / review)
-      // n° d'avis DIFFÉRENT → corriger le rattachement avant de continuer.
-      if (verdict.kind === 'mismatch') {
+      // n° d'avis DIFFÉRENT → au 1er passage (auto), proposer de corriger UNE fois. Si l'utilisateur a déjà
+      // choisi cette amende lui-même (picked), on NE reboucle pas : on rattache en « à vérifier ».
+      if (verdict.kind === 'mismatch' && !picked) {
         if (bz) bz.done('');
         const corr = FP.confirm ? await FP.confirm('Le reçu mentionne l\'avis n° ' + verdict.avis + ', différent de l\'amende ouverte (n° ' + a.numeroAvis + ').\n\nCorriger le rattachement (choisir la bonne amende) ?') : true;
         if (corr) { justifPicker(file, info.montantPaye); return; }
         if (bz) bz.done(''); return;   // l'utilisateur refuse → on ne rattache pas sur la mauvaise amende
       }
+      // Choix explicite malgré une référence qui diffère → on rattache quand même, en « à vérifier » (pas de boucle).
+      if (verdict.kind === 'mismatch') { verdict.kind = 'review'; verdict.reason = 'référence du reçu (n° ' + verdict.avis + ') différente de l\'avis — à vérifier'; }
       if (verdict.kind === 'full') {
         if (bz) bz.done('');
         openDrawer(a.id); justifIntent = 'pay';
@@ -4268,6 +4294,10 @@
       const newComment = prev ? (mention + '\n' + prev) : mention;
       if (FP.history) FP.history.commit();
       a.justifUrl = url; a.commentaire = newComment;   // statut INCHANGÉ (reste « à payer » → relances non arrêtées)
+      // On CONSERVE le montant réellement payé lu sur le reçu (ex. 24 €), SANS en déduire un reste à régler :
+      // tant que l'amende est « à payer », FP.montantDu l'ignore ; si l'utilisateur la passe « Payé », c'est ce
+      // montant qui s'affichera (pas le majoré). « Montant à vérifier » reste la mention tant que le solde n'est pas établi.
+      try { if (verdict.paye != null && FP.setAmendeMontantPaye) FP.setAmendeMontantPaye(a.id, verdict.paye); } catch (e) {}
       try { setJustifWatch(a.id, false); } catch (e) {}
       renderKPIs(); renderTable(); renderCharts();
       FP.persist.update('amendes', a.id, { justifUrl: url, commentaire: newComment });
@@ -4276,7 +4306,8 @@
       // On NE marque PAS le mail « traité » : une vérification reste à faire (il reste dans « À vérifier »).
     };
     // Dépose le justificatif sur une amende précise → passe par le panneau de rattachement (aperçu + vérif).
-    const applyTo = async (a, file) => { reviewJustif(a, file); };
+    // picked = l'utilisateur a choisi cette amende lui-même (via justifPicker) → pas de boucle de correction.
+    const applyTo = async (a, file, picked) => { reviewJustif(a, file, picked); };
     const run = async () => {
       let file = null;
       try {
@@ -4315,7 +4346,7 @@
       const close = () => { try { ov.remove(); } catch (e) {} };
       ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
       ov.querySelector('.jp-cancel').addEventListener('click', close);
-      ov.querySelectorAll('.jp-row').forEach(b => b.addEventListener('click', () => { const a = aPayer[+b.dataset.i]; close(); if (a) applyTo(a, file); }));
+      ov.querySelectorAll('.jp-row').forEach(b => b.addEventListener('click', () => { const a = aPayer[+b.dataset.i]; close(); if (a) applyTo(a, file, true); }));
     }
     if (window.FP && FP.supabase && data && Array.isArray(data.amendes)) run();
     else document.addEventListener('fp:data-ready', run, { once: true });
