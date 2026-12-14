@@ -26318,6 +26318,17 @@ FP.share = function (opts) {
   };
 })();
 
+// Puce « Top N » du Podium des conducteurs (style doré « trophée » choisi le 14/12) — SOURCE UNIQUE,
+// réutilisée par le podium du Tableau de bord ET de la page Amendes (via sec.chipHtml de FP.galerie3d).
+// Le nombre est DYNAMIQUE (Top 5, ou Top 3 si la liste est plus courte). Style auto-portant (inline) →
+// lisible en clair comme en sombre, aucune CSS à injecter.
+FP.podiumTop5Chip = function (n) {
+  var nb = (n != null && n !== '') ? n : 5;
+  return '<span style="display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:800;'
+    + 'color:#8A5A00;background:linear-gradient(180deg,#FFF4D6,#FDE8A8);border:1px solid #F3D27A;'
+    + 'border-radius:9999px;padding:3px 11px;line-height:1.35;white-space:nowrap">🏆 Top ' + nb + '</span>';
+};
+
 // ===== GALERIE 3D (anneau de cartes par groupe) — SOURCE UNIQUE, réutilisée Conducteurs & Véhicules =====
 // Pose les cartes EXISTANTES (chaînes HTML fournies par la page) sur un anneau 3D, UN anneau par GROUPE
 // (lisible même à 50+ éléments : chaque anneau n'a que les cartes de son groupe). Rotation automatique
@@ -26366,7 +26377,13 @@ FP.share = function (opts) {
         var slides = sec.cardsHtml.map(function (c) { return '<div class="fpg-slide">' + c + '</div>'; }).join('');
         var dot = sec.color ? '<span class="fpg-dot" style="background:' + esc(sec.color) + '"></span>' : '';
         var nav = sec.cardsHtml.length > 1 ? '<span class="fpg-sec-nav"><button type="button" class="fpg-nav fpg-prev" aria-label="Précédent">‹</button><button type="button" class="fpg-nav fpg-next" aria-label="Suivant">›</button></span>' : '';
-        return '<section class="fpg-sec" data-si="' + si + '"><div class="fpg-sec-h">' + dot + '<span class="fpg-sec-t">' + esc(sec.title || '') + '</span><span class="fpg-sec-c">' + (sec.count != null ? sec.count : sec.cardsHtml.length) + '</span>' + nav + '</div>'
+        // Libellé du groupe : par défaut « ● Titre Nb » (dot + titre + compte). Une page peut fournir un
+        // `chipHtml` (HTML SÛR, construit par la page) pour un libellé stylé — ex. la puce dorée « 🏆 Top 5 »
+        // du podium — sans toucher les autres usages (Véhicules/Conducteurs gardent dot+titre+compte).
+        var head = sec.chipHtml
+          ? sec.chipHtml
+          : (dot + '<span class="fpg-sec-t">' + esc(sec.title || '') + '</span><span class="fpg-sec-c">' + (sec.count != null ? sec.count : sec.cardsHtml.length) + '</span>');
+        return '<section class="fpg-sec" data-si="' + si + '"><div class="fpg-sec-h">' + head + nav + '</div>'
           + '<div class="fpg-stage"><div class="fpg-ring">' + slides + '</div></div></section>';
       }).join('') + '</div>';
 
