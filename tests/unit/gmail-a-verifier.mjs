@@ -228,6 +228,10 @@ t('détail multi-factures : cases + Tout sélectionner + bouton « Vérifier les
   /gav-pcm-sel/.test(detF) && /gav-pcm-all/.test(detF) && /data-facmulti="1"/.test(detF) && /Vérifier les factures sélectionnées \(3\)/.test(detF));
 t('détail multi-factures : PAS de « Importer celle-ci » (ancien mono-choix)', !/Importer celle-ci/.test(detF));
 t('A.verifierFacturesMulti branché', typeof A.verifierFacturesMulti === 'function');
+// Mention « Non sélectionnée » : chaque pièce facture cochable porte .gav-pcm-hint (le libellé est basculé en
+// « Non sélectionnée » au décochage ; la pièce reste consultable et ne bloque pas la clôture du mail).
+t('multi-factures : chaque pièce a un libellé .gav-pcm-hint (bascule « Non sélectionnée »)',
+  (detF.match(/gav-pcm-hint/g) || []).length === 3);
 // REPRISE : une facture déjà enregistrée (facProgress.done) → non cochable + compteur sur restantes.
 const facResume = Object.assign({}, facMail3, { payload: { facProgress: { total: 3, done: ['F634'] } } });
 const fprg1 = A.facProgress(facResume);
