@@ -144,10 +144,32 @@
     // circuit de facturation, courrier → Courrier assureur). Repli « 1 pièce » pour les autres domaines.
     var sinMulti = (it.domaine === 'sinistre' && !traite && !retire
       && cls.pieces.filter(function (p) { return p.attachmentId; }).length >= 2);
+    // FACTURE à plusieurs factures (garage ordinaire, pas un relevé prestataire DKV/Ulys/Total) → MULTI-sélection :
+    // cocher 1..N factures + « Tout sélectionner », puis les vérifier À LA SUITE (une par une, compteur « Facture X sur N »).
+    var facPresta = (it.domaine === 'facture') ? A.prestataireDeFacture(it) : null;
+    var facMulti = (it.domaine === 'facture' && !facPresta && !traite && !retire && A.facAttachments(it).length >= 2);
+    var facPrg = facMulti ? A.facProgress(it) : null;
     var nSel = 0;
     var piecesHtml;
     if (!pieces.length) {
       piecesHtml = '<div class="gav-d-nopj">Aucune pièce jointe PDF.</div>';
+    } else if (facMulti) {
+      var fDone = (facPrg.done) || [];
+      var fRows = A.facAttachments(it).map(function (p) {
+        var isDone = fDone.indexOf(p.attachmentId) !== -1;
+        var checked = !isDone;   // restantes cochées par défaut ; déjà enregistrées = non cochables
+        if (checked) nSel++;
+        return '<div class="gav-pcm' + (checked ? ' sel' : '') + '">'
+          + '<label class="gav-pcm-chk"><input type="checkbox" class="gav-pcm-sel" data-i="' + p.idx + '"' + (checked ? ' checked' : '') + (isDone ? ' disabled' : '') + '></label>'
+          + '<div class="gav-pcm-main"><div class="gav-pc-name">' + esc(p.filename) + '</div>'
+          +   (isDone ? '<span class="gav-pc-no">✓ déjà enregistrée</span>' : '<span class="gav-muted" style="font-size:.72rem">🧾 facture — vérifiée séparément</span>') + '</div>'
+          + '<button type="button" class="gav-pc-open" data-piece="' + p.idx + '">👁 Ouvrir</button>'
+          + '</div>';
+      }).join('');
+      piecesHtml = '<div class="gav-pcm-head"><button type="button" class="gav-pcm-all" data-all="0">☑︎ Tout sélectionner</button>'
+        + '<span class="gav-muted" style="font-size:.74rem">Coche les factures — chacune s’ouvrira à la suite dans le formulaire.</span></div>'
+        + '<div class="gav-pcm-list">' + fRows + '</div>'
+        + (facPrg.partiel ? '<div class="gav-pc-choix" style="background:#DBEAFE;color:#1E3A8A">📥 ' + facPrg.done.length + ' facture(s) déjà enregistrée(s) sur ' + facPrg.total + ' — « Vérifier » reprend les restantes, sans doublon.</div>' : '');
     } else if (sinMulti) {
       var topts = function (t) { return A.PIECE_TYPES.map(function (o) { return '<option value="' + o.v + '"' + (o.v === t ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join(''); };
       var rows = cls.pieces.map(function (p) {
@@ -209,7 +231,7 @@
         + '</div>' + A._statutMenuHtml(it) + '<div class="gav-reprise" id="gav-reprise" hidden></div>';
     } else {
       actions = '<div class="gav-d-actions">'
-        + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '"' + (sinMulti ? ' data-sinmulti="1"' : '') + '>' + esc(sinMulti ? ('📎 Rattacher les pièces sélectionnées (' + nSel + ')') : A.actionBtnLabel(it)) + '</button>'
+        + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '"' + (sinMulti ? ' data-sinmulti="1"' : (facMulti ? ' data-facmulti="1"' : '')) + '>' + esc(sinMulti ? ('📎 Rattacher les pièces sélectionnées (' + nSel + ')') : (facMulti ? ('🧾 Vérifier les factures sélectionnées (' + nSel + ')') : A.actionBtnLabel(it))) + '</button>'
         + '<button type="button" class="btn btn-outline gav-correct" data-id="' + esc(it.id) + '">✎ Corriger le rattachement</button>'
         + '<button type="button" class="btn btn-outline gav-ignore" data-id="' + esc(it.id) + '">✕ Ignorer</button>'
         + '<button type="button" class="btn btn-outline gav-retirer">🗑️ Retirer</button>'
@@ -739,6 +761,7 @@
       var chks = host.querySelectorAll('.gav-pcm-sel');
       var n = 0; chks.forEach(function (c) { if (c.checked) n++; var row = c.closest('.gav-pcm'); if (row) row.classList.toggle('sel', c.checked); });
       var g = host.querySelector('.gav-go[data-sinmulti="1"]'); if (g) g.textContent = '📎 Rattacher les pièces sélectionnées (' + n + ')';
+      var gf = host.querySelector('.gav-go[data-facmulti="1"]'); if (gf) gf.textContent = '🧾 Vérifier les factures sélectionnées (' + n + ')';
       var allBtn = host.querySelector('.gav-pcm-all');
       if (allBtn) { var total = chks.length; var allOn = (n >= total && total > 0); allBtn.dataset.all = allOn ? '1' : '0'; allBtn.textContent = allOn ? '☐ Tout désélectionner' : '☑︎ Tout sélectionner'; }
     };
@@ -759,6 +782,16 @@
           var tsel = host.querySelector('.gav-pcm-type[data-i="' + i + '"]'); if (tsel) p.type = tsel.value || p.type || null;
         });
         if (!any) { err('Coche au moins une pièce à rattacher.'); return; }
+      }
+      if (go.dataset.facmulti === '1') {   // MULTI-factures : vérifier à la suite les factures cochées (hors déjà faites)
+        var picks = [];
+        host.querySelectorAll('.gav-pcm-sel').forEach(function (c) {
+          if (!c.checked || c.disabled) return;
+          var i = Number(c.dataset.i); var p = (sel.pieces || [])[i];
+          if (p && p.attachmentId) picks.push({ attachmentId: p.attachmentId, filename: p.filename || ('facture-' + (i + 1) + '.pdf') });
+        });
+        if (!picks.length) { err('Coche au moins une facture à vérifier.'); return; }
+        A.verifierFacturesMulti(host, sel, picks); return;
       }
       A.action(host, sel);
     });
@@ -941,6 +974,23 @@
   A.avisProgress = function (it) {
     var all = A.avisAttachments(it);
     var pr = (it && it.payload && it.payload.avisProgress) || null;
+    var done = (pr && Array.isArray(pr.done)) ? pr.done : [];
+    var total = (pr && pr.total) ? pr.total : all.length;
+    var restants = all.filter(function (p) { return done.indexOf(p.attachmentId) === -1; });
+    return { total: total, done: done, restants: restants, partiel: done.length > 0 && done.length < total };
+  };
+  // Pièces FACTURE d'un mail « facture » : les PDF classés « facture » (repli : tous les PDF si aucune
+  // n'est clairement « facture »). Sert au MULTI-factures (cocher N factures → les vérifier à la suite).
+  A.facAttachments = function (it) {
+    var cls = A.classerPieces(it);
+    var facs = cls.factures.filter(function (p) { return p.attachmentId; });
+    var list = facs.length ? facs : cls.pdfs;
+    return list.map(function (p) { return { idx: p.idx, attachmentId: p.attachmentId, filename: p.filename }; });
+  };
+  // Progression d'un lot de factures (reprise) : done = attachmentId déjà enregistrés (dans it.payload.facProgress).
+  A.facProgress = function (it) {
+    var all = A.facAttachments(it);
+    var pr = (it && it.payload && it.payload.facProgress) || null;
     var done = (pr && Array.isArray(pr.done)) ? pr.done : [];
     var total = (pr && pr.total) ? pr.total : all.length;
     var restants = all.filter(function (p) { return done.indexOf(p.attachmentId) === -1; });
@@ -1175,6 +1225,26 @@
       avId: it.id, societe: A.societeDe(it), messageId: it.message_id,
       attachmentId: pj.attachmentId, filename: pj.filename || 'facture.pdf',
       prefill: { immat: ref.plaque || '' }
+    };
+    try { sessionStorage.setItem('fp_gmailfac', JSON.stringify(payload)); }
+    catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+    try { location.href = 'factures.html?gmailfac=' + encodeURIComponent(it.id); }
+    catch (e) { err('Navigation impossible.'); }
+  };
+
+  // MULTI-factures : vérifier À LA SUITE les factures cochées (compteur « Facture X sur N » côté factures.html).
+  // Chaque PDF est scanné SÉPARÉMENT (son propre n°, montant, date, véhicule) ; la plaque du mail n'est PAS
+  // forcée (prefill vide) → chaque facture retrouve SON véhicule, à corriger pièce par pièce si besoin. La
+  // progression (done) est persistée pour la REPRISE ; le mail ne passe « traité » qu'une fois toutes faites.
+  A.verifierFacturesMulti = function (host, it, picks) {
+    if (!it.message_id) { err('Mail indisponible.'); return; }
+    if (!picks || !picks.length) { err('Coche au moins une facture à vérifier.'); return; }
+    var prog = A.facProgress(it);
+    var payload = {
+      avId: it.id, societe: A.societeDe(it), messageId: it.message_id,
+      queue: picks,                                          // factures cochées à vérifier, à la suite
+      facProgress: { total: prog.total, done: prog.done },   // reprise : total du mail + déjà enregistrées
+      prefill: {}                                            // pas de plaque forcée : chaque PDF scanné pour SA plaque
     };
     try { sessionStorage.setItem('fp_gmailfac', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261211e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261214a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Factures — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261211e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261211e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261214a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261211e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261214a">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -633,8 +633,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261211e"></script>
-<script src="../assets/js/supabase-client.js?v=20261211e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261214a"></script>
+<script src="../assets/js/supabase-client.js?v=20261214a"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -650,13 +650,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261211e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261211e"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261211e"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261211e" defer></script>
+<script src="../assets/js/app.min.js?v=20261214a"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261214a"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261214a" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1599,7 +1599,65 @@
     lucide.createIcons();
   }
   // Fermeture : invalide toute analyse en vol (elle ne pourra plus écrire de champ, de statut ni relancer le spinner).
-  function closeFactureModal(){ _faClosed = true; _faScanSeq++; _faReading = false; $('facture-modal').classList.remove('open'); try{ clearFacturePreview(); }catch(e){} }
+  function closeFactureModal(){ _faClosed = true; _faScanSeq++; _faReading = false; $('facture-modal').classList.remove('open'); try{ clearFacturePreview(); }catch(e){} try{ hideFacQueueBanner(); }catch(e){} }
+  // Bandeau « Import groupé — Facture X sur N » (multi-factures d'un même mail « À vérifier »). Informatif,
+  // n'intercepte aucun clic (pointer-events:none) ; réaffiché à chaque facture, masqué quand le lot est fini.
+  function showFacQueueBanner(n, total){
+    try {
+      let b = document.getElementById('fp-facq-banner');
+      if (!b) { b = document.createElement('div'); b.id = 'fp-facq-banner'; b.setAttribute('style','position:fixed;top:0;left:0;right:0;z-index:99999;background:#1E3A8A;color:#fff;padding:7px 14px;font-size:13px;font-weight:700;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.25);pointer-events:none'); document.body.appendChild(b); }
+      b.textContent = '🧾 Import groupé — Facture ' + n + ' sur ' + total + ' · vérifie puis enregistre';
+      b.style.display = 'block';
+    } catch (e) {}
+  }
+  function hideFacQueueBanner(){ try { const b = document.getElementById('fp-facq-banner'); if (b) b.style.display = 'none'; } catch (e) {} }
+  // Persiste la progression d'un lot de factures (payload.facProgress) pour la REPRISE après navigation/échec.
+  async function persistFacProgress(avId, facProgress){
+    const sel = await FP.supabase.from('gmail_a_verifier').select('payload').eq('id', avId).limit(1);
+    if (sel && sel.error) throw new Error(sel.error.message || 'lecture refusée');
+    const row = sel && sel.data && sel.data[0];
+    const payload = (row && row.payload) || {};
+    payload.facProgress = facProgress;
+    const up = await FP.supabase.from('gmail_a_verifier').update({ payload: payload }).eq('id', avId);
+    if (up && up.error) throw new Error(up.error.message || 'MAJ refusée');
+  }
+  // Ouvre la facture COURANTE d'un lot (ou la facture unique) depuis les infos « À vérifier » Gmail.
+  // Multi : récupère la 1re pièce PAS encore enregistrée (facProgress.done), compteur « X sur N », PDF scanné
+  // séparément (plaque du mail NON forcée → chaque facture retrouve SON véhicule). Renvoie true si une pièce a été ouverte.
+  async function openGmailFacture(info){
+    if (!info || !info.messageId) return false;
+    const isQueue = Array.isArray(info.queue) && info.queue.length > 0;
+    let piece, counter = null, facTotal = 0, facDone = [];
+    if (isQueue) {
+      facDone = (info.facProgress && Array.isArray(info.facProgress.done)) ? info.facProgress.done.slice() : [];
+      facTotal = (info.facProgress && info.facProgress.total) || info.queue.length;
+      piece = info.queue.find(p => facDone.indexOf(p.attachmentId) === -1) || null;
+      if (!piece) return false;   // tout fait
+      counter = { n: facDone.length + 1, total: facTotal };
+    } else {
+      if (!info.attachmentId) return false;
+      piece = { attachmentId: info.attachmentId, filename: info.filename };
+    }
+    if (!(window.FP && FP.supabase && typeof window.FP_importFactureDepuisFichier === 'function')) return false;
+    try {
+      const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: piece.attachmentId, societe: info.societe } });
+      const d = r && r.data;
+      if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
+      const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], piece.filename || 'facture.pdf', { type: d.mimeType || 'application/pdf' });
+      const pre = info.prefill || {};
+      const gav = { avId: info.avId, societe: info.societe, messageId: info.messageId };
+      if (isQueue) { gav.queue = info.queue; gav.done = facDone; gav.total = facTotal; gav.attachmentId = piece.attachmentId; }
+      if (isQueue) showFacQueueBanner(counter.n, counter.total); else hideFacQueueBanner();
+      window.FP_importFactureDepuisFichier(file, { immat: (isQueue ? '' : (pre.immat || '')), _gmailAv: gav });
+      return true;
+    } catch (e) {
+      hideFacQueueBanner();
+      try { FP.notifyError('Impossible de charger le PDF de la facture : ' + (e.message || e)); } catch (_) {}
+      return false;
+    }
+  }
 
   // ---- Import en LOT de factures PDF : l'IA lit chaque document et crée la facture ----
   // (anti-doublon FP.dupe, contrôle HT+TVA=TTC signalé, type deviné par l'IA, PDF stocké en ligne).
@@ -1851,7 +1909,38 @@
       try { sessionStorage.removeItem('fp_gmailfac'); } catch (e) {}
       if (fileUploadFailed) {
         gmailFactureNote('⚠️ Facture enregistrée, mais le PDF n’a pas pu être joint — le mail reste dans « À vérifier » (réessaie quand la connexion sera meilleure).', '#B45309', null);
+      } else if (av.queue && av.attachmentId) {
+        // ===== MULTI-factures : marquer CETTE facture faite, puis enchaîner la suivante OU terminer le lot. =====
+        // Le mail ne passe « traité » (applique) que lorsque TOUTES les factures du mail sont enregistrées.
+        const done = (av.done || []).slice(); if (done.indexOf(av.attachmentId) === -1) done.push(av.attachmentId);
+        const total = av.total || av.queue.length;
+        const nextInQueue = av.queue.find(p => done.indexOf(p.attachmentId) === -1) || null;
+        const allMailDone = done.length >= total;
+        try {
+          if (FP.supabase) {
+            if (allMailDone) {
+              const up = await FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', av.avId);
+              if (up && up.error) throw new Error(up.error.message || 'MAJ refusée');
+            } else {
+              await persistFacProgress(av.avId, { total: total, done: done });   // reprise possible même après navigation
+            }
+          }
+        } catch (e) { console.warn('[gmail fac queue]', e); }
+        if (allMailDone) {
+          hideFacQueueBanner();
+          gmailFactureNote('✓ Toutes les factures du mail (' + total + ') sont enregistrées — mail traité.', '#047857', newF.fileId);
+        } else if (nextInQueue) {
+          gmailFactureNote('✓ Facture ' + done.length + ' sur ' + total + ' enregistrée — passage à la suivante…', '#047857', newF.fileId);
+          const nextInfo = { avId: av.avId, societe: av.societe, messageId: av.messageId, queue: av.queue, facProgress: { total: total, done: done }, prefill: {} };
+          try { sessionStorage.setItem('fp_gmailfac', JSON.stringify(nextInfo)); } catch (e) {}
+          setTimeout(function () { openGmailFacture(nextInfo); }, 700);   // ouvre la suivante sans repasser par la liste
+        } else {
+          // File épuisée mais le mail a d'autres factures non cochées → elles restent dans « À vérifier ».
+          hideFacQueueBanner();
+          gmailFactureNote('✓ ' + done.length + ' facture(s) sur ' + total + ' enregistrée(s). Les autres restent dans « À vérifier ».', '#047857', newF.fileId);
+        }
       } else {
+        // ===== Facture UNIQUE (parcours existant) =====
         try {
           if (FP.supabase) {
             const up = await FP.supabase.from('gmail_a_verifier')
@@ -2320,27 +2409,13 @@
     if (!avId) return;
     let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailfac') || 'null'); } catch (e) {}
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailfac'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
-    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) {
+    const isQueue = info && Array.isArray(info.queue) && info.queue.length > 0;
+    if (!info || info.avId !== avId || !info.messageId || (!isQueue && !info.attachmentId)) {
       cleanUrl();
       try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {}
       return;
     }
-    const run = async () => {
-      if (!(window.FP && FP.supabase && typeof window.FP_importFactureDepuisFichier === 'function')) return;
-      try {
-        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: info.societe } });
-        const d = r && r.data;
-        if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
-        const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const file = new File([bytes], info.filename || 'facture.pdf', { type: d.mimeType || 'application/pdf' });
-        const pre = info.prefill || {};
-        window.FP_importFactureDepuisFichier(file, { immat: pre.immat || '', _gmailAv: { avId: info.avId, societe: info.societe } });
-      } catch (e) {
-        try { FP.notifyError('Impossible de charger le PDF de la facture : ' + (e.message || e)); } catch (_) {}
-      }
-      cleanUrl();
-    };
+    const run = async () => { await openGmailFacture(info); cleanUrl(); };
     // On attend que les données flotte soient prêtes (autocomplete véhicule, km connu) avant d'ouvrir.
     if (window.FP && FP.supabase && data && Array.isArray(data.vehicules) && data.vehicules.length) run();
     else document.addEventListener('fp:data-ready', run, { once: true });
