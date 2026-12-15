@@ -31,6 +31,7 @@
       { key: 'groupes', label: 'Groupes', hint: 'Groupe(s) ; sépare par « | » si plusieurs', ex: 'Commerciaux' },
       { key: 'km', label: 'Km', hint: 'Kilométrage actuel — un nombre, sans « km »', ex: '45000' },
       { key: 'chauffeur', label: 'Chauffeur', hint: 'Conducteur attribué (qui conduit ce véhicule)', ex: 'Nicolas Riou' },
+      { key: 'chauffeurEmail', label: 'Email conducteur', hint: "E-mail du conducteur (pour lui envoyer l'accès QR) — crée/complète sa fiche conducteur", ex: 'nicolas.riou@exemple.fr' },
       { key: 'dateDernierCT', label: 'Dernier CT', hint: 'Date du DERNIER contrôle technique effectué (JJ/MM/AAAA)', ex: '15/03/2025' },
       { key: 'dateMiseEnCirculation', label: 'Mise en circulation', hint: '1re mise en circulation (JJ/MM/AAAA)', ex: '12/06/2022' },
       { key: 'vin', label: 'VIN', hint: 'N° de série / VIN — carte grise, champ E', ex: 'VF3ABCDE1234567' },

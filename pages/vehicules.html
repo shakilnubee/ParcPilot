@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261215b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261215c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261215b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261215c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261215b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261215c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261215b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261215c">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1305,8 +1305,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261215b"></script>
-<script src="../assets/js/supabase-client.js?v=20261215b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261215c"></script>
+<script src="../assets/js/supabase-client.js?v=20261215c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1322,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261215b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261215c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261215b"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261215b"></script>
+<script src="../assets/js/fleet-docs.js?v=20261215c"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261215c"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261215b"></script><script>
+<script src="../assets/js/app.min.js?v=20261215c"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -5665,6 +5665,10 @@
       { key: 'categorie', label: 'Catégorie' },
       { key: 'km',        label: 'Km', format: FP.csv.numFormat, parse: FP.csv.numParse },
       { key: 'chauffeur', label: 'Chauffeur' },
+      // ⚠️ Colonne d'IMPORT uniquement (jamais écrite sur la fiche véhicule) : l'e-mail est extrait en
+      // onImport pour CRÉER/COMPLÉTER la fiche conducteur (source unique de l'e-mail). format:()=>'' →
+      // ne sort jamais à l'export véhicules (l'e-mail appartient au conducteur, pas au véhicule).
+      { key: 'chauffeurEmail', label: 'Email conducteur', aliases: ['Email chauffeur', 'E-mail conducteur', 'Mail conducteur', 'Adresse mail conducteur'], format: () => '' },
       { key: 'statut',    label: 'Statut' },
       { key: 'prochainCT', label: 'Prochain CT' },                 // échéance (prochain CT dû)
       { key: 'dateDernierCT', label: 'Dernier CT', aliases: ['Date du dernier CT', 'Dernier contrôle technique'] }, // date du CT EFFECTUÉ (distinct de l'échéance)
@@ -5687,11 +5691,17 @@
       const fmtVal = v => Array.isArray(v) ? v.join(' | ') : String(v == null ? '' : v);
       const lu = records.length;                                   // 1 ligne de fichier = 1 résultat (compteurs concordent)
       const plan = [], newByImmat = new Map();                     // anti-doublon INTRA-fichier (même plaque 2× → 1 fiche)
+      const condEmails = [], condEmailOrphans = [];                 // e-mails conducteur à poser sur la FICHE CONDUCTEUR
       records.forEach(raw => {
         const ligne = raw.__line;
         // ⚠️ Une cellule VIDE n'écrase jamais (on ne garde que les champs réellement renseignés). `__line` = technique.
         const rec = {};
         Object.keys(raw).forEach(k => { if (k !== '__line' && !_isEmpty(raw[k])) rec[k] = raw[k]; });
+        // ⚠️ « Email conducteur » = colonne d'IMPORT, JAMAIS un champ véhicule → on l'extrait du rec véhicule
+        // et on la relie à la fiche conducteur (chauffeur de la ligne). Source unique de l'e-mail = conducteur.
+        const _cEmail = (rec.chauffeurEmail != null && String(rec.chauffeurEmail).trim()) ? String(rec.chauffeurEmail).trim() : '';
+        delete rec.chauffeurEmail;
+        if (_cEmail) { const _cn = String(rec.chauffeur || '').trim(); if (_cn) condEmails.push({ name: _cn, email: _cEmail }); else condEmailOrphans.push({ ligne, email: _cEmail }); }
         if (rec.groupes && !Array.isArray(rec.groupes)) delete rec.groupes;
         if (rec.immat) rec.immat = String(rec.immat).toUpperCase().trim();
         // Résolution : par id, sinon par immatriculation via l'anti-doublon central FP.dupe (tolère tirets/espaces).
@@ -5737,12 +5747,42 @@
         Object.assign(p.v, p.changes); maj++; persistVehicleUpsert(p.v, false);
       });
       renderTabBar(); renderKPIs(); renderTable();
+      // ── Conducteurs : créer / compléter l'e-mail du chauffeur (source UNIQUE de l'e-mail = fiche conducteur).
+      //    find → existant : on remplit si vide, on DEMANDE confirmation si différent (jamais d'écrasement muet) ;
+      //    absent → création homonyme-safe (FP.conducteurs.create, société auto-taggée). Dédup par nom.
+      let condCree = 0, condMaj = 0;
+      if (condEmails.length && window.FP && FP.conducteurs) {
+        const seen = new Map();
+        condEmails.forEach(p => { const k = FP.normNomComplet ? FP.normNomComplet(p.name) : String(p.name).toLowerCase(); if (k && !seen.has(k)) seen.set(k, p); });
+        const condConflits = [];
+        for (const p of seen.values()) {
+          try {
+            const ex = FP.conducteurs.find ? FP.conducteurs.find(p.name) : null;
+            if (ex) {
+              const ov = String(ex.email || '').trim();
+              if (!ov) { try { await FP.persist.upsert('conducteurs', { key: ex.key, email: p.email }); } catch (e) {} ex.email = p.email; condMaj++; }
+              else if (ov.toLowerCase() !== p.email.toLowerCase()) condConflits.push({ key: ex.key, name: p.name, ancien: ov, nouveau: p.email });
+            } else {
+              const parts = String(p.name).split(/\s+/); const prenom = parts[0] || p.name; const nom = parts.slice(1).join(' ');
+              const r = FP.conducteurs.create ? await FP.conducteurs.create({ prenom, nom, email: p.email }) : null;
+              if (r) condCree++;
+            }
+          } catch (e) { console.warn('[import email conducteur]', e); }
+        }
+        if (condConflits.length && FP.confirm) {
+          const ok = await FP.confirm('⚠️ ' + condConflits.length + ' conducteur(s) ont déjà un e-mail DIFFÉRENT de celui du fichier :\n\n'
+            + condConflits.slice(0, 8).map(c => '• ' + c.name + ' : ' + c.ancien + '  →  ' + c.nouveau).join('\n')
+            + (condConflits.length > 8 ? '\n…' : '') + '\n\nRemplacer par les e-mails du fichier ?');
+          if (ok) { for (const c of condConflits) { try { await FP.persist.upsert('conducteurs', { key: c.key, email: c.nouveau }); const t = (FP.conducteursTous ? FP.conducteursTous() : []).find(x => x.key === c.key); if (t) t.email = c.nouveau; condMaj++; } catch (e) {} } }
+        }
+      }
+      if (condEmailOrphans.length && FP.notifyError) { try { FP.notifyError(condEmailOrphans.length + ' e-mail(s) conducteur non reliés (ligne sans « Chauffeur ») — renseigne le chauffeur de la ligne, ou utilise le modèle conducteurs.'); } catch (e) {} }
       // Bilan de reprise (source = résultat RÉEL ; cree+maj+dejaAJour+aCorriger = lu).
       // Société du bilan = celle FIGÉE au lancement (opts.societe), pas une relecture tardive de la société active.
       let societe = opts.societe || ''; try { if (!societe) { societe = (FP.activeSociete && FP.activeSociete()) || ''; } if (societe === '__all__') societe = ''; } catch (e) {}
-      const bilan = { type: 'vehicules', societe, fichier: opts.fichier || '', date: new Date().toISOString(), lu, cree, maj, dejaAJour, aCorriger, remplaces: nEcr, attendu: (opts.attendu != null ? opts.attendu : null), present: (data.vehicules || []).length, lignes: lignesACorriger };
+      const bilan = { type: 'vehicules', societe, fichier: opts.fichier || '', date: new Date().toISOString(), lu, cree, maj, dejaAJour, aCorriger, remplaces: nEcr, condCree, condMaj, attendu: (opts.attendu != null ? opts.attendu : null), present: (data.vehicules || []).length, lignes: lignesACorriger };
       try { if (FP.bilanImport) { FP.bilanImport.save(bilan); FP.bilanImport.show(bilan); } } catch (e) {}
-      FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}.`);
+      FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}${(condCree || condMaj) ? `, conducteurs : ${condCree} créé(s)/${condMaj} e-mail(s)` : ''}.`);
     },
     attenduLabel: 'Nombre de véhicules attendus',
   });
