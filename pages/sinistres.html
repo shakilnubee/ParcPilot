@@ -239,7 +239,7 @@
   .pv-cta.pv-do { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; } .pv-cta.pv-wait { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; } .pv-cta.pv-done { background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857; }
   body.fp-dark .pv-cta.pv-do { background: #2a1c10; border-color: #7c4a1e; } body.fp-dark .pv-cta.pv-wait { background: #0b2740; border-color: #1e4e7a; } body.fp-dark .pv-cta.pv-done { background: #0e2a20; border-color: #1c6048; }
   .pv-k { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; opacity: .85; } .pv-t { font-weight: 700; font-size: 12.5px; }
-  .pv-desc { font-size: 12.5px; color: var(--fp-muted); }
+  .pv-desc { font-size: 12.5px; color: var(--fp-muted); white-space: pre-wrap; word-break: break-word; }
   .pv-fin { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pv-fc { border: 1px solid var(--fp-border); border-radius: 9px; padding: 8px 10px; background: var(--fp-surface-2, #f8fafc); } body.fp-dark .pv-fc { background: #0f1829; }
   .pv-fc .k { font-size: 9.5px; text-transform: uppercase; color: var(--fp-faint, #8a93a3); font-weight: 700; } .pv-fc .v { font-size: 14px; margin-top: 3px; font-family: var(--fp-title, inherit); }
@@ -1773,7 +1773,7 @@
         <div class="sin-det-row"><span class="lab">Date du sinistre</span><span class="val">${_ed('date', FP.date(s.date), 'date', 'Date du sinistre')}</span></div>
         ${multi ? '' : `<div class="sin-det-row"><span class="lab">Réparateur / fournisseur</span><span class="val">${_ed('fournisseur', s.fournisseur ? escapeHtml(s.fournisseur) : '<span class="sin-edit-empty">+ ajouter</span>', '', 'Fournisseur / réparateur')}</span></div>`}
         ${multi ? '' : `<div class="sin-det-row"><span class="lab">Montant TTC</span><span class="val">${_ed('montantTTC', s.montantTTC ? eur(s.montantTTC) : '<span class="sin-edit-empty">+ montant</span>', 'number', 'Montant TTC (€)')}</span></div>`}
-        <div class="sin-det-row"><span class="lab">Description</span><span class="val" style="text-align:left;max-width:60%;white-space:pre-wrap;word-break:break-word">${_ed('description', s.description ? escapeHtml(s.description) : '<span class="sin-edit-empty">+ description</span>', '', 'Description')}</span></div>
+        <div class="sin-det-row"><span class="lab">Description</span><span class="val" style="text-align:left;max-width:60%;white-space:pre-wrap;word-break:break-word">${_ed('description', s.description ? escapeHtml(declCatDisplay(s.description)) : '<span class="sin-edit-empty">+ description</span>', '', 'Description')}</span></div>
         <div class="sin-det-row"><span class="lab">Suivi remboursement ${FP.infoHint(STATUTS_REMB_HELP, { label: 'Comprendre les statuts' })}</span><span class="val">${statutSelect(g.key)}</span></div>
       </div>`;
     // Candidats à rattacher (autres sinistres du même véhicule) — panneau « Associer », identique à l'ancienne carte.
@@ -1806,7 +1806,7 @@
               </div>
               <span class="sin-hero-chip" style="background:${chipCol}">${chipLbl}</span>
             </div>
-            ${s.description ? `<p class="sin-hero-desc">${escapeHtml(s.description)}</p>` : ''}
+            ${s.description ? `<p class="sin-hero-desc">${escapeHtml(declCatDisplay(s.description))}</p>` : ''}
             <div class="sin-cta ${toneCss[parc.next.tone] || 'sin-cta-do'}">
               <i data-lucide="${parc.next.tone === 'done' ? 'check-circle-2' : (parc.next.tone === 'wait' ? 'clock' : 'arrow-right-circle')}" class="w-5 h-5" style="flex:0 0 auto"></i>
               <div style="min-width:0"><div class="sin-cta-k">Prochaine action</div><div class="sin-cta-t">${escapeHtml(parc.next.text)}</div></div>
@@ -1922,7 +1922,7 @@
         <span class="pv-chip" style="background:${chipCol}">${escapeHtml(chipLbl)}</span></div>
       <div class="pv-body">
         <div class="pv-cta pv-${i.parc.next.tone}"><i data-lucide="${i.parc.next.tone === 'done' ? 'check-circle-2' : (i.parc.next.tone === 'wait' ? 'clock' : 'arrow-right-circle')}" class="w-4 h-4" style="flex:0 0 auto"></i><div style="min-width:0"><div class="pv-k">Prochaine action</div><div class="pv-t">${escapeHtml(i.parc.next.text)}</div></div></div>
-        ${s.description ? `<div class="pv-desc">${escapeHtml(s.description)}</div>` : ''}
+        ${s.description ? `<div class="pv-desc">${escapeHtml(declCatDisplay(s.description))}</div>` : ''}
         <div><div class="sin-det-sec" style="padding:0 0 5px">Résumé financier</div><div class="pv-fin">
           <div class="pv-fc"><div class="k">${coutApercLbl}</div><div class="v">${kv(coutAperc)}</div></div>
           <div class="pv-fc"><div class="k">Prise en charge</div><div class="v">${pecDisplay(fin, 'b')}</div></div>
@@ -3661,7 +3661,7 @@
           + '<b>N° de dossier :</b> ' + esc(ref) + '<br>'
           + (dd.date_incident ? '<b>Date :</b> ' + esc(dd.date_incident) + '<br>' : '')
           + (dd.conducteur ? '<b>Conducteur :</b> ' + esc(dd.conducteur) + '<br>' : '')
-          + (dd.description ? '<br>' + esc(dd.description) + '<br>' : '')
+          + (dd.description ? '<br>' + esc(declCatDisplay(dd.description)).replace(/\n/g, '<br>') + '<br>' : '')
           + '<br><a href="' + esc(lien) + '" style="color:#F97316;font-weight:700">Ouvrir le dossier dans Parc Pilot</a>'
           + (pdf ? '<br><br><i>Le rapport PDF du sinistre est joint à cet e-mail.</i>' : '<br><br><i>(Le rapport PDF n\'a pas pu être généré — tu peux le régénérer via « Rapport PDF » sur le dossier.)</i>');
         let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
@@ -3767,14 +3767,24 @@
   // UNIQUEMENT si le texte commence EXACTEMENT par un libellé de catégorie connu (toutes langues) suivi
   // de « — » → jamais un texte réellement saisi par le conducteur. (Catégorie conservée telle quelle en base.)
   const DECL_CAT_PREFIXES = ['Accident','Bris de glace','Panne / ne démarre plus','Pneu crevé / abîmé','Voyant allumé','Problème de clés','Autre souci','Broken glass',"Breakdown / won't start",'Flat / damaged tyre','Warning light on','Key problem','Other issue','Accidente','Cristal roto','Avería / no arranca','Neumático pinchado / dañado','Testigo encendido','Problema de llaves','Otro problema','Incidente','Vetro rotto','Guasto / non parte','Pneumatico forato / danneggiato','Spia accesa','Problema di chiavi','Altro problema','Unfall','Glasbruch','Panne / springt nicht an','Reifen platt / beschädigt','Warnleuchte an','Schlüsselproblem','Anderes Problem','事故','玻璃破损','抛锚／无法启动','轮胎漏气／损坏','仪表警示灯亮','钥匙问题','其他问题'];
-  function stripDeclCatPrefix(txt){
-    let s = String(txt == null ? '' : txt);
+  // Sépare le préfixe de catégorie auto du reste du récit. Reconnaît le NOUVEAU séparateur (ligne vide) ET
+  // l'ANCIEN (« — ») — uniquement si le texte commence EXACTEMENT par un libellé connu. → { cat, rest }.
+  function declCatSplit(txt){
+    const s = String(txt == null ? '' : txt);
     for (const lbl of DECL_CAT_PREFIXES){
-      const pfx = lbl + ' — ';
-      if (s.slice(0, pfx.length) === pfx) return s.slice(pfx.length).replace(/^\s+/, '');
+      if (s.slice(0, lbl.length) !== lbl) continue;
+      const after = s.slice(lbl.length); let m;
+      if ((m = /^[ \t]*\r?\n[ \t]*\r?\n\s*/.exec(after))) return { cat: lbl, rest: after.slice(m[0].length) }; // nouveau : ligne vide
+      if ((m = /^\s*—\s*/.exec(after)))                   return { cat: lbl, rest: after.slice(m[0].length) }; // ancien : tiret
+      if ((m = /^[ \t]*\r?\n\s*/.exec(after)))             return { cat: lbl, rest: after.slice(m[0].length) }; // simple saut de ligne
     }
-    return s;
+    return { cat: '', rest: s };
   }
+  // Récit SANS la catégorie (PDF / endroits où le TITRE porte déjà la nature). Compatible ancien + nouveau.
+  function stripDeclCatPrefix(txt){ return declCatSplit(txt).rest; }
+  // Texte d'AFFICHAGE commun : « Catégorie » + LIGNE VIDE + description (ou juste l'info dispo si l'une
+  // manque — jamais de ligne vide superflue). Préserve intégralement le texte saisi par le conducteur.
+  function declCatDisplay(txt){ const r = declCatSplit(txt); if (!r.cat) return r.rest; return r.rest ? (r.cat + '\n\n' + r.rest) : r.cat; }
   function addSub(pl, name){ name = (name || '').trim(); if (!name) return false; const arr = getSubs(pl); if (arr.some(s => s.toLowerCase() === name.toLowerCase())) { FP.notifyError('Ce sous-dossier existe déjà.'); return false; } arr.push(name); saveSubs(pl, arr); return true; }
   function renameSub(pl, oldName, newName){
     newName = (newName || '').trim(); if (!newName || newName === oldName) return;
@@ -4248,7 +4258,7 @@
             ${tag}<span class="text-xs text-slate-400">reçu le ${FP.esc(when)}</span>${stageChip}</div>
         </div>
         ${line('Quand', d.date_incident)}${line('Lieu', d.lieu)}
-        <div class="text-sm mt-1">${FP.esc(d.description || '')}</div>
+        <div class="text-sm mt-1" style="white-space:pre-wrap;word-break:break-word">${FP.esc(declCatDisplay(d.description || ''))}</div>
         ${line('Tiers', d.tiers)}${line('Blessés', d.blesses)}
         ${this.photosHTML(d)}
         ${replyBox}
@@ -4383,7 +4393,7 @@
         let logoUrl = ''; try { const _p = (FP.settings.get().profil) || {}; logoUrl = _p.logoDataUrl || _p.logoUrl || ''; } catch (e) {}
         const lang = (FP.langueChauffeurVeh ? (FP.langueChauffeurVeh(veh) === 'en') : (FP.condLangue ? FP.condLangue(chauffeur) === 'en' : false)) ? 'en' : 'fr';
         const vehLbl = veh ? [veh.marque, veh.modele].filter(Boolean).join(' ') : '';
-        const quoted = String(d.description || '').trim();
+        const quoted = declCatDisplay(String(d.description || '')).trim();
         const esc = FP.esc;
         const bodyHtml = (lang === 'en')
           ? `<p style="margin:0 0 12px;font-size:15px">Hello,</p>
@@ -4779,7 +4789,7 @@
         if (m) dateISO = m[3] + '-' + m[2] + '-' + m[1];
         else if (d.created_at) dateISO = String(d.created_at).slice(0, 10);
         window.FP_openSinDeclare({
-          immat: d.plaque || '', date: dateISO, lieu: d.lieu || '', desc: d.description || '',
+          immat: d.plaque || '', date: dateISO, lieu: d.lieu || '', desc: declCatDisplay(d.description || ''),
           tiersPlaque: (tiers[0] || '').toUpperCase(), tiersAssureur: tiers[1] || '', tiersNom: tiers[2] || '',
           sourceDecl: d,
         });
