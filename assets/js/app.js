@@ -19969,8 +19969,10 @@ FP.uploadScan = async function (file, folder, opts) {
   let path, named = false;
   // opts.name : nomme le fichier de façon lisible (ex. n° de contravention) au lieu d'un nom aléatoire
   const slug = opts.name ? String(opts.name).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) : '';
-  // Rangé dans le dossier de la société active (cloisonnement storage, cf. FP.storageDossierSociete).
-  const base = FP.storageDossierSociete() + '/' + (folder || 'divers');
+  // Rangé dans le dossier de la société (cloisonnement storage, cf. FP.storageDossierSociete).
+  // opts.societe : force CETTE société (ex. import Gmail d'un mail dont la société diffère de la société
+  // ACTIVE — cf. pages/factures.html). À défaut → société figée (import en cours) sinon société active.
+  const base = FP.storageDossierSociete(opts.societe) + '/' + (folder || 'divers');
   if (slug) { path = `${base}/${slug}${ext}`; named = true; }
   else { const rand = Math.random().toString(36).slice(2, 8); path = `${base}/${Date.now()}-${rand}${ext}`; }
   // ⚠️ RETENTE AUTOMATIQUE (jusqu'à 3 essais) sur erreur TRANSITOIRE (réseau coupé, serveur occupé,
