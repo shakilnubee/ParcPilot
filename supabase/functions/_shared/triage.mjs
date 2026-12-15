@@ -248,6 +248,24 @@ T.classify = (msg, ctx) => {
       motif: _ulysFort ? 'Facture / relevé Ulys (télépéage) — à rattacher à la facture Ulys'
         : 'Pièce Ulys (télépéage) avec PDF — à rattacher à la facture Ulys (n° et période lus dans le PDF)' });
   }
+  // ── TOTALENERGIES — FACTURE CARBURANT DE FLOTTE (carte GR / Total Fleet) ────────────────────────────
+  //  Comme Ulys : ces factures arrivent souvent d'un collègue INTERNE, sujet générique (« Factures Total »),
+  //  SANS plaque dans le mail → le garde « lien flotte » les écarterait (« Pas de lien flotte fiable »). Le
+  //  marqueur FIABLE est le NOM du PDF TotalEnergies Fleet : « TF<compte>_<AAAAMMJJ>FAC<n°>_<réf>_OC.pdf »
+  //  (présent sur TOUTES les factures carburant Total déjà en base — n'importe quel compte/société, donc
+  //  générique, jamais une société précise). On NE se base PAS sur le mot « Total » seul : une facture
+  //  d'ÉLECTRICITÉ / gaz TotalEnergies ne porte PAS ce format et reste écartée. À défaut du nom, on accepte
+  //  un texte FLOTTE-carburant explicite (Total Fleet, carte GR…), hors contexte électricité. hasPdf requis.
+  //  Le lecteur confirme ensuite via le parseur Total (parcours prestataire), comme Ulys/DKV.
+  const _totalFuelPdf = (msg.pdfs || []).some((p) => /\bTF\d{5,}_\d{6,}FAC\d+_[A-Z0-9]+_OC\.pdf\b/i.test(String(p.filename || '')));
+  const _totalFuelText = /total\s*fleet|totalenergies\s*(?:fleet|cards?|carburant|marketing\s*services)|carte\s*gr\b|\bGR\s*card\b/i.test(texte)
+    && !/\bkwh\b|point de livraison|\bpdl\b|puissance souscrite|\b[eé]lectricit[eé]\b|gaz naturel/i.test(texte);
+  if (hasPdf && (_totalFuelPdf || _totalFuelText)) {
+    return out({ domaine: 'facture', action: 'facture_saisir', confidence: _totalFuelPdf ? 'haute' : 'moyenne', besoinIA: false, bloque: false,
+      refs: { fournisseur: 'TotalEnergies', plaque: plaques[0] || null },
+      motif: _totalFuelPdf ? 'Facture carburant TotalEnergies (Total Fleet) — à vérifier / rattacher'
+        : 'Pièce TotalEnergies (carburant flotte) avec PDF — à vérifier' });
+  }
   // ---- Signaux de LIEN FLOTTE (source unique de la décision « retenir / écarter ») ----
   const RE_FACT = T.RE_FACTURE.test(texte);
   // FACTURE RÉELLE (≠ mention d'une facture à venir) : on écarte le parcours Factures quand le SEUL signal
