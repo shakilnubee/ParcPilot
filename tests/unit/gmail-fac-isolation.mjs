@@ -51,5 +51,18 @@ check('factures.html : clôture lot non silencieuse (_markFailed)',
 check('factures.html : clôture doublon non silencieuse (_markFailedD)',
   /_markFailedD\s*=\s*true/.test(fac));
 
+// 9) A4b — anti-doublon PAR PIÈCE (même mail + même PJ) : identifiant _mailPiece = messageId:attachmentId.
+check('factures.html : _mailPiece = messageId:attachmentId',
+  /const\s+_mailPiece\s*=[\s\S]{0,160}messageId[\s\S]{0,40}attachmentId/.test(fac));
+check('factures.html : newF.mailPiece tracé à l\'enregistrement',
+  /if\s*\(\s*_mailPiece\s*\)\s*newF\.mailPiece\s*=\s*_mailPiece/.test(fac));
+check('factures.html : _dupByPiece intégré à la condition de doublon',
+  /_dupByPiece\s*\|\|\s*\(FP\.dupe/.test(fac));
+
+// 10) La migration additive de la colonne factures.mail_piece existe (idempotente).
+check('migration factures.mail_piece présente et idempotente',
+  fs.existsSync(path.join(ROOT, 'supabase', 'migrations', '20261215130000_factures_mail_piece.sql')) &&
+  /add column if not exists mail_piece/.test(fs.readFileSync(path.join(ROOT, 'supabase', 'migrations', '20261215130000_factures_mail_piece.sql'), 'utf8')));
+
 console.log(`gmail-fac-isolation : ${ok}/${ok + ko} OK`);
 if (ko > 0) process.exit(1);
