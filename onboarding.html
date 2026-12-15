@@ -91,7 +91,7 @@
         <span class="t">Fiche à remettre au client</span>
         <div class="actions">
           <button class="btn2" onclick="printFrame('f-client')"><i data-lucide="printer" class="w-4 h-4"></i> Imprimer</button>
-          <a class="btn2" href="presentation/Parc-Pilot-Checklist-Client.pdf" download><i data-lucide="download" class="w-4 h-4"></i> Télécharger le PDF</a>
+          <button class="btn2" id="dl-checklist" type="button"><i data-lucide="download" class="w-4 h-4"></i> Télécharger le PDF</button>
           <button class="btn2 primary" onclick="dlModele('vehicules')" title="Un véhicule par ligne. Les affectations vont dans la colonne « Chauffeur »."><i data-lucide="sheet" class="w-4 h-4"></i> Télécharger le modèle flotte</button>
         </div>
       </div>
@@ -715,6 +715,21 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
     } catch(e){}
   }
   (function(){ var ifr=document.getElementById('f-client'); if(ifr) ifr.addEventListener('load', injectChecklistContact); })();
+  // « Télécharger le PDF » de la fiche client : génère le PDF DANS l'iframe (styles corrects + « Votre
+  // contact » à jour) → reflète la Signature. Repli : impression de l'iframe (reflète aussi la signature).
+  (function(){
+    var dl = document.getElementById('dl-checklist'); if(!dl) return;
+    dl.addEventListener('click', function(){
+      var ifr = document.getElementById('f-client');
+      try { injectChecklistContact(); } catch(e){}
+      var fn = ifr && ifr.contentWindow && ifr.contentWindow.ppChecklistPdf;
+      if (typeof fn !== 'function') { try { printFrame('f-client'); } catch(e){} return; }
+      var old = dl.innerHTML; dl.disabled = true; dl.textContent = 'Génération…';
+      Promise.resolve().then(function(){ return fn(); })
+        .catch(function(){ try { printFrame('f-client'); } catch(e){} })
+        .then(function(){ dl.disabled = false; dl.innerHTML = old; try { if(window.lucide) lucide.createIcons(); } catch(e){} });
+    });
+  })();
   [sigNom, sigCom, sigEmail, sigTel].forEach(function(el){ if(el) el.addEventListener('input', function(){ readSigFields(); renderSigPreview(); injectChecklistContact(); }); });
   if (sigSave) sigSave.addEventListener('click', function(){
     if(!requireSaved()){ sigFlash('Sauvegarde en ligne indisponible — réessaie plus tard.', true); return; }

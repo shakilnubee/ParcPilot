@@ -173,5 +173,22 @@
 </div>
 <button class="print" onclick="window.print()">⭳ Imprimer / PDF</button>
 <script>try{if(window.top!==window.self){var b=document.querySelector('.print');if(b)b.style.display='none';}}catch(e){}</script>
+<script>
+// Génération PDF « en 1 clic » DANS ce document (styles/polices corrects) → reflète le « Votre contact »
+// injecté par la Signature. Appelée par Onboarding (« Télécharger le PDF »). html2pdf chargé à la demande.
+window.ppChecklistPdf = function(){
+  function loadScript(src){ return new Promise(function(res,rej){ if(window.html2pdf) return res(); var s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
+  var el = document.querySelector('.sheet'); if(!el) return Promise.reject(new Error('contenu introuvable'));
+  return loadScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js').then(function(){
+    return html2pdf().set({
+      margin: [8,8,10,8], filename: 'Parc-Pilot-Checklist-Client.pdf',
+      image: { type:'jpeg', quality:0.98 },
+      html2canvas: { scale:2, useCORS:true, backgroundColor:'#ffffff' },
+      jsPDF: { unit:'mm', format:'a4', orientation:'portrait' },
+      pagebreak: { mode:['css','legacy'] }
+    }).from(el).save();
+  });
+};
+</script>
 </body>
 </html>
