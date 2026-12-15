@@ -147,7 +147,10 @@
     // FACTURE à plusieurs factures (garage ordinaire, pas un relevé prestataire DKV/Ulys/Total) → MULTI-sélection :
     // cocher 1..N factures + « Tout sélectionner », puis les vérifier À LA SUITE (une par une, compteur « Facture X sur N »).
     var facPresta = (it.domaine === 'facture') ? A.prestataireDeFacture(it) : null;
-    var facMulti = (it.domaine === 'facture' && !facPresta && !traite && !retire && A.facAttachments(it).length >= 2);
+    // Facture à plusieurs PDF — garage ordinaire OU relevés/factures d'un PRESTATAIRE (Total/DKV/Ulys) →
+    // MULTI-sélection COMMUNE : cocher 1..N + « Tout sélectionner », vérifiées À LA SUITE. Le routage du
+    // bouton dépend ensuite du prestataire (parcours Contrôle dédié) ou non (formulaire générique).
+    var facMulti = (it.domaine === 'facture' && !traite && !retire && A.facAttachments(it).length >= 2);
     var facPrg = facMulti ? A.facProgress(it) : null;
     // AMENDE à plusieurs pièces (avis + justificatif de paiement, ou plusieurs avis) → MULTI-sélection
     // COMMUNE : cocher les pièces + rôle par pièce (Avis / Justificatif), puis « Traiter les pièces
@@ -258,7 +261,7 @@
         + '</div>' + A._statutMenuHtml(it) + '<div class="gav-reprise" id="gav-reprise" hidden></div>';
     } else {
       actions = '<div class="gav-d-actions">'
-        + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '"' + (sinMulti ? ' data-sinmulti="1"' : (facMulti ? ' data-facmulti="1"' : (amendeMulti ? ' data-amendemulti="1"' : ''))) + '>' + esc(sinMulti ? ('📎 Rattacher les pièces sélectionnées (' + nSel + ')') : (facMulti ? ('🧾 Vérifier les factures sélectionnées (' + nSel + ')') : (amendeMulti ? ('🧾 Traiter les pièces sélectionnées (' + nSel + ')') : A.actionBtnLabel(it)))) + '</button>'
+        + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '"' + (sinMulti ? ' data-sinmulti="1"' : (facMulti ? ' data-facmulti="1"' : (amendeMulti ? ' data-amendemulti="1"' : ''))) + '>' + esc(sinMulti ? ('📎 Rattacher les pièces sélectionnées (' + nSel + ')') : (facMulti ? (facPresta ? ('📂 Vérifier dans ' + facPresta.nom + ' (' + nSel + ')') : ('🧾 Vérifier les factures sélectionnées (' + nSel + ')')) : (amendeMulti ? ('🧾 Traiter les pièces sélectionnées (' + nSel + ')') : A.actionBtnLabel(it)))) + '</button>'
         // Entretien d'un véhicule en LEASING pris en charge par le loueur (inclus au loyer) : enregistrer
         // l'intervention dans le carnet SANS créer de facture. Choix laissé à l'utilisateur (le fait qu'un
         // montant figure / qu'un véhicule soit en leasing ne suffit pas à décider — on propose les 2 actions).
@@ -798,7 +801,7 @@
         if (row && !c.disabled) { var h = row.querySelector('.gav-pcm-hint'); if (h) { if (c.checked) { h.textContent = '🧾 facture — vérifiée séparément'; h.style.color = ''; } else { h.textContent = '○ Non sélectionnée — ne sera pas traitée'; h.style.color = 'var(--fp-muted)'; } } }
       });
       var g = host.querySelector('.gav-go[data-sinmulti="1"]'); if (g) g.textContent = '📎 Rattacher les pièces sélectionnées (' + n + ')';
-      var gf = host.querySelector('.gav-go[data-facmulti="1"]'); if (gf) gf.textContent = '🧾 Vérifier les factures sélectionnées (' + n + ')';
+      var gf = host.querySelector('.gav-go[data-facmulti="1"]'); if (gf) { var _fp = sel && A.prestataireDeFacture(sel); gf.textContent = _fp ? ('📂 Vérifier dans ' + _fp.nom + ' (' + n + ')') : ('🧾 Vérifier les factures sélectionnées (' + n + ')'); }
       var ga = host.querySelector('.gav-go[data-amendemulti="1"]'); if (ga) ga.textContent = '🧾 Traiter les pièces sélectionnées (' + n + ')';
       var allBtn = host.querySelector('.gav-pcm-all');
       if (allBtn) { var total = chks.length; var allOn = (n >= total && total > 0); allBtn.dataset.all = allOn ? '1' : '0'; allBtn.textContent = allOn ? '☐ Tout désélectionner' : '☑︎ Tout sélectionner'; }
@@ -829,6 +832,8 @@
           if (p && p.attachmentId) picks.push({ attachmentId: p.attachmentId, filename: p.filename || ('facture-' + (i + 1) + '.pdf') });
         });
         if (!picks.length) { err('Coche au moins une facture à vérifier.'); return; }
+        var _fp = A.prestataireDeFacture(sel);
+        if (_fp) { A.verifierPrestaMulti(host, sel, _fp, picks); return; }   // Total/DKV/Ulys → parcours Contrôle, à la suite
         A.verifierFacturesMulti(host, sel, picks); return;
       }
       if (go.dataset.amendemulti === '1') {   // AMENDE : traiter les pièces cochées selon leur rôle (avis / justificatif)
@@ -1331,6 +1336,28 @@
     try { sessionStorage.setItem('fp_gmailfac', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }
     try { location.href = 'factures.html?gmailfac=' + encodeURIComponent(it.id); }
+    catch (e) { err('Navigation impossible.'); }
+  };
+
+  // MULTI-pièces PRESTATAIRE (Total / DKV / Ulys) : vérifier À LA SUITE les PDF cochés via le parcours
+  // Contrôle du prestataire (même aperçu/détails/validation que l'import manuel). Chaque PDF est lu
+  // SÉPARÉMENT (son n° de facture, sa période) ; la progression (done) est persistée pour la REPRISE, et le
+  // mail ne passe « traité » qu'une fois toutes les pièces cochées importées. Société figée = celle du mail.
+  A.verifierPrestaMulti = function (host, it, presta, picks) {
+    if (!it.message_id) { err('Mail indisponible.'); return; }
+    if (!presta || !presta.id) { err('Prestataire indisponible.'); return; }
+    if (!picks || !picks.length) { err('Coche au moins une pièce à vérifier.'); return; }
+    var prog = A.facProgress(it);
+    var payload = {
+      avId: it.id, societe: A.societeDe(it), messageId: it.message_id, pid: presta.id,
+      queue: picks,                                            // PDF cochés à importer, à la suite
+      prestaProgress: { total: prog.total, done: prog.done },  // reprise : total du mail + déjà importées
+      // Compat parcours mono-pièce (1re pièce) :
+      attachmentId: picks[0].attachmentId, filename: picks[0].filename
+    };
+    try { sessionStorage.setItem('fp_gmailpresta', JSON.stringify(payload)); }
+    catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+    try { location.href = 'controle.html?tab=' + encodeURIComponent(presta.id) + '&gmailpresta=' + encodeURIComponent(it.id); }
     catch (e) { err('Navigation impossible.'); }
   };
 

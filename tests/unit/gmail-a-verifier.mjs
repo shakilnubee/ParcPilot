@@ -238,10 +238,11 @@ const fprg1 = A.facProgress(facResume);
 t('facProgress reprise : 1 fait / 2 restantes / partiel', fprg1.done.length === 1 && fprg1.restants.length === 2 && fprg1.partiel === true);
 const detR = A.detailHtml(facResume);
 t('reprise : facture faite « déjà enregistrée » + bouton compte 2 restantes', /déjà enregistrée/.test(detR) && /Vérifier les factures sélectionnées \(2\)/.test(detR) && /déjà enregistrée\(s\) sur 3/.test(detR));
-// Un relevé prestataire (DKV/Ulys/Total) n'est PAS un multi-factures (parcours prestataire conservé).
+// Un mail prestataire (DKV/Ulys/Total) avec PLUSIEURS PDF → MULTI-sélection via le parcours prestataire
+// (bouton « Vérifier dans <presta> (N) »). Chaque PDF est importé à la suite par le parseur du prestataire.
 const relDkv = { id: 'FV-2', message_id: 'mD', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: {},
-  pieces: [{ filename: 'DKV-releve.pdf', attachmentId: 'D1' }, { filename: 'DKV-detail.pdf', attachmentId: 'D2' }] };
-t('relevé DKV (prestataire) → pas de multi-factures', !/data-facmulti/.test(A.detailHtml(relDkv)));
+  pieces: [{ filename: 'DKV-26-656284890-001.pdf', attachmentId: 'D1' }, { filename: 'DKV-26-656284891-001.pdf', attachmentId: 'D2' }] };
+t('mail prestataire DKV 2 PDF → multi « Vérifier dans DKV (2) »', /Vérifier dans DKV \(2\)/.test(A.detailHtml(relDkv)) && /data-facmulti="1"/.test(A.detailHtml(relDkv)), A.detailHtml(relDkv).match(/gav-go[^<]*/));
 // Facture unique → parcours classique (pas de multi).
 t('1 seule facture → pas de multi-factures', !/data-facmulti/.test(A.detailHtml(Object.assign({}, facMail3, { pieces: [{ filename: 'Facture-634.pdf', attachmentId: 'F634' }] }))));
 // Facture traitée → lecture seule, pas de multi.
@@ -265,6 +266,19 @@ t('amende 1 pièce → parcours inchangé (pas de multi-sélection)',
 // Amende traitée → pas de multi-sélection.
 t('amende traitée → pas de multi-sélection',
   !/data-amendemulti/.test(A.detailHtml({ id: 'AVm3', message_id: 'm3', domaine: 'amende', action: 'a_verifier', statut: 'applique', dossier_ref: { numeroAvis: '111' }, pieces: [{ filename: 'avis.pdf', attachmentId: 'a1' }, { filename: 'recu.pdf', attachmentId: 'a2' }] })));
+
+// --- MULTI-pièces PRESTATAIRE (Total/DKV/Ulys) : bouton « Vérifier dans <presta> (N) », plus « Importer celle-ci » ---
+(function () {
+  // Cas réel 15/12 : mail « Factures Total » avec 2 PDF Total Fleet (TF…FAC…_OC).
+  const it = { id: 'FT', message_id: 'mt', from_email: 'mallaury.herembert@projectxparis.fr', objet: 'Factures Total 30/11/2026', recu_le: '2026-12-15T14:59:00Z', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { fournisseur: 'TotalEnergies' }, pieces: [{ filename: 'TF87289510_20261130FAC004838_G6Q02795_OC.pdf', attachmentId: 't1' }, { filename: 'TF87289510_20261130FAC004838_K6186444_OC.pdf', attachmentId: 't2' }] };
+  const d = A.detailHtml(it);
+  t('facture prestataire 2 PDF → bouton « Vérifier dans TotalEnergies (2) »', /Vérifier dans TotalEnergies \(2\)/.test(d) && /data-facmulti="1"/.test(d), d.match(/gav-go[^<]*/));
+  t('facture prestataire 2 PDF → cases à cocher + « Tout sélectionner » (plus « Importer celle-ci »)', /gav-pcm-sel/.test(d) && /Tout sélectionner/.test(d) && !/Importer celle-ci/.test(d));
+  t('verifierPrestaMulti existe', typeof A.verifierPrestaMulti === 'function');
+})();
+// Facture prestataire à 1 seul PDF → parcours inchangé (pas de multi).
+t('facture prestataire 1 PDF → pas de multi (parcours dédié direct)',
+  !/data-facmulti/.test(A.detailHtml({ id: 'FT1', message_id: 'm', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { fournisseur: 'TotalEnergies' }, pieces: [{ filename: 'TF87289510_20261130FAC004838_G6Q02795_OC.pdf', attachmentId: 't1' }] })));
 
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
