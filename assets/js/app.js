@@ -25479,7 +25479,10 @@ FP.injectDataIO = function (cfg) {
   // Normalise un en-tête pour le mapping (sans accents / casse / ponctuation).
   const norm = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const colByHeader = {};
-  cols.forEach(c => { colByHeader[norm(c.label)] = c; colByHeader[norm(c.key)] = c; });
+  // `aliases` : en-têtes alternatifs reconnus à l'import (ex. ancien libellé « Valeur d'achat » ↔ « Prix
+  // d'achat ») → compatibilité ascendante sans changer le libellé du modèle. Additif : sans effet sur les
+  // colonnes qui n'en déclarent pas.
+  cols.forEach(c => { colByHeader[norm(c.label)] = c; colByHeader[norm(c.key)] = c; (c.aliases || []).forEach(a => { const n = norm(a); if (n && !colByHeader[n]) colByHeader[n] = c; }); });
 
   // Découpe un texte CSV/TSV en lignes de cellules, en respectant les guillemets et en
   // détectant le séparateur (TAB pour un collage Excel, sinon ; ou ,).
