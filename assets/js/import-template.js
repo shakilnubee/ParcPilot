@@ -19,16 +19,19 @@
 
   // En-têtes CANONIQUES (doivent = les `label` des colonnes d'import, dans l'ordre, hors `id`/lecture seule).
   var COLS = {
+    // ⚠️ MODÈLE CLIENT SIMPLIFIÉ (onboarding « À remettre au client »). On NE demande PAS au client les
+    // champs techniques CO2 / puissance fiscale / statut / catégorie (lus automatiquement sur la carte grise,
+    // ou gérés dans PP). « Dernier CT » = date du DERNIER contrôle effectué (≠ échéance « Prochain CT », que PP
+    // garde à part). L'import (FP.injectDataIO) reconnaît ces libellés ET les anciens (« Valeur d'achat »,
+    // « Prochain CT », Catégorie/Statut/CO2/Puissance fiscale) → compatibilité ascendante totale.
     vehicules: [
       { key: 'immat', label: 'Immatriculation', oblig: true, hint: "Plaque d'immatriculation du véhicule", ex: 'HL-724-CD' },
       { key: 'marque', label: 'Marque', hint: 'Marque du véhicule', ex: 'Peugeot' },
       { key: 'modele', label: 'Modèle', hint: 'Modèle', ex: '308' },
       { key: 'groupes', label: 'Groupes', hint: 'Groupe(s) ; sépare par « | » si plusieurs', ex: 'Commerciaux' },
-      { key: 'categorie', label: 'Catégorie', hint: 'Catégorie (texte libre)', ex: 'Berline' },
       { key: 'km', label: 'Km', hint: 'Kilométrage actuel — un nombre, sans « km »', ex: '45000' },
-      { key: 'chauffeur', label: 'Chauffeur', hint: 'Nom du conducteur attribué', ex: 'Nicolas Riou' },
-      { key: 'statut', label: 'Statut', hint: 'État du véhicule — à choisir dans la liste', ex: 'Actif', choices: ['Actif', 'En entretien', 'À vendre', 'Vendu', 'Sinistre', 'Hors service'] },
-      { key: 'prochainCT', label: 'Prochain CT', hint: 'Date du prochain contrôle technique (JJ/MM/AAAA)', ex: '15/03/2027' },
+      { key: 'chauffeur', label: 'Chauffeur', hint: 'Conducteur attribué (qui conduit ce véhicule)', ex: 'Nicolas Riou' },
+      { key: 'dateDernierCT', label: 'Dernier CT', hint: 'Date du DERNIER contrôle technique effectué (JJ/MM/AAAA)', ex: '15/03/2025' },
       { key: 'dateMiseEnCirculation', label: 'Mise en circulation', hint: '1re mise en circulation (JJ/MM/AAAA)', ex: '12/06/2022' },
       { key: 'vin', label: 'VIN', hint: 'N° de série / VIN — carte grise, champ E', ex: 'VF3ABCDE1234567' },
       { key: 'carburant', label: 'Carburant', hint: "Type d'énergie — à choisir dans la liste", ex: 'Diesel', choices: ['Essence', 'Diesel', 'Électrique', 'Hybride', 'Hybride rechargeable', 'GPL', 'Hydrogène', 'Micro-hybride'] },
@@ -36,9 +39,7 @@
       { key: 'entiteRattachement', label: 'Entité de rattachement', hint: 'Entité / établissement de rattachement', ex: 'Siège' },
       { key: 'modeDetention', label: 'Mode de détention', hint: 'Achat, leasing (LLD/LOA), location…', ex: 'Leasing' },
       { key: 'paysImmat', label: "Pays d'immatriculation", hint: "Pays d'immatriculation du véhicule", ex: 'France' },
-      { key: 'valeurAchat', label: "Valeur d'achat", hint: "Prix d'achat TTC (€) — un nombre", ex: '28000' },
-      { key: 'co2', label: 'CO2 (g/km)', hint: 'Émissions CO₂ en g/km — carte grise, champ V.7', ex: '118' },
-      { key: 'puissanceFiscale', label: 'Puissance fiscale', hint: 'Puissance fiscale en CV — carte grise, champ P.6', ex: '6' }
+      { key: 'valeurAchat', label: "Prix d'achat", hint: "Prix d'achat TTC (€) — un nombre (ou le loyer si leasing)", ex: '28000' }
     ],
     conducteurs: [
       { key: 'name', label: 'Conducteur', hint: 'Nom affiché du conducteur (si tu n\'as pas Prénom/Nom séparés)', ex: 'Nicolas Riou' },

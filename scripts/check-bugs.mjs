@@ -266,19 +266,33 @@ try {
   if (existsSync(tplPath)) {
     const tpl = readFileSync(tplPath, 'utf8');
     const sliceArray = (t, fromIdx) => { const s = t.indexOf('[', fromIdx); if (s < 0) return ''; let d = 0; for (let i = s; i < t.length; i++) { if (t[i] === '[') d++; else if (t[i] === ']') { d--; if (d === 0) return t.slice(s + 1, i); } } return ''; };
-    const tplLabels = (type) => { const i = tpl.indexOf(type + ':'); if (i < 0) return null; return [...sliceArray(tpl, i).matchAll(/label:\s*'([^']+)'/g)].map(m => m[1]); };
-    const pageLabels = (file) => {
+    // Capte les libellés en guillemets SIMPLES ou DOUBLES (ex. "Pays d'immatriculation", "Prix d'achat").
+    const LBL_RE = /label:\s*(?:'([^']+)'|"([^"]+)")/g;
+    const tplLabels = (type) => { const i = tpl.indexOf(type + ':'); if (i < 0) return null; return [...sliceArray(tpl, i).matchAll(LBL_RE)].map(m => m[1] || m[2]); };
+    // Pour l'import : libellés ET alias (en-têtes alternatifs acceptés) de chaque colonne FP.injectDataIO.
+    const pageCols = (file) => {
       const p = join(ROOT, file); if (!existsSync(p)) return null;
       const t = readFileSync(p, 'utf8'); const io = t.indexOf('FP.injectDataIO({'); if (io < 0) return null;
       const ci = t.indexOf('columns:', io); if (ci < 0) return null;
-      const block = sliceArray(t, ci); const out = [];
-      for (const m of block.matchAll(/\{[^{}]*\}/g)) { const e = m[0]; if (/readonly:\s*true/.test(e)) continue; const km = /key:\s*'([^']+)'/.exec(e); if (km && km[1] === 'id') continue; const lm = /label:\s*'([^']+)'/.exec(e); if (lm) out.push(lm[1]); }
-      return out;
+      const block = sliceArray(t, ci); const labels = [], aliases = [];
+      for (const m of block.matchAll(/\{[^{}]*\}/g)) {
+        const e = m[0]; if (/readonly:\s*true/.test(e)) continue;
+        const km = /key:\s*'([^']+)'/.exec(e); if (km && km[1] === 'id') continue;
+        const lm = /label:\s*(?:'([^']+)'|"([^"]+)")/.exec(e); if (lm) labels.push(lm[1] || lm[2]);
+        const am = /aliases:\s*\[([^\]]*)\]/.exec(e); if (am) for (const a of am[1].matchAll(/'([^']+)'|"([^"]+)"/g)) aliases.push(a[1] || a[2]);
+      }
+      return { labels, aliases };
     };
+    // ⚠️ Le modèle CLIENT (import-template.js) peut être un SOUS-ENSEMBLE SIMPLIFIÉ des colonnes d'import
+    //    (champs techniques retirés côté client). La règle n'est donc plus l'égalité stricte, mais :
+    //    « chaque colonne du modèle téléchargé DOIT être reconnue par l'import » (libellé OU alias). Sinon le
+    //    client remplirait une colonne que l'import ignorerait → donnée perdue en silence.
     for (const [type, file] of [['vehicules', 'pages/vehicules.html'], ['conducteurs', 'pages/conducteurs.html']]) {
-      const want = tplLabels(type), got = pageLabels(file);
-      if (!want || !got || !want.length || !got.length) { warn.push(`Garde modèle import : extraction impossible (${type} / ${file}) — vérifie manuellement.`); continue; }
-      if (want.join('|') !== got.join('|')) errors.push(`Modèle d'import DÉSYNCHRONISÉ (${type}) : assets/js/import-template.js ≠ colonnes d'import de ${file} (le client téléchargerait un modèle incompatible).\n   modèle : ${want.join(', ')}\n   import : ${got.join(', ')}\n   → aligne COLS dans import-template.js sur les colonnes de la page (mêmes libellés, même ordre).`);
+      const want = tplLabels(type), page = pageCols(file);
+      if (!want || !page || !want.length || !page.labels.length) { warn.push(`Garde modèle import : extraction impossible (${type} / ${file}) — vérifie manuellement.`); continue; }
+      const importable = new Set([...page.labels, ...page.aliases]);
+      const missing = want.filter(l => !importable.has(l));
+      if (missing.length) errors.push(`Modèle d'import INCOMPATIBLE (${type}) : des colonnes du modèle client (import-template.js) ne sont PAS reconnues par l'import de ${file} : ${missing.join(', ')}.\n   → ajoute ces libellés (ou un alias) aux colonnes FP.injectDataIO de la page, sinon le client remplirait un modèle non importable.`);
     }
   }
 } catch (e) { warn.push('Garde modèle import non exécuté (' + String(e).slice(0, 80) + ').'); }
