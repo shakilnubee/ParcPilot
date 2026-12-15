@@ -4994,12 +4994,18 @@
       try { ingestCourrier(file, { key: g.key, immat: (g.rep && g.rep.vehiculeImmat) || '', sinDate: String((g.rep && g.rep.date) || '').slice(0, 10), annee: String((g.rep && g.rep.date) || '').slice(0, 4), docCat: docCat, onAttached: function () { onDone && onDone(true); } }); } catch (e) { try { FP.notifyError('Rattachement impossible : ' + (e.message || e)); } catch (_) {} onDone && onDone(false); }
     };
     // Traite TOUTES les pièces sélectionnées, l'une APRÈS l'autre (chaque import est VALIDÉ par l'utilisateur
-    // avant de passer à la suivante). Le mail n'est marqué « traité » qu'après ≥ 1 pièce enregistrée ; une pièce
-    // en échec/annulée n'empêche pas les autres et reste reprenable depuis « À vérifier » (anti-doublon FP.dupe).
+    // avant de passer à la suivante). ⚠️ Audit 14/12 — règle utilisateur : le mail n'est marqué « traité »
+    // que si TOUTES les pièces sélectionnées sont enregistrées. Si une pièce est annulée ou échoue, le mail
+    // RESTE dans « À vérifier » (reprenable, anti-doublon FP.dupe) — avant, ≥ 1 pièce suffisait à le clôturer,
+    // ce qui faisait disparaître le mail alors qu'une pièce cochée restait à traiter.
     const processAll = (g) => {
       const list = pieceList(); let i = 0, okCount = 0;
       const next = () => {
-        if (i >= list.length) { if (okCount > 0) markApplique(); return; }
+        if (i >= list.length) {
+          if (list.length > 0 && okCount === list.length) markApplique();
+          else if (okCount > 0 && FP.toast) FP.toast('✓ ' + okCount + ' sur ' + list.length + ' pièce(s) enregistrée(s) — le mail reste dans « À vérifier » pour la suite.');
+          return;
+        }
         const p = list[i]; i++;
         if (FP.toast && list.length > 1) FP.toast('⏳ Pièce ' + i + '/' + list.length + (p.filename ? (' — ' + p.filename) : ''));
         dlPiece(p).then(file => { attachPiece(g, file, p, (ok) => { if (ok) okCount++; next(); }); })

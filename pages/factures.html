@@ -1874,7 +1874,33 @@
     // Anti-doublon : ne pas ajouter deux fois la même facture (n° + montant, ou fournisseur+TTC+date).
     // ⚠️ Même si la facture existe déjà, on RELANCE l'extraction des transactions (idempotente) → une facture
     //    de relevé importée sans détail (ex. DKV via Gmail) voit ses transactions complétées sans doublon.
-    if (FP.dupe && !(await FP.dupe.confirmAdd('factures', newF, data.factures))) { try { _factureExtrairePrestaTx(newF.numeroFacture, newF.fournisseur || '', _faFile); } catch (e) {} return; }
+    if (FP.dupe && !(await FP.dupe.confirmAdd('factures', newF, data.factures))) {
+      try { _factureExtrairePrestaTx(newF.numeroFacture, newF.fournisseur || '', _faFile); } catch (e) {}
+      // ⚠️ Audit 14/12 : refuser un doublon au milieu d'un lot multi-factures Gmail ne doit pas BLOQUER la
+      // file (avant : return sec → pièces suivantes jamais proposées, mail jamais clôturé). La pièce refusée
+      // est déjà en base → on la compte comme traitée et on enchaîne la suivante / clôt le lot (mêmes règles
+      // de clôture sur les pièces COCHÉES que le chemin de succès ci-dessous).
+      if (_faGmailAv && _faGmailAv.avId && _faGmailAv.queue && _faGmailAv.attachmentId) {
+        const av = _faGmailAv; _faGmailAv = null;
+        try { sessionStorage.removeItem('fp_gmailfac'); } catch (e) {}
+        const done = (av.done || []).slice(); if (done.indexOf(av.attachmentId) === -1) done.push(av.attachmentId);
+        const st = facQueueState(av.queue, done);
+        try {
+          if (FP.supabase) {
+            if (st.allDone) { const up = await FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', av.avId); if (up && up.error) throw new Error(up.error.message || 'MAJ refusée'); }
+            else { await persistFacProgress(av.avId, { total: st.total, done: done }); }
+          }
+        } catch (e) { console.warn('[gmail fac queue dup]', e); }
+        if (st.allDone) { hideFacQueueBanner(); gmailFactureNote('✓ Doublon ignoré (déjà enregistrée) — toutes les pièces sélectionnées sont traitées, mail traité.', '#047857', null); }
+        else {
+          gmailFactureNote('Doublon ignoré (déjà enregistrée) — passage à la pièce suivante…', '#B45309', null);
+          const nextInfo = { avId: av.avId, societe: av.societe, messageId: av.messageId, queue: av.queue, facProgress: { total: st.total, done: done }, prefill: {} };
+          try { sessionStorage.setItem('fp_gmailfac', JSON.stringify(nextInfo)); } catch (e) {}
+          setTimeout(function () { openGmailFacture(nextInfo); }, 700);
+        }
+      }
+      return;
+    }
     if (FP.history && FP.history.commit) FP.history.commit();
     data.factures.push(newF);
     if (newF.type !== 'leasing') factures.push(newF); // `factures` = vue de cette page (hors leasing)
