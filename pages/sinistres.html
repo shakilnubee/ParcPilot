@@ -3621,10 +3621,16 @@
             let ph = Array.isArray(sdSource.photos) ? sdSource.photos : JSON.parse(sdSource.photos || '[]');
             for (const u of (ph || [])) {
               if (!u) continue;
-              if (!fact.fileId) { fact.fileId = u; try { await FP.persist.update('factures', fact.id, { fileId: u }); } catch (_) {} }
-              try { const doc = { id: 'SDP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), vehiculeId: immat, type: 'sinistre-doc', label: 'Photo déclaration conducteur', url: u, driveId: null }; await FP.persist.insert('documents', doc); newDocs.push(doc); nbPhotos++; } catch (_) {}
+              // ⚠️ SOURCE UNIQUE — la photo de déclaration est rangée UNIQUEMENT comme document
+              // « Photo déclaration conducteur » (jamais AUSSI en fileId de la ligne sinistre : sinon la
+              // même image était stockée 2× et comptée/affichée en double — « Voir la facture » + « Voir
+              // Photo… »). Elle reste visible dans « Constats, photos & documents » et reprise au rapport PDF.
+              try {
+                const doc = { id: 'SDP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), vehiculeId: immat, type: 'sinistre-doc', label: 'Photo déclaration conducteur', url: u, driveId: null };
+                await FP.persist.insert('documents', doc); newDocs.push(doc); nbPhotos++;
+              } catch (_) { nbFail++; }   // ⚠️ échec NON silencieux : compté → alerte « N photo(s) non envoyées »
             }
-          } catch (_) {}
+          } catch (e) { console.warn('[sin decl photos]', e); }
           try { if (typeof DeclCond !== 'undefined' && DeclCond.setStatut) await DeclCond.setStatut(sdSource.id, 'traite'); } catch (_) {}
           sdSource = null;
         }
