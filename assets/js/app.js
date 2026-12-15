@@ -20324,6 +20324,50 @@ FP.docFrame = function (src, opts) {
     + 'onload="var w=this.closest(&quot;.fp-docwrap&quot;);if(w)w.classList.add(&quot;loaded&quot;)"></iframe>'
     + '</div>';
 };
+// ⚠️ APERÇU INTÉGRÉ « une seule barre » depuis une URL (remplace FP.docFrame / <iframe> natif pour un PDF ou
+// une image STOCKÉS, ex. URL signée Supabase). On émet d'abord un HÔTE avec spinner (synchrone, injectable dans
+// un innerHTML), puis FP.mountDocReviewHosts(root) télécharge l'URL → File → FP.docReview.build (moteur unique,
+// rendu canvas pdf.js, aucune barre native). ⚠️ NE PAS utiliser pour une page Google Drive /preview (HTML, pas un
+// PDF brut, et CORS) → celle-ci reste un <iframe>. Repli : si docReview indispo ou fetch en échec, lien d'ouverture.
+FP.docReviewHostHTML = function (url, opts) {
+  opts = opts || {};
+  const esc = FP.esc || ((s) => String(s == null ? '' : s));
+  const h = opts.height || '420px';
+  const label = esc(opts.label || '📄 Document');
+  return '<div class="fp-dr-host" data-dr-url="' + esc(String(url == null ? '' : url)) + '" data-dr-label="' + label + '"'
+    + ' style="width:100%;height:' + esc(h) + ';border:1px solid var(--fp-border);border-radius:.55rem;background:#f8fafc;overflow:hidden">'
+    + '<div class="fp-docspin" style="height:100%;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--fp-muted)">'
+    + '<span class="fp-docspin-ic" aria-hidden="true"></span><span>Chargement du document…</span></div></div>';
+};
+FP.mountDocReviewHosts = function (root) {
+  try {
+    const scope = (root && root.querySelectorAll) ? root : document;
+    const hosts = scope.querySelectorAll('.fp-dr-host[data-dr-url]:not([data-dr-done])');
+    Array.prototype.forEach.call(hosts, function (host) {
+      host.setAttribute('data-dr-done', '1');
+      const url = host.getAttribute('data-dr-url'); if (!url) return;
+      const label = host.getAttribute('data-dr-label') || '📄 Document';
+      const escA = (FP.esc || ((s) => String(s == null ? '' : s)))(url);
+      // Repli si le moteur canvas n'est pas dispo : iframe natif (comportement d'avant).
+      if (!(FP.docReview && FP.docReview.build)) { host.innerHTML = '<iframe src="' + escA + '" style="width:100%;height:100%;border:0" title="Aperçu du document"></iframe>'; return; }
+      (async function () {
+        try {
+          const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
+          const blob = await r.blob();
+          const isPdf = /pdf/i.test(blob.type) || /\.pdf(\?|#|$)/i.test(url);
+          const name = isPdf ? 'document.pdf' : 'document';
+          const file = new File([blob], name, { type: blob.type || (isPdf ? 'application/pdf' : 'application/octet-stream') });
+          const dr = FP.docReview.build(file, { label: label, showName: false });
+          host.innerHTML = dr.html; dr.wire(host); host._fpdr = dr;
+        } catch (e) {
+          host.innerHTML = '<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px;text-align:center;color:var(--fp-muted)">'
+            + '<span>Aperçu indisponible ici.</span>'
+            + '<a href="' + escA + '" target="_blank" rel="noopener" class="btn btn-outline">Ouvrir dans un nouvel onglet ↗</a></div>';
+        }
+      })();
+    });
+  } catch (e) {}
+};
 // ⚠️ SOURCE UNIQUE — Génère un VRAI fichier Excel (.xlsx) et le télécharge. Colonnes propres,
 // encodage UTF-8 correct (é, €… sans « signes bizarres »), montants NUMÉRIQUES (typeof number →
 // vraie cellule chiffre). Aucune dépendance : ZIP « store » + CRC32 écrits à la main.
