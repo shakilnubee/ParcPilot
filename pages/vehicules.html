@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261214i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261214j",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261214j">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261214i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261214j"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261214i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261214j">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1305,8 +1305,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261214i"></script>
-<script src="../assets/js/supabase-client.js?v=20261214i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261214j"></script>
+<script src="../assets/js/supabase-client.js?v=20261214j"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1322,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261214j"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261214i"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261214i"></script>
+<script src="../assets/js/fleet-docs.js?v=20261214j"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261214j"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261214i"></script><script>
+<script src="../assets/js/app.min.js?v=20261214j"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -3029,7 +3029,7 @@
     th.draggable = false; // désactive le drag pendant l'édition
     th.innerHTML = `
       <input type="text" class="col-label-edit" value="${currentLabel.replace(/"/g, '&quot;')}" data-edit-key="${key}" />
-      <button class="col-hide-btn" data-hide-key="${key}">✕</button>
+      <button class="col-hide-btn" data-hide-key="${key}" title="Masquer cette colonne" aria-label="Masquer cette colonne">✕</button>
       <div class="col-resize-handle" data-resize-key="${key}"></div>
     `;
     const input = th.querySelector('.col-label-edit');
@@ -6038,7 +6038,7 @@
         <label style="font-size:.68rem;font-weight:700;color:var(--fp-muted)">Kilométrage à la révision<input type="number" inputmode="numeric" class="rev-km" value="${curKm}" placeholder="ex. 77806" style="width:100%;margin-top:2px;border:1px solid var(--fp-accent);border-radius:6px;padding:.22rem .35rem;font-size:.85rem"></label>
         <div style="display:flex;gap:6px;margin-top:2px">
           <button type="button" class="rev-ok btn-mini" style="flex:1;padding:.32rem">✓ Enregistrer</button>
-          <button type="button" class="rev-cancel" style="border:1px solid var(--fp-border);background:#fff;color:#64748b;border-radius:6px;padding:.32rem .6rem;cursor:pointer">✕</button>
+          <button type="button" class="rev-cancel" title="Annuler" aria-label="Annuler" style="border:1px solid var(--fp-border);background:#fff;color:#64748b;border-radius:6px;padding:.32rem .6rem;cursor:pointer">✕</button>
         </div>
       </div>`;
     const dEl = card.querySelector('.rev-date'), kEl = card.querySelector('.rev-km');
@@ -9121,7 +9121,7 @@
     const ov = document.createElement('div');
     ov.className = 'modal-backdrop open';   // z-index standard (70) → le menu déroulant FP.searchSelect (9999) passe AU-DESSUS
     ov.innerHTML = `<div class="modal p-6" style="max-width:420px">
-      <div class="flex justify-between items-center mb-3"><h2 class="text-lg font-extrabold flex items-center gap-2">${FP.esc(lbl)}</h2><button class="p-2 hover:bg-slate-100 rounded-lg" data-x><i data-lucide="x" class="w-5 h-5"></i></button></div>
+      <div class="flex justify-between items-center mb-3"><h2 class="text-lg font-extrabold flex items-center gap-2">${FP.esc(lbl)}</h2><button class="p-2 hover:bg-slate-100 rounded-lg" data-x title="Fermer" aria-label="Fermer"><i data-lucide="x" class="w-5 h-5"></i></button></div>
       <p class="text-sm text-slate-600 mb-2">Pour quel véhicule ?</p>
       <select id="cl-pick-veh" class="field-input w-full"><option value="">— Choisir un véhicule —</option>${vehs.map(v => `<option value="${FP.esc(v.id)}">${FP.esc((v.immat || '') + ' · ' + ((v.marque || '') + ' ' + (v.modele || '')).trim())}${(v.chauffeur && v.chauffeur !== '—') ? ' — ' + FP.esc(v.chauffeur) : ''}</option>`).join('')}</select>
       <div class="flex gap-2 pt-4"><button class="btn btn-outline flex-1 justify-center" data-x>Annuler</button><button class="btn btn-dark flex-1 justify-center" id="cl-pick-ok"><i data-lucide="check" class="w-4 h-4"></i> Ouvrir la checklist</button></div>
