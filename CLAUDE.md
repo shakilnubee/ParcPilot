@@ -72,6 +72,13 @@ ECC adaptés à la tâche (sinon applique la même démarche à la main) :**
 - **Changement touchant plusieurs parcours** → fais un **plan court**, puis **vérifie le résultat dans
   l'interface** (navigateur) quand c'est possible.
 
+**Skills tiers partagés dans le projet** (`.claude/skills/`, ex. `supabase` et `supabase-postgres-best-practices`
+publiés par Supabase) : ils servent de **guide** (bonnes pratiques RLS, Auth, Storage, migrations) mais **ne
+priment jamais** sur les RÈGLES DE SÉCURITÉ ci-dessus. En particulier, quand le skill `supabase` conseille
+d'itérer en exécutant du SQL directement (`execute_sql`, `supabase db query`) : **jamais sur la production**
+(`tzjuptlzoywjeigmyfuj`) — on écrit une migration versionnée, testée sur le **staging**, appliquée en prod
+seulement avec accord (règle 2).
+
 ECC est une **boîte à outils**, il ne dispense **jamais** des contrôles obligatoires de ce fichier :
 `node scripts/check-bugs.mjs .`, build `.min.js` + bump `?v=` si un JS asset change, **branche + pull request**
 (jamais de push direct sur `main`), tests, et **manuel à jour**.
