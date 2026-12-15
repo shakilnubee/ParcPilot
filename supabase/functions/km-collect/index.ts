@@ -730,7 +730,7 @@ async function sendDeclEmail(
       + '<b>Véhicule :</b> ' + esc(plaque) + '<br>'
       + (rec.date_incident ? '<b>Quand :</b> ' + esc(rec.date_incident) + '<br>' : '')
       + (rec.lieu ? '<b>Lieu :</b> ' + esc(rec.lieu) + '<br>' : '')
-      + (resume ? '<br>' + esc(resume) + '<br>' : '')
+      + (resume ? '<br>' + esc(resume).replace(/\n/g, '<br>') + '<br>' : '')
       + '<br><a href="' + lien + '" style="display:inline-block;background:#F97316;color:#fff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:9px">Ouvrir la demande à traiter</a>'
       + '<div style="color:#64748B;font-size:12px;margin-top:14px">Parc Pilot — notification automatique</div>'
       + '</div></div>';

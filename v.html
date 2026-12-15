@@ -2409,7 +2409,11 @@
     var dInc = [$('f-date').value ? frDate($('f-date').value) : '', $('f-heure').value ? ('à ' + $('f-heure').value) : ''].filter(Boolean).join(' ');
     // La catégorie choisie au triage est reprise en tête de description → le gestionnaire voit tout de
     // suite la nature (« Pneu — … »). L'envoi lui-même est identique à avant (action 'declaration' + type).
-    var fullDesc = (sinCat ? (t('cat_' + sinCat.cat) + ' — ') : '') + desc;
+    // La catégorie choisie au triage est reprise en tête de description, séparée par une LIGNE VIDE (et non
+    // plus « — ») → le gestionnaire voit « Bris de glace » puis, en dessous, le texte. Si la description est
+    // vide, on ne met que la catégorie (pas de ligne vide superflue).
+    var catLbl = sinCat ? t('cat_' + sinCat.cat) : '';
+    var fullDesc = catLbl ? (catLbl + (desc ? '\n\n' + desc : '')) : desc;
     postJSON({
       action: 'declaration', q: token, type: sinType, clientToken: _st.dataset.tok,
       dateIncident: dInc, lieu: $('f-lieu').value, description: fullDesc,
