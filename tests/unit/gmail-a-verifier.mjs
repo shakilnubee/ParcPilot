@@ -247,5 +247,24 @@ t('1 seule facture → pas de multi-factures', !/data-facmulti/.test(A.detailHtm
 // Facture traitée → lecture seule, pas de multi.
 t('facture traitée → pas de multi-factures', !/data-facmulti/.test(A.detailHtml(Object.assign({}, facMail3, { statut: 'applique' }))));
 
+// --- MULTI-SÉLECTION AMENDE (avis + justificatif) : composant commun, plus de « Importer celle-ci » ---
+t('amendePieceRole: justificatif détecté au nom', A.amendePieceRole('justificatif_reglement_avis_333.pdf') === 'justificatif');
+t('amendePieceRole: reçu détecté au nom', A.amendePieceRole('Page de confirmation.pdf') === 'justificatif');
+t('amendePieceRole: avis par défaut', A.amendePieceRole('3803865380_ACOE2.20261212.060200.pdf') === 'avis');
+(function () {
+  // Cas réel 15/12 : mail amende avec avis + justificatif, amende connue (n° d'avis).
+  const it = { id: 'AVm2', message_id: 'mm', from_email: 'mallaury.herembert@projectxparis.fr', objet: 'Re: [Votre démarche] Avis de contravention électronique', recu_le: '2026-12-15T16:01:00Z', extrait: 'avis + règlement', domaine: 'amende', action: 'a_verifier', statut: 'a_verifier', dossier_ref: { numeroAvis: '3803865380' }, pieces: [{ filename: '3803865380_ACOE2.20261212.060200.pdf', attachmentId: 'a1' }, { filename: 'justificatif_reglement_avis_33338038653801.pdf', attachmentId: 'a2' }] };
+  const d = A.detailHtml(it);
+  t('amende 2 pièces → bouton « Traiter les pièces sélectionnées (2) »', /Traiter les pièces sélectionnées \(2\)/.test(d) && /data-amendemulti="1"/.test(d));
+  t('amende 2 pièces → cases à cocher + « Tout sélectionner » (plus « Importer celle-ci »)', /gav-pcm-sel/.test(d) && /Tout sélectionner/.test(d) && !/Importer celle-ci/.test(d));
+  t('amende 2 pièces → rôle par pièce (avis / justificatif)', /gav-pcm-role/.test(d) && /Justificatif de paiement/.test(d) && /Avis de contravention/.test(d));
+})();
+// Amende à UNE seule pièce → parcours inchangé (pas de multi-sélection).
+t('amende 1 pièce → parcours inchangé (pas de multi-sélection)',
+  !/data-amendemulti/.test(A.detailHtml({ id: 'AVm1', message_id: 'm1', domaine: 'amende', action: 'a_verifier', statut: 'a_verifier', dossier_ref: { numeroAvis: '111' }, pieces: [{ filename: 'recu.pdf', attachmentId: 'a1' }] })));
+// Amende traitée → pas de multi-sélection.
+t('amende traitée → pas de multi-sélection',
+  !/data-amendemulti/.test(A.detailHtml({ id: 'AVm3', message_id: 'm3', domaine: 'amende', action: 'a_verifier', statut: 'applique', dossier_ref: { numeroAvis: '111' }, pieces: [{ filename: 'avis.pdf', attachmentId: 'a1' }, { filename: 'recu.pdf', attachmentId: 'a2' }] })));
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
