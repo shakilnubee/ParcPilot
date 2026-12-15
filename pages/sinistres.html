@@ -1748,12 +1748,16 @@
     const kv = v => (v == null) ? td : `<span${v === 0 ? ' style="color:#047857"' : ''}>${eur(v)}</span>`;
     const _chip = sinStatutChip(fin, dv, cur);
     const chipLbl = _chip.lbl, chipCol = _chip.col;
-    // Compteur « Documents » = TOUTES les pièces du dossier : courrier + constat + factures/devis + photos
-    // (source unique, même logique que la liste unifiée du tab Documents).
-    const _nFact = (g.lines || []).filter(l => l && (l.url || (l.fileId && !/^IMP-/.test(String(l.fileId))))).length;
-    let _nPhotos = 0;
-    try { const _sub = 'sin:' + g.key, _s = new Set(); _nPhotos = (sinDocs || []).filter(d => d && d.type === 'sinistre-doc' && isImg(d.url) && docSub(d.id) === _sub && !_s.has(String(d.url)) && _s.add(String(d.url))).length; } catch (e) {}
-    const nDocs = sinDocUrls(dv, 'courrier').length + sinDocUrls(dv, 'constat').length + _nFact + _nPhotos;
+    // Compteur « Documents » = pièces DISTINCTES du dossier : courrier + constat + factures/devis + photos.
+    // ⚠️ Dédoublonnage PAR URL (source unique, même logique que l'affichage) : la photo de déclaration QR est
+    // stockée à la fois comme fileId de la ligne sinistre ET comme document → sans ce Set elle comptait 2×.
+    const _urlOf = (l) => { if (!l) return ''; if (l.url) return l.url; const id = l.fileId; if (!id || /^IMP-/.test(String(id))) return ''; return /^https?:\/\//.test(String(id)) ? id : ('https://drive.google.com/file/d/' + id + '/view'); };
+    const _docSet = new Set();
+    sinDocUrls(dv, 'courrier').forEach(u => { if (u) _docSet.add(String(u)); });
+    sinDocUrls(dv, 'constat').forEach(u => { if (u) _docSet.add(String(u)); });
+    (g.lines || []).forEach(l => { const u = _urlOf(l); if (u) _docSet.add(String(u)); });
+    try { const _sub = 'sin:' + g.key; (sinDocs || []).forEach(d => { if (d && d.type === 'sinistre-doc' && isImg(d.url) && docSub(d.id) === _sub && d.url) _docSet.add(String(d.url)); }); } catch (e) {}
+    const nDocs = _docSet.size;
     const toneCss = { do: 'sin-cta-do', wait: 'sin-cta-wait', done: 'sin-cta-done' };
     const tab = sinDetailTab || 'fin';
     const tabBtn = (id, label) => `<button type="button" class="sin-dtab2${tab === id ? ' on' : ''}" data-key="${g.key}" data-tab="${id}">${label}</button>`;
