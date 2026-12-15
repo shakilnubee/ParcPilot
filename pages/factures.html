@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261215c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261215d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Factures — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261215c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261215d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261215c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261215d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261215c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261215d">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -639,8 +639,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261215c"></script>
-<script src="../assets/js/supabase-client.js?v=20261215c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261215d"></script>
+<script src="../assets/js/supabase-client.js?v=20261215d"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -656,13 +656,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261215c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261215d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261215c"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261215c"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261215c" defer></script>
+<script src="../assets/js/app.min.js?v=20261215d"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261215d"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261215d" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1830,6 +1830,10 @@
     // Garde-fou multi-sociétés : en vue « Toutes les sociétés », exiger de choisir LA société d'abord
     // (sinon la facture serait rattachée à PXP par défaut, en silence).
     if (FP.exigeSocieteChoisie && !FP.exigeSocieteChoisie("d'ajouter une facture")) return;
+    // ⚠️ ISOLATION MULTI-SOCIÉTÉS — si on enregistre depuis un mail « À vérifier » (Gmail), la facture
+    // ET son PDF doivent être rattachés à la société DU MAIL (av.societe), jamais à la société ACTIVE
+    // (un CEO voit les mails de toutes les sociétés via la RLS → la société active peut être différente).
+    const _destSoc = (_faGmailAv && _faGmailAv.societe && _faGmailAv.societe !== '__all__') ? _faGmailAv.societe : null;
     // Normalise « 1 466,48 » / « 1466.48 » → 1466.48
     const num = (n) => { const v = parseFloat(String(n == null ? '' : n).replace(/\s/g, '').replace(',', '.')); return isNaN(v) ? null : v; };
     const ttc = num($('fa-ttc').value);
@@ -1851,7 +1855,7 @@
     if (_faFile && FP.uploadScan) {
       try {
         faWorking('Enregistrement du document en ligne…');
-        const url = await FP.uploadScan(_faFile, 'factures');
+        const url = await FP.uploadScan(_faFile, 'factures', _destSoc ? { societe: _destSoc } : undefined);
         if (url) { fileId = url; fileName = _faFile.name; }
         else fileUploadFailed = true;   // upload non abouti → facture gardée mais document non joint
       } catch (e) { console.warn('[facture upload]', e); fileUploadFailed = true; }
@@ -1876,10 +1880,27 @@
       fileId,
       fileName,
     };
+    // ⚠️ ISOLATION — rattache explicitement la facture à la société du mail (sinon stampSociete
+    // retomberait sur la société ACTIVE, cf. _destSoc plus haut).
+    if (_destSoc) newF.societe = _destSoc;
     // Anti-doublon : ne pas ajouter deux fois la même facture (n° + montant, ou fournisseur+TTC+date).
     // ⚠️ Même si la facture existe déjà, on RELANCE l'extraction des transactions (idempotente) → une facture
     //    de relevé importée sans détail (ex. DKV via Gmail) voit ses transactions complétées sans doublon.
-    if (FP.dupe && !(await FP.dupe.confirmAdd('factures', newF, data.factures))) {
+    // ⚠️ ANTI-DOUBLON scopé à la société DU MAIL (Gmail) : sinon on comparerait la nouvelle facture à la
+    // liste de la société ACTIVE (cache local) → un vrai doublon dans la société du mail passerait inaperçu,
+    // et une facture d'une AUTRE société au même n°+TTC donnerait un faux doublon. On interroge donc la
+    // table pour la société de destination.
+    let _dupeList = data.factures;
+    if (_destSoc && FP.supabase) {
+      try {
+        const _dq = await FP.supabase.from('factures')
+          .select('id,numero_facture,fournisseur,montant_ttc,date,file_id,vehicule_immat').eq('societe', _destSoc);
+        if (_dq && !_dq.error && Array.isArray(_dq.data)) {
+          _dupeList = _dq.data.map(function (r) { return { id: r.id, numeroFacture: r.numero_facture, fournisseur: r.fournisseur, montantTTC: r.montant_ttc, date: r.date, fileId: r.file_id, vehiculeImmat: r.vehicule_immat }; });
+        }
+      } catch (e) { console.warn('[gmail fac dedup scope]', e); }
+    }
+    if (FP.dupe && !(await FP.dupe.confirmAdd('factures', newF, _dupeList))) {
       try { _factureExtrairePrestaTx(newF.numeroFacture, newF.fournisseur || '', _faFile); } catch (e) {}
       // ⚠️ Audit 14/12 : refuser un doublon au milieu d'un lot multi-factures Gmail ne doit pas BLOQUER la
       // file (avant : return sec → pièces suivantes jamais proposées, mail jamais clôturé). La pièce refusée
@@ -1890,13 +1911,14 @@
         try { sessionStorage.removeItem('fp_gmailfac'); } catch (e) {}
         const done = (av.done || []).slice(); if (done.indexOf(av.attachmentId) === -1) done.push(av.attachmentId);
         const st = facQueueState(av.queue, done);
+        let _markFailedD = false;
         try {
           if (FP.supabase) {
             if (st.allDone) { const up = await FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', av.avId); if (up && up.error) throw new Error(up.error.message || 'MAJ refusée'); }
             else { await persistFacProgress(av.avId, { total: st.total, done: done }); }
           }
-        } catch (e) { console.warn('[gmail fac queue dup]', e); }
-        if (st.allDone) { hideFacQueueBanner(); gmailFactureNote('✓ Doublon ignoré (déjà enregistrée) — toutes les pièces sélectionnées sont traitées, mail traité.', '#047857', null); }
+        } catch (e) { console.warn('[gmail fac queue dup]', e); _markFailedD = true; }
+        if (st.allDone) { hideFacQueueBanner(); gmailFactureNote(_markFailedD ? '⚠️ Doublon ignoré (déjà enregistrée), mais le mail n’a pas pu être marqué « traité » — il reste dans « À vérifier ». Réessaie.' : '✓ Doublon ignoré (déjà enregistrée) — toutes les pièces sélectionnées sont traitées, mail traité.', _markFailedD ? '#B45309' : '#047857', null); }
         else {
           gmailFactureNote('Doublon ignoré (déjà enregistrée) — passage à la pièce suivante…', '#B45309', null);
           const nextInfo = { avId: av.avId, societe: av.societe, messageId: av.messageId, queue: av.queue, facProgress: { total: st.total, done: done }, prefill: {} };
@@ -1907,8 +1929,15 @@
       return;
     }
     if (FP.history && FP.history.commit) FP.history.commit();
-    data.factures.push(newF);
-    if (newF.type !== 'leasing') factures.push(newF); // `factures` = vue de cette page (hors leasing)
+    // ⚠️ ISOLATION — ne pousser dans les listes VISIBLES de la page (société active) que si la facture
+    // appartient bien à la société active ; une facture d'un mail d'une AUTRE société est enregistrée
+    // (ci-dessous) mais ne doit pas apparaître dans le tableau courant tant qu'on n'ouvre pas sa société.
+    const _activeSoc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+    const _belongsActive = !_destSoc || _destSoc === _activeSoc || _activeSoc === '__all__';
+    if (_belongsActive) {
+      data.factures.push(newF);
+      if (newF.type !== 'leasing') factures.push(newF); // `factures` = vue de cette page (hors leasing)
+    }
     FP.persist.insert('factures', newF);
     // Entretien / réparation liée à un véhicule → met à jour sa fiche : dernière révision (date)
     // + km. « Prochaine révision » se recalcule alors toute seule dans la fiche véhicule.
@@ -1971,6 +2000,10 @@
         const nextInQueue = st.next;
         const allMailDone = st.allDone;                                       // toutes les pièces cochées traitées
         const doneInQueue = st.doneInQueue;
+        // ⚠️ ÉCHEC NON SILENCIEUX : la facture + son PDF SONT enregistrés (durables, FP.persist) ; seul le
+        // marquage « traité » du mail (ou la sauvegarde de progression) peut échouer. On ne doit JAMAIS
+        // afficher « mail traité » si la MAJ a raté (sinon le statut réel diverge de ce qu'on dit à l'user).
+        let _markFailed = false;
         try {
           if (FP.supabase) {
             if (allMailDone) {
@@ -1980,14 +2013,21 @@
               await persistFacProgress(av.avId, { total: total, done: done });   // reprise possible même après navigation
             }
           }
-        } catch (e) { console.warn('[gmail fac queue]', e); }
+        } catch (e) { console.warn('[gmail fac queue]', e); _markFailed = true; }
         if (allMailDone) {
           hideFacQueueBanner();
-          gmailFactureNote(total > 1
-            ? ('✓ Les ' + total + ' factures sélectionnées sont enregistrées — mail traité.')
-            : '✓ Facture enregistrée — mail traité.', '#047857', newF.fileId);
+          if (_markFailed) {
+            gmailFactureNote('⚠️ ' + (total > 1 ? ('Les ' + total + ' factures sont enregistrées') : 'Facture enregistrée') + ', mais le mail n’a pas pu être marqué « traité » — il reste dans « À vérifier ». Réessaie.', '#B45309', newF.fileId);
+          } else {
+            gmailFactureNote(total > 1
+              ? ('✓ Les ' + total + ' factures sélectionnées sont enregistrées — mail traité.')
+              : '✓ Facture enregistrée — mail traité.', '#047857', newF.fileId);
+          }
         } else {
-          gmailFactureNote('✓ Facture ' + doneInQueue + ' sur ' + total + ' enregistrée — passage à la suivante…', '#047857', newF.fileId);
+          gmailFactureNote(_markFailed
+            ? ('⚠️ Facture ' + doneInQueue + ' sur ' + total + ' enregistrée, mais la progression n’a pas pu être sauvegardée — recharge si le lot ne reprend pas.')
+            : ('✓ Facture ' + doneInQueue + ' sur ' + total + ' enregistrée — passage à la suivante…'),
+            _markFailed ? '#B45309' : '#047857', newF.fileId);
           const nextInfo = { avId: av.avId, societe: av.societe, messageId: av.messageId, queue: av.queue, facProgress: { total: total, done: done }, prefill: {} };
           try { sessionStorage.setItem('fp_gmailfac', JSON.stringify(nextInfo)); } catch (e) {}
           setTimeout(function () { openGmailFacture(nextInfo); }, 700);   // ouvre la suivante sans repasser par la liste
