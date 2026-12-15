@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261215d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261215e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Amendes — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261215d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261215e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261215d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261215e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261215d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261215e">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -667,8 +667,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261215d"></script>
-<script src="../assets/js/supabase-client.js?v=20261215d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261215e"></script>
+<script src="../assets/js/supabase-client.js?v=20261215e"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -684,12 +684,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261215d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261215e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261215d"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261215d" defer></script>
+<script src="../assets/js/app.min.js?v=20261215e"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261215e" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -4296,6 +4296,21 @@
     const markApplique = () => {
       try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {}
     };
+    // Avis cochés dans « À vérifier » (multi-sélection commune) → joints à l'amende CIBLE si elle n'a pas déjà
+    // d'avis (best-effort, non bloquant ; société FIGÉE = celle du mail, cf. isolation). On conserve un avis existant.
+    const attachAvisPieces = async (a) => {
+      try {
+        const list = Array.isArray(info.avisPieces) ? info.avisPieces : [];
+        if (!list.length || !a || a.avisUrl) return;   // déjà un avis joint → on garde l'existant (jamais d'écrasement)
+        const p = list[0]; if (!p || !p.attachmentId) return;
+        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: p.attachmentId, societe: info.societe } });
+        const d = r && r.data; if (!d || !d.ok || !d.dataB64) return;
+        const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const avFile = new File([bytes], p.filename || 'avis.pdf', { type: d.mimeType || 'application/pdf' });
+        const url = await FP.uploadScan(avFile, 'avis', { name: a.numeroAvis ? ('avis-' + a.numeroAvis) : '', societe: info.societe });
+        if (url) { if (FP.history) FP.history.commit(); a.avisUrl = url; FP.persist.update('amendes', a.id, { avisUrl: url }); try { renderTable(); } catch (e) {} try { openDrawer(a.id); } catch (e) {} if (FP.toast) FP.toast('Avis joint à l\'amende.'); }
+      } catch (e) { console.warn('[gmail justif avis]', e); }
+    };
     const normA = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const normMontant = (a) => (a.majoree && a.montantMajore) ? Number(a.montantMajore) : (Number(a.montant) || 0);
     // Panneau de RATTACHEMENT : ouvre la fiche + APERÇU du reçu (PDF déjà en mémoire, aucun re-téléchargement)
@@ -4445,7 +4460,7 @@
       // Amende cible par n° d'avis (si connu) — sinon on fait choisir.
       let target = null;
       if (info.numeroAvis) { const n = normA(info.numeroAvis); target = (data.amendes || []).find(x => normA(x.numeroAvis) === n) || null; }
-      if (target) { await applyTo(target, file); return; }
+      if (target) { await attachAvisPieces(target); await applyTo(target, file); return; }
       let montantPaye = null;
       try { if (typeof extractJustifInfo === 'function') { const inf = await extractJustifInfo(file); montantPaye = inf && inf.montantPaye; } } catch (e) {}
       justifPicker(file, montantPaye);

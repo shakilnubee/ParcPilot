@@ -149,6 +149,11 @@
     var facPresta = (it.domaine === 'facture') ? A.prestataireDeFacture(it) : null;
     var facMulti = (it.domaine === 'facture' && !facPresta && !traite && !retire && A.facAttachments(it).length >= 2);
     var facPrg = facMulti ? A.facProgress(it) : null;
+    // AMENDE à plusieurs pièces (avis + justificatif de paiement, ou plusieurs avis) → MULTI-sélection
+    // COMMUNE : cocher les pièces + rôle par pièce (Avis / Justificatif), puis « Traiter les pièces
+    // sélectionnées (N) » — remplace l'ancien « Importer celle-ci » (qui ne gardait qu'une pièce).
+    var amendeMulti = (it.domaine === 'amende' && !traite && !retire
+      && cls.pieces.filter(function (p) { return p.attachmentId; }).length >= 2);
     var nSel = 0;
     var piecesHtml;
     if (!pieces.length) {
@@ -189,6 +194,28 @@
       piecesHtml = '<div class="gav-pcm-head"><button type="button" class="gav-pcm-all" data-all="0">☑︎ Tout sélectionner</button>'
         + '<span class="gav-muted" style="font-size:.74rem">Coche les pièces à rattacher et vérifie leur rubrique.</span></div>'
         + '<div class="gav-pcm-list">' + rows + '</div>';
+    } else if (amendeMulti) {
+      // Rôle par pièce : Avis de contravention vs Justificatif de paiement (auto-détecté au nom, corrigeable).
+      var aropts = function (role) {
+        return [['avis', '🅿️ Avis de contravention'], ['justificatif', '🧾 Justificatif de paiement']]
+          .map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === role ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('');
+      };
+      var aRows = cls.pieces.map(function (p) {
+        var hasPdf = !!p.attachmentId;
+        var role = A.amendePieceRole(p.filename);
+        var checked = hasPdf;   // toutes les pièces PDF cochées par défaut
+        if (checked) nSel++;
+        return '<div class="gav-pcm' + (checked ? ' sel' : '') + '">'
+          + '<label class="gav-pcm-chk"><input type="checkbox" class="gav-pcm-sel" data-i="' + p.idx + '"' + (checked ? ' checked' : '') + (hasPdf ? '' : ' disabled') + '></label>'
+          + '<div class="gav-pcm-main"><div class="gav-pc-name">' + esc(p.filename) + '</div>'
+          +   (hasPdf ? '<select class="gav-pcm-role" data-i="' + p.idx + '" title="Rôle de la pièce — corrige si besoin">' + aropts(role) + '</select>' : '<span class="gav-pc-no">pas de PDF</span>')
+          + '</div>'
+          + (hasPdf ? '<button type="button" class="gav-pc-open" data-piece="' + p.idx + '">👁 Ouvrir</button>' : '')
+          + '</div>';
+      }).join('');
+      piecesHtml = '<div class="gav-pcm-head"><button type="button" class="gav-pcm-all" data-all="0">☑︎ Tout sélectionner</button>'
+        + '<span class="gav-muted" style="font-size:.74rem">Coche les pièces à traiter. Le justificatif passe l’amende « payée » si le règlement est confirmé ; l’avis est joint à l’amende.</span></div>'
+        + '<div class="gav-pcm-list">' + aRows + '</div>';
     } else {
       piecesHtml = '<div class="gav-pc-list">' + cls.pieces.map(function (p) {
           var isSel = (p.idx === cls.factureIdx);
@@ -231,7 +258,7 @@
         + '</div>' + A._statutMenuHtml(it) + '<div class="gav-reprise" id="gav-reprise" hidden></div>';
     } else {
       actions = '<div class="gav-d-actions">'
-        + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '"' + (sinMulti ? ' data-sinmulti="1"' : (facMulti ? ' data-facmulti="1"' : '')) + '>' + esc(sinMulti ? ('📎 Rattacher les pièces sélectionnées (' + nSel + ')') : (facMulti ? ('🧾 Vérifier les factures sélectionnées (' + nSel + ')') : A.actionBtnLabel(it))) + '</button>'
+        + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '"' + (sinMulti ? ' data-sinmulti="1"' : (facMulti ? ' data-facmulti="1"' : (amendeMulti ? ' data-amendemulti="1"' : ''))) + '>' + esc(sinMulti ? ('📎 Rattacher les pièces sélectionnées (' + nSel + ')') : (facMulti ? ('🧾 Vérifier les factures sélectionnées (' + nSel + ')') : (amendeMulti ? ('🧾 Traiter les pièces sélectionnées (' + nSel + ')') : A.actionBtnLabel(it)))) + '</button>'
         // Entretien d'un véhicule en LEASING pris en charge par le loueur (inclus au loyer) : enregistrer
         // l'intervention dans le carnet SANS créer de facture. Choix laissé à l'utilisateur (le fait qu'un
         // montant figure / qu'un véhicule soit en leasing ne suffit pas à décider — on propose les 2 actions).
@@ -772,6 +799,7 @@
       });
       var g = host.querySelector('.gav-go[data-sinmulti="1"]'); if (g) g.textContent = '📎 Rattacher les pièces sélectionnées (' + n + ')';
       var gf = host.querySelector('.gav-go[data-facmulti="1"]'); if (gf) gf.textContent = '🧾 Vérifier les factures sélectionnées (' + n + ')';
+      var ga = host.querySelector('.gav-go[data-amendemulti="1"]'); if (ga) ga.textContent = '🧾 Traiter les pièces sélectionnées (' + n + ')';
       var allBtn = host.querySelector('.gav-pcm-all');
       if (allBtn) { var total = chks.length; var allOn = (n >= total && total > 0); allBtn.dataset.all = allOn ? '1' : '0'; allBtn.textContent = allOn ? '☐ Tout désélectionner' : '☑︎ Tout sélectionner'; }
     };
@@ -802,6 +830,18 @@
         });
         if (!picks.length) { err('Coche au moins une facture à vérifier.'); return; }
         A.verifierFacturesMulti(host, sel, picks); return;
+      }
+      if (go.dataset.amendemulti === '1') {   // AMENDE : traiter les pièces cochées selon leur rôle (avis / justificatif)
+        var apicks = [];
+        host.querySelectorAll('.gav-pcm-sel').forEach(function (c) {
+          if (!c.checked || c.disabled) return;
+          var i = Number(c.dataset.i); var p = (sel.pieces || [])[i]; if (!p || !p.attachmentId) return;
+          var rsel = host.querySelector('.gav-pcm-role[data-i="' + i + '"]');
+          var role = (rsel && rsel.value) || A.amendePieceRole(p.filename);
+          apicks.push({ idx: i, attachmentId: p.attachmentId, filename: p.filename || ('piece-' + (i + 1) + '.pdf'), role: role });
+        });
+        if (!apicks.length) { err('Coche au moins une pièce à traiter.'); return; }
+        A.traiterAmendeMulti(host, sel, apicks); return;
       }
       A.action(host, sel);
     });
@@ -1054,6 +1094,37 @@
     try { sessionStorage.setItem('fp_gmailamende', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }
     try { location.href = 'amendes.html?gmailamende=' + encodeURIComponent(it.id); }
+    catch (e) { err('Navigation impossible.'); }
+  };
+
+  // Rôle d'une pièce d'un mail d'AMENDE : justificatif de paiement vs avis de contravention (détecté au nom).
+  A.amendePieceRole = function (filename) {
+    return /justif|re[çc]u|r[eè]glement|paiement|quittance|preuve|confirmation/i.test(A._norm(filename)) ? 'justificatif' : 'avis';
+  };
+  // Traite les pièces COCHÉES d'un mail d'amende selon leur rôle (multi-sélection commune) :
+  //  • ≥1 justificatif de paiement → parcours « rattacher le reçu » (→ payée si règlement confirmé), et les
+  //    AVIS cochés sont joints à la MÊME amende (avisUrl, sans écraser un avis déjà présent) ;
+  //  • uniquement des avis → parcours avis existant (scan / ouverture ; multi-avis déjà géré).
+  A.traiterAmendeMulti = function (host, it, picks) {
+    var justifs = picks.filter(function (p) { return p.role === 'justificatif'; });
+    var avis = picks.filter(function (p) { return p.role === 'avis'; });
+    if (justifs.length) { A.rattacherJustifAvecAvis(host, it, justifs[0], avis); return; }
+    A.verifierAmende(host, it);   // uniquement des avis → parcours avis (un ou plusieurs)
+  };
+  // Rattache un justificatif de paiement à l'amende cible (par n° d'avis) + joint les avis cochés (avisUrl).
+  A.rattacherJustifAvecAvis = function (host, it, justif, avisPicks) {
+    var ref = it.dossier_ref || {};
+    if (!it.message_id) { err('Mail indisponible — réessaie.'); return; }
+    var payload = {
+      avId: it.id, societe: A.societeDe(it), messageId: it.message_id,
+      attachmentId: justif.attachmentId, filename: justif.filename || 'justificatif.pdf',
+      numeroAvis: ref.numeroAvis || '', dossierId: ref.dossierId || '', review: true,
+      // Avis cochés → joints à l'amende cible (avisUrl) si elle n'en a pas déjà (best-effort, amendes.html).
+      avisPieces: (avisPicks || []).map(function (p) { return { attachmentId: p.attachmentId, filename: p.filename }; })
+    };
+    try { sessionStorage.setItem('fp_gmailjustif', JSON.stringify(payload)); }
+    catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+    try { location.href = 'amendes.html?gmailjustif=' + encodeURIComponent(it.id); }
     catch (e) { err('Navigation impossible.'); }
   };
 
