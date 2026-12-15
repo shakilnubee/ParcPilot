@@ -3616,7 +3616,7 @@
         if (nbFail > 0) { try { FP.notifyError('⚠️ ' + nbFail + ' photo(s) n\'ont PAS pu être envoyées (connexion / stockage). Rouvre le dossier et réessaie de les joindre.'); } catch (e) {} }
         // NOTIFICATION « Dossier sinistre créé » au gestionnaire (n° dossier + lien + rapport PDF joint).
         // Non bloquant (le dossier existe déjà), une seule fois par dossier, échec visible + relançable.
-        try { notifyDossierCree(fact, _dv || {}, immat, _srcDecl); } catch (e) { console.warn('[notif dossier]', e); }
+        try { notifyDossierCree(fact, _dv || {}, immat, _srcDecl, newDocs); } catch (e) { console.warn('[notif dossier]', e); }
       } catch (e) {
         console.error('[sin declare]', e);
         setSt('⚠️ Erreur — réessaie.', '#B91C1C');
@@ -3627,7 +3627,7 @@
     // Destinataires = l'adresse d'envoi de la société (mailExpediteur) + l'e-mail du gestionnaire qui crée le
     // dossier (FP.userEmail) ; la copie systématique (mailCopie) est ajoutée par FP.sendEmail. Le CEO voit tout
     // via l'adresse société. Non bloquant (le dossier existe déjà), UNE fois par dossier, échec visible + relançable.
-    async function notifyDossierCree(fact, dv, immat, srcDecl) {
+    async function notifyDossierCree(fact, dv, immat, srcDecl, docs) {
       try {
         if (!fact || !fact.id || !(window.FP && FP.sendEmail)) return;
         if (!window._sinNotified) window._sinNotified = new Set();
@@ -3648,6 +3648,12 @@
           tiers: (srcDecl && srcDecl.tiers) || '',
           conducteur: (dv && dv.conducteur) || (srcDecl && srcDecl.conducteur) || ''
         };
+        // ⚠️ PIÈCES JOINTES DU DOSSIER → le PDF doit inclure les photos/constats du conducteur. On s'appuie
+        // sur les docs RÉELLEMENT créés pour CE dossier (newDocs : constats/photos déposés + photos de la
+        // déclaration QR) → aucune fuite d'un autre dossier, et le rapport est généré APRÈS leur rattachement.
+        const atts = (Array.isArray(docs) ? docs : []).filter(d => d && d.url)
+          .map(d => ({ url: d.url, label: d.label || '', isConstat: /constat/i.test(d.label || '') }));
+        if (atts.length) dd.attachments = atts;
         let pdf = null;
         try { pdf = await DeclCond.exportPdf(dd, null, { returnBase64: true }); } catch (e) { pdf = null; }
         const ref = 'SIN-' + String(plaque).replace(/[^A-Za-z0-9]/g, '').toUpperCase() + '-' + String(dd.created_at).slice(0, 10).replace(/-/g, '');
@@ -3672,6 +3678,8 @@
           await FP.sendEmail(msg);
           window._sinNotified.add(fact.id);
           if (FP.toast) FP.toast('📧 Notification « dossier créé » envoyée au gestionnaire.');
+          // Point 3 : si une photo n'a pas pu être incluse au PDF, on l'indique (régénérable via « Rapport PDF »).
+          if (pdf && pdf.failed && pdf.failed.length && FP.notifyError) { try { FP.notifyError('Dossier notifié, mais ' + pdf.failed.length + ' photo(s) absentes du PDF : ' + pdf.failed.slice(0, 4).join(', ') + '. Régénère-le via « Rapport PDF » sur le dossier.'); } catch (e) {} }
         } catch (e) {
           let retry = false; try { retry = FP.confirm ? await FP.confirm('La notification e-mail du dossier n\'a pas pu partir :\n' + (e.message || e) + '\n\nRéessayer maintenant ?') : false; } catch (_) {}
           if (retry) { try { await FP.sendEmail(msg); window._sinNotified.add(fact.id); if (FP.toast) FP.toast('📧 Notification envoyée.'); return; } catch (e2) {} }
@@ -3940,6 +3948,12 @@
           <a href="#" class="drive-file-preview" data-drive-open="${escapeHtml(u)}" title="Voir la facture">${isImg(u) ? `<img data-sign="${escapeHtml(u)}" loading="lazy" alt="">` : `<i data-lucide="file-text"></i>`}</a>
           <div class="drive-file-name" title="${escapeHtml((f.description || '') + ' ' + (f.fournisseur || ''))}">🧾 ${escapeHtml(f.description || f.fournisseur || 'Facture')}${f.montantTTC ? (' · ' + FP.euroPrecis(f.montantTTC)) : ''}</div>
         </div>`; };
+      // Tuile lecture seule (ancienne photo de déclaration présente uniquement sur la ligne sinistre, sans
+      // document propre) — jamais de bouton supprimer (la photo appartient à l'incident lui-même).
+      const roTile = (d) => { const u = escapeHtml(d.url || ''); return `<div class="drive-file">
+          <a href="#" class="drive-file-preview" data-drive-open="${u}" title="Voir ${escapeHtml(d.label || 'le fichier')}">${isImg(d.url) ? `<img data-sign="${u}" loading="lazy" alt="">` : `<i data-lucide="file-text"></i>`}</a>
+          <div class="drive-file-name" title="${escapeHtml(d.label || '')}">${escapeHtml(d.label || 'fichier')}</div>
+        </div>`; };
       const folderTile = (name, sub, nav, col) => `<div class="drive-folder" data-nav="${escapeHtml(nav)}" style="position:relative${col ? (';background:' + col) : ''}"><i data-lucide="folder" class="drive-folder-ic"></i><div class="drive-folder-name">${escapeHtml(name)}</div><div class="drive-folder-count">${escapeHtml(sub)}</div></div>`;
       const uploadTile = `<button type="button" class="drive-upload" id="drive-add"><i data-lucide="upload-cloud"></i><span>Ajouter des photos / constats</span></button>`;
       const fileInput = '<input type="file" id="drive-file-input" accept="image/*,application/pdf" multiple class="hidden">';
@@ -3988,15 +4002,30 @@
         // UN sinistre : ses factures sinistre + ses photos/constats + ajout
         const y = p[1], key = p[2];
         const g = sinGroups.find(x => String(x.key) === String(key));
-        const facts = g ? g.lines.filter(l => factDocUrl(l)) : [];
+        // ⚠️ DÉDOUBLONNAGE PAR URL (jamais par nom de fichier) : la photo de déclaration QR est stockée À LA
+        // FOIS comme fichier de la ligne sinistre (fileId) ET comme document « Photo déclaration conducteur »
+        // → sans ce garde, la MÊME image sortait en 2 tuiles (« Voir la facture » + « Voir Photo… »). On ne
+        // garde comme FACTURE que les vraies factures/devis : une ligne-image sans montant et hors stade
+        // « devis » = la photo (affichée une seule fois, côté photos, avec son vrai libellé).
+        const _declImg = (l) => { const u = factDocUrl(l); return !!(u && isImg(u) && !(Number(l.montantTTC) > 0) && stageOf(l.id) !== 'devis'); };
+        const facts = g ? g.lines.filter(l => factDocUrl(l) && !_declImg(l)) : [];
         // Photos rattachées à CE sinistre (docSub = "sin:<clé>") ; + repli : si c'est le SEUL sinistre de l'année,
         // on y montre aussi les anciennes photos rangées par année (docSub = année) pour ne rien perdre.
         const onlyOne = sinGroups.filter(x => yearOf(x.rep.date) === y).length === 1;
         // Photos de CE sinistre : rangées "sin:<clé>" (nouvelles) ; + si c'est le SEUL sinistre de l'année,
         // on y montre aussi les photos rangées par année ET les photos SANS rangement (ex. QR, "Déposer la
-        // facture") pour ne rien perdre.
-        const photos = vehPhotos.filter(d => { const s = docSub(d.id); return s === ('sin:' + key) || (onlyOne && (s === y || !s)); });
-        const rows = facts.map(factTile).join('') + photos.map(fileTile).join('');
+        // facture") pour ne rien perdre. Dédupliquées par URL — et jamais en double avec une facture.
+        const _seenU = new Set(facts.map(f => String(factDocUrl(f))));
+        const photos = vehPhotos.filter(d => {
+          const s = docSub(d.id); if (!(s === ('sin:' + key) || (onlyOne && (s === y || !s)))) return false;
+          const u = String(d.url || ''); if (!u || _seenU.has(u)) return false; _seenU.add(u); return true;
+        });
+        // Anti-perte : une photo de déclaration présente UNIQUEMENT sur la ligne (pas de document de même URL)
+        // est affichée en lecture seule, sans jamais doublonner un document déjà listé.
+        const declOnly = (g ? g.lines.filter(_declImg) : [])
+          .filter(l => { const u = String(factDocUrl(l)); return !!(u && !_seenU.has(u) && (_seenU.add(u), true)); })
+          .map(l => ({ url: factDocUrl(l), label: 'Photo déclaration conducteur' }));
+        const rows = facts.map(factTile).join('') + photos.map(fileTile).join('') + declOnly.map(roTile).join('');
         view.innerHTML = '<div class="text-xs text-slate-500 mb-3">💥 ' + escapeHtml(g ? incLabel(g) : 'Sinistre') + ' — factures &amp; photos. Les factures viennent de la fiche sinistre ; ajoute ici les photos / constats.</div>'
           + '<div class="drive-grid fp-gallery">' + uploadTile + rows + '</div>' + fileInput;
       }
@@ -4643,12 +4672,13 @@
           ]);
           y += 1;
         }
-        // 1) Récupération + classement (une seule requête réseau par pièce).
-        const imgs = [], pdfs = [];
+        // 1) Récupération + classement (une seule requête réseau par pièce). Les pièces non récupérées
+        //    (réseau / stockage) sont tracées → on INDIQUE lesquelles au lieu de les perdre en silence.
+        const imgs = [], pdfs = [], failed = [];
         for (const a of atts) {
           let src = a.url; try { if (FP.signedScanUrl) src = await FP.signedScanUrl(a.url, 3600); } catch (e) {}
-          let blob = null; try { const r = await fetch(src); blob = await r.blob(); } catch (e) { continue; }
-          if (!blob) continue;
+          let blob = null; try { const r = await fetch(src); blob = await r.blob(); } catch (e) { failed.push(a.label || a.url); continue; }
+          if (!blob) { failed.push(a.label || a.url); continue; }
           const isPdf = (blob.type && /pdf/i.test(blob.type)) || /\.pdf(\?|$)/i.test(String(a.url));
           if (isPdf) { pdfs.push({ blob, url: a.url, label: a.label || '', isConstat: !!a.isConstat }); }
           else { let du = null; try { du = await blobToDataUrl(blob); } catch (e) {} if (du && /^data:image\//i.test(du)) imgs.push(du); }
@@ -4662,7 +4692,7 @@
           if (props) {
             const availW = pw - 2 * M;
             if (y + 14 + 90 > ph - 16) { doc.addPage(); y = M + 6; } // garde la photo grande (≥ 90 mm)
-            section('Pièce jointe — photo');
+            section(isSin ? 'Photos du sinistre' : 'Pièce jointe — photo');
             const availH = ph - 16 - y;
             let w = availW, h = w * props.height / props.width;
             const capH = Math.min(availH, 200);
@@ -4678,7 +4708,7 @@
         } else if (imgs.length > 1) {
           const availW = pw - 2 * M, gap = 5, cols = 2, cellW = (availW - gap * (cols - 1)) / cols, cellH = 68;
           if (y + 14 + cellH > ph - 16) { doc.addPage(); y = M + 6; }
-          section('Pièces jointes — photos (' + imgs.length + ')');
+          section((isSin ? 'Photos du sinistre' : 'Pièces jointes — photos') + ' (' + imgs.length + ')');
           let col = 0, rowTop = y;
           for (let i = 0; i < imgs.length; i++) {
             let props; try { props = doc.getImageProperties(imgs[i]); } catch (e) { continue; }
@@ -4752,8 +4782,11 @@
         if (opts.returnBase64) {
           // base64 brut (sans préfixe data:) pour l'attachement e-mail (send-email → Resend).
           const b64 = String(doc.output('datauristring')).split(',')[1] || '';
-          return { filename: fname, base64: b64 };
+          return { filename: fname, base64: b64, failed: failed };
         }
+        // Génération DEPUIS la fiche (bouton « Rapport PDF ») : si une pièce n'a pas pu être incluse, on le
+        // dit clairement (quelle pièce) — le reste du rapport reste complet et régénérable.
+        if (failed.length && FP.notifyError) { try { FP.notifyError('⚠️ ' + failed.length + ' pièce(s) non incluses au PDF (illisibles / indisponibles) : ' + failed.slice(0, 4).join(', ') + (failed.length > 4 ? '…' : '') + '. Le reste du rapport est complet.'); } catch (e) {} }
         doc.save(fname);
       } catch (e) { if (opts.returnBase64) return null; FP.notifyError('Échec de la génération du PDF : ' + (e && e.message || e)); }
       finally { if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; } }

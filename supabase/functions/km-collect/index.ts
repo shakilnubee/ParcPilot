@@ -722,18 +722,55 @@ async function sendDeclEmail(
     const esc = (x: unknown) => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const lien = "https://parc-pilot.fr/pages/sinistres.html";
     const resume = String(rec.description || "").slice(0, 600);
-    const html = '<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0f1e3d">'
-      + '<div style="background:#0F1626;color:#fff;padding:18px 20px;border-radius:12px 12px 0 0">'
-      + '<div style="font-weight:800;font-size:17px">🚨 ' + esc(titre) + '</div></div>'
-      + '<div style="border:1px solid #E3E8F0;border-top:none;border-radius:0 0 12px 12px;padding:18px 20px;font-size:14px;line-height:1.6">'
-      + 'Un conducteur vient de faire une déclaration depuis le QR de son véhicule.<br><br>'
+    // ===== Gabarit « charte Parc Pilot » (identique à FP.mailBrand / mail « Dossier créé ») =====
+    // En-tête sombre + lueur orange douce (repli couleur unie #0A0E1A pour Outlook), plaque « héros »
+    // (bande UE bleue ★★★ + F), fine ligne orange, corps sombre lisible, PIED avec le vrai logo Parc
+    // Pilot (3 barres orange + « Parc » blanc / « Pilot » orange, en dur → s'affiche même images bloquées).
+    // ⚠️ Doit rester synchronisé avec FP.mailBrand/FP.ppLogoMail (assets/js/app.js) = source unique du design.
+    const brandHdr = m.nom
+      ? '<span style="font-weight:700;font-size:17px;color:#ffffff;letter-spacing:.02em">' + esc(m.nom) + '</span>'
+      : '<span style="display:inline-block;vertical-align:middle;line-height:0;margin-right:9px">'
+        + '<span style="display:block;width:17px;height:4px;background:#F8A24A;border-radius:3px"></span>'
+        + '<span style="display:block;width:26px;height:4px;background:#F97316;border-radius:3px;margin-top:3px"></span>'
+        + '<span style="display:block;width:11px;height:4px;background:#F97316;border-radius:3px;margin-top:3px"></span>'
+        + '</span><span style="font-weight:900;font-style:italic;font-size:16px;color:#ffffff;vertical-align:middle">Parc</span>'
+        + '<span style="vertical-align:middle">&#160;</span><span style="font-weight:900;font-style:italic;font-size:16px;color:#F97316;vertical-align:middle">Pilot</span>';
+    const plateHtml = plaque
+      ? '<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="border-collapse:separate;margin:0 auto;white-space:nowrap"><tr>'
+        + '<td style="background:#1B48C4;padding:5px 9px;border:2px solid #0b0b0b;border-right:none;border-radius:8px 0 0 8px;text-align:center;vertical-align:middle">'
+        + '<div style="color:#FFD24D;font-size:8px;line-height:1;letter-spacing:1px">★★★</div>'
+        + '<div style="color:#ffffff;font-family:Arial,sans-serif;font-weight:800;font-size:13px;line-height:1;margin-top:2px">F</div></td>'
+        + '<td style="background:#ffffff;color:#0b0b0b;font-family:Arial,sans-serif;font-weight:800;font-size:22px;letter-spacing:3px;padding:7px 18px;border:2px solid #0b0b0b;border-radius:0 8px 8px 0">' + esc(plaque) + '</td></tr></table>'
+      : '';
+    const ppLogo = '<span style="display:inline-block;vertical-align:middle;line-height:0;margin-right:9px">'
+      + '<span style="display:block;width:17px;height:4px;background:#F8A24A;border-radius:3px"></span>'
+      + '<span style="display:block;width:26px;height:4px;background:#F97316;border-radius:3px;margin-top:3px"></span>'
+      + '<span style="display:block;width:11px;height:4px;background:#F97316;border-radius:3px;margin-top:3px"></span>'
+      + '</span><span style="font-weight:900;font-style:italic;font-size:16px;color:#ffffff;vertical-align:middle">Parc</span>'
+      + '<span style="vertical-align:middle">&#160;</span><span style="font-weight:900;font-style:italic;font-size:16px;color:#F97316;vertical-align:middle">Pilot</span>';
+    const body = 'Un conducteur vient de faire une déclaration depuis le QR de son véhicule.<br><br>'
       + '<b>Véhicule :</b> ' + esc(plaque) + '<br>'
       + (rec.date_incident ? '<b>Quand :</b> ' + esc(rec.date_incident) + '<br>' : '')
       + (rec.lieu ? '<b>Lieu :</b> ' + esc(rec.lieu) + '<br>' : '')
-      + (resume ? '<br>' + esc(resume).replace(/\n/g, '<br>') + '<br>' : '')
-      + '<br><a href="' + lien + '" style="display:inline-block;background:#F97316;color:#fff;text-decoration:none;font-weight:700;padding:11px 20px;border-radius:9px">Ouvrir la demande à traiter</a>'
-      + '<div style="color:#64748B;font-size:12px;margin-top:14px">Parc Pilot — notification automatique</div>'
-      + '</div></div>';
+      + (resume ? '<br>' + esc(resume).replace(/\n/g, '<br>') + '<br>' : '');
+    const html = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+      + '<meta name="color-scheme" content="only light"><meta name="supported-color-schemes" content="only light">'
+      + '</head><body style="margin:0;padding:0;background:#EEF2F7;color:#0F1E3D">'
+      + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="background:#FFFFFF;margin:0;padding:0"><tr><td align="center" style="background:#FFFFFF;padding:20px 10px">'
+      + '<div style="font-family:Inter,-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:440px;margin:0 auto;border-radius:18px;overflow:hidden;color:#E6EDF8">'
+      + '<div style="background-color:#0A0E1A;background-image:radial-gradient(220px 150px at 50% 64px, rgba(249,115,22,.34), rgba(249,115,22,.08) 50%, rgba(249,115,22,0) 76%);padding:22px 22px;text-align:center">'
+      + '<div>' + brandHdr + '</div>'
+      + '<div style="font-size:20px;font-weight:700;margin-top:14px;line-height:1.25;color:#ffffff">' + esc(titre) + '</div>'
+      + (plateHtml ? '<div style="margin-top:18px">' + plateHtml + '</div>' : '')
+      + '</div>'
+      + '<div style="height:3px;background:#F97316;line-height:3px;font-size:0">&nbsp;</div>'
+      + '<div style="background:#0F1626;padding:20px 22px;color:#E6EDF8;font-size:14px;line-height:1.6;text-align:left">'
+      + body
+      + '<p style="text-align:center;margin:20px 0 0"><a href="' + lien + '" style="display:inline-block;background:#F97316;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:9px;font-size:14px">Ouvrir la demande à traiter</a></p>'
+      + '</div>'
+      + '<div style="background-color:#0B1220;padding:18px 22px;border-radius:0 0 14px 14px;text-align:center"><div>' + ppLogo + '</div></div>'
+      + '</div></td></tr></table></body></html>';
     const payload: Record<string, unknown> = {
       from: FROM, to, subject: titre + " — " + plaque, html,
       text: titre + " — " + plaque + (rec.date_incident ? (" (" + rec.date_incident + ")") : "") + "\n" + resume + "\n\n" + lien,
