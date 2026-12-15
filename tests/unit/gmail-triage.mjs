@@ -394,6 +394,28 @@ r = T.classify({
 }, ctx);
 check('V8e. Ulys en Promotions + PDF → écartée (promo prime)', r.action === 'ignore' && r.domaine === 'horsflotte', r);
 
+// ── TOTALENERGIES carburant flotte (carte GR / Total Fleet) — cas réel 15/12 ─────────────────────────
+// V9) Facture carburant Total, expéditeur INTERNE, objet générique « Factures Total », SANS plaque, 2 PDF
+//     nommés « TF…FAC…_OC.pdf » → doit être reconnu facture Total (le NOM du PDF est le marqueur fiable ;
+//     avant : « Pas de lien flotte fiable » → écarté à tort).
+r = T.classify({
+  id: 'tot1', from: 'Mallaury HEREMBERT <mallaury.herembert@projectxparis.fr>', fromEmail: 'mallaury.herembert@projectxparis.fr',
+  subject: 'Factures Total 30/11/2026', snippet: 'Voici les factures Total. Bien à toi.', bodyText: 'Voici les factures Total. Bien à toi.',
+  hasPdf: true, pdfs: [
+    { filename: 'TF87289510_20260131FAC000664_F6441963_OC.pdf', attachmentId: 'a1' },
+    { filename: 'TF87289510_20261115FAC004592_K6030405_OC.pdf', attachmentId: 'a2' }]
+}, ctx);
+check('V9a. facture carburant Total (nom PDF TF…FAC…_OC) → facture, fournisseur TotalEnergies', r.domaine === 'facture' && r.action === 'facture_saisir' && r.refs && r.refs.fournisseur === 'TotalEnergies', r);
+check('V9b. … NON écartée (plus « pas de lien flotte »)', r.action !== 'ignore', r);
+
+// V9c) Texte « Total Fleet / carte GR » (sans le nom TF) + PDF → facture Total aussi.
+r = T.classify({ id: 'tot2', from: 'compta@x.fr', subject: 'Relevé Total Fleet carte GR', snippet: 'Votre relevé carburant.', bodyText: 'Relevé TotalEnergies Fleet — carte GR, carburant.', hasPdf: true, pdfs: [{ filename: 'releve.pdf', attachmentId: 'b1' }] }, ctx);
+check('V9c. texte « Total Fleet / carte GR » + PDF → facture Total', r.domaine === 'facture' && r.refs && r.refs.fournisseur === 'TotalEnergies', r);
+
+// V9d) ANTI-FAUX-POSITIF : facture d'ÉLECTRICITÉ TotalEnergies (kWh) → reste écartée (pas le format carburant).
+r = T.classify({ id: 'tot3', from: 'TotalEnergies <noreply@totalenergies.fr>', subject: 'Votre facture Total', snippet: 'Facture électricité.', bodyText: 'Votre facture d\'électricité (kWh), point de livraison.', hasPdf: true, pdfs: [{ filename: 'facture-elec.pdf', attachmentId: 'c1' }] }, ctx);
+check('V9d. facture électricité TotalEnergies → PAS facture carburant (écartée)', !(r.domaine === 'facture' && r.refs && r.refs.fournisseur === 'TotalEnergies'), r);
+
 // ── Plaque dans le CORPS (au-delà du snippet) + lecture PDF (besoinLecturePdf) ───────────────────────
 
 // P1) Facture d'un garage, objet « FACTURES », corps court SANS plaque, PDF joint → le TEXTE ne donne pas
