@@ -3079,6 +3079,20 @@
   }
   function closeAmendeModal() { _avisQueue = []; _avisQueueTotal = 0; const b = $('av-queue-banner'); if (b) { b.classList.add('hidden'); b.innerHTML = ''; } const ma = $('am-multiact'); if (ma) ma.classList.add('hidden'); $('amende-modal').classList.remove('open'); }
   // Rattache une majoration à l'amende d'origine (met à jour, ne crée pas de doublon)
+  // Import multi-avis Gmail : marque l'avis courant comme traité et, s'il RESTE des avis dans le lot, passe
+  // au suivant (modale maintenue ouverte). Renvoie true si on a avancé, false s'il n'y avait plus d'avis.
+  // ⚠️ Ne JAMAIS vider _avisQueue (closeAmendeModal) au milieu d'un lot → sinon les avis suivants sont perdus.
+  function avancerFileAvisSiReste(toastMsg) {
+    recordAvisDone(_avisCurAtt);
+    if (_avisQueue.length > 0) {
+      $('am-multiact').classList.add('hidden');
+      $('amende-form').classList.remove('hidden');
+      loadNextQueued();
+      if (toastMsg && FP.toast) FP.toast(toastMsg);
+      return true;
+    }
+    return false;
+  }
   function lierMajoration(parent, montantMaj, dateMaj, numAvisMaj) {
     FP.history.commit();
     parent.majoree = true;
@@ -3087,13 +3101,20 @@
     if (numAvisMaj) parent.numeroAvisMajore = numAvisMaj;
     if (!(FP.estPayee ? FP.estPayee(parent) : parent.statut === 'payée')) parent.statut = 'à payer'; // ne pas rétrograder une amende déjà payée (tolérant accents/casse)
     _avisFile = null;
-    closeAmendeModal();
     renderKPIs(); renderTable(); renderCharts();
     const dateOrNull = d => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) ? d : null;
     FP.persist.update('amendes', parent.id, {
       majoree: true, montantMajore: montantMaj, dateMajoration: dateOrNull(dateMaj),
       numeroAvisMajore: numAvisMaj || null, statut: parent.statut
     });
+    // ⚠️ Audit 14/12 : une majoration rattachée DEPUIS un import « À vérifier » (Gmail) compte comme pièce
+    // traitée. Avant, closeAmendeModal() vidait _avisQueue → les avis suivants du mail étaient PERDUS et le
+    // mail n'était jamais clôturé (_gmailAmendeApplique jamais appelé). On enchaîne désormais la file.
+    if (_gmailAmendeApplique) {
+      if (avancerFileAvisSiReste('✓ Majoration rattachée — avis suivant')) return;   // reste des avis → suivant
+      try { _gmailAmendeApplique(); } catch (e) {} _gmailAmendeApplique = null;       // dernier/unique → clôt le mail
+    }
+    closeAmendeModal();
   }
 
   async function saveAmende(ev) {
@@ -3145,7 +3166,12 @@
         + `• ${doublon.motif || '—'} — ${doublon.montant ? FP.euroPrecis(doublon.montant) : '—'}\n`
         + (doublon.numeroAvis ? `• N° d'avis : ${doublon.numeroAvis}\n` : '')
         + `\nL'ajouter quand même ?`);
-      if (!ok) return;
+      if (!ok) {
+        // ⚠️ Audit 14/12 : refuser un doublon ne doit pas BLOQUER un lot multi-avis Gmail → on passe à
+        // l'avis suivant (le mail reste à vérifier s'il s'agissait du dernier, pour décision ultérieure).
+        if (_gmailAmendeApplique && _avisQueue.length > 0) avancerFileAvisSiReste('Doublon ignoré — avis suivant');
+        return;
+      }
     }
 
     // Envoi du scan de l'avis dans le stockage (pour le revoir plus tard)
@@ -3172,7 +3198,11 @@
       statut: $('am-statut').value || 'à payer', commentaire: etrangere ? 'Amende étrangère' : '', avisUrl
     };
     // Anti-doublon : même n° d'avis (+ montant), ou même prénom + date + montant.
-    if (FP.dupe && !(await FP.dupe.confirmAdd('amendes', newA, data.amendes))) return;
+    if (FP.dupe && !(await FP.dupe.confirmAdd('amendes', newA, data.amendes))) {
+      // Même règle que ci-dessus : un doublon refusé n'abandonne pas les avis restants d'un lot Gmail.
+      if (_gmailAmendeApplique && _avisQueue.length > 0) avancerFileAvisSiReste('Doublon ignoré — avis suivant');
+      return;
+    }
     FP.history.commit();
     data.amendes.push(newA);
     if (window.FP && FP.estPayee ? FP.estPayee(newA) : newA.statut === 'payée') setJustifWatch(newA.id, true); // payée sans justificatif dès la création → à surveiller (source unique FP.estPayee)
