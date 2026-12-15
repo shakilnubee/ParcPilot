@@ -48,6 +48,34 @@
 7. **Dans le doute, demander** plutôt que supposer — surtout pour tout ce qui touche la production.
 8. **Tenir `SUIVI-PROJET.md` à jour** à chaque étape notable (même PR que le changement).
 
+## 🧰 ECC — OUTILLAGE DE DÉVELOPPEMENT (consigne permanente, ajoutée le 15/12/2026)
+
+> ECC (plugin Claude Code `ecc@ecc`) peut être **activé sur le compte Claude** de la personne qui développe.
+> Il **ne remplace rien** : les **RÈGLES DE SÉCURITÉ** ci-dessus et **toutes les conventions de ce fichier
+> restent PRIORITAIRES** ; en cas de conflit, **ce fichier gagne**. Si ECC n'est pas activé pour la session
+> en cours, ignorer cette section — les règles ci-dessous (cause racine, réutilisation des `FP.*`, vérif des
+> régressions) restent de toute façon la bonne méthode.
+
+**Pour CHAQUE future demande de développement — quand ECC est disponible, choisis les outils / compétences
+ECC adaptés à la tâche (sinon applique la même démarche à la main) :**
+- **Bug** → reproduis/vérifie d'abord le **parcours qui pose problème**, puis cherche la **cause racine**
+  (jamais le symptôme, jamais désactiver une fonctionnalité) avant de corriger.
+- **Évolution** → examine le **code existant** et **réutilise les composants et helpers `FP.*` de Parc Pilot**
+  (cf. « UN BESOIN → UN COMPOSANT » et « COHÉRENCE UI »), jamais une variante maison.
+- **Après modification** → vérifie le **parcours demandé** ET les **régressions pertinentes**, en particulier
+  l'**isolation JIS ↔ sociétés clientes** quand le changement les concerne (un e-mail/document **JIS** garde
+  la **signature JIS** ; un envoi au nom d'une **société cliente** — amendes, sinistres, relevés km… — garde
+  **ses propres réglages**).
+
+**Adapte l'effort à la taille de la demande :**
+- **Petite retouche visuelle** → reste **rapide** (applique directement le style et les composants existants).
+- **Changement touchant plusieurs parcours** → fais un **plan court**, puis **vérifie le résultat dans
+  l'interface** (navigateur) quand c'est possible.
+
+ECC est une **boîte à outils**, il ne dispense **jamais** des contrôles obligatoires de ce fichier :
+`node scripts/check-bugs.mjs .`, build `.min.js` + bump `?v=` si un JS asset change, **branche + pull request**
+(jamais de push direct sur `main`), tests, et **manuel à jour**.
+
 ## 🧭 LEÇONS 04/12/2026 — VERSION, NAVIGATION, HELPERS PARTAGÉS, TEST NAVIGATEUR (à lire AVANT de modifier des fichiers partagés)
 
 > Écrit après trois correctifs de François (PR #1583, #1591, #1592) sur des bugs qu'un contrôle **statique
