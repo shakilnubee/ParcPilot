@@ -67,6 +67,7 @@
     <button class="tab" data-tab="client"><i data-lucide="hand-heart" class="w-4 h-4"></i> À remettre au client</button>
     <button class="tab" data-tab="scan"><i data-lucide="scan-line" class="w-4 h-4"></i> Dépose tout</button>
     <button class="tab" data-tab="mail"><i data-lucide="mail" class="w-4 h-4"></i> E-mails &amp; modèles</button>
+    <button class="tab" data-tab="signature"><i data-lucide="pen-line" class="w-4 h-4"></i> Signature</button>
   </div>
 
   <!-- Ma checklist (interne) -->
@@ -195,6 +196,36 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
       </div>
     </div>
   </section>
+
+  <!-- Signature (coordonnées JIS, réutilisées dans tous les e-mails JIS) -->
+  <section class="panel" data-panel="signature">
+    <div class="card">
+      <div class="card-top">
+        <span class="t">Signature</span>
+        <div class="actions">
+          <button class="btn2 primary" id="sig-save"><i data-lucide="save" class="w-4 h-4"></i> Enregistrer</button>
+        </div>
+      </div>
+      <div class="note">Modifie tes coordonnées <b>à un seul endroit</b> : elles s'insèrent automatiquement en bas de <b>tous les e-mails JIS</b> (prospection, propositions, devis, onboarding, relation client, communications), après la formule de politesse. Enregistré en ligne (synchronisé sur tous tes appareils). <b>Les e-mails envoyés au nom d'une société cliente</b> (amendes, sinistres, relevés km…) gardent, eux, leurs propres coordonnées.</div>
+      <div style="padding:.6rem 1.1rem 1.2rem;max-width:620px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.8rem">
+          <label style="display:block"><span style="display:block;font-size:.76rem;font-weight:700;color:#64748b;margin-bottom:.25rem;text-transform:uppercase;letter-spacing:.04em">Nom</span>
+            <input id="sig-nom" type="text" autocomplete="name" style="width:100%;border:1px solid var(--fp-border);border-radius:.6rem;padding:.55rem .75rem;font-size:.92rem"></label>
+          <label style="display:block"><span style="display:block;font-size:.76rem;font-weight:700;color:#64748b;margin-bottom:.25rem;text-transform:uppercase;letter-spacing:.04em">Nom commercial</span>
+            <input id="sig-com" type="text" style="width:100%;border:1px solid var(--fp-border);border-radius:.6rem;padding:.55rem .75rem;font-size:.92rem"></label>
+          <label style="display:block"><span style="display:block;font-size:.76rem;font-weight:700;color:#64748b;margin-bottom:.25rem;text-transform:uppercase;letter-spacing:.04em">E-mail</span>
+            <input id="sig-email" type="email" autocomplete="email" style="width:100%;border:1px solid var(--fp-border);border-radius:.6rem;padding:.55rem .75rem;font-size:.92rem"></label>
+          <label style="display:block"><span style="display:block;font-size:.76rem;font-weight:700;color:#64748b;margin-bottom:.25rem;text-transform:uppercase;letter-spacing:.04em">Téléphone</span>
+            <input id="sig-tel" type="tel" autocomplete="tel" style="width:100%;border:1px solid var(--fp-border);border-radius:.6rem;padding:.55rem .75rem;font-size:.92rem"></label>
+        </div>
+        <div style="margin-top:1rem">
+          <div style="font-size:.76rem;font-weight:700;color:#64748b;margin-bottom:.35rem;text-transform:uppercase;letter-spacing:.04em">Aperçu</div>
+          <div id="sig-preview" style="white-space:pre-line;border:1px solid var(--fp-border);border-radius:.7rem;padding:.8rem .95rem;background:#f8fafc;font-size:.92rem;line-height:1.5;min-height:3rem;color:#0f1e3d"></div>
+        </div>
+        <div id="sig-status" style="font-size:.82rem;font-weight:700;color:#059669;margin-top:.6rem;min-height:1.1rem"></div>
+      </div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -233,8 +264,27 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
   function flashMail(msg){ if(mailStatus){ mailStatus.style.color='#059669'; mailStatus.textContent = msg; setTimeout(function(){ if(mailStatus) mailStatus.textContent=''; }, 3500); } }
   function flashErr(msg){ if(mailStatus){ mailStatus.style.color='#dc2626'; mailStatus.textContent = msg; setTimeout(function(){ if(mailStatus){ mailStatus.textContent=''; mailStatus.style.color='#059669'; } }, 6000); } }
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-  var SIGN_TXT = "Shakil Nubeebaccus\nParc Pilot — jis.nubee@gmail.com · 06 61 77 97 53";
-  var SIGN = "\n\nBien à toi,\n" + SIGN_TXT;
+  // ===== Signature JIS — SOURCE UNIQUE (réglage synchronisé, réutilisé par TOUS les e-mails JIS) =====
+  // Persistée dans jis_mail_templates (ligne réservée kind='signature', réservée au CEO par RLS, comme les
+  // modèles) → synchronisée sur tous les appareils. ⚠️ JAMAIS de localStorage pour cette donnée.
+  var SIGN_DEFAULT = { nom:'Shakil Nubeebaccus', commercial:'Parc Pilot', email:'jis.nubee@gmail.com', tel:'06 61 77 97 53' };
+  var signature = { nom:SIGN_DEFAULT.nom, commercial:SIGN_DEFAULT.commercial, email:SIGN_DEFAULT.email, tel:SIGN_DEFAULT.tel };
+  var SIGN_ROW_ID = 'JIS-SIGNATURE';
+  // Rendu : 2 lignes. Ligne 1 = Nom. Ligne 2 = « Commercial — email · tél ». Chaque séparateur disparaît
+  // si son champ est vide (jamais de « — » ni « · » orphelin).
+  function signTxt(){
+    var nom = String(signature.nom||'').trim();
+    var com = String(signature.commercial||'').trim();
+    var mail = String(signature.email||'').trim();
+    var tel = String(signature.tel||'').trim();
+    var contact = [mail, tel].filter(Boolean).join(' · ');
+    var ligne2 = [com, contact].filter(Boolean).join(' — ');
+    return [nom, ligne2].filter(Boolean).join('\n');
+  }
+  // Ancien bloc codé en dur — reconnu AVEC CERTITUDE dans un modèle perso enregistré avant la signature
+  // dynamique → remplacé à l'affichage par la signature courante (le texte stocké n'est pas modifié).
+  var OLD_SIGN_DEFAULT = "Shakil Nubeebaccus\nParc Pilot — jis.nubee@gmail.com · 06 61 77 97 53";
+  var SIGN = "\n\nBien à toi,\n[Signature]";   // politesse + jeton [Signature] (rempli par fillVars → signTxt())
 
   // Pièces jointes RÉELLEMENT présentes dans le projet — ne JAMAIS inventer un fichier.
   var FILES = {
@@ -290,13 +340,14 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
       body:"Bonjour [Prénom],\n\nCela fait maintenant [Durée d'engagement] que vous utilisez Parc Pilot et je souhaitais faire un point avec vous.\n\nLe logiciel répond-il à vos attentes ? Certaines tâches restent-elles difficiles ou chronophages ?\n\nVos retours nous permettront d'identifier les améliorations les plus utiles à votre organisation.\n\nJe reste également disponible si vous souhaitez étudier un accompagnement complémentaire avec JIS Office Partner." + SIGN },
     { id:"fact-envoi", cat:"relation", name:"Envoi de facture",
       subject:"Votre facture Parc Pilot — [Société] — [Période]",
-      body:"Bonjour,\n\nVeuillez trouver votre facture Parc Pilot [N° facture] pour la période de [Période], d'un montant de [Montant].\n\nLa facture est jointe à cet e-mail (pensez à glisser le PDF téléchargé si votre messagerie ne l'a pas repris automatiquement).\n\nJe reste à votre disposition pour toute question.\n\nBien à vous,\n" + SIGN_TXT }
+      body:"Bonjour,\n\nVeuillez trouver votre facture Parc Pilot [N° facture] pour la période de [Période], d'un montant de [Montant].\n\nLa facture est jointe à cet e-mail (pensez à glisser le PDF téléchargé si votre messagerie ne l'a pas repris automatiquement).\n\nJe reste à votre disposition pour toute question.\n\nBien à vous,\n[Signature]" }
   ];
 
   // Données issues du devis (si on arrive via « Préparer l'e-mail au client ») — servent à TOUTES les variables.
   var devisData = null;
   var curTplId = null;
   var curSource = 'builtin';
+  var bodyDirty = false;                 // true dès que l'utilisateur modifie l'objet/le corps → on ne ré-écrase pas
   var state = { cat:"all", q:"" };
 
   // ---- Persistance EN LIGNE (table jis_mail_templates, réservée au CEO par RLS) ----
@@ -341,7 +392,8 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
     return SUPA.list().then(function(rows){
       overrides = {}; customs = [];
       (rows||[]).forEach(function(r){
-        if (r.kind === 'override' && r.builtin_id) overrides[r.builtin_id] = r;
+        if (r.kind === 'signature') { try { var s = JSON.parse(r.corps||'{}')||{}; signature = { nom:(s.nom!=null?s.nom:''), commercial:(s.commercial!=null?s.commercial:''), email:(s.email!=null?s.email:''), tel:(s.tel!=null?s.tel:'') }; } catch(e){} }
+        else if (r.kind === 'override' && r.builtin_id) overrides[r.builtin_id] = r;
         else customs.push(r);
       });
       savedOk = true;
@@ -380,6 +432,11 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
   // Remplace les [Token] par leur valeur quand elle existe ; sinon on LAISSE le token (il sera signalé).
   function fillVars(str){
     if (str == null) return '';
+    str = String(str);
+    var sig = signTxt();
+    // Modèle perso enregistré avec l'ANCIENNE signature codée en dur → remplacé par la signature courante
+    // (reconnu avec certitude = bloc exact ; le texte stocké reste inchangé, c'est un rendu).
+    if (OLD_SIGN_DEFAULT && str.indexOf(OLD_SIGN_DEFAULT) !== -1) str = str.split(OLD_SIGN_DEFAULT).join(sig);
     var d = devisData || {};
     var fd = window.__factData || {};
     var veh = (d.veh!=null && d.veh!=='') ? (d.veh + ' véhicule' + ((+d.veh>1)?'s':'')) : '';
@@ -393,7 +450,7 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
       "[N° facture]": fd.numero,
       "[Montant]": fd.montantTxt,
       "[Date]": todayFr(),
-      "[Signature]": SIGN_TXT
+      "[Signature]": sig
     };
     return str.replace(/\[[^\]]+\]/g, function(tok){
       var v = map[tok];
@@ -435,12 +492,13 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
     // S'il a été personnalisé (override) ou s'il est perso, on respecte SON texte (variables remplies).
     if (tpl.devis && devisData && !tpl.overridden){
       var mail = buildProposalEmail({ formule:(tpl.devis==='logiciel'?'logiciel':'delegue'), prenom:devisData.prenom, soc:devisData.soc, veh:devisData.veh, mensuel:devisData.mensuel, mes:devisData.mes });
-      if(mailSubject) mailSubject.value = mail.subject;
-      if(mailBody) mailBody.value = mail.body;
+      if(mailSubject) mailSubject.value = fillVars(mail.subject);
+      if(mailBody) mailBody.value = fillVars(mail.body);   // résout [Signature] → signature courante
     } else {
       if(mailSubject) mailSubject.value = fillVars(tpl.subject);
       if(mailBody) mailBody.value = fillVars(tpl.body);
     }
+    bodyDirty = false;                                       // re-rendu auto autorisé tant que l'utilisateur n'a pas édité
     window.__mailTo = (devisData && devisData.mail) || '';
     renderAttach(tpl); renderMissing(); syncMgmtButtons();
   }
@@ -618,11 +676,53 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
   if (delBtn)    delBtn.addEventListener('click', delTpl);
   if (mailSearch) mailSearch.addEventListener('input', function(){ state.q = mailSearch.value||''; renderModelOptions(); });
   if (mailModel) mailModel.addEventListener('change', function(){ if(mailModel.value) selectTpl(mailModel.value); });
-  if (mailBody) mailBody.addEventListener('input', renderMissing);
-  if (mailSubject) mailSubject.addEventListener('input', renderMissing);
+  if (mailBody) mailBody.addEventListener('input', function(){ bodyDirty = true; renderMissing(); });
+  if (mailSubject) mailSubject.addEventListener('input', function(){ bodyDirty = true; renderMissing(); });
+
+  // ===================== Signature JIS (onglet « Signature ») =====================
+  var sigNom = document.getElementById('sig-nom'), sigCom = document.getElementById('sig-com'),
+      sigEmail = document.getElementById('sig-email'), sigTel = document.getElementById('sig-tel'),
+      sigPreview = document.getElementById('sig-preview'), sigSave = document.getElementById('sig-save'),
+      sigStatus = document.getElementById('sig-status');
+  function sigFlash(msg, err){ if(!sigStatus) return; sigStatus.style.color = err ? '#dc2626' : '#059669'; sigStatus.textContent = msg; setTimeout(function(){ if(sigStatus) sigStatus.textContent=''; }, err?6000:3500); }
+  function renderSigPreview(){ if(sigPreview) sigPreview.textContent = signTxt() || '—'; }
+  function fillSignatureFields(){
+    if(sigNom) sigNom.value = signature.nom||'';
+    if(sigCom) sigCom.value = signature.commercial||'';
+    if(sigEmail) sigEmail.value = signature.email||'';
+    if(sigTel) sigTel.value = signature.tel||'';
+    renderSigPreview();
+  }
+  function readSigFields(){
+    signature = {
+      nom: (sigNom && sigNom.value || '').trim(),
+      commercial: (sigCom && sigCom.value || '').trim(),
+      email: (sigEmail && sigEmail.value || '').trim(),
+      tel: (sigTel && sigTel.value || '').trim()
+    };
+  }
+  [sigNom, sigCom, sigEmail, sigTel].forEach(function(el){ if(el) el.addEventListener('input', function(){ readSigFields(); renderSigPreview(); }); });
+  if (sigSave) sigSave.addEventListener('click', function(){
+    if(!requireSaved()){ sigFlash('Sauvegarde en ligne indisponible — réessaie plus tard.', true); return; }
+    readSigFields();
+    var row = { id: SIGN_ROW_ID, kind:'signature', name:'(signature)', categorie:'_signature', objet:'-', corps: JSON.stringify(signature) };
+    sigSave.disabled = true;
+    SUPA.upsert(row).then(function(){
+      sigSave.disabled = false;
+      sigFlash('✓ Signature enregistrée — elle sera utilisée dans les prochains e-mails JIS.');
+      // Rafraîchit le brouillon e-mail courant s'il n'a pas été édité à la main (sinon on préserve les modifs).
+      if (curTplId && !bodyDirty) { try { selectTpl(curTplId); } catch(e){} }
+    }).catch(function(e){ sigSave.disabled = false; sigFlash('Enregistrement impossible : ' + (e && e.message || e), true); });
+  });
+  fillSignatureFields();   // valeurs par défaut immédiates (avant le chargement serveur)
+
   renderCats(); renderModelOptions(); refreshStoreNote();
   // Charge les modèles perso + modifications depuis Supabase, puis replie-les dans la liste (sans écraser le texte en cours).
-  loadSaved().then(function(){ renderModelOptions(); refreshStoreNote(); syncMgmtButtons(); })
+  loadSaved().then(function(){ renderModelOptions(); refreshStoreNote(); syncMgmtButtons(); fillSignatureFields();
+               // La signature chargée (serveur) remplace la valeur par défaut → re-rendre le brouillon courant
+               // s'il n'a pas été édité, pour qu'il porte la bonne signature (ex. arrivée depuis un devis).
+               if (curTplId && !bodyDirty) selectTpl(curTplId);
+             })
              .catch(function(){ savedOk=false; refreshStoreNote(); });
 
   // ===== Construction de la proposition commerciale à partir des chiffres du devis (INCHANGÉ) =====
