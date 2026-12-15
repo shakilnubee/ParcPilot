@@ -739,12 +739,16 @@ async function sendDeclEmail(
       text: titre + " — " + plaque + (rec.date_incident ? (" (" + rec.date_incident + ")") : "") + "\n" + resume + "\n\n" + lien,
     };
     if (m.expediteur && m.expediteur.includes("@")) payload.reply_to = m.expediteur;   // répondre = la société
-    await fetch("https://api.resend.com/emails", {
+    const resp = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { "Authorization": "Bearer " + KEY, "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-  } catch { /* best-effort : ne bloque jamais la soumission */ }
+    // Audit 14/12 : échec Resend tracé dans les logs serveur (avant : avalé en silence → aucun diagnostic
+    // possible si le gestionnaire ne reçoit pas l'e-mail). Reste best-effort : la ligne DB + le push sont
+    // déjà partis, l'envoi ne bloque jamais la soumission. On ne logue jamais la clé Resend.
+    if (!resp.ok) { let body = ""; try { body = (await resp.text()).slice(0, 300); } catch (_) {} console.error("[km-collect] sendDeclEmail Resend " + resp.status + ": " + body); }
+  } catch (e) { console.error("[km-collect] sendDeclEmail", e instanceof Error ? e.message : String(e)); }
 }
 
 Deno.serve(async (req) => {

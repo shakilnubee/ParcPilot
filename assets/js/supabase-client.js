@@ -449,10 +449,13 @@
     // données déjà en mémoire (window.FP_DATA) pour cette table — jamais un tableau vide issu d'une erreur.
     const D = window.FP_DATA || {};
     const pick = (k) => Array.isArray(data && data[k]) ? data[k] : (Array.isArray(D[k]) ? D[k] : []);
-    const veh = pick('vehicules'), amd = pick('amendes'), fac = pick('factures'), cond = pick('conducteurs');
+    const veh = pick('vehicules'), amd = pick('amendes'), fac = pick('factures'), cond = pick('conducteurs'), itv = pick('interventions');
     try { localStorage.removeItem('fp_data_cache'); } catch (e0) {}
     try {
-      localStorage.setItem(CK, JSON.stringify({ vehicules: veh, amendes: amd, factures: fac, conducteurs: cond }));
+      // ⚠️ Audit 14/12 : inclure `interventions` (entretien inclus leasing) dans le cache, sinon les
+      // valeurs dérivées (dernière révision/km/pneus) démarraient vides puis « sautaient » à chaque
+      // navigation. Reste non bloquant : table absente/erreur → [] (ne vide jamais les 4 principales).
+      localStorage.setItem(CK, JSON.stringify({ vehicules: veh, amendes: amd, factures: fac, conducteurs: cond, interventions: itv }));
     } catch (e) {
       try { localStorage.setItem(CK, JSON.stringify({ vehicules: veh, amendes: amd, conducteurs: cond })); }
       catch (e2) { try { localStorage.setItem(CK, JSON.stringify({ amendes: amd, conducteurs: cond })); } catch (e3) {} }

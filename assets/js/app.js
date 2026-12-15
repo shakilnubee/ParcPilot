@@ -60,7 +60,7 @@ window.FP_CACHE_KEY = 'fp_data_cache_v4_' + (function(){ try { return localStora
         if (c[k].length === 0 && Array.isArray(cur) && cur.length > 0) return; // garde data.js
         window.FP_DATA[k] = c[k];
       };
-      seed('vehicules'); seed('amendes'); seed('factures'); seed('conducteurs');
+      seed('vehicules'); seed('amendes'); seed('factures'); seed('conducteurs'); seed('interventions');
     }
   } catch (e) { /* cache illisible : on garde data.js */ }
 })();
@@ -3349,7 +3349,10 @@ FP.echeanceStatut = function (dateOrISO, kind) {
   else if ((kind === 'permis' || kind === 'piece' || kind === 'pièce') && FP.notifCfg) { const W = (FP.notifCfg().docAlerteJours || 120); S = { urgent: Math.round(W / 2), bientot: W }; }
   else S = FP.ECHEANCE_SEUILS[kind] || FP.ECHEANCE_SEUILS.defaut;
   let statut = 'valide';
-  if (j < 0) statut = 'expire'; else if (j <= S.urgent) statut = 'urgent'; else if (j <= S.bientot) statut = 'bientot';
+  // Comparaison `<` STRICTE pour coller EXACTEMENT à buildEcheances/buildAlertes (`diff < dgr`) : avant,
+  // le `<=` ici colorait l'échéance « urgent/bientôt » un jour plus tôt que les Alertes/calendrier à la
+  // frontière (même CT, deux couleurs selon l'écran au jour pile de bascule). Audit 14/12.
+  if (j < 0) statut = 'expire'; else if (j < S.urgent) statut = 'urgent'; else if (j < S.bientot) statut = 'bientot';
   return { jours: j, statut, couleur: FP.ECHEANCE_COULEUR[statut] };
 };
 // ⚠️ HELPER CANONIQUE — KM ANNUEL RÉEL (estimé) d'un véhicule, pour le bilan CO₂ (et tout calcul « /an »).
@@ -26443,13 +26446,21 @@ FP.releveKmInbox = (function () {
           const done = e.target.closest('[data-rki-done]'); if (done) { const id = done.getAttribute('data-rki-done'); const row = _rows.find(d => d.id === id); setStatut(id, row && row.statut === 'traite' ? 'nouveau' : 'traite'); }
         });
       }
+      // Audit 14/12 : distinguer « rien à vérifier » d'une ERREUR de chargement (avant : échec silencieux
+      // → encart vide, impossible de savoir si c'est vide ou cassé). On affiche un état d'erreur + Réessayer.
+      const showErr = () => {
+        try {
+          _box.innerHTML = '<div class="fp-empty" style="padding:14px">Impossible de charger les relevés KM reçus — vérifie la connexion. <button type="button" class="btn btn-outline" style="margin-left:6px" id="rki-retry">Réessayer</button></div>';
+          const rb = _box.querySelector('#rki-retry'); if (rb) rb.addEventListener('click', () => { try { FP.releveKmInbox.mount(_box); } catch (e) {} });
+        } catch (e) {}
+      };
       try {
         const r = await FP.supabase.from('declarations_conducteur').select('*').eq('type', 'km').order('created_at', { ascending: false });
-        if (r.error) return;
+        if (r.error) { showErr(); return; }
         let soc = '__all__'; try { soc = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {}
         _rows = (r.data || []).filter(d => soc === '__all__' ? true : ((d.societe || 'PXP') === soc));
         render();
-      } catch (e) {}
+      } catch (e) { showErr(); }
     }
   };
 })();
