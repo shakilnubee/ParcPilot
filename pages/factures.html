@@ -1672,8 +1672,8 @@
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const file = new File([bytes], piece.filename || 'facture.pdf', { type: d.mimeType || 'application/pdf' });
       const pre = info.prefill || {};
-      const gav = { avId: info.avId, societe: info.societe, messageId: info.messageId };
-      if (isQueue) { gav.queue = info.queue; gav.done = facDone; gav.total = facTotal; gav.attachmentId = piece.attachmentId; }
+      const gav = { avId: info.avId, societe: info.societe, messageId: info.messageId, attachmentId: piece.attachmentId };
+      if (isQueue) { gav.queue = info.queue; gav.done = facDone; gav.total = facTotal; }
       if (isQueue) showFacQueueBanner(counter.n, counter.total); else hideFacQueueBanner();
       window.FP_importFactureDepuisFichier(file, { immat: (isQueue ? '' : (pre.immat || '')), _gmailAv: gav });
       return true;
@@ -1834,6 +1834,10 @@
     // ET son PDF doivent être rattachés à la société DU MAIL (av.societe), jamais à la société ACTIVE
     // (un CEO voit les mails de toutes les sociétés via la RLS → la société active peut être différente).
     const _destSoc = (_faGmailAv && _faGmailAv.societe && _faGmailAv.societe !== '__all__') ? _faGmailAv.societe : null;
+    // ⚠️ ANTI-DOUBLON PAR PIÈCE — identifiant stable de la pièce jointe d'origine (mail + PJ). Réimporter
+    // la MÊME pièce (relance du traitement, mail reçu 2×) ne doit pas recréer de facture, même si l'OCR n'a
+    // pas relu le n°. Stocké dans factures.mail_piece (migration 20261215130000, tolérant si absent).
+    const _mailPiece = (_faGmailAv && _faGmailAv.messageId && _faGmailAv.attachmentId) ? (_faGmailAv.messageId + ':' + _faGmailAv.attachmentId) : null;
     // Normalise « 1 466,48 » / « 1466.48 » → 1466.48
     const num = (n) => { const v = parseFloat(String(n == null ? '' : n).replace(/\s/g, '').replace(',', '.')); return isNaN(v) ? null : v; };
     const ttc = num($('fa-ttc').value);
@@ -1883,6 +1887,7 @@
     // ⚠️ ISOLATION — rattache explicitement la facture à la société du mail (sinon stampSociete
     // retomberait sur la société ACTIVE, cf. _destSoc plus haut).
     if (_destSoc) newF.societe = _destSoc;
+    if (_mailPiece) newF.mailPiece = _mailPiece;   // trace la pièce d'origine (anti-doublon par pièce)
     // Anti-doublon : ne pas ajouter deux fois la même facture (n° + montant, ou fournisseur+TTC+date).
     // ⚠️ Même si la facture existe déjà, on RELANCE l'extraction des transactions (idempotente) → une facture
     //    de relevé importée sans détail (ex. DKV via Gmail) voit ses transactions complétées sans doublon.
@@ -1894,13 +1899,15 @@
     if (_destSoc && FP.supabase) {
       try {
         const _dq = await FP.supabase.from('factures')
-          .select('id,numero_facture,fournisseur,montant_ttc,date,file_id,vehicule_immat').eq('societe', _destSoc);
+          .select('id,numero_facture,fournisseur,montant_ttc,date,file_id,vehicule_immat,mail_piece').eq('societe', _destSoc);
         if (_dq && !_dq.error && Array.isArray(_dq.data)) {
-          _dupeList = _dq.data.map(function (r) { return { id: r.id, numeroFacture: r.numero_facture, fournisseur: r.fournisseur, montantTTC: r.montant_ttc, date: r.date, fileId: r.file_id, vehiculeImmat: r.vehicule_immat }; });
+          _dupeList = _dq.data.map(function (r) { return { id: r.id, numeroFacture: r.numero_facture, fournisseur: r.fournisseur, montantTTC: r.montant_ttc, date: r.date, fileId: r.file_id, vehiculeImmat: r.vehicule_immat, mailPiece: r.mail_piece }; });
         }
       } catch (e) { console.warn('[gmail fac dedup scope]', e); }
     }
-    if (FP.dupe && !(await FP.dupe.confirmAdd('factures', newF, _dupeList))) {
+    // Doublon « sûr » par PIÈCE (même mail + même PJ déjà importée) → on n'embête pas l'user, on enchaîne.
+    const _dupByPiece = _mailPiece ? (_dupeList.find(function (f) { return f.mailPiece && f.mailPiece === _mailPiece; }) || null) : null;
+    if (_dupByPiece || (FP.dupe && !(await FP.dupe.confirmAdd('factures', newF, _dupeList)))) {
       try { _factureExtrairePrestaTx(newF.numeroFacture, newF.fournisseur || '', _faFile); } catch (e) {}
       // ⚠️ Audit 14/12 : refuser un doublon au milieu d'un lot multi-factures Gmail ne doit pas BLOQUER la
       // file (avant : return sec → pièces suivantes jamais proposées, mail jamais clôturé). La pièce refusée
