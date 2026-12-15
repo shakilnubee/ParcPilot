@@ -91,11 +91,16 @@
         <div class="actions">
           <button class="btn2" onclick="printFrame('f-client')"><i data-lucide="printer" class="w-4 h-4"></i> Imprimer</button>
           <a class="btn2" href="presentation/Parc-Pilot-Checklist-Client.pdf" download><i data-lucide="download" class="w-4 h-4"></i> Télécharger le PDF</a>
-          <button class="btn2 primary" onclick="dlModele('vehicules')"><i data-lucide="sheet" class="w-4 h-4"></i> Télécharger le modèle Excel vierge</button>
+          <button class="btn2 primary" onclick="dlModele('vehicules')" title="Un véhicule par ligne. Les affectations vont dans la colonne « Chauffeur »."><i data-lucide="sheet" class="w-4 h-4"></i> Télécharger le modèle flotte</button>
         </div>
       </div>
       <div class="note">Envoie ce PDF (ou imprime-le) au client avant le rendez-vous : il liste, en langage simple, tout ce qu'il doit préparer. Aucune mention interne.<br>
-        <b>📄 Modèle Excel :</b> « Complétez les informations dont vous disposez dans le modèle Excel, puis renvoyez-le à votre interlocuteur Parc Pilot. » Les colonnes sont déjà au bon format (identiques à l'import). Besoin des conducteurs à part ? <a href="#" onclick="dlModele('conducteurs');return false;" style="color:var(--fp-accent);font-weight:700">Modèle conducteurs</a>.</div>
+        <b>📄 Deux modèles Excel prêts à remplir</b> (colonnes déjà au bon format, identiques à l'import) :
+        <ul style="margin:.4rem 0 0;padding-left:1.1rem;line-height:1.55">
+          <li><b>Modèle flotte</b> (bouton ci-dessus) : <b>un véhicule par ligne</b> (plaque, marque, km…). Les <b>affectations</b> se renseignent dans la colonne <b>« Chauffeur »</b> (qui conduit quoi).</li>
+          <li><b><a href="#" onclick="dlModele('conducteurs');return false;" style="color:var(--fp-accent);font-weight:700">Modèle conducteurs</a></b> : les détails des conducteurs. <b>Laisse la colonne « Clé » vide</b> (générée automatiquement). Le <b>poste/fonction</b> et la <b>copie du permis</b> sont à transmettre <b>à part, si utiles</b>.</li>
+        </ul>
+        « Complétez les informations dont vous disposez, puis renvoyez le fichier à votre interlocuteur Parc Pilot. »</div>
       <iframe id="f-client" class="frame doc" src="presentation/checklist-client.html" title="Checklist client"></iframe>
     </div>
   </section>
