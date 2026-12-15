@@ -134,6 +134,17 @@
   .sin-hero-h2 { font-size: 19px; margin: 0; color: #fff; font-weight: 800; }
   .sin-hero-sub { color: rgba(255,255,255,.75); font-size: 12.5px; margin-top: 5px; }
   .sin-hero-sub b { color: #fff; }
+  /* En-tête bleu : blocs d'identité (conducteur · n° PP · date) lisibles + dossier assureur secondaire. */
+  .sin-hero-meta { display: flex; flex-wrap: wrap; gap: 12px 30px; margin-top: 13px; padding-top: 11px; border-top: 1px solid rgba(148,163,184,.26); }
+  .sin-hero-meta .blk { min-width: 0; }
+  .sin-hero-meta .lab { font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: rgba(255,255,255,.66); margin-bottom: 3px; }
+  .sin-hero-meta .val { font-size: 15.5px; font-weight: 600; color: #fff; line-height: 1.25; word-break: break-word; }
+  .sin-hero-meta .val.mono { font-family: ui-monospace, Menlo, monospace; letter-spacing: .3px; font-size: 15px; }
+  .sin-hero-meta .val.warn { color: #fbbf24; }
+  .sin-hero-meta .blk.sec .lab { color: rgba(255,255,255,.5); }
+  .sin-hero-meta .blk.sec .val { font-size: 13px; font-weight: 600; color: rgba(255,255,255,.82); }
+  .sin-hero-meta .blk.sec .val.none { opacity: .62; font-style: italic; font-weight: 500; }
+  @media (max-width: 560px){ .sin-hero-meta { gap: 11px 22px; } }
   .sin-hero-chip { font-size: 11px; font-weight: 800; border-radius: 9999px; padding: 4px 11px; color: #fff; white-space: nowrap; }
   .sin-hero-desc { margin: 12px 0 0; font-size: 13px; color: rgba(255,255,255,.9); max-width: 62ch; white-space: pre-wrap; word-break: break-word; }
   .sin-cta { display: flex; gap: 10px; align-items: center; margin-top: 14px; border-radius: 12px; padding: 11px 14px; }
@@ -1718,6 +1729,22 @@
     const cell = (k, v, none) => `<div style="min-width:0"><div style="font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.62">${k}</div><div style="font-weight:700;font-size:13px;word-break:break-word${none ? ';opacity:.6;font-style:italic;font-weight:600' : ''}">${v}</div></div>`;
     return `<div style="display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.28)">${cell('Référence du sinistre', ref)}${cell('N° de dossier assureur', num || 'Non renseigné', !num)}</div>`;
   }
+  // En-tête bleu de la fiche détail : 3 blocs lisibles (Conducteur · N° sinistre PP · Date) + dossier
+  // assureur en secondaire. Valeurs clés ~15,5 px semi-gras ; responsive (wrap, aucune réf coupée).
+  function sinHeroMetaHTML(s, dv, conducteur, conducteurAVerifier, g) {
+    const esc = escapeHtml;
+    const blk = (lab, val, o) => { o = o || {}; return `<div class="blk${o.sec ? ' sec' : ''}"><div class="lab">${esc(lab)}</div><div class="val${o.mono ? ' mono' : ''}${o.warn ? ' warn' : ''}${o.none ? ' none' : ''}">${val}</div></div>`; };
+    const condVal = conducteur ? esc(conducteur) : (conducteurAVerifier ? 'À vérifier' : '—');
+    const ref = esc(sinRefInterne(g));
+    const num = (dv && dv.numeroDossier) ? esc(dv.numeroDossier) : '';
+    let out = '';
+    out += blk('Conducteur au moment du sinistre', condVal, { warn: !conducteur && conducteurAVerifier });
+    out += blk('N° de sinistre PP', ref, { mono: true });
+    out += blk('Date du sinistre', esc(FP.date(s.date)));
+    out += blk('N° de dossier assureur', num || 'Non renseigné', { sec: true, none: !num });
+    if (s.fournisseur) out += blk('Prestataire', esc(s.fournisseur), { sec: true });
+    return `<div class="sin-hero-meta">${out}</div>`;
+  }
   // ── CONDUCTEUR AU MOMENT DU SINISTRE — SOURCE UNIQUE (carte, fiche, export) ──
   //  1) conducteur CONFIRMÉ sur le dossier (dv.conducteur) = prioritaire ; 2) sinon l'historique
   //  d'affectation DATÉ à la date du sinistre (FP.conducteurHistoriqueVeh) — JAMAIS le chauffeur ACTUEL ;
@@ -1803,10 +1830,9 @@
         <div class="card sin-det-card" style="overflow:hidden">
           <div class="sin-hero">
             <div class="sin-hero-top">
-              <div style="min-width:0">
+              <div style="min-width:0;flex:1">
                 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="sin-plate">${escapeHtml(s.vehiculeImmat || '—')}</span>${marqueModele ? `<h2 class="sin-hero-h2">${escapeHtml(marqueModele)}</h2>` : ''}</div>
-                <div class="sin-hero-sub">Sinistre du <b>${FP.date(s.date)}</b>${conducteur ? ' · Conducteur au moment du sinistre : <b>' + escapeHtml(conducteur) + '</b>' : (conducteurAVerifier ? ' · <b style="color:#fbbf24">Conducteur à vérifier</b>' : '')}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
-                ${sinRefsRowHTML(g, dv)}
+                ${sinHeroMetaHTML(s, dv, conducteur, conducteurAVerifier, g)}
               </div>
               <span class="sin-hero-chip" style="background:${chipCol}">${chipLbl}</span>
             </div>
