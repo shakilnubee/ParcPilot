@@ -169,7 +169,7 @@
     <div class="parties">
       <div>
         <div class="k">Émetteur</div>
-        <div><b>JIS OFFICE PARTNER</b><br>Auto-entrepreneur · Parc Pilot<br>12 chemin du Bel-Air, 93460 Gournay-sur-Marne<br>SIRET : 106 301 898 00016<br>jis.nubee@gmail.com · 06 61 77 97 53</div>
+        <div><b>JIS OFFICE PARTNER</b><br>Auto-entrepreneur · Parc Pilot<br>12 chemin du Bel-Air, 93460 Gournay-sur-Marne<br>SIRET : 106 301 898 00016<br><span id="emetteur-contact">jis.nubee@gmail.com · 06 61 77 97 53</span></div>
       </div>
       <div>
         <div class="k">Client</div>
@@ -556,6 +556,28 @@ $('btn-mail').addEventListener('click', function(){
 
 buildOptions();
 render();
+
+// ── Signature JIS : le bloc « Émetteur » (email · tél) reflète la Signature réglée dans Onboarding →
+//    aperçu, Imprimer ET PDF (html2pdf rend le DOM) utilisent les coordonnées enregistrées. On ne touche
+//    PAS à la raison sociale/adresse/SIRET, ni aux infos du client, prix et mentions du devis.
+(function loadEmetteurSignature(){
+  try {
+    var el = document.getElementById('emetteur-contact'); if (!el) return;
+    var tok=''; try { var t=JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')||'null'); if(t&&t.access_token&&!(t.expires_at&&t.expires_at*1000<Date.now())) tok=t.access_token; } catch(e){}
+    if (!tok) return;   // pas de session → on garde les coordonnées par défaut déjà affichées
+    var H={ 'apikey':'sb_publishable_KC3TZ1zda-ja-0wkyjHUlg_aKohD6tq', 'Authorization':'Bearer '+tok };
+    fetch('https://tzjuptlzoywjeigmyfuj.supabase.co/rest/v1/jis_mail_templates?select=corps&kind=eq.signature&deleted_at=is.null&limit=1', { headers:H })
+      .then(function(r){ return r.ok ? r.json() : []; })
+      .then(function(rows){
+        if (!rows || !rows[0] || !rows[0].corps) return;
+        var s={}; try { s=JSON.parse(rows[0].corps)||{}; } catch(e){ return; }
+        var mail=String(s.email||'').trim(), tel=String(s.tel||'').trim();
+        var contact=[mail, tel].filter(Boolean).join(' · ');
+        if (contact) el.textContent = contact;   // séparateur retiré si un champ manque
+      }).catch(function(){});
+  } catch(e){}
+})();
+
 // Barème synchronisé (autre appareil) reçu → on reconstruit les options et on recalcule.
 window.addEventListener('pp:bareme-ready', function(){ buildOptions(); syncMesDefault(); syncFormuleUI(); render(); });
 </script>

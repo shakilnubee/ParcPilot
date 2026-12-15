@@ -234,6 +234,7 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
   function activateTab(name){
     document.querySelectorAll('.tab').forEach(function(x){ x.classList.toggle('active', x.getAttribute('data-tab')===name); });
     document.querySelectorAll('.panel').forEach(function(p){ p.classList.toggle('active', p.getAttribute('data-panel')===name); });
+    if (name === 'client') { try { injectChecklistContact(); } catch(e){} }   // fiche client → coordonnées à jour
   }
   document.querySelectorAll('.tab').forEach(function(t){
     t.addEventListener('click', function(){ activateTab(t.getAttribute('data-tab')); });
@@ -701,7 +702,20 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
       tel: (sigTel && sigTel.value || '').trim()
     };
   }
-  [sigNom, sigCom, sigEmail, sigTel].forEach(function(el){ if(el) el.addEventListener('input', function(){ readSigFields(); renderSigPreview(); }); });
+  // Bloc « Votre contact » de la fiche « À remettre au client » (iframe, même origine) alimenté par la
+  // Signature → l'aperçu à l'écran ET « Imprimer » (impression de l'iframe) affichent les mêmes coordonnées.
+  function injectChecklistContact(){
+    try {
+      var ifr = document.getElementById('f-client'); if(!ifr) return;
+      var doc = ifr.contentDocument || (ifr.contentWindow && ifr.contentWindow.document); if(!doc) return;
+      var el = doc.getElementById('foot-contact'); if(!el) return;
+      var nom=String(signature.nom||'').trim(), mail=String(signature.email||'').trim(), tel=String(signature.tel||'').trim();
+      var parts=[]; if(nom) parts.push('<b>'+esc(nom)+'</b>'); if(mail) parts.push(esc(mail)); if(tel) parts.push(esc(tel));
+      el.innerHTML = 'Votre contact&nbsp;: ' + (parts.length ? parts.join(' · ') : '—');
+    } catch(e){}
+  }
+  (function(){ var ifr=document.getElementById('f-client'); if(ifr) ifr.addEventListener('load', injectChecklistContact); })();
+  [sigNom, sigCom, sigEmail, sigTel].forEach(function(el){ if(el) el.addEventListener('input', function(){ readSigFields(); renderSigPreview(); injectChecklistContact(); }); });
   if (sigSave) sigSave.addEventListener('click', function(){
     if(!requireSaved()){ sigFlash('Sauvegarde en ligne indisponible — réessaie plus tard.', true); return; }
     readSigFields();
@@ -710,6 +724,7 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
     SUPA.upsert(row).then(function(){
       sigSave.disabled = false;
       sigFlash('✓ Signature enregistrée — elle sera utilisée dans les prochains e-mails JIS.');
+      injectChecklistContact();
       // Rafraîchit le brouillon e-mail courant s'il n'a pas été édité à la main (sinon on préserve les modifs).
       if (curTplId && !bodyDirty) { try { selectTpl(curTplId); } catch(e){} }
     }).catch(function(e){ sigSave.disabled = false; sigFlash('Enregistrement impossible : ' + (e && e.message || e), true); });
@@ -718,7 +733,7 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
 
   renderCats(); renderModelOptions(); refreshStoreNote();
   // Charge les modèles perso + modifications depuis Supabase, puis replie-les dans la liste (sans écraser le texte en cours).
-  loadSaved().then(function(){ renderModelOptions(); refreshStoreNote(); syncMgmtButtons(); fillSignatureFields();
+  loadSaved().then(function(){ renderModelOptions(); refreshStoreNote(); syncMgmtButtons(); fillSignatureFields(); injectChecklistContact();
                // La signature chargée (serveur) remplace la valeur par défaut → re-rendre le brouillon courant
                // s'il n'a pas été édité, pour qu'il porte la bonne signature (ex. arrivée depuis un devis).
                if (curTplId && !bodyDirty) selectTpl(curTplId);
