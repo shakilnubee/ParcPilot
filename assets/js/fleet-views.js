@@ -928,7 +928,11 @@
     // ⚠️ CORRECTIF FILTRE AU JOUR : en mode « Du → Au », on NE PEUT PAS lire la table mensuelle
     // `total_conso` (pas de jour). On reconstruit des lignes au MÊME format (par carte + mois) depuis le
     // détail daté `total_conso_tx` filtré par date_tx (bornes INCLUSES). Frais déjà exclus à l'import
-    // (garde-fou ci-dessous). litres/HT/TVA ne sont pas disponibles par transaction → 0 (affiché « — »).
+    // (garde-fou ci-dessous). HT/TVA ne sont pas toujours disponibles par transaction → 0 (affiché « — »).
+    // LITRES : repris du détail (colonne litres de total_conso_tx) QUAND il est présent — sinon 0. En mode
+    // « Du → Au » on ne peut pas lire l'estimation mensuelle, donc on somme les litres réels des transactions
+    // (0 là où le relevé ne les fournit pas) plutôt que de tout afficher à « — ». Le mode MOIS garde, lui,
+    // l'estimation mensuelle de total_conso (inchangée).
     function _tfRowsFromTx(from, to){
       const by = new Map();
       (consoTx || []).forEach(t => {
@@ -955,6 +959,7 @@
         g.conducteur = g.conducteur || titulaire || null;
         g.plaque = g.plaque || t.plaque || null;
         const m = _tfTxTtc(t);
+        g.litres += Number(t.litres) || 0;   // litres réels du détail quand présents (0 sinon) — pas d'estimation en mode dates
         if (cat === 'carburant') g.carburant_ttc += m;
         else if (cat === 'repas' || cat === 'boutique') g.boutique_ttc += m;
         else if (cat === 'lavage') g.lavage_ttc += m;
