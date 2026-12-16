@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261215f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261216a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <title>Avis de contravention — Parc Pilot</title>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <style>
@@ -22,11 +22,13 @@
 // ouverture (jamais périmé). Le PDF est AFFICHÉ dans la page (cadre plein écran) : l'adresse
 // reste ".../avis.html?<n° d'avis>", le lien technique Supabase n'apparaît pas. Seul le
 // sous-dossier "avis/" est lisible par le rôle anon (voir SQL) ; le reste du stockage reste privé.
-(function () {
+// ⚠️ Lancé au DOMContentLoaded : ce script est dans le <head>, avant que <body> existe. Avant, un lien
+// invalide plantait (document.body = null) et la page restait bloquée sur « Ouverture… » (audit 15/12).
+document.addEventListener('DOMContentLoaded', function () {
   function fail(msg) {
     document.body.innerHTML = '<div class="center"><div class="box">'
       + '<p style="font-weight:700">Impossible d\'ouvrir l\'avis</p>'
-      + '<p style="color:#64748b;font-size:.9rem">' + (msg || 'Lien invalide ou expiré. Contacte l\'expéditeur.') + '</p></div></div>';
+      + '<p style="color:#64748b;font-size:.9rem">' + String(msg || 'Lien invalide ou expiré. Contacte l\'expéditeur.').replace(/[<>&"]/g, '') + '</p></div></div>';
   }
   try {
     var q = new URLSearchParams(location.search);
@@ -61,7 +63,7 @@
       });
     }).catch(function (e) { fail(e && e.message); });
   } catch (e) { fail(e && e.message); }
-})();
+});
 </script>
 </head>
 <body>

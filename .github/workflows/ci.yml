@@ -57,6 +57,14 @@ jobs:
         run: node tests/unit/elements-reglages.mjs
       - name: Restauration d'une version des réglages (tables)
         run: node tests/unit/restauration-tables.mjs
+      - name: Restauration qui complète sans rien supprimer de plus récent
+        run: node tests/unit/restauration-complete.mjs
+      - name: Doublons de factures (n° différents = factures distinctes)
+        run: node tests/unit/dupe-factures.mjs
+      - name: Dates d'import (format français, série Excel)
+        run: node tests/unit/import-dates.mjs
+      - name: Enregistrement véhicule (seuls les champs modifiés partent)
+        run: node tests/unit/vehicule-champs-modifies.mjs
       - name: File d'écriture (rien de perdu pendant un renvoi)
         run: node tests/unit/persist-file.mjs
 

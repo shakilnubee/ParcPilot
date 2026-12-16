@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261215f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261216a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261215f">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261216a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261215f"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261216a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261215f">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261216a">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1305,8 +1305,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261215f"></script>
-<script src="../assets/js/supabase-client.js?v=20261215f"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261216a"></script>
+<script src="../assets/js/supabase-client.js?v=20261216a"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1322,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261215f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261216a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261215f"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261215f"></script>
+<script src="../assets/js/fleet-docs.js?v=20261216a"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261216a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261215f"></script><script>
+<script src="../assets/js/app.min.js?v=20261216a"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -4688,6 +4688,7 @@
   // ---------- Modal ----------
   function openModal(vehicule) {
     state.editingId = vehicule?.id || null;
+    state.formBase = vehicule ? (() => { try { const { id, ...b } = vehToDb(vehicule); return { id: vehicule.id, b }; } catch (e) { return null; } })() : null;
     $('modal-title').textContent = vehicule ? `Modifier ${vehicule.immat}` : 'Nouveau véhicule';
     $('f-id').value         = vehicule?.id || '';
     $('f-immat').value      = vehicule?.immat || '';
@@ -4933,7 +4934,7 @@
     const slot = (pos) => ({ dim: $id('pn-' + pos + '-dim').value, indice: $id('pn-' + pos + '-ind').value, type: $id('pn-' + pos + '-type').value, m3pmsf: ($id('pn-' + pos + '-m3').value === 'oui') ? true : ($id('pn-' + pos + '-m3').value === 'non') ? false : null });
     const save = () => {
       try { FP.pneus.save(vehId, { meme: meme.checked, av: slot('av'), ar: slot('ar'), equipHiver: ($id('pn-equip') ? $id('pn-equip').value : '') }); } catch (e) { console.warn('[pneus save]', e); }
-      try { const comb = FP.pneus.toCombined(FP.pneus.get(v)); if ((v.dimensionPneus || '') !== comb) { v.dimensionPneus = comb || null; persistVehicleUpsert(v, false); } } catch (e) {}
+      try { const comb = FP.pneus.toCombined(FP.pneus.get(v)); if ((v.dimensionPneus || '') !== comb) { const { id, ..._b } = vehToDb(v); v.dimensionPneus = comb || null; persistVehicleUpsert(v, false, _b); } } catch (e) {}
       close();
       if (FP.toast) FP.toast('✓ Pneumatiques enregistrés');
       try { if (drawerVehId === vehId && $('drawer') && $('drawer').classList.contains('open')) openDrawer(vehId); } catch (e) {}
@@ -5039,10 +5040,11 @@
         // 1) État pneus position-aware + « dernier remplacement »
         FP.pneus.enregistrerRemplacement(vehId, v, { date, km: kmv, position: pos, dim: $id('pr-dim').value, indice: $id('pr-ind').value, type: $id('pr-type').value, m3pmsf: m3v, marque: $id('pr-marque').value, modele: $id('pr-modele').value });
         // 2) Véhicule : date de changement + km (raise-only) + colonne dimensionPneus recomposée
+        const _pnBase = (() => { try { const { id, ...b } = vehToDb(v); return b; } catch (e) { return null; } })();
         v.dateChangementPneus = date;
         if (kmv != null && FP.setVehKm) { try { FP.setVehKm(v, kmv); } catch (e) {} }
         try { const comb = FP.pneus.toCombined(FP.pneus.get(v)); if (comb) v.dimensionPneus = comb; } catch (e) {}
-        try { persistVehicleUpsert(v, false); } catch (e) {}
+        try { persistVehicleUpsert(v, false, _pnBase); } catch (e) {}
         // 3) Facture (si demandée et non refusée comme doublon)
         if (rec && addFact) { try { data.factures.push(rec); if (FP.persist) FP.persist.insert('factures', rec); } catch (e) { console.warn('[pneus facture]', e); } }
         close();
@@ -5060,20 +5062,30 @@
   // ajout/une édition via la modale suivi d'une navigation immédiate avortait le fetch → véhicule/correction
   // PERDU en silence malgré le toast « ✓ enregistré ». (persistVehFields/setVehKm étaient déjà protégés ;
   // seul ce chemin « ligne complète » modale/lot/fusion ne l'était pas.)
-  async function persistVehicleUpsert(v, isNew) {
+  // `base` (optionnel) = vehToDb(v) AVANT la modification (ex. à l'ouverture du formulaire) : on n'envoie
+  // alors QUE les champs qui ont changé depuis. Sans base, la ligne entière part (≈45 colonnes) et une
+  // page restée ouverte écrasait le km / le conducteur modifiés entre-temps ailleurs (audit 15/12).
+  function _vehChangedFields(v, base) {
+    const { id, ...full } = vehToDb(v);
+    if (!base) return full;
+    const out = {};
+    Object.keys(full).forEach(k => { if (JSON.stringify(full[k] ?? null) !== JSON.stringify(base[k] ?? null)) out[k] = full[k]; });
+    return out;
+  }
+  async function persistVehicleUpsert(v, isNew, base) {
     if (!dbAvailable()) {
       // Hors-ligne : au moins garder une ÉDITION via l'override local (un NOUVEau véhicule, lui, sera rejoué
       // par la file dès le retour réseau si FP.persist est dispo ci-dessous).
-      try { if (!isNew && FP.saveVehicleOverride) { const { id, ...fields } = vehToDb(v); FP.saveVehicleOverride(v.id, fields); } } catch (e) {}
+      try { if (!isNew && FP.saveVehicleOverride) { const fields = _vehChangedFields(v, base); if (Object.keys(fields).length) FP.saveVehicleOverride(v.id, fields); } } catch (e) {}
       return false;
     }
     try {
       if (FP.persist) {
         if (isNew) FP.persist.insert('vehicules', vehToDb(v));            // enfilé AVANT le réseau → durable
-        else { const { id, ...fields } = vehToDb(v); FP.persist.update('vehicules', v.id, fields); }
+        else { const fields = _vehChangedFields(v, base); if (!Object.keys(fields).length) return true; FP.persist.update('vehicules', v.id, fields); }
       } else {
         if (isNew) await FP.db.insert('vehicules', vehToDb(v));
-        else { const { id, ...fields } = vehToDb(v); await FP.db.update('vehicules', v.id, fields); }
+        else { const fields = _vehChangedFields(v, base); if (Object.keys(fields).length) await FP.db.update('vehicules', v.id, fields); }
       }
       // Rafraîchit le cache local (fp_data_cache_v4_<soc>) tout de suite → pas de flash de valeur périmée.
       try { FP.refreshDataCache && FP.refreshDataCache(); } catch (e) {}
@@ -5081,7 +5093,7 @@
     } catch (err) {
       console.error('[persistVehicle]', err);
       // Filet : garde l'édition en override local (la file FP.persist remonte déjà l'échec via la pastille).
-      try { if (!isNew && FP.saveVehicleOverride) { const { id, ...fields } = vehToDb(v); FP.saveVehicleOverride(v.id, fields); } } catch (e) {}
+      try { if (!isNew && FP.saveVehicleOverride) { const fields = _vehChangedFields(v, base); if (Object.keys(fields).length) FP.saveVehicleOverride(v.id, fields); } } catch (e) {}
       return false;
     }
   }
@@ -5307,7 +5319,7 @@
       if (window.FP && FP.toast) FP.toast('✓ Véhicule enregistré');
       renderKPIs();
       renderTable();
-      if (updated) persistVehicleUpsert(updated, false);
+      if (updated) persistVehicleUpsert(updated, false, (state.formBase && state.formBase.id === id) ? state.formBase.b : null);
       attachExtraDoc(id);
       // Statut passé à « vendu » → archiver ses documents dans le sous-dossier « OUT » du dossier (plaque)
       if (updated && FP.estVendu(updated) && updated.immat && FP.archiveVehicleDocs) FP.archiveVehicleDocs(updated.immat);
@@ -5670,9 +5682,9 @@
       // ne sort jamais à l'export véhicules (l'e-mail appartient au conducteur, pas au véhicule).
       { key: 'chauffeurEmail', label: 'Email conducteur', aliases: ['Email chauffeur', 'E-mail conducteur', 'Mail conducteur', 'Adresse mail conducteur'], format: () => '' },
       { key: 'statut',    label: 'Statut' },
-      { key: 'prochainCT', label: 'Prochain CT' },                 // échéance (prochain CT dû)
-      { key: 'dateDernierCT', label: 'Dernier CT', aliases: ['Date du dernier CT', 'Dernier contrôle technique'] }, // date du CT EFFECTUÉ (distinct de l'échéance)
-      { key: 'dateMiseEnCirculation', label: 'Mise en circulation' },
+      { key: 'prochainCT', label: 'Prochain CT', parse: FP.csv.dateParse },                 // échéance (prochain CT dû)
+      { key: 'dateDernierCT', label: 'Dernier CT', aliases: ['Date du dernier CT', 'Dernier contrôle technique'], parse: FP.csv.dateParse }, // date du CT EFFECTUÉ (distinct de l'échéance)
+      { key: 'dateMiseEnCirculation', label: 'Mise en circulation', parse: FP.csv.dateParse },
       { key: 'vin',       label: 'VIN' },
       { key: 'carburant', label: 'Carburant' },
       { key: 'proprietaire', label: 'Propriétaire juridique' },
@@ -5703,6 +5715,13 @@
         delete rec.chauffeurEmail;
         if (_cEmail) { const _cn = String(rec.chauffeur || '').trim(); if (_cn) condEmails.push({ name: _cn, email: _cEmail }); else condEmailOrphans.push({ ligne, email: _cEmail }); }
         if (rec.groupes && !Array.isArray(rec.groupes)) delete rec.groupes;
+        // Date non reconnue → signalée « à corriger » et NON écrite (avant : enregistrée vide en silence).
+        ['prochainCT', 'dateDernierCT', 'dateMiseEnCirculation'].forEach(k => {
+          if (rec[k] != null && !FP.csv.isISODate(rec[k])) {
+            plan.push({ aCorriger: true, ligne, colonne: LBL[k] || k, valeur: String(rec[k]), motif: 'Date non reconnue', action: 'Écris la date au format JJ/MM/AAAA (ex. 15/03/2026).' });
+            delete rec[k];
+          }
+        });
         if (rec.immat) rec.immat = String(rec.immat).toUpperCase().trim();
         // Résolution : par id, sinon par immatriculation via l'anti-doublon central FP.dupe (tolère tirets/espaces).
         let v = rec.id ? data.vehicules.find(x => x.id === rec.id) : null;
@@ -5744,7 +5763,8 @@
         }
         p.conflicts.forEach(c => { if (approved.has(c.id + '::' + c.champ)) { p.changes[c.champ] = p.rec[c.champ]; nEcr++; } });
         if (!Object.keys(p.changes).length) { dejaAJour++; return; }   // rien de neuf → déjà à jour
-        Object.assign(p.v, p.changes); maj++; persistVehicleUpsert(p.v, false);
+        const _base = (() => { const { id, ...b } = vehToDb(p.v); return b; })();
+        Object.assign(p.v, p.changes); maj++; persistVehicleUpsert(p.v, false, _base);
       });
       renderTabBar(); renderKPIs(); renderTable();
       // ── Conducteurs : créer / compléter l'e-mail du chauffeur (source UNIQUE de l'e-mail = fiche conducteur).
@@ -9314,8 +9334,23 @@
         const file = new File([bytes], info.filename || 'controle-technique.pdf', { type: d.mimeType || 'application/pdf' });
         let ia = null; try { if (FP.scanIA) ia = await FP.scanIA(file, 'controle-technique', ctScanPrompt(), { maxTokens: 500 }); } catch (e) {}
         let det = {}; try { if (FP.ocr && FP.detectDoc) { const text = await FP.ocr.fileToText(file); det = FP.detectDoc(text, data.vehicules) || {}; } } catch (e) {}
-        try { const url = await FP.uploadScan(file, 'documents'); if (url && typeof addVehDoc === 'function') await addVehDoc(v.id, 'controle-technique', 'Contrôle technique', url); } catch (e) {}
+        // Archivage du PV : un échec n'est plus avalé (audit 15/12) — avant, « ✓ archivé » s'affichait et le
+        // mail sortait de « À vérifier » alors que le PDF n'était pas rangé dans les documents du véhicule.
+        let archErr = null;
+        try {
+          const url = await FP.uploadScan(file, 'documents');
+          if (!url) throw new Error('envoi du fichier refusé');
+          if (typeof addVehDoc !== 'function') throw new Error('documents du véhicule indisponibles');
+          await addVehDoc(v.id, 'controle-technique', 'Contrôle technique', url);
+        } catch (e) { archErr = e; }
         const labels = appliquerCT(v, ia || {}, det);
+        if (archErr) {
+          const msg = (labels.length ? 'Dates du CT enregistrées (' + labels.join(', ') + '), mais ' : '') + 'le PV n’a pas pu être archivé (' + (archErr.message || archErr) + '). Le mail reste dans « À vérifier » pour réessayer.';
+          if (busy && busy.fail) busy.fail(msg); else { try { FP.notifyError(msg); } catch (_) {} }
+          try { openDrawer(v.id); } catch (e) {}
+          cleanUrl();
+          return;
+        }
         if (busy && busy.done) busy.done(labels.length ? ('✓ CT enregistré : ' + labels.join(', ')) : '✓ PV de CT archivé (aucune date à mettre à jour)');
         markApplique();
         try { openDrawer(v.id); } catch (e) {}

@@ -14106,6 +14106,10 @@ FP.restaurerReglages = (data) => {
     const r = (forme === 'map') ? R.parCle(avant[col], data[col]) : (forme === 'liste-id') ? R.parId(avant[col], data[col]) : R.ensemble(avant[col], data[col]);
     data[col] = r.valeur; nElements += r.changes.length;
   });
+  // Tout le RESTE des réglages : la version restaurée COMPLÈTE l'actuelle sans rien supprimer de plus récent
+  // (une clé ajoutée depuis — km MAJ, cartes, masses… — est conservée). Avant, toute clé absente de la version
+  // restaurée était effacée, contrairement à ce qu'annonçait la confirmation (audit 15/12).
+  if (FP._fusion && FP._fusion.gapFill) { const g = FP._fusion.gapFill(data, avant); Object.keys(g).forEach(k => { data[k] = g[k]; }); }
   // Réglages + contrats LLD (n'envoie que les contrats changés depuis l'affichage ; aucun archivage : liste ⊇ actuelle).
   if (FP.contratsLLD) FP.contratsLLD.sauver(data); else FP.settings.save(data);
   const soc = FP._condSocForDb ? FP._condSocForDb() : 'PXP';
@@ -22490,6 +22494,14 @@ FP.dupe = {
             if (ttc != null && f.montantTTC != null) return this._amtEq(f.montantTTC, ttc);
             return true;
           }
+          // Repli fournisseur + TTC + date UNIQUEMENT si l'un des deux n'a pas de n° exploitable :
+          // deux n° de facture DIFFÉRENTS = deux factures distinctes (ex. 2 péages Sanef du même jour
+          // au même montant, loyers LLD identiques) — avant, la 2ᵉ était jetée sans prévenir (audit 15/12).
+          const fNum = n(f.numeroFacture);
+          if (num && num.length >= 4 && fNum && fNum.length >= 4) return false;
+          // Même logique pour la plaque : deux plaques différentes connues = deux factures distinctes.
+          const im = n(rec.vehiculeImmat), fIm = n(f.vehiculeImmat);
+          if (im && fIm && im !== fIm) return false;
           return ttc != null && date && four && this._amtEq(f.montantTTC, ttc) && this._same(f.date, date) && n(f.fournisseur) === four;
         }) || null;
       }
@@ -23971,7 +23983,28 @@ FP.csv = {
   numParse: (v) => {
     const s = (v || '').toString().replace(/[^\d,.\-]/g, '').replace(',', '.');
     return s === '' ? null : parseFloat(s);
+  },  // Date d'import → 'AAAA-MM-JJ'. Accepte AAAA-MM-JJ (avec ou sans heure), JJ/MM/AAAA, JJ-MM-AAAA,
+  // JJ.MM.AAAA (année sur 2 chiffres = 20xx) et le n° de série Excel (ex. 46096). Une valeur non
+  // reconnue est RENDUE TELLE QUELLE (jamais transformée en vide en silence) : l'import la signale
+  // « à corriger » au lieu de l'écrire NULL (audit 15/12 : dates FR effacées à l'import véhicules).
+  dateParse: (v) => {
+    const s = (v == null ? '' : String(v)).trim();
+    if (!s || /^[—–\-]+$/.test(s)) return '';      // vide ou « — » (export) = pas de date
+    const ok = (y, m, d) => {
+      y = +y; m = +m; d = +d; if (y < 100) y += 2000;
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+      return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    };
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/); if (m) return ok(m[1], m[2], m[3]) || s;
+    m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})(?:\s.*)?$/); if (m) return ok(m[3], m[2], m[1]) || s;
+    if (/^\d{5}(?:[.,]\d+)?$/.test(s)) {           // n° de série Excel (jours depuis le 30/12/1899)
+      const n = Math.floor(parseFloat(s.replace(',', '.')));
+      if (n > 20000 && n < 80000) return new Date(Date.UTC(1899, 11, 30) + n * 86400000).toISOString().slice(0, 10);
+    }
+    return s;
   },
+  isISODate: (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v),
 };
 
 // ============================================================
