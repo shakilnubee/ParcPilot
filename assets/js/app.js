@@ -1465,8 +1465,33 @@ FP.releveKm = (function () {
 // par TYPE (carburant/peage/ulys) OU par FOURNISSEUR (Ulys, TotalEnergies). Avant, un carburant
 // sans type mais avec le bon fournisseur était compté à un endroit et pas à l'autre.
 FP.estUlys = (f) => { const n = s => String(s || '').toLowerCase(); return n(f && f.type) === 'ulys' || /\bulys\b/.test(n(f && f.fournisseur)); };
-FP.estTotalFleet = (f) => { if (FP.estUlys(f)) return false; const n = s => String(s || '').toLowerCase(); const t = n(f && f.type); if (t === 'carburant' || t === 'peage') return true; if (/^presta-/.test(n(f && f.source))) return true; return /total\s*energies|totalenergies/.test(n(f && f.fournisseur)); };
-FP.estCarburantPeage = (f) => FP.estUlys(f) || FP.estTotalFleet(f);
+// ⚠️ PÉRIMÈTRE STRICT — « Total Fleet » = UNIQUEMENT le prestataire TotalEnergies (jamais DKV, Shell… ni Ulys).
+// Avant, « type carburant/peage → true » ET « source presta-* → true » ramassaient AUSSI les factures DKV
+// (source presta-p_dkv) → gonflaient Total Fleet de toutes les dépenses DKV et les comptaient dans 2 onglets.
+// Désormais : une source prestataire explicite ne vaut Total QUE si c'est presta-total ; un fournisseur
+// reconnu comme un AUTRE prestataire actif (FP.prestataireParFournisseur) est exclu ; sinon TotalEnergies par
+// fournisseur, ou carburant/péage historique sans prestataire identifié (anciennes factures Total sans source).
+FP.estTotalFleet = (f) => {
+  if (FP.estUlys(f)) return false;
+  const src = String((f && f.source) || '').toLowerCase();
+  if (/^presta-/.test(src)) return src === 'presta-total';          // prestataire explicite → Total seul
+  try { const p = FP.prestataireParFournisseur && FP.prestataireParFournisseur(f && f.fournisseur); if (p) return p.id === 'total'; } catch (e) {} // fournisseur = un prestataire connu (DKV…) → pas Total
+  const four = String((f && f.fournisseur) || '').toLowerCase();
+  if (/total\s*energies|totalenergies/.test(four)) return true;     // TotalEnergies par fournisseur
+  const t = String((f && f.type) || '').toLowerCase();
+  if (t === 'carburant' || t === 'peage') return true;              // carburant/péage sans prestataire → historique Total
+  return false;
+};
+// Vue carburant/péage GLOBALE (dashboard, stats, budget) : Ulys + Total + TOUT autre prestataire carburant/
+// péage (DKV, Shell…), chaque dépense comptée UNE seule fois. estTotalFleet étant devenu strict, on ré-inclut
+// ici les autres prestataires pour ne pas les faire disparaître des totaux carburant globaux.
+FP.estCarburantPeage = (f) => {
+  if (FP.estUlys(f) || FP.estTotalFleet(f)) return true;
+  const src = String((f && f.source) || '').toLowerCase();
+  if (/^presta-/.test(src)) return true;                            // tout prestataire = carburant/péage
+  try { if (FP.prestataireParFournisseur && FP.prestataireParFournisseur(f && f.fournisseur)) return true; } catch (e) {}
+  return false;
+};
 // ⚠️ HELPER CANONIQUE — parse un montant saisi/OCR : gère l'espace (dont insécable), le point ET la
 // virgule décimale. « 1 466,48 » / « 1 466.48 » / « 1466,48 » → 1466.48. À utiliser PARTOUT au lieu de
 // parseFloat(x.replace(',','.')) qui casse sur « 1 500 » (→ 1). Renvoie null si vide/non numérique.
@@ -2539,7 +2564,7 @@ FP.facturesZipList = async function (list, opts) {
   try {
     if (!window.JSZip && FP.ocr && FP.ocr.loadScript) { try { await FP.ocr.loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'); } catch (e) {} }
     if (!window.JSZip) { const m = 'Téléchargement ZIP indisponible (connexion requise).'; if (busy) busy.fail(m); else alert(m); return; }
-    const estGlobal = f => { try { return (FP.estTotalFleet && FP.estTotalFleet(f)) || (FP.estUlys && FP.estUlys(f)); } catch (e) { return false; } };
+    const estGlobal = f => { try { return FP.estCarburantPeage ? FP.estCarburantPeage(f) : ((FP.estTotalFleet && FP.estTotalFleet(f)) || (FP.estUlys && FP.estUlys(f))); } catch (e) { return false; } };
     const clean = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .\-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 70);
     const folderOf = f => { const im = f && f.vehiculeImmat && String(f.vehiculeImmat).trim(); if (im) return (FP.normImmat ? FP.normImmat(im) : im); return estGlobal(f) ? 'Factures_globales' : 'Factures_sans_vehicule'; };
     const zip = new window.JSZip(), used = {}; let inc = 0, fail = 0, nofile = 0; const drive = [];
