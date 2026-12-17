@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261217e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261217f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Factures — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261217e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261217f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261217e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261217f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261217e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261217f">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -216,6 +216,7 @@
       <button id="tab-btn-notesfrais" type="button" style="padding:9px 18px;font-size:14px;font-weight:700;background:none;border:none;border-bottom:2px solid transparent;color:#94A3B8;cursor:pointer">Notes de frais <span style="font-size:11px;font-weight:600">· dépenses justifiées</span></button>
       <button id="tab-btn-documents" type="button" style="padding:9px 18px;font-size:14px;font-weight:700;background:none;border:none;border-bottom:2px solid transparent;color:#94A3B8;cursor:pointer">Documents <span style="font-size:11px;font-weight:600">· archives & suivi</span></button>
       <button id="tab-btn-fourn" type="button" style="padding:9px 18px;font-size:14px;font-weight:700;background:none;border:none;border-bottom:2px solid transparent;color:#94A3B8;cursor:pointer">Fournisseurs</button>
+      <button id="tab-btn-rappro" type="button" style="padding:9px 18px;font-size:14px;font-weight:700;background:none;border:none;border-bottom:2px solid transparent;color:#94A3B8;cursor:pointer">Rapprochement</button>
     </div>
 
     <div id="view-factures">
@@ -390,6 +391,41 @@
 
     <!-- ===== Vue ULYS (péages) — même mise en forme que Total Fleet ===== -->
     <div id="pane-ulys" class="hidden"></div>
+
+    <!-- ===== Vue RAPPROCHEMENT COMPTABLE (factures ↔ montants enregistrés ↔ PDF) ===== -->
+    <div id="pane-rappro" class="hidden">
+      <div class="card p-4 mb-5">
+        <div class="flex items-start gap-3">
+          <div style="flex:0 0 auto;width:40px;height:40px;border-radius:11px;background:rgba(249,115,22,.12);display:flex;align-items:center;justify-content:center"><i data-lucide="scale" style="width:21px;height:21px;color:var(--fp-accent)"></i></div>
+          <div style="min-width:0">
+            <h3 class="font-bold text-slate-900" style="font-size:16px">Rapprochement comptable</h3>
+            <p class="text-sm" style="color:var(--fp-muted);margin-top:2px">Contrôle les montants enregistrés (doublons, HT+TVA≠TTC, pièce manquante, détail ↔ total) — puis, à la demande, <b>relit les PDF</b> pour comparer au montant stocké. Périmètre : factures de <b id="rap-soc">la société</b>, hors achats de véhicules.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card p-3 mb-5" id="rap-filterbar">
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="rap-presta" class="text-sm border border-slate-200 rounded-lg px-2 py-2" title="Prestataire / fournisseur"><option value="">Tous prestataires</option></select>
+          <select id="rap-mois" class="text-sm border border-slate-200 rounded-lg px-2 py-2" title="Mois"><option value="">Tous les mois</option></select>
+          <select id="rap-grav" class="text-sm border border-slate-200 rounded-lg px-2 py-2" title="Gravité">
+            <option value="">Toutes gravités</option>
+            <option value="risque">🔴 Risques</option>
+            <option value="avertissement">🟠 Avertissements</option>
+            <option value="info">🔵 Infos</option>
+          </select>
+          <button id="rap-relire" type="button" class="btn btn-outline text-sm" title="Télécharge et relit les PDF du lot filtré pour comparer au montant enregistré"><i data-lucide="file-search" style="width:15px;height:15px"></i> Re-lire les PDF (lot filtré)</button>
+          <button id="rap-export" type="button" class="btn btn-outline text-sm" title="Exporter les écarts (CSV)"><i data-lucide="download" style="width:15px;height:15px"></i> Exporter</button>
+        </div>
+        <div id="rap-progress" class="hidden" style="margin-top:10px">
+          <div style="height:7px;background:#E8EDF4;border-radius:5px;overflow:hidden"><div id="rap-bar" style="height:100%;width:0;background:var(--fp-accent);transition:width .2s"></div></div>
+          <div id="rap-progress-txt" class="text-xs" style="color:var(--fp-muted);margin-top:4px"></div>
+        </div>
+      </div>
+
+      <div id="rap-summary" class="grid gap-3 mb-5" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div>
+      <div id="rap-results"></div>
+    </div>
 
     <!-- ===== Vue FOURNISSEURS (nettoyage des doublons) ===== -->
     <div id="view-fourn" class="hidden">
@@ -639,8 +675,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261217e"></script>
-<script src="../assets/js/supabase-client.js?v=20261217e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261217f"></script>
+<script src="../assets/js/supabase-client.js?v=20261217f"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -656,13 +692,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261217e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261217f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261217e"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261217e"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261217e" defer></script>
+<script src="../assets/js/app.min.js?v=20261217f"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261217f"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261217f" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1382,6 +1418,156 @@
   }
   try { window.__fpTest = Object.assign(window.__fpTest || {}, { deriveTotals }); } catch (e) {}  // exposé pour les tests (triplet HT/TVA/TTC)
 
+  // ===== RAPPROCHEMENT COMPTABLE (écran) =============================================================
+  // Contrôles « base » (FP.rapprochement.controlesBase, app.js — doublons, HT+TVA≠TTC, pièce manquante)
+  // + RE-LECTURE des PDF à la demande (bucket privé → URL signée + pdf.js + parseFacture) pour comparer
+  // le montant LU au montant ENREGISTRÉ. Même parseur que l'import (source unique) ; rien n'est modifié.
+  const rapState = { presta: '', mois: '', grav: '', pdf: {}, wired: false };
+  const rapN2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+  const rapEuro = (v) => (window.FP && FP.euro) ? FP.euro(v) : (rapN2(v).toFixed(2) + ' €');
+  function rapPrestaLabel(f) {
+    try { if (window.FP) { if (FP.estUlys && FP.estUlys(f)) return 'Ulys'; if (FP.estTotalFleet && FP.estTotalFleet(f)) return 'TotalEnergies'; } } catch (e) {}
+    const src = String((f && f.source) || '').toLowerCase();
+    if (/^presta-/.test(src)) return (String((f && f.fournisseur) || '').trim() || src.replace(/^presta-/, '').toUpperCase());
+    return String((f && f.fournisseur) || '').trim() || 'Autre';
+  }
+  function rapFactById() { const m = {}; (data.factures || []).forEach(f => { m[f.id] = f; }); return m; }
+  const RAP_LBL = { 'doublon-ttc-diff': 'Doublon (TTC ≠)', 'doublon-dedup': 'Ligne en double', 'ht-tva-ttc': 'HT+TVA≠TTC', 'sans-pdf': 'Sans pièce', 'detail-global': 'Détail ≠ total', 'pdf-ecart': 'PDF ≠ enregistré', 'pdf-illisible': 'PDF illisible', 'pdf-ok': 'PDF conforme' };
+  const RAP_GRAV = { risque: { c: '#B91C1C', bg: '#FEF2F2', t: '🔴 Risque' }, avertissement: { c: '#B45309', bg: '#FFFBEB', t: '🟠 À vérifier' }, info: { c: '#1D4ED8', bg: '#EFF6FF', t: '🔵 Info' }, ok: { c: '#047857', bg: '#ECFDF5', t: '🟢 OK' } };
+  function rapConstatsAll() {
+    const base = (window.FP && FP.rapprochement) ? FP.rapprochement.controlesBase(data.factures || []) : [];
+    Object.keys(rapState.pdf).forEach(id => {
+      const r = rapState.pdf[id]; if (!r) return;
+      if (r.status === 'ecart') base.push({ gravite: 'risque', code: 'pdf-ecart', ids: [id], numero: r.numero, message: 'PDF relu : TTC lu ' + rapEuro(r.ttcLu) + ' ≠ enregistré ' + rapEuro(r.ttcStored), montant: r.ttcStored, ecart: rapN2(r.ttcLu - r.ttcStored) });
+      else if (r.status === 'illisible') base.push({ gravite: 'avertissement', code: 'pdf-illisible', ids: [id], numero: r.numero, message: 'PDF non relisible automatiquement (scan image / protégé) — à vérifier à l’œil', montant: r.ttcStored });
+      else if (r.status === 'ok') base.push({ gravite: 'ok', code: 'pdf-ok', ids: [id], numero: r.numero, message: 'PDF relu : TTC conforme (' + rapEuro(r.ttcStored) + ')', montant: r.ttcStored });
+    });
+    return base;
+  }
+  function rapFiltered() {
+    const fb = rapFactById();
+    return rapConstatsAll().filter(c => {
+      if (rapState.grav && c.gravite !== rapState.grav) return false;
+      const f = fb[(c.ids && c.ids[0])] || {};
+      if (rapState.presta && rapPrestaLabel(f) !== rapState.presta) return false;
+      if (rapState.mois && String(f.date || '').slice(0, 7) !== rapState.mois) return false;
+      return true;
+    });
+  }
+  async function rapRelirePdf() {
+    const fb = rapFactById();
+    // Scope = factures du filtre courant qui ont un PDF du STOCKAGE (re-lisible). Dédoublonnées par id.
+    const seen = {}, scope = [];
+    rapFiltered().forEach(c => { (c.ids || []).forEach(id => { const f = fb[id]; if (!f || seen[id]) return; const u = (window.FP && FP._factUrl) ? FP._factUrl(f) : ''; if (u && /\/scans\//.test(u)) { seen[id] = 1; scope.push(f); } }); });
+    if (!scope.length) { if (window.FP && FP.toast) FP.toast('Aucun PDF du stockage à relire dans ce filtre.'); return; }
+    const prog = document.getElementById('rap-progress'), bar = document.getElementById('rap-bar'), txt = document.getElementById('rap-progress-txt');
+    const btn = document.getElementById('rap-relire'); if (btn) btn.disabled = true;
+    if (prog) prog.classList.remove('hidden');
+    let done = 0, ecarts = 0;
+    for (const f of scope) {
+      done++;
+      if (bar) bar.style.width = Math.round(done / scope.length * 100) + '%';
+      if (txt) txt.textContent = 'Lecture ' + done + ' / ' + scope.length + ' — ' + (f.numeroFacture || f.id);
+      const ttcStored = rapN2(f.montantTTC);
+      try {
+        const url = await FP.signedScanUrl(FP._factUrl(f));
+        const resp = await fetch(url); if (!resp.ok) throw new Error('http');
+        const blob = await resp.blob();
+        if (!/pdf/i.test(blob.type || '') && !/\.pdf(\?|$)/i.test(url)) { rapState.pdf[f.id] = { status: 'illisible', numero: f.numeroFacture, ttcStored }; continue; }
+        const pdf = await loadPdf(blob);
+        const text = await pdfText(pdf);
+        const parsed = parseFacture(text) || {};
+        const ttcLu = parsed.montantTTC;
+        if (ttcLu == null) rapState.pdf[f.id] = { status: 'illisible', numero: f.numeroFacture, ttcStored };
+        else if (Math.abs(ttcLu - ttcStored) > Math.max(0.02, ttcStored * 0.005)) { rapState.pdf[f.id] = { status: 'ecart', numero: f.numeroFacture, ttcLu: rapN2(ttcLu), ttcStored, htLu: parsed.montantHT, tvaLu: parsed.montantTVA }; ecarts++; }
+        else rapState.pdf[f.id] = { status: 'ok', numero: f.numeroFacture, ttcStored };
+      } catch (e) { rapState.pdf[f.id] = { status: 'illisible', numero: f.numeroFacture, ttcStored }; }
+    }
+    if (prog) prog.classList.add('hidden');
+    if (btn) btn.disabled = false;
+    if (window.FP && FP.toast) FP.toast('Re-lecture terminée : ' + scope.length + ' PDF relu(s), ' + ecarts + ' écart(s) détecté(s).');
+    renderRappro();
+  }
+  function rapExport() {
+    const fb = rapFactById();
+    const rows = rapFiltered().map(c => { const f = fb[(c.ids && c.ids[0])] || {}; return [c.gravite, (RAP_LBL[c.code] || c.code), c.numero || '', f.vehiculeImmat || '', f.date || '', rapPrestaLabel(f), rapN2(c.montant), (c.ecart != null ? rapN2(c.ecart) : ''), c.message]; });
+    if (!rows.length) { if (window.FP && FP.toast) FP.toast('Rien à exporter sur ce filtre.'); return; }
+    const head = ['Gravité', 'Type', 'Facture', 'Véhicule', 'Date', 'Fournisseur', 'Montant TTC', 'Écart', 'Détail'];
+    const esc = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = '\ufeff' + head.map(esc).join(';') + '\n' + rows.map(r => r.map((v, i) => (i === 6 || i === 7) ? esc(String(v).replace('.', ',')) : esc(v)).join(';')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rapprochement-comptable.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 1000);
+  }
+  function renderRappro() {
+    if (!(window.FP && FP.rapprochement)) return;
+    try { const s = document.getElementById('rap-soc'); if (s) s.textContent = (FP.settings && FP.settings.get && FP.settings.get().societe && FP.settings.get().societe.nom) || (FP.activeSociete ? FP.activeSociete() : 'la société'); } catch (e) {}
+    const facts = data.factures || [];
+    const prestas = Array.from(new Set(facts.map(rapPrestaLabel))).filter(Boolean).sort();
+    const mois = Array.from(new Set(facts.map(f => String(f.date || '').slice(0, 7)).filter(Boolean))).sort().reverse();
+    const selP = document.getElementById('rap-presta'), selM = document.getElementById('rap-mois'), selG = document.getElementById('rap-grav');
+    if (selP) selP.innerHTML = '<option value="">Tous prestataires</option>' + prestas.map(p => `<option value="${FP.esc(p)}"${p === rapState.presta ? ' selected' : ''}>${FP.esc(p)}</option>`).join('');
+    if (selM) selM.innerHTML = '<option value="">Tous les mois</option>' + mois.map(m => `<option value="${m}"${m === rapState.mois ? ' selected' : ''}>${(FP.moisLabel ? FP.moisLabel(m) : m)}</option>`).join('');
+    if (selG) selG.value = rapState.grav;
+    if (!rapState.wired) {
+      rapState.wired = true;
+      if (selP) selP.addEventListener('change', () => { rapState.presta = selP.value; renderRappro(); });
+      if (selM) selM.addEventListener('change', () => { rapState.mois = selM.value; renderRappro(); });
+      if (selG) selG.addEventListener('change', () => { rapState.grav = selG.value; renderRappro(); });
+      const br = document.getElementById('rap-relire'); if (br) br.addEventListener('click', rapRelirePdf);
+      const be = document.getElementById('rap-export'); if (be) be.addEventListener('click', rapExport);
+      try { if (window.FP && FP.filterResetButton) FP.filterResetButton(document.getElementById('rap-filterbar'), { onReset: () => { rapState.presta = ''; rapState.mois = ''; rapState.grav = ''; renderRappro(); } }); } catch (e) {}
+    }
+    const all = rapConstatsAll();
+    const count = (g) => all.filter(c => c.gravite === g).length;
+    const sum = document.getElementById('rap-summary');
+    if (sum) {
+      const chips = [['risque', 'Risques'], ['avertissement', 'À vérifier'], ['info', 'Infos'], ['ok', 'PDF conformes']];
+      sum.innerHTML = chips.map(([g, lbl]) => { const G = RAP_GRAV[g]; return `<div class="card p-3" style="border-left:4px solid ${G.c}"><div style="font-size:12px;color:var(--fp-muted);font-weight:700">${lbl}</div><div style="font-size:22px;font-weight:800;color:${G.c}">${count(g)}</div></div>`; }).join('');
+    }
+    const box = document.getElementById('rap-results'); if (!box) return;
+    const shown = rapFiltered();
+    if (!shown.length) {
+      box.innerHTML = `<div class="card p-6 text-center" style="color:var(--fp-muted)"><div style="font-size:40px">✅</div><div style="font-weight:700;color:#047857;margin-top:6px">Aucun écart sur ce filtre</div><div class="text-sm" style="margin-top:4px">Les montants enregistrés sont cohérents. Lance « Re-lire les PDF » pour comparer aux pièces originales.</div></div>`;
+      if (window.lucide) try { lucide.createIcons(); } catch (e) {}
+      return;
+    }
+    const order = { risque: 0, avertissement: 1, info: 2, ok: 3 };
+    shown.sort((a, b) => (order[a.gravite] - order[b.gravite]) || (Math.abs(b.ecart || 0) - Math.abs(a.ecart || 0)));
+    const fb = rapFactById();
+    const rows = shown.map(c => {
+      const G = RAP_GRAV[c.gravite] || RAP_GRAV.info;
+      const f = fb[(c.ids && c.ids[0])] || {};
+      const url = (window.FP && FP._factUrl) ? FP._factUrl(f) : '';
+      const openBtn = url ? `<button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:12px" data-rap-open="${FP.esc(url)}" data-doc-url="${FP.esc(url)}"><i data-lucide="file-text" style="width:13px;height:13px"></i> PDF</button>` : '';
+      const veh = f.vehiculeImmat ? `<span class="font-mono text-xs" style="color:var(--fp-muted)">${FP.esc(f.vehiculeImmat)}</span>` : '';
+      const ec = (c.ecart != null && c.ecart !== 0) ? `<div style="font-weight:700;color:${G.c};font-size:12px">${c.ecart > 0 ? '+' : ''}${rapEuro(c.ecart)}</div>` : '';
+      return `<tr>
+        <td style="white-space:nowrap"><span style="font-size:11px;font-weight:700;color:${G.c};background:${G.bg};padding:2px 7px;border-radius:999px">${G.t}</span></td>
+        <td style="white-space:nowrap;font-weight:600">${FP.esc(RAP_LBL[c.code] || c.code)}</td>
+        <td class="font-mono text-xs">${FP.esc(c.numero || '—')}<br>${veh}</td>
+        <td style="text-align:right;white-space:nowrap">${rapEuro(c.montant)}${ec}</td>
+        <td class="text-sm">${FP.esc(c.message)}</td>
+        <td style="white-space:nowrap">${openBtn}</td>
+      </tr>`;
+    }).join('');
+    box.innerHTML = `<div class="card" style="overflow-x:auto"><table class="fp-table" style="width:100%;min-width:720px"><thead><tr><th>Gravité</th><th>Type</th><th>Facture</th><th style="text-align:right">Montant</th><th>Détail</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    box.querySelectorAll('[data-rap-open]').forEach(b => b.addEventListener('click', () => { const u = b.getAttribute('data-rap-open'); if (window.FP && FP.openScan) FP.openScan(u); else window.open(u, '_blank', 'noopener'); }));
+    if (window.lucide) try { lucide.createIcons(); } catch (e) {}
+  }
+  window.renderRappro = renderRappro;
+  // ⚠️ CONTRÔLE AUTOMATIQUE APRÈS IMPORT : signale discrètement (toast) tout écart « risque » introduit
+  // par les factures qui viennent d'être ajoutées (HT+TVA≠TTC, doublon de n° avec TTC différent…). Le détail
+  // complet reste dans l'onglet Rapprochement. Silencieux si rien à signaler (jamais de bruit inutile).
+  function rapCheckNew(newFacts) {
+    try {
+      if (!(window.FP && FP.rapprochement) || !Array.isArray(newFacts) || !newFacts.length) return;
+      const ids = {}; newFacts.forEach(f => { if (f && f.id) ids[f.id] = 1; });
+      const hits = FP.rapprochement.controlesBase(data.factures || []).filter(c => c.gravite === 'risque' && (c.ids || []).some(id => ids[id]));
+      if (hits.length && FP.toast) FP.toast('⚠️ Rapprochement : ' + hits.length + ' écart(s) sur l’import — onglet Factures → Rapprochement');
+    } catch (e) {}
+  }
+  window.rapCheckNew = rapCheckNew;
+
   const FR_MONTHS = { janvier:1, février:2, fevrier:2, mars:3, avril:4, mai:5, juin:6, juillet:7, août:8, aout:8, septembre:9, octobre:10, novembre:11, décembre:12, decembre:12 };
   function findDate(text){
     // 1) date d'émission explicite (lettres ou chiffres)
@@ -1771,6 +1957,7 @@
     lucide.createIcons();
     const done = $('fabulk-done'); if (done) done.addEventListener('click', () => { if (totalFiles.length || ulysFiles.length) routeStatements(); else modal.classList.remove('open'); });
     if (ok && FP.toast) FP.toast(ok + ' facture(s) importée(s) ✓');
+    try { rapCheckNew(added.map(a => a.row)); } catch (e) {}   // contrôle auto (rapprochement) sur l'import en lot
   }
   // 🛢️ RELEVÉ PRESTATAIRE (DKV / Total / Ulys…) — extrait les TRANSACTIONS du PDF (même parseur que l'import
   //    manuel : FP.presta.lireReleve) et les rattache à la facture (total_conso_tx, facnum = n°) → MÊME
@@ -1947,6 +2134,7 @@
       if (newF.type !== 'leasing') factures.push(newF); // `factures` = vue de cette page (hors leasing)
     }
     FP.persist.insert('factures', newF);
+    try { rapCheckNew([newF]); } catch (e) {}   // contrôle auto (rapprochement) sur l'import unitaire
     // Entretien / réparation liée à un véhicule → met à jour sa fiche : dernière révision (date)
     // + km. « Prochaine révision » se recalcule alors toute seule dans la fiche véhicule.
     const majVeh = syncRevisionVehicule(newF);
@@ -2596,12 +2784,15 @@
       $('pane-total').classList.toggle('hidden', name !== 'total');   // panneaux gardés (embed Contrôle)
       $('pane-ulys').classList.toggle('hidden', name !== 'ulys');
       $('view-fourn').classList.toggle('hidden', name !== 'fournisseurs');
+      { const pr = $('pane-rappro'); if (pr) pr.classList.toggle('hidden', name !== 'rappro'); }
       styleTab($('tab-btn-factures'), name === 'factures');
       styleTab($('tab-btn-notesfrais'), name === 'notesfrais');
       styleTab($('tab-btn-documents'), name === 'documents');
       styleTab($('tab-btn-total'), name === 'total');   // no-op si bouton retiré (styleTab null-safe)
       styleTab($('tab-btn-ulys'), name === 'ulys');
       styleTab($('tab-btn-fourn'), name === 'fournisseurs');
+      styleTab($('tab-btn-rappro'), name === 'rappro');
+      if (name === 'rappro' && window.renderRappro) window.renderRappro();
       if (name === 'documents' && !loaded) loadDocs();
       if (name === 'notesfrais' && window.renderNotesFrais) window.renderNotesFrais();
       if (name === 'total' && window.renderTotalFleet) window.renderTotalFleet();
@@ -2612,7 +2803,7 @@
       window._facturesTab = name;
       // Repère « tu es ici » (barre d'onglets volontairement masquée → nav par le menu de gauche) :
       // la vue active s'affiche dans l'eyebrow de l'en-tête, sans 2e barre de navigation.
-      try { const here = document.getElementById('fa-here'); if (here) { const LBL = { factures: 'Factures', notesfrais: 'Notes de frais', documents: 'Documents', fournisseurs: 'Fournisseurs', total: 'Total Fleet', ulys: 'Ulys' }; here.textContent = LBL[name] ? ' › ' + LBL[name] : ''; } } catch (e) {}
+      try { const here = document.getElementById('fa-here'); if (here) { const LBL = { factures: 'Factures', notesfrais: 'Notes de frais', documents: 'Documents', fournisseurs: 'Fournisseurs', total: 'Total Fleet', ulys: 'Ulys', rappro: 'Rapprochement comptable' }; here.textContent = LBL[name] ? ' › ' + LBL[name] : ''; } } catch (e) {}
       // Export comptable / Relevé PDF / Récap par poste = spécifiques aux FACTURES → masqués ailleurs
       // (Total Fleet a son propre « Export CSV » + « Rapport PDF » dans le panneau Analyse).
       const _texp = document.getElementById('fa-topexports');
@@ -2628,6 +2819,7 @@
     { const _bn = $('tab-btn-notesfrais'); if (_bn) _bn.addEventListener('click', () => switchTab('notesfrais')); }
     $('tab-btn-documents').addEventListener('click', () => switchTab('documents'));
     $('tab-btn-fourn').addEventListener('click', () => switchTab('fournisseurs'));
+    { const _br = $('tab-btn-rappro'); if (_br) _br.addEventListener('click', () => switchTab('rappro')); }
     // Ouverture directe sur un onglet via l'URL (ex. depuis le scanner du tableau de bord : ?tab=ulys)
     // + MODE « EMBED » : la page Contrôle intègre les vues Total Fleet / Ulys via une iframe
     // (factures.html?embed&tab=total|ulys) → on masque toute la chrome (sidebar, en-tête, autres onglets,
@@ -2652,7 +2844,7 @@
         document.addEventListener('fp:data-ready', () => setTimeout(postH, 400));
         setInterval(postH, 1500);
       }
-      if (_tab && ['factures','notesfrais','documents','total','ulys','fournisseurs'].includes(_tab)) switchTab(_tab); }
+      if (_tab && ['factures','notesfrais','documents','total','ulys','fournisseurs','rappro'].includes(_tab)) switchTab(_tab); }
     // Exposé pour l'import en LOT : lui permet de basculer sur l'onglet Total/Ulys quand il route un relevé.
     window.__facSwitchTab = switchTab;
     window.__fpSetTab = switchTab; // aiguilleur pour le menu déroulant de la sidebar (bascule en place, sans rechargement)
