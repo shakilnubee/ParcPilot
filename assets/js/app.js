@@ -2334,8 +2334,16 @@ FP.sinistreFin = function (incidentKey, factures) {
   else if (isPec) resteChargePrev = Math.max(0, franchiseContractuelle != null ? franchiseContractuelle : 0); // legacy « pris en charge » sans décision → franchise (inchangé)
   else if (coutEco != null) resteChargePrev = Math.max(0, coutEco - encaisse);                                // en attente : coût − encaissé
   const solde = !!dv.solde;
+  // Montant annoncé PROVISOIRE issu du devis : si l'accord est reçu, qu'un devis (coutEstime) existe et
+  // qu'AUCUN montant annoncé/confirmé n'est saisi, on propose le coût estimé comme estimation provisoire.
+  // DÉRIVÉ (jamais stocké) → se met à jour si le devis change. Dès qu'un montant annoncé est saisi (même 0),
+  // il est stocké dans pecAnnoncee et devient prioritaire. N'alimente JAMAIS le confirmé / le reste à
+  // recevoir / le soldé (ceux-ci lisent pecConfirmee). pecAnnonceeEff = valeur à AFFICHER dans le champ.
+  const pecAnnonceeFromDevis = (pecAnnoncee == null && pecConfirmee == null && decisionAccord && coutEstime != null);
+  const pecAnnonceeEff = (pecAnnoncee != null) ? pecAnnoncee : (pecAnnonceeFromDevis ? coutEstime : null);
   return {
     incidentKey: incidentKey, statut: statut, isPec: isPec,
+    pecAnnonceeFromDevis: pecAnnonceeFromDevis, pecAnnonceeEff: pecAnnonceeEff,
     decision: decision, decisionAccord: decisionAccord, accordSousCondition: accordSousCondition,
     conditionTexte: conditionTexte, conditionLevee: conditionLevee, conditionLeveeAt: dv.conditionLeveeAt || '',
     sansAssureur: sansAssureur, montantConfirme: montantConfirme,
