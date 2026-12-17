@@ -22488,8 +22488,15 @@ FP.ulys = {
           const m = dpos[j].m; const mo = +m[2], da = +m[1]; if (mo < 1 || mo > 12 || da < 1 || da > 31) continue;
           let yy = m[3]; if (yy.length === 2) yy = '20' + yy;
           const dateIso = yy + '-' + m[2] + '-' + m[1];
-          const seg = block.slice(dpos[j].i, (j + 1 < dpos.length ? dpos[j + 1].i : block.length));
-          const amts = (seg.match(/\d[\d\s]*,\d{2}(?!\d)/g) || []).map(N);
+          let seg = block.slice(dpos[j].i, (j + 1 < dpos.length ? dpos[j + 1].i : block.length));
+          // ⚠️ Pied de page LÉGAL d'ASF imprimé sur CHAQUE page (« Société anonyme au capital de
+          // 29 343 640,56 euros … RCS Nanterre … APE … id TVA FR … »). Près d'un saut de page il tombe dans
+          // le segment d'une transaction → son montant (29 343 640,56) était pris pour un péage. On retire
+          // ces lignes de mentions légales AVANT de lire les montants (cause racine du « péage » à 29 M€).
+          seg = seg.split('\n').filter(ln => !/capital de|RCS\s|\bAPE\s|Informations non contractuelles|id\s*TVA\s*FR|Boulevard de la D[ée]fense/i.test(ln)).join('\n');
+          // Plafond de sécurité : aucun passage de péage / parking ne vaut ≥ 1000 € → tout montant au-dessus
+          // est une valeur parasite (référence, capital social, total…), jamais une consommation.
+          const amts = (seg.match(/\d[\d\s]*,\d{2}(?!\d)/g) || []).map(N).filter(a => a != null && a < 1000);
           const montant = amts.length >= 2 ? amts[1] : (amts.length === 1 ? amts[0] : null);
           txConso.push({ date: dateIso, conducteur: cond, badge: suf, montant });
         }
