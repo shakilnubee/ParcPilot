@@ -4,6 +4,8 @@
   "version": "1.0.0",
   "description": "Tests de Parc Pilot (unitaires + Playwright). Rien n'est publié sur le site.",
   "scripts": {
+    "test": "node scripts/run-all-checks.mjs",
+    "test:node": "node scripts/run-all-checks.mjs --no-e2e",
     "test:unit": "node scripts/test-calculs.mjs",
     "test:bugs": "node scripts/check-bugs.mjs .",
     "test:e2e": "playwright test"

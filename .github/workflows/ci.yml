@@ -1,9 +1,9 @@
 name: CI — contrôles bloquants avant fusion
 
-# Lance les contrôles RAPIDES et SANS DÉPENDANCE (aucun npm install) sur chaque Pull Request vers main
-# et sur chaque push de branche de travail. Si un contrôle échoue, le job échoue → avec la protection de
-# branche « Require status checks » activée sur main, la PR ne peut PAS être fusionnée (donc pas déployée
-# sur GitHub Pages). C'est le garde-fou « déploiement autorisé seulement si les contrôles passent ».
+# Lance les contrôles sur chaque Pull Request vers main et sur chaque push de branche de travail.
+# Si un contrôle échoue, le job échoue → avec la protection de branche « Require status checks »
+# activée sur main, la PR ne peut PAS être fusionnée (donc pas déployée sur GitHub Pages).
+# C'est le garde-fou « déploiement autorisé seulement si les contrôles passent ».
 on:
   pull_request:
     branches: [main]
@@ -23,87 +23,16 @@ jobs:
         with:
           node-version: '20'
 
-      # 1) Contrôle statique : syntaxe JS (fichiers + scripts inline des pages), cache ?v= cohérent,
-      #    liens internes, RGPD data.js (0 PII), et garde-fou .min.js à jour. Zéro dépendance.
-      - name: Contrôle statique (check-bugs)
-        run: node scripts/check-bugs.mjs .
+      # Un SEUL orchestrateur, ZÉRO dépendance (aucun npm install) :
+      #   - check-bugs (syntaxe JS + inline, cache ?v=/pp-build, liens, RGPD data.js, .min.js à jour)
+      #   - test-calculs (helpers calc : estVendu/normImmat/échéances/assurance/TVS…)
+      #   - TOUS les tests tests/unit/*.mjs, découverts par GLOB (pas de liste à maintenir ici).
+      # ⚠️ Ajouter un fichier dans tests/unit/ suffit à le rendre bloquant — ne PLUS lister les tests ici.
+      - name: Contrôles Node (check-bugs + calculs + tous les tests unitaires)
+        run: node scripts/run-all-checks.mjs --no-e2e
 
-      # 2) Tests unitaires des calculs métier (montant dû, assurance/TVS, contrats-cadres, échéances,
-      #    réconciliation file d'attente…). Zéro dépendance. Prouve qu'une régression de calcul casse le build.
-      - name: Tests unitaires des calculs
-        run: node scripts/test-calculs.mjs
-
-      # 3) Fusion des réglages : aucune écriture en attente ne peut vider la ligne d'une société, et les
-      #    modifications d'un autre appareil sont respectées (incident du 17/10/2026 reproduit en test).
-      - name: Tests de la fusion des réglages
-        run: node tests/unit/fusion-reglages.mjs
-      - name: Tests de la projection des congés
-        run: node tests/unit/conges-table.mjs
-      - name: Tests de la projection des affectations
-        run: node tests/unit/affectations-table.mjs
-      - name: Conducteur actuel déterministe (historique corrompu)
-        run: node tests/unit/affectations-courante.mjs
-      - name: Une lecture ne crée pas de période pour un emplacement
-        run: node tests/unit/affectations-ensurecourante.mjs
-      - name: Pneumatiques — parsing dimensions avant/arrière
-        run: node tests/unit/pneus-parse.mjs
-      - name: Nommage automatique des documents téléchargés
-        run: node tests/unit/nom-fichier-doc.mjs
-      - name: Tests de la projection des contrats LLD
-        run: node tests/unit/contrats-lld-table.mjs
-      - name: Tests de la projection des forfaits de leasing
-        run: node tests/unit/forfaits-leasing-table.mjs
-      - name: Tests des éléments de réglages en table (assurances)
-        run: node tests/unit/elements-reglages.mjs
-      - name: Restauration d'une version des réglages (tables)
-        run: node tests/unit/restauration-tables.mjs
-      - name: File d'écriture (rien de perdu pendant un renvoi)
-        run: node tests/unit/persist-file.mjs
-
-      - name: Exports — ce que je filtre = ce que j'exporte (Contrats/Leasing)
-        run: node tests/unit/export-filtres.mjs
-
-      - name: Liens Google Maps sans clé (Itinéraire)
-        run: node tests/unit/maps-liens.mjs
-
-      - name: Fondations quota Google (compteur, 80/90 %, sécurité)
-        run: node tests/unit/google-quota.mjs
-
-      - name: Passerelle Google Maps (clé serveur, quota avant appel)
-        run: node tests/unit/google-maps.mjs
-
-      - name: Isolation EDL par affectation (sécurité portail conducteur)
-        run: node tests/unit/edl-isolation.mjs
-
-      - name: Rappel « la veille » — révision planifiée (tâche réelle) rappelée, estimation exclue
-        run: node tests/unit/rappel-veille.mjs
-
-      - name: Collecte mensuelle km — décision d'envoi (1re demande / relance / reçu / anti-doublon)
-        run: node tests/unit/collecte-mensuelle.mjs
-
-      - name: Export — sélection des lignes (choisir / groupe entier / séparément)
-        run: node tests/unit/export-selection.mjs
-
-      - name: Visionneuse PDF — ajustement initial fiable + netteté
-        run: node tests/unit/viewer-fit.mjs
-
-      - name: Carburant incompatible — règle partagée (Total/DKV/prestataires)
-        run: node tests/unit/carburant-incompatible.mjs
-
-      - name: Dates — garde anti « année partielle » (échéances)
-        run: node tests/unit/date-echeance-guard.mjs
-
-      - name: À vérifier (Gmail) — rendu + multi-avis
-        run: node tests/unit/gmail-a-verifier.mjs
-
-      - name: Conducteurs — anti-fusion au renommage (doublon de nom)
-        run: node tests/unit/conducteur-doublon-nom.mjs
-
-      - name: Sinistres — rattachement par conducteur (confirmé / date / à vérifier) + 1 dossier = 1 accident
-        run: node tests/unit/sinistre-attribution.mjs
-
-  # Tests « fumée » Playwright : chaque page clé se charge-t-elle sans erreur JS ? (page blanche = JS cassé)
-  # Job séparé car il installe un navigateur (plus lourd) ; reste bloquant pour une PR.
+  # Tests Playwright (fumée toutes pages + flux critiques). Job séparé car il installe un navigateur
+  # (plus lourd) ; reste bloquant pour une PR. « npx playwright test » exécute TOUS les tests/*.spec.js.
   e2e:
     runs-on: ubuntu-latest
     steps:
@@ -115,5 +44,5 @@ jobs:
         run: npm ci
       - name: Installer le navigateur Playwright
         run: npx playwright install chromium
-      - name: Tests de fumée (pages ne plantent pas)
+      - name: Tests Playwright (fumée + flux)
         run: npx playwright test
