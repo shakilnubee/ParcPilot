@@ -2487,6 +2487,62 @@ FP.dedupeFactures = (list) => {
 // `_ded` (optionnel) = liste de factures DÉJÀ dédoublonnée (FP.dedupeFactures), pour éviter de re-dédoublonner
 // à chaque mois quand on boucle sur plusieurs mois (sparkline/graphes du dashboard). Même résultat, moins de travail.
 FP.coutMois = (data, ym, _ded) => ((Array.isArray(_ded) ? _ded : FP.dedupeFactures(((data && data.factures) || []))).filter(f => (f.date || '').slice(0, 7) === ym && FP.coutFactureExploit(f)).reduce((s, f) => s + (Number(f.montantTTC) || 0), 0));
+/*<rapprochement>*/
+// ⚠️ HELPER CANONIQUE — RAPPROCHEMENT COMPTABLE (contrôles « base », SANS relire les PDF).
+// Détecte les anomalies de saisie/import à partir des SEULES données enregistrées : doublons de n°,
+// HT+TVA≠TTC, facture sans pièce jointe, et (si le détail prestataire est fourni) écart détail↔global.
+// PURE & testable (tests/unit/rapprochement.mjs). L'écran « Rapprochement » (Factures) l'appelle, ainsi
+// que le contrôle automatique après chaque import. La relecture des PDF (comparaison lu↔enregistré) se
+// fait côté page (bucket privé → URL signée + pdf.js), JAMAIS ici (helper pur, zéro I/O).
+FP.rapprochement = FP.rapprochement || {};
+FP.rapprochement.TOL = 0.02; // tolérance d'arrondi (2 centimes)
+FP.rapprochement.controlesBase = function (factures, opts) {
+  opts = opts || {};
+  var TOL = FP.rapprochement.TOL;
+  var list = Array.isArray(factures) ? factures : [];
+  var txByNum = opts.txByNum || null; // { numNormalisé: somme TTC du détail } (optionnel)
+  var euro = function (v) { return (typeof FP.euro === 'function') ? FP.euro(v) : (Math.round((Number(v) || 0) * 100) / 100); };
+  var num = function (v) { return (FP.dupe && FP.dupe._n) ? FP.dupe._n(v) : String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''); };
+  var n2 = function (x) { return Math.round((Number(x) || 0) * 100) / 100; };
+  var estExploit = function (f) { return (typeof FP.coutFactureExploit === 'function') ? FP.coutFactureExploit(f) : true; };
+  var out = [];
+
+  // 1) DOUBLONS par n° (≥ 4 car.) : même TTC = dédoublonné au KPI (ligne à nettoyer) ; TTC différents = RISQUE.
+  var groups = {};
+  list.forEach(function (f) { var k = num(f && f.numeroFacture); if (k && k.length >= 4) { (groups[k] = groups[k] || []).push(f); } });
+  Object.keys(groups).forEach(function (k) {
+    var g = groups[k]; if (g.length < 2) return;
+    var ttcs = []; g.forEach(function (f) { var t = n2(f.montantTTC); if (ttcs.indexOf(t) < 0) ttcs.push(t); });
+    var ids = g.map(function (f) { return f.id; });
+    if (ttcs.length > 1) out.push({ gravite: 'risque', code: 'doublon-ttc-diff', ids: ids, numero: g[0].numeroFacture, message: 'Même n° de facture, TTC différents (' + ttcs.map(euro).join(' / ') + ') — risque de double comptage', montant: Math.max.apply(null, ttcs) });
+    else out.push({ gravite: 'info', code: 'doublon-dedup', ids: ids, numero: g[0].numeroFacture, message: g.length + ' lignes même n° + même TTC — neutralisées au KPI, ' + (g.length - 1) + ' ligne(s) en double à nettoyer', montant: ttcs[0] });
+  });
+
+  // 2) HT + TVA ≠ TTC (périmètre exploitation, HT > 0) → extraction à revérifier.
+  list.forEach(function (f) {
+    if (!estExploit(f)) return;
+    var ht = Number(f.montantHT) || 0, tva = Number(f.montantTVA) || 0, ttc = Number(f.montantTTC) || 0;
+    if (ht > 0 && Math.abs(ht + tva - ttc) > TOL) out.push({ gravite: 'risque', code: 'ht-tva-ttc', ids: [f.id], numero: f.numeroFacture, message: 'HT + TVA ≠ TTC (' + euro(ht) + ' + ' + euro(tva) + ' ≠ ' + euro(ttc) + ') — extraction à vérifier', montant: ttc, ecart: n2(ht + tva - ttc) });
+  });
+
+  // 3) Facture SANS pièce (PDF) dans le périmètre exploitation → non vérifiable sur pièce.
+  list.forEach(function (f) {
+    if (!estExploit(f)) return;
+    var id = (f && (f.fileId || f.fileUrl || f.url)) || '';
+    if (!id || /^IMP-/.test(id)) out.push({ gravite: 'avertissement', code: 'sans-pdf', ids: [f.id], numero: f.numeroFacture, message: 'Aucune pièce (PDF) rattachée — montant non vérifiable sur pièce', montant: Number(f.montantTTC) || 0 });
+  });
+
+  // 4) (optionnel) DÉTAIL prestataire ↔ GLOBAL : somme des transactions ≠ total de la facture globale.
+  if (txByNum) {
+    list.forEach(function (f) {
+      var k = num(f && f.numeroFacture); if (!k || !(k in txByNum)) return;
+      var det = n2(txByNum[k]), glob = n2(f.montantTTC);
+      if (det > 0 && Math.abs(det - glob) > Math.max(TOL, glob * 0.005)) out.push({ gravite: 'avertissement', code: 'detail-global', ids: [f.id], numero: f.numeroFacture, message: 'Somme du détail (' + euro(det) + ') ≠ total facture (' + euro(glob) + ')', montant: glob, ecart: n2(det - glob) });
+    });
+  }
+  return out;
+};
+/*</rapprochement>*/
 // ⚠️ HELPER CANONIQUE — URL ouvrable d'une FACTURE (table `factures`) : fileId = URL http (stockage
 // Supabase) OU id Google Drive ; 'IMP-…' ou vide = aucun fichier. SOURCE UNIQUE sur FP (utilisée par
 // FP.facturesZip ET FP.docsFolder). ⚠️ Avant, _factUrl n'existait QUE sur FP.docsFolder → FP.facturesZip
@@ -12129,6 +12185,7 @@ FP.NAV_SUBMENUS = {
     { label: 'Notes de frais', tab: 'notesfrais' },
     { label: 'Documents', tab: 'documents' },
     { label: 'Fournisseurs', tab: 'fournisseurs' },
+    { label: 'Rapprochement', tab: 'rappro' },
   ],
   'notifications.html': [
     { label: 'Alertes', tab: 'alertes' },
