@@ -1094,7 +1094,10 @@
       const facType = p.type === 'peage' ? 'peage' : 'carburant';
       const facId = already ? already.id : (slug + '-' + (num.replace(/[^0-9A-Za-z]/g, '') || Date.now().toString(36)));
       if (!already) {
-        const facRec = { id: facId, date: f.date || '', fournisseur: p.nom, numeroFacture: num, type: facType, montantHT: f.montantHT, montantTVA: f.montantTVA, montantTTC: f.montantTTC, fileId: url || null, source: 'presta-' + p.id, societe: soc };
+        // Désignation lisible (comme les anciens relevés) : sans elle la colonne « Désignation » restait vide
+        // pour toute facture ré-importée via ce parcours (bug visible sur G6Q02795 / K6186444).
+        const _descPresta = (facType === 'peage' ? 'Péages' : 'Carburant & services flotte') + ' — ' + p.nom + (f.date ? ' — relevé ' + dfr(f.date) : '');
+        const facRec = { id: facId, date: f.date || '', fournisseur: p.nom, numeroFacture: num, description: _descPresta, type: facType, montantHT: f.montantHT, montantTVA: f.montantTVA, montantTTC: f.montantTTC, fileId: url || null, source: 'presta-' + p.id, societe: soc };
         try { if (FP.persist) await FP.persist.insert('factures', facRec); else if (FP.db) await FP.db.insert('factures', facRec); } catch (e) {}
         (window.FP_DATA.factures = window.FP_DATA.factures || []).push(facRec);
       } else if (url && !already.fileId) { try { if (FP.persist) FP.persist.update('factures', already.id, { fileId: url }); already.fileId = url; } catch (e) {} }
