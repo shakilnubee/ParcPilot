@@ -884,6 +884,10 @@
 
     function vehObj(s){ return vehById(s.vehiculeId) || { id: s.vehiculeId, immat: s.plaque || '', marque: s.marque || '', modele: s.modele || '' }; }
     function openFolder(s){ if (window.FP && FP.docsFolder && s.vehiculeId) FP.docsFolder.open(vehObj(s), { title: '📁 Dossier de vente — ' + (s.plaque || '') }); }
+    // SOURCE UNIQUE de la clé du dossier documentaire d'un dossier d'achat : identifiant STABLE du
+    // véhicule une fois intégré (jamais l'immat ni le nom), sinon l'id provisoire du dossier d'achat.
+    function achatFolderId(d){ return (d && (d.vehiculeId || d.id)) || ''; }
+    try { window.__fpTest = Object.assign(window.__fpTest || {}, { achatFolderId }); } catch (e) {}  // exposé pour les tests
     function dnum(iso){ try { return iso ? (FP.date ? FP.date(String(iso).slice(0,10)) : String(iso).slice(0,10)) : ''; } catch (e) { return ''; } }
     function adresseOf(a){ a = a || {}; const l1 = [a.adrNumero, a.adrNomVoie].filter(Boolean).join(' '); const l2 = [a.codePostal, a.ville].filter(Boolean).join(' '); return [l1, a.adrComplement, l2, a.pays].filter(Boolean).join(', '); }
 
@@ -1327,9 +1331,18 @@
       const d = achFind(dc.getAttribute('data-ach-id')); if (!d) return;
       if (!(window.FP && FP.docsFolder)) { alert('Documents indisponibles (connexion requise).'); return; }
       closeAchatDetail();
-      // Documents rangés sous l'id du DOSSIER d'achat (le véhicule n'existe pas encore). Types propres à l'achat.
+      // ⚠️ SOURCE UNIQUE (clé STABLE = identifiant du véhicule, jamais l'immat ni le nom du dossier) :
+      // tant que le dossier n'est PAS intégré (pas de vehiculeId), les documents sont rangés sous l'id du
+      // DOSSIER d'achat (provisoire, le véhicule n'existe pas encore). DÈS qu'il est intégré, on ouvre le
+      // dossier documentaire DU VÉHICULE → tout document ajouté ici atterrit directement sur la fiche
+      // véhicule / la page Documents (un seul dossier, pas de copie, plus d'orphelin « Achat … »).
+      // (Avant ce correctif, le bouton keyait toujours par l'id du dossier d'achat → les docs ajoutés
+      //  APRÈS l'intégration recréaient un dossier « Achat … » séparé — cause du doublon constaté.)
+      const _vLie = d.vehiculeId ? (FP.vehById ? FP.vehById(d.vehiculeId) : (vehById ? vehById(d.vehiculeId) : null)) : null;
+      const _folderId = achatFolderId(d);
+      const _folderImmat = (_vLie && _vLie.immat) || d.immat || '';
       const titre = [d.marque, d.modele].filter(Boolean).join(' ') || 'dossier d\'achat';
-      FP.docsFolder.open({ id: d.id, immat: d.immat || '' }, {
+      FP.docsFolder.open({ id: _folderId, immat: _folderImmat, marque: d.marque || '', modele: d.modele || '' }, {
         title: '📁 Documents — achat ' + titre,
         types: ACHAT_DOC_TYPES, addTypes: ACHAT_DOC_ADD, checklist: ACHAT_DOC_CHECKLIST,
         single: ACHAT_DOC_SINGLE, optional: ACHAT_DOC_OPTIONAL, scanDetect: true,
