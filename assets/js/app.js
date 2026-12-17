@@ -5121,9 +5121,13 @@ FP.presta.lireReleve = async function (file, p) {
   const isPdf = /pdf/i.test(file.type || '') || /\.pdf$/.test(name);
   const isCsvXls = /csv|sheet|excel/i.test(file.type || '') || /\.(csv|xlsx?)$/.test(name);
   const num = (v) => { if (v == null || v === '') return null; const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
+  // Garde anti « colonne qui bave » : un n° de carte/badge n'a pas d'espace interne. Si la lecture IA a
+  // collé un petit jeton (compteur de ligne…) APRÈS le numéro (« 9571 1 », « 0030 2 »), on ne garde que le
+  // numéro — sinon la même carte repart en variante et éclate le conducteur sur plusieurs lignes.
+  const _carteNette = (v) => { let s = String(v == null ? '' : v).trim(); const m = s.match(/^(\S+)\s+\d{1,2}$/); return m ? m[1] : s; };
   const normTx = (t) => ({
     dateTx: (FP._parseDateLue ? (FP._parseDateLue(t.date || t.dateTx) || '') : (t.date || t.dateTx || '')),
-    carte: String(t.carte || t.card || '').trim(),
+    carte: _carteNette(t.carte || t.card || ''),
     conducteur: String(t.conducteur || t.vehicule || t.vehicle || '').trim(),
     produit: String(t.produit || t.product || '').trim(),
     litres: num(t.litres != null ? t.litres : t.quantite),
@@ -5881,6 +5885,25 @@ FP.condGroupKey = function (name, key) {
     const k = FP.condKeyParNom(name); if (k) return k;
   } catch (e) {}
   return FP.normPrenom ? FP.normPrenom(name) : String(name || '').trim().toLowerCase().split(/\s+/)[0];
+};
+// ⚠️ CLÉ DE REGROUPEMENT d'une transaction de conso (Total / Ulys / prestataire) → « UN conducteur = UNE
+// clé », quelles que soient les VARIANTES de n° de carte/badge d'une même personne (court ↔ complet, suffixe
+// parasite « 0030 2 », casse) ou les variantes de NOM (« Guerric » / « GUERRIC » / « Guerric LENOIR »).
+// Sans ça, le tableau « conso par conducteur » groupait par n° de carte BRUT → une même personne apparaissait
+// sur plusieurs lignes. Résolution : (1) par n° de carte/badge (distingue les homonymes de prénom), puis
+// (2) repli canonique par NOM via FP.condGroupKey (clé fiche, sinon prénom normalisé). numKey = clé de map
+// du prestataire (condCarteTotal / condBadgeUlys / condNum_<id>) pour la résolution carte→conducteur.
+FP.consoCondId = function (t, numKey) {
+  if (!t) return null;
+  let key = null, name = String(t.conducteur || '').trim();
+  try {
+    if (numKey && FP._condParNumero) { const c = FP._condParNumero(numKey, t.carte || t.badge); if (c) { key = c.key; if (FP.conducteurNomUnifie) { const u = FP.conducteurNomUnifie(c.key); if (u) name = u; } } }
+    if (!key && FP.condKeyDeConso) { const k = FP.condKeyDeConso(t); if (k) key = k; }
+  } catch (e) {}
+  const id = FP.condGroupKey ? FP.condGroupKey(name, key) : key;
+  if (id) return id;
+  if (name) return 'lbl:' + name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  const c = t.carte || t.badge; return (c && FP.normCarte) ? 'c:' + FP.normCarte(c) : null;
 };
 // ⚠️ CLÉ D'UN NOUVEAU CONDUCTEUR — HOMONYME-SAFE (source unique, même règle que FP.conducteurs.create).
 // Un prénom SEUL ne doit JAMAIS suffire à fusionner deux personnes distinctes. Règle : prénom seul si libre,
