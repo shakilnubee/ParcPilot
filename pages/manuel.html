@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261216a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261217a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261216a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261217a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261216a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261217a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261216a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261217a">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -304,6 +304,7 @@
         <div class="man-item"><b>🔢 N° de télépaiement « à vérifier » + relecture sur l'avis</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — sur la fiche d'une amende, Parc Pilot <b>contrôle la forme</b> du n° de télépaiement affiché : un vrai numéro fait <b>14 chiffres</b> (contravention) ou la forme longue d'un <b>FPS</b>. Si le numéro enregistré a une <b>longueur atypique</b> (un chiffre a pu sauter au scan), il reste affiché <b>tel quel</b> (jamais effacé) mais marqué <b>« ⚠️ à vérifier »</b>, et une note explique quoi faire. Si l'<b>avis (PDF) est joint</b>, un bouton <b>« Relire sur l'avis »</b> redemande à Parc Pilot de lire <b>uniquement ce numéro</b> sur le document d'origine : il ne <b>corrige</b> la valeur que s'il la relit <b>de façon fiable</b> (14 chiffres) — sinon il te prévient que c'est illisible et <b>ne touche à rien</b> (tu peux toujours corriger à la main en cliquant le numéro). But : ne jamais présenter comme sûr un numéro qui ne vient pas vraiment du champ « télépaiement » de l'avis.</div>
         <div class="man-item"><b>📂 Facture DKV déjà classée : « Voir la facture dans Contrôle »</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — si un <b>relevé prestataire</b> reçu par mail (DKV, Shell…) <b>a déjà été enregistré</b> (il vit dans <b>Contrôle → ce prestataire</b>, pas dans les Factures de garage), le bouton devient <b>« 📂 Voir la facture dans Contrôle »</b> et t'ouvre directement son <b>sous-onglet</b> — plus de re-scan ni de doublon. Sinon, « 🧾 Vérifier la facture » l'enregistre et la <b>classe automatiquement dans Contrôle</b> (avec le détail par transaction).</div>
         <div class="man-item"><b>🧯 Chaque prestataire dans SON onglet — plus de double comptage</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Mis à jour</span> — l'onglet <b>Total Fleet</b> ne compte désormais QUE les factures <b>TotalEnergies</b>. Les relevés <b>DKV, Shell</b> ou de tout autre prestataire que tu ajoutes <b>n'apparaissent plus dans Total Fleet</b> : chacun a <b>son propre onglet</b> dans Contrôle. Avant, une facture DKV était comptée <b>à la fois</b> dans son onglet <b>et</b> dans Total Fleet (total Total Fleet gonflé). Côté chiffres <b>globaux</b> (tableau de bord, Statistiques, Budget → poste « Carburant &amp; péages »), <b>chaque dépense carburant/péage reste comptée une seule fois</b>, tous prestataires confondus (Total + DKV + Ulys…). <i>Un prestataire est reconnu par sa <b>source d'import</b> ou son <b>fournisseur</b> — jamais par une plaque présente sur une ligne (qui reste purement indicative).</i></div>
+        <div class="man-item"><b>👤 Un conducteur = une seule ligne dans la conso</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Mis à jour</span> — dans le tableau <b>« Consommation par conducteur »</b> (Total Fleet et chaque prestataire), une même personne n'apparaît plus <b>sur plusieurs lignes</b> quand son <b>numéro de carte/badge</b> a été lu sous des <b>formes différentes</b> (numéro court vs complet, variante de casse, petit jeton ajouté par erreur à l'import comme « 0030 2 »). Parc Pilot regroupe désormais par <b>conducteur</b> (via sa carte, puis son nom) : ses dépenses sont <b>additionnées sur une seule ligne</b>. À l'import, un n° de carte avec un jeton parasite collé (« 9571 1 ») est <b>nettoyé</b> (→ « 9571 ») pour ne plus recréer de variante. <i>Deux personnes qui portent le même prénom mais ont chacune leur fiche restent bien <b>distinctes</b>.</i></div>
         <p>Tout ce qui demande votre attention. Onglets : <b>🔔 Alertes</b> (ouvert par défaut), <b>🔄 Renouvellements</b>, <b>📝 À compléter</b>, puis <b>💡 Décisions</b>. Un véhicule sorti de la flotte (vendu, cédé, hors service…) ne génère <b>aucune</b> alerte. <i>(Les anomalies de consommation — conso pendant un congé, après un départ, carte carburant inhabituelle — sont désormais <b>toutes centralisées dans l'onglet Contrôle</b>, source unique.)</i></p>
         <div class="man-item"><b>🧾 Factures à vérifier (HT + TVA ≠ TTC)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — l'onglet <b>📝 À compléter</b> liste désormais aussi les <b>factures incohérentes</b> : celles dont <b>HT + TVA ne fait pas le TTC</b> (tolérance 2 centimes). Avant, l'incohérence n'était visible que sur la page Factures (petite pastille) ; elle remonte maintenant <b>ici aussi</b>, chaque ligne cliquable vers la facture pour corriger. (Une facture dont un montant est simplement <b>manquant</b> n'est pas comptée comme « incohérente » — juste à compléter.)</div>
         <div class="man-item">🔢 <b>Pastille « Suivi &amp; alertes » = un chiffre clair</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Mis à jour</span> — le menu <b>Suivi &amp; alertes</b> affiche désormais un <b>nombre</b> = tout ce qu'il reste <b>à traiter</b> : <b>relances</b> + <b>à compléter</b> + <b>à vérifier</b> (mails). C'est <b>exactement</b> la somme des onglets du haut, et quand tu déplies le menu, chaque <b>sous-onglet</b> (Relances, À compléter, À vérifier) porte son <b>propre compteur</b> — même chiffre que la barre du haut. Fini le décalage « menu vide alors que les onglets sont pleins ». ✨ Les <b>nouveautés</b> reçues des conducteurs (relevé km, photos d'état des lieux, question au QR, signature en attente) restent signalées par un <b>point rouge</b> (pas un chiffre) tant qu'elles ne demandent pas d'action — on ne mélange pas « nouveau » et « à faire ». Tout se met à jour <b>tout seul</b>, même sur une autre page. La pastille du menu <b>Sinistres</b> affiche le <b>nombre</b> de sinistres/problèmes déclarés au QR en attente.</div>
@@ -1312,8 +1313,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261216a"></script>
-<script src="../assets/js/supabase-client.js?v=20261216a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261217a"></script>
+<script src="../assets/js/supabase-client.js?v=20261217a"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1329,10 +1330,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261216a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261217a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261216a"></script>
+<script src="../assets/js/app.min.js?v=20261217a"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();

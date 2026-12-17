@@ -1028,10 +1028,14 @@
       // ⚠️ On N'ÉCRASE RIEN : on CUMULE. Plusieurs relevés/factures d'une même
       // période sont additionnés par carte (ou par conducteur si pas de carte).
       const KNUM = ['carburant_ttc','litres','boutique_ttc','lavage_ttc','peage_ttc','total_ht','total_tva','total_ttc'];
-      // Un conducteur filtré → on regroupe PAR MOIS (sa conso mois par mois). Sinon par carte/conducteur.
+      // Un conducteur filtré → on regroupe PAR MOIS (sa conso mois par mois). Sinon par CONDUCTEUR résolu
+      // (FP.consoCondId : carte → nom de fiche) pour qu'un même conducteur ne soit JAMAIS éclaté sur
+      // plusieurs lignes à cause de variantes de n° de carte (court↔complet, suffixe « 0030 2 », casse).
       const groups = new Map();
       for (const c of src){
-        const key = cond ? (c.mois || '—') : ((c.carte && String(c.carte)) || resolveName(c) || c.plaque || c.id);
+        const key = cond ? (c.mois || '—')
+          : ((window.FP && FP.consoCondId && FP.consoCondId({ carte:c.carte, conducteur:(resolveName(c) || c.conducteur), plaque:c.plaque }))
+             || (c.carte && String(c.carte)) || resolveName(c) || c.plaque || c.id);
         let g = groups.get(key);
         if (!g){ g = { _month:c.mois, carte:c.carte, conducteur:c.conducteur, plaque:c.plaque, type_vehicule:c.type_vehicule }; KNUM.forEach(k => g[k] = 0); groups.set(key, g); }
         g.conducteur = g.conducteur || c.conducteur;
@@ -1250,7 +1254,7 @@
       const totP = parts.reduce((s, p) => s + p[1], 0) || 1;
       $('tf-an-repart').innerHTML = parts.map(p => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:9px"><div style="width:118px;font-size:12px;color:#475569">${p[0]}</div><div style="flex:1;background:#f1f5f9;border-radius:6px;overflow:hidden;height:14px"><div style="width:${Math.round(p[1] / totP * 100)}%;height:100%;background:${p[2]}"></div></div><div style="width:42px;text-align:right;font-size:12px;font-weight:600">${Math.round(p[1] / totP * 100)}%</div><div style="width:78px;text-align:right;font-size:11px;color:#94a3b8">${eur(p[1])}</div></div>`).join('');
       // Classement conducteurs
-      const byD = {}; rows.forEach(c => { const n = _tfName(c, vbp); const d = byD[n] || (byD[n] = { nom:n, ttc:0, carb:0, litres:0, bout:0 }); d.ttc += _tfN(c.total_ttc); d.carb += _tfN(c.carburant_ttc); d.litres += _tfN(c.litres); d.bout += _tfN(c.boutique_ttc); });
+      const byD = {}; rows.forEach(c => { const n = _tfName(c, vbp); const gk = (window.FP && FP.consoCondId && FP.consoCondId({ carte:c.carte, conducteur:n, plaque:c.plaque })) || n; const d = byD[gk] || (byD[gk] = { nom:n, ttc:0, carb:0, litres:0, bout:0 }); d.ttc += _tfN(c.total_ttc); d.carb += _tfN(c.carburant_ttc); d.litres += _tfN(c.litres); d.bout += _tfN(c.boutique_ttc); });
       const rank = Object.values(byD).sort((a, b) => b.ttc - a.ttc).slice(0, 8); const maxD = Math.max(1, ...rank.map(d => d.ttc));
       $('tf-an-rank').innerHTML = rank.map((d, i) => { const pl = d.litres > 0 ? d.carb / d.litres : 0; return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:7px"><div style="width:16px;font-weight:800;color:#94a3b8">${i + 1}</div><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#0f1e3d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(d.nom)}</div><div style="background:#f1f5f9;border-radius:5px;overflow:hidden;height:7px;margin-top:2px"><div style="width:${Math.round(d.ttc / maxD * 100)}%;height:100%;background:#f97316"></div></div></div><div style="width:78px;text-align:right;font-size:12px;font-weight:700">${eur(d.ttc)}</div><div style="width:66px;text-align:right;font-size:11px;color:#94a3b8" title="${(pl>0&&pl<=4)?'Carburant TTC ÷ litres du relevé':'Prix/L masqué : nombre de litres incomplet sur le relevé'}">${(pl>0&&pl<=4) ? pl.toFixed(2).replace('.', ',') + ' €/L' : ''}</div></div>`; }).join('') || '<p class="text-sm text-slate-400">—</p>';
       // === POINTS À VÉRIFIER — seuils configurables ; clic → ouvre la facture concernée ===
