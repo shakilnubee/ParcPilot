@@ -25,3 +25,18 @@ test('clé du dossier documentaire : véhicule si intégré, sinon id dossier d\
   expect(r.integre, 'dossier intégré → id véhicule STABLE (pas l\'id achat)').toBe('V-123');
   expect(r.vide).toBe('');
 });
+
+test('« Rattacher à un véhicule » : la modale s\'ouvre avec un sélecteur de véhicule', async ({ page }) => {
+  await page.addInitScript(AUTH);
+  await page.goto('/pages/a-vendre.html', { waitUntil: 'commit', timeout: 25000 });
+  await page.waitForFunction(() => window.__fpTest && typeof window.__fpTest.openRattacherModal === 'function', { timeout: 20000 });
+  await page.evaluate(() => window.__fpTest.openRattacherModal({ id: 'ACH-x', marque: 'MG', modele: 'ZS' }));
+  // la modale existe, avec un sélecteur de véhicule et un bouton Rattacher
+  await page.waitForSelector('#ach-link-ov', { timeout: 5000 });
+  expect(await page.locator('#ach-link-ov #rl-veh').count(), 'sélecteur de véhicule présent').toBeGreaterThan(0);
+  const okText = await page.textContent('#ach-link-ov #rl-ok');
+  expect(okText).toContain('Rattacher');
+  // un dossier DÉJÀ intégré ne doit PAS ouvrir la modale
+  await page.evaluate(() => { const o=document.getElementById('ach-link-ov'); if(o)o.remove(); window.__fpTest.openRattacherModal({ id: 'ACH-y', vehiculeId: 'V-1' }); });
+  expect(await page.locator('#ach-link-ov').count()).toBe(0);
+});
