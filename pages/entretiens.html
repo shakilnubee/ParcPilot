@@ -628,8 +628,24 @@
   const data = window.FP_DATA;
   const $ = (id) => document.getElementById(id);
 
-  // Sourcés depuis factures avec type entretien ou réparation
-  let interventions = (data.factures || []).filter(f => FP.estEntretien(f));
+  // Sourcés depuis factures avec type entretien ou réparation, PLUS les interventions « incluses dans le
+  // leasing » (table dédiée `interventions`, sans facture : entretien pris en charge par le loueur, 0 € pour
+  // la société). Elles s'affichent dans la liste + le compteur « Total interventions » (même source que le
+  // carnet de la fiche véhicule → cohérence), mais comptent 0 € (montantTTC null) → aucun impact sur les KPI
+  // de coût ni le coût au km. Même mapping que le carnet (pages/vehicules.html).
+  function allInterventions() {
+    const facs = (data.factures || []).filter(f => FP.estEntretien(f));
+    const inclus = (window.FP && FP.interventions ? FP.interventions.all() : [])
+      .filter(i => i && !i.deletedAt)
+      .map(i => ({
+        _inclus: true, id: i.id, date: i.date, vehiculeImmat: i.immat || '',
+        description: i.travaux || 'Entretien', fournisseur: i.garage || '',
+        km: i.km, montantTTC: null, type: i.typeEntretien || 'entretien',
+        numeroFacture: '', revision: !!i.revision, fileId: i.docUrl || ''
+      }));
+    return facs.concat(inclus);
+  }
+  let interventions = allInterventions();
   let entBulk = null; // barre de sélection multiple (instanciée plus bas)
   const state = { search: '', type: 'all', vehicule: 'all', annee: 'all', mois: 'all', from: '', to: '', sortKey: 'date', sortDir: 'desc' };
   // Tri des interventions (par colonne choisie dans le menu « Tri »)
@@ -1127,7 +1143,7 @@
     { key: 'vehiculeImmat', label: 'Véhicule',     defaultWidth: 110, cellCls: 'font-mono text-sm', render: i => i.vehiculeImmat ? FP.lienVehicule(i.vehiculeImmat) : '—' },
     { key: 'description',   label: 'Description',  defaultWidth: 320, render: i => `<span title="${FP.esc(i.description || '')}">${i.description ? FP.esc(i.description.slice(0,70)) + (i.description.length > 70 ? '…' : '') : '—'}</span>` },
     { key: 'fournisseur',   label: 'Garage',       defaultWidth: 200, render: i => FP.esc(i.fournisseur || '—') },
-    { key: 'type',          label: 'Type',         defaultWidth: 110, render: i => i.type === 'réparation' ? '<span class="badge badge-danger">Réparation</span>' : '<span class="badge badge-info">Entretien</span>' },
+    { key: 'type',          label: 'Type',         defaultWidth: 150, render: i => (i.type === 'réparation' ? '<span class="badge badge-danger">Réparation</span>' : '<span class="badge badge-info">Entretien</span>') + (i._inclus ? ' <span class="badge" style="background:#ECFEFF;color:#0E7490;border:1px solid #A5F3FC" title="Entretien pris en charge par le loueur (0 € pour la société)">inclus leasing</span>' : '') },
     { key: 'km',            label: 'Km',           defaultWidth: 100, render: i => i.km ? FP.num(i.km) + ' km' : '—' },
     { key: 'montantTTC',    label: 'Montant TTC',  defaultWidth: 120, cellCls: 'font-semibold', render: i => i.montantTTC ? FP.euroPrecis(i.montantTTC) : '—' },
     { key: 'numeroFacture', label: 'N° facture',   defaultWidth: 130, cellCls: 'font-mono text-xs text-slate-500', render: i => FP.esc(i.numeroFacture || '—') },
@@ -1380,11 +1396,11 @@
         // DÉCLASSER : la facture reste, on la sort juste du carnet (type → 'autre'). Réversible.
         const before = concern.map(f => ({ id: f.id, type: f.type }));
         concern.forEach(f => { f.type = 'autre'; if (FP.persist && FP.persist.update) { try { FP.persist.update('factures', f.id, { type: 'autre' }); } catch (e) {} } });
-        interventions = (data.factures || []).filter(f => FP.estEntretien(f));
+        interventions = allInterventions();
         _reRender();
         const undo = () => {
           before.forEach(b => { const f = (data.factures || []).find(x => String(x.id) === String(b.id)); if (f) { f.type = b.type; if (FP.persist && FP.persist.update) { try { FP.persist.update('factures', b.id, { type: b.type }); } catch (e) {} } } });
-          interventions = (data.factures || []).filter(f => FP.estEntretien(f));
+          interventions = allInterventions();
           _reRender();
         };
         if (FP.undoToast) FP.undoToast(`↩ ${ids.length} facture(s) déclassée(s) — conservée(s) dans Factures`, undo);
@@ -1395,11 +1411,11 @@
       const removed = concern;
       ids.forEach(id => { if (FP.persist && FP.persist.delete) FP.persist.delete('factures', id); });
       if (Array.isArray(data.factures)) data.factures = data.factures.filter(f => !set.has(String(f.id)));
-      interventions = (data.factures || []).filter(f => FP.estEntretien(f));
+      interventions = allInterventions();
       _reRender();
       const undo = () => { // Annuler : ré-insère les factures supprimées
         removed.forEach(rec => { data.factures.push(rec); if (FP.persist) FP.persist.insert('factures', rec); });
-        interventions = (data.factures || []).filter(f => FP.estEntretien(f));
+        interventions = allInterventions();
         _reRender();
       };
       if (FP.undoToast) FP.undoToast(`🗑 ${ids.length} intervention(s) supprimée(s)`, undo);
@@ -1414,7 +1430,7 @@
   if (typeof Chart === 'undefined') window.addEventListener('DOMContentLoaded', () => { try { renderCharts(); } catch (e) {} });
   // Rafraîchit quand Supabase a chargé (sinon on reste sur le cache data.js)
   document.addEventListener('fp:data-ready', () => {
-    interventions = (data.factures || []).filter(f => FP.estEntretien(f));
+    interventions = allInterventions();
     rebuildVehFilter(); rebuildAnneeFilter();
     renderKPIs(); renderCTList(); renderRevList(); renderPodium(); renderCoutParVeh(); renderTable(); renderCharts();
   });
