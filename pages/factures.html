@@ -513,7 +513,7 @@
       <div><div class="field-label">Fichier (photo ou PDF)</div><input id="di-file" type="file" accept="image/*,application/pdf" multiple class="field-input" style="padding:8px"></div>
       <div id="di-detect" class="hidden" style="font-size:12px;border-radius:8px;padding:8px 10px"></div>
       <button id="di-save" class="btn btn-dark text-sm w-full justify-center"><i data-lucide="upload" class="w-4 h-4"></i> Importer</button>
-      <p class="text-xs text-slate-400">Le(s) fichier(s) sont enregistrés en ligne et rattachés au véhicule choisi (consultables ici et dans la fiche véhicule).</p>
+      <p class="text-xs text-slate-400">Le(s) fichier(s) sont enregistrés en ligne et rangés dans ce dossier d'<b>archive</b> (consultables ici, dans « Factures - Documents »). Les documents <b>essentiels</b> de la fiche véhicule (carte grise, CT, assurance, cession, contrat…) s'importent <b>depuis la fiche véhicule</b> → section « Documents ».</p>
     </div>
   </div>
 </div>
@@ -2575,7 +2575,16 @@
       return { vehicule: null, type: 'autre', source: 'none' };
     }
     let docs = null, loaded = false;
-    const vehImmat = id => { const v = (window.FP_DATA.vehicules||[]).find(x => x.id === id); return v ? v.immat : (id || '?'); };
+    // Dossiers d'ACHAT pas encore intégrés : leurs documents sont rangés sous l'ID technique du dossier
+    // (ex. « ACH-mvz6z8lhd9uo »). On affiche un libellé lisible « Achat <marque> <modèle> » au lieu de l'ID.
+    // (Un dossier intégré re-clé ses docs vers le véhicule via FP.docsFolder.reassign → plus d'ID ACH-.)
+    let _achMap = {};
+    const vehImmat = id => {
+      const v = (window.FP_DATA.vehicules||[]).find(x => x.id === id);
+      if (v) return v.immat;
+      if (id && String(id).indexOf('ACH-') === 0 && _achMap[id]) return _achMap[id];
+      return (id || '?');
+    };
     const ts = d => d.createdAt || d.created_at || '';
 
     function styleTab(btn, active){ if (!btn) return; btn.style.borderBottomColor = active ? 'var(--fp-accent)' : 'transparent'; btn.style.color = active ? 'var(--fp-primary)' : '#94A3B8'; }
@@ -2652,6 +2661,16 @@
       $('doc-tbody').innerHTML = (FP.skeletonHTML ? FP.skeletonHTML({ type: 'table', cols: 6, count: 4 }) : '<tr><td colspan="6" class="p-6 text-center text-slate-400">Chargement…</td></tr>');
       try { const r = await FP.db.select('documents'); docs = (r && r.data) || []; }
       catch(e){ console.error('[documents]', e); docs = []; }
+      // Libellés lisibles des dossiers d'achat non intégrés (voir _achMap plus haut).
+      try {
+        const ra = await FP.db.select('dossiers_achat');
+        _achMap = {};
+        ((ra && ra.data) || []).forEach(a => {
+          if (!a || !a.id) return;
+          const nom = [a.marque, a.modele].filter(Boolean).join(' ').trim();
+          _achMap[a.id] = 'Achat ' + (nom || (a.id || '').replace(/^ACH-/, ''));
+        });
+      } catch(e){ _achMap = {}; }
       const vehs = [...new Set(docs.map(d => vehImmat(d.vehiculeId)))].sort();
       $('doc-filter-veh').innerHTML = '<option value="all">Tous véhicules</option>' + vehs.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
       const types = [...new Set(docs.map(d => d.type))];
@@ -2853,13 +2872,22 @@
         if (q) entries = entries.filter(e => (e.immat + ' ' + (e.veh ? (e.veh.marque + ' ' + e.veh.modele) : '') + ' ' + e.ch).toLowerCase().includes(q));
         const _rank = vid => vid === '__global__' ? 1 : (vid === '__noplate__' ? 2 : 0);   // véhicules, puis Factures globales, puis Sans plaque
         entries.sort((a, b) => (_rank(a.vid) - _rank(b.vid)) || (a.immat || '').localeCompare(b.immat || ''));
-        if (!entries.length) { box.innerHTML = '<div class="card">' + (FP.emptyHTML ? FP.emptyHTML({ icon: 'folder-open', title: 'Aucun document', text: 'Utilise « Importer un document » ou « Importer une facture » pour commencer.' }) : 'Aucun document.') + '</div>'; try { if (window.lucide) lucide.createIcons(); } catch (e) {} return; }
+        if (!entries.length) {
+          // Pendant une recherche, un « aucun résultat » ne doit PAS afficher le message « Aucun document »
+          // (flash trompeur quand on tape) : on distingue « aucune donnée » de « aucun résultat pour la recherche ».
+          const vide = q
+            ? (FP.emptyHTML ? FP.emptyHTML({ icon: 'search-x', title: 'Aucun dossier ne correspond', text: 'Aucun véhicule/conducteur ne correspond à « ' + escapeHtml(q) + ' ». Efface la recherche pour revoir tous les dossiers.' }) : 'Aucun résultat.')
+            : (FP.emptyHTML ? FP.emptyHTML({ icon: 'folder-open', title: 'Aucun document', text: 'Utilise « Importer un document » ou « Importer une facture » pour commencer.' }) : 'Aucun document.');
+          box.innerHTML = '<div class="card">' + vide + '</div>'; try { if (window.lucide) lucide.createIcons(); } catch (e) {} return;
+        }
         box.innerHTML = `<div class="doc-grid">` + entries.map(e => {
           const soon = e.o.docs.some(d => { const dd = getExp(d.id); if (!dd) return false; const j = FP.joursRestants(dd); return j != null && j >= 0 && j <= 30; });
           const expired = e.o.docs.some(d => { const dd = getExp(d.id); if (!dd) return false; const j = FP.joursRestants(dd); return j != null && j < 0; });
           const dot = expired ? '#DC2626' : (soon ? '#F59E0B' : '');
+          const _ndoc = e.o.docs.length;
           return `<button type="button" data-folder="${escapeHtml(e.vid)}" style="position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px 10px;border:1px solid var(--fp-border);border-radius:12px;background:#fff;cursor:pointer">
             ${dot ? `<span style="position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:${dot}"></span>` : ''}
+            ${_ndoc ? `<span role="button" tabindex="0" data-folder-del="${escapeHtml(e.vid)}" data-folder-name="${escapeHtml(e.immat)}" data-folder-n="${_ndoc}" title="Supprimer ce dossier (met ses ${_ndoc} document(s) à la corbeille)" style="position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#b91c1c;background:#fff;border:1px solid #fecaca;cursor:pointer;opacity:.85"><i data-lucide="trash-2" style="width:13px;height:13px"></i></span>` : ''}
             <i data-lucide="${e.vid === '__noplate__' ? 'folder-search' : (e.vid === '__global__' ? 'building-2' : 'folder')}" style="width:40px;height:40px;color:${e.vid === '__noplate__' ? '#94a3b8' : (e.vid === '__global__' ? '#0e7490' : '#F59E0B')}"></i>
             <div style="font-family:monospace;font-weight:800;color:#0f1e3d">${escapeHtml(e.immat)}</div>
             <div style="font-size:11px;color:#64748b">${e.vid === '__noplate__' ? 'À classer (non rattachées)' : (e.vid === '__global__' ? 'TotalEnergies, Ulys… (multi-véhicules)' : (e.veh ? escapeHtml(e.veh.marque + ' ' + e.veh.modele) : '—'))}</div>
@@ -3028,6 +3056,28 @@
     { const b = $('doc-import-lot'), inp = $('doc-lot-file');
       if (b && inp) { b.addEventListener('click', () => inp.click()); inp.addEventListener('change', e => { const fl = e.target.files; if (fl && fl.length) handleDocLot(fl); e.target.value = ''; }); } }
     $('doc-drive').addEventListener('click', async e => {
+      // Supprimer un DOSSIER (ses documents → corbeille). Testé AVANT l'ouverture du dossier (le bouton est
+      // dans la carte). Les FACTURES ne sont pas touchées (elles ont leur propre gestion dans l'onglet Factures).
+      const fd = e.target.closest('[data-folder-del]');
+      if (fd) {
+        e.preventDefault(); e.stopPropagation();
+        const vid = fd.dataset.folderDel, nom = fd.dataset.folderName || 'ce dossier', n = parseInt(fd.dataset.folderN, 10) || 0;
+        const toDel = (docs || []).filter(d => String(d.vehiculeId || '') === vid);
+        if (!toDel.length) { renderDrive(); return; }
+        const ok = await FP.confirm('Supprimer le dossier « ' + nom + ' » ?\n\n' + toDel.length + ' document(s) seront mis à la corbeille (restaurables 7 jours depuis la fiche véhicule). Les factures ne sont pas supprimées.');
+        if (!ok) return;
+        let ko = 0;
+        // Corbeille 7 jours AVANT suppression (même mécanisme que la fiche véhicule : FP.docTrash → restaurable).
+        for (const d of toDel) {
+          try { if (FP.docTrash) FP.docTrash.add(d); } catch (err) {}
+          try { if (FP.persist && FP.persist.available()) FP.persist.delete('documents', d.id); } catch (err) { ko++; }
+        }
+        const ids = new Set(toDel.map(d => d.id)); docs = (docs || []).filter(d => !ids.has(d.id));
+        try { if (FP.toast) FP.toast(ko ? ('Dossier supprimé — ' + ko + ' en erreur (réessaie).') : ('Dossier « ' + nom + ' » mis à la corbeille (' + toDel.length + ' document(s)).')); } catch (err) {}
+        if (driveFolder === vid) driveFolder = null;
+        renderDrive();
+        return;
+      }
       const f = e.target.closest('[data-folder]'); if (f) { driveFolder = f.dataset.folder; driveYear = null; renderDrive(); return; }
       const y = e.target.closest('[data-year]'); if (y) { driveYear = y.dataset.year; renderDrive(); return; }
       if (e.target.closest('#doc-drive-back')) { if (driveYear) driveYear = null; else driveFolder = null; renderDrive(); return; }
@@ -3098,6 +3148,8 @@
       const DL = docLabels();
       $('di-type').innerHTML = Object.keys(DL).map(t=>`<option value="${t}">${DL[t]}</option>`).join('');
       $('di-label').value=''; $('di-file').value='';
+      // Pré-sélection du véhicule : si on importe DEPUIS un dossier véhicule ouvert, on le pré-remplit.
+      try { if (driveFolder && vehs.some(v => v.id === driveFolder)) { $('di-veh').value = driveFolder; $('di-veh').dispatchEvent(new Event('change')); } } catch (e) {}
       const dd = $('di-detect'); dd.className = 'hidden'; dd.innerHTML = '';
       importModal.classList.add('open');
       if (window.lucide) lucide.createIcons();
@@ -3147,7 +3199,13 @@
           btn.innerHTML = `⏳ Import ${i+1}/${files.length}…`;
           const f = files[i];
           const url = await FP.uploadScan(f, 'documents');
-          const doc = { id:'D'+Date.now().toString(36)+i, vehiculeId:vehId, type, label:(files.length===1?(label||f.name):f.name), url, driveId:null };
+          // Import multiple avec un nom commun → on différencie les cartes (« — 1/2 ») pour éviter des
+          // libellés identiques ; sinon on garde le nom du fichier. Un seul fichier → le nom saisi (ou fichier).
+          const _lbl = (files.length === 1) ? (label || f.name) : (label ? (label + ' — ' + (i + 1) + '/' + files.length) : f.name);
+          // ⚠️ SÉPARATION STRICTE : un document importé depuis « Factures - Documents » est un document
+          // d'ARCHIVE (meta.origine='archive') → il reste ICI et n'apparaît JAMAIS dans la bulle « Documents »
+          // de la fiche véhicule (réservée aux documents essentiels importés depuis la fiche elle-même).
+          const doc = { id:'D'+Date.now().toString(36)+i, vehiculeId:vehId, type, label:_lbl, url, driveId:null, meta:{ origine:'archive' } };
           await FP.persist.insert('documents', doc);
           doc.createdAt = new Date().toISOString();
           docs.push(doc);
