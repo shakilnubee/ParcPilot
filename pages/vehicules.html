@@ -1461,7 +1461,11 @@
       // On relie donc aussi par plaque normalisée (règle 0-plaques) — un id DB (long) ne peut pas collisionner.
       const v = (typeof data !== 'undefined' && data.vehicules) ? data.vehicules.find(x => x && x.id === id) : null;
       const nk = (v && v.immat && FP.normImmat) ? FP.normImmat(v.immat) : null;
-      return docsCache.filter(d => d.vehiculeId === id || (nk && d.vehiculeId && FP.normImmat(String(d.vehiculeId)) === nk));
+      // ⚠️ SÉPARATION STRICTE archive / fiche véhicule : un document d'ARCHIVE (importé depuis
+      // « Factures - Documents », meta.origine='archive') ne doit JAMAIS apparaître sur la fiche véhicule.
+      // Les documents sans marqueur (legacy, ou importés depuis la fiche) restent affichés (rétrocompat).
+      const _estArchive = (d) => !!(d && d.meta && d.meta.origine === 'archive');
+      return docsCache.filter(d => (d.vehiculeId === id || (nk && d.vehiculeId && FP.normImmat(String(d.vehiculeId)) === nk)) && !_estArchive(d));
     }
     return lsGetAllDocs()[id] || [];
   }
@@ -1487,7 +1491,9 @@
         replaced = true;
       }
     }
-    const doc = { id: 'D' + Date.now().toString(36), vehiculeId: vehId, type, label, url, driveId: driveIdFromUrl(url) };
+    // Document ESSENTIEL du véhicule (importé depuis la fiche) → meta.origine='vehicule' (séparé des
+    // documents d'archive de « Factures - Documents »). Reste toujours affiché sur la fiche.
+    const doc = { id: 'D' + Date.now().toString(36), vehiculeId: vehId, type, label, url, driveId: driveIdFromUrl(url), meta: { origine: 'vehicule' } };
     if (docsCache) docsCache.push(doc);
     else { const all = lsGetAllDocs(); (all[vehId] = all[vehId] || []).push(doc); localStorage.setItem(DOCS_KEY, JSON.stringify(all)); }
     if (docsCache) { try { localStorage.setItem(DOCS_CACHE_KEY, JSON.stringify(docsCache)); } catch (e) {} }
