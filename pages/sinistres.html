@@ -5116,12 +5116,45 @@
       if (!list.length) { try { FP.notifyError('Aucune pièce à importer pour ce mail.'); } catch (e) {} cleanUrl(); return; }
       cleanUrl();
       let groups = []; try { groups = (typeof allGroups === 'function') ? allGroups() : []; } catch (e) { groups = []; }
-      let cand = [];
-      if (info.sinistreKey) cand = groups.filter(g => g.key === info.sinistreKey);
-      if (!cand.length && info.plaque) cand = groups.filter(g => g.rep && norm(g.rep.vehiculeImmat) === norm(info.plaque));
-      if (cand.length === 1) { processAll(cand[0]); return; }
-      if (cand.length > 1) { dlPiece(list[0]).then(f => sinPicker(cand, f)).catch(() => sinPicker(cand, null)); return; }
-      try { FP.notifyError('Aucun dossier sinistre trouvé pour ' + (info.plaque || 'ce véhicule') + '. Crée d’abord le sinistre (onglet Sinistres), puis rouvre ce mail pour y rattacher la pièce.'); } catch (e) {}
+      // Clôturé = date de clôture renseignée (source unique) → on PRIORISE les dossiers OUVERTS.
+      const estClos = (g) => { try { return !!(((FP.settings.get().sinistreAssurance || {})[g.key]) || {}).dateCloture; } catch (e) { return false; } };
+      // Comparaison de plaque TOLÉRANTE au format (source unique FP.immatEq / FP.normImmat).
+      const plaqueEq = (a, b) => { try { return (FP.immatEq ? FP.immatEq(a, b) : norm(a) === norm(b)); } catch (e) { return norm(a) === norm(b); } };
+      const matchPlaque = (pl) => (pl ? groups.filter(g => g.rep && plaqueEq(g.rep.vehiculeImmat, pl)) : []);
+
+      // 1) Lien DIRECT par clé de sinistre (déjà résolu en amont par « À vérifier »).
+      if (info.sinistreKey) {
+        const c = groups.filter(g => g.key === info.sinistreKey);
+        if (c.length === 1) { processAll(c[0]); return; }
+        if (c.length > 1) { dlPiece(list[0]).then(f => sinPicker(c, f)).catch(() => sinPicker(c, null)); return; }
+      }
+
+      // 2) Plaque : celle du mail, SINON lue dans le PDF (un rapport d'expertise porte la plaque DANS le document,
+      //    pas toujours dans l'objet/corps du mail → c'est ce qui faisait échouer le rapprochement avant).
+      let plaque = (info.plaque || '').trim();
+      let firstFile = null;
+      try { firstFile = await dlPiece(list[0]); } catch (e) {}
+      if (!plaque && firstFile) {
+        const _sb = (window.FP && FP.scanBusy) ? FP.scanBusy('du document', 'Lecture de la plaque') : null;
+        try { const ia = await FP.scanIA(firstFile, 'constat', (FP.constatPrompt ? FP.constatPrompt('') : undefined)); const p = ia && (ia.plaque || ia.immatriculation || ia.immat); if (p && FP.normImmat && FP.normImmat(p)) { plaque = String(p).trim(); info.plaque = plaque; } } catch (e) {} finally { if (_sb) _sb.close(); }
+      }
+
+      // 3) Rapprochement par plaque — OUVERTS d'abord, clôturés en second choix.
+      const cand = matchPlaque(plaque);
+      const ouverts = cand.filter(g => !estClos(g));
+      const useList = ouverts.length ? ouverts : cand;    // un seul ouvert → auto ; sinon on fait choisir
+      if (useList.length === 1) { processAll(useList[0]); return; }
+      if (useList.length > 1) { sinPicker(useList, firstFile, { plaqueLue: plaque }); return; }
+
+      // 4) Aucun dossier pour cette plaque → NE JAMAIS bloquer s'il existe des sinistres OUVERTS : on laisse
+      //    choisir manuellement (tous les dossiers ouverts). Sinon, message clair pour déclarer le sinistre.
+      const tousOuverts = groups.filter(g => !estClos(g));
+      if (tousOuverts.length) {
+        try { if (FP.toast) FP.toast(plaque ? ('Aucun dossier ouvert pour ' + ((FP.immatFmt ? FP.immatFmt(plaque) : plaque)) + ' — choisis le bon dossier.') : 'Choisis le dossier sinistre à rattacher.'); } catch (e) {}
+        sinPicker(tousOuverts, firstFile, { plaqueLue: plaque, aucunMatch: true });
+        return;
+      }
+      try { FP.notifyError('Aucun sinistre ' + (groups.length ? 'ouvert ' : '') + 'enregistré' + (plaque ? (' pour ' + ((FP.immatFmt ? FP.immatFmt(plaque) : plaque))) : '') + '. Clique « Déclarer un sinistre » pour le créer, puis rouvre ce mail pour y rattacher le rapport d’expertise.'); } catch (e) {}
     };
     // Données d'affichage d'un dossier (toutes via les sources UNIQUES : sinistreAssurance + rep + statut).
     function _dossierData(g) {
@@ -5143,7 +5176,8 @@
         docs: (g.lines || []).map(l => [(l.date ? FP.dateNum(String(l.date).slice(0, 10)) : ''), (l.fournisseur || ''), (l.numeroFacture ? ('n° ' + l.numeroFacture) : (l.description || ''))].filter(Boolean).join(' · ')),
       };
     }
-    function sinPicker(cands, file) {
+    function sinPicker(cands, file, opts) {
+      opts = opts || {};
       const NR = '<span style="color:var(--fp-muted,#94a3b8)">Non renseigné</span>';
       const normRef = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       const infos = cands.map(_dossierData);
@@ -5164,7 +5198,8 @@
       const close = () => { try { if (blobUrl) URL.revokeObjectURL(blobUrl); } catch (e) {} try { ov.remove(); } catch (e) {} };
 
       function render() {
-        const header = '<div style="font-weight:800;font-size:1.05rem;margin-bottom:8px">À quel dossier sinistre rattacher ' + (_pl.length > 1 ? 'ces pièces' : 'cette pièce') + ' ?</div>'
+        const noteAucun = opts.aucunMatch ? ('<div style="font-size:12px;font-weight:600;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:7px 10px;margin-bottom:10px;line-height:1.45">Aucun dossier ne correspond' + (opts.plaqueLue ? (' à la plaque <b>' + escapeHtml(FP.immatFmt ? FP.immatFmt(opts.plaqueLue) : opts.plaqueLue) + '</b>') : '') + '. Choisis le bon dossier <b>ouvert</b> ci-dessous, ou clique « Déclarer un sinistre » si le dossier n’existe pas encore.</div>') : '';
+        const header = noteAucun + '<div style="font-weight:800;font-size:1.05rem;margin-bottom:8px">À quel dossier sinistre rattacher ' + (_pl.length > 1 ? 'ces pièces' : 'cette pièce') + ' ?</div>'
           + '<div style="border:1px solid var(--fp-border,#e2e8f0);border-radius:12px;padding:10px 12px;background:color-mix(in srgb,var(--fp-accent,#f97316) 7%,var(--fp-surface,#fff));margin-bottom:12px">'
           + '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">'
           + '<div style="min-width:0">'
