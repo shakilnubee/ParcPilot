@@ -3459,6 +3459,7 @@
 
     return out;
   }
+  try { window.__fpTest = Object.assign(window.__fpTest || {}, { parseAvis }); } catch (e) {}  // exposé pour les tests (parsing avis ANTAI)
 
   // Formate un n° de télépaiement par groupes de 4 chiffres (comme sur l'avis : 3333 8593 2214 71)
   function fmtTel(s){ return String(s || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 '); }

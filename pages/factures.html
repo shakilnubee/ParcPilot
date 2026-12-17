@@ -1380,6 +1380,7 @@
     }
     return best;
   }
+  try { window.__fpTest = Object.assign(window.__fpTest || {}, { deriveTotals }); } catch (e) {}  // exposé pour les tests (triplet HT/TVA/TTC)
 
   const FR_MONTHS = { janvier:1, février:2, fevrier:2, mars:3, avril:4, mai:5, juin:6, juillet:7, août:8, aout:8, septembre:9, octobre:10, novembre:11, décembre:12, decembre:12 };
   function findDate(text){

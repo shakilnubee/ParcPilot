@@ -218,6 +218,29 @@ constat de sinistre ; « Représentant » d'un contrat/devis).
 **Terminer** : `check-bugs` vert · `.min.js` régénéré + `?v=` bumpé si `app.js`/`fleet-views.js`/`css`/`data.js` ont
 changé · **manuel à jour** · branche + **pull request** (jamais de push direct sur `main`).
 
+## 🧪 TESTS AUTOMATISÉS — FILET DE SÉCURITÉ BLOQUANT (consigne permanente, depuis le 17/12/2026)
+
+> But : attraper les bugs (calculs KPI, parsing PDF, pages cassées, régressions) **automatiquement**,
+> sans tout tester à la main. Le filet est **bloquant** : une PR ne peut être fusionnée que si tout est vert.
+
+- **UNE SEULE COMMANDE** : `npm test` (= `node scripts/run-all-checks.mjs`) enchaîne **tout** :
+  `check-bugs` + `test-calculs` + **tous** les `tests/unit/*.mjs` (découverts par **GLOB**, plus de liste à
+  maintenir) + **Playwright** (`tests/*.spec.js`). `npm run test:node` = sans navigateur (rapide).
+- **CI bloquante** (`.github/workflows/ci.yml`) : job `controles` = `run-all-checks --no-e2e` (glob) ·
+  job `e2e` = `npx playwright test`. **Ajouter un fichier dans `tests/unit/` ou un `*.spec.js` suffit à le
+  rendre bloquant** — ne JAMAIS re-lister les tests dans `ci.yml`.
+- **Couches du filet** : (1) `tests/unit/*.mjs` = calculs métier (extraction+eval de `FP.*`, zéro dépendance) ;
+  (2) `tests/golden-kpi.spec.js` + `tests/fixtures/golden-dataset.js` = KPI sur jeu fictif dans un vrai
+  navigateur, **garde « zéro NaN/undefined/Infinity »** ; (3) `tests/parsing-docs.spec.js` + `tests/fixtures/*.txt`
+  = parsing avis ANTAI (montant **minoré**, pas le majoré) / facture (HT+TVA=TTC) via hooks `window.__fpTest` ;
+  (4) `tests/smoke.spec.js` = **chaque page** en desktop **et** mobile 390px, échoue sur erreur JS,
+  `console.error` applicatif, `NaN`/`[object Object]`/`undefined` visible, ou débordement horizontal mobile.
+- ⚠️⚠️ **RÈGLE D'OR — TOUT BUG CORRIGÉ = UN TEST DE NON-RÉGRESSION** (consigne explicite, permanente) : dès
+  qu'on corrige un bug, on **ajoute le test qui échouait avant le correctif** (unitaire si calcul/logique pure ;
+  `*.spec.js` si parcours/page/parsing) pour qu'il **ne revienne JAMAIS**. Un correctif sans son test n'est pas
+  terminé. Nouveau calcul `FP.*` → l'ajouter au golden ; nouveau format de document → une fixture + un test de parsing ;
+  nouveau parcours → un `*.spec.js`.
+
 ## 🔁 STANDARDS TRANSVERSAUX OBLIGATOIRES — PARC PILOT (hérités AUTOMATIQUEMENT par toute nouvelle fonctionnalité)
 
 > ⚠️ **Consigne explicite et permanente de l'utilisateur (10/11/2026)** : il ne doit **plus jamais** avoir à
