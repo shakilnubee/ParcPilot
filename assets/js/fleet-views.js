@@ -911,9 +911,20 @@
         consoTx = (FP.dedupeConsoTx ? FP.dedupeConsoTx(rt.data || []) : (rt.data || []));
         const _soc = FP.activeSociete ? FP.activeSociete() : null;
         if (_soc && _soc !== '__all__') consoTx = consoTx.filter(x => x.societe ? String(x.societe) === _soc : _soc === 'PXP');   // NULL société → PXP
-        // Les conso Ulys (péage) datées vivent aussi dans total_conso_tx (pour le suivi des congés) mais
-        // ne font PAS partie du relevé carte carburant Total → on les exclut des vues « Total Fleet ».
-        consoTx = consoTx.filter(x => !String(x.carte || '').toUpperCase().startsWith('ULYS'));
+        // total_conso_tx est une table PARTAGÉE (Total + Ulys + DKV/autres prestataires, pour le suivi des
+        // congés et les anomalies). La vue « Total Fleet » ne doit garder QUE les transactions des factures
+        // TotalEnergies : (1) on exclut les Ulys (péage, repérés par la carte « ULYS… ») ; (2) on exclut les
+        // transactions rattachées (par n° de facture) à un AUTRE prestataire carburant/péage (DKV, Shell…),
+        // sinon leurs consos gonflent le détail Total Fleet (litres, conso par conducteur, anomalies).
+        const _facAutrePresta = new Set();
+        try {
+          (window.FP_DATA && FP_DATA.factures || []).forEach(f => {
+            if (FP.estCarburantPeage && FP.estCarburantPeage(f) && !(FP.estTotalFleet && FP.estTotalFleet(f)) && !(FP.estUlys && FP.estUlys(f))) {
+              const n = String(f.numeroFacture || f.numero_facture || '').trim(); if (n) _facAutrePresta.add(n);
+            }
+          });
+        } catch (e) {}
+        consoTx = consoTx.filter(x => !String(x.carte || '').toUpperCase().startsWith('ULYS') && !_facAutrePresta.has(String(x.facnum || '').trim()));
       } catch (e) { consoTx = null; }
       renderConso();
       renderAnalyse();
