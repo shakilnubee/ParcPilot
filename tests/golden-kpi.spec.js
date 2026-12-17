@@ -83,6 +83,21 @@ test('KPI golden — invariants + zéro NaN sur tous les helpers', async ({ page
     // montant dû fini pour toutes les amendes
     for (const a of G.amendes) { const m = FP.montantDu(a); ok(isFinite(m) && m >= 0, 'montantDu fini ≥ 0 ' + a.id + ' = ' + m); }
 
+    // ---- 3) AGRÉGATS NIVEAU FLOTTE (Budget / Statistiques) : finis ≥ 0, jamais NaN ----
+    const data = { vehicules: G.vehicules, factures: G.factures, amendes: G.amendes };
+    const aggregats = [
+      ['assuranceAnnuelle', () => FP.assuranceAnnuelle(G.vehicules)],
+      ['leasingAnnuelFlotte', () => FP.leasingAnnuelFlotte(data)],
+      ['aenAnnuelFlotte', () => FP.aenAnnuelFlotte(G.vehicules)],
+      ['tvsAnnuelleFlotte', () => FP.tvsAnnuelleFlotte(G.vehicules)],
+      ['contratsCadreAbonnementsAnnuel', () => FP.contratsCadreAbonnementsAnnuel()],
+    ];
+    for (const [nom, fn] of aggregats) {
+      if (typeof FP[nom] !== 'function') continue;
+      try { const v = Number(fn()); ok(isFinite(v) && v >= 0, 'agrégat ' + nom + ' fini ≥ 0, obtenu ' + v); }
+      catch (e) { fails.push('agrégat ' + nom + ' a planté: ' + e.message); }
+    }
+
     return fails;
   }, GOLDEN);
 
