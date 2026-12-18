@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261218f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261218g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218f">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218g">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261218f"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261218g"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261218f">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261218g">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -924,6 +924,7 @@
     <button class="btn btn-outline text-sm justify-center" id="drawer-qr" title="QR UNIQUE à coller dans la voiture : le conducteur le scanne → menu Relevé km · Déclarer un sinistre · Infos du véhicule. Un seul autocollant, permanent."><i data-lucide="qr-code" class="w-4 h-4"></i> QR véhicule</button>
     <button class="btn btn-outline text-sm justify-center" id="drawer-qr-vente" title="QR de l'ANNONCE de vente : à imprimer/coller sur la vitre. Scanné → l'annonce (photos + caractéristiques + prix). Apparaît quand le véhicule est « à vendre »." hidden><i data-lucide="qr-code" class="w-4 h-4"></i> QR vente</button>
     <button class="btn btn-outline text-sm justify-center" id="drawer-qr-edl" title="QR « état des lieux » : le conducteur le scanne → arrive directement sur l'écran EDL (photos prise / restitution + km). Chaque EDL est relié au conducteur affecté et remonte sur les fiches."><i data-lucide="qr-code" class="w-4 h-4"></i> QR état des lieux</button>
+    <button class="btn btn-outline text-sm justify-center" id="drawer-garages" title="Trouver un garage à proximité (autour de ma position ou d'une adresse) : note, distance, itinéraire, téléphone"><i data-lucide="wrench" class="w-4 h-4"></i> Garages à proximité</button>
     <button class="btn btn-outline text-sm justify-center" id="drawer-sms" title="Prévenir le conducteur par SMS / WhatsApp / e-mail (accès, carte grise, relance km, CT, révision, annonce)"><i data-lucide="message-circle" class="w-4 h-4"></i> Prévenir<span class="dsms-full"> (SMS / WhatsApp / mail)</span></button>
     <button type="button" class="btn btn-outline text-sm justify-center fiche-more-btn" id="drawer-more" aria-label="Plus d'actions"><i data-lucide="more-horizontal" class="w-4 h-4"></i> Plus</button>
     <button aria-label="Supprimer" class="btn text-sm text-red-600 hover:bg-red-50" id="drawer-delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
@@ -1305,8 +1306,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261218f"></script>
-<script src="../assets/js/supabase-client.js?v=20261218f"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261218g"></script>
+<script src="../assets/js/supabase-client.js?v=20261218g"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1322,13 +1323,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261218f"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261218f"></script>
+<script src="../assets/js/fleet-docs.js?v=20261218g"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261218g"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261218f"></script><script>
+<script src="../assets/js/app.min.js?v=20261218g"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -7698,6 +7699,7 @@
     FP.pdfPreview(doc, 'Vente_' + safe + '.pdf', '· ' + modele + ' ' + (v.immat || ''));
   }
   if ($('drawer-vente')) $('drawer-vente').addEventListener('click', () => { exportVentePDF().catch(e => { console.error(e); FP.notifyError('Impossible de générer le dossier de vente.'); }); });
+  if ($('drawer-garages')) $('drawer-garages').addEventListener('click', () => { if (window.FP && FP.garagesProches) FP.garagesProches({ type: 'garage' }); });
   if ($('drawer-factures-zip')) $('drawer-factures-zip').addEventListener('click', () => { const v = data.vehicules.find(x => x.id === state.editingId); if (!v) return; if (!(window.FP && FP.facturesZip)) { alert('Fonction indisponible — recharge la page (Ctrl+Maj+R).'); return; } FP.facturesZip(v).catch(e => { console.error(e); FP.notifyError('Impossible de créer le ZIP des factures.'); }); });
 
   // ---------- QR UNIQUE du véhicule (menu : Relevé km · Sinistre · Infos) ----------

@@ -14,6 +14,8 @@
 //   • 'ping'         → { configured } : la clé est-elle posée ? (aucun appel Google)
 //   • 'geocode'      → { q } : adresse texte → { formatee, lat, lng, composants }
 //   • 'autocomplete' → { q, pays? } : suggestions d'adresse (Places Autocomplete)
+//   • 'nearby'       → { lat, lng, type?, rayon? } : lieux à proximité (Places Nearby, ex. garages)
+//                      → { lieux: [{ nom, adresse, note, avis, lat, lng, placeId, mapsUri, tel, ouvert, distanceM }] }
 //
 //  ⚠️ DORMANT tant que le secret GOOGLE_MAPS_API_KEY n'est pas défini : 'ping' répond
 //  configured:false, 'geocode'/'autocomplete' répondent configured:false (aucun appel,
@@ -79,7 +81,13 @@ Deno.serve(async (req) => {
     societe = String((prof && prof.societe) || "PXP") || "PXP";
   } catch (_) { societe = "PXP"; }
 
-  const apiKind = action === "autocomplete" ? "places" : "geocoding";
+  const apiKind = (action === "autocomplete" || action === "nearby") ? "places" : "geocoding";
+  // Types de lieux autorisés pour 'nearby' (liste blanche : jamais la valeur brute du client vers Google).
+  const NEARBY_TYPES: Record<string, string[]> = {
+    garage: ["car_repair"],
+    station: ["gas_station"],
+    borne: ["electric_vehicle_charging_station"],
+  };
 
   // 3) Réserve 1 unité de quota AVANT d'appeler Google (coupure 90 % appliquée côté SQL).
   let quota: { autorise: boolean; pct: number | null; suspendu: boolean; compteur: number; plafond: number };
@@ -149,6 +157,61 @@ Deno.serve(async (req) => {
         return { description: (p.text && p.text.text) || "", placeId: p.placeId || "" };
       }).filter((x: { description: string }) => x.description);
       return json({ ok: true, autorise: true, pct: quota.pct, suggestions: sugg });
+    }
+
+    if (action === "nearby") {
+      const lat = Number(body && body.lat), lng = Number(body && body.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        return json({ error: "Position invalide." }, 400);
+      }
+      const typeKey = String((body && body.type) || "garage").toLowerCase();
+      const includedTypes = NEARBY_TYPES[typeKey] || NEARBY_TYPES.garage;
+      let rayon = Number(body && body.rayon); if (!Number.isFinite(rayon) || rayon <= 0) rayon = 8000;
+      rayon = Math.min(Math.max(rayon, 500), 50000);     // Google : 0 < radius ≤ 50 km
+      const r = await fetch("https://places.googleapis.com/v1/places:searchNearby", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": KEY,
+          "X-Goog-FieldMask": "places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.id,places.googleMapsUri,places.nationalPhoneNumber,places.currentOpeningHours.openNow",
+        },
+        body: JSON.stringify({
+          includedTypes,
+          maxResultCount: 15,
+          rankPreference: "DISTANCE",
+          languageCode: "fr",
+          regionCode: "FR",
+          locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: rayon } },
+        }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok) return json({ ok: false, autorise: true, error: "Google a refusé la requête (clé/restrictions) : " + clamp(d && d.error && d.error.message, 160) }, 502);
+      const R = 6371000;
+      const hav = (la2: number, lo2: number) => {
+        const toR = (x: number) => x * Math.PI / 180;
+        const dLa = toR(la2 - lat), dLo = toR(lo2 - lng);
+        const a = Math.sin(dLa / 2) ** 2 + Math.cos(toR(lat)) * Math.cos(toR(la2)) * Math.sin(dLo / 2) ** 2;
+        return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      };
+      const lieux = (((d && d.places) || []) as Record<string, any>[]).map((p) => {
+        const loc = p.location || {};
+        const la = Number(loc.latitude), lo = Number(loc.longitude);
+        return {
+          nom: (p.displayName && p.displayName.text) || "",
+          adresse: p.formattedAddress || "",
+          note: (p.rating != null) ? Number(p.rating) : null,
+          avis: (p.userRatingCount != null) ? Number(p.userRatingCount) : null,
+          lat: Number.isFinite(la) ? la : null,
+          lng: Number.isFinite(lo) ? lo : null,
+          placeId: p.id || "",
+          mapsUri: p.googleMapsUri || "",
+          tel: p.nationalPhoneNumber || "",
+          ouvert: (p.currentOpeningHours && typeof p.currentOpeningHours.openNow === "boolean") ? p.currentOpeningHours.openNow : null,
+          distanceM: (Number.isFinite(la) && Number.isFinite(lo)) ? hav(la, lo) : null,
+        };
+      }).filter((x: { nom: string }) => x.nom);
+      lieux.sort((a: { distanceM: number | null }, b: { distanceM: number | null }) => (a.distanceM ?? 9e9) - (b.distanceM ?? 9e9));
+      return json({ ok: true, autorise: true, pct: quota.pct, lieux });
     }
 
     return json({ error: "Action inconnue : " + action }, 400);
