@@ -25795,6 +25795,20 @@ FP.exportSel = {
     if (buckets.has(AUTRES)) out.push({ key: AUTRES, label: 'Autres', rows: buckets.get(AUTRES) });
     return out;
   },
+  // Filtres MULTI-sélection : applique chaque filtre `type:'multi'` dont au moins une valeur est cochée.
+  //  `state` = { k: Set(valeurs) }. Un filtre sans valeur cochée = AUCUN filtre (toutes les lignes passent).
+  //  Plusieurs filtres se combinent (ET). Source UNIQUE (aperçu + compteur + fichier lisent ceci).
+  multiKeep(rows, filters, state) {
+    rows = Array.isArray(rows) ? rows : [];
+    (filters || []).forEach(f => {
+      if (!f || f.type !== 'multi' || typeof f.apply !== 'function') return;
+      const set = state && state[f.k];
+      if (!set || !set.size) return;
+      const vals = Array.from(set);
+      rows = rows.filter(r => { try { return f.apply(r, vals); } catch (e) { return false; } });
+    });
+    return rows;
+  },
   // Identifiants (idOf) des lignes qui appartiennent au groupe `groupKey` — pour cocher/décocher tout un groupe.
   idsOfGroup(rows, sel, groupKey) {
     const out = [];
@@ -25825,6 +25839,8 @@ FP.exportSel = {
   // (celles cochées, par id stable). selIds = Set d'ids retenus (persiste à travers la recherche). selSep =
   // présenter les groupes séparément dans le PDF.
   let selMode = 'all', selIds = new Set(), selSep = false;
+  // Filtres MULTI-sélection par dimension (conducteur, statut…) : k → Set des valeurs cochées. Vide = tout.
+  let selMulti = {};
   function injectStyle() {
     if (document.getElementById('fp-xc-style')) return;
     const st = document.createElement('style'); st.id = 'fp-xc-style';
@@ -25890,6 +25906,20 @@ FP.exportSel = {
     .fp-xc-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
     .fp-xc-f{flex:1 1 130px;min-width:0}
     .fp-xc-f label{display:block;font-size:11px;color:#64748b;font-weight:600;margin-bottom:3px}
+    .fp-xc-mbtn{width:100%;display:flex;align-items:center;gap:6px;justify-content:space-between;padding:7px 10px;border:1px solid #d7dfea;border-radius:9px;background:#fff;font-size:13px;color:#0f1e3d;cursor:pointer;text-align:left}
+    .fp-xc-mbtn:hover{border-color:#f97316}
+    .fp-xc-mbtn .fp-xc-mcnt{background:#f97316;color:#fff;border-radius:9999px;font-size:11px;font-weight:800;padding:0 7px;min-width:18px;text-align:center}
+    .fp-xc-mbtn .fp-xc-mcnt.off{display:none}
+    #fp-xc-mpop{position:fixed;z-index:1000;background:#fff;border:1px solid #e3e8f0;border-top:3px solid #f97316;border-radius:12px;box-shadow:0 18px 44px -16px rgba(11,18,32,.34);width:260px;max-width:92vw;display:none;flex-direction:column;overflow:hidden}
+    #fp-xc-mpop .h{display:flex;gap:6px;padding:8px;border-bottom:1px solid #eef2f7}
+    #fp-xc-mpop .h input{flex:1;min-width:0;border:1px solid #d7dfea;border-radius:8px;padding:6px 9px;font-size:13px}
+    #fp-xc-mpop .lst{max-height:230px;overflow:auto;padding:4px}
+    #fp-xc-mpop .it{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:8px;cursor:pointer;font-size:13px;color:#0f1e3d}
+    #fp-xc-mpop .it:hover{background:#f5f7fb}
+    #fp-xc-mpop .ft{display:flex;align-items:center;justify-content:space-between;padding:8px;border-top:1px solid #eef2f7;font-size:12px}
+    #fp-xc-mpop .ft a{color:#f97316;cursor:pointer;font-weight:700}
+    body.fp-dark .fp-xc-mbtn{background:#0f1a30;color:#e8eefa;border-color:#243352}
+    body.fp-dark #fp-xc-mpop{background:#0f1a30;border-color:#243352}body.fp-dark #fp-xc-mpop .it{color:#e8eefa}body.fp-dark #fp-xc-mpop .it:hover{background:#13203a}body.fp-dark #fp-xc-mpop .h input{background:#0b1426;color:#e8eefa;border-color:#243352}
     .fp-xc-modal input,.fp-xc-modal select{font:inherit;font-size:14px;width:100%;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;color:#0f172a;background:#fff}
     .fp-xc-search{position:relative;margin-bottom:7px}.fp-xc-search input{padding-left:28px}.fp-xc-search .i{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:#94a3b8;font-size:12px}
     .fp-xc-cols{border:1px solid #eef2f7;border-radius:10px;overflow:hidden;max-height:240px;overflow-y:auto}
@@ -25966,7 +25996,7 @@ FP.exportSel = {
               <button class="fp-xc-card" data-fmt="xlsx" aria-pressed="false"><div class="i">📊</div><div class="t">Excel</div><div class="d">.xlsx exploitable</div></button>
               <button class="fp-xc-card" data-fmt="csv" aria-pressed="false"><div class="i">🧾</div><div class="t">CSV</div><div class="d">Données brutes</div></button>
             </div>
-            <div id="fp-xc-filters-wrap"><p class="fp-xc-sec">Période &amp; filtres</p><div class="fp-xc-row" id="fp-xc-filters"></div></div>
+            <div id="fp-xc-filters-wrap"><p class="fp-xc-sec">Période &amp; filtres <span class="r" id="fp-xc-filtreset-wrap" hidden><a id="fp-xc-filtreset">↺ Réinitialiser</a></span></p><div class="fp-xc-row" id="fp-xc-filters"></div></div>
             <div id="fp-xc-selwrap" hidden>
               <p class="fp-xc-sec">Sélection à exporter</p>
               <div class="fp-xc-selmode">
@@ -26015,7 +26045,7 @@ FP.exportSel = {
         <div class="fp-xc-foot"><span class="fp-xc-hint">Choisis un type d'import ci-dessus.</span><span class="sp"></span><button class="btn btn-outline text-sm" id="fp-xc-cancel2">Fermer</button></div>
       </div></div>`;
     document.body.appendChild(ov); modal = ov;
-    const close = () => { ov.style.display = 'none'; unlockBg(); };
+    const close = () => { ov.style.display = 'none'; unlockBg(); try { closeMpop(); } catch (e) {} };
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     // Échap : géré par le garde GLOBAL unique (app.js, _fpAdHocOverlays détecte #fp-xc-ov via son
     // rôle de dialogue + bouton de fermeture) → PAS de handler dédié ici (plus de doublon).
@@ -26066,7 +26096,8 @@ FP.exportSel = {
     let rows = rowsAll().slice();
     const du = modal.querySelector('#fp-xc-du'), au = modal.querySelector('#fp-xc-au');
     if (cur.date && (du || au)) { const a = du && du.value, b = au && au.value; rows = rows.filter(r => { const d = (cur.date(r) || '').slice(0, 10); if (a && d < a) return false; if (b && d > b) return false; return true; }); }
-    (cur.filters || []).forEach(f => { const el = modal.querySelector('[data-xcf="' + f.k + '"]'); if (!el) return; const v = el.value; if (v == null || v === '' || /^(all|tous|toutes)$/i.test(v)) return; if (typeof f.apply === 'function') rows = rows.filter(r => f.apply(r, v)); });
+    (cur.filters || []).forEach(f => { if (f.type === 'multi') return; const el = modal.querySelector('[data-xcf="' + f.k + '"]'); if (!el) return; const v = el.value; if (v == null || v === '' || /^(all|tous|toutes)$/i.test(v)) return; if (typeof f.apply === 'function') rows = rows.filter(r => f.apply(r, v)); });
+    rows = FP.exportSel.multiKeep(rows, cur.filters, selMulti);   // filtres MULTI-sélection (conducteur, statut…)
     return rows;
   }
   // Lignes RÉELLEMENT exportées = base filtrée + sélection manuelle éventuelle (source UNIQUE : aperçu,
@@ -26084,19 +26115,96 @@ FP.exportSel = {
   }
   function chosenCols() { return cur.cols.filter(c => c.on); }
   function reorderFromDom() { const ids = Array.from(modal.querySelectorAll('#fp-xc-collist .fp-xc-colrow')).map(r => r.dataset.id); cur.cols.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); }
+  // Étiquette d'un bouton de filtre multi : « Tous » si rien, sinon la 1re valeur (+ badge compteur).
+  function multiBtnLabel(f) {
+    const set = selMulti[f.k]; const n = set ? set.size : 0;
+    const txt = n === 0 ? 'Tous' : (n === 1 ? Array.from(set)[0] : (Array.from(set)[0] + ' +' + (n - 1)));
+    return { txt: String(txt).length > 18 ? String(txt).slice(0, 17) + '…' : txt, n: n };
+  }
+  function refreshMultiBtn(k) {
+    const f = (cur.filters || []).find(x => x && x.k === k && x.type === 'multi'); if (!f) return;
+    const btn = modal.querySelector('[data-xcm-btn="' + f.k + '"]'); if (!btn) return;
+    const L = multiBtnLabel(f);
+    btn.querySelector('.fp-xc-mlbl').textContent = L.txt;
+    const cnt = btn.querySelector('.fp-xc-mcnt'); cnt.textContent = L.n ? String(L.n) : ''; cnt.classList.toggle('off', !L.n);
+  }
+  // Popover (cases + recherche + tout/rien) d'un filtre multi. Un seul popover partagé, ancré au <body>.
+  let mpop = null, mpopFor = null;
+  function closeMpop() { if (mpop) mpop.style.display = 'none'; mpopFor = null; }
+  function openMpop(btn, f) {
+    if (!mpop) {
+      mpop = document.createElement('div'); mpop.id = 'fp-xc-mpop';
+      mpop.innerHTML = '<div class="h"><input type="text" placeholder="Rechercher…" aria-label="Rechercher"></div><div class="lst"></div><div class="ft"><span class="c"></span><span><a data-m-all>Tout</a> · <a data-m-none>Rien</a></span></div>';
+      document.body.appendChild(mpop);
+      document.addEventListener('click', (e) => { if (mpop.style.display !== 'none' && !mpop.contains(e.target) && !(e.target.closest && e.target.closest('[data-xcm-btn]'))) closeMpop(); });
+    }
+    mpopFor = f.k;
+    const search = mpop.querySelector('.h input'), lst = mpop.querySelector('.lst'), cnt = mpop.querySelector('.ft .c');
+    const set = selMulti[f.k] || (selMulti[f.k] = new Set());
+    const opts = ((typeof f.opts === 'function' ? f.opts() : f.opts) || []).map(String);
+    const draw = () => {
+      const q = (search.value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      lst.innerHTML = '';
+      opts.forEach(o => {
+        const on = set.has(o);
+        if (q && o.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').indexOf(q) < 0) return;
+        const row = document.createElement('label'); row.className = 'it';
+        row.innerHTML = '<input type="checkbox"' + (on ? ' checked' : '') + '><span>' + esc(o) + '</span>';
+        row.querySelector('input').addEventListener('change', (e) => { if (e.target.checked) set.add(o); else set.delete(o); if (!set.size) delete selMulti[f.k]; else selMulti[f.k] = set; cnt.textContent = (selMulti[f.k] ? selMulti[f.k].size : 0) + ' choisi(s)'; refreshMultiBtn(f.k); updateFiltResetVis(); renderAll(); });
+        lst.appendChild(row);
+      });
+      cnt.textContent = (selMulti[f.k] ? selMulti[f.k].size : 0) + ' choisi(s)';
+    };
+    search.value = ''; draw();
+    mpop.querySelector('[data-m-all]').onclick = () => { opts.forEach(o => set.add(o)); selMulti[f.k] = set; draw(); refreshMultiBtn(f.k); updateFiltResetVis(); renderAll(); };
+    mpop.querySelector('[data-m-none]').onclick = () => { set.clear(); delete selMulti[f.k]; draw(); refreshMultiBtn(f.k); updateFiltResetVis(); renderAll(); };
+    search.oninput = draw;
+    // position sous le bouton (clamp dans la fenêtre)
+    const r = btn.getBoundingClientRect();
+    mpop.style.display = 'flex';
+    const w = mpop.offsetWidth || 260;
+    let left = r.left; if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - 8 - w);
+    mpop.style.left = left + 'px'; mpop.style.top = (r.bottom + 4) + 'px';
+    setTimeout(() => { try { search.focus(); } catch (e) {} }, 20);
+  }
+  // Y a-t-il un filtre actif (date, select, multi) ? → affiche/masque « Réinitialiser ».
+  function anyFilterActive() {
+    const du = modal.querySelector('#fp-xc-du'), au = modal.querySelector('#fp-xc-au');
+    if ((du && du.value) || (au && au.value)) return true;
+    let act = false;
+    (cur.filters || []).forEach(f => {
+      if (f.type === 'multi') { if (selMulti[f.k] && selMulti[f.k].size) act = true; return; }
+      const el = modal.querySelector('[data-xcf="' + f.k + '"]'); if (el && el.value && !/^(all|tous|toutes)$/i.test(el.value)) act = true;
+    });
+    return act;
+  }
+  function updateFiltResetVis() { const w = modal.querySelector('#fp-xc-filtreset-wrap'); if (w) w.hidden = !anyFilterActive(); }
+  function resetFilters() {
+    const du = modal.querySelector('#fp-xc-du'), au = modal.querySelector('#fp-xc-au');
+    if (du) du.value = ''; if (au) au.value = '';
+    (cur.filters || []).forEach(f => {
+      if (f.type === 'multi') { delete selMulti[f.k]; refreshMultiBtn(f.k); return; }
+      const el = modal.querySelector('[data-xcf="' + f.k + '"]'); if (el) { if (el.tagName === 'SELECT') el.selectedIndex = 0; else el.value = ''; }
+    });
+    closeMpop(); updateFiltResetVis(); renderAll();
+  }
   function renderFilters() {
     const wrap = modal.querySelector('#fp-xc-filters-wrap'), host = modal.querySelector('#fp-xc-filters');
     let html = '';
     if (cur.date) html += '<div class="fp-xc-f"><label>Du</label><input type="date" id="fp-xc-du"></div><div class="fp-xc-f"><label>Au</label><input type="date" id="fp-xc-au"></div>';
     (cur.filters || []).forEach(f => {
-      if (f.type === 'select') html += `<div class="fp-xc-f"><label>${esc(f.label)}</label><select data-xcf="${esc(f.k)}">${(f.opts || []).map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`;
+      if (f.type === 'select') html += `<div class="fp-xc-f"><label>${esc(f.label)}</label><select data-xcf="${esc(f.k)}">${((typeof f.opts === 'function' ? f.opts() : f.opts) || []).map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`;
+      else if (f.type === 'multi') html += `<div class="fp-xc-f"><label>${esc(f.label)}</label><button type="button" class="fp-xc-mbtn" data-xcm-btn="${esc(f.k)}"><span class="fp-xc-mlbl">Tous</span><span class="fp-xc-mcnt off"></span></button></div>`;
       else if (f.type === 'month') html += `<div class="fp-xc-f"><label>${esc(f.label)}</label><input type="month" data-xcf="${esc(f.k)}"></div>`;
       else html += `<div class="fp-xc-f"><label>${esc(f.label)}</label><input type="date" data-xcf="${esc(f.k)}"></div>`;
     });
     host.innerHTML = html;
     wrap.style.display = html ? '' : 'none';
-    if (cur.date) { modal.querySelector('#fp-xc-du').addEventListener('change', renderAll); modal.querySelector('#fp-xc-au').addEventListener('change', renderAll); }
-    host.querySelectorAll('[data-xcf]').forEach(el => el.addEventListener('input', renderAll));
+    if (cur.date) { modal.querySelector('#fp-xc-du').addEventListener('change', () => { updateFiltResetVis(); renderAll(); }); modal.querySelector('#fp-xc-au').addEventListener('change', () => { updateFiltResetVis(); renderAll(); }); }
+    host.querySelectorAll('select[data-xcf],input[data-xcf]').forEach(el => el.addEventListener('input', () => { updateFiltResetVis(); renderAll(); }));
+    host.querySelectorAll('[data-xcm-btn]').forEach(btn => { const k = btn.getAttribute('data-xcm-btn'); const f = (cur.filters || []).find(x => x && x.k === k); refreshMultiBtn(k); btn.addEventListener('click', (e) => { e.stopPropagation(); if (mpopFor === k && mpop && mpop.style.display !== 'none') closeMpop(); else openMpop(btn, f); }); });
+    const rb = modal.querySelector('#fp-xc-filtreset'); if (rb) rb.onclick = resetFilters;
+    updateFiltResetVis();
   }
   function renderCols() {
     const q = (modal.querySelector('#fp-xc-colsearch').value || '').toLowerCase(), host = modal.querySelector('#fp-xc-collist');
@@ -26327,7 +26435,7 @@ FP.exportSel = {
       modal.querySelector('#fp-xc-title').value = cfg.title || 'Relevé';
       fmt = 'pdf'; showAll = false; modal.querySelectorAll('.fp-xc-card').forEach(b => b.setAttribute('aria-pressed', b.dataset.fmt === 'pdf'));
       // Sélection de lignes : on repart toujours de « Tous les résultats filtrés » (aucune case cochée).
-      selMode = 'all'; selIds = new Set(); selSep = false;
+      selMode = 'all'; selIds = new Set(); selSep = false; selMulti = {};
       modal.querySelector('#fp-xc-selsearch').value = '';
       modal.querySelector('#fp-xc-opt-totaux').checked = true; modal.querySelector('#fp-xc-opt-logo').checked = true; modal.querySelector('#fp-xc-opt-paysage').checked = false;
       modal.querySelector('#fp-xc-tab-imp').style.display = (cur.imports && cur.imports.length) ? '' : 'none';
