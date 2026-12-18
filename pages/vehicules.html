@@ -4562,10 +4562,16 @@
     lucide.createIcons();
   }
 
-  function closeDrawer() {
+  // toOrigin (défaut true) : les GESTES de fermeture (croix, backdrop, Échap) qui veulent QUITTER la fiche
+  // → reviennent à la page d'origine si elle a été ouverte via URL. Les appels INTERNES qui ferment la fiche
+  // pour rester sur la page et enchaîner (Modifier → ouvre le formulaire ; Suppression → re-render la liste)
+  // passent `false` : sinon « Modifier » sur une fiche ouverte via la recherche RENVOYAIT à la page d'avant
+  // (le formulaire n'apparaissait qu'un instant). Un écouteur (addEventListener) passe l'Event (truthy) → retour.
+  function closeDrawer(toOrigin) {
+    const goOrigin = (toOrigin !== false);
     // Fiche ouverte en DIRECT depuis une autre page (lien ?veh=/?immat=, ex. une amende, un sinistre) → la
     // fermer RAMÈNE à cette page d'origine (restaurée à sa place via FP.viewState) au lieu de révéler la liste.
-    if (_vehOpenedViaUrl) {
+    if (goOrigin && _vehOpenedViaUrl) {
       let sameApp = false; try { const r = document.referrer ? new URL(document.referrer) : null; sameApp = !!r && r.host === location.host; } catch (e) {}
       if (sameApp || history.length > 1) {
         let left = false; const mark = () => { left = true; };
@@ -5645,7 +5651,7 @@
       if (c && Array.isArray(c.vehicules)) { c.vehicules = c.vehicules.filter(x => x.id !== removedId); localStorage.setItem(CK, JSON.stringify(c)); }
     } catch (e) {}
     state.editingId = null;
-    closeDrawer();
+    closeDrawer(false);   // fermeture SILENCIEUSE : on reste sur Véhicules pour re-render la liste (jamais de retour-origine)
     renderKPIs();
     renderTable();
     persistVehicleDelete(removedId);
@@ -7490,7 +7496,7 @@
   $('drawer-edit').addEventListener('click', () => {
     if (!state.editingId) return;
     const v = data.vehicules.find(x => x.id === state.editingId);
-    closeDrawer();
+    closeDrawer(false);   // fermeture SILENCIEUSE : on reste sur la page pour ouvrir le formulaire (jamais de retour-origine)
     openModal(v);
   });
   $('drawer-delete').addEventListener('click', deleteVehicule);
