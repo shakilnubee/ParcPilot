@@ -56,17 +56,8 @@ function emailOf(from: string): string {
   const m = /<([^>]+)>/.exec(from || ""); if (m) return m[1].trim();
   const m2 = /([^\s<>]+@[^\s<>]+)/.exec(from || ""); return m2 ? m2[1].trim() : "";
 }
-// deno-lint-ignore no-explicit-any
-function collectPdfs(payload: any, out: Array<{ filename: string; attachmentId: string; size: number }>): void {
-  if (!payload || typeof payload !== "object") return;
-  const fn = String(payload.filename || ""), mt = String(payload.mimeType || "");
-  const attId = payload.body && payload.body.attachmentId ? String(payload.body.attachmentId) : "";
-  if (attId && fn && (mt === "application/pdf" || /\.pdf$/i.test(fn))) {
-    out.push({ filename: fn, attachmentId: attId, size: Number((payload.body && payload.body.size) || 0) });
-  }
-  const parts = Array.isArray(payload.parts) ? payload.parts : [];
-  for (const p of parts) collectPdfs(p, out);
-}
+// Collecte des pièces jointes = collecteur UNIQUE partagé T.collectPieces (PDF + images + Office + ZIP).
+//  (L'ancien collectPdfs local, limité au PDF, a été retiré — source de vérité centralisée dans triage.mjs.)
 // Décodage base64url (corps Gmail) → texte UTF-8.
 function b64urlToText(data: string): string {
   try {
@@ -109,8 +100,7 @@ function parseFull(msg: any) {
   const payload = (msg && msg.payload) || {};
   const headers = payload.headers || [];
   const from = headerOf(headers, "From");
-  const pdfs: Array<{ filename: string; attachmentId: string; size: number }> = [];
-  collectPdfs(payload, pdfs);
+  const pdfs = T.collectPieces(payload) as Array<{ filename: string; attachmentId: string; size: number; mimeType?: string; kind?: string; analysable?: boolean }>;
   let dateISO: string | null = null;
   const intd = msg && msg.internalDate ? Number(msg.internalDate) : NaN;
   if (!isNaN(intd)) { try { dateISO = new Date(intd).toISOString(); } catch (_) { dateISO = null; } }
@@ -150,18 +140,25 @@ async function fetchAttachmentBase64(access: string, messageId: string, attachme
   } catch (_) { return null; }
 }
 
-// Renvoie la plaque CONNUE (format d'origine) lue dans le PDF, ou null. `knownByNorm` = Map(normImmat → immat).
+// Renvoie la plaque CONNUE (format d'origine) lue dans le PDF OU l'IMAGE, ou null. `knownByNorm` = Map(normImmat → immat).
 async function plaqueConnueDansPdf(
-  access: string, messageId: string, pdfs: Array<{ filename: string; attachmentId: string; size: number }>,
+  access: string, messageId: string, pdfs: Array<{ filename: string; attachmentId: string; size: number; mimeType?: string; kind?: string; analysable?: boolean }>,
   knownByNorm: Map<string, string>, anthropicKey: string,
 ): Promise<string | null> {
   if (!anthropicKey || !pdfs || !pdfs.length || !knownByNorm.size) return null;
   const MAX = 9 * 1024 * 1024; // ~9 Mo : au-delà on ne lit pas (coût/latence)
-  for (const pj of pdfs.slice(0, 2)) {
-    if (!pj.attachmentId) continue;
+  // On ne lit que les pièces ANALYSABLES par la vision IA (PDF + images raster) ; HEIC/TIFF/Office/Archive exclus.
+  const lisibles = pdfs.filter((p) => p.attachmentId && (p.analysable !== false) && (p.kind === "pdf" || p.kind === "image" || (!p.kind && /\.pdf$/i.test(p.filename || ""))));
+  for (const pj of lisibles.slice(0, 2)) {
     if (pj.size && pj.size > MAX) continue;
     const b64 = await fetchAttachmentBase64(access, messageId, pj.attachmentId, MAX);
     if (!b64) continue;
+    // Bloc Anthropic adapté au format : image → { type:image }, sinon document (PDF).
+    const kind = pj.kind || (/\.pdf$/i.test(pj.filename || "") ? "pdf" : "pdf");
+    const mt = String(pj.mimeType || "").toLowerCase();
+    const docBlock = kind === "image"
+      ? { type: "image", source: { type: "base64", media_type: (/^image\/(jpeg|png|webp|gif)$/.test(mt) ? mt : "image/jpeg"), data: b64 } }
+      : { type: "document", source: { type: "base64", media_type: "application/pdf", data: b64 } };
     for (const model of ANTHROPIC_PLAQUE_MODELS) {
       try {
         const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -170,7 +167,7 @@ async function plaqueConnueDansPdf(
           body: JSON.stringify({
             model, max_tokens: 400,
             messages: [{ role: "user", content: [
-              { type: "document", source: { type: "base64", media_type: "application/pdf", data: b64 } },
+              docBlock,
               { type: "text", text: PLAQUE_PROMPT },
             ] }],
           }),

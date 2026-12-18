@@ -132,6 +132,57 @@ T.typePiece = (filename) => {
   return null;
 };
 
+// ── PIÈCES JOINTES — DÉTECTION UNIVERSELLE (jamais limitée au PDF) ──────────────────────────────────
+//  Catégorie d'une pièce d'après son mimeType ET son extension : 'pdf' | 'image' | 'office' | 'archive' | 'other'.
+T.pieceKind = (mimeType, filename) => {
+  const mt = String(mimeType || '').toLowerCase();
+  const n = String(filename || '').toLowerCase();
+  const ext = (n.match(/\.([a-z0-9]+)$/) || ['', ''])[1];
+  if (mt === 'application/pdf' || ext === 'pdf') return 'pdf';
+  if (/^image\//.test(mt) || /^(jpe?g|png|webp|gif|heic|heif|tiff?|bmp)$/.test(ext)) return 'image';
+  if (/word|excel|spreadsheet|officedocument|msword|ms-excel|opendocument/.test(mt) || /^(docx?|xlsx?|pptx?|odt|ods|rtf|csv)$/.test(ext)) return 'office';
+  if (/zip|compressed|x-rar|x-7z-compressed|x-tar/.test(mt) || /^(zip|rar|7z|tar|gz)$/.test(ext)) return 'archive';
+  return 'other';
+};
+// Lisible AUTOMATIQUEMENT par le scanner (OCR multimodal scan-doc) ? PDF + images raster standard OUI ;
+//  HEIC/HEIF/TIFF (non acceptés par les modèles de vision) et Office/Archive NON → affichés, lecture auto indisponible.
+T.pieceAnalysable = (kind, mimeType, filename) => {
+  if (kind === 'pdf') return true;
+  if (kind === 'image') {
+    const mt = String(mimeType || '').toLowerCase(); const n = String(filename || '').toLowerCase();
+    if (/heic|heif|tiff?/.test(mt) || /\.(heic|heif|tiff?)$/.test(n)) return false;
+    return true;
+  }
+  return false;
+};
+// COLLECTEUR UNIQUE de pièces jointes (source de vérité partagée gmail-read + gmail-actions).
+//  Collecte TOUTE pièce portant un body.attachmentId + un filename, quel que soit le format — PDF, image
+//  (JPG/PNG/WEBP/HEIC/TIFF…), Word/Excel, ZIP. Les images INLINE minuscules (logos/signatures/pixels de
+//  suivi, Content-Disposition inline + < 25 Ko) sont écartées pour ne pas polluer la file ; une vraie pièce
+//  (attachment) est toujours gardée. Les logos/signatures inline n'ont généralement pas de filename → absents ici.
+T.collectPieces = (payload, out) => {
+  out = out || [];
+  if (!payload || typeof payload !== 'object') return out;
+  const fn = String(payload.filename || '');
+  const mt = String(payload.mimeType || '');
+  const attId = payload.body && payload.body.attachmentId ? String(payload.body.attachmentId) : '';
+  if (attId && fn) {
+    const kind = T.pieceKind(mt, fn);
+    const size = Number((payload.body && payload.body.size) || 0);
+    const cd = (Array.isArray(payload.headers) ? payload.headers : [])
+      .find((h) => String(h && h.name || '').toLowerCase() === 'content-disposition');
+    const inline = /inline/i.test(String(cd && cd.value || ''));
+    const tinyInlineImg = kind === 'image' && inline && size > 0 && size < 25000;
+    if ((kind === 'pdf' || kind === 'image' || kind === 'office' || kind === 'archive') && !tinyInlineImg) {
+      out.push({ filename: fn, attachmentId: attId, size, mimeType: mt, kind,
+        analysable: T.pieceAnalysable(kind, mt, fn), inline });
+    }
+  }
+  const parts = Array.isArray(payload.parts) ? payload.parts : [];
+  for (const p of parts) T.collectPieces(p, out);
+  return out;
+};
+
 // Dossiers sinistres dont la RÉFÉRENCE ASSUREUR (ou la clé) apparaît dans le texte du mail. Prioritaire sur la
 // plaque : « N°AGH 30703900 » identifie un dossier précis même si la plaque porte plusieurs sinistres.
 T.refSinistreTrouve = (texte, sinistres) => {
@@ -190,7 +241,12 @@ T.classify = (msg, ctx) => {
   const texte = [sujet, msg.snippet || '', msg.bodyText || '', msg.from || '', noms].join('  ');
   const hasPdf = !!(msg.hasPdf || (msg.pdfs && msg.pdfs.length));
   // Chaque pièce porte son TYPE suggéré (devis / prise en charge / facture / constat…) — lu pièce par pièce.
-  const pieces = (msg.pdfs || []).map((p) => ({ filename: p.filename, attachmentId: p.attachmentId, type: T.typePiece(p.filename) }));
+  const pieces = (msg.pdfs || []).map((p) => {
+    const kind = p.kind || T.pieceKind(p.mimeType, p.filename);
+    return { filename: p.filename, attachmentId: p.attachmentId, type: T.typePiece(p.filename),
+      mimeType: p.mimeType || '', kind,
+      analysable: (typeof p.analysable === 'boolean' ? p.analysable : T.pieceAnalysable(kind, p.mimeType, p.filename)) };
+  });
   const ancres = T.ancresDuFil(msg.headers);
   const plaques = T.plaquesTrouvees(texte, ctx.vehicules);
   const numeroAvis = T.avisTrouve(texte, ctx.amendes);
