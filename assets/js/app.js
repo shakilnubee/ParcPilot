@@ -11336,6 +11336,53 @@ FP.googleQuota = {
   },
 };
 
+// ===== PLAFOND IA PAR SOCIÉTÉ — garde-fou de coût (lecture conso + réglage du plafond) =====
+//  Le COMPTAGE et la COUPURE sont faits côté serveur (fp_ia_consommer, appelée par scan-doc /
+//  gmail-actions). Ici : LECTURE de la conso du mois (table ia_usage, RLS par société, lecture seule)
+//  pour l'affichage, et lecture/écriture du PLAFOND (settings.iaPlafondMensuel, synchronisé app_settings).
+//  ⚠️ Source unique de l'état (alerte 80 % / coupé 100 %) = FP.iaQuota.etat (réutilisé par les tests).
+/*<iaquota>*/
+FP.IA_PLAFOND_DEFAUT = 1000;
+FP.iaQuota = {
+  // État d'affichage PUR (sans réseau) : % d'usage, alerte à 80 %, coupé à 100 %.
+  etat(compteur, plafond) {
+    const c = Math.max(0, Number(compteur) || 0);
+    const p = Number(plafond);
+    if (!Number.isFinite(p) || p <= 0) return { pct: null, alerte: false, suspendu: false, illimite: true, compteur: c, plafond: 0 };
+    const pct = Math.round((c / p) * 1000) / 10;
+    return { pct, alerte: pct >= 80 && pct < 100, suspendu: c >= p, illimite: false, compteur: c, plafond: p };
+  },
+  // Plafond mensuel configuré pour la société active (défaut 1000 ; 0 = illimité).
+  plafond() {
+    try {
+      const s = FP.settings.get(); const v = (s && (s.iaPlafondMensuel != null ? s.iaPlafondMensuel : s.iaPlafond));
+      if (v != null && Number.isFinite(Number(v))) return Math.max(0, Math.floor(Number(v)));
+    } catch (e) {}
+    return FP.IA_PLAFOND_DEFAUT;
+  },
+  // Enregistre le plafond (CEO/Admin) — config société, synchronisée. 0 = illimité.
+  async setPlafond(val) {
+    const n = Math.max(0, Math.floor(Number(String(val).replace(/[^\d]/g, '')) || 0));
+    const s = FP.settings.get(); s.iaPlafondMensuel = n; await FP.settings.save(s); return n;
+  },
+  _periode() { const d = new Date(); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); },
+  // Conso du mois pour la société active → { compteur, plafond, ...etat }. Jamais d'erreur (fail-safe).
+  async status() {
+    const plafond = this.plafond();
+    const out = Object.assign({ ok: false }, this.etat(0, plafond));
+    try {
+      if (!(FP.supabase && FP.supabase.from)) return out;
+      const soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+      const { data, error } = await FP.supabase.from('ia_usage')
+        .select('compteur,plafond,suspendu').eq('societe', soc).eq('periode', this._periode()).maybeSingle();
+      if (error) return out;
+      const compteur = (data && Number(data.compteur)) || 0;
+      return Object.assign({ ok: true }, this.etat(compteur, plafond));
+    } catch (e) { return out; }
+  },
+};
+/*</iaquota>*/
+
 // ===== GOOGLE MAPS — Geocoding & autocomplétion d'adresse (passerelle serveur google-maps) =====
 // Tout passe par l'Edge Function `google-maps` : la clé reste côté serveur et chaque appel est COMPTÉ
 // (coupure 90 %). DORMANT tant qu'aucune clé n'est posée (ping → configured:false) : les helpers ne
@@ -19938,7 +19985,11 @@ FP.scanIA = async function (file, docType, promptOverride, opts) {
     // (CADRE_PROMPT contrats, FP.SCAN_PROMPT amendes/FPS/points, leasing, état de parc…) étaient IGNORÉS
     // et aucun champ spécifique n'était rempli. On joint donc le tableau avant l'envoi.
     const promptStr = Array.isArray(promptToSend) ? promptToSend.join('\n') : String(promptToSend);
-    const payload = { fileBase64: b64, mediaType, docType: docType || 'facture', prompt: promptStr };
+    // Société de DESTINATION (plafond IA par société) : société FIGÉE d'un import en cours (FP.importScope),
+    // sinon société active. Le serveur ne l'honore que pour un CEO ; un gestionnaire compte dans la sienne.
+    let destSoc = '';
+    try { destSoc = (FP.importScope && FP.importScope.effective && FP.importScope.effective()) || (FP.activeSociete && FP.activeSociete()) || ''; } catch (e) {}
+    const payload = { fileBase64: b64, mediaType, docType: docType || 'facture', prompt: promptStr, societe: destSoc };
     // Jetons de sortie : défaut RELEVÉ à 2048 (le repli serveur était 1024 → un JSON un peu long,
     // ou un modèle qui ajoute du texte, était TRONQUÉ → JSON invalide → « lecture impossible »).
     // Les grandes extractions (tableaux) peuvent demander plus via opts.maxTokens (plafonné à 8192).
@@ -19973,6 +20024,10 @@ FP.scanIA = async function (file, docType, promptOverride, opts) {
         }
       } catch (e) { FP._scanLastErr = (e && (e.message || String(e))) || ''; }
     }
+    // Plafond IA mensuel de la société atteint (HTTP 429) : ce n'est PAS une panne IA → message dédié,
+    // pas de bandeau alarmant. Le message exact (compteur/plafond) vient du serveur, déjà dans _scanLastErr.
+    FP._scanPlafond = /plafond mensuel de scans ia/i.test(FP._scanLastErr || '');
+    if (FP._scanPlafond && FP.notifyError) { try { FP.notifyError(FP._scanLastErr); } catch (e) {} }
     return null;
   } catch (e) {
     FP._scanLastErr = (e && (e.message || String(e))) || '';

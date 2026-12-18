@@ -416,6 +416,28 @@ Deno.serve(async (req) => {
         }
         const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY") || "";
         let aiBudget = backfill ? 20 : 8;   // lectures IA de PDF max par synchro (coût/latence bornés)
+        // ===== PLAFOND IA MENSUEL DE LA SOCIÉTÉ (garde-fou de coût, partagé avec les scans manuels) =====
+        //  L'extraction IA de plaque dans un PDF compte dans le MÊME plafond que les scans explicites.
+        //  Plafond lu dans app_settings (déjà chargé ci-dessus), défaut 1000. FAIL-OPEN : toute erreur ⇒
+        //  on laisse passer (ne jamais casser une synchro à cause du garde-fou).
+        let iaPlafond = 1000;
+        try {
+          const cfgRow = (cfgRows || []).find((r: Record<string, unknown>) => r.id === soc)
+            || (cfgRows || []).find((r: Record<string, unknown>) => r.id === "global");
+          const d = (cfgRow && cfgRow.data && typeof cfgRow.data === "object") ? cfgRow.data as Record<string, unknown> : {};
+          const v = (d.iaPlafondMensuel ?? d.iaPlafond) as unknown;
+          if (v != null && Number.isFinite(Number(v))) iaPlafond = Math.max(0, Math.floor(Number(v)));
+        } catch (_) { /* défaut 1000 */ }
+        // Réserve 1 unité de quota IA pour CETTE société (atomique). true = autorisé (ou fail-open).
+        const reserverIA = async (): Promise<boolean> => {
+          try {
+            if (!iaPlafond || iaPlafond <= 0) return true; // 0 = illimité
+            const { data: qr, error: qe } = await admin.rpc("fp_ia_consommer", { p_societe: soc, p_unites: 1, p_plafond: iaPlafond });
+            if (qe) return true; // fonction absente (prod pas migrée) / erreur → fail-open
+            const row = Array.isArray(qr) ? qr[0] : qr;
+            return !row || typeof row.autorise !== "boolean" ? true : row.autorise;
+          } catch (_) { return true; }
+        };
 
         for (const id of uniq) {
           const dkey = T.cleIdempotence(id, null);
@@ -439,7 +461,7 @@ Deno.serve(async (req) => {
           //    et n'extrait QUE les plaques ; on ne retient QUE celles CONNUES de la société. Si une plaque
           //    connue est lue, on la réinjecte dans le texte et on re-classifie → le mail entre dans la file
           //    (facture / « nature à préciser »), avec ses pièces. Sinon le mail reste écarté (file propre).
-          if (decision.action === "ignore" && anthropicKey && aiBudget > 0 && T.besoinLecturePdf(parsed, decision)) {
+          if (decision.action === "ignore" && anthropicKey && aiBudget > 0 && T.besoinLecturePdf(parsed, decision) && (await reserverIA())) {
             aiBudget--;
             try {
               const plaquePdf = await plaqueConnueDansPdf(access, id, parsed.pdfs, knownByNorm, anthropicKey);

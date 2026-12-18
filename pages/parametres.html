@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261218h",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261218i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Paramètres — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218h">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218i">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261218h"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261218i"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261218h">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261218i">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -588,6 +588,23 @@
       <div id="google-quota-box" class="text-sm">
         <div class="text-slate-500">Chargement…</div>
       </div>
+
+      <!-- Plafond des scans IA par société (garde-fou de coût) -->
+      <div class="set-sub muted" id="ia-quota-card" style="margin-top:18px">
+        <div class="set-sub-h"><i data-lucide="scan-line"></i> Plafond des scans IA (par mois)</div>
+        <p class="set-sub-d">Nombre maximal de <b>lectures IA de documents</b> par mois pour cette société (scan d'un document, lecture d'une facture / amende / carte grise, import par lot, et extraction de plaque dans les mails). Alerte à <b>80&nbsp;%</b>, <b>coupure</b> à 100&nbsp;% — un garde-fou contre une facture IA qui s'emballe. Le reste de Parc Pilot continue de fonctionner normalement.</p>
+        <div id="ia-quota-box" class="text-sm">
+          <div class="text-slate-500">Chargement…</div>
+        </div>
+        <div class="flex items-end gap-2 mt-3" id="ia-plafond-row">
+          <label class="text-xs text-slate-500">Plafond mensuel
+            <input id="ia-plafond-input" type="number" min="0" step="50" inputmode="numeric" class="block mt-1 border rounded-lg px-2 py-1 text-sm" style="width:130px" placeholder="1000">
+          </label>
+          <button class="btn btn-dark text-sm" id="ia-plafond-save"><i data-lucide="save" class="w-4 h-4"></i> Enregistrer</button>
+          <span id="ia-plafond-status" class="text-xs text-slate-500"></span>
+        </div>
+        <p class="text-xs text-slate-400 mt-2">Astuce : laisse <b>0</b> pour « illimité » (aucune coupure). Un scan coûte quelques centimes ; 1000/mois est un filet large qui ne gêne jamais l'usage normal.</p>
+      </div>
     </div>
 
     <!-- Section Données -->
@@ -1030,8 +1047,8 @@
 <!-- Toast -->
 <div class="toast" id="toast">Enregistré ✓</div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261218h"></script>
-<script src="../assets/js/supabase-client.js?v=20261218h"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261218i"></script>
+<script src="../assets/js/supabase-client.js?v=20261218i"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1047,10 +1064,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218h"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261218h"></script>
+<script src="../assets/js/app.min.js?v=20261218i"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -1192,7 +1209,50 @@
     // Onglet « Envois e-mails » : charger le journal Resend à la première ouverture (puis mémorisé).
     if (sec === 'envois') { try { renderEnvois(); } catch (e) {} }
     // Onglet « Intégrations Google » : charger la conso quota à l'ouverture.
-    if (sec === 'google') { try { renderGoogleQuota(); } catch (e) {} }
+    if (sec === 'google') { try { renderGoogleQuota(); } catch (e) {} try { renderIaQuota(); } catch (e) {} }
+  }
+
+  // Bloc « Plafond des scans IA » : conso du mois (table ia_usage, lecture seule) + réglage du plafond
+  // (CEO/Admin). Source unique de l'état = FP.iaQuota (etat/plafond/status). Le comptage/coupure sont
+  // faits côté serveur (fp_ia_consommer) — ici on AFFICHE et on RÈGLE seulement.
+  async function renderIaQuota() {
+    const box = document.getElementById('ia-quota-box'); if (!box) return;
+    const esc = (window.FP && FP.esc) ? FP.esc : (s => s);
+    const peut = !(window.FP && FP.canManageSociete) || FP.canManageSociete();   // config société = CEO/Admin
+    // Réglage du plafond : visible, éditable seulement si autorisé.
+    try {
+      const inp = document.getElementById('ia-plafond-input');
+      const row = document.getElementById('ia-plafond-row');
+      if (inp && window.FP && FP.iaQuota) inp.value = String(FP.iaQuota.plafond());
+      if (row) row.style.display = peut ? '' : 'none';
+    } catch (e) {}
+    box.innerHTML = '<div class="text-slate-500">Chargement…</div>';
+    let st = null;
+    try { st = (window.FP && FP.iaQuota) ? await FP.iaQuota.status() : null; } catch (e) { st = null; }
+    if (!st) { box.innerHTML = '<div class="text-slate-500 text-sm">Consommation indisponible pour le moment.</div>'; return; }
+    const plafond = st.plafond || 0;
+    const compteur = st.compteur || 0;
+    let etat, col;
+    if (st.illimite || plafond <= 0) { etat = 'Illimité (aucune coupure)'; col = '#64748b'; }
+    else if (st.suspendu) { etat = '⛔ Plafond atteint (coupé ce mois)'; col = '#dc2626'; }
+    else if (st.alerte) { etat = '⚠️ Proche du plafond (80 %)'; col = '#d97706'; }
+    else { etat = 'OK'; col = '#059669'; }
+    const pct = (st.pct != null) ? st.pct : 0;
+    const w = Math.max(2, Math.min(100, pct));
+    const barCol = (st.illimite || plafond <= 0) ? '#cbd5e1' : col;
+    const compteurTxt = (plafond > 0)
+      ? '<b>' + compteur.toLocaleString('fr-FR') + '</b> / ' + plafond.toLocaleString('fr-FR') + (st.pct != null ? ' · ' + st.pct + '%' : '')
+      : '<b>' + compteur.toLocaleString('fr-FR') + '</b> scan(s) ce mois';
+    box.innerHTML =
+      '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline">' +
+        '<div class="text-xs text-slate-500">Consommation du mois en cours (se remet à zéro le 1er du mois).</div>' +
+        '<div class="text-xs" style="color:' + col + ';font-weight:700">' + esc(etat) + '</div>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-top:5px">' +
+        '<div style="flex:1;height:8px;border-radius:9999px;background:#eef2f7;overflow:hidden"><div style="height:100%;width:' + w + '%;background:' + barCol + '"></div></div>' +
+        '<div class="text-xs" style="white-space:nowrap;color:#475569">' + compteurTxt + '</div>' +
+      '</div>';
+    if (window.lucide && lucide.createIcons) { try { lucide.createIcons(); } catch (e) {} }
   }
 
   // Écran « Intégrations Google » : affiche, par API, la conso du mois vs la limite GRATUITE, avec
@@ -1263,6 +1323,27 @@
       + (rows || '<div class="text-slate-500 text-sm">Aucune API suivie pour le moment.</div>')
       + '<p class="text-xs text-slate-400 mt-3">🔒 Les clés et jetons restent côté serveur. Le comptage est fiable même si plusieurs personnes utilisent l\'app en même temps. En cas d\'indisponibilité de Google, Parc Pilot reste utilisable (lien Maps, saisie manuelle, export local).</p>';
     if (window.lucide && lucide.createIcons) { try { lucide.createIcons(); } catch (e) {} }
+    // Liaison UNIQUE du bouton « Enregistrer » (évite d'empiler les handlers à chaque re-render).
+    const save = document.getElementById('ia-plafond-save');
+    if (save && !save._bound) {
+      save._bound = true;
+      save.addEventListener('click', async () => {
+        if (window.FP && FP.canManageSociete && !FP.canManageSociete()) { if (FP.notifyError) FP.notifyError('Réservé aux administrateurs.'); return; }
+        const inp = document.getElementById('ia-plafond-input');
+        const stat = document.getElementById('ia-plafond-status');
+        const n = Math.max(0, Math.floor(Number(String((inp && inp.value) || '').replace(/[^\d]/g, '')) || 0));
+        save.disabled = true; if (stat) stat.textContent = 'Enregistrement…';
+        try {
+          await FP.iaQuota.setPlafond(n);
+          if (stat) stat.textContent = '✓ Plafond ' + (n > 0 ? n.toLocaleString('fr-FR') + ' / mois' : 'illimité') + ' enregistré.';
+          if (FP.toast) FP.toast('Plafond IA mis à jour.');
+          try { await renderIaQuota(); } catch (e) {}
+        } catch (e) {
+          if (stat) stat.textContent = '';
+          if (FP.notifyError) FP.notifyError('Plafond non enregistré — vérifie la connexion.');
+        } finally { save.disabled = false; }
+      });
+    }
   }
 
   function setupSettingsTabs() {
