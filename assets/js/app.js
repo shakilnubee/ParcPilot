@@ -5973,6 +5973,40 @@ FP.consoCondId = function (t, numKey) {
   const c = t.carte || t.badge; return (c && FP.normCarte) ? 'c:' + FP.normCarte(c) : null;
 };
 
+/*<consoresolve>*/
+// ⚠️ RATTACHEMENT UNIVERSEL d'une transaction de conso à un conducteur PP — SOURCE UNIQUE, tous prestataires
+// (TotalEnergies, DKV, Ulys, Sanef, et tout futur prestataire). La CARTE / le BADGE fait foi via « Cartes &
+// badges » (registre daté : une réattribution de carte NE change PAS les dépenses historiques de l'ancien
+// titulaire — l'attribution se fait À LA DATE de la transaction). Le tableau doit afficher le NOM OFFICIEL de
+// la fiche résolue ; le nom écrit sur le relevé (ex. « CONU ») n'est gardé qu'à titre informatif (nomReleve).
+// Renvoie { key (clé de regroupement), nom (fiche si résolue, sinon nom du relevé), nomReleve, fiche:bool }.
+// `k` est-il une VRAIE clé de fiche conducteur (et pas un simple nom de relevé non reconnu) ?
+FP._estCleFiche = function (k) {
+  if (!k) return false;
+  try { const n = FP.conducteurNomUnifie ? FP.conducteurNomUnifie('', k) : ''; return !!(n && n !== k); } catch (e) { return false; }
+};
+FP.consoResolve = function (t, numKey) {
+  t = t || {};
+  const raw = String(t.conducteur || '').trim();
+  let ficheKey = null;
+  // 1) Carte enregistrée sur le prestataire COURANT (daté via _condParNumero) → fiche immédiate.
+  try { const c0 = FP._condParNumero ? FP._condParNumero(numKey, t.carte || t.badge) : null; if (c0 && c0.key) ficheKey = c0.key; } catch (e) {}
+  // 2) Sinon résolution UNIVERSELLE par carte/badge (condKeyDeConso : datée, tous registres Total/Ulys/persos)
+  //    — on ne retient la clé QUE si elle correspond à une vraie fiche (jamais un nom de relevé non reconnu).
+  if (!ficheKey) { try { const k = FP.condKeyDeConso ? FP.condKeyDeConso(t) : null; if (FP._estCleFiche(k)) ficheKey = k; } catch (e) {} }
+  let nom = raw, key;
+  if (ficheKey) {
+    nom = (FP.conducteurNomUnifie ? FP.conducteurNomUnifie(raw, ficheKey) : '') || raw;
+    key = FP.condGroupKey ? FP.condGroupKey(nom, ficheKey) : ficheKey;
+  } else {
+    // Pas de fiche : on garde le regroupement existant (carte quand connue, sinon nom) et le nom du relevé.
+    key = FP.consoCondId ? FP.consoCondId({ carte: t.carte, badge: t.badge, conducteur: raw }, numKey) : null;
+  }
+  if (!key) key = 'lbl:' + raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  return { key: key, nom: nom || '—', nomReleve: raw, fiche: !!ficheKey };
+};
+/*</consoresolve>*/
+
 /*<cartesambigues>*/
 // ⚠️ DÉTECTION « carte non reliée portant PLUSIEURS noms » (source unique, testable).
 // Objectif : repérer une carte/badge qui, dans les relevés, porte DEUX noms de conducteur différents
