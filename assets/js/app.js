@@ -13872,6 +13872,39 @@ FP.notifCfg = () => {
 
 // ⚠️ SOURCE UNIQUE — Total Fleet : catégorie d'un achat, seuils, et « points à vérifier » (anomalies).
 // Utilisé PARTOUT (page Factures ET page Suivi & alertes) pour ne pas diverger.
+/*<serie-import>*/
+// ── TRAITEMENT EN SÉRIE d'une file de pièces (SOURCE UNIQUE) ─────────────────────────────────────────
+//  Traite une file (factures d'un même mail, PDF/images multiples…) UNE à la fois, avec avance DÉTERMINISTE :
+//  succès (done) → pièce suivante ; passer (skip) ; réessayer (retry) ; interrompre (stop). Ne touche PAS au
+//  DOM — le parcours fournit `process(item, ctrl, state)` qui ouvre l'aperçu/scan et appelle ctrl.done()/skip()/
+//  error() selon l'issue. Garantit qu'on n'enchaîne JAMAIS sur un signal supprimable : chaque avance est un
+//  appel explicite. Réutilisable par Contrôle (prestataires), Factures, etc. → fini l'arrêt muet après la 1re.
+//  opts : { process(item,ctrl,state), onProgress(state), onSaved(state), onSkip(state), onFinish(state),
+//           onStop(state), onError(msg,ctrl,state), onEmpty() }. Renvoie le contrôleur (done/skip/retry/stop/error).
+FP.serieImport = function (items, opts) {
+  opts = opts || {};
+  const list = (items || []).filter(Boolean);
+  const N = list.length;
+  let pi = 0, saved = 0, skipped = 0, finished = false, current = null;
+  const state = () => ({ total: N, index: pi, position: Math.min(pi + 1, N), saved, skipped, current, remaining: Math.max(0, N - pi) });
+  const emit = (name) => { if (typeof opts[name] === 'function') { try { opts[name](state()); } catch (e) {} } };
+  const run = () => { if (finished || pi >= N) return; current = list[pi]; emit('onProgress'); try { opts.process(current, ctrl, state()); } catch (e) { ctrl.error(String((e && e.message) || e)); } };
+  const advance = () => { if (finished) return; if (pi >= N) { finished = true; emit('onFinish'); return; } run(); };
+  const ctrl = {
+    done: () => { if (finished) return; saved++; pi++; emit('onSaved'); advance(); },
+    skip: () => { if (finished) return; skipped++; pi++; emit('onSkip'); advance(); },
+    retry: () => { if (finished) return; run(); },
+    stop: () => { if (finished) return; finished = true; emit('onStop'); },
+    error: (msg) => { if (finished) return; if (typeof opts.onError === 'function') { try { opts.onError(msg, ctrl, state()); } catch (e) {} } else ctrl.stop(); },
+    state,
+    get done_count() { return saved; }, get skipped_count() { return skipped; }, get finished() { return finished; }
+  };
+  if (!N) { finished = true; emit('onEmpty'); return ctrl; }
+  run();
+  return ctrl;
+};
+/*</serie-import>*/
+
 FP.txCat = function (p) {
   const s = (p || '').toLowerCase();
   // ⚠️ FRAIS / COMMISSIONS / ABONNEMENTS ajoutés par le fournisseur (TotalEnergies…) = NE SONT PAS une
