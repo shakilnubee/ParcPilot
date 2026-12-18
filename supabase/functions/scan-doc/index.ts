@@ -200,6 +200,71 @@ function fusionner(openaiFields, validation) {
   return { fields, controle, aVerifier };
 }
 
+// ===== Plafond IA par société : réserve 1 unité de quota AVANT l'appel modèle. =====
+//  Renvoie { autorise:boolean, compteur, plafond }. FAIL-OPEN : toute erreur → { autorise:true }.
+//  Isolation : la société comptée = celle du profil de l'appelant ; un CEO (is_admin / role 'ceo')
+//  peut viser une AUTRE société (destination d'import) passée en paramètre.
+const IA_PLAFOND_DEFAUT = 1000;
+async function reserverQuotaIA(callerId: string, destSociete: string) {
+  try {
+    const SUPA = Deno.env.get("SUPABASE_URL");
+    const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!SUPA || !SERVICE || !callerId) return { autorise: true }; // pas de contexte → on ne bloque pas
+    const H = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
+
+    // 1) Profil appelant (société + rôle) — source de vérité = table profiles (jamais user_metadata).
+    let profSoc = "", isCeo = false;
+    try {
+      const pr = await fetch(
+        `${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe,role,is_admin`,
+        { headers: H },
+      );
+      const rows = pr.ok ? (await pr.json().catch(() => [])) : [];
+      const p = Array.isArray(rows) ? rows[0] : null;
+      profSoc = String((p && p.societe) || "").trim();
+      isCeo = !!(p && (p.is_admin === true || String(p.role || "").toLowerCase() === "ceo"));
+    } catch (_) { /* fail-open plus bas */ }
+
+    // Société comptée : un CEO peut viser la destination ; sinon sa propre société (isolation stricte).
+    const societe = (isCeo && destSociete.trim()) ? destSociete.trim() : profSoc;
+    if (!societe) return { autorise: true }; // société inconnue → on ne bloque pas
+
+    // 2) Plafond mensuel de la société (app_settings ; repli 'global' pour PXP), défaut 1000.
+    let plafond = IA_PLAFOND_DEFAUT;
+    try {
+      const lire = async (id: string) => {
+        const r = await fetch(
+          `${SUPA}/rest/v1/app_settings?id=eq.${encodeURIComponent(id)}&select=data`,
+          { headers: H },
+        );
+        const rows = r.ok ? (await r.json().catch(() => [])) : [];
+        const row = Array.isArray(rows) ? rows[0] : null;
+        const d = row && row.data;
+        const v = d && (d.iaPlafondMensuel ?? d.iaPlafond);
+        return (v != null && Number.isFinite(Number(v))) ? Math.max(0, Math.floor(Number(v))) : null;
+      };
+      let p = await lire(societe);
+      if (p == null && societe === "PXP") p = await lire("global");
+      if (p != null) plafond = p;
+    } catch (_) { /* défaut 1000 */ }
+
+    // 3) Réservation atomique (RPC service_role). 0 = illimité (fail-open explicite).
+    if (!plafond || plafond <= 0) return { autorise: true };
+    const rpc = await fetch(`${SUPA}/rest/v1/rpc/fp_ia_consommer`, {
+      method: "POST",
+      headers: { ...H, "content-type": "application/json" },
+      body: JSON.stringify({ p_societe: societe, p_unites: 1, p_plafond: plafond }),
+    });
+    if (!rpc.ok) return { autorise: true }; // fonction absente (prod pas encore migrée) / erreur → fail-open
+    const out = await rpc.json().catch(() => null);
+    const row = Array.isArray(out) ? out[0] : out;
+    if (!row || typeof row.autorise !== "boolean") return { autorise: true };
+    return { autorise: row.autorise, compteur: row.compteur, plafond: row.plafond };
+  } catch (_) {
+    return { autorise: true }; // garde-fou : jamais bloquer un scan à cause du garde-fou lui-même
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     const reqH = req.headers.get("Access-Control-Request-Headers") || CORS["Access-Control-Allow-Headers"];
@@ -217,6 +282,8 @@ async function handle(req) {
   const auth = req.headers.get("Authorization") || "";
   if (!auth.startsWith("Bearer ")) return json({ error: "unauthorized" }, 401);
   // SÉCURITÉ : on VALIDE le jeton auprès de Supabase (fail-closed si variables absentes).
+  // On capture aussi l'id de l'appelant → sert à résoudre sa société (plafond IA).
+  let callerId = "";
   {
     const token = auth.replace(/^Bearer\s+/i, "").trim();
     const SUPA = Deno.env.get("SUPABASE_URL"); const ANON = Deno.env.get("SUPABASE_ANON_KEY");
@@ -224,6 +291,8 @@ async function handle(req) {
     try {
       const u = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${token}`, apikey: ANON } });
       if (!u.ok) return json({ error: "unauthorized" }, 401);
+      const uj = await u.json().catch(() => null);
+      callerId = (uj && (uj.id || (uj.user && uj.user.id))) || "";
     } catch (_) { return json({ error: "unauthorized" }, 401); }
   }
 
@@ -242,6 +311,24 @@ async function handle(req) {
   let maxTok = 1024;
   const reqTok = Number(payload.maxTokens);
   if (Number.isFinite(reqTok) && reqTok > 1024) maxTok = Math.min(Math.floor(reqTok), 8192);
+
+  // ===== PLAFOND IA PAR SOCIÉTÉ (garde-fou de coût) — on RÉSERVE 1 unité AVANT l'appel modèle =====
+  //  Compte chaque scan par (société, mois) et COUPE net au plafond mensuel de la société (défaut 1000).
+  //  FAIL-OPEN total : toute erreur (fonction absente, hors-ligne, société inconnue) → on laisse passer le
+  //  scan (un garde-fou de coût ne doit JAMAIS casser la lecture de document). Isolation : un gestionnaire
+  //  compte TOUJOURS dans SA société ; seul un CEO peut viser une autre société (destination d'import).
+  {
+    const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
+    if (q && q.autorise === false) {
+      return json({
+        ok: false,
+        plafondAtteint: true,
+        error: "Plafond mensuel de scans IA atteint pour cette société (" +
+          (q.compteur != null ? q.compteur : "?") + "/" + (q.plafond != null ? q.plafond : "?") +
+          "). Les scans reprendront le mois prochain, ou un administrateur peut relever le plafond dans Paramètres → Intégrations.",
+      }, 429);
+    }
+  }
 
   // Bloc document pour Claude (format Anthropic).
   const claudeFileBlock = isPdf
