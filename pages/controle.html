@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261218d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261218e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Contrôle — Parc Pilot</title>
@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261218d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261218e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261218d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261218e">
 <style>
   /* ===== Barre d'onglets = contrôle segmenté (cohérent avec la plateforme) ===== */
   .ctrl-tabs { display:flex; gap:.3rem; flex-wrap:wrap; background:#fff; border:1px solid var(--fp-border); border-radius:.9rem; padding:.35rem; margin-bottom:1.5rem; box-shadow:0 1px 2px rgba(15,30,61,.04); }
@@ -328,8 +328,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261218d"></script>
-<script src="../assets/js/supabase-client.js?v=20261218d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261218e"></script>
+<script src="../assets/js/supabase-client.js?v=20261218e"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -345,11 +345,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
 <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261218d"></script>
+<script src="../assets/js/app.min.js?v=20261218e"></script>
 <!-- ⚡ fleet-views.js (~160 Ko : Total Fleet + Ulys) N'EST PLUS chargé ici en SYNCHRONE : l'onglet
      par défaut est « Contrôle » et n'en a pas besoin. Il est injecté à la demande (1re ouverture de
      Total/Ulys) via ensureFleetViews(), et préchargé en douceur sur temps mort → l'arrivée sur
@@ -382,7 +382,7 @@
     _flPromise = new Promise(res => {
       try {
         const s = document.createElement('script');
-        s.src = '../assets/js/fleet-views.min.js?v=20261218d';
+        s.src = '../assets/js/fleet-views.min.js?v=20261218e';
         s.onload = () => res(!!(window.FP && FP.mountTotal));
         s.onerror = () => res(false);
         document.head.appendChild(s);
@@ -672,15 +672,26 @@
       + '<div class="card p-4 mt-3"><div class="font-semibold mb-3">Classement conducteurs <span class="text-xs font-normal text-slate-400">(dépense totale)</span></div>' + rankHTML + '</div>') : '';
     // Table factures (+ « Voir les transactions » de la facture → la section Transactions autonome est retirée).
     const facTable = facs.length
-      ? ('<div class="card p-2" style="overflow-x:auto"><table class="ctrl-tbl"><thead><tr><th>Date</th><th>N° facture</th><th>Fournisseur</th><th style="text-align:right">HT</th><th style="text-align:right">TVA</th><th style="text-align:right">TTC</th><th></th></tr></thead><tbody>'
+      ? ('<div class="card p-2" style="overflow-x:auto"><table class="ctrl-tbl"><thead><tr><th>Date</th><th>N° facture</th><th>Fournisseur</th><th style="text-align:right">HT</th><th style="text-align:right">TVA</th><th style="text-align:right">TTC</th><th style="text-align:center">Fiabilité</th><th></th></tr></thead><tbody>'
         + facs.map(f => {
             const url = f.url || f.fileId || '';
             const num = String(f.numeroFacture || f.numero_facture || '');
-            const nTx = tx.filter(t => String(t.facnum || '') === num).length;
+            const txFac = tx.filter(t => String(t.facnum || '') === num);
+            const nTx = txFac.length;
             const voir = (url && !/^IMP-/.test(url)) ? '<button type="button" data-pfac="' + esc(f.id || '') + '" class="btn btn-outline" style="padding:2px 9px;font-size:12px" title="Voir le PDF"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button>' : '';
             const vtx = nTx ? '<button type="button" data-ptx="' + esc(num) + '" class="btn btn-outline" style="padding:2px 9px;font-size:12px" title="Voir les transactions de cette facture"><i data-lucide="list" class="w-3.5 h-3.5"></i> ' + nTx + '</button>' : '';
             const h = _htFac(f), v = _tvaFac(f);
-            return '<tr><td>' + (f.date ? dfr(f.date) : '—') + '</td><td>' + esc(num || '—') + '</td><td>' + esc(f.fournisseur || '—') + '</td><td style="text-align:right">' + (h != null ? euro(h) : '—') + '</td><td style="text-align:right">' + (v != null ? euro(v) : '—') + '</td><td style="text-align:right;font-weight:600">' + euro(_ttcFac(f)) + '</td><td style="text-align:right;white-space:nowrap">' + vtx + ' ' + voir + '</td></tr>';
+            // Pastille de FIABILITÉ (🟢🟠🔴) : somme du détail par transaction vs total facture (source unique FP.fiabiliteFacture).
+            const _dsum = txFac.reduce((s, t) => s + (Number(t.montantTtc) || 0), 0);
+            const fia = (window.FP && FP.fiabiliteFacture) ? FP.fiabiliteFacture({ ttc: _ttcFac(f), detailSum: _dsum, nTx }) : null;
+            const fiaTitle = !fia ? '' : (fia.niveau === 'sans-detail'
+              ? 'Facture récapitulative sans détail par transaction — montant compté dans le coût, mais ventilation par conducteur non disponible.'
+              : 'Détail transactions ' + euro(fia.detailSum) + ' · Facture ' + euro(fia.ttc) + ' · écart ' + (fia.ecart >= 0 ? '+' : '') + euro(fia.ecart)
+                + (fia.niveau === 'ok' ? ' (cohérent).' : fia.niveau === 'incoherent' ? ' — la somme du détail DÉPASSE la facture : doublon probable à vérifier.' : ' — une partie du montant n\'est pas ventilée (frais de gestion ou détail manquant).'));
+            const fiaCell = fia
+              ? '<span title="' + esc(fiaTitle) + '" style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11px;font-weight:700;color:' + fia.couleur + ';background:' + fia.bg + ';border:1px solid ' + fia.bord + ';white-space:nowrap">' + fia.emoji + ' ' + esc(fia.label) + '</span>'
+              : '—';
+            return '<tr><td>' + (f.date ? dfr(f.date) : '—') + '</td><td>' + esc(num || '—') + '</td><td>' + esc(f.fournisseur || '—') + '</td><td style="text-align:right">' + (h != null ? euro(h) : '—') + '</td><td style="text-align:right">' + (v != null ? euro(v) : '—') + '</td><td style="text-align:right;font-weight:600">' + euro(_ttcFac(f)) + '</td><td style="text-align:center">' + fiaCell + '</td><td style="text-align:right;white-space:nowrap">' + vtx + ' ' + voir + '</td></tr>';
           }).join('')
         + '</tbody></table></div>')
       : '<div class="card p-6 text-center text-slate-400 text-sm">Aucune facture sur la période. Importe un relevé (PDF) ou une facture manuelle.</div>';
