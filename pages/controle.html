@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261218m",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261218n",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Contrôle — Parc Pilot</title>
@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218m">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218n">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261218m"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261218n"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261218m">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261218n">
 <style>
   /* ===== Barre d'onglets = contrôle segmenté (cohérent avec la plateforme) ===== */
   .ctrl-tabs { display:flex; gap:.3rem; flex-wrap:wrap; background:#fff; border:1px solid var(--fp-border); border-radius:.9rem; padding:.35rem; margin-bottom:1.5rem; box-shadow:0 1px 2px rgba(15,30,61,.04); }
@@ -328,8 +328,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261218m"></script>
-<script src="../assets/js/supabase-client.js?v=20261218m"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261218n"></script>
+<script src="../assets/js/supabase-client.js?v=20261218n"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -345,11 +345,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218m"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218n"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
 <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261218m"></script>
+<script src="../assets/js/app.min.js?v=20261218n"></script>
 <!-- ⚡ fleet-views.js (~160 Ko : Total Fleet + Ulys) N'EST PLUS chargé ici en SYNCHRONE : l'onglet
      par défaut est « Contrôle » et n'en a pas besoin. Il est injecté à la demande (1re ouverture de
      Total/Ulys) via ensureFleetViews(), et préchargé en douceur sur temps mort → l'arrivée sur
@@ -382,7 +382,7 @@
     _flPromise = new Promise(res => {
       try {
         const s = document.createElement('script');
-        s.src = '../assets/js/fleet-views.min.js?v=20261218m';
+        s.src = '../assets/js/fleet-views.min.js?v=20261218n';
         s.onload = () => res(!!(window.FP && FP.mountTotal));
         s.onerror = () => res(false);
         document.head.appendChild(s);
@@ -982,31 +982,60 @@
     var queue = (Array.isArray(info.queue) && info.queue.length) ? info.queue.slice() : [{ attachmentId: info.attachmentId, filename: info.filename }];
     var done = (info.prestaProgress && Array.isArray(info.prestaProgress.done)) ? info.prestaProgress.done.slice() : [];
     var total = (info.prestaProgress && info.prestaProgress.total) ? info.prestaProgress.total : queue.length;
-    var current = null, finished = false;
-    var nextPiece = function(){ for (var i = 0; i < queue.length; i++) { if (done.indexOf(queue[i].attachmentId) === -1) return queue[i]; } return null; };
-    // Persiste la progression (payload.facProgress — même clé que les factures) pour reprendre sans doublon.
+    // Pièces de CE lot restant à traiter (non déjà enregistrées).
+    var pending = queue.filter(function(q){ return q && q.attachmentId && done.indexOf(q.attachmentId) === -1; });
+    // Persiste la progression (payload.facProgress) pour reprendre sans doublon après actualisation / interruption.
     var persistProg = function(){ try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').select('payload').eq('id', info.avId).limit(1).then(function(sel){ var row = sel && sel.data && sel.data[0]; var pl = (row && row.payload) || {}; pl.facProgress = { total: total, done: done }; FP.supabase.from('gmail_a_verifier').update({ payload: pl }).eq('id', info.avId).then(function(){}, function(){}); }, function(){}); } catch (e) {} };
     var markTraite = function(){ try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function(){}, function(){}); } catch (e) {} };
-    var stop = function(){ finished = true; try { window.removeEventListener('pp:presta-import-done', onDone); } catch (e) {} };
-    var onDone = function(){
-      if (finished) return;
-      if (current && done.indexOf(current.attachmentId) === -1) done.push(current.attachmentId);
-      var nxt = nextPiece();
-      if (nxt) { persistProg(); current = nxt; setTimeout(function(){ processPiece(nxt); }, 300); }     // enchaîne la suivante
-      else { stop(); markTraite(); try { FP.toast && FP.toast('✓ ' + done.length + ' relevé(s)/facture(s) importé(s) — mail marqué traité.'); } catch (e) {} }
+    if (!pending.length) { markTraite(); return; }     // tout déjà enregistré → mail traité
+    // Bannière de progression fixe « Facture X / N » + Interrompre.
+    var bar = document.createElement('div'); bar.id = 'presta-queue-bar';
+    bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top,0px));z-index:10040;background:#0f1e3d;color:#fff;border-radius:12px;box-shadow:0 16px 44px -14px rgba(0,0,0,.55);padding:9px 14px;display:flex;align-items:center;gap:12px;font-size:13px;max-width:calc(100vw - 24px)';
+    var removeBar = function(){ try { bar.remove(); } catch (e) {} };
+    var refreshBar = function(st){ bar.innerHTML = '<span style="font-weight:800">📥 Facture ' + st.position + ' / ' + st.total + '</span>'
+      + '<span style="opacity:.85">' + st.saved + ' enregistrée(s)' + (st.skipped ? ' · ' + st.skipped + ' passée(s)' : '') + '</span>'
+      + '<button type="button" data-qstop style="margin-left:auto;background:rgba(255,255,255,.16);border:none;color:#fff;border-radius:8px;padding:4px 11px;font-weight:700;cursor:pointer">Interrompre</button>'; };
+    // Overlay « lecture en échec » : Réessayer / Passer / Interrompre (jamais un arrêt muet).
+    var askScanError = function(msg, ctrl, st){
+      var ov = document.createElement('div'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);z-index:10070;display:flex;align-items:center;justify-content:center;padding:20px';
+      ov.innerHTML = '<div class="card" style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f1e3d);max-width:430px;width:100%;border-radius:14px;padding:16px">'
+        + '<div style="font-weight:800;margin-bottom:6px">Facture ' + st.position + ' / ' + st.total + ' — lecture en échec</div>'
+        + '<div class="text-xs" style="color:var(--fp-muted,#64748b);margin-bottom:12px">' + esc(msg || 'Scan impossible') + '</div>'
+        + '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" data-q="stop" class="btn btn-outline text-sm">Interrompre</button><button type="button" data-q="skip" class="btn btn-outline text-sm">⏭️ Passer cette facture</button><button type="button" data-q="retry" class="btn btn-dark text-sm">↻ Réessayer</button></div></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('[data-q]'); if (!b && e.target !== ov) return; var act = b ? b.getAttribute('data-q') : 'stop'; try { ov.remove(); } catch (_) {}
+        if (act === 'retry') { setTimeout(function(){ ctrl.retry(); }, 100); }
+        else if (act === 'skip') { ctrl.skip(); }
+        else { ctrl.stop(); }
+      });
     };
-    var processPiece = function(p){
-      if (!(window.FP && FP.supabase && FP.supabase.functions)) { stop(); return; }
-      FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: p.attachmentId, societe: info.societe } })
-        .then(function(r){ var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
-          var bin = atob(d.dataB64), by = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) by[i] = bin.charCodeAt(i);
-          var file = new File([by], p.filename || 'releve.pdf', { type: d.mimeType || 'application/pdf' });
-          try { switchTab(info.pid); } catch (e) {}
-          importPrestaReleve(file, info.pid);   // MÊME parcours que l'import manuel (aperçu + détails + validation)
-        }).catch(function(e){ stop(); try { FP.notifyError && FP.notifyError('Import depuis le mail impossible : ' + (e && e.message || e) + ' — le mail reste à vérifier.'); } catch (_) {} });
-    };
-    window.addEventListener('pp:presta-import-done', onDone);
-    setTimeout(function(){ var first = nextPiece(); if (!first) { markTraite(); return; } current = first; processPiece(first); }, 60);
+    document.body.appendChild(bar);
+    // Traitement EN SÉRIE via le HELPER PARTAGÉ FP.serieImport (source unique, testée) : avance déterministe,
+    // jamais d'arrêt muet. Chaque pièce rejoue l'import manuel du prestataire (aperçu + validation).
+    var serie = FP.serieImport(pending, {
+      onProgress: refreshBar,
+      onError: askScanError,
+      onFinish: function(st){ removeBar(); if (st.skipped) { persistProg(); try { FP.toast && FP.toast('✓ ' + st.saved + ' facture(s) enregistrée(s) · ' + st.skipped + ' passée(s) — le mail reste à vérifier.'); } catch (e) {} } else { markTraite(); try { FP.toast && FP.toast('✓ ' + st.saved + ' facture(s) importée(s) — mail marqué traité.'); } catch (e) {} } },
+      onStop: function(){ removeBar(); persistProg(); try { FP.toast && FP.toast('Traitement interrompu — le mail reste à vérifier, tu peux reprendre.'); } catch (e) {} },
+      process: function(p, ctrl, st){
+        if (!(window.FP && FP.supabase && FP.supabase.functions)) { ctrl.error('Session indisponible — reprends depuis « À vérifier ».'); return; }
+        FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: p.attachmentId, societe: info.societe } })
+          .then(function(r){ var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
+            var bin = atob(d.dataB64), by = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) by[i] = bin.charCodeAt(i);
+            var file = new File([by], p.filename || 'releve.pdf', { type: d.mimeType || 'application/pdf' });
+            try { switchTab(info.pid); } catch (e) {}
+            importPrestaReleve(file, info.pid, {
+              badge: function(){ return '<span style="font-size:11px;font-weight:700;color:#fff;background:#f97316;border-radius:9999px;padding:2px 9px">Facture ' + st.position + ' / ' + st.total + '</span>'; },
+              onCommitted: function(){ if (p && done.indexOf(p.attachmentId) === -1) done.push(p.attachmentId); persistProg(); ctrl.done(); },
+              onSkipped: function(){ ctrl.skip(); },
+              onCancelled: function(){ ctrl.stop(); },
+              onScanError: function(m){ ctrl.error(m); }
+            });
+          }).catch(function(e){ ctrl.error('Téléchargement du PDF impossible : ' + (e && e.message || e)); });
+      }
+    });
+    bar.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-qstop]')) serie.stop(); });
   })();
 
   // Clics dans les panneaux prestataire : ouvrir une facture (la gestion du prestataire — statut,
@@ -1074,29 +1103,34 @@
     const file = (inp.files || [])[0]; inp.value = '';
     if (file) importPrestaReleve(file, inp.getAttribute('data-pid'));
   });
-  async function importPrestaReleve(file, pid) {
+  async function importPrestaReleve(file, pid, queueCtx) {
     const p = FP.prestataireById ? FP.prestataireById(pid) : null; if (!p || !file) return;
     const busy = FP.scanBusy ? FP.scanBusy('du relevé', 'Lecture des transactions') : (FP.busy ? FP.busy('Lecture du relevé…') : null);
+    // Échec de LECTURE : en mode file (mail multi), on NE laisse PAS la chaîne morte → on propose Réessayer /
+    // Passer / Interrompre via queueCtx.onScanError ; en import manuel, message d'erreur classique.
+    const scanFail = (msg) => { if (busy) busy.fail(msg); if (queueCtx && queueCtx.onScanError) queueCtx.onScanError(msg); };
     let res = null;
     // Lecture via le moteur UNIQUE FP.presta.lireReleve : lecteur déterministe si la couche texte est
     // propre, sinon repli IA (FP.scanIA, vision). Une facture valide SANS détail n'est PAS rejetée.
     try { res = (FP.presta && FP.presta.lireReleve) ? await FP.presta.lireReleve(file, p) : null; }
-    catch (err) { console.warn('[presta import]', err); if (busy) busy.fail('Lecture impossible'); return; }
-    if (!res) { if (busy) busy.fail('Lecture impossible'); return; }
+    catch (err) { console.warn('[presta import]', err); scanFail('Lecture impossible'); return; }
+    if (!res) { scanFail('Lecture impossible'); return; }
     if (res.needsSample) {
-      if (busy) busy.fail('Format CSV/Excel : la lecture détaillée de « ' + (p.nom || 'ce prestataire') + ' » n\'est pas encore configurée. Importe le relevé en PDF, ou envoie un vrai export CSV pour qu\'on l\'ajoute.');
+      scanFail('Format CSV/Excel : la lecture détaillée de « ' + (p.nom || 'ce prestataire') + ' » n\'est pas encore configurée. Importe le relevé en PDF, ou envoie un vrai export CSV pour qu\'on l\'ajoute.');
       return;
     }
     if (!res.facture && !(res.tx && res.tx.length)) {
       const why = (res.erreur && res.erreur !== 'vide' && res.erreur !== 'ia') ? (' — ' + res.erreur) : '';
-      if (busy) busy.fail('Le document a été lu, mais aucune donnée exploitable n\'a été identifiée' + why + '. Vérifie que c\'est bien un relevé/facture de ce prestataire, ou essaie un autre format.');
+      scanFail('Le document a été lu, mais aucune donnée exploitable n\'a été identifiée' + why + '. Vérifie que c\'est bien un relevé/facture de ce prestataire, ou essaie un autre format.');
       return;
     }
     if (busy) busy.close();
-    showPrestaImportPreview(file, p, res);
+    showPrestaImportPreview(file, p, res, queueCtx);
   }
   // Aperçu AVANT import (obligatoire) : facture + transactions + conducteur résolu par n° de carte.
-  function showPrestaImportPreview(file, p, parsed) {
+  // queueCtx (optionnel) = traitement EN SÉRIE depuis un mail : progression « Facture X sur N », et
+  // avance déterministe (onCommitted) / annulation (onCancelled) sans jamais s'arrêter en silence.
+  function showPrestaImportPreview(file, p, parsed, queueCtx) {
     const f = parsed.facture || {};
     const resolveNom = (t) => { try { const c = FP._condParNumero && FP._condParNumero(p.numKey, t.carte); if (c) return (FP.conducteurNomUnifie ? FP.conducteurNomUnifie(c.key) : (c.name || c.prenom)) || c.name; } catch (e) {} return t.conducteur || '—'; };
     const rows = parsed.tx.map(t => '<tr><td>' + dfr(t.dateTx) + '</td><td>' + esc(t.carte || '') + '</td><td>' + esc(resolveNom(t)) + '</td><td>' + esc(t.produit || '') + '</td><td style="text-align:right">' + (t.litres != null ? (String(t.litres).replace('.', ',') + ' L') : '—') + '</td><td style="text-align:right;font-weight:600">' + euro(t.montantTtc) + '</td></tr>').join('');
@@ -1113,7 +1147,7 @@
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
     ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.55);z-index:10050;display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow:auto';
     ov.innerHTML = '<div style="background:var(--fp-card,#fff);color:var(--fp-text,#0f1e3d);border-radius:16px;max-width:760px;width:100%;box-shadow:0 24px 60px -20px rgba(0,0,0,.5)">'
-      + '<div style="padding:13px 16px;border-bottom:1px solid var(--fp-border);display:flex;align-items:center;gap:10px"><div style="font-size:15px;font-weight:800">Importer le relevé ' + esc(p.nom) + '</div>' + srcBadge + '<button type="button" data-close aria-label="Fermer" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:20px;color:var(--fp-muted,#64748b)">✕</button></div>'
+      + '<div style="padding:13px 16px;border-bottom:1px solid var(--fp-border);display:flex;align-items:center;gap:10px"><div style="font-size:15px;font-weight:800">Importer le relevé ' + esc(p.nom) + '</div>' + srcBadge + (queueCtx && queueCtx.badge ? queueCtx.badge() : '') + '<button type="button" data-close aria-label="Fermer" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:20px;color:var(--fp-muted,#64748b)">✕</button></div>'
       + '<div style="padding:14px 16px">'
       + warnHt + warnIncompl
       + '<div class="grid gap-2 mb-3" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">'
@@ -1128,13 +1162,33 @@
              + '<div class="card p-2" style="overflow:auto;max-height:40vh"><table class="ctrl-tbl"><thead><tr><th>Date</th><th>Carte</th><th>Conducteur</th><th>Produit</th><th style="text-align:right">Litres</th><th style="text-align:right">TTC</th></tr></thead><tbody>' + rows + '</tbody></table></div>')
           : '<div class="card p-3 text-sm text-slate-500">Aucun détail par transaction dans ce document — seule la <b>facture</b> ci-dessus sera enregistrée.</div>')
       + '</div>'
-      + '<div style="padding:12px 16px;border-top:1px solid var(--fp-border);display:flex;gap:8px;justify-content:flex-end"><button type="button" data-close class="btn btn-outline text-sm">Annuler</button><button type="button" data-commit class="btn btn-dark text-sm"><i data-lucide="check" class="w-4 h-4"></i> Importer</button></div>'
+      + '<div style="padding:12px 16px;border-top:1px solid var(--fp-border);display:flex;gap:8px;justify-content:flex-end">'
+      +   (queueCtx ? '<button type="button" data-skip class="btn btn-outline text-sm" style="margin-right:auto">⏭️ Passer cette facture</button>' : '')
+      +   '<button type="button" data-cancel class="btn btn-outline text-sm">' + (queueCtx ? 'Interrompre' : 'Annuler') + '</button>'
+      +   '<button type="button" data-commit class="btn btn-dark text-sm"><i data-lucide="check" class="w-4 h-4"></i> ' + (queueCtx ? 'Enregistrer et continuer' : 'Importer') + '</button>'
+      + '</div>'
       + '</div>';
     document.body.appendChild(ov);
     if (window.lucide) lucide.createIcons();
+    let settled = false;   // garantit UNE seule issue (commit / passer / interrompre) par aperçu
     const close = () => { try { ov.remove(); } catch (e) {} };
-    ov.addEventListener('click', (e) => { if (e.target === ov || (e.target.closest && e.target.closest('[data-close]'))) close(); });
-    ov.querySelector('[data-commit]').addEventListener('click', async () => { ov.querySelector('[data-commit]').disabled = true; await commitPrestaImport(file, p, parsed); close(); });
+    // Clic sur le fond ou la croix = Interrompre (en file) / Annuler (import manuel) — jamais un arrêt muet.
+    ov.addEventListener('click', (e) => {
+      if (e.target === ov || (e.target.closest && (e.target.closest('[data-cancel]') || e.target.closest('[aria-label="Fermer"]')))) {
+        if (settled) { close(); return; } settled = true; close();
+        if (queueCtx && queueCtx.onCancelled) queueCtx.onCancelled();
+      }
+    });
+    const skipBtn = ov.querySelector('[data-skip]');
+    if (skipBtn) skipBtn.addEventListener('click', () => { if (settled) return; settled = true; close(); if (queueCtx && queueCtx.onSkipped) queueCtx.onSkipped(); });
+    ov.querySelector('[data-commit]').addEventListener('click', async () => {
+      if (settled) return; settled = true;
+      ov.querySelector('[data-commit]').disabled = true;
+      await commitPrestaImport(file, p, parsed);
+      close();
+      // Avance DÉTERMINISTE de la file : on ne dépend plus du seul événement window (supprimable).
+      if (queueCtx && queueCtx.onCommitted) queueCtx.onCommitted();
+    });
   }
   async function commitPrestaImport(file, p, parsed) {
     const f = parsed.facture || {}; const num = String(f.numero || '').trim();
@@ -1195,9 +1249,13 @@
         ? ('✓ Facture enregistrée' + (already ? ' (déjà présente)' : '') + ' — ventilation par conducteur incomplète (pas de détail dans ce document).' + warnUp)
         : ('✓ Relevé importé — ' + okTx + ' transaction(s)' + (already ? ' (facture déjà présente)' : '') + warnTx + warnUp);
       if (busy) { if (koTx || upFail) busy.fail(doneMsg); else busy.done(doneMsg); }
-      // Signal de fin d'import (succès réel, hors échec d'upload) — utilisé par le parcours « Vérifier dans X »
-      // venant d'un mail pour marquer le mail « traité » seulement après un enregistrement/rattachement réussi.
-      try { if (!(koTx || upFail)) window.dispatchEvent(new CustomEvent('pp:presta-import-done', { detail: { pid: p.id, numeroFacture: num || '', attached: !!(already && url) } })); } catch (e) {}
+      // Signal de fin d'import — la FACTURE a été enregistrée (insert/update réussi dans ce bloc try).
+      // ⚠️ RÉGRESSION CORRIGÉE : avant, l'événement n'était émis que si `!(koTx || upFail)` → un simple aléa
+      // d'upload du PDF (upFail) ou une transaction en échec (koTx) — fréquent sur une facture Total SANS détail —
+      // SUPPRIMAIT le signal, et l'enchaînement « Facture X sur N » s'arrêtait en silence après la 1re. La facture
+      // étant bien enregistrée, on émet TOUJOURS (les avertissements voyagent dans le detail), pour que la pièce
+      // suivante s'ouvre. Un échec RÉEL (exception → catch ci-dessous) n'émet pas : la file proposera Réessayer.
+      try { window.dispatchEvent(new CustomEvent('pp:presta-import-done', { detail: { pid: p.id, numeroFacture: num || '', attached: !!(already && url), warnUpload: !!upFail, warnTx: !!koTx } })); } catch (e) {}
     } catch (e) { console.warn('[presta commit]', e); if (busy) busy.fail('Import incomplet'); }
   }
 
