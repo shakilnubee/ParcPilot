@@ -269,9 +269,11 @@
         const row = { id: 'ULYSC-' + c.mois + '-' + ulsSlug(c.conducteur), mois: c.mois, conducteur: c.conducteur, nbTrajets: c.nb, km: c.km, totalTtc: c.ttc, numeroFacture: c.numero, societe: soc };
         try { await FP.persist.upsert('ulys_conso', row); okC++; } catch (e) { console.error('[uls conso api]', e); }
       }
+      const _occ = {};
       for (const c of (pc.tx || [])) {
         if (!c.date || !c.conducteur) continue;
-        const tr = { id: 'ULYSTX-' + c.numero + '-' + (c.badge || '') + '-' + (c.seq != null ? c.seq : ''), facnum: c.numero, carte: 'ULYS-' + (c.badge || ''), conducteur: c.conducteur, plaque: (c.plaque || null), dateTx: c.date, mois: (c.date || '').slice(0, 7), produit: (c.produit || 'Péage Ulys'), categorie: (c.categorie || 'peage'), montantTtc: (c.montant != null ? c.montant : 0) };
+        const tr = { id: null, facnum: c.numero, carte: 'ULYS-' + (c.badge || ''), conducteur: c.conducteur, plaque: (c.plaque || null), dateTx: c.date, mois: (c.date || '').slice(0, 7), produit: (c.produit || 'Péage Ulys'), categorie: (c.categorie || 'peage'), montantTtc: (c.montant != null ? c.montant : 0) };
+        tr.id = FP.consoTxIdSeq ? FP.consoTxIdSeq(tr, _occ) : ('ULYSTX-' + c.numero + '-' + (c.badge || '') + '-' + (c.seq != null ? c.seq : '')); // id canonique inter-canaux
         // DURABLE : FP.persist.upsert (file + retente + pastille). On N'ABANDONNE PLUS tout l'import sur une seule
         // erreur (plus de `break` qui jetait silencieusement toutes les transactions suivantes) — chacune est enfilée.
         try {
@@ -400,11 +402,13 @@
       // « conso pendant un congé » à la bonne date. Best-effort : table absente = silencieux (repli mensuel).
       let okTx = 0, koTx = 0;
       if (_busy && _nTx) _busy.update('Conso datées (pour le suivi des congés) : ' + _nTx + '…');
+      const _occ = {};
       for (const c of (_ulsPending.tx || [])){
         if (!c.date || !c.conducteur) continue;
-        const tr = { id:'ULYSTX-'+c.numero+'-'+(c.badge||'')+'-'+(c.seq!=null?c.seq:''), facnum:c.numero, carte:'ULYS-'+(c.badge||''),
+        const tr = { id:null, facnum:c.numero, carte:'ULYS-'+(c.badge||''),
           conducteur:c.conducteur, plaque:(c.plaque||null), dateTx:c.date, mois:(c.date||'').slice(0,7), produit:(c.produit||'Péage Ulys'),
           categorie:(c.categorie||'peage'), montantTtc:(c.montant!=null?c.montant:0) };
+        tr.id = FP.consoTxIdSeq ? FP.consoTxIdSeq(tr, _occ) : ('ULYSTX-'+c.numero+'-'+(c.badge||'')+'-'+(c.seq!=null?c.seq:''));
         // DURABLE : FP.persist.upsert (file + retente + pastille) → une conso en échec est ré-essayée, jamais perdue.
         try {
           if (FP.persist && FP.persist.upsert) { FP.persist.upsert('total_conso_tx', tr); okTx++; }
@@ -2165,12 +2169,13 @@
               const text = await FP.ulys.pdfToText(blob);
               const p = FP.ulys.parse(text); const num = p.numero || f.numeroFacture || '';
               const txs = (p.txConso || []); ulTxFound += txs.length;
-              let i = 0;
+              let i = 0; const _occ = {};
               for (const c of txs) {
                 const seq = i++; if (!c.date || !c.conducteur) continue;
-                const tr = { id: 'ULYSTX-' + num + '-' + (c.badge || '') + '-' + seq, facnum: num, carte: 'ULYS-' + (c.badge || ''),
+                const tr = { id: null, facnum: num, carte: 'ULYS-' + (c.badge || ''),
                   conducteur: c.conducteur, plaque: null, dateTx: c.date, mois: (c.date || '').slice(0, 7), produit: 'Péage Ulys',
                   categorie: 'peage', montantTtc: (c.montant != null ? c.montant : 0) };
+                tr.id = FP.consoTxIdSeq ? FP.consoTxIdSeq(tr, _occ) : ('ULYSTX-' + num + '-' + (c.badge || '') + '-' + seq);
                 const res = await FP.db.upsert('total_conso_tx', tr);
                 if (res && res.error) { const msg = String((res.error && res.error.message) || res.error); ulErr = msg; if (/total_conso_tx|relation|exist|schema|column|permission|policy|row-level/i.test(msg)) { tableMissing = /relation|exist|schema|column/i.test(msg); throw res.error; } throw res.error; }
                 okUlys++;

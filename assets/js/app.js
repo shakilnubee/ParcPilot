@@ -5276,13 +5276,13 @@ FP.presta.ecrireTx = async function (facnum, tx, opts) {
     }
   } catch (e) {}
   const facIdClean = num.replace(/[^0-9A-Za-z]/g, '') || num;
-  let okTx = 0, koTx = 0, i = 0;
+  let okTx = 0, koTx = 0, i = 0; const _occ = {};   // _occ : compteur d'occurrence pour l'id canonique
   for (const t of tx) {
     let nm = (t.conducteur || '').trim();
     try { if (p && p.numKey && FP._condParNumero) { const c = FP._condParNumero(p.numKey, t.carte); if (c) nm = (FP.conducteurNomUnifie ? FP.conducteurNomUnifie(c.key) : (c.name || nm)) || nm; } } catch (e) {}
     if (!nm) nm = 'À identifier';   // carte non reconnue : on CONSERVE la ligne (consigne) avec « À identifier »
     const tr = {
-      id: 'PTX-' + facIdClean + '-' + (i++), facnum: num, carte: t.carte || '', conducteur: nm, plaque: null,
+      id: null, facnum: num, carte: t.carte || '', conducteur: nm, plaque: null,
       dateTx: t.dateTx || null, mois: String(t.dateTx || '').slice(0, 7),
       produit: t.produit || (facType === 'peage' ? 'Péage' : 'Carburant'),
       categorie: t.categorie || facType, montantTtc: (t.montantTtc != null ? t.montantTtc : 0)
@@ -5290,6 +5290,9 @@ FP.presta.ecrireTx = async function (facnum, tx, opts) {
     if (t.litres != null && isFinite(Number(t.litres))) tr.litres = Number(t.litres);
     if (t.montantHt != null && isFinite(Number(t.montantHt))) tr.montantHt = Number(t.montantHt);
     if (t.montantTva != null && isFinite(Number(t.montantTva))) tr.montantTva = Number(t.montantTva);
+    // ⚠️ ID CANONIQUE DÉTERMINISTE (source unique) → le même relevé par n'importe quel canal = mêmes id =
+    // upsert, jamais de doublon inter-canaux. Repli sur l'ancien schéma seulement si le helper manque.
+    tr.id = FP.consoTxIdSeq ? FP.consoTxIdSeq(tr, _occ) : ('PTX-' + facIdClean + '-' + (i++));
     try {
       if (FP.persist && FP.persist.upsert) { FP.persist.upsert('total_conso_tx', tr); okTx++; }
       else if (FP.db && FP.db.upsert) { const r = await FP.db.upsert('total_conso_tx', tr); if (r && r.error) koTx++; else okTx++; }
@@ -6163,6 +6166,48 @@ FP.dedupeConsoTx = (list) => {
   }
   return out;
 };
+
+/*<consotxid>*/
+// ⚠️ ID DÉTERMINISTE & CANONIQUE d'une transaction de conso (total_conso_tx) — SOURCE UNIQUE.
+// But : le MÊME relevé importé par N'IMPORTE QUEL canal (manuel, Gmail, « À vérifier », lot/ZIP, API,
+// automatisation) produit EXACTEMENT les MÊMES id → `upsert` écrase au lieu de dupliquer → plus jamais de
+// doublon inter-canaux (cause des doublons K6186444 : deux canaux, deux schémas d'id « PTX-… » vs « …-NN »).
+// Clé métier : facture + carte/badge + date + produit + montant. `occ` = occurrence (0,1,2…) qui distingue
+// d'éventuelles VRAIES transactions identiques dans le même relevé (même carte/jour/produit/montant) → AUCUNE
+// vraie transaction n'est fusionnée ni perdue. Normalisation tolérante (casse, accents, espaces).
+FP.consoTxKey = function (t) {
+  if (!t) return '';
+  var norm = function (s) { return String(s == null ? '' : s).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' '); };
+  var mtt = Math.round((Number(t.montantTtc != null ? t.montantTtc : t.montant_ttc) || 0) * 100);
+  return [norm(t.facnum || t.facNum), norm(t.carte || t.badge), String(t.dateTx || t.date_tx || '').slice(0, 10), mtt, norm(t.produit)].join('|');
+};
+FP.consoTxId = function (t, occ) {
+  if (!t) return '';
+  var basis = FP.consoTxKey(t) + '|' + (occ || 0);
+  var h = 5381; for (var i = 0; i < basis.length; i++) h = ((h << 5) + h + basis.charCodeAt(i)) >>> 0;
+  var fac = String(t.facnum || t.facNum || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
+  return 'CTX-' + (fac || 'x') + '-' + h.toString(36);
+};
+// Pose l'id canonique sur CHAQUE transaction d'un relevé (occurrence calculée par clé métier). À appeler
+// par TOUS les chemins d'import AVANT persist/upsert → idempotence totale. Renvoie la liste (id posé sur place).
+FP.consoTxAssignIds = function (list) {
+  if (!Array.isArray(list)) return list || [];
+  var cnt = {};
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i]; if (!t) continue;
+    var k = FP.consoTxKey(t); var o = cnt[k] || 0;
+    t.id = FP.consoTxId(t, o); cnt[k] = o + 1;
+  }
+  return list;
+};
+// Variante pour les boucles d'import qui écrivent transaction par transaction : passe un objet compteur
+// `occMap` ({}) réutilisé sur tout le relevé → id canonique avec occurrence correcte, sans collecter en tableau.
+FP.consoTxIdSeq = function (t, occMap) {
+  occMap = occMap || {};
+  var k = FP.consoTxKey(t); var o = occMap[k] || 0; occMap[k] = o + 1;
+  return FP.consoTxId(t, o);
+};
+/*</consotxid>*/
 
 // Détecte les consos survenues PENDANT un congé (interdit). `txList` = transactions DATÉES
 // { conducteur (nom), carte, plaque, dateTx:'AAAA-MM-JJ', categorie, montantTtc, produit }. Par défaut
