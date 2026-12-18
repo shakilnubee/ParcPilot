@@ -65,6 +65,33 @@ test('question hors périmètre → null (repli IA)', () => {
   assert.equal(A._parse('raconte-moi une blague'), null);
   assert.equal(A._parse(''), null);
 });
+test('dernière facture d\'un fournisseur → derniere_facture + fournisseur extrait', () => {
+  const p = A._parse('donne moi la dernière facture de Total');
+  assert.equal(p.intent, 'derniere_facture');
+  assert.equal(p.fournisseur, 'total');
+});
+test('combien dépensé chez un fournisseur → depense_fournisseur', () => {
+  const p = A._parse('combien dépensé chez DKV cette année');
+  assert.equal(p.intent, 'depense_fournisseur');
+  assert.equal(p.fournisseur, 'dkv');            // « cette année » retiré du nom
+});
+test('coût des sinistres → sinistres_cout', () => {
+  assert.equal(A._parse('coût des sinistres cette année').intent, 'sinistres_cout');
+  assert.equal(A._parse('combien m\'ont coûté les sinistres').intent, 'sinistres_cout');
+});
+test('prime d\'assurance → assurance_prime', () => {
+  assert.equal(A._parse('prime d\'assurance annuelle').intent, 'assurance_prime');
+  assert.equal(A._parse('combien coûte l\'assurance de la flotte').intent, 'assurance_prime');
+});
+test('les fournisseurs ne cassent pas amendes/coût (pas de faux positif)', () => {
+  assert.equal(A._parse('combien d\'amendes à payer').intent, 'amendes');
+  assert.equal(A._parse('coût de la flotte ce mois').intent, 'cout_mois');
+});
+test('nouvelles intentions présentes au catalogue (pour le repli IA)', () => {
+  const ids = A.CATALOGUE.map(c => c.id);
+  ['derniere_facture', 'depense_fournisseur', 'sinistres_cout', 'assurance_prime'].forEach(id =>
+    assert.ok(ids.includes(id), 'catalogue manque ' + id));
+});
 
 console.log('\nAssistant — extraction de période');
 const periode = (q, now) => A._periode(A._norm(q), now);

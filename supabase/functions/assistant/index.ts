@@ -138,8 +138,8 @@ Deno.serve(async (req) => {
       "Question de l'utilisateur : « " + question + " »",
       "",
       "Réponds UNIQUEMENT par un objet JSON valide, sans texte autour :",
-      '{ "intent": "<un id EXACT de la liste, ou \\"unknown\\" si aucune ne correspond>", "plaque": "<immatriculation citée ou null>", "nom": "<nom/prénom de conducteur cité ou null>", "periode": "<période citée en texte: ex novembre, ce mois, mois dernier, 2026, ou null>" }',
-      "N'invente aucune valeur. Si l'immatriculation, le nom ou la période ne sont pas dans la question, mets null.",
+      '{ "intent": "<un id EXACT de la liste, ou \\"unknown\\" si aucune ne correspond>", "plaque": "<immatriculation citée ou null>", "nom": "<nom/prénom de conducteur cité ou null>", "fournisseur": "<nom du fournisseur/prestataire cité (ex. Total, DKV, Ulys, un garage) ou null>", "periode": "<période citée en texte: ex novembre, ce mois, mois dernier, 2026, ou null>" }',
+      "N'invente aucune valeur. Si l'immatriculation, le nom, le fournisseur ou la période ne sont pas dans la question, mets null.",
     ].join("\n");
 
     const r = await callClaude(anthropicKey, prompt);
@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
     const ids = new Set(catalogue.map((c: Record<string, unknown>) => String(c.id)));
     const intent = ids.has(String(fields.intent)) ? String(fields.intent) : "unknown";
     const clean = (x: unknown) => { const s = (x == null ? "" : String(x)).trim(); return (!s || s.toLowerCase() === "null") ? null : s.slice(0, 80); };
-    return json({ intent, plaque: clean(fields.plaque), nom: clean(fields.nom), periode: clean(fields.periode), model: r.model }, 200);
+    return json({ intent, plaque: clean(fields.plaque), nom: clean(fields.nom), fournisseur: clean(fields.fournisseur), periode: clean(fields.periode), model: r.model }, 200);
   } catch (e) {
     return json({ intent: "unknown", erreur: (e as Error).message }, 200);
   }
