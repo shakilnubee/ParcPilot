@@ -11383,6 +11383,337 @@ FP.iaQuota = {
 };
 /*</iaquota>*/
 
+// ===== ASSISTANT IA EN LANGAGE NATUREL (lecture seule) =======================
+//  Pose une question en français sur la flotte → réponse avec le VRAI chiffre.
+//  ⚠️ RÈGLE D'OR (CLAUDE.md « lire jamais deviner / source unique ») : l'IA ne
+//  CALCULE JAMAIS un chiffre. Elle sert UNIQUEMENT à comprendre la question ;
+//  les nombres viennent des helpers canoniques (FP.montantDu, FP.coutMois,
+//  FP.coutExploitAnnee, FP.revisionInfo…) → identiques au dashboard/stats.
+//  Compréhension : parseur CLIENT d'abord (gratuit, privé, instantané) ; repli
+//  IA (Edge « assistant », compté dans le plafond IA) pour le texte libre.
+//  v1 = RÉPOND + LIENS, ne modifie/n'envoie/ne supprime RIEN.
+/*<assistant-parse>*/
+FP.assistant = FP.assistant || {};
+FP.assistant._norm = function (s) {
+  return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/\s+/g, ' ').trim();
+};
+FP.assistant._MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+// Période demandée → { ym:'AAAA-MM', label } (mois) OU { year:AAAA, label } (année) OU null.
+FP.assistant._periode = function (norm, now) {
+  now = now || new Date();
+  const curY = now.getFullYear(), curM = now.getMonth(); // 0..11
+  const two = (n) => String(n).padStart(2, '0');
+  const yearM = norm.match(/\b(20\d\d)\b/);
+  const annee = yearM ? Number(yearM[1]) : null;
+  if (/\b(mois dernier|dernier mois|mois passe|le mois d avant)\b/.test(norm)) {
+    const d = new Date(curY, curM - 1, 1); return { ym: d.getFullYear() + '-' + two(d.getMonth() + 1), label: FP.assistant._MOIS[d.getMonth()] + ' ' + d.getFullYear() };
+  }
+  if (/\b(ce mois|ce mois ci|du mois|mois en cours|mois courant)\b/.test(norm)) {
+    return { ym: curY + '-' + two(curM + 1), label: FP.assistant._MOIS[curM] + ' ' + curY };
+  }
+  for (let i = 0; i < 12; i++) {
+    if (new RegExp('\\b' + FP.assistant._MOIS[i] + '\\b').test(norm)) {
+      let y = annee != null ? annee : curY;
+      if (annee == null && i > curM) y = curY - 1; // « novembre » en janvier = l'an dernier
+      return { ym: y + '-' + two(i + 1), label: FP.assistant._MOIS[i] + ' ' + y };
+    }
+  }
+  if (annee != null) return { year: annee, label: 'année ' + annee };
+  if (/\b(cette annee|sur l annee|annuel|a l annee|dans l annee)\b/.test(norm)) return { year: curY, label: 'année ' + curY };
+  return null;
+};
+// Extrait une plaque brute du texte (format libre) — validée/résolue plus tard par FP.vehByImmat.
+FP.assistant._plaqueRaw = function (q) {
+  const s = String(q || '').toUpperCase();
+  let m = s.match(/\b([A-Z]{2}[\s-]?\d{3}[\s-]?[A-Z]{2})\b/);        // SIV AB-123-CD
+  if (m) return m[1];
+  m = s.match(/\b(\d{1,4}[\s-]?[A-Z]{1,3}[\s-]?\d{2,3})\b/);          // ancien format
+  if (m) return m[1];
+  return '';
+};
+// Analyse CLIENT : question → { intent, plaque?, periode(brut)?, nom? } ou null (→ repli IA).
+FP.assistant._parse = function (question) {
+  const norm = FP.assistant._norm(question);
+  if (!norm) return null;
+  const plaque = FP.assistant._plaqueRaw(question);
+  const has = (re) => re.test(norm);
+  // Spécifique d'abord
+  if (plaque && has(/\b(qui conduit|conducteur|chauffeur|qui roule|qui a)\b/)) return { intent: 'qui_conduit', plaque };
+  if (plaque && has(/\b(cout|tco|coute|depense|combien coute|budget)\b/)) return { intent: 'cout_vehicule', plaque };
+  if (has(/\b(qui a le plus d amendes|plus d amendes|classement.*amende|top.*amende|conducteur.*plus.*amende)\b/)) return { intent: 'top_amendes' };
+  if (has(/\bamende/) && has(/\b(payer|impaye|impayee|impayees|a payer|reste|du|combien|total)\b/)) return { intent: 'amendes' };
+  if (has(/\b(carburant|essence|gazole|gasoil|carbu|peage|peages)\b/)) return { intent: 'carburant', periode: norm };
+  if (has(/\b(controle technique|revision technique)\b/) || has(/\bct\b/)) return { intent: 'ct' };
+  if (has(/\b(revisions?|entretien a|entretien a venir|entretiens? a faire|vidange)\b/)) return { intent: 'revisions' };
+  if (has(/\b(combien|nombre|taille|total)\b/) && has(/\b(vehicule|vehicules|voiture|voitures|flotte|parc)\b/)) return { intent: 'flotte' };
+  if (has(/\b(cout|depense|depenses|budget)\b/) && has(/\b(mois|flotte|total|cette annee|annee)\b/)) return { intent: 'cout_mois', periode: norm };
+  // « quels véhicules de <nom> » / « que conduit <nom> »
+  let mn = norm.match(/\b(?:vehicules?|voitures?)\s+(?:de|du|d|pour)\s+([a-z][a-z \-]{1,40})$/) || norm.match(/\bque conduit\s+([a-z][a-z \-]{1,40})$/);
+  if (mn) return { intent: 'vehicules_conducteur', nom: mn[1].trim() };
+  if (has(/\bflotte\b/)) return { intent: 'flotte' };
+  return null;
+};
+// Catalogue des intentions (sert au repli IA : liste ce que l'assistant sait faire).
+FP.assistant.CATALOGUE = [
+  { id: 'flotte', desc: 'nombre de véhicules / taille de la flotte / combien de véhicules' },
+  { id: 'amendes', desc: 'amendes à payer / impayées, combien, montant dû total' },
+  { id: 'carburant', desc: 'coût carburant et péages (par mois ou année)', periode: true },
+  { id: 'cout_mois', desc: 'coût / dépenses totales de la flotte (par mois ou année)', periode: true },
+  { id: 'ct', desc: 'contrôles techniques (CT) à venir ou en retard' },
+  { id: 'revisions', desc: 'révisions / entretiens à venir ou en retard' },
+  { id: 'cout_vehicule', desc: "coût d'exploitation d'un véhicule (TCO)", plaque: true },
+  { id: 'top_amendes', desc: 'conducteur avec le plus d’amendes' },
+  { id: 'qui_conduit', desc: 'qui conduit un véhicule donné', plaque: true },
+  { id: 'vehicules_conducteur', desc: 'quels véhicules pour un conducteur donné', nom: true },
+];
+/*</assistant-parse>*/
+
+// ---- Couche CALCUL : chaque intention → réponse structurée {t,v,sub,items,link}. ----
+//  Lit le `data` global + les helpers canoniques (source unique). JAMAIS d'invention.
+FP.assistant._euro = (n) => (FP.euro ? FP.euro(n) : (Math.round(Number(n) || 0) + ' €'));
+// SOURCE DE DONNÉES = window.FP_DATA (instantané camelCase live/cache), repli window.data. JAMAIS un `data` global.
+FP.assistant._data = () => (typeof window !== 'undefined' && (window.FP_DATA || window.data)) || { vehicules: [], amendes: [], factures: [], conducteurs: [] };
+FP.assistant._actifs = () => ((FP.assistant._data().vehicules) || []).filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : (FP.estVendu && FP.estVendu(v))));
+FP.assistant.compute = function (p) {
+  const A = FP.assistant; const D = A._data();
+  if (!p || !p.intent) return null;
+  const esc = FP.esc || (s => s);
+  switch (p.intent) {
+    case 'flotte': {
+      const actifs = A._actifs();
+      const vendus = (D.vehicules || []).filter(v => FP.estVendu && FP.estVendu(v)).length;
+      return { t: 'Taille de la flotte', v: actifs.length + ' véhicule' + (actifs.length > 1 ? 's' : '') + ' en service',
+        sub: vendus ? (vendus + ' véhicule(s) sortis/vendus, non comptés.') : 'Véhicules sortis (vendus/restitués) exclus.',
+        link: { href: 'vehicules.html', label: 'Ouvrir les véhicules' } };
+    }
+    case 'amendes': {
+      const list = (D.amendes || []).filter(a => FP.estAPayer ? FP.estAPayer(a) : /payer/i.test(a.statut || ''));
+      const total = list.reduce((s, a) => s + (FP.montantDu ? Number(FP.montantDu(a)) || 0 : Number(a.montant) || 0), 0);
+      return { t: 'Amendes à payer', v: list.length + ' amende' + (list.length > 1 ? 's' : '') + ' à payer · ' + A._euro(total),
+        sub: 'Montant dû (minoré/majoré selon la date), même calcul que la page Amendes.',
+        link: { href: 'amendes.html', label: 'Voir les amendes' } };
+    }
+    case 'carburant': {
+      const per = A._periode(A._norm(p.periode || ''), new Date()) || A._periode('ce mois', new Date());
+      const ded = FP.dedupeFactures ? FP.dedupeFactures(D.factures || []) : (D.factures || []);
+      const inPer = (f) => per.ym ? (String(f.date || '').slice(0, 7) === per.ym) : (String(f.date || '').slice(0, 4) === String(per.year));
+      const facts = ded.filter(f => inPer(f) && FP.estCarburantPeage && FP.estCarburantPeage(f));
+      const total = facts.reduce((s, f) => s + (Number(f.montantTTC) || 0), 0);
+      return { t: 'Carburant & péages — ' + per.label, v: A._euro(total), sub: facts.length + ' facture(s), dédoublonnées (comme Budget).',
+        link: { href: 'budget.html', label: 'Ouvrir le budget' } };
+    }
+    case 'cout_mois': {
+      const per = A._periode(A._norm(p.periode || ''), new Date()) || A._periode('ce mois', new Date());
+      const ded = FP.dedupeFactures ? FP.dedupeFactures(D.factures || []) : (D.factures || []);
+      let total, lbl;
+      if (per.ym) { total = FP.coutMois ? FP.coutMois(D, per.ym, ded) : 0; lbl = per.label; }
+      else { total = ded.filter(f => String(f.date || '').slice(0, 4) === String(per.year) && FP.coutFactureExploit && FP.coutFactureExploit(f)).reduce((s, f) => s + (Number(f.montantTTC) || 0), 0); lbl = per.label; }
+      return { t: 'Dépenses d’exploitation — ' + lbl, v: A._euro(total), sub: 'Factures d’exploitation dédoublonnées (hors achat/cession).',
+        link: { href: 'budget.html', label: 'Ouvrir le budget' } };
+    }
+    case 'ct': {
+      const rows = A._actifs().filter(v => !(FP.ctIgnored && FP.ctIgnored(v)) && v.prochainCT && v.prochainCT !== '—')
+        .map(v => ({ v, j: FP.joursRestants ? FP.joursRestants(v.prochainCT) : null }))
+        .filter(x => x.j != null && x.j <= 60).sort((a, b) => a.j - b.j);
+      const items = rows.slice(0, 8).map(x => ({ label: (x.v.immat || '') + (x.v.marque ? ' · ' + x.v.marque : ''),
+        pill: x.j < 0 ? 'en retard' : 'dans ' + x.j + ' j', urgent: x.j <= 7,
+        href: FP.lienVehicule ? null : 'vehicules.html', vid: x.v.id }));
+      return { t: 'Contrôles techniques à venir', v: rows.length ? (rows.length + ' véhicule(s) sous 60 jours') : 'Aucun CT dû sous 60 jours ✅',
+        items, sub: 'Échéance CT des véhicules en service (hors ignorés).', link: { href: 'notifications.html', label: 'Suivi des échéances' } };
+    }
+    case 'revisions': {
+      const rows = A._actifs().map(v => ({ v, ri: FP.revisionInfo ? FP.revisionInfo(v) : null }))
+        .filter(x => x.ri && x.ri.niveau);
+      const items = rows.slice(0, 8).map(x => ({ label: (x.v.immat || '') + (x.v.marque ? ' · ' + x.v.marque : ''),
+        pill: x.ri.niveau === 'danger' ? 'en retard' : 'bientôt', urgent: x.ri.niveau === 'danger', vid: x.v.id }));
+      return { t: 'Révisions à prévoir', v: rows.length ? (rows.length + ' véhicule(s)') : 'Aucune révision à prévoir ✅',
+        items, sub: 'Échéance révision (km ou date), même calcul que la fiche.', link: { href: 'entretiens.html', label: 'Ouvrir Entretiens' } };
+    }
+    case 'cout_vehicule': {
+      const v = FP.vehByImmat ? FP.vehByImmat(p.plaque) : null;
+      if (!v) return { t: 'Véhicule introuvable', v: 'Aucun véhicule « ' + esc(p.plaque || '?') + ' » dans ta flotte.', sub: 'Vérifie la plaque.', link: { href: 'vehicules.html', label: 'Voir les véhicules' } };
+      const annee = new Date().getFullYear();
+      const cout = FP.coutExploitAnnee ? (Number(FP.coutExploitAnnee(v, annee, D.factures)) || 0) : 0;
+      return { t: 'Coût d’exploitation ' + annee + ' — ' + (v.immat || ''), v: A._euro(cout),
+        sub: (v.marque || '') + (v.modele ? ' ' + v.modele : '') + ' · carburant, entretien, réparations, péages (année en cours).',
+        link: { href: 'vehicules.html?immat=' + encodeURIComponent(v.immat || ''), label: 'Ouvrir la fiche' } };
+    }
+    case 'top_amendes': {
+      const byName = {};
+      (D.amendes || []).forEach(a => {
+        const nm = String(a.prenom || a.conducteur || '').trim(); if (!nm) return;
+        const k = nm.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        byName[k] = byName[k] || { nom: nm, n: 0 }; byName[k].n++;
+      });
+      const rows = Object.values(byName).sort((a, b) => b.n - a.n);
+      if (!rows.length) return { t: 'Amendes par conducteur', v: 'Aucune amende enregistrée.', link: { href: 'amendes.html', label: 'Voir les amendes' } };
+      const items = rows.slice(0, 5).map((r, i) => ({ label: (i === 0 ? '🥇 ' : (i === 1 ? '🥈 ' : (i === 2 ? '🥉 ' : (i + 1) + '. '))) + r.nom, pill: r.n + ' amende' + (r.n > 1 ? 's' : '') }));
+      return { t: 'Conducteurs les plus verbalisés', v: rows[0].nom + ' (' + rows[0].n + ' amende' + (rows[0].n > 1 ? 's' : '') + ')', items, sub: 'Toutes amendes enregistrées.', link: { href: 'amendes.html', label: 'Voir les amendes' } };
+    }
+    case 'qui_conduit': {
+      const v = FP.vehByImmat ? FP.vehByImmat(p.plaque) : null;
+      if (!v) return { t: 'Véhicule introuvable', v: 'Aucun véhicule « ' + esc(p.plaque || '?') + ' ».', link: { href: 'vehicules.html', label: 'Voir les véhicules' } };
+      const ch = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
+      return { t: (v.immat || '') + (v.marque ? ' · ' + v.marque : ''), v: ch ? ('Conducteur : ' + ch) : 'Aucun conducteur attitré renseigné.',
+        link: { href: 'vehicules.html?immat=' + encodeURIComponent(v.immat || ''), label: 'Ouvrir la fiche' } };
+    }
+    case 'vehicules_conducteur': {
+      const n = A._norm(p.nom || '');
+      const vs = (D.vehicules || []).filter(v => { const c = A._norm(v.chauffeur || ''); return c && (c === n || c.indexOf(n) >= 0 || n.indexOf(c) >= 0); });
+      if (!vs.length) return { t: 'Aucun véhicule', v: 'Aucun véhicule attitré à « ' + esc(p.nom || '?') + ' ».', sub: 'Vérifie le nom (ou le conducteur attitré de la fiche).', link: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
+      const items = vs.slice(0, 8).map(v => ({ label: (v.immat || '') + (v.marque ? ' · ' + v.marque : ''), pill: '', vid: v.id }));
+      return { t: 'Véhicules de ' + esc(p.nom), v: vs.length + ' véhicule' + (vs.length > 1 ? 's' : ''), items, link: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
+    }
+  }
+  return null;
+};
+
+// ---- Repli IA : question libre → intention (Edge « assistant », compté plafond IA). ----
+FP.assistant._viaIA = async function (question) {
+  try {
+    if (!(FP.supabase && FP.supabase.functions)) return null;
+    const soc = (FP.activeSociete && FP.activeSociete()) || '';
+    const { data: d, error } = await FP.supabase.functions.invoke('assistant', { body: { question, societe: soc, catalogue: FP.assistant.CATALOGUE } });
+    if (error) { FP.assistant._lastErr = (FP._aiErrText ? await FP._aiErrText(error) : (error.message || '')); return null; }
+    if (d && d.intent) {
+      // Le serveur renvoie l'intention + entités brutes ; le client re-parse la période/plaque (précision).
+      const p = { intent: d.intent };
+      if (d.plaque) p.plaque = d.plaque; if (d.nom) p.nom = d.nom;
+      if (d.periode) p.periode = FP.assistant._norm(d.periode);
+      else p.periode = FP.assistant._norm(question);
+      return p;
+    }
+    return null;
+  } catch (e) { FP.assistant._lastErr = (e && e.message) || ''; return null; }
+};
+
+// ---- Point d'entrée : question → réponse structurée (client d'abord, IA en repli). ----
+FP.assistant.ask = async function (question) {
+  FP.assistant._lastErr = '';
+  let p = FP.assistant._parse(question);
+  let viaIA = false;
+  if (!p) { p = await FP.assistant._viaIA(question); viaIA = !!p; }
+  if (!p) {
+    const plaf = /plafond mensuel de scans ia/i.test(FP.assistant._lastErr || '');
+    return { ok: false, plafond: plaf, message: plaf
+      ? 'Le plafond de scans IA du mois est atteint, je ne peux pas interpréter une question libre pour l’instant. Essaie une des suggestions, ou reformule avec un mot-clé (amendes, carburant, CT, véhicules…).'
+      : 'Je n’ai pas bien compris. Essaie une suggestion ci-dessus, ou reformule simplement (ex. « amendes à payer », « coût carburant en novembre », « CT à venir », « coût du AB-123-CD »).' };
+  }
+  const ans = FP.assistant.compute(p);
+  if (!ans) return { ok: false, message: 'Je n’ai pas de réponse pour cette question (pour l’instant).' };
+  ans.ok = true; ans.viaIA = viaIA;
+  return ans;
+};
+// ---- UI : bulle flottante + panneau (injectée partout par app.js, comme le « + »). ----
+FP.assistant._pref = function () { return /\/pages\//.test(location.pathname) ? '' : 'pages/'; };
+FP.assistant._renderAnswer = function (ans) {
+  const esc = FP.esc || (s => s);
+  if (!ans || !ans.ok) return '<div class="fp-asst-a"><div class="fp-asst-bulle">' + esc((ans && ans.message) || 'Je n’ai pas compris.') + '</div></div>';
+  const pref = FP.assistant._pref();
+  let h = '<div class="fp-asst-a"><div class="fp-asst-bulle">';
+  h += '<div class="fp-asst-t">' + esc(ans.t || '') + '</div>';
+  h += '<div class="fp-asst-v">' + esc(ans.v || '') + '</div>';
+  if (Array.isArray(ans.items) && ans.items.length) {
+    h += '<ul class="fp-asst-lst">' + ans.items.map(it =>
+      '<li><span>' + esc(it.label || '') + '</span>' + (it.pill ? '<span class="fp-asst-pill ' + (it.urgent ? 'r' : 'o') + '">' + esc(it.pill) + '</span>' : '') + '</li>'
+    ).join('') + '</ul>';
+  }
+  if (ans.sub) h += '<div class="fp-asst-src">' + esc(ans.sub) + '</div>';
+  if (ans.link && ans.link.href) {
+    const href = /^https?:/i.test(ans.link.href) ? ans.link.href : (pref + ans.link.href);
+    h += '<a class="fp-asst-link" href="' + esc(href) + '">' + esc(ans.link.label || 'Ouvrir') + ' →</a>';
+  }
+  h += '</div></div>';
+  return h;
+};
+FP.assistant._css = function () {
+  if (document.getElementById('fp-asst-css')) return;
+  const st = document.createElement('style'); st.id = 'fp-asst-css';
+  st.textContent =
+    '#fp-asst-fab{position:fixed;right:1.1rem;bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9997;width:54px;height:54px;border-radius:50%;border:none;cursor:pointer;background:linear-gradient(135deg,var(--fp-accent),#fb923c);color:#fff;box-shadow:0 10px 28px -8px rgba(249,115,22,.6);display:flex;align-items:center;justify-content:center;font-size:24px;transition:transform .18s}' +
+    '#fp-asst-fab:hover{transform:scale(1.06)}' +
+    '#fp-asst-panel{position:fixed;right:1.1rem;bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9998;width:360px;max-width:calc(100vw - 2rem);max-height:min(70vh,560px);background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e3e8f0);border-radius:16px;box-shadow:0 24px 60px -18px rgba(11,18,32,.5);display:none;flex-direction:column;overflow:hidden;animation:fp-pop-in .16s ease}' +
+    '#fp-asst-panel.open{display:flex}' +
+    '.fp-asst-hd{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(100deg,#0B1220,#162238);color:#fff}' +
+    '.fp-asst-hd .sp{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--fp-accent),#fb923c);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}' +
+    '.fp-asst-hd b{font-size:14px;font-weight:800;display:block}.fp-asst-hd .s{font-size:11px;color:#b9c4d8}' +
+    '.fp-asst-x{margin-left:auto;background:none;border:none;color:#8ea0bd;font-size:22px;cursor:pointer;line-height:1}' +
+    '.fp-asst-body{flex:1;overflow-y:auto;padding:12px 12px 4px}' +
+    '.fp-asst-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}' +
+    '.fp-asst-chip{font-size:11.5px;font-weight:600;color:var(--fp-primary,#0b1220);background:#f1f5fb;border:1px solid var(--fp-border,#e3e8f0);border-radius:9999px;padding:5px 11px;cursor:pointer}' +
+    '.fp-asst-chip:hover{border-color:var(--fp-accent)}' +
+    '.fp-asst-u{display:flex;justify-content:flex-end;margin:8px 0}.fp-asst-u>div{max-width:84%;background:var(--fp-primary,#0b1220);color:#fff;padding:8px 12px;border-radius:13px;border-bottom-right-radius:4px;font-size:13px}' +
+    '.fp-asst-a{display:flex;margin:8px 0}.fp-asst-bulle{max-width:88%;background:#f5f7fb;border:1px solid var(--fp-border,#e3e8f0);padding:9px 12px;border-radius:13px;border-bottom-left-radius:4px;font-size:13px;line-height:1.5}' +
+    '.fp-asst-t{font-size:11px;font-weight:700;color:var(--fp-muted,#5a6577);text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}' +
+    '.fp-asst-v{font-size:14px;font-weight:800;color:var(--fp-primary,#0b1220)}' +
+    '.fp-asst-lst{list-style:none;margin:7px 0 0;padding:0}.fp-asst-lst li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--fp-border,#e3e8f0);font-size:12.5px}.fp-asst-lst li:first-child{border-top:none}' +
+    '.fp-asst-pill{font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:9999px;white-space:nowrap}.fp-asst-pill.r{background:#fef2f2;color:#b91c1c}.fp-asst-pill.o{background:#fff7ed;color:#c2410c}' +
+    '.fp-asst-src{margin-top:6px;font-size:10.5px;color:var(--fp-muted,#5a6577);font-style:italic}' +
+    '.fp-asst-link{display:inline-flex;margin-top:8px;font-size:12px;font-weight:700;color:var(--fp-accent);text-decoration:none}' +
+    '.fp-asst-foot{padding:10px 12px;border-top:1px solid var(--fp-border,#e3e8f0);background:var(--fp-surface,#fff)}' +
+    '.fp-asst-inp{display:flex;align-items:center;gap:8px;border:1.5px solid var(--fp-border,#e3e8f0);border-radius:12px;padding:5px 5px 5px 12px;background:#fff}' +
+    '.fp-asst-inp input{flex:1;border:none;outline:none;font-size:13px;background:transparent;color:var(--fp-text,#111a2b)}' +
+    '.fp-asst-send{width:34px;height:34px;border-radius:9px;background:var(--fp-accent);color:#fff;border:none;cursor:pointer;font-size:17px;flex-shrink:0}' +
+    '.fp-asst-send:disabled{opacity:.5;cursor:default}' +
+    '.fp-asst-cap{text-align:center;font-size:10px;color:var(--fp-muted,#5a6577);margin-top:7px}' +
+    '@media(max-width:560px){#fp-asst-panel{right:0;left:0;bottom:0;top:0;width:100vw;max-width:100vw;max-height:100vh;border-radius:0}}' +
+    'body.fp-dark .fp-asst-bulle{background:#0f1a30}body.fp-dark .fp-asst-chip{background:#13203a;color:#e8eefa}body.fp-dark .fp-asst-inp{background:#0f1a30}';
+  document.head.appendChild(st);
+};
+FP.injectAssistant = function () {
+  try {
+    if (document.getElementById('fp-asst-fab') || !document.body) return;
+    const path = location.pathname;
+    if (/login|brochure|prix|logos|carte|avis|demo|kit-commercial|guide|manuel|aide|ecran|reserver/i.test(path)) return;
+    FP.assistant._css();
+    const esc = FP.esc || (s => s);
+    const fab = document.createElement('button');
+    fab.type = 'button'; fab.id = 'fp-asst-fab'; fab.title = 'Assistant Parc Pilot'; fab.setAttribute('aria-label', 'Assistant Parc Pilot'); fab.textContent = '✨';
+    const panel = document.createElement('div'); panel.id = 'fp-asst-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Assistant Parc Pilot');
+    const chips = [
+      { q: 'Amendes à payer', label: '💸 Amendes à payer' },
+      { q: 'Coût carburant ce mois', label: '⛽ Coût carburant' },
+      { q: 'CT à venir', label: '🔧 CT à venir' },
+      { q: 'Combien de véhicules', label: '🚗 Taille de la flotte' },
+      { q: 'Qui a le plus d’amendes', label: '🏆 Conducteurs' },
+    ];
+    panel.innerHTML =
+      '<div class="fp-asst-hd"><div class="sp">✨</div><div><b>Assistant Parc Pilot</b><span class="s">Pose une question sur ta flotte</span></div><button class="fp-asst-x" id="fp-asst-x" aria-label="Fermer">×</button></div>' +
+      '<div class="fp-asst-body" id="fp-asst-body"><div class="fp-asst-chips" id="fp-asst-chips">' +
+        chips.map(c => '<button class="fp-asst-chip" data-q="' + esc(c.q) + '">' + esc(c.label) + '</button>').join('') +
+      '</div></div>' +
+      '<div class="fp-asst-foot"><div class="fp-asst-inp"><input id="fp-asst-input" type="text" autocomplete="off" placeholder="Pose ta question… (ex. « coût du AB-123-CD »)"><button class="fp-asst-send" id="fp-asst-send" aria-label="Envoyer">↑</button></div>' +
+      '<div class="fp-asst-cap">🔒 Tes données restent privées — les chiffres viennent de Parc Pilot.</div></div>';
+    document.body.appendChild(fab); document.body.appendChild(panel);
+
+    const body = panel.querySelector('#fp-asst-body');
+    const input = panel.querySelector('#fp-asst-input');
+    const send = panel.querySelector('#fp-asst-send');
+    const open = () => { panel.classList.add('open'); fab.style.display = 'none'; setTimeout(() => { try { input.focus(); } catch (e) {} }, 60); };
+    const close = () => { panel.classList.remove('open'); fab.style.display = 'flex'; };
+    fab.addEventListener('click', open);
+    panel.querySelector('#fp-asst-x').addEventListener('click', close);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel.classList.contains('open')) { close(); } });
+
+    let busy = false;
+    const submit = async (q) => {
+      q = String(q || '').trim(); if (!q || busy) return;
+      busy = true; send.disabled = true;
+      const u = document.createElement('div'); u.className = 'fp-asst-u'; u.innerHTML = '<div>' + esc(q) + '</div>'; body.appendChild(u);
+      const wait = document.createElement('div'); wait.className = 'fp-asst-a'; wait.innerHTML = '<div class="fp-asst-bulle">…</div>'; body.appendChild(wait);
+      body.scrollTop = body.scrollHeight;
+      let ans = null; try { ans = await FP.assistant.ask(q); } catch (e) { ans = { ok: false, message: 'Erreur — réessaie.' }; }
+      wait.outerHTML = FP.assistant._renderAnswer(ans);
+      body.scrollTop = body.scrollHeight;
+      busy = false; send.disabled = false; try { input.focus(); } catch (e) {}
+    };
+    send.addEventListener('click', () => { const q = input.value; input.value = ''; submit(q); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const q = input.value; input.value = ''; submit(q); } });
+    body.addEventListener('click', (e) => { const c = e.target.closest('.fp-asst-chip'); if (c) submit(c.getAttribute('data-q')); });
+  } catch (e) { /* l'assistant ne doit jamais casser une page */ }
+};
+// ===== fin ASSISTANT IA =====
+
 // ===== GOOGLE MAPS — Geocoding & autocomplétion d'adresse (passerelle serveur google-maps) =====
 // Tout passe par l'Edge Function `google-maps` : la clé reste côté serveur et chaque appel est COMPTÉ
 // (coupure 90 %). DORMANT tant qu'aucune clé n'est posée (ping → configured:false) : les helpers ne
@@ -28760,6 +29091,7 @@ document.addEventListener('DOMContentLoaded', () => {
   FP.injectLogoutButton();
   // Confort transversal : bouton « + » flottant, ouverture directe #add, vue mobile en cartes, tour guidé
   FP.injectQuickAdd();
+  FP.injectAssistant();
   FP.handleQuickAddHash();
   FP.mobileCardify(document);
   window.addEventListener('fp:data-ready', () => { try { FP.mobileCardify(document); } catch (e) {} });

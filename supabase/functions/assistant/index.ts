@@ -1,0 +1,156 @@
+// ============================================================
+//  Edge Function : assistant
+//  Repli IA de l'assistant « langage naturel » de Parc Pilot.
+//
+//  RÔLE STRICT : traduire une question libre en une INTENTION (routeur). L'IA ne
+//  calcule et ne renvoie AUCUN chiffre — c'est le CLIENT qui calcule la réponse
+//  avec ses helpers canoniques (source unique). Ici on reçoit la question + le
+//  catalogue d'intentions, on renvoie { intent, plaque, nom, periode }.
+//
+//  - Garde la clé IA côté serveur. N'accepte que les utilisateurs connectés (JWT).
+//  - Compté dans le PLAFOND IA par société (fp_ia_consommer) : 1 unité par
+//    question interprétée. FAIL-OPEN : toute erreur de quota → on interprète quand
+//    même (le repli IA ne doit pas « bloquer » bêtement), SAUF refus explicite du
+//    plafond → on renvoie { plafond:true } et le client propose les suggestions.
+//  Secrets : ANTHROPIC_API_KEY (requis pour le repli), ANTHROPIC_MODEL (option).
+// ============================================================
+
+const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+const MODELS = (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5,claude-haiku-4-5-20251001,claude-3-5-sonnet-20241022,claude-3-5-sonnet-latest")
+  .split(",").map((s) => s.trim()).filter(Boolean);
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+function json(body: unknown, status?: number) {
+  return new Response(JSON.stringify(body), { status: status || 200, headers: { ...CORS, "content-type": "application/json" } });
+}
+function extractJson(txt: string): Record<string, unknown> | null {
+  if (!txt) return null;
+  const m = txt.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try { return JSON.parse(m[0]); } catch (_) { return null; }
+}
+
+const IA_PLAFOND_DEFAUT = 1000;
+// Réserve 1 unité de quota IA (plafond par société). { autorise:boolean }. FAIL-OPEN.
+async function reserverQuotaIA(callerId: string, destSociete: string) {
+  try {
+    const SUPA = Deno.env.get("SUPABASE_URL");
+    const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!SUPA || !SERVICE || !callerId) return { autorise: true };
+    const H = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
+    let profSoc = "", isCeo = false;
+    try {
+      const pr = await fetch(`${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe,role,is_admin`, { headers: H });
+      const rows = pr.ok ? (await pr.json().catch(() => [])) : [];
+      const p = Array.isArray(rows) ? rows[0] : null;
+      profSoc = String((p && p.societe) || "").trim();
+      isCeo = !!(p && (p.is_admin === true || String(p.role || "").toLowerCase() === "ceo"));
+    } catch (_) { /* fail-open */ }
+    const societe = (isCeo && destSociete.trim()) ? destSociete.trim() : profSoc;
+    if (!societe) return { autorise: true };
+    let plafond = IA_PLAFOND_DEFAUT;
+    try {
+      const lire = async (id: string) => {
+        const r = await fetch(`${SUPA}/rest/v1/app_settings?id=eq.${encodeURIComponent(id)}&select=data`, { headers: H });
+        const rows = r.ok ? (await r.json().catch(() => [])) : [];
+        const d = Array.isArray(rows) && rows[0] ? rows[0].data : null;
+        const v = d && (d.iaPlafondMensuel ?? d.iaPlafond);
+        return (v != null && Number.isFinite(Number(v))) ? Math.max(0, Math.floor(Number(v))) : null;
+      };
+      let p = await lire(societe);
+      if (p == null && societe === "PXP") p = await lire("global");
+      if (p != null) plafond = p;
+    } catch (_) { /* défaut */ }
+    if (!plafond || plafond <= 0) return { autorise: true };
+    const rpc = await fetch(`${SUPA}/rest/v1/rpc/fp_ia_consommer`, {
+      method: "POST", headers: { ...H, "content-type": "application/json" },
+      body: JSON.stringify({ p_societe: societe, p_unites: 1, p_plafond: plafond }),
+    });
+    if (!rpc.ok) return { autorise: true };
+    const out = await rpc.json().catch(() => null);
+    const row = Array.isArray(out) ? out[0] : out;
+    if (!row || typeof row.autorise !== "boolean") return { autorise: true };
+    return { autorise: row.autorise };
+  } catch (_) { return { autorise: true }; }
+}
+
+async function callClaude(key: string, prompt: string) {
+  for (const model of MODELS) {
+    try {
+      const res = await fetch(ANTHROPIC_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model, max_tokens: 200, messages: [{ role: "user", content: prompt }] }),
+      });
+      if (res.status === 404) continue; // modèle indisponible → suivant
+      if (!res.ok) { const t = await res.text().catch(() => ""); return { ok: false, err: "HTTP " + res.status + " " + t.slice(0, 120) }; }
+      const j = await res.json().catch(() => null);
+      const txt = (j && Array.isArray(j.content)) ? j.content.map((b: Record<string, unknown>) => (b && b.type === "text" ? String(b.text || "") : "")).join(" ") : "";
+      return { ok: true, txt, model };
+    } catch (e) { return { ok: false, err: (e as Error).message }; }
+  }
+  return { ok: false, err: "aucun modèle disponible" };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    const reqH = req.headers.get("Access-Control-Request-Headers") || CORS["Access-Control-Allow-Headers"];
+    return new Response("ok", { headers: { ...CORS, "Access-Control-Allow-Headers": reqH } });
+  }
+  try {
+    if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+    const auth = req.headers.get("Authorization") || "";
+    if (!auth.startsWith("Bearer ")) return json({ error: "unauthorized" }, 401);
+    let callerId = "";
+    const token = auth.replace(/^Bearer\s+/i, "").trim();
+    const SUPA = Deno.env.get("SUPABASE_URL"); const ANON = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!SUPA || !ANON) return json({ error: "unauthorized" }, 401);
+    try {
+      const u = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${token}`, apikey: ANON } });
+      if (!u.ok) return json({ error: "unauthorized" }, 401);
+      const uj = await u.json().catch(() => null);
+      callerId = (uj && (uj.id || (uj.user && uj.user.id))) || "";
+    } catch (_) { return json({ error: "unauthorized" }, 401); }
+
+    const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!anthropicKey) return json({ intent: "unknown", raison: "IA non configurée" }, 200);
+
+    let payload: Record<string, unknown> = {};
+    try { payload = await req.json(); } catch (_) { return json({ error: "corps invalide" }, 400); }
+    const question = String(payload.question || "").slice(0, 400).trim();
+    if (!question) return json({ intent: "unknown" }, 200);
+    const catalogue = Array.isArray(payload.catalogue) ? payload.catalogue : [];
+
+    // Plafond IA par société (1 unité/question). Refus explicite → le client affiche les suggestions.
+    const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
+    if (q && q.autorise === false) return json({ intent: "unknown", plafond: true }, 200);
+
+    const liste = catalogue.map((c: Record<string, unknown>) => "- " + String(c.id) + " : " + String(c.desc || "")).join("\n");
+    const prompt = [
+      "Tu es un ROUTEUR d'intentions pour une application de gestion de flotte automobile. Tu ne calcules RIEN.",
+      "Voici les intentions possibles (id : description) :",
+      liste,
+      "",
+      "Question de l'utilisateur : « " + question + " »",
+      "",
+      "Réponds UNIQUEMENT par un objet JSON valide, sans texte autour :",
+      '{ "intent": "<un id EXACT de la liste, ou \\"unknown\\" si aucune ne correspond>", "plaque": "<immatriculation citée ou null>", "nom": "<nom/prénom de conducteur cité ou null>", "periode": "<période citée en texte: ex novembre, ce mois, mois dernier, 2026, ou null>" }',
+      "N'invente aucune valeur. Si l'immatriculation, le nom ou la période ne sont pas dans la question, mets null.",
+    ].join("\n");
+
+    const r = await callClaude(anthropicKey, prompt);
+    if (!r.ok) return json({ intent: "unknown", erreur: r.err }, 200);
+    const fields = extractJson(r.txt || "");
+    if (!fields || !fields.intent) return json({ intent: "unknown" }, 200);
+    const ids = new Set(catalogue.map((c: Record<string, unknown>) => String(c.id)));
+    const intent = ids.has(String(fields.intent)) ? String(fields.intent) : "unknown";
+    const clean = (x: unknown) => { const s = (x == null ? "" : String(x)).trim(); return (!s || s.toLowerCase() === "null") ? null : s.slice(0, 80); };
+    return json({ intent, plaque: clean(fields.plaque), nom: clean(fields.nom), periode: clean(fields.periode), model: r.model }, 200);
+  } catch (e) {
+    return json({ intent: "unknown", erreur: (e as Error).message }, 200);
+  }
+});
