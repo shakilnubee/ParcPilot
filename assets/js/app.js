@@ -6239,6 +6239,42 @@ FP.prestaFacturePeriode = function (mois) {
 };
 /*</prestadesc>*/
 
+/*<fiabfacture>*/
+// ⚠️ FIABILITÉ D'UNE FACTURE PRESTATAIRE — SOURCE UNIQUE (🟢🟠🔴). Rapproche la somme du DÉTAIL par
+// transaction (total_conso_tx d'un même n° de facture) du TOTAL de la facture. Le client doit voir d'un
+// coup d'œil si les chiffres se recoupent, SANS refaire le calcul lui-même. Niveaux :
+//   • ok   🟢 « Vérifié »      : détail présent et somme ≈ total (écart ≤ tolérance ; un petit manque =
+//                                frais de gestion non ventilés, toléré jusqu'à max(2 €, 5 %)).
+//   • partiel 🟠 « À compléter »: détail présent mais une partie du montant n'est pas ventilée (manque
+//                                > tolérance) — le total facture reste juste, la ventilation est incomplète.
+//   • sans-detail 🟠 « Sans détail » : aucune transaction (facture récapitulative) — comptée, non ventilée.
+//   • incoherent 🔴 « Incohérent »  : la somme du détail DÉPASSE le total facture (> tolérance) → suspicion
+//                                de doublon / sur-comptage à vérifier.
+// `detailSum` = somme des montants TTC des transactions ; `nTx` = nombre de transactions ; `ttc` = total facture.
+FP.fiabiliteFacture = function (o) {
+  o = o || {};
+  var ttc = Number(o.ttc) || 0;
+  var sum = Number(o.detailSum) || 0;
+  var nTx = Number(o.nTx) || 0;
+  var tolHaut = Math.max(0.02, ttc * 0.005);          // détail > facture : quasi-zéro toléré (arrondis)
+  var tolBas = Math.max(2, ttc * 0.05);               // manque toléré (frais de gestion non ventilés)
+  var ecart = +(sum - ttc).toFixed(2);                // >0 = détail dépasse ; <0 = détail manque
+  var niveau, label;
+  if (nTx === 0) { niveau = 'sans-detail'; label = 'Sans détail'; }
+  else if (ecart > tolHaut) { niveau = 'incoherent'; label = 'Incohérent'; }
+  else if (-ecart > tolBas) { niveau = 'partiel'; label = 'À compléter'; }
+  else { niveau = 'ok'; label = 'Vérifié'; }
+  var M = {
+    ok:          { emoji: '🟢', couleur: '#16a34a', bg: '#f0fdf4', bord: '#bbf7d0' },
+    partiel:     { emoji: '🟠', couleur: '#b45309', bg: '#fffbeb', bord: '#fde68a' },
+    'sans-detail': { emoji: '🟠', couleur: '#b45309', bg: '#fffbeb', bord: '#fde68a' },
+    incoherent:  { emoji: '🔴', couleur: '#dc2626', bg: '#fef2f2', bord: '#fecaca' }
+  };
+  var st = M[niveau];
+  return { niveau: niveau, label: label, emoji: st.emoji, couleur: st.couleur, bg: st.bg, bord: st.bord, ecart: ecart, detailSum: +sum.toFixed(2), ttc: +ttc.toFixed(2), nTx: nTx };
+};
+/*</fiabfacture>*/
+
 // Détecte les consos survenues PENDANT un congé (interdit). `txList` = transactions DATÉES
 // { conducteur (nom), carte, plaque, dateTx:'AAAA-MM-JJ', categorie, montantTtc, produit }. Par défaut
 // on regarde TOUS les types de conso (carburant, péage, boutique, lavage…) ; `opts.categories` restreint.
