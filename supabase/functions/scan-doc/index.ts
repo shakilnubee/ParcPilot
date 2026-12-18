@@ -23,7 +23,7 @@
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const OPENAI_URL = "https://api.openai.com/v1/responses";
 // Modèles Claude essayés dans l'ordre (1er accepté gardé). Surcharge : secret ANTHROPIC_MODEL.
-const MODELS = (Deno.env.get("ANTHROPIC_MODEL") || "claude-sonnet-5,claude-haiku-4-5-20251001,claude-3-5-sonnet-20241022,claude-3-5-sonnet-latest")
+const MODELS = (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5,claude-sonnet-5,claude-haiku-4-5-20251001,claude-3-5-sonnet-20241022,claude-3-5-sonnet-latest")
   .split(",").map((s) => s.trim()).filter(Boolean);
 // Modèles OpenAI essayés dans l'ordre. Surcharge : secret OPENAI_MODEL.
 const OPENAI_MODELS = (Deno.env.get("OPENAI_MODEL") || "gpt-4o,gpt-4o-mini")
