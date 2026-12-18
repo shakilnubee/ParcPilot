@@ -17944,11 +17944,21 @@ FP.ulysApi = (function () {
         if (_ht != null && _tva != null && _ttc != null && Math.abs((_ht + _tva) - _ttc) > 0.02) {
           console.warn('[ulys import] HT+TVA≠TTC pour', inv.invoiceId, { ht: _ht, tva: _tva, ttc: _ttc });
         }
+        // DÉSIGNATION + DATE CANONIQUES (source unique FP.prestaFactureDesc) → MÊME libellé que l'import natif
+        // (« Péages Ulys — Mois Année »). `date` = période (1er du mois de conso) ; `dateFacture` = vraie date
+        // d'émission du PDF (conservée à part, jamais maquillée). Ulys : mois de facture = mois de consommation.
+        const _uMois = String(inv.invoiceDate || '').slice(0, 7);
+        const _uReal = String(inv.invoiceDate || '').slice(0, 10);
+        const _uDesc = (inv.invoiceType === 'ELEC')
+          ? ('Recharge électrique Ulys' + (FP.moisLabelFr && _uMois ? ' — ' + FP.moisLabelFr(_uMois) : ''))
+          : (FP.prestaFactureDesc ? FP.prestaFactureDesc({ prestaNom: 'Ulys', categorie: 'peage', mois: _uMois }) : 'Péages Ulys (télépéage)');
         const rec = {
           id: 'ULYS-' + inv.invoiceId, societe: soc,
-          date: String(inv.invoiceDate || '').slice(0, 10), fournisseur: 'Ulys', numeroFacture: inv.invoiceId,
+          date: (FP.prestaFacturePeriode && FP.prestaFacturePeriode(_uMois)) || _uReal,
+          dateFacture: _uReal || null,
+          fournisseur: 'Ulys', numeroFacture: inv.invoiceId,
           montantHT: _ht, montantTVA: _tva, montantTTC: _ttc,
-          description: inv.invoiceType === 'ELEC' ? 'Recharge électrique Ulys' : 'Péages Ulys (télépéage)', type: 'ulys'
+          description: _uDesc, type: 'ulys'
         };
         // Anti-doublon : SOURCE UNIQUE `FP.dupe` (règle d'identité facture = n° + TTC, sinon fournisseur+TTC+date),
         // en plus du garde rapide par invoiceId → attrape aussi une même facture déjà entrée par une autre voie.
