@@ -1434,8 +1434,33 @@
   function rapFactById() { const m = {}; (data.factures || []).forEach(f => { m[f.id] = f; }); return m; }
   const RAP_LBL = { 'doublon-ttc-diff': 'Doublon (TTC ≠)', 'doublon-dedup': 'Ligne en double', 'ht-tva-ttc': 'HT+TVA≠TTC', 'sans-pdf': 'Sans pièce', 'detail-global': 'Détail ≠ total', 'pdf-ecart': 'PDF ≠ enregistré', 'pdf-illisible': 'PDF illisible', 'pdf-ok': 'PDF conforme' };
   const RAP_GRAV = { risque: { c: '#B91C1C', bg: '#FEF2F2', t: '🔴 Risque' }, avertissement: { c: '#B45309', bg: '#FFFBEB', t: '🟠 À vérifier' }, info: { c: '#1D4ED8', bg: '#EFF6FF', t: '🔵 Info' }, ok: { c: '#047857', bg: '#ECFDF5', t: '🟢 OK' } };
+  // Détail prestataire (conso) dédoublonné → somme TTC par n° de facture, pour le contrôle « détail ≠ total ».
+  //   Chargé en différé (à l'ouverture de l'onglet). Dédoublonnage par (n°, carte, date, montant) pour ne
+  //   JAMAIS gonfler le total détail avec des transactions importées en double (cf. incidents Ulys/DKV passés).
+  async function rapLoadTx() {
+    if (rapState.txLoaded) return; rapState.txLoaded = true;
+    try {
+      if (!(window.FP && FP.selectAllPaged)) return;
+      const soc = FP.activeSociete ? FP.activeSociete() : null;
+      const inSoc = x => !soc || soc === '__all__' || (x && (x.societe ? String(x.societe) === soc : soc === 'PXP'));
+      const r = await FP.selectAllPaged('total_conso_tx', null, 'id', 'facnum,carte,date_tx,montant_ttc,societe');
+      const rows = ((r && r.data) || []).filter(inSoc);
+      const num = (FP.dupe && FP.dupe._n) ? FP.dupe._n : (v => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''));
+      const seen = {}, byNum = {};
+      rows.forEach(t => {
+        const k = num(t.facnum); if (!k) return;
+        const ttc = Number(t.montantTtc != null ? t.montantTtc : t.montant_ttc) || 0;
+        const d = String(t.dateTx != null ? t.dateTx : t.date_tx || '').slice(0, 10);
+        const dk = k + '|' + (t.carte || '') + '|' + d + '|' + rapN2(ttc);
+        if (seen[dk]) return; seen[dk] = 1;                 // une transaction comptée une seule fois
+        byNum[k] = (byNum[k] || 0) + ttc;
+      });
+      rapState.txByNum = byNum;
+      renderRappro();                                        // ré-affiche avec le contrôle détail↔total actif
+    } catch (e) { /* silencieux : le contrôle détail↔total reste simplement inactif */ }
+  }
   function rapConstatsAll() {
-    const base = (window.FP && FP.rapprochement) ? FP.rapprochement.controlesBase(data.factures || []) : [];
+    const base = (window.FP && FP.rapprochement) ? FP.rapprochement.controlesBase(data.factures || [], { txByNum: rapState.txByNum || null }) : [];
     Object.keys(rapState.pdf).forEach(id => {
       const r = rapState.pdf[id]; if (!r) return;
       if (r.status === 'ecart') base.push({ gravite: 'risque', code: 'pdf-ecart', ids: [id], numero: r.numero, message: 'PDF relu : TTC lu ' + rapEuro(r.ttcLu) + ' ≠ enregistré ' + rapEuro(r.ttcStored), montant: r.ttcStored, ecart: rapN2(r.ttcLu - r.ttcStored) });
@@ -1516,6 +1541,7 @@
       const br = document.getElementById('rap-relire'); if (br) br.addEventListener('click', rapRelirePdf);
       const be = document.getElementById('rap-export'); if (be) be.addEventListener('click', rapExport);
       try { if (window.FP && FP.filterResetButton) FP.filterResetButton(document.getElementById('rap-filterbar'), { onReset: () => { rapState.presta = ''; rapState.mois = ''; rapState.grav = ''; renderRappro(); } }); } catch (e) {}
+      rapLoadTx();   // charge la conso (détail prestataire) en différé → active le contrôle « détail ≠ total »
     }
     const all = rapConstatsAll();
     const count = (g) => all.filter(c => c.gravite === g).length;
