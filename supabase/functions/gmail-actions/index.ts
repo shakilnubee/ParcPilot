@@ -133,7 +133,7 @@ function parseFull(msg: any) {
 //  scan-doc) pour n'en extraire QUE les plaques, et on ne garde QUE celles CONNUES de la société. Le mail
 //  n'entre dans la file que si une plaque connue est réellement lue → les mails hors flotte restent dehors.
 //  Best-effort, borné (taille PDF, 1re pièce) : toute erreur ⇒ null (comportement d'avant).
-const ANTHROPIC_PLAQUE_MODELS = (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-4-5-20251001,claude-3-5-sonnet-20241022,claude-3-5-sonnet-latest").split(",").map((s) => s.trim()).filter(Boolean);
+const ANTHROPIC_PLAQUE_MODELS = (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5,claude-haiku-4-5-20251001,claude-3-5-sonnet-20241022,claude-3-5-sonnet-latest").split(",").map((s) => s.trim()).filter(Boolean);
 const PLAQUE_PROMPT = "Tu lis un document de flotte automobile (facture, rapport de contrôle, courrier). Donne UNIQUEMENT un objet JSON { \"plaques\": [ ... ] } listant TOUTES les plaques d'immatriculation françaises visibles (format AA-123-BB ou variantes). N'invente rien : si aucune plaque, renvoie { \"plaques\": [] }. Aucun texte autour du JSON.";
 
 async function fetchAttachmentBase64(access: string, messageId: string, attachmentId: string, maxBytes: number): Promise<string | null> {
