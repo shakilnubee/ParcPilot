@@ -117,40 +117,62 @@ Deno.serve(async (req) => {
     } catch (_) { return json({ error: "unauthorized" }, 401); }
 
     const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
-    if (!anthropicKey) return json({ intent: "unknown", raison: "IA non configurée" }, 200);
+    if (!anthropicKey) return json({ op: "unknown", raison: "IA non configurée" }, 200);
 
     let payload: Record<string, unknown> = {};
     try { payload = await req.json(); } catch (_) { return json({ error: "corps invalide" }, 400); }
     const question = String(payload.question || "").slice(0, 400).trim();
-    if (!question) return json({ intent: "unknown" }, 200);
+    if (!question) return json({ op: "unknown" }, 200);
     const catalogue = Array.isArray(payload.catalogue) ? payload.catalogue : [];
 
     // Plafond IA par société (1 unité/question). Refus explicite → le client affiche les suggestions.
     const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
-    if (q && q.autorise === false) return json({ intent: "unknown", plafond: true }, 200);
+    if (q && q.autorise === false) return json({ op: "unknown", plafond: true }, 200);
 
-    const liste = catalogue.map((c: Record<string, unknown>) => "- " + String(c.id) + " : " + String(c.desc || "")).join("\n");
+    const memoire = Array.isArray(payload.memoire) ? payload.memoire : [];
+    const liste = catalogue.map((c: Record<string, unknown>) => {
+      const ent: string[] = [];
+      if (c.plaque) ent.push("plaque"); if (c.marque) ent.push("marque"); if (c.fournisseur) ent.push("fournisseur");
+      if (c.nom) ent.push("nom"); if (c.periode) ent.push("periode"); if (c.statut) ent.push("statut");
+      return "- " + String(c.id) + " : " + String(c.desc || "") + (ent.length ? "  [entités: " + ent.join(", ") + "]" : "");
+    }).join("\n");
+    const histo = memoire.length
+      ? "\nContexte de la conversation (du plus ancien au plus récent), pour résoudre les questions de suivi (« qui les conduit », « et cette année ? », « lequel ») :\n" +
+        memoire.map((t: Record<string, unknown>) => "  • Q: " + String(t.q || "") + (t.op ? "  → op=" + String(t.op) : "") + (t.filtres ? "  filtres=" + JSON.stringify(t.filtres) : "")).join("\n") + "\n"
+      : "";
     const prompt = [
-      "Tu es un ROUTEUR d'intentions pour une application de gestion de flotte automobile. Tu ne calcules RIEN.",
-      "Voici les intentions possibles (id : description) :",
-      liste,
+      "Tu es le planificateur d'un assistant de gestion de flotte automobile. Tu COMPRENDS la question de l'utilisateur",
+      "(fautes d'orthographe, abréviations, langage familier, synonymes, phrases incomplètes, majuscules/minuscules) et tu la traduis",
+      "en une OPÉRATION + des ENTITÉS. Tu ne calcules RIEN et tu n'inventes RIEN : les chiffres sont calculés ailleurs.",
       "",
-      "Question de l'utilisateur : « " + question + " »",
+      "Opérations possibles (id : description [entités utiles]) :",
+      liste,
+      histo,
+      "Question actuelle : « " + question + " »",
       "",
       "Réponds UNIQUEMENT par un objet JSON valide, sans texte autour :",
-      '{ "intent": "<un id EXACT de la liste, ou \\"unknown\\" si aucune ne correspond>", "plaque": "<immatriculation citée ou null>", "nom": "<nom/prénom de conducteur cité ou null>", "fournisseur": "<nom du fournisseur/prestataire cité (ex. Total, DKV, Ulys, un garage) ou null>", "periode": "<période citée en texte: ex novembre, ce mois, mois dernier, 2026, ou null>" }',
-      "N'invente aucune valeur. Si l'immatriculation, le nom, le fournisseur ou la période ne sont pas dans la question, mets null.",
+      '{ "op": "<id EXACT d\'une opération, ou \\"unknown\\" si vraiment aucune ne convient>",',
+      '  "marque": "<marque de véhicule citée (ex. BYD, Tesla) ou null>",',
+      '  "plaque": "<immatriculation citée ou null>",',
+      '  "nom": "<nom/prénom de conducteur cité ou null>",',
+      '  "fournisseur": "<fournisseur cité (Total, DKV, Ulys, Sanef, un garage) ou null>",',
+      '  "statut": "<pour les amendes: apayer | payee | recues ; sinon null>",',
+      '  "periode": "<période citée en texte: ex septembre, ce mois, mois dernier, 3 derniers mois, depuis janvier, 2026, ou null>" }',
+      "Pour une question de SUIVI, réutilise les entités du contexte ci-dessus (ex. après « combien de BYD », « qui les conduit » = les véhicules BYD).",
+      "Mets null pour toute entité absente. N'invente aucune valeur.",
     ].join("\n");
 
     const r = await callClaude(anthropicKey, prompt);
-    if (!r.ok) return json({ intent: "unknown", erreur: r.err }, 200);
+    if (!r.ok) return json({ op: "unknown", erreur: r.err }, 200);
     const fields = extractJson(r.txt || "");
-    if (!fields || !fields.intent) return json({ intent: "unknown" }, 200);
+    const opRaw = fields && (fields.op || fields.intent);
+    if (!fields || !opRaw) return json({ op: "unknown" }, 200);
     const ids = new Set(catalogue.map((c: Record<string, unknown>) => String(c.id)));
-    const intent = ids.has(String(fields.intent)) ? String(fields.intent) : "unknown";
+    const op = ids.has(String(opRaw)) ? String(opRaw) : "unknown";
     const clean = (x: unknown) => { const s = (x == null ? "" : String(x)).trim(); return (!s || s.toLowerCase() === "null") ? null : s.slice(0, 80); };
-    return json({ intent, plaque: clean(fields.plaque), nom: clean(fields.nom), fournisseur: clean(fields.fournisseur), periode: clean(fields.periode), model: r.model }, 200);
+    const st = clean(fields.statut); const stOk = st && ["apayer", "payee", "recues"].includes(st.toLowerCase()) ? st.toLowerCase() : null;
+    return json({ op, marque: clean(fields.marque), plaque: clean(fields.plaque), nom: clean(fields.nom), fournisseur: clean(fields.fournisseur), statut: stOk, periode: clean(fields.periode), model: r.model }, 200);
   } catch (e) {
-    return json({ intent: "unknown", erreur: (e as Error).message }, 200);
+    return json({ op: "unknown", erreur: (e as Error).message }, 200);
   }
 });
