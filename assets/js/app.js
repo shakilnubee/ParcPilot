@@ -11315,6 +11315,8 @@ FP.geo = {
   async ping() { try { const d = await this._invoke({ action: 'ping' }); this._configured = !!(d && d.configured); return this._configured; } catch (e) { return false; } },
   async geocode(q) { if (!String(q || '').trim()) return { ok: false }; return this._invoke({ action: 'geocode', q: String(q) }); },
   async autocomplete(q, pays) { if (!String(q || '').trim()) return { ok: true, suggestions: [] }; return this._invoke({ action: 'autocomplete', q: String(q), pays: pays || 'fr' }); },
+  // Lieux à proximité d'un point (Places Nearby, via la passerelle comptée). type ∈ 'garage'|'station'|'borne'.
+  async nearby(lat, lng, opts) { opts = opts || {}; if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return { ok: false }; return this._invoke({ action: 'nearby', lat: Number(lat), lng: Number(lng), type: opts.type || 'garage', rayon: opts.rayon || 8000 }); },
 };
 // Attache une autocomplétion d'adresse sur un <input> (dormante tant que la clé n'est pas posée).
 // Débounce 350 ms, menu au style du site, résultats via la passerelle (donc comptés). onPick(suggestion).
@@ -11367,6 +11369,104 @@ FP.adresseAutocomplete = function (input, opts) {
     }
   });
 })();
+
+// ===== GARAGES / LIEUX À PROXIMITÉ (Places Nearby via passerelle comptée) — composant réutilisable =====
+// Modale : « 📍 Autour de moi » (géoloc navigateur) OU une adresse tapée (autocomplétée) → liste des garages
+// proches (nom, note, distance, adresse) avec « 🧭 Itinéraire » (Google Maps) et « 📞 Appeler ». Dormant tant
+// que la clé Google n'est pas posée (message clair). opts : { titre?, type? ('garage'|'station'|'borne'),
+// adresse? (pré-remplie), lat?, lng? (point de départ connu) }.
+FP.garagesProches = function (opts) {
+  opts = opts || {};
+  var esc = FP.esc || function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
+  var type = opts.type || 'garage';
+  var titre = opts.titre || (type === 'station' ? 'Stations à proximité' : type === 'borne' ? 'Bornes de recharge à proximité' : 'Garages à proximité');
+  var ov = document.createElement('div');
+  ov.id = 'garages-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);z-index:10070;display:flex;align-items:flex-start;justify-content:center;padding:28px 16px;overflow:auto';
+  ov.innerHTML =
+    '<div class="card" style="background:var(--fp-surface,#fff);max-width:560px;width:100%;border-radius:16px;padding:0;overflow:hidden">'
+    + '<div style="display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--fp-border,#e2e8f0)">'
+    + '<div style="font-weight:800;font-size:15px">🔧 ' + esc(titre) + '</div>'
+    + '<button type="button" data-close aria-label="Fermer" style="margin-left:auto;background:none;border:none;cursor:pointer;font-size:20px;color:var(--fp-muted,#64748b)">✕</button></div>'
+    + '<div style="padding:14px 16px">'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">'
+    + '<button type="button" data-geoloc class="btn btn-dark" style="padding:7px 13px;font-size:13px"><i data-lucide="locate-fixed" class="w-4 h-4"></i> Autour de moi</button>'
+    + '<span style="color:var(--fp-muted,#94a3b8);font-size:12px">ou</span>'
+    + '<input type="text" data-adr placeholder="Adresse (ville, rue…)" data-fp-adresse style="flex:1;min-width:160px;padding:8px 11px;border:1px solid var(--fp-border,#e2e8f0);border-radius:9px;font-size:14px;background:var(--fp-surface,#fff);color:var(--fp-text,#111)">'
+    + '<button type="button" data-chercher class="btn btn-outline" style="padding:7px 13px;font-size:13px">Chercher</button>'
+    + '</div>'
+    + '<div data-etat style="margin-top:12px;font-size:13px;color:var(--fp-muted,#64748b)">Indique une adresse ou utilise ta position pour trouver les garages les plus proches.</div>'
+    + '<div data-liste style="margin-top:10px;display:flex;flex-direction:column;gap:8px"></div>'
+    + '</div></div>';
+  document.body.appendChild(ov);
+  var close = function () { try { ov.remove(); } catch (_) {} };
+  ov.addEventListener('click', function (e) { if (e.target === ov || (e.target.closest && e.target.closest('[data-close]'))) close(); });
+  var etat = ov.querySelector('[data-etat]'), liste = ov.querySelector('[data-liste]'), adr = ov.querySelector('[data-adr]');
+  if (opts.adresse) adr.value = opts.adresse;
+  try { if (FP.adresseAutocomplete) FP.adresseAutocomplete(adr, { pays: 'fr' }); } catch (_) {}
+  var busy = false;
+  function setEtat(html) { etat.innerHTML = html; }
+  function fmtDist(m) { if (m == null) return ''; return m < 1000 ? (m + ' m') : ((m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', ',') + ' km'); }
+  function etoiles(n) { if (n == null) return ''; var s = Math.round(n * 2) / 2, out = ''; for (var i = 1; i <= 5; i++) out += (s >= i ? '★' : (s >= i - 0.5 ? '⯪' : '☆')); return out; }
+  function rendre(lieux) {
+    if (!lieux || !lieux.length) { setEtat('Aucun garage trouvé à proximité. Essaie une autre adresse ou agrandis la zone.'); liste.innerHTML = ''; return; }
+    setEtat('<b>' + lieux.length + '</b> résultat' + (lieux.length > 1 ? 's' : '') + ' (du plus proche au plus loin) :');
+    liste.innerHTML = lieux.map(function (g) {
+      var dir = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent((g.lat != null ? g.lat : '') + ',' + (g.lng != null ? g.lng : '')) + (g.placeId ? '&destination_place_id=' + encodeURIComponent(g.placeId) : '');
+      var note = (g.note != null) ? ('<span style="color:#f59e0b;font-size:12px" title="' + g.note + '/5' + (g.avis ? ' · ' + g.avis + ' avis' : '') + '">' + etoiles(g.note) + '</span> <span style="color:var(--fp-muted,#94a3b8);font-size:11px">' + String(g.note).replace('.', ',') + (g.avis ? ' (' + g.avis + ')' : '') + '</span>') : '';
+      var ouvert = (g.ouvert === true) ? '<span style="color:#16a34a;font-size:11px;font-weight:700">● Ouvert</span>' : (g.ouvert === false ? '<span style="color:#dc2626;font-size:11px;font-weight:700">● Fermé</span>' : '');
+      return '<div class="card" style="border:1px solid var(--fp-border,#e2e8f0);border-radius:11px;padding:10px 12px">'
+        + '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><div style="font-weight:700;font-size:14px">' + esc(g.nom) + '</div>'
+        + (g.distanceM != null ? '<span style="color:var(--fp-accent,#2563eb);font-size:12px;font-weight:700">' + fmtDist(g.distanceM) + '</span>' : '') + ' ' + ouvert + '</div>'
+        + (note ? '<div style="margin:2px 0">' + note + '</div>' : '')
+        + '<div style="color:var(--fp-muted,#64748b);font-size:12.5px;margin:2px 0 8px">' + esc(g.adresse) + '</div>'
+        + '<div style="display:flex;gap:7px;flex-wrap:wrap">'
+        + '<a href="' + esc(dir) + '" target="_blank" rel="noopener" class="btn btn-outline" style="padding:4px 11px;font-size:12px;text-decoration:none"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> Itinéraire</a>'
+        + (g.tel ? '<a href="tel:' + esc(g.tel.replace(/\s/g, '')) + '" class="btn btn-outline" style="padding:4px 11px;font-size:12px;text-decoration:none"><i data-lucide="phone" class="w-3.5 h-3.5"></i> ' + esc(g.tel) + '</a>' : '')
+        + '</div></div>';
+    }).join('');
+    try { if (window.lucide) lucide.createIcons(); } catch (_) {}
+  }
+  async function chercher(lat, lng) {
+    if (busy) return; busy = true; liste.innerHTML = '';
+    setEtat('<span style="display:inline-flex;align-items:center;gap:6px"><span class="fp-spin" style="width:14px;height:14px;border:2px solid var(--fp-border,#e2e8f0);border-top-color:var(--fp-accent,#2563eb);border-radius:50%;display:inline-block;animation:fpspin .7s linear infinite"></span> Recherche des garages…</span>');
+    try {
+      var d = await FP.geo.nearby(lat, lng, { type: type });
+      if (d && d.configured === false) { setEtat('🔌 L\'intégration Google Maps n\'est pas encore configurée. (Clé à poser côté serveur.)'); return; }
+      if (d && d.autorise === false) { setEtat('⏳ Limite gratuite mensuelle atteinte pour la recherche de lieux. Réessaie le mois prochain.'); return; }
+      if (!d || d.ok === false) { setEtat('❌ Recherche indisponible : ' + esc((d && d.error) || 'erreur réseau') + '.'); return; }
+      rendre(d.lieux || []);
+    } catch (e) { setEtat('❌ Erreur : ' + esc((e && e.message) || e)); }
+    finally { busy = false; }
+  }
+  function depuisAdresse() {
+    var q = (adr.value || '').trim(); if (!q) { adr.focus(); return; }
+    if (busy) return; busy = true;
+    setEtat('<span style="display:inline-flex;align-items:center;gap:6px"><span class="fp-spin" style="width:14px;height:14px;border:2px solid var(--fp-border,#e2e8f0);border-top-color:var(--fp-accent,#2563eb);border-radius:50%;display:inline-block;animation:fpspin .7s linear infinite"></span> Localisation de l\'adresse…</span>');
+    FP.geo.geocode(q).then(function (g) {
+      busy = false;
+      if (g && g.configured === false) { setEtat('🔌 L\'intégration Google Maps n\'est pas encore configurée.'); return; }
+      if (!g || !g.ok || g.found === false || g.lat == null) { setEtat('Adresse introuvable. Précise la ville.'); return; }
+      chercher(g.lat, g.lng);
+    }).catch(function (e) { busy = false; setEtat('❌ ' + esc((e && e.message) || e)); });
+  }
+  ov.querySelector('[data-chercher]').addEventListener('click', depuisAdresse);
+  adr.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); depuisAdresse(); } });
+  ov.querySelector('[data-geoloc]').addEventListener('click', function () {
+    if (!navigator.geolocation) { setEtat('La géolocalisation n\'est pas disponible sur cet appareil — tape une adresse.'); return; }
+    setEtat('📍 Autorise la localisation dans ton navigateur…');
+    navigator.geolocation.getCurrentPosition(
+      function (pos) { chercher(pos.coords.latitude, pos.coords.longitude); },
+      function (err) { setEtat((err && err.code === 1) ? 'Localisation refusée — tape plutôt une adresse ci-dessus.' : 'Localisation impossible — tape une adresse.'); },
+      { enableHighAccuracy: false, timeout: 9000, maximumAge: 300000 }
+    );
+  });
+  try { if (window.lucide) lucide.createIcons(); } catch (_) {}
+  // Démarrage auto si un point est fourni par l'appelant.
+  if (opts.lat != null && opts.lng != null) chercher(Number(opts.lat), Number(opts.lng));
+  else if (opts.adresse) depuisAdresse();
+  return ov;
+};
 
 // ===== CHAMPS PERSONNALISÉS (par société) — SOURCE UNIQUE =====
 // Définitions dans settings.customFields ; valeurs dans settings.vehCustom / condCustom (keyées par fiche).
