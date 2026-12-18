@@ -24391,7 +24391,7 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
     el.addEventListener('click', e => { if (e.target === el) close(); });
     el.querySelector('#fp-fiche-all').onclick = () => el.querySelectorAll('#fp-fiche-cols input').forEach(i => { i.checked = true; });
     el.querySelector('#fp-fiche-none').onclick = () => el.querySelectorAll('#fp-fiche-cols input').forEach(i => { i.checked = false; });
-    el.querySelector('#fp-fiche-apercu').onclick = openPreview;
+    el.querySelector('#fp-fiche-apercu').onclick = () => openPreview(); // ⚠️ SANS argument : sinon l'objet Event du clic serait pris pour un contexte « explicitC » (→ makeDoc(Event) plante, aperçu jamais ouvert — régression #1475). Le contexte doit venir de ctx() (colonnes cochées + période).
     el.querySelector('#fp-fiche-xlsx').onclick = () => doExport('xlsx');
     el.querySelector('#fp-fiche-csv').onclick = () => doExport('csv');
     el.querySelector('#fp-fiche-fav-save').onclick = saveFav;
