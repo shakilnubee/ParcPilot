@@ -297,6 +297,24 @@ try {
   }
 } catch (e) { warn.push('Garde modèle import non exécuté (' + String(e).slice(0, 80) + ').'); }
 
+// 12) GARDE AUTO-SYNC KB ASSISTANT : assets/js/assistant-kb.json DOIT être régénéré depuis le manuel.
+//     Le copilote explique « comment faire X » à partir du manuel = SOURCE UNIQUE. Si le manuel change sans
+//     régénérer la KB, l'assistant répondrait du périmé → on bloque le déploiement (comme les .min.js).
+try {
+  const mod = await import('./build-assistant-kb.mjs');
+  const kbPath = join(ROOT, 'assets/js/assistant-kb.json');
+  if (!existsSync(kbPath)) {
+    errors.push('assistant-kb.json absent → lance : node scripts/build-assistant-kb.mjs');
+  } else {
+    const { kb, warnings } = mod.buildKb();
+    const want = mod.serialize(kb);
+    const got = readFileSync(kbPath, 'utf8').trim();
+    let gotStable = null; try { gotStable = mod.serialize(JSON.parse(got)); } catch (_) {}
+    if (gotStable !== want) errors.push('assistant-kb.json PÉRIMÉ (désynchronisé du manuel) → relance : node scripts/build-assistant-kb.mjs');
+    for (const w of (warnings || [])) if (/Route inexistante/.test(w)) errors.push('KB assistant : ' + w);
+  }
+} catch (e) { warn.push('Garde KB assistant non exécuté (' + String(e).slice(0, 80) + ').'); }
+
 // -- rapport --
 if (warn.length) for (const w of warn) console.log(`⚠️  ${w}`);
 if (errors.length) {
@@ -305,4 +323,4 @@ if (errors.length) {
   console.error('\nCorrige avant de déployer.');
   process.exit(1);
 }
-console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, RGPD data.js, identité 2 champs, Voir-tout, confirm natif).');
+console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, RGPD data.js, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro).');
