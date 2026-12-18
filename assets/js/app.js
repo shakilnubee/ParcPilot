@@ -11500,6 +11500,18 @@ FP.assistant._plan = function (question, ctx) {
     // élisions sans apostrophe (« doctobre », « dexploitation », « lassurance ») → on réinsère l'espace
     .replace(/\bd(octobre|novembre|decembre|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|exploitation)\b/g, 'd $1')
     .replace(/\bl(assurance|amende|an)\b/g, 'l $1');
+  // --- AIDE FONCTIONNELLE (« comment faire X », « où trouver Y ») → base de connaissances (manuel). ---
+  //  Priorité quand la question est clairement EXPLICATIVE ou de localisation ; sinon les ops « données »
+  //  (combien / montant / coût…) gardent la main.
+  const COUNT_RE = /\b(combien|nombre|cb|montant|cout|coute|coutent|total du|liste|quels|quelles|qui a le plus)\b/;
+  const explicatif = /\bcomment\b.*\b(calcul|fonctionne|marche|se calcule|est trouve|est determine|detecte)\b/.test(norm)
+    || /\b(comment est calcul|comment fonctionne|comment marche|comment ca marche|a quoi sert|c est quoi|qu est ce (que|qui))\b/.test(norm);
+  const pourquoi = /\bpourquoi\b.*\b(apparait|apparai|a verifier|ne correspond|correspond pas|compte|double|manque|bloque|en attente|rouge|alerte)\b/.test(norm);
+  const aideMarqueur = /\bcomment\b/.test(norm)
+    || /\b(a quoi sert|c est quoi|qu est ce|expliqu|aide moi|parametr|configur|connecter|brancher|activer|desactiver|importer|exporter)\b/.test(norm)
+    || (/\bou\b/.test(norm) && /\b(trouv|retrouv|modif|config|regl|chang|situ|ajout|export|import|activ|voir|consult|affich|parametr|mettre|saisi|renseign|se trouve|est le|est la|sont)\w*/.test(norm));
+  if (explicatif) return { op: 'aide', question };
+  if ((aideMarqueur || pourquoi) && !COUNT_RE.test(norm)) return { op: 'aide', question };
   const marquesParc = (ctx && ctx.marques) || [];
   const plaque = FP.assistant._plaqueRaw(question);
   const four = FP.assistant._fournisseurRaw(norm);
@@ -11561,7 +11573,93 @@ FP.assistant.CATALOGUE = [
   { id: 'depense_fournisseur', desc: 'combien dépensé chez un fournisseur (période)', fournisseur: true, periode: true },
   { id: 'sinistres_cout', desc: 'coût des sinistres (reste à charge) et nombre (période)', periode: true },
   { id: 'assurance_prime', desc: "prime d'assurance annuelle de la flotte" },
+  { id: 'aide', desc: "AIDE FONCTIONNELLE : expliquer COMMENT utiliser une fonctionnalité, OÙ trouver/modifier un réglage, COMMENT importer/exporter/configurer/déclarer, ou POURQUOI quelque chose se produit (ce n'est PAS une question chiffrée)" },
 ];
+
+/*<assistant-aide>*/
+// ---- AIDE FONCTIONNELLE : recherche dans la base de connaissances dérivée du manuel (assistant-kb.json). ----
+//  SOURCE UNIQUE = le manuel. On NE RÉPOND QU'avec le texte du manuel (jamais inventé) + un lien vers la vraie
+//  page. La KB est récupérée À LA DEMANDE (jamais inlinée) et mise en cache. Les données client ne sont JAMAIS
+//  envoyées à l'IA pour l'aide : la recherche est 100 % locale (gratuite, privée, marche même au plafond IA).
+FP.assistant._kbCache = null;
+FP.assistant._KB_STOP = new Set(('comment ou est sont dans pour avec quoi quel quelle quels quelles mon ma mes ' +
+  'je veux voudrais souhaite puis peux faire fais fait sur les des une un la le du au aux et ce cette ces que qui ' +
+  'ta ton tes se sa son ou a y il elle on nous vous savoir si tout tous toute toutes plus moins tres bien ' +
+  'ca cela comme donc alors quand pourquoi aussi encore vraiment').split(/\s+/));
+FP.assistant._kbPath = function () {
+  const pref = /\/pages\//.test(location.pathname) ? '../' : '';
+  const v = (FP.ASSET_VERSION ? ('?v=' + FP.ASSET_VERSION) : '');
+  return pref + 'assets/js/assistant-kb.json' + v;
+};
+FP.assistant._kb = async function () {
+  if (FP.assistant._kbCache) return FP.assistant._kbCache;
+  try {
+    const r = await fetch(FP.assistant._kbPath(), { cache: 'force-cache' });
+    if (!r || !r.ok) return null;
+    const j = await r.json();
+    if (j && Array.isArray(j.entries)) { FP.assistant._kbCache = j; return j; }
+  } catch (e) {}
+  return null;
+};
+// Recherche par score : chevauchement des mots-clés + bonus si le mot est dans le titre. Renvoie [{e,s}] trié.
+FP.assistant._kbSearch = function (kb, question) {
+  const A = FP.assistant; const q = A._norm(question);
+  const toks = q.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !A._KB_STOP.has(w));
+  if (!toks.length || !kb || !kb.entries) return [];
+  const scored = [];
+  for (const e of kb.entries) {
+    const mc = e.motsCles || [];
+    const mcSet = new Set(mc);
+    const titre = A._norm(e.titre || '');
+    const sous = A._norm(e.sousTitre || '');
+    const mod = A._norm(e.module || '');
+    let s = 0;
+    for (const t of toks) {
+      if (mcSet.has(t)) s += 2;
+      else { for (let i = 0; i < mc.length; i++) { const k = mc[i]; if (k.indexOf(t) === 0 || t.indexOf(k) === 0) { s += 1; break; } } }
+      if (titre.indexOf(t) >= 0) s += 1.5;      // mot présent dans le titre = fort signal
+      if (sous && sous.indexOf(t) >= 0) s += 0.5;
+      // mot présent dans le nom du MODULE (ex. « véhicule » → section Véhicules) = bon ancrage de page
+      if (mod && t.length >= 4 && (mod.indexOf(t) >= 0 || t.indexOf(mod.split(' ')[0]) === 0)) s += 1;
+    }
+    if (s > 0) scored.push({ e: e, s: s });
+  }
+  scored.sort((a, b) => (b.s - a.s) || ((a.e.texte || '').length - (b.e.texte || '').length));
+  return scored;
+};
+// Question d'aide → réponse {ok,t,v,sub,items,link} 100 % ancrée sur le manuel, ou {ok:false,message,link}.
+FP.assistant._aideAnswer = async function (question) {
+  const A = FP.assistant;
+  const kb = await A._kb();
+  if (!kb) return { ok: false, message: 'Je ne peux pas charger l’aide tout de suite. Réessaie dans un instant, ou ouvre le manuel.', link: { href: '/pages/manuel.html', label: 'Ouvrir le manuel' } };
+  const hits = A._kbSearch(kb, question);
+  if (!hits.length || hits[0].s < 2) {
+    return { ok: false, message: 'Je n’ai pas trouvé ça dans le manuel 🙂 Reformule, ou ouvre le manuel — ex. « comment ajouter un véhicule ? », « où attribuer une carte DKV ? », « comment déclarer un sinistre ? ».', link: { href: '/pages/manuel.html', label: 'Ouvrir le manuel' } };
+  }
+  const best = hits[0].e;
+  const href = '/' + String(best.route || 'pages/manuel.html').replace(/^\/+/, '');
+  // texte du manuel : retire un éventuel emoji de tête, puis le « Titre — » (le titre est déjà dans t),
+  // puis 1re phrase en accroche et le reste en détail (coupé). On ne répète jamais le titre dans l'accroche.
+  let texte = String(best.texte || '').replace(/^\s*[^\p{L}\p{N}("«]+/u, '').trim();
+  const tnorm = A._norm(best.titre || '');
+  if (tnorm) { const head = A._norm(texte.slice(0, (best.titre || '').length + 6)); if (head.indexOf(tnorm) === 0) texte = texte.slice((best.titre || '').length).replace(/^\s*[–—:-]\s*/, '').trim(); }
+  texte = texte.replace(/^\s*[–—:-]\s*/, '').trim();
+  const leadM = texte.match(/^[\s\S]{0,190}?[.!?](\s|$)/);
+  const lead = (leadM ? leadM[0] : texte.slice(0, 190)).trim();
+  let reste = texte.slice(lead.length).trim();
+  if (reste.length > 460) reste = reste.slice(0, 460).replace(/\s+\S*$/, '') + '…';
+  // autres sujets proches (titres cliquables ultérieurement ; pour l'instant, repères texte).
+  const autres = hits.slice(1, 4).filter(h => h.s >= 2 && h.e.titre !== best.titre).map(h => ({ label: '→ ' + h.e.titre }));
+  return {
+    ok: true, aide: true,
+    t: (best.titre || 'Aide') + (best.module ? ' · ' + best.module : ''),
+    v: lead,
+    sub: reste || '',
+    items: autres.length ? autres : null,
+    link: { href: href, label: 'Ouvrir ' + (best.module || 'la page') },
+  };
+};
+/*</assistant-aide>*/
 
 // ---- Couche CALCUL : chaque intention → réponse structurée {t,v,sub,items,link}. ----
 //  Lit le `data` global + les helpers canoniques (source unique). JAMAIS d'invention.
@@ -11756,6 +11854,7 @@ FP.assistant._viaIA = async function (question, memory) {
       if (d.plaque) p.plaque = d.plaque; if (d.nom) p.nom = d.nom; if (d.fournisseur) p.fournisseur = d.fournisseur;
       if (d.marque) p.marque = FP.assistant._norm(d.marque); if (d.statut) p.statut = d.statut;
       p.periode = d.periode ? FP.assistant._norm(d.periode) : FP.assistant._norm(question);  // string → _per() le résout
+      p.question = question;  // conservé pour l'aide fonctionnelle (op='aide' : recherche dans le manuel)
       return p;
     }
     return null;
@@ -11769,11 +11868,14 @@ FP.assistant.ask = async function (question, opts) {
   let p = FP.assistant._plan(question, ctx);
   let viaIA = false;
   if (!p) { p = await FP.assistant._viaIA(question, opts.memory); viaIA = !!p; }
-  if (!p) {
+  // AIDE FONCTIONNELLE : recherche LOCALE dans le manuel (gratuite, marche même au plafond IA). Soit la
+  //  question a été classée 'aide', soit rien d'autre n'a matché → on tente l'aide avant d'abandonner.
+  if (!p || (p.op || p.intent) === 'aide') {
+    const aide = await FP.assistant._aideAnswer((p && p.question) || question);
+    if (aide && aide.ok) { aide.viaIA = viaIA; aide.plan = p || { op: 'aide' }; return aide; }
     const plaf = /plafond mensuel de scans ia/i.test(FP.assistant._lastErr || '');
-    return { ok: false, plafond: plaf, message: plaf
-      ? 'Le plafond de scans IA du mois est atteint, je ne peux pas interpréter une question libre pour l’instant. Essaie une des suggestions, ou reformule avec un mot-clé (amendes, carburant, CT, véhicules…).'
-      : 'Je ne sais pas encore répondre à ça 🙂 Essaie une des suggestions ci-dessus, ou reformule — par exemple : « combien de BYD ? », « amendes de septembre », « coût carburant en novembre », « dernière facture de Total », « coût des sinistres cette année ».' };
+    if (!p && plaf) return { ok: false, plafond: true, message: 'Le plafond de scans IA du mois est atteint, je ne peux pas interpréter une question libre pour l’instant. Essaie une des suggestions, ou reformule avec un mot-clé (amendes, carburant, CT, véhicules…).' };
+    return aide || { ok: false, message: 'Je n’ai pas trouvé ça dans le manuel 🙂 Reformule, ou ouvre le manuel.', link: { href: '/pages/manuel.html', label: 'Ouvrir le manuel' } };
   }
   const op = p.op || p.intent;
   const connue = (FP.assistant.CATALOGUE || []).some(c => c.id === op);
@@ -11801,7 +11903,9 @@ FP.assistant._renderAnswer = function (ans) {
   if (ans.sub) h += '<div class="fp-asst-src">' + esc(ans.sub) + '</div>';
   if (ans.limite) h += '<div class="fp-asst-lim">⚠️ ' + esc(ans.limite) + '</div>';
   if (ans.link && ans.link.href) {
-    const href = /^https?:/i.test(ans.link.href) ? ans.link.href : (pref + ans.link.href);
+    // href absolu (http… ou /… racine, ex. aide fonctionnelle) = tel quel ; sinon préfixe selon la page.
+    const raw = ans.link.href;
+    const href = (/^https?:/i.test(raw) || raw.charAt(0) === '/') ? raw : (pref + raw);
     h += '<a class="fp-asst-link" href="' + esc(href) + '">' + esc(ans.link.label || 'Ouvrir') + ' →</a>';
   }
   h += '</div></div>';
