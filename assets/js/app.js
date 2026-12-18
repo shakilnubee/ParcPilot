@@ -6209,6 +6209,36 @@ FP.consoTxIdSeq = function (t, occMap) {
 };
 /*</consotxid>*/
 
+/*<prestadesc>*/
+// ⚠️ DÉSIGNATION + DATE DE PÉRIODE CANONIQUES d'une facture prestataire (Ulys/Total/DKV…) — SOURCE UNIQUE.
+// Tous les canaux d'import (manuel, Gmail, « À vérifier », lot, API) produisent le MÊME libellé et la MÊME
+// date de période pour un même relevé mensuel → fini les « Péages Ulys (télépéage) · 30/11 » vs « Péages
+// Ulys — Octobre 2026 · 01/10 ». La VRAIE date d'émission se stocke À PART (champ dateFacture) — on ne la
+// maquille jamais. `mois` = mois de CONSOMMATION 'AAAA-MM' ; `categorie` = 'peage' | 'carburant' | … .
+FP.moisLabelFr = function (ym) {
+  var m = String(ym || '').match(/^(\d{4})-(\d{2})/); if (!m) return String(ym || '');
+  var noms = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  var lbl = noms[parseInt(m[2], 10) - 1] || '';
+  return (lbl ? lbl.charAt(0).toUpperCase() + lbl.slice(1) + ' ' : '') + m[1];
+};
+FP.prestaFactureDesc = function (o) {
+  o = o || {};
+  var presta = String(o.prestaNom || '').trim();
+  var cat = String(o.categorie || '').toLowerCase();
+  var lbl = o.mois ? FP.moisLabelFr(o.mois) : '';
+  var base = (cat === 'peage' || /ulys|t[eé]l[eé]p[eé]age|p[eé]age/i.test(presta))
+    ? ('Péages ' + (presta || 'Ulys'))
+    : ('Carburant & services flotte' + (presta ? ' — ' + presta : ''));
+  return base + (lbl ? ' — ' + lbl : '');
+};
+// Date de PÉRIODE affichée pour un relevé mensuel = 1er du mois de consommation (homogène). La vraie date
+// d'émission (PDF) va dans dateFacture, jamais écrasée.
+FP.prestaFacturePeriode = function (mois) {
+  var m = String(mois || '').match(/^(\d{4})-(\d{2})/);
+  return m ? (m[1] + '-' + m[2] + '-01') : null;
+};
+/*</prestadesc>*/
+
 // Détecte les consos survenues PENDANT un congé (interdit). `txList` = transactions DATÉES
 // { conducteur (nom), carte, plaque, dateTx:'AAAA-MM-JJ', categorie, montantTtc, produit }. Par défaut
 // on regarde TOUS les types de conso (carburant, péage, boutique, lavage…) ; `opts.categories` restreint.
