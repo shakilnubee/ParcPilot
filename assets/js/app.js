@@ -5972,6 +5972,55 @@ FP.consoCondId = function (t, numKey) {
   if (name) return 'lbl:' + name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
   const c = t.carte || t.badge; return (c && FP.normCarte) ? 'c:' + FP.normCarte(c) : null;
 };
+
+/*<cartesambigues>*/
+// ⚠️ DÉTECTION « carte non reliée portant PLUSIEURS noms » (source unique, testable).
+// Objectif : repérer une carte/badge qui, dans les relevés, porte DEUX noms de conducteur différents
+// (ex. « CONU » puis « Guangyue » sur la même carte Total 9574) ALORS qu'elle n'est reliée à AUCUNE fiche.
+// C'est quasi toujours une SEULE personne mal nommée par le prestataire → on le SIGNALE pour que
+// l'utilisateur relie la carte à la bonne fiche (= source de vérité). On ne fusionne JAMAIS en silence
+// (« lire, jamais deviner ») : une fois la carte reliée, le rattachement par n° devient automatique.
+//   tx          : transactions [{ carte|badge, conducteur, montantTtc }]
+//   isRegistree : (carteBrute) => vrai si la carte est déjà reliée à une fiche (ex. via _condParNumero)
+//   opts.normNom: (nom) => forme comparable (défaut : 1er mot, sans accents/casse) — « GUERRIC »≡« Guerric »
+// Renvoie [{ carte, cartesBrutes:[…], noms:[…], nbTx, ttc }] trié par TTC décroissant. Carte sans n° ignorée.
+FP.cartesAmbigues = function (tx, isRegistree, opts) {
+  opts = opts || {};
+  if (!Array.isArray(tx) || !FP.normCarte) return [];
+  const normNom = opts.normNom || function (n) {
+    return String(n || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\s+/)[0] || '';
+  };
+  const groupes = {};
+  tx.forEach(function (t) {
+    if (!t) return;
+    const brute = t.carte || t.badge || '';
+    const nc = FP.normCarte(brute);
+    if (!nc) return;                                   // pas de carte exploitable → ignoré
+    const g = groupes[nc] || (groupes[nc] = { carte: nc, cartesBrutes: {}, noms: {}, nbTx: 0, ttc: 0 });
+    if (brute) g.cartesBrutes[String(brute).trim()] = 1;
+    const nm = String(t.conducteur || '').trim();
+    const nn = normNom(nm);
+    if (nn) g.noms[nn] = nm;                            // garde une graphie lisible par forme normalisée
+    g.nbTx++; g.ttc += (Number(t.montantTtc) || 0);
+  });
+  const out = [];
+  Object.keys(groupes).forEach(function (nc) {
+    const g = groupes[nc];
+    const formes = Object.keys(g.noms);
+    if (formes.length < 2) return;                     // un seul nom → rien à signaler
+    let reg = false; try { reg = !!(isRegistree && isRegistree(nc)); } catch (e) {}
+    if (reg) return;                                   // déjà reliée à une fiche → pas d'ambiguïté
+    out.push({
+      carte: nc,
+      cartesBrutes: Object.keys(g.cartesBrutes),
+      noms: formes.map(function (f) { return g.noms[f]; }),
+      nbTx: g.nbTx,
+      ttc: +g.ttc.toFixed(2)
+    });
+  });
+  return out.sort(function (a, b) { return b.ttc - a.ttc; });
+};
+/*</cartesambigues>*/
 // ⚠️ CLÉ D'UN NOUVEAU CONDUCTEUR — HOMONYME-SAFE (source unique, même règle que FP.conducteurs.create).
 // Un prénom SEUL ne doit JAMAIS suffire à fusionner deux personnes distinctes. Règle : prénom seul si libre,
 // sinon prénom-nom (nom complet), sinon suffixe numérique → clé garantie UNIQUE. À utiliser pour l'IMPORT en

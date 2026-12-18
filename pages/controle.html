@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261218e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261218f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Contrôle — Parc Pilot</title>
@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261218e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261218f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261218e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261218f">
 <style>
   /* ===== Barre d'onglets = contrôle segmenté (cohérent avec la plateforme) ===== */
   .ctrl-tabs { display:flex; gap:.3rem; flex-wrap:wrap; background:#fff; border:1px solid var(--fp-border); border-radius:.9rem; padding:.35rem; margin-bottom:1.5rem; box-shadow:0 1px 2px rgba(15,30,61,.04); }
@@ -328,8 +328,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261218e"></script>
-<script src="../assets/js/supabase-client.js?v=20261218e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261218f"></script>
+<script src="../assets/js/supabase-client.js?v=20261218f"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -345,11 +345,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
 <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261218e"></script>
+<script src="../assets/js/app.min.js?v=20261218f"></script>
 <!-- ⚡ fleet-views.js (~160 Ko : Total Fleet + Ulys) N'EST PLUS chargé ici en SYNCHRONE : l'onglet
      par défaut est « Contrôle » et n'en a pas besoin. Il est injecté à la demande (1re ouverture de
      Total/Ulys) via ensureFleetViews(), et préchargé en douceur sur temps mort → l'arrivée sur
@@ -382,7 +382,7 @@
     _flPromise = new Promise(res => {
       try {
         const s = document.createElement('script');
-        s.src = '../assets/js/fleet-views.min.js?v=20261218e';
+        s.src = '../assets/js/fleet-views.min.js?v=20261218f';
         s.onload = () => res(!!(window.FP && FP.mountTotal));
         s.onerror = () => res(false);
         document.head.appendChild(s);
@@ -704,7 +704,21 @@
     const perimBanner = (facs.length && facsAvecDetail.length < facs.length)
       ? '<div class="text-xs" style="margin:-2px 0 10px;padding:8px 12px;border-radius:9px;background:var(--fp-surface,#f1f5f9);border:1px solid var(--fp-border,#e2e8f0);color:var(--fp-muted,#64748b)">ℹ️ Détail disponible pour <b>' + facsAvecDetail.length + '</b> facture' + (facsAvecDetail.length > 1 ? 's' : '') + ' sur <b>' + facs.length + '</b>' + (sansDetailTtc > 0.005 ? ' · <b>' + euro(sansDetailTtc) + '</b> facturé sans détail par transaction' : '') + '. Le tableau par conducteur ne couvre que les relevés détaillés.</div>'
       : '';
-    body.innerHTML = h3('Consommation par conducteur / véhicule') + perimBanner + consoTable
+    // ALERTE « carte non reliée portant plusieurs noms » (source unique FP.cartesAmbigues). On SIGNALE,
+    // on ne fusionne jamais en silence : un clic « Relier » rattache la carte à une fiche (source de vérité).
+    let ambigBanner = '';
+    try {
+      const amb = (FP.cartesAmbigues ? FP.cartesAmbigues(tx, (c) => { try { return !!(FP._condParNumero && FP._condParNumero(p.numKey, c)); } catch (e) { return false; } }) : []);
+      if (amb.length) {
+        ambigBanner = amb.map(a =>
+          '<div class="text-xs" style="margin:-2px 0 10px;padding:9px 12px;border-radius:9px;background:var(--fp-warn-bg,#fffbeb);border:1px solid var(--fp-warn-bd,#fde68a);color:var(--fp-warn,#92400e);display:flex;flex-wrap:wrap;align-items:center;gap:8px">'
+          + '<span>⚠️ La carte <b>' + esc(a.cartesBrutes[0] || a.carte) + '</b> porte <b>' + a.noms.length + ' noms différents</b> (' + esc(a.noms.slice(0, 4).join(', ')) + ') et n\'est <b>reliée à aucune fiche</b> — c\'est probablement une seule personne mal nommée par le prestataire (' + a.nbTx + ' tx · ' + euro(a.ttc) + ').</span>'
+          + '<button type="button" class="btn btn-dark" style="padding:3px 11px;font-size:12px;margin-left:auto" data-prelier="' + esc(a.carte) + '"><i data-lucide="link" class="w-3.5 h-3.5"></i> Relier à une fiche</button>'
+          + '</div>'
+        ).join('');
+      }
+    } catch (e) {}
+    body.innerHTML = h3('Consommation par conducteur / véhicule') + ambigBanner + perimBanner + consoTable
       + (analysisHTML ? (h3('Analyse de la consommation') + analysisHTML) : '')
       + h3('Factures') + facTable;
     if (window.lucide) lucide.createIcons();
@@ -1000,6 +1014,37 @@
       const f = (window.FP_DATA.factures || []).find(x => String(x.id || '') === pf.getAttribute('data-pfac'));
       if (!f) return;
       if (FP.openPdf) FP.openPdf(f.url || f.fileId || '', 'Aucun PDF stocké');
+      return;
+    }
+    // « Relier à une fiche » une carte ambiguë (non reliée, plusieurs noms) → picker conducteur → addCondNum.
+    const rel = e.target.closest('[data-prelier]');
+    if (rel) {
+      e.preventDefault();
+      const carte = rel.getAttribute('data-prelier');
+      const pane = rel.closest('[data-presta-pane]'); const pid = pane ? pane.getAttribute('data-presta-pane') : '';
+      const p = FP.prestataireById ? FP.prestataireById(pid) : null;
+      if (!p || !carte) return;
+      const ov = document.createElement('div');
+      ov.id = 'prelier-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);z-index:10060;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px';
+      ov.innerHTML = '<div class="card" style="background:var(--fp-surface,#fff);max-width:440px;width:100%;border-radius:14px;padding:16px">'
+        + '<div style="font-weight:800;font-size:15px;margin-bottom:4px">Relier la carte ' + esc(carte) + ' à un conducteur</div>'
+        + '<div class="text-xs" style="color:var(--fp-muted,#64748b);margin-bottom:10px">Toutes les transactions de cette carte (passées et futures) seront rattachées à la fiche choisie.</div>'
+        + '<input id="prelier-input" type="text" placeholder="Rechercher ou créer un conducteur…" style="width:100%;padding:9px 11px;border:1px solid var(--fp-border,#e2e8f0);border-radius:9px;font-size:14px;background:var(--fp-surface,#fff);color:var(--fp-text,#111)">'
+        + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="btn btn-outline" data-close>Annuler</button></div></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click', (ev) => { if (ev.target === ov || (ev.target.closest && ev.target.closest('[data-close]'))) { try { ov.remove(); } catch (_) {} } });
+      const inp = ov.querySelector('#prelier-input');
+      if (FP.conducteurPicker) FP.conducteurPicker(inp, { onPick: async (cond) => {
+        try {
+          if (!cond || !cond.key) return;
+          const done = FP.addCondNum ? FP.addCondNum(cond.key, p.numKey, carte) : false;
+          try { ov.remove(); } catch (_) {}
+          if (done) { if (FP.toast) FP.toast('Carte ' + carte + ' reliée à ' + (FP.conducteurs.displayName ? FP.conducteurs.displayName(cond) : cond.key)); renderPresta(p.id); }
+          else if (FP.notifyError) FP.notifyError('Impossible de relier la carte.');
+        } catch (err) { if (FP.notifyError) FP.notifyError('Erreur : ' + ((err && err.message) || err)); }
+      } });
+      setTimeout(() => { try { inp.focus(); } catch (_) {} if (window.lucide) lucide.createIcons(); }, 30);
       return;
     }
     const ptx = e.target.closest('[data-ptx]');
