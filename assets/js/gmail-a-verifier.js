@@ -160,7 +160,7 @@
     var nSel = 0;
     var piecesHtml;
     if (!pieces.length) {
-      piecesHtml = '<div class="gav-d-nopj">Aucune pièce jointe PDF.</div>';
+      piecesHtml = '<div class="gav-d-nopj">Aucune pièce jointe.</div>';
     } else if (facMulti) {
       var fDone = (facPrg.done) || [];
       var fRows = A.facAttachments(it).map(function (p) {
@@ -222,14 +222,17 @@
     } else {
       piecesHtml = '<div class="gav-pc-list">' + cls.pieces.map(function (p) {
           var isSel = (p.idx === cls.factureIdx);
+          var badge = A.pieceBadge(p);
+          var ouvrable = p.analysable !== false;   // PDF/image : aperçu intégré ; sinon téléchargement
           return '<div class="gav-pc gav-pc-' + p.role + (isSel ? ' sel' : '') + '">'
             + '<div class="gav-pc-info">'
             +   '<div class="gav-pc-role">' + esc(A.roleLabel(p.role, isSel)) + '</div>'
             +   '<div class="gav-pc-name">' + esc(p.filename) + '</div>'
+            +   (badge ? '<div class="gav-pc-badge">' + badge + '</div>' : '')
             + '</div>'
             + '<div class="gav-pc-act">'
-            +   (p.attachmentId ? '<button type="button" class="gav-pc-open" data-piece="' + p.idx + '">👁 Ouvrir</button>' : '')
-            +   (p.attachmentId && !isSel && !traite && !retire ? '<button type="button" class="gav-pc-pick" data-pick="' + p.idx + '">Importer celle-ci</button>' : '')
+            +   (p.attachmentId ? '<button type="button" class="gav-pc-open" data-piece="' + p.idx + '">' + (ouvrable ? '👁 Ouvrir' : '⬇️ Télécharger') + '</button>' : '')
+            +   (p.attachmentId && ouvrable && !isSel && !traite && !retire ? '<button type="button" class="gav-pc-pick" data-pick="' + p.idx + '">Importer celle-ci</button>' : '')
             + '</div>'
           + '</div>';
         }).join('')
@@ -331,6 +334,10 @@
       '.gav-piece{font-size:.78rem;background:var(--fp-bg,#F1F5F9);border:1px solid var(--fp-border,#E2E8F0);border-radius:8px;padding:4px 10px;cursor:pointer}',
       '.gav-piece:hover{border-color:var(--fp-primary,#2563EB)}',
       '.gav-d-nopj{font-size:.8rem;color:var(--fp-muted,#64748B);margin-top:4px}',
+      '.gav-pc-badge{margin-top:2px}',
+      '.gav-pc-fmt{display:inline-block;font-size:.68rem;font-weight:600;color:#92400E;background:#FEF3C7;border-radius:6px;padding:1px 7px}',
+      '.gav-pc-fmt-ok{color:#166534;background:#DCFCE7}',
+      'body.fp-dark .gav-pc-fmt{color:#FDE68A;background:#3A2E12}body.fp-dark .gav-pc-fmt-ok{color:#86EFAC;background:#0F2A18}',
       /* Pièces jointes : rôle (facture/relevé) + sélection d'import */
       '.gav-pc-list{display:flex;flex-direction:column;gap:7px;margin-top:5px}',
       '.gav-pc{display:flex;align-items:center;gap:10px;border:1px solid var(--fp-border,#E2E8F0);border-radius:10px;padding:8px 10px;background:var(--fp-bg,#F8FAFC)}',
@@ -437,22 +444,74 @@
     if (role === 'releve') return '📄 Relevé · exclu de l’import';
     return sel ? '📎 Document · sélectionné pour l’import' : '📎 Document';
   };
+  // Catégorie d'une pièce (miroir client de triage.pieceKind) — repli pour les propositions d'AVANT ce correctif
+  // (pièces sans mimeType stocké). 'pdf' | 'image' | 'office' | 'archive' | 'other'.
+  A.kindDePiece = function (filename, mimeType) {
+    var mt = String(mimeType || '').toLowerCase();
+    var n = String(filename || '').toLowerCase();
+    var ext = (n.match(/\.([a-z0-9]+)$/) || ['', ''])[1];
+    if (mt === 'application/pdf' || ext === 'pdf') return 'pdf';
+    if (/^image\//.test(mt) || /^(jpe?g|png|webp|gif|heic|heif|tiff?|bmp)$/.test(ext)) return 'image';
+    if (/word|excel|spreadsheet|officedocument|msword|ms-excel|opendocument/.test(mt) || /^(docx?|xlsx?|pptx?|odt|ods|rtf|csv)$/.test(ext)) return 'office';
+    if (/zip|compressed|x-rar|x-7z-compressed|x-tar/.test(mt) || /^(zip|rar|7z|tar|gz)$/.test(ext)) return 'archive';
+    // Pièce historique sans mimeType ni extension connue : supposée PDF (comportement d'avant le multi-format).
+    return (!mt && !ext) ? 'pdf' : 'other';
+  };
+  // Lisible automatiquement par le scanner ? PDF + images raster OUI ; HEIC/HEIF/TIFF, Office, Archive NON.
+  A.analysableKind = function (kind, filename, mimeType) {
+    if (kind === 'pdf') return true;
+    if (kind === 'image') {
+      var mt = String(mimeType || '').toLowerCase(); var n = String(filename || '').toLowerCase();
+      return !(/heic|heif|tiff?/.test(mt) || /\.(heic|heif|tiff?)$/.test(n));
+    }
+    return false;
+  };
+  // mimeType déduit de l'EXTENSION (repli pour une pièce sans mimeType serveur — ancienne proposition).
+  A.mimeFromName = function (filename) {
+    var ext = (String(filename || '').toLowerCase().match(/\.([a-z0-9]+)$/) || ['', ''])[1];
+    var MAP = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+      gif: 'image/gif', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff', bmp: 'image/bmp',
+      doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      csv: 'text/csv', zip: 'application/zip' };
+    return MAP[ext] || '';
+  };
+  // Badge court décrivant le format d'une pièce (pour l'UI).
+  A.pieceBadge = function (p) {
+    if (!p) return '';
+    if (p.analysable === false) {
+      if (p.kind === 'office') return '<span class="gav-pc-fmt">📄 Document — lecture auto indisponible</span>';
+      if (p.kind === 'archive') return '<span class="gav-pc-fmt">🗜️ Archive — à ouvrir à part</span>';
+      if (p.kind === 'image') return '<span class="gav-pc-fmt">🖼️ Image (HEIC/TIFF) — lecture auto indisponible</span>';
+      return '<span class="gav-pc-fmt">⚠️ Lecture auto indisponible</span>';
+    }
+    if (p.kind === 'image') return '<span class="gav-pc-fmt gav-pc-fmt-ok">🖼️ Photo — lue comme un document</span>';
+    return '';
+  };
   // Classe toutes les pièces et désigne l'index de la FACTURE à importer (ou null si un choix est requis).
   A.classerPieces = function (it) {
     var raw = Array.isArray(it.pieces) ? it.pieces : [];
     var pieces = raw.map(function (p, i) {
-      return { idx: i, filename: (p && p.filename) || ('pièce ' + (i + 1)), attachmentId: p && p.attachmentId, role: A.roleDePiece(p && p.filename) };
+      // kind/mimeType/analysable viennent du serveur (triage.collectPieces) ; repli déduit du nom pour les
+      // anciennes propositions (avant ce correctif) : une pièce sans mimeType est supposée PDF (comportement d'avant).
+      var mimeType = (p && p.mimeType) || '';
+      var kind = (p && p.kind) || A.kindDePiece((p && p.filename) || '', mimeType);
+      var analysable = (p && typeof p.analysable === 'boolean') ? p.analysable : A.analysableKind(kind, (p && p.filename) || '', mimeType);
+      return { idx: i, filename: (p && p.filename) || ('pièce ' + (i + 1)), attachmentId: p && p.attachmentId,
+        role: A.roleDePiece(p && p.filename), mimeType: mimeType, kind: kind, analysable: analysable };
     });
     var pdfs = pieces.filter(function (p) { return p.attachmentId; });
-    var factures = pdfs.filter(function (p) { return p.role === 'facture'; });
+    // Pièces LISIBLES par le scanner (PDF + images raster) — seules celles-ci peuvent être « la facture à scanner ».
+    var lisibles = pdfs.filter(function (p) { return p.analysable !== false; });
+    var factures = lisibles.filter(function (p) { return p.role === 'facture'; });
     var sel = A._pieceSel[it.id];
     var factureIdx;
-    if (sel != null && pieces[sel] && pieces[sel].attachmentId) factureIdx = sel;        // choix manuel prioritaire
+    if (sel != null && pieces[sel] && pieces[sel].attachmentId && pieces[sel].analysable !== false) factureIdx = sel; // choix manuel prioritaire
     else if (factures.length === 1) factureIdx = factures[0].idx;                        // une seule facture claire
-    else if (factures.length === 0 && pdfs.length === 1) factureIdx = pdfs[0].idx;       // pas de « facture » mais 1 seul PDF → c'est lui
-    else factureIdx = null;                                                              // 0 facture + plusieurs PDF, OU plusieurs factures → choix requis
-    return { pieces: pieces, pdfs: pdfs, factures: factures, factureIdx: factureIdx,
-             choixRequis: (factureIdx == null && pdfs.length > 0), aucun: pdfs.length === 0 };
+    else if (factures.length === 0 && lisibles.length === 1) factureIdx = lisibles[0].idx; // pas de « facture » mais 1 seule pièce lisible → c'est elle
+    else factureIdx = null;                                                              // 0 facture + plusieurs pièces, OU plusieurs factures → choix requis
+    return { pieces: pieces, pdfs: pdfs, lisibles: lisibles, factures: factures, factureIdx: factureIdx,
+             choixRequis: (factureIdx == null && lisibles.length > 0), aucun: pdfs.length === 0 };
   };
   A.pieceFactureIdx = function (it) { return A.classerPieces(it).factureIdx; };
 
@@ -885,17 +944,38 @@
   A.openPdf = function (it, idx) {
     var pieces = Array.isArray(it.pieces) ? it.pieces : [];
     var p = pieces[idx]; if (!p || !it.message_id || !p.attachmentId) { err('Pièce jointe indisponible.'); return; }
-    if (!(window.FP && FP.docReview && FP.docReview.openOverlay)) { err('Lecteur de document indisponible.'); return; }
-    var fn = p.filename || 'document.pdf';
-    var ov = FP.docReview.openOverlay(null, { label: '📄 ' + fn, title: fn, filename: fn, showName: false, loadingLabel: 'Chargement du PDF…' });
-    FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: it.message_id, attachmentId: p.attachmentId, societe: A.societeDe(it) } })
+    var fn = p.filename || 'document';
+    var mime = p.mimeType || A.mimeFromName(fn);
+    var kind = p.kind || A.kindDePiece(fn, mime);
+    var analysable = (typeof p.analysable === 'boolean') ? p.analysable : A.analysableKind(kind, fn, mime);
+    var body = { action: 'attachment', messageId: it.message_id, attachmentId: p.attachmentId, societe: A.societeDe(it), mimeType: mime };
+    // PDF + images raster → APERÇU INTÉGRÉ (lecteur commun FP.docReview : pages/zoom/plein écran, image ou PDF).
+    if (analysable && window.FP && FP.docReview && FP.docReview.openOverlay) {
+      var isImg = (kind === 'image');
+      var ov = FP.docReview.openOverlay(null, { label: (isImg ? '🖼️ ' : '📄 ') + fn, title: fn, filename: fn, showName: false, loadingLabel: isImg ? 'Chargement de l’image…' : 'Chargement du PDF…' });
+      FP.supabase.functions.invoke('gmail-read', { body: body })
+        .then(function (r) {
+          var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'Document indisponible');
+          var bin = atob(d.dataB64); var bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          ov.setFile(new File([bytes], fn, { type: d.mimeType || mime || 'application/pdf' }));
+        })
+        .catch(function (e) { ov.setError('Impossible d’ouvrir le document : ' + (e.message || e)); });
+      return;
+    }
+    // Formats non affichables dans le lecteur (Office, ZIP, HEIC/TIFF…) → TÉLÉCHARGEMENT (jamais ignoré).
+    if (window.FP && FP.busy) FP.busy('Préparation du téléchargement…');
+    FP.supabase.functions.invoke('gmail-read', { body: body })
       .then(function (r) {
-        var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
+        var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'Document indisponible');
         var bin = atob(d.dataB64); var bytes = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        ov.setFile(new File([bytes], fn, { type: d.mimeType || 'application/pdf' }));
+        var url = URL.createObjectURL(new Blob([bytes], { type: d.mimeType || mime || 'application/octet-stream' }));
+        var a = document.createElement('a'); a.href = url; a.download = fn; document.body.appendChild(a); a.click();
+        setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 1500);
+        if (window.FP && FP.busyDone) FP.busyDone(); if (window.FP && FP.toast) FP.toast('Téléchargé — ce format ne s’ouvre pas dans l’aperçu intégré.');
       })
-      .catch(function (e) { ov.setError('Impossible d’ouvrir le PDF : ' + (e.message || e)); });
+      .catch(function (e) { if (window.FP && FP.busyDone) FP.busyDone(); err('Impossible de télécharger : ' + (e.message || e)); });
   };
 
   // MAJ du statut d'un item (durable, erreur visible).
@@ -1040,8 +1120,9 @@
   A.facAttachments = function (it) {
     var cls = A.classerPieces(it);
     var facs = cls.factures.filter(function (p) { return p.attachmentId; });
-    var list = facs.length ? facs : cls.pdfs;
-    return list.map(function (p) { return { idx: p.idx, attachmentId: p.attachmentId, filename: p.filename }; });
+    // Repli = pièces LISIBLES (PDF + images), jamais une archive/Office qui ne peut pas être scannée comme facture.
+    var list = facs.length ? facs : (cls.lisibles || cls.pdfs);
+    return list.map(function (p) { return { idx: p.idx, attachmentId: p.attachmentId, filename: p.filename, mimeType: p.mimeType, kind: p.kind }; });
   };
   // Progression d'un lot de factures (reprise) : done = attachmentId déjà enregistrés (dans it.payload.facProgress).
   A.facProgress = function (it) {
@@ -1380,7 +1461,7 @@
     var mailPiece = it.message_id + ':' + pj.attachmentId;
     var ent = host.querySelector('.gav-entretien'); if (ent) { ent.disabled = true; ent.textContent = '⏳ Chargement…'; }
     var reset = function () { if (ent) { ent.disabled = false; ent.textContent = '🔧 Entretien seul (inclus leasing)'; } };
-    FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: it.message_id, attachmentId: pj.attachmentId, societe: A.societeDe(it) } })
+    FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: it.message_id, attachmentId: pj.attachmentId, societe: A.societeDe(it), mimeType: (pj.mimeType || A.mimeFromName(pj.filename)) } })
       .then(function (r) {
         var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
         var bin = atob(d.dataB64); var bytes = new Uint8Array(bin.length);
@@ -1498,7 +1579,7 @@
     var idx = A.pieceFactureIdx(it);
     var pj = (idx != null) ? (it.pieces || [])[idx] : null;
     if (!pj || !pj.attachmentId || !it.message_id) return Promise.reject(new Error('Pièce jointe indisponible'));
-    return FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: it.message_id, attachmentId: pj.attachmentId, societe: A.societeDe(it) } })
+    return FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: it.message_id, attachmentId: pj.attachmentId, societe: A.societeDe(it), mimeType: (pj.mimeType || A.mimeFromName(pj.filename)) } })
       .then(function (r) {
         var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
         var bin = atob(d.dataB64); var bytes = new Uint8Array(bin.length);
@@ -1721,7 +1802,7 @@
         + '<select class="gcr-pc-type" data-i="' + i + '">' + topts + '</select></div>'
         + (p && p.attachmentId ? '<button type="button" class="gcr-pc-open" data-i="' + i + '">👁 Ouvrir</button>' : '<span class="gcr-pc-no">pas de PDF</span>')
         + '</div>';
-    }).join('') : '<div class="gcr-hint">Aucune pièce jointe PDF dans ce mail.</div>';
+    }).join('') : '<div class="gcr-hint">Aucune pièce jointe dans ce mail.</div>';
 
     ov.innerHTML = '<div class="gcr-box">'
       + '<div class="gcr-head"><div class="gcr-title">✎ Corriger le type et le rattachement</div>'

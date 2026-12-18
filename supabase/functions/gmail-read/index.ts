@@ -42,7 +42,9 @@ function profileToAcces(p: { is_admin?: boolean; role?: string } | null) {
 }
 
 // ---- Parseur PUR d'un message Gmail (format=full) → forme Parc Pilot (testable) ----
-type Pdf = { filename: string; attachmentId: string; size: number };
+//  `pdfs` = TOUTES les pièces jointes documentaires (PDF + images + Office + ZIP), pas seulement les PDF
+//  (nom historique conservé pour compatibilité). Chaque pièce porte son mimeType / kind / analysable.
+type Pdf = { filename: string; attachmentId: string; size: number; mimeType?: string; kind?: string; analysable?: boolean };
 type Parsed = { id: string; threadId: string; from: string; fromEmail: string; subject: string; date: string; snippet: string; ppOutgoing: boolean; pdfs: Pdf[]; hasPdf: boolean };
 
 function headerOf(headers: Array<{ name?: string; value?: string }> | undefined, name: string): string {
@@ -55,28 +57,14 @@ function emailOf(from: string): string {
   const m2 = /([^\s<>]+@[^\s<>]+)/.exec(from || "");
   return m2 ? m2[1].trim() : "";
 }
-// Parcourt récursivement les parts à la recherche de VRAIES pièces jointes PDF
-// (mimeType application/pdf OU nom de fichier .pdf) portant un body.attachmentId.
-// Un lien Google Drive est dans le CORPS du message (text/html), pas une part avec
-// attachmentId → il est naturellement ignoré ici.
-function collectPdfs(payload: any, out: Pdf[]): void {
-  if (!payload || typeof payload !== "object") return;
-  const fn = String(payload.filename || "");
-  const mt = String(payload.mimeType || "");
-  const attId = payload.body && payload.body.attachmentId ? String(payload.body.attachmentId) : "";
-  const isPdf = mt === "application/pdf" || /\.pdf$/i.test(fn);
-  if (attId && fn && isPdf) {
-    out.push({ filename: fn, attachmentId: attId, size: Number((payload.body && payload.body.size) || 0) });
-  }
-  const parts = Array.isArray(payload.parts) ? payload.parts : [];
-  for (const p of parts) collectPdfs(p, out);
-}
+// Collecte de TOUTES les pièces jointes (PDF + images + Office + ZIP) via le collecteur UNIQUE partagé
+// T.collectPieces (source de vérité, _shared/triage.mjs). Un lien Google Drive est dans le CORPS du message
+// (text/html), sans attachmentId → naturellement ignoré ; les images inline minuscules (logos/signatures) aussi.
 export function parseGmailMessage(msg: any): Parsed {
   const payload = (msg && msg.payload) || {};
   const headers = payload.headers || [];
   const from = headerOf(headers, "From");
-  const pdfs: Pdf[] = [];
-  collectPdfs(payload, pdfs);
+  const pdfs: Pdf[] = T.collectPieces(payload) as Pdf[];
   return {
     id: String((msg && msg.id) || ""),
     threadId: String((msg && msg.threadId) || ""),
@@ -185,7 +173,11 @@ Deno.serve(async (req) => {
     if (!r.ok || !d || !d.data) return json({ error: "Pièce jointe introuvable." }, 404);
     // Gmail renvoie en base64url → on repasse en base64 standard pour un Blob côté client.
     const b64 = String(d.data).replace(/-/g, "+").replace(/_/g, "/");
-    return json({ ok: true, mimeType: "application/pdf", dataB64: b64 });
+    // Le client transmet le mimeType de la pièce (lu à la liste) → on le renvoie pour un Blob correct
+    //  (image, PDF, Office…). Validé contre une liste blanche ; défaut PDF (compat historique).
+    const wantMime = String((body as Record<string, unknown>).mimeType || "").trim().toLowerCase();
+    const okMime = /^(application\/pdf|image\/(jpe?g|png|webp|gif|heic|heif|tiff?|bmp)|application\/(msword|vnd\.openxmlformats-officedocument\.[a-z.]+|vnd\.ms-excel|vnd\.oasis\.opendocument\.[a-z]+|zip|x-zip-compressed|octet-stream)|text\/csv)$/i.test(wantMime);
+    return json({ ok: true, mimeType: okMime ? wantMime : "application/pdf", dataB64: b64 });
   }
 
   // ---- labels : liste des libellés de la boîte (pour le sélecteur « libellé surveillé ») ----
