@@ -11431,15 +11431,31 @@ FP.assistant._plaqueRaw = function (q) {
   if (m) return m[1];
   return '';
 };
-// Analyse CLIENT : question → { intent, plaque?, periode(brut)?, nom? } ou null (→ repli IA).
+// Nom de FOURNISSEUR cité (après « de/du/chez »), nettoyé de la période de fin. '' si absent.
+FP.assistant._fournisseurRaw = function (norm) {
+  let m = norm.match(/\bfactures?\s+(?:de|du|d)\s+([a-z0-9][a-z0-9 .&'-]{1,28})/)
+       || norm.match(/\b(?:chez|aupres de|de chez)\s+([a-z0-9][a-z0-9 .&'-]{1,28})/)
+       || norm.match(/\bdepens[eé]s?\s+(?:de|du|chez|pour)\s+([a-z0-9][a-z0-9 .&'-]{1,28})/);
+  if (!m) return '';
+  let s = m[1].trim();
+  s = s.replace(/\b(ce mois|mois dernier|cette annee|cet? annee|annee|en \d{4}|\d{4}|aujourd hui|maintenant|total\s+ttc)\b.*/, '').trim();
+  return s;
+};
+// Analyse CLIENT : question → { intent, plaque?, periode(brut)?, nom?, fournisseur? } ou null (→ repli IA).
 FP.assistant._parse = function (question) {
   const norm = FP.assistant._norm(question);
   if (!norm) return null;
   const plaque = FP.assistant._plaqueRaw(question);
+  const four = FP.assistant._fournisseurRaw(norm);
   const has = (re) => re.test(norm);
   // Spécifique d'abord
   if (plaque && has(/\b(qui conduit|conducteur|chauffeur|qui roule|qui a)\b/)) return { intent: 'qui_conduit', plaque };
   if (plaque && has(/\b(cout|tco|coute|depense|combien coute|budget)\b/)) return { intent: 'cout_vehicule', plaque };
+  // Factures d'un fournisseur / sinistres / assurance (AVANT les règles génériques carburant/coût)
+  if (has(/\bfactures?\b/) && has(/\b(derniere|dernier|dernieres|recente|recent|recentes)\b/)) return { intent: 'derniere_facture', fournisseur: four };
+  if (four && has(/\b(depens|paye|combien|total|montant)\b/)) return { intent: 'depense_fournisseur', fournisseur: four, periode: norm };
+  if (has(/\bassurance/) && has(/\b(prime|cout|coute|annuelle|combien|total|paye)\b/)) return { intent: 'assurance_prime' };
+  if (has(/\bsinistre/)) return { intent: 'sinistres_cout', periode: norm };
   if (has(/\b(qui a le plus d amendes|plus d amendes|classement.*amende|top.*amende|conducteur.*plus.*amende)\b/)) return { intent: 'top_amendes' };
   if (has(/\bamende/) && has(/\b(payer|impaye|impayee|impayees|a payer|reste|du|combien|total)\b/)) return { intent: 'amendes' };
   if (has(/\b(carburant|essence|gazole|gasoil|carbu|peage|peages)\b/)) return { intent: 'carburant', periode: norm };
@@ -11465,6 +11481,10 @@ FP.assistant.CATALOGUE = [
   { id: 'top_amendes', desc: 'conducteur avec le plus d’amendes' },
   { id: 'qui_conduit', desc: 'qui conduit un véhicule donné', plaque: true },
   { id: 'vehicules_conducteur', desc: 'quels véhicules pour un conducteur donné', nom: true },
+  { id: 'derniere_facture', desc: "dernière facture d'un fournisseur (ex. Total, DKV, Ulys, un garage)", fournisseur: true },
+  { id: 'depense_fournisseur', desc: "combien dépensé chez un fournisseur (par mois/année)", fournisseur: true, periode: true },
+  { id: 'sinistres_cout', desc: 'coût des sinistres (reste à charge) et nombre, par période', periode: true },
+  { id: 'assurance_prime', desc: "prime d'assurance annuelle de la flotte" },
 ];
 /*</assistant-parse>*/
 
@@ -11564,6 +11584,40 @@ FP.assistant.compute = function (p) {
       const items = vs.slice(0, 8).map(v => ({ label: (v.immat || '') + (v.marque ? ' · ' + v.marque : ''), pill: '', vid: v.id }));
       return { t: 'Véhicules de ' + esc(p.nom), v: vs.length + ' véhicule' + (vs.length > 1 ? 's' : ''), items, link: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
     }
+    case 'derniere_facture': {
+      const q = A._norm(p.fournisseur || '');
+      if (!q) return { t: 'Quel fournisseur ?', v: 'Précise le fournisseur, ex. « dernière facture de Total ».', link: { href: 'factures.html', label: 'Ouvrir les factures' } };
+      const fs = (D.factures || []).filter(f => A._norm(f.fournisseur || '').indexOf(q) >= 0).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      if (!fs.length) return { t: 'Aucune facture', v: 'Aucune facture trouvée pour « ' + esc(p.fournisseur) + ' ».', sub: 'Vérifie le nom du fournisseur.', link: { href: 'factures.html', label: 'Ouvrir les factures' } };
+      const f = fs[0];
+      return { t: 'Dernière facture — ' + esc(f.fournisseur || p.fournisseur), v: A._euro(f.montantTTC) + (f.date ? ' · ' + (FP.date ? FP.date(f.date) : f.date) : ''),
+        sub: (f.numeroFacture ? 'N° ' + esc(f.numeroFacture) + ' · ' : '') + (f.vehiculeImmat ? 'véhicule ' + esc(f.vehiculeImmat) + ' · ' : '') + (f.description ? esc(String(f.description).slice(0, 60)) : '') + (fs.length > 1 ? ' — ' + fs.length + ' factures au total' : ''),
+        link: { href: 'factures.html', label: 'Ouvrir les factures' } };
+    }
+    case 'depense_fournisseur': {
+      const q = A._norm(p.fournisseur || '');
+      if (!q) return { t: 'Quel fournisseur ?', v: 'Précise le fournisseur, ex. « combien dépensé chez DKV cette année ».', link: { href: 'budget.html', label: 'Ouvrir le budget' } };
+      const per = A._periode(A._norm(p.periode || ''), new Date());
+      const ded = FP.dedupeFactures ? FP.dedupeFactures(D.factures || []) : (D.factures || []);
+      const inPer = (f) => !per ? true : (per.ym ? (String(f.date || '').slice(0, 7) === per.ym) : (String(f.date || '').slice(0, 4) === String(per.year)));
+      const fs = ded.filter(f => A._norm(f.fournisseur || '').indexOf(q) >= 0 && inPer(f));
+      const total = fs.reduce((s, f) => s + (Number(f.montantTTC) || 0), 0);
+      return { t: 'Dépensé chez ' + esc(p.fournisseur) + (per ? ' — ' + per.label : ' (tout l’historique)'), v: A._euro(total),
+        sub: fs.length + ' facture(s), dédoublonnées. Montant TTC enregistré.', link: { href: 'budget.html', label: 'Ouvrir le budget' } };
+    }
+    case 'sinistres_cout': {
+      const per = A._periode(A._norm(p.periode || ''), new Date());
+      const sinAll = (D.factures || []).filter(f => String(f.type || '').toLowerCase() === 'sinistre');
+      const sin = sinAll.filter(f => !per ? true : (per.ym ? (String(f.date || '').slice(0, 7) === per.ym) : (String(f.date || '').slice(0, 4) === String(per.year))));
+      const cout = FP.resteChargeSinistre ? Number(FP.resteChargeSinistre(sin)) || 0 : sin.reduce((s, f) => s + (FP.coutSinistre ? Number(FP.coutSinistre(f)) || 0 : 0), 0);
+      return { t: 'Sinistres' + (per ? ' — ' + per.label : ''), v: sin.length + ' sinistre' + (sin.length > 1 ? 's' : '') + ' · reste à charge ' + A._euro(cout),
+        sub: 'Reste à charge net (après remboursement assureur), même calcul que Sinistres / Budget.', link: { href: 'sinistres.html', label: 'Ouvrir Sinistres' } };
+    }
+    case 'assurance_prime': {
+      const total = FP.assuranceAnnuelle ? Number(FP.assuranceAnnuelle(D.vehicules)) || 0 : 0;
+      return { t: 'Assurance — prime annuelle', v: A._euro(total),
+        sub: 'Somme des primes par véhicule (ou prime flotte répartie), même calcul que Contrats / Budget.', link: { href: 'contrats.html', label: 'Ouvrir Contrats' } };
+    }
   }
   return null;
 };
@@ -11578,7 +11632,7 @@ FP.assistant._viaIA = async function (question) {
     if (d && d.intent) {
       // Le serveur renvoie l'intention + entités brutes ; le client re-parse la période/plaque (précision).
       const p = { intent: d.intent };
-      if (d.plaque) p.plaque = d.plaque; if (d.nom) p.nom = d.nom;
+      if (d.plaque) p.plaque = d.plaque; if (d.nom) p.nom = d.nom; if (d.fournisseur) p.fournisseur = d.fournisseur;
       if (d.periode) p.periode = FP.assistant._norm(d.periode);
       else p.periode = FP.assistant._norm(question);
       return p;
@@ -11599,8 +11653,12 @@ FP.assistant.ask = async function (question) {
       ? 'Le plafond de scans IA du mois est atteint, je ne peux pas interpréter une question libre pour l’instant. Essaie une des suggestions, ou reformule avec un mot-clé (amendes, carburant, CT, véhicules…).'
       : 'Je n’ai pas bien compris. Essaie une suggestion ci-dessus, ou reformule simplement (ex. « amendes à payer », « coût carburant en novembre », « CT à venir », « coût du AB-123-CD »).' };
   }
-  const ans = FP.assistant.compute(p);
-  if (!ans) return { ok: false, message: 'Je n’ai pas de réponse pour cette question (pour l’instant).' };
+  // Intention inconnue (repli IA qui n'a rien reconnu) OU calcul sans résultat → message UTILE, jamais sec.
+  const connue = (FP.assistant.CATALOGUE || []).some(c => c.id === p.intent);
+  const ans = connue ? FP.assistant.compute(p) : null;
+  if (!ans) {
+    return { ok: false, message: 'Je ne sais pas encore répondre à ça 🙂 Essaie une des suggestions ci-dessus, ou reformule — par exemple : « amendes à payer », « coût carburant en novembre », « dernière facture de Total », « coût des sinistres cette année », « CT à venir ».' };
+  }
   ans.ok = true; ans.viaIA = viaIA;
   return ans;
 };
@@ -11638,14 +11696,14 @@ FP.assistant._css = function () {
     '.fp-asst-hd .sp{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--fp-accent),#fb923c);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}' +
     '.fp-asst-hd b{font-size:14px;font-weight:800;display:block}.fp-asst-hd .s{font-size:11px;color:#b9c4d8}' +
     '.fp-asst-x{margin-left:auto;background:none;border:none;color:#8ea0bd;font-size:22px;cursor:pointer;line-height:1}' +
-    '.fp-asst-body{flex:1;overflow-y:auto;padding:12px 12px 4px}' +
+    '.fp-asst-body{flex:1;overflow-y:auto;padding:14px 14px 6px}' +
     '.fp-asst-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}' +
     '.fp-asst-chip{font-size:11.5px;font-weight:600;color:var(--fp-primary,#0b1220);background:#f1f5fb;border:1px solid var(--fp-border,#e3e8f0);border-radius:9999px;padding:5px 11px;cursor:pointer}' +
     '.fp-asst-chip:hover{border-color:var(--fp-accent)}' +
     '.fp-asst-u{display:flex;justify-content:flex-end;margin:8px 0}.fp-asst-u>div{max-width:84%;background:var(--fp-primary,#0b1220);color:#fff;padding:8px 12px;border-radius:13px;border-bottom-right-radius:4px;font-size:13px}' +
-    '.fp-asst-a{display:flex;margin:8px 0}.fp-asst-bulle{max-width:88%;background:#f5f7fb;border:1px solid var(--fp-border,#e3e8f0);padding:9px 12px;border-radius:13px;border-bottom-left-radius:4px;font-size:13px;line-height:1.5}' +
-    '.fp-asst-t{font-size:11px;font-weight:700;color:var(--fp-muted,#5a6577);text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}' +
-    '.fp-asst-v{font-size:14px;font-weight:800;color:var(--fp-primary,#0b1220)}' +
+    '.fp-asst-a{display:flex;margin:10px 0}.fp-asst-bulle{max-width:88%;background:#f5f7fb;border:1px solid var(--fp-border,#e3e8f0);padding:12px 14px;border-radius:14px;border-bottom-left-radius:4px;font-size:13px;line-height:1.5}' +
+    '.fp-asst-t{font-size:10.5px;font-weight:700;color:var(--fp-muted,#5a6577);text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}' +
+    '.fp-asst-v{font-size:16px;font-weight:800;color:var(--fp-accent);line-height:1.3}' +
     '.fp-asst-lst{list-style:none;margin:7px 0 0;padding:0}.fp-asst-lst li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--fp-border,#e3e8f0);font-size:12.5px}.fp-asst-lst li:first-child{border-top:none}' +
     '.fp-asst-pill{font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:9999px;white-space:nowrap}.fp-asst-pill.r{background:#fef2f2;color:#b91c1c}.fp-asst-pill.o{background:#fff7ed;color:#c2410c}' +
     '.fp-asst-src{margin-top:6px;font-size:10.5px;color:var(--fp-muted,#5a6577);font-style:italic}' +
