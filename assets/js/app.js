@@ -3718,7 +3718,7 @@ FP.proprioPicker = function (input, opts) {
     const canCreate = () => (opts.allowCreate !== false) && (FP.canManageSociete ? FP.canManageSociete() : true);
     const menu = document.createElement('div');
     menu.className = 'fp-jsmenu';
-    menu.style.cssText = 'position:fixed;z-index:10000;background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border:1px solid var(--fp-border,#E3E8F0);border-top:3px solid var(--fp-accent,#F97316);border-radius:12px;box-shadow:0 18px 44px -16px rgba(11,18,32,.34);max-height:280px;overflow:auto;display:none;padding:5px';
+    menu.style.cssText = 'position:fixed;z-index:1000000;background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border:1px solid var(--fp-border,#E3E8F0);border-top:3px solid var(--fp-accent,#F97316);border-radius:12px;box-shadow:0 18px 44px -16px rgba(11,18,32,.34);max-height:280px;overflow:auto;display:none;padding:5px';
     document.body.appendChild(menu);
     const place = () => { const r = input.getBoundingClientRect(); menu.style.left = r.left + 'px'; menu.style.top = (r.bottom + 3) + 'px'; menu.style.width = Math.max(r.width, 220) + 'px'; };
     const close = () => { menu.style.display = 'none'; };
@@ -4057,7 +4057,7 @@ FP.searchSelect = function (select, opts) {
     const menu = document.createElement('div');
     menu.className = 'fp-jsmenu';
     // Menu déroulé — modèle unifié Style C (tokens → correct en thème sombre ; liseré orange en haut).
-    menu.style.cssText = 'position:fixed;z-index:9999;background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border:1px solid var(--fp-border,#E3E8F0);border-top:3px solid var(--fp-accent,#F97316);border-radius:12px;box-shadow:0 18px 44px -16px rgba(11,18,32,.34);max-height:280px;overflow:auto;display:none;padding:5px';
+    menu.style.cssText = 'position:fixed;z-index:1000000;background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border:1px solid var(--fp-border,#E3E8F0);border-top:3px solid var(--fp-accent,#F97316);border-radius:12px;box-shadow:0 18px 44px -16px rgba(11,18,32,.34);max-height:280px;overflow:auto;display:none;padding:5px';
     document.body.appendChild(menu);
     const norm = s => (window.FP && FP.norm) ? FP.norm(s) : String(s || '').toLowerCase();
     const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -7622,7 +7622,7 @@ FP.conducteurPicker = function (input, opts) {
     const menu = document.createElement('div');
     menu.className = 'fp-jsmenu';
     // Menu déroulé — modèle unifié Style C (tokens → correct en thème sombre ; liseré orange en haut).
-    menu.style.cssText = 'position:fixed;z-index:10000;background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border:1px solid var(--fp-border,#E3E8F0);border-top:3px solid var(--fp-accent,#F97316);border-radius:12px;box-shadow:0 18px 44px -16px rgba(11,18,32,.34);max-height:280px;overflow:auto;display:none;padding:5px';
+    menu.style.cssText = 'position:fixed;z-index:1000000;background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border:1px solid var(--fp-border,#E3E8F0);border-top:3px solid var(--fp-accent,#F97316);border-radius:12px;box-shadow:0 18px 44px -16px rgba(11,18,32,.34);max-height:280px;overflow:auto;display:none;padding:5px';
     document.body.appendChild(menu);
     const place = () => { const r = input.getBoundingClientRect(); menu.style.left = r.left + 'px'; menu.style.top = (r.bottom + 3) + 'px'; menu.style.width = r.width + 'px'; };
     const close = () => { menu.style.display = 'none'; };
