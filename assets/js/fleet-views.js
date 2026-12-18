@@ -367,7 +367,7 @@
         const prev = (window.FP_DATA.factures||[]).find(x => x.id === ('ULYS-'+p.numero));
         let fileUrl = null;
         if (p._file && FP.uploadScan) { try { fileUrl = await FP.uploadScan(p._file, 'factures-total', { name:'ULYS-'+p.numero }); } catch(e){ console.warn('[uls upload PDF]', e); } }
-        const newF = { id:'ULYS-'+p.numero, date:p.date||null, vehiculeImmat:(prev && prev.vehiculeImmat) || null, fournisseur:'Ulys', numeroFacture:p.numero, description:'Péages Ulys — '+moisLabel(p.mois), type:'peage', montantHT:p.ht, montantTVA:p.tva, montantTTC:p.ttc,
+        const newF = { id:'ULYS-'+p.numero, date:p.date||null, vehiculeImmat:(prev && prev.vehiculeImmat) || null, fournisseur:'Ulys', numeroFacture:p.numero, description:(FP.prestaFactureDesc ? FP.prestaFactureDesc({ prestaNom:'Ulys', categorie:'peage', mois:p.mois }) : ('Péages Ulys — '+moisLabel(p.mois))), type:'peage', montantHT:p.ht, montantTVA:p.tva, montantTTC:p.ttc,
           fileId: fileUrl || (prev && prev.fileId) || null, fileName: (p._file ? p._file.name : (prev && prev.fileName)) || null };
         const i = (window.FP_DATA.factures||[]).findIndex(x => x.id === newF.id);
         if (i>=0) window.FP_DATA.factures[i]=newF; else window.FP_DATA.factures.push(newF);
