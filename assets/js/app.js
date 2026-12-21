@@ -29647,6 +29647,29 @@ FP.clotureRevisionAuto = (v, f) => {
   } catch (e) {}
 };
 
+// Clôture auto d'une révision à l'IMPORT EN LOT — SOURCE UNIQUE de la règle « quand clôturer à l'import lot »
+// (symétrie avec l'ajout unitaire FP.applyFactureToVehicule → clotureRevisionAuto). Parmi les factures de CE
+// lot rattachées au véhicule qui comptent comme une révision (FP.compteCommeRevision), on prend la PLUS
+// RÉCENTE ; si elle est devenue la dernière révision du véhicule (recompute déjà fait), on clôture le RDV
+// garage + le suivi via clotureRevisionAuto — lui-même garde-fou (JAMAIS un CT, jamais un rapprochement
+// incertain). Ne clôture pas si le lot ne porte qu'un vieux justificatif (sinon on fermerait à tort un RDV
+// d'un cycle futur). Renvoie la facture clôturante, ou null si rien à faire. Idempotent, sans effet KPI.
+FP.clotureRevisionLot = function (v, addedRows) {
+  try {
+    if (!v || v.id == null || !Array.isArray(addedRows) || !addedRows.length) return null;
+    if (!FP.clotureRevisionAuto || !FP.compteCommeRevision) return null;
+    const nk = FP.normImmat ? FP.normImmat(v.immat) : String(v.immat || '');
+    const rev = addedRows.filter(r => r && r.date && FP.compteCommeRevision(r)
+      && (FP.normImmat ? FP.normImmat(r.vehiculeImmat) : String(r.vehiculeImmat || '')) === nk);
+    if (!rev.length) return null;
+    const latest = rev.reduce((m, r) => (!m || r.date > m.date) ? r : m, null);
+    if (!latest) return null;
+    if ((v.derniereRevision || null) !== (latest.date || null)) return null;   // ce lot ne porte pas la révision la + récente → ne touche à rien
+    FP.clotureRevisionAuto(v, latest);
+    return latest;
+  } catch (e) { return null; }
+};
+
 // STATUT d'une révision — SOURCE UNIQUE lue par tous les écrans. Renvoie null si la révision n'est pas due ET
 // qu'aucun suivi/RDV n'est en cours. Sinon { statut, label, couleur, action, actionKey, detail }.
 // statut ∈ 'a_prevenir' | 'prevenu' | 'a_relancer' | 'rdv_confirme'.
