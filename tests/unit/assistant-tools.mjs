@@ -23,25 +23,40 @@ const AMENDES = [
   { prenom: 'Sergio', date: '2026-02-01', montant: 30, statut: 'apayer' },
   { prenom: 'Jimmy', date: '2025-05-01', montant: 50, statut: 'apayer' }, // 2025 → exclu par période 2026
 ];
+const VEHICULES = [
+  { immat: 'AA-001-AA', marque: 'BYD', modele: 'Seal', carburant: 'Électrique', chauffeur: 'Jimmy Fallon' },
+  { immat: 'AA-002-AA', marque: 'Tesla', modele: 'Model 3', carburant: 'Électrique', chauffeur: 'Sergio Leone' },
+  { immat: 'AA-003-AA', marque: 'Renault', modele: 'Clio', carburant: 'Essence', chauffeur: 'Jimmy Fallon' },
+  { immat: 'AA-004-AA', marque: 'Peugeot', modele: '308', carburant: 'Diesel', chauffeur: 'Paul' },
+  { immat: 'AA-005-AA', marque: 'Toyota', modele: 'Yaris', carburant: 'Essence / Hybride', chauffeur: 'Paul' },
+];
 const FACTURES = [
   { fournisseur: 'Total', date: '2026-04-01', montantTTC: 100 },
   { fournisseur: 'DKV', date: '2026-08-01', montantTTC: 200 },
   { fournisseur: 'Total', date: '2025-04-01', montantTTC: 999 }, // 2025 → exclu
+  { type: 'sinistre', date: '2026-03-01', montantTTC: 500, vehiculeImmat: 'AA-001-AA' }, // véhicule de Jimmy
+  { type: 'sinistre', date: '2026-06-01', montantTTC: 300, vehiculeImmat: 'AA-003-AA' }, // véhicule de Jimmy
+  { type: 'sinistre', date: '2025-01-01', montantTTC: 200, vehiculeImmat: 'AA-001-AA' }, // 2025 → exclu
+  { type: 'sinistre', date: '2026-02-01', montantTTC: 100, vehiculeImmat: 'AA-002-AA' }, // Sergio
 ];
-let CONDS = [{ name: 'Jimmy Fallon' }, { name: 'Sergio Leone' }];
+let CONDS = [{ name: 'Jimmy Fallon' }, { name: 'Sergio Leone' }, { name: 'Paul Durand' }];
 
 const FP = {
   normPrenom, montantDu: a => Number(a.montant) || 0,
   estAPayer: a => (a.statut || '') === 'apayer',
   estPayee: a => /pay/.test(a.statut || ''),
   dedupeFactures: l => l,
+  coutFactureExploit: f => !['leasing', 'sinistre', 'achat', 'cession'].includes(String((f && f.type) || '').toLowerCase()),
   immatEq: (x, y) => norm(x) === norm(y),
+  vehByImmat: imm => VEHICULES.find(v => norm(v.immat) === norm(imm)) || null,
+  coutSinistre: f => Number(f.montantTTC) || 0,
   conducteursTous: () => CONDS,
   conducteurs: { displayName: c => c.name || c.nom || '' },
   buildAlertes: () => [],
   assistant: {
     _norm: norm,
-    _data: () => ({ amendes: AMENDES, factures: FACTURES, conducteurs: CONDS, vehicules: [] }),
+    _actifs: () => VEHICULES,
+    _data: () => ({ amendes: AMENDES, factures: FACTURES, conducteurs: CONDS, vehicules: VEHICULES }),
     _periode: (n) => (/mois dernier/.test(n) ? { from: new Date(2026, 10, 1), to: new Date(2026, 10, 30, 23, 59), label: 'mois dernier' } : null),
     _dansPeriode: (date, per) => { if (!date || !per) return false; const d = new Date(date); return d >= per.from && d <= per.to; },
   },
@@ -94,6 +109,42 @@ test('factures d’un fournisseur (Total) en 2026 → 1 facture, 100 €', () =>
   const r = A._toolFactures({ fournisseur: 'Total', periode: '2026' });
   assert.strictEqual(r.count, 1);
   assert.strictEqual(r.total_ttc_eur, 100);
+});
+
+// --- Nouveaux outils (couverture élargie) ---
+test('véhicules ÉLECTRIQUES → 2 (motorisation ≠ marque)', () => {
+  const r = A._toolVehicules({ energie: 'electrique' });
+  assert.strictEqual(r.count, 2);
+  assert.strictEqual(r.filtres.motorisation, 'electrique');
+});
+
+test('véhicules DIESEL → 1', () => {
+  assert.strictEqual(A._toolVehicules({ energie: 'diesel' }).count, 1);
+});
+
+test('motorisations DISTINCTES → 4 (électrique, essence, diesel, hybride)', () => {
+  const r = A._toolDistinct({ champ: 'motorisation' });
+  assert.strictEqual(r.nb_distinct, 4);
+});
+
+test('marques DISTINCTES → 5', () => {
+  assert.strictEqual(A._toolDistinct({ champ: 'marque' }).nb_distinct, 5);
+});
+
+test('sinistres de Jimmy en 2026 → 2 (ses véhicules), reste 800 € (pas la flotte)', () => {
+  const r = A._toolSinistres({ conducteur: 'Jimmy', periode: '2026' });
+  assert.strictEqual(r.count, 2);                 // AA-001 + AA-003 en 2026
+  assert.strictEqual(r.reste_a_charge_eur, 800);  // 500 + 300
+});
+
+test('sinistres 2026 toute la flotte → 3 (exclut 2025)', () => {
+  assert.strictEqual(A._toolSinistres({ periode: '2026' }).count, 3); // 500+300+100
+});
+
+test('dépenses par fournisseur en 2026 → DKV 200 puis Total 100 (sinistres sans fournisseur exclus)', () => {
+  const r = A._toolDepenses({ par: 'fournisseur', periode: '2026' });
+  assert.strictEqual(r.par, 'fournisseur');
+  assert.deepStrictEqual(r.classement, [{ cle: 'DKV', total_eur: 200 }, { cle: 'Total', total_eur: 100 }]);
 });
 
 if (ko) { console.error('\nassistant-tools: ' + ok + ' OK, ' + ko + ' KO'); process.exit(1); }

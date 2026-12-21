@@ -11996,6 +11996,9 @@ FP.assistant._toolAmendes = function (input) {
 FP.assistant._toolFactures = function (input) {
   const A = FP.assistant; const D = A._data();
   let list = FP.dedupeFactures ? FP.dedupeFactures(D.factures || []) : (D.factures || []);
+  // Factures d'EXPLOITATION (comme la page Factures) : on exclut sinistres/leasing/achat/cession
+  // (ils ont leurs propres modules → demander « sinistres » ou « leasing » pour ceux-là).
+  if (FP.coutFactureExploit) list = list.filter(f => FP.coutFactureExploit(f));
   const per = A._perTxt(input.periode);
   const filtres = { periode: per ? per.label : 'tout l’historique' };
   if (per) list = list.filter(f => A._dansPeriode(f && f.date, per));
@@ -12015,6 +12018,96 @@ FP.assistant._toolAlertes = function () {
     return { total: al.length, par_categorie: parCat, lien: { href: 'notifications.html', label: 'Suivi & alertes' } };
   } catch (e) { return { total: 0, erreur: String(e && e.message || e) }; }
 };
+// Motorisation normalisée d'un véhicule (source : v.carburant).
+FP.assistant._energie = function (v) {
+  const c = FP.assistant._norm((v && v.carburant) || '');
+  if (/hybrid/.test(c)) return 'hybride';
+  if (/electr|^el$|\bev\b/.test(c)) return 'electrique';
+  if (/diesel|gazole/.test(c)) return 'diesel';
+  if (/essence|sans plomb|sp95|sp98/.test(c)) return 'essence';
+  return c ? 'autre' : 'inconnu';
+};
+// Véhicules filtrés par marque / MOTORISATION / groupe (ne confond jamais marque et énergie).
+FP.assistant._toolVehicules = function (input) {
+  const A = FP.assistant; let list = A._actifs(); const filtres = {};
+  if (input.marque) { const q = A._norm(input.marque); list = list.filter(v => A._norm(v.marque || '').includes(q)); filtres.marque = input.marque; }
+  if (input.energie) {
+    const e = A._norm(input.energie);
+    const cat = /hybrid/.test(e) ? 'hybride' : (/electr/.test(e) ? 'electrique' : (/diesel|gazole/.test(e) ? 'diesel' : (/essence/.test(e) ? 'essence' : e)));
+    list = list.filter(v => A._energie(v) === cat);
+    filtres.motorisation = cat;
+  }
+  if (input.groupe && FP.vehGroupes) { const g = A._norm(input.groupe); list = list.filter(v => (FP.vehGroupes(v) || []).some(k => A._norm((FP.groupeLabel ? FP.groupeLabel(k) : k) || k).includes(g))); filtres.groupe = input.groupe; }
+  return { count: list.length, exemples: list.slice(0, 8).map(v => v.immat || v.plaque || '?'), filtres: filtres, lien: { href: 'vehicules.html', label: 'Voir les véhicules' } };
+};
+// Nombre de valeurs DISTINCTES d'un champ véhicule (marques, motorisations, modèles).
+FP.assistant._toolDistinct = function (input) {
+  const A = FP.assistant; const list = A._actifs(); const champ = A._norm(input.champ || 'marque');
+  const val = (v) => (/motor|energ|carbur/.test(champ)) ? A._energie(v) : (/model/.test(champ) ? (v.modele || '') : (v.marque || ''));
+  const m = {};
+  list.forEach(v => { const k = String(val(v) || '').trim(); if (k && k !== 'inconnu') m[k] = (m[k] || 0) + 1; });
+  const items = Object.keys(m).sort((a, b) => m[b] - m[a]);
+  return { champ: champ, nb_distinct: items.length, repartition: items.map(k => ({ valeur: k, nombre: m[k] })), lien: { href: 'vehicules.html', label: 'Voir les véhicules' } };
+};
+// Assurances : nombre d'ASSUREURS DISTINCTS (≠ nb de contrats, ≠ prime) + liste + nb véhicules assurés.
+FP.assistant._toolAssurances = function () {
+  const A = FP.assistant;
+  let noms = [];
+  try { noms = (FP.assureurs ? FP.assureurs() : []).map(a => a && (a.nom || a.police)).filter(Boolean); } catch (e) {}
+  const setVeh = new Set(); let assures = 0;
+  try { A._actifs().forEach(v => { const a = FP.assureurOf ? FP.assureurOf(v) : null; if (a && (a.nom || a.police)) { assures++; setVeh.add(A._norm(a.nom || a.police)); } }); } catch (e) {}
+  const nb = noms.length ? new Set(noms.map(x => A._norm(x))).size : setVeh.size;
+  return { nb_assureurs_distincts: nb, assureurs: (noms.length ? noms : [...setVeh]).slice(0, 12), nb_vehicules_assures: assures,
+    note: 'Le nombre d’assureurs ≠ la prime annuelle (demande « prime d’assurance » pour le montant).', lien: { href: 'contrats.html', label: 'Voir les contrats/assurances' } };
+};
+// Sinistres : nombre + reste à charge, filtrable par conducteur (du véhicule) et période.
+FP.assistant._toolSinistres = function (input) {
+  const A = FP.assistant; const D = A._data();
+  let sins = (D.factures || []).filter(f => f && String(f.type || '').toLowerCase() === 'sinistre');
+  const per = A._perTxt(input.periode);
+  if (per) sins = sins.filter(f => A._dansPeriode(f.date, per));
+  const filtres = { periode: per ? per.label : 'tout l’historique' };
+  if (input.conducteur) {
+    const r = A._resoudreCond(input.conducteur);
+    if (!r.prenom) return { count: 0, message: 'Conducteur « ' + input.conducteur + ' » introuvable.', lien: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
+    if (r.noms.length > 1) return { ambigu: true, message: 'Plusieurs conducteurs correspondent à « ' + input.conducteur + ' » : ' + r.noms.join(', ') + '. Lequel ?', candidats: r.noms };
+    sins = sins.filter(f => {
+      let cond = f.conducteur || f.prenom || '';
+      const imm = f.vehiculeImmat || f.immat || f.plaque;
+      if (!cond && imm && FP.vehByImmat) { const v = FP.vehByImmat(imm); cond = (v && v.chauffeur) || ''; }
+      return FP.normPrenom && FP.normPrenom(cond) === r.prenom;
+    });
+    filtres.conducteur = r.noms[0] || input.conducteur;
+  }
+  const reste = sins.reduce((s, f) => s + (Number(FP.coutSinistre ? FP.coutSinistre(f) : 0) || 0), 0);
+  return { count: sins.length, reste_a_charge_eur: Math.round(reste), filtres: filtres, lien: { href: 'sinistres.html', label: 'Ouvrir Sinistres' } };
+};
+// Dépenses regroupées : par fournisseur / conducteur / véhicule (classement, top N), sur une période.
+FP.assistant._toolDepenses = function (input) {
+  const A = FP.assistant; const D = A._data();
+  const dim = A._norm(input.par || 'fournisseur');
+  const per = A._perTxt(input.periode);
+  const top = Math.min(Math.max(parseInt(input.top, 10) || 10, 1), 20);
+  let facs = FP.dedupeFactures ? FP.dedupeFactures(D.factures || []) : (D.factures || []);
+  if (per) facs = facs.filter(f => A._dansPeriode(f.date, per));
+  const keyOf = (f) => {
+    if (/fourniss/.test(dim)) return f.fournisseur || '—';
+    if (/vehic|plaq/.test(dim)) return (f.immat || f.plaque || '—');
+    if (/conduct/.test(dim)) { const imm = f.immat || f.plaque; const v = (imm && FP.vehByImmat) ? FP.vehByImmat(imm) : null; return (v && v.chauffeur) || '—'; }
+    return f.fournisseur || '—';
+  };
+  const m = {}; facs.forEach(f => { const k = String(keyOf(f) || '—'); m[k] = (m[k] || 0) + (Number(f.montantTTC) || 0); });
+  const items = Object.keys(m).map(k => ({ cle: k, total_eur: Math.round(m[k]) })).filter(x => x.cle !== '—').sort((a, b) => b.total_eur - a.total_eur).slice(0, top);
+  return { par: /conduct/.test(dim) ? 'conducteur' : (/vehic|plaq/.test(dim) ? 'véhicule' : 'fournisseur'), periode: per ? per.label : 'tout l’historique', classement: items, lien: { href: 'factures.html', label: 'Ouvrir les factures' } };
+};
+// Véhicules les plus coûteux (coût d'exploitation annuel, même base que fiche/stats).
+FP.assistant._toolTopCouteux = function (input) {
+  const A = FP.assistant; const D = A._data(); const an = new Date().getFullYear();
+  const top = Math.min(Math.max(parseInt(input.top, 10) || 5, 1), 15);
+  const list = A._actifs().map(v => ({ plaque: v.immat || v.plaque || '?', cout_eur: Math.round(Number(FP.coutExploitAnnee ? FP.coutExploitAnnee(v, an, D.factures) : 0) || 0) }))
+    .filter(x => x.cout_eur > 0).sort((a, b) => b.cout_eur - a.cout_eur).slice(0, top);
+  return { annee: an, classement: list, note: 'Coût d’exploitation ' + an + ' (même base que la fiche véhicule).', lien: { href: 'statistiques.html', label: 'Voir les statistiques' } };
+};
 // Un seul calcul délégué au compute existant (source unique) → résultat compact pour l'IA.
 FP.assistant._viaCompute = function (plan) {
   const ans = FP.assistant.compute(plan);
@@ -12031,16 +12124,23 @@ FP.assistant.TOOLS = [
     input_schema: { type: 'object', properties: { conducteur: { type: 'string', description: 'prénom/nom du conducteur, ou vide pour toute la flotte' }, statut: { type: 'string', enum: ['recues', 'apayer', 'payee'] }, periode: { type: 'string', description: 'ex: 2026, septembre, ce mois, mois dernier, cette année' } } } },
   { name: 'get_factures', description: 'Factures : nombre et total TTC dédoublonné, filtrable par fournisseur, plaque et période.',
     input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, plaque: { type: 'string' }, periode: { type: 'string' } } } },
-  { name: 'compter_vehicules', description: 'Nombre de véhicules de la flotte, ou d’une marque donnée.',
-    input_schema: { type: 'object', properties: { marque: { type: 'string', description: 'ex: BYD, Tesla (vide = toute la flotte)' } } } },
+  { name: 'compter_vehicules', description: 'Nombre de véhicules, filtrable par MARQUE (BYD, Tesla…), par MOTORISATION/énergie (électrique, hybride, essence, diesel) et par groupe. Ne confond jamais marque et motorisation.',
+    input_schema: { type: 'object', properties: { marque: { type: 'string' }, energie: { type: 'string', description: 'electrique | hybride | essence | diesel' }, groupe: { type: 'string' } } } },
+  { name: 'vehicules_distinct', description: 'Nombre de valeurs DISTINCTES d’un champ véhicule + répartition (ex: combien de marques différentes, combien de motorisations différentes).',
+    input_schema: { type: 'object', properties: { champ: { type: 'string', enum: ['marque', 'motorisation', 'modele'] } }, required: ['champ'] } },
   { name: 'compter_conducteurs', description: 'Nombre de conducteurs.', input_schema: { type: 'object', properties: {} } },
+  { name: 'assurances', description: "Assurances : nombre d'ASSUREURS DISTINCTS, liste, nombre de véhicules assurés. (≠ la prime annuelle, voir l'outil assurance.)", input_schema: { type: 'object', properties: {} } },
+  { name: 'depenses_par', description: 'Dépenses (factures TTC) REGROUPÉES et classées par fournisseur, par conducteur, ou par véhicule, sur une période. Pour « dépenses par conducteur », « quel fournisseur coûte le plus »…',
+    input_schema: { type: 'object', properties: { par: { type: 'string', enum: ['fournisseur', 'conducteur', 'vehicule'] }, periode: { type: 'string' }, top: { type: 'integer' } }, required: ['par'] } },
+  { name: 'vehicules_couteux', description: 'Classement des véhicules les plus coûteux (coût d’exploitation annuel).',
+    input_schema: { type: 'object', properties: { top: { type: 'integer' } } } },
   { name: 'cout_exploitation', description: "Coût d'exploitation : d'un véhicule (TCO, via sa plaque) ou de toute la flotte sur une période.",
     input_schema: { type: 'object', properties: { plaque: { type: 'string' }, periode: { type: 'string' } } } },
   { name: 'carburant_peages', description: 'Coût carburant & péages sur une période, éventuellement pour un fournisseur (Total, DKV, Ulys…).',
     input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, periode: { type: 'string' } } } },
   { name: 'depense_fournisseur', description: 'Combien dépensé chez un fournisseur donné (période optionnelle), ou sa dernière facture.',
     input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, periode: { type: 'string' }, derniere: { type: 'boolean', description: 'true = dernière facture seulement' } }, required: ['fournisseur'] } },
-  { name: 'get_sinistres', description: 'Sinistres : nombre et reste à charge sur une période.', input_schema: { type: 'object', properties: { periode: { type: 'string' } } } },
+  { name: 'get_sinistres', description: 'Sinistres : nombre et reste à charge, filtrable par conducteur et période (ex: sinistres de Jimmy en 2026).', input_schema: { type: 'object', properties: { conducteur: { type: 'string' }, periode: { type: 'string' } } } },
   { name: 'echeances', description: 'Contrôles techniques (CT) ou révisions à venir / en retard.',
     input_schema: { type: 'object', properties: { type: { type: 'string', enum: ['ct', 'revision'] } }, required: ['type'] } },
   { name: 'assurance', description: "Prime d'assurance annuelle de la flotte.", input_schema: { type: 'object', properties: {} } },
@@ -12063,12 +12163,16 @@ FP.assistant._execTool = async function (name, input) {
       return A._toolAmendes(input);
     }
     case 'get_factures': return A._toolFactures(input);
-    case 'compter_vehicules': return A._viaCompute(input.marque ? { op: 'vehicules_marque', marque: A._norm(input.marque) } : { op: 'flotte' });
+    case 'compter_vehicules': return (input.energie || input.groupe) ? A._toolVehicules(input) : A._viaCompute(input.marque ? { op: 'vehicules_marque', marque: A._norm(input.marque) } : { op: 'flotte' });
+    case 'vehicules_distinct': return A._toolDistinct(input);
     case 'compter_conducteurs': return A._viaCompute({ op: 'conducteurs_compte' });
+    case 'assurances': return A._toolAssurances();
+    case 'depenses_par': return A._toolDepenses(input);
+    case 'vehicules_couteux': return A._toolTopCouteux(input);
     case 'cout_exploitation': return A._viaCompute(input.plaque ? { op: 'cout_vehicule', plaque: input.plaque } : { op: 'cout_flotte', periode: input.periode });
     case 'carburant_peages': return A._viaCompute({ op: 'carburant', fournisseur: input.fournisseur, periode: input.periode });
     case 'depense_fournisseur': return A._viaCompute(input.derniere ? { op: 'derniere_facture', fournisseur: input.fournisseur } : { op: 'depense_fournisseur', fournisseur: input.fournisseur, periode: input.periode });
-    case 'get_sinistres': return A._viaCompute({ op: 'sinistres_cout', periode: input.periode });
+    case 'get_sinistres': return A._toolSinistres(input);
     case 'echeances': return A._viaCompute({ op: input.type === 'revision' ? 'revisions' : 'ct' });
     case 'assurance': return A._viaCompute({ op: 'assurance_prime' });
     case 'qui_conduit': return A._viaCompute({ op: 'qui_conduit', plaque: input.plaque });
@@ -12093,34 +12197,35 @@ FP.assistant._system = function () {
     + "- Utilise TOUJOURS les outils pour tout chiffre ou donnée. N'invente JAMAIS un nombre.\n"
     + "- Applique STRICTEMENT les filtres demandés (conducteur, véhicule, période, statut) en les passant en paramètres de l'outil. Ne donne JAMAIS un total global quand un filtre individuel est demandé.\n"
     + "- Si un outil renvoie \"ambigu\": true ou \"introuvable\", demande une précision à l'utilisateur au lieu de deviner.\n"
-    + "- Tu peux enchaîner plusieurs outils pour croiser les données, et réutiliser le contexte des messages précédents (« et l'an dernier ? », « compare à Sergio »).\n"
+    + "- SUIVI : un message très court (une année « 2026 », un prénom « et pour Jimmy ? », une plaque, « et l'an dernier ? », « compare à 2025 ») est une demande de SUIVI : REPRENDS la même question que précédemment en ne changeant QUE le paramètre cité (ex. après « sinistres en 2025 », « 2026 » = sinistres en 2026 ; puis « et pour Jimmy ? » = sinistres de Jimmy en 2026). Détecte un vrai changement de sujet et repars de zéro seulement dans ce cas.\n"
+    + "- Ne CONFONDS jamais une MARQUE (BYD, Tesla) avec une MOTORISATION (électrique, hybride) : pour « véhicules électriques » utilise compter_vehicules avec energie, PAS marque. Ne confonds pas le NOMBRE D'ASSUREURS (outil assurances) avec le nombre de contrats ou la PRIME (outil assurance).\n"
+    + "- Tu peux enchaîner plusieurs outils pour croiser ou comparer les données (« compare à Sergio », « compare 2025 et 2026 »).\n"
     + "- Pour « comment faire », « où trouver », « pourquoi », utilise l'outil chercher_doc (manuel).\n"
     + "- Termine en rappelant la période et les filtres appliqués quand c'est pertinent. Ne mentionne pas les noms techniques des outils.";
 };
-// Nettoie la mémoire pour rester un historique Anthropic valide (commence par un user « texte »).
-FP.assistant._trimConv = function () {
-  const A = FP.assistant;
-  if (A._conv.length > 24) A._conv = A._conv.slice(-24);
-  while (A._conv.length && (A._conv[0].role !== 'user' || Array.isArray(A._conv[0].content))) A._conv.shift();
-};
-// Boucle Tool Use : question → (outils) → réponse texte. Repli {fallback:true} si l'IA indisponible.
+// Boucle Tool Use : question → (outils) → réponse texte. MÉMOIRE = uniquement les questions et les
+// réponses FINALES en texte (jamais les allers-retours d'outils) → historique Anthropic toujours valide
+// (paires user/assistant alternées), donc un suivi court comme « 2026 », « et pour Jimmy ? » marche.
+// Repli {fallback:true} si l'IA est indisponible (hors-ligne, erreur) ; {plafond:true} au plafond.
 FP.assistant.askLLM = async function (question) {
   const A = FP.assistant; A._lastErr = '';
   if (!(FP.supabase && FP.supabase.functions && FP.supabase.functions.invoke)) return { ok: false, fallback: true };
-  A._conv.push({ role: 'user', content: String(question || '').slice(0, 400) });
-  A._trimConv();
+  const q = String(question || '').slice(0, 400);
+  // Copie de travail = historique propre (Q/R texte) + la nouvelle question ; les tours d'outils n'y vivent
+  // que le temps de CE tour et ne polluent pas la mémoire longue.
+  const work = A._conv.slice(-16).concat([{ role: 'user', content: q }]);
   const soc = (FP.activeSociete && FP.activeSociete()) || '';
   let firstTurn = true, guard = 0, lastLink = null;
   while (guard++ < 6) {
     let d = null, error = null;
-    try { const r = await FP.supabase.functions.invoke('assistant', { body: { messages: A._conv, tools: A.TOOLS, system: A._system(), societe: soc, firstTurn: firstTurn } }); d = r && r.data; error = r && r.error; }
+    try { const r = await FP.supabase.functions.invoke('assistant', { body: { messages: work, tools: A.TOOLS, system: A._system(), societe: soc, firstTurn: firstTurn } }); d = r && r.data; error = r && r.error; }
     catch (e) { error = e; }
     firstTurn = false;
-    if (error || !d) { A._lastErr = (FP._aiErrText && error ? await FP._aiErrText(error) : (error && error.message) || ''); A._conv.pop(); return { ok: false, fallback: true }; }
-    if (d.plafond) { A._conv.pop(); return { ok: false, plafond: true, message: 'Le plafond de scans IA du mois est atteint — je ne peux pas interpréter une question libre pour l’instant. Réessaie plus tard ou reformule avec un mot-clé (amendes, carburant, CT…).' }; }
-    if (d.error || !Array.isArray(d.content)) { A._lastErr = d.error || 'réponse vide'; A._conv.pop(); return { ok: false, fallback: true }; }
-    A._conv.push({ role: 'assistant', content: d.content });
+    if (error || !d) { A._lastErr = (FP._aiErrText && error ? await FP._aiErrText(error) : (error && error.message) || ''); return { ok: false, fallback: true }; }
+    if (d.plafond) return { ok: false, plafond: true, message: 'Le plafond de scans IA du mois est atteint — je ne peux pas interpréter une question libre pour l’instant. Réessaie plus tard ou reformule avec un mot-clé (amendes, carburant, CT…).' };
+    if (d.error || !Array.isArray(d.content)) { A._lastErr = d.error || 'réponse vide'; return { ok: false, fallback: true }; }
     if (d.stop_reason === 'tool_use') {
+      work.push({ role: 'assistant', content: d.content });
       const results = [];
       for (const b of d.content) {
         if (b && b.type === 'tool_use') {
@@ -12130,11 +12235,15 @@ FP.assistant.askLLM = async function (question) {
         }
       }
       if (!results.length) break;
-      A._conv.push({ role: 'user', content: results });
+      work.push({ role: 'user', content: results });
       continue;
     }
-    const txt = d.content.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('\n').trim();
-    return { ok: true, llm: true, text: txt || '—', link: lastLink || null };
+    const txt = (d.content.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('\n').trim()) || '—';
+    // On ne garde en mémoire LONGUE que la question + la réponse texte (paires valides).
+    A._conv.push({ role: 'user', content: q });
+    A._conv.push({ role: 'assistant', content: txt });
+    if (A._conv.length > 16) A._conv = A._conv.slice(-16);
+    return { ok: true, llm: true, text: txt, link: lastLink || null };
   }
   return { ok: false, fallback: true };
 };
@@ -12182,12 +12291,14 @@ FP.assistant._css = function () {
   st.textContent =
     '#fp-asst-fab{position:fixed;right:1.1rem;bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9997;width:54px;height:54px;border-radius:50%;border:none;cursor:pointer;background:linear-gradient(135deg,var(--fp-accent),#fb923c);color:#fff;box-shadow:0 10px 28px -8px rgba(249,115,22,.6);display:flex;align-items:center;justify-content:center;font-size:24px;transition:transform .18s}' +
     '#fp-asst-fab:hover{transform:scale(1.06)}' +
-    '#fp-asst-panel{position:fixed;right:1.1rem;bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9998;width:360px;max-width:calc(100vw - 2rem);max-height:min(70vh,560px);background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e3e8f0);border-radius:16px;box-shadow:0 24px 60px -18px rgba(11,18,32,.5);display:none;flex-direction:column;overflow:hidden;animation:fp-pop-in .16s ease}' +
+    '#fp-asst-panel{position:fixed;right:1.1rem;bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9998;width:520px;max-width:calc(100vw - 2rem);height:78vh;max-height:min(78vh,760px);background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e3e8f0);border-radius:16px;box-shadow:0 24px 60px -18px rgba(11,18,32,.5);display:none;flex-direction:column;overflow:hidden;animation:fp-pop-in .16s ease}' +
+    '#fp-asst-panel.full{right:12px;left:12px;top:12px;bottom:12px;width:auto;max-width:none;height:auto;max-height:none;border-radius:16px}' +
+    '.fp-asst-exp{margin-left:auto;background:none;border:none;color:#8ea0bd;cursor:pointer;font-size:16px;line-height:1;padding:2px 4px}.fp-asst-exp:hover{color:#fff}' +
     '#fp-asst-panel.open{display:flex}' +
     '.fp-asst-hd{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(100deg,#0B1220,#162238);color:#fff}' +
     '.fp-asst-hd .sp{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--fp-accent),#fb923c);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}' +
     '.fp-asst-hd b{font-size:14px;font-weight:800;display:block}.fp-asst-hd .s{font-size:11px;color:#b9c4d8}' +
-    '.fp-asst-x{margin-left:auto;background:none;border:none;color:#8ea0bd;font-size:22px;cursor:pointer;line-height:1}' +
+    '.fp-asst-x{margin-left:4px;background:none;border:none;color:#8ea0bd;font-size:22px;cursor:pointer;line-height:1}' +
     '.fp-asst-body{flex:1;overflow-y:auto;padding:14px 14px 6px}' +
     '.fp-asst-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}' +
     '.fp-asst-chip{font-size:11.5px;font-weight:600;color:var(--fp-primary,#0b1220);background:#f1f5fb;border:1px solid var(--fp-border,#e3e8f0);border-radius:9999px;padding:5px 11px;cursor:pointer}' +
@@ -12203,9 +12314,9 @@ FP.assistant._css = function () {
     '.fp-asst-link{display:inline-flex;margin-top:8px;font-size:12px;font-weight:700;color:var(--fp-accent);text-decoration:none}' +
     '.fp-asst-txt{font-size:13px;line-height:1.55;color:var(--fp-text,#0f172a)}' +
     '.fp-asst-foot{padding:10px 12px;border-top:1px solid var(--fp-border,#e3e8f0);background:var(--fp-surface,#fff)}' +
-    '.fp-asst-inp{display:flex;align-items:center;gap:8px;border:1.5px solid var(--fp-border,#e3e8f0);border-radius:12px;padding:5px 5px 5px 12px;background:#fff}' +
-    '.fp-asst-inp input{flex:1;border:none;outline:none;font-size:13px;background:transparent;color:var(--fp-text,#111a2b)}' +
-    '.fp-asst-send{width:34px;height:34px;border-radius:9px;background:var(--fp-accent);color:#fff;border:none;cursor:pointer;font-size:17px;flex-shrink:0}' +
+    '.fp-asst-inp{display:flex;align-items:flex-end;gap:8px;border:1.5px solid var(--fp-border,#e3e8f0);border-radius:12px;padding:6px 6px 6px 12px;background:#fff}' +
+    '.fp-asst-inp textarea{flex:1;border:none;outline:none;font-size:14px;line-height:1.4;background:transparent;color:var(--fp-text,#111a2b);resize:none;max-height:160px;min-height:22px;padding:6px 0;font-family:inherit}' +
+    '.fp-asst-send{width:36px;height:36px;border-radius:9px;background:var(--fp-accent);color:#fff;border:none;cursor:pointer;font-size:17px;flex-shrink:0}' +
     '.fp-asst-send:disabled{opacity:.5;cursor:default}' +
     '.fp-asst-cap{text-align:center;font-size:10px;color:var(--fp-muted,#5a6577);margin-top:7px}' +
     '@media(max-width:560px){#fp-asst-panel{right:0;left:0;bottom:0;top:0;width:100vw;max-width:100vw;max-height:100vh;border-radius:0}}' +
@@ -12230,11 +12341,11 @@ FP.injectAssistant = function () {
       { q: 'Qui a le plus d’amendes', label: '🏆 Conducteurs' },
     ];
     panel.innerHTML =
-      '<div class="fp-asst-hd"><div class="sp">✨</div><div><b>Assistant Parc Pilot</b><span class="s">Pose une question sur ta flotte</span></div><button class="fp-asst-x" id="fp-asst-x" aria-label="Fermer">×</button></div>' +
+      '<div class="fp-asst-hd"><div class="sp">✨</div><div><b>Assistant Parc Pilot</b><span class="s">Pose une question sur ta flotte</span></div><button class="fp-asst-exp" id="fp-asst-exp" aria-label="Agrandir" title="Agrandir / réduire">⤢</button><button class="fp-asst-x" id="fp-asst-x" aria-label="Fermer">×</button></div>' +
       '<div class="fp-asst-body" id="fp-asst-body"><div class="fp-asst-chips" id="fp-asst-chips">' +
         chips.map(c => '<button class="fp-asst-chip" data-q="' + esc(c.q) + '">' + esc(c.label) + '</button>').join('') +
       '</div></div>' +
-      '<div class="fp-asst-foot"><div class="fp-asst-inp"><input id="fp-asst-input" type="text" autocomplete="off" placeholder="Pose ta question… (ex. « coût du AB-123-CD »)"><button class="fp-asst-send" id="fp-asst-send" aria-label="Envoyer">↑</button></div>' +
+      '<div class="fp-asst-foot"><div class="fp-asst-inp"><textarea id="fp-asst-input" rows="1" autocomplete="off" placeholder="Pose ta question… (Entrée = envoyer · Maj+Entrée = ligne)"></textarea><button class="fp-asst-send" id="fp-asst-send" aria-label="Envoyer">↑</button></div>' +
       '<div class="fp-asst-cap">🔒 Tes données restent privées — les chiffres viennent de Parc Pilot.</div></div>';
     document.body.appendChild(fab); document.body.appendChild(panel);
 
@@ -12267,8 +12378,15 @@ FP.injectAssistant = function () {
       body.scrollTop = body.scrollHeight;
       busy = false; send.disabled = false; try { input.focus(); } catch (e) {}
     };
-    send.addEventListener('click', () => { const q = input.value; input.value = ''; submit(q); });
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const q = input.value; input.value = ''; submit(q); } });
+    const reset = () => { try { input.value = ''; input.style.height = ''; } catch (e) {} };
+    const grow = () => { try { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; } catch (e) {} };
+    send.addEventListener('click', () => { const q = input.value; reset(); submit(q); });
+    // Entrée = envoyer ; Maj+Entrée = saut de ligne (questions longues).
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const q = input.value; reset(); submit(q); } });
+    input.addEventListener('input', grow);
+    // Agrandir / réduire (plein cadre). La conversation est conservée.
+    const expBtn = panel.querySelector('#fp-asst-exp');
+    if (expBtn) expBtn.addEventListener('click', () => { const f = panel.classList.toggle('full'); expBtn.textContent = f ? '⤡' : '⤢'; expBtn.setAttribute('aria-label', f ? 'Réduire' : 'Agrandir'); try { input.focus(); } catch (e) {} });
     body.addEventListener('click', (e) => { const c = e.target.closest('.fp-asst-chip'); if (c) submit(c.getAttribute('data-q')); });
   } catch (e) { /* l'assistant ne doit jamais casser une page */ }
 };
