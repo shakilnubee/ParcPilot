@@ -13058,6 +13058,84 @@ FP.groupeKeysVisible = () => {
   return FP.groupeKeys().filter(k => !hidden.includes(k));
 };
 
+// ⚠️ HELPER CANONIQUE — création d'un groupe (SOURCE UNIQUE, règle d'or « MÊME ACTION = MÊME COMPOSANT »).
+// À réutiliser PARTOUT (Paramètres, cartes « + Ajouter un groupe » Conducteurs/Véhicules, menus
+// d'affectation) — jamais de logique de création parallèle. Anti-doublon : si un groupe de MÊME LIBELLÉ
+// (insensible casse/accents) existe déjà, on le RÉUTILISE (pas de doublon), même masqué. Persiste via
+// FP.settings.save (→ Supabase, synchro multi-pages/appareils) + applyTheme (couleur CSS immédiate).
+// Respecte le système existant (clé CSS sûre, insertion avant « Non classé », ordre conservé, custom:true).
+// Renvoie { key, label, color, created:bool } ou null si libellé vide.
+FP.groupes = FP.groupes || {};
+FP.groupes._norm = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+FP.groupes.create = function (label, color) {
+  label = String(label == null ? '' : label).trim();
+  if (!label) return null;
+  const cur = FP.settings.get();
+  const groupes = Object.assign({}, cur.groupes || {});
+  // Anti-doublon par LIBELLÉ → réutilise l'existant (jamais un 2e groupe identique).
+  const nl = FP.groupes._norm(label);
+  for (const k in groupes) { if (groupes[k] && FP.groupes._norm(groupes[k].label) === nl) return { key: k, label: groupes[k].label, color: groupes[k].color, created: false }; }
+  // Clé SÛRE pour un sélecteur CSS ([a-z0-9-]) — sinon la couleur ne s'appliquerait pas.
+  let base = label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'groupe';
+  let key = base, n = 2; while (groupes[key]) { key = base + '-' + n; n++; }
+  const palette = ['#EF4444', '#F97316', '#EAB308', '#22C55E', '#14B8A6', '#0EA5E9', '#6366F1', '#A855F7', '#EC4899'];
+  const col = (typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color)) ? color : palette[Object.keys(groupes).length % palette.length];
+  groupes[key] = { label, color: col, custom: true };
+  // Insérer AVANT « Non classé » dans l'ordre d'affichage.
+  let order = (Array.isArray(cur.groupeOrder) && cur.groupeOrder.length) ? cur.groupeOrder.slice() : FP.groupeKeys().slice();
+  order = order.filter(k => k !== key);
+  const nc = order.indexOf('non-classe'); if (nc >= 0) order.splice(nc, 0, key); else order.push(key);
+  try { if (FP.history && FP.history.commit) FP.history.commit(); } catch (e) {}
+  FP.settings.save(Object.assign({}, cur, { groupes, groupeOrder: order }));
+  try { if (FP.settings.applyTheme) FP.settings.applyTheme(); } catch (e) {}
+  return { key, label, color: col, created: true };
+};
+
+// ⚠️ MODALE COMMUNE — « Ajouter un groupe » (SOURCE UNIQUE ; jamais une 2e modale maison). Nom + couleur,
+// boutons Annuler/Ajouter, Échap/clic-fond ferment (id en -modal → garde global Échap d'app.js), Entrée
+// valide, focus clavier, thème clair/sombre. Crée via FP.groupes.create (anti-doublon). Résout
+// { key, label, color, created } ou null (annulé). opts.defaultColor préselectionne une pastille.
+FP.newGroupeModal = function (opts) {
+  opts = opts || {};
+  return new Promise(resolve => {
+    const palette = ['#EF4444', '#F97316', '#EAB308', '#22C55E', '#14B8A6', '#0EA5E9', '#6366F1', '#A855F7', '#EC4899'];
+    let startColor = (typeof opts.defaultColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(opts.defaultColor)) ? opts.defaultColor : palette[0];
+    const old = document.getElementById('fp-newgroupe-modal'); if (old) { try { old.remove(); } catch (e) {} }
+    const ov = document.createElement('div');
+    ov.id = 'fp-newgroupe-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);display:flex;align-items:center;justify-content:center;z-index:10001;padding:1rem';
+    ov.innerHTML = '<div style="background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e2e8f0);border-radius:1rem;max-width:420px;width:100%;padding:1.5rem;box-shadow:0 20px 60px -15px rgba(15,30,61,.45)">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem"><h2 style="font-size:1.15rem;font-weight:800;color:var(--fp-primary)">Ajouter un groupe</h2>'
+      + '<button type="button" id="fp-ng-x" aria-label="Fermer" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1">✕</button></div>'
+      + '<div class="field-label">Nom du groupe</div><input class="field-input" id="fp-ng-name" placeholder="ex. Direction, Utilitaires" autocomplete="off" maxlength="40">'
+      + '<div id="fp-ng-err" style="color:#EF4444;font-size:.78rem;margin-top:.35rem;display:none"></div>'
+      + '<div class="field-label" style="margin-top:1rem">Couleur</div>'
+      + '<div id="fp-ng-colors" style="display:flex;flex-wrap:wrap;gap:.5rem">' + palette.map(c => '<button type="button" class="fp-ng-col" data-c="' + c + '" style="width:30px;height:30px;border-radius:50%;background:' + c + ';border:3px solid ' + (c === startColor ? 'var(--fp-primary)' : 'transparent') + ';cursor:pointer" aria-label="couleur ' + c + '"></button>').join('') + '</div>'
+      + '<div style="display:flex;gap:.5rem;margin-top:1.3rem"><button type="button" class="btn btn-outline" id="fp-ng-cancel" style="flex:1;justify-content:center">Annuler</button>'
+      + '<button type="button" class="btn btn-dark" id="fp-ng-ok" style="flex:1;justify-content:center">Ajouter</button></div></div>';
+    document.body.appendChild(ov);
+    const g = id => document.getElementById(id);
+    let color = startColor;
+    ov.querySelectorAll('.fp-ng-col').forEach(b => b.onclick = () => { color = b.getAttribute('data-c'); ov.querySelectorAll('.fp-ng-col').forEach(x => x.style.borderColor = 'transparent'); b.style.borderColor = 'var(--fp-primary)'; });
+    const prevFocus = document.activeElement;
+    const done = (r) => { try { document.removeEventListener('keydown', onKey, true); } catch (e) {} try { ov.remove(); } catch (e) {} try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) {} resolve(r); };
+    const submit = () => {
+      const label = (g('fp-ng-name').value || '').trim();
+      if (!label) { g('fp-ng-err').textContent = 'Donne un nom au groupe.'; g('fp-ng-err').style.display = 'block'; g('fp-ng-name').focus(); return; }
+      const res = FP.groupes.create(label, color);
+      if (res && res.created === false) { try { if (FP.toast) FP.toast('Groupe « ' + res.label + ' » existe déjà — réutilisé'); } catch (e) {} }
+      done(res);
+    };
+    g('fp-ng-ok').onclick = submit;
+    g('fp-ng-cancel').onclick = () => done(null);
+    g('fp-ng-x').onclick = () => done(null);
+    ov.addEventListener('click', e => { if (e.target === ov) done(null); });
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && (e.target === g('fp-ng-name') || e.target === g('fp-ng-ok'))) { e.preventDefault(); submit(); } };
+    document.addEventListener('keydown', onKey, true);
+    setTimeout(() => { try { g('fp-ng-name').focus(); } catch (e) {} }, 50);
+  });
+};
+
 // === Labels des onglets sidebar (personnalisables via Paramètres) ===
 FP.DEFAULT_NAV_LABELS = {
   'dashboard.html':     'Tableau de bord',

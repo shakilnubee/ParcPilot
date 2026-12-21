@@ -211,15 +211,21 @@ for (const h of htmlFiles()) {
 // Les lignes du repli légitime « FP.confirm ? await FP.confirm(…) : window.confirm(…) » restent
 // ignorées par le garde `FP.confirm` ci-dessous (elles contiennent `FP.confirm`).
 const CONFIRM_NATIF = /(?:^|[^.\w])confirm\s*\(|(?:window|self|globalThis)\.confirm\s*\(/;
+// prompt() natif = même problème que confirm() (boîte navigateur non brandée, bloquante) → FP.prompt
+// (modale brandée async) ou FP.newGroupeModal. Le `[^.\w]` exclut FP.prompt( ; les constantes SCAN_PROMPT/
+// *_PROMPT n'ont pas « prompt( » en minuscules → pas de faux positif. Exception → « pp-allow:prompt-natif ».
+const PROMPT_NATIF = /(?:^|[^.\w])prompt\s*\(|(?:window|self|globalThis)\.prompt\s*\(/;
 for (const h of htmlFiles()) {
   const txt = readFileSync(h, 'utf8');
   if (!/assets\/js\/app(\.min)?\.js/.test(txt)) continue;      // uniquement les écrans applicatifs (app.js chargé)
   const rel = h.replace(ROOT + '/', '');
   txt.split('\n').forEach((ln, i) => {
-    if (!CONFIRM_NATIF.test(ln)) return;
-    if (/FP\.confirm/.test(ln)) return;                         // repli/ternaire « FP.confirm ? … : confirm(…) »
-    if (/pp-allow:\s*confirm-natif/i.test(ln)) return;          // exception documentée
-    errors.push(`confirm() natif dans ${rel}:${i + 1} — remplace par FP.confirm (modale brandée async : « if (!(await FP.confirm('…'))) return; », passe le handler en async). Repli légitime ? ajoute « pp-allow:confirm-natif » sur la ligne.`);
+    if (CONFIRM_NATIF.test(ln) && !/FP\.confirm/.test(ln) && !/pp-allow:\s*confirm-natif/i.test(ln)) {
+      errors.push(`confirm() natif dans ${rel}:${i + 1} — remplace par FP.confirm (modale brandée async : « if (!(await FP.confirm('…'))) return; », passe le handler en async). Repli légitime ? ajoute « pp-allow:confirm-natif » sur la ligne.`);
+    }
+    if (PROMPT_NATIF.test(ln) && !/FP\.prompt/.test(ln) && !/pp-allow:\s*prompt-natif/i.test(ln)) {
+      errors.push(`prompt() natif dans ${rel}:${i + 1} — remplace par FP.prompt (modale brandée async) ou la modale commune FP.newGroupeModal. Repli légitime ? ajoute « pp-allow:prompt-natif » sur la ligne.`);
+    }
   });
 }
 
