@@ -144,10 +144,26 @@
     if (s.cible === "sinistres") extra.push(
       "SINISTRE : 'immat' = la plaque de NOTRE vehicule (le titulaire/assure du document), pas celle du tiers. Distingue bien notre vehicule du vehicule adverse (tiers). Responsabilite = telle qu'ecrite (responsable / non responsable / partagee) sinon 'en cours'."
     );
+    // ⚠️ DATE DE RÉFÉRENCE DYNAMIQUE (fuseau de l'utilisateur, JAMAIS codée en dur) : l'IA, faute de
+    // connaître la vraie date du jour, inventait des anomalies « date_incoherente / date postérieure à
+    // la date actuelle » (ex. une facture du 10/12/2026 signalée « future » alors qu'on est le 21/12/2026)
+    // en comparant à SA propre notion — périmée — du présent. On lui donne donc la date du jour RÉELLE
+    // (new Date() = heure LOCALE du navigateur ; composantes locales, pas toISOString/UTC qui décale d'un
+    // jour autour de minuit) et on lui interdit de fonder une anomalie de date sur sa propre horloge.
+    const _d = new Date();
+    const todayISO = _d.getFullYear() + '-' + String(_d.getMonth() + 1).padStart(2, '0') + '-' + String(_d.getDate()).padStart(2, '0');
+    const dateRule = J([
+      "DATE DU JOUR (reference temporelle) : aujourd'hui = " + todayISO + ".",
+      "Utilise EXCLUSIVEMENT cette date comme 'date actuelle'. Ne te fie JAMAIS a ta propre notion de la date courante : elle peut etre perimee.",
+      "Une date du document POSTERIEURE a aujourd'hui n'est PAS une anomalie en soi : une echeance, une date limite de paiement, une fin de validite d'assurance, un prochain controle technique ou une date de fin de contrat sont NORMALEMENT dans le futur. De meme une facture datee d'aujourd'hui ou de la veille est normale.",
+      "N'ajoute JAMAIS d'anomalie 'date_incoherente' / 'date future' / 'date posterieure a la date actuelle' en comparant une date du document a aujourd'hui. Ne signale une incoherence de date QUE si deux dates du MEME document se contredisent (ex. date de fin anterieure a la date de debut)."
+    ]);
     return J([
       "Type de document : " + s.label + ". Extrais UNIQUEMENT ces champs (dans l'ordre) :",
       J(lignes),
       extra.length ? J(extra) : "",
+      "",
+      dateRule,
       "",
       BASE_RULES
     ]);
@@ -510,5 +526,6 @@
   };
 
   FP2.SCHEMAS = SCHEMAS; FP2.schemaFor = schemaFor; FP2.normType = normType; FP2.champ = champ; FP2.val = val;
+  FP2._buildExtractPrompt = buildExtractPrompt; // exposé pour le test de non-régression (date de référence dynamique)
   window.FP2 = FP2;
 })();
