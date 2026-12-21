@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261221j",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261221k",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Amendes — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261221j">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261221k">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261221j"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261221k"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261221j">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261221k">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -667,8 +667,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261221j"></script>
-<script src="../assets/js/supabase-client.js?v=20261221j"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261221k"></script>
+<script src="../assets/js/supabase-client.js?v=20261221k"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -684,12 +684,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261221j"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261221k"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261221j"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261221j" defer></script>
+<script src="../assets/js/app.min.js?v=20261221k"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261221k" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1166,16 +1166,30 @@
     });
   }
 
+  // Lignes à totaliser dans le bandeau = la SÉLECTION (intersectée avec les lignes filtrées) si au moins
+  // une case est cochée, sinon toutes les lignes filtrées. Pur & testable (tests/unit/amendes-selection.mjs).
+  function amBaseSelection(rows, selectedIds) {
+    const useSel = !!(selectedIds && selectedIds.size && rows.some(a => selectedIds.has(a.id)));
+    return useSel ? rows.filter(a => selectedIds.has(a.id)) : rows;
+  }
   function renderSummary(rows) {
-    const sumMontant = rows.reduce((s, a) => s + montantDu(a), 0);
-    const sumApayer = rows.filter(a => FP.estAPayer(a)).reduce((s, a) => s + montantDu(a), 0);
-    const sumPoints = rows.reduce((s, a) => s + (Number(a.points) || 0), 0);
-    $('sum-count').textContent = rows.length;
+    // ⚠️ TOTAUX SELON LA SÉLECTION (source unique) : si des amendes sont cochées, le bandeau (nb, total,
+    // à payer, points) ET les « Collaborateurs concernés » reflètent EXACTEMENT la sélection (intersectée
+    // avec les filtres). Aucune case cochée → on reprend les lignes filtrées. (Le relevé PDF / exports de
+    // la barre utilisent déjà la sélection ; les KPI du haut gardent leur périmètre propre, inchangé.)
+    const sel = state.selectedIds;
+    const useSel = !!(sel && sel.size && rows.some(a => sel.has(a.id)));
+    const base = amBaseSelection(rows, sel);
+    const sumMontant = base.reduce((s, a) => s + montantDu(a), 0);
+    const sumApayer = base.filter(a => FP.estAPayer(a)).reduce((s, a) => s + montantDu(a), 0);
+    const sumPoints = base.reduce((s, a) => s + (Number(a.points) || 0), 0);
+    $('sum-count').textContent = base.length;
     $('sum-montant').textContent = FP.euro(sumMontant);
     $('sum-apayer').textContent = FP.euro(sumApayer);
     $('sum-points').textContent = sumPoints;
 
     const actifs = [];
+    if (useSel) actifs.push('sélection (' + base.length + '/' + rows.length + ')');
     if (state.conducteur) actifs.push('conducteur : ' + state.conducteur);
     if (state.search.trim()) actifs.push(`« ${state.search.trim()} »`);
     if (state.motif !== 'all') actifs.push(state.motif);
@@ -1188,16 +1202,18 @@
     // Drill-down : qui sont les collaborateurs (par légende) ?
     const drill = $('drill-info');
     const groupByConducteur = state.motif !== 'all' || state.motifCat !== 'all' || state.search.trim() || state.dateFrom || state.dateTo;
-    if (groupByConducteur && rows.length) {
+    // Collaborateurs concernés : dès qu'il y a une SÉLECTION (pour voir qui est concerné) OU un filtre ;
+    // dans les deux cas calculés sur `base` (= la sélection si cochée, sinon les lignes filtrées).
+    if ((useSel || groupByConducteur) && base.length) {
       const par = {};
-      rows.forEach(a => {
+      base.forEach(a => {
         const k = (FP.condGroupKey || FP.normPrenom)(a.prenom) || '—';   // regroupe Jean / JEAN / Jean Dupont, mais SÉPARE deux homonymes qui ont un nom de famille (comme le dashboard)
         if (!par[k]) par[k] = { label: (FP.prenomAffiche ? FP.prenomAffiche(a.prenom) : (a.prenom || '—')).trim() || '—', n: 0, montant: 0, points: 0 };
         par[k].n++; par[k].montant += montantDu(a); par[k].points += (Number(a.points) || 0);
       });
       const entries = Object.entries(par).sort((a, b) => b[1].montant - a[1].montant);
       const legende = state.motif !== 'all' ? state.motif : (state.motifCat !== 'all' ? ((CAT_META[state.motifCat] || {}).label || state.motifCat) : null);
-      const titre = legende ? `Collaborateurs concernés par « ${escAmende(legende)} »` : 'Collaborateurs concernés';
+      const titre = useSel ? 'Collaborateurs concernés — sélection' : (legende ? `Collaborateurs concernés par « ${escAmende(legende)} »` : 'Collaborateurs concernés');
       drill.innerHTML = `<div class="text-sm font-bold text-slate-900 mb-2">${titre} — ${entries.length} conducteur(s)</div>
         <div class="flex flex-wrap gap-2">` + entries.map(([k, v]) => `
           <button type="button" class="drill-chip" data-cond="${(v.label || k).replace(/"/g, '&quot;')}" style="display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .7rem;border-radius:9999px;border:1px solid var(--fp-border);background:white;font-size:.8rem;cursor:pointer">
@@ -3971,6 +3987,7 @@
     if (cb.checked) state.selectedIds.add(id); else state.selectedIds.delete(id);
     const tr = cb.closest('tr'); if (tr) tr.classList.toggle('row-selected', cb.checked);
     updateBulkBar();
+    renderSummary(sortRows(filtered()));   // totaux (nb/total/à payer/points) + collaborateurs suivent la sélection en direct
   });
   function bulkStatut(st) {
     const ids = [...state.selectedIds]; if (!ids.length) return;
