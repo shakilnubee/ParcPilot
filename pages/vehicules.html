@@ -1397,9 +1397,13 @@
           <button class="grp-hidden-chip" id="grp-hidden-chip"><i data-lucide="eye-off" class="w-3.5 h-3.5"></i> ${hidden.length} masqué${hidden.length > 1 ? 's' : ''}</button>
           <div class="grp-hidden-pop" id="grp-hidden-pop">${hidden.map(k => `<button data-grp-show="${k}"><span class="dot dot-${k}" style="width: 10px; height: 10px; border-radius: 50%; display: inline-block"></span>${FP.esc(FP.groupeLabel(k))}<span style="margin-left: auto; color: var(--fp-accent); font-weight: 600">Réafficher</span></button>`).join('')}</div>
         </span>` : ''}
+      <button type="button" class="group-tab group-tab-add" id="grp-add-btn" title="Créer un nouveau groupe (modale Parc Pilot)" style="border-style:dashed;align-items:center;justify-content:center;text-align:center;color:var(--fp-muted)">
+        <div style="font-size:1.6rem;line-height:1;font-weight:800;color:var(--fp-accent)">+</div>
+        <div><div class="gnm" style="font-size:.92rem">Ajouter</div><div class="gct">un groupe</div></div>
+      </button>
     `;
-    // Ré-attache les listeners de clic (filtre / édition)
-    tabsEl.querySelectorAll('.group-tab').forEach(tab => {
+    // Ré-attache les listeners de clic (filtre / édition) — EXCLUT le bouton « + Ajouter » (pas un filtre).
+    tabsEl.querySelectorAll('.group-tab:not(.group-tab-add)').forEach(tab => {
       tab.addEventListener('click', (e) => {
         const gear = e.target.closest('[data-grp-gear]');
         if (gear) { openGroupEdit(gear.dataset.grpGear); return; }
@@ -1408,6 +1412,16 @@
         state.groupe = tab.dataset.groupe;
         renderKPIs(); renderTable();
       });
+    });
+    // « + Ajouter un groupe » → modale COMMUNE (FP.newGroupeModal) + helper COMMUN (FP.groupes.create).
+    // Le nouveau groupe apparaît aussitôt (onglet, filtres, sélecteurs) et est sélectionné.
+    const addBtn = tabsEl.querySelector('.group-tab-add');
+    if (addBtn) addBtn.addEventListener('click', async () => {
+      const res = (window.FP && FP.newGroupeModal) ? await FP.newGroupeModal() : null;
+      if (!res) return;
+      state.groupe = res.key;                 // bascule sur le nouveau groupe (même vide)
+      renderTabBar(); renderKPIs(); renderTable();
+      if (res.created && FP.toast) FP.toast('Groupe « ' + res.label + ' » créé ✓');
     });
     lucide.createIcons();
   }
@@ -6874,9 +6888,15 @@
   $('bulk-clear').addEventListener('click', clearSelection);
   $('bulk-delete').addEventListener('click', bulkDelete);
   $('bulk-export').addEventListener('click', bulkExport);
-  $('bulk-add-groupe').addEventListener('change', (e) => {
-    bulkAddGroupe(e.target.value);
-    e.target.value = '';
+  $('bulk-add-groupe').addEventListener('change', async (e) => {
+    const v = e.target.value; e.target.value = '';
+    // « ➕ Créer un groupe… » → modale COMMUNE : crée le groupe puis affecte la sélection courante dedans.
+    if (v === '__new__') {
+      const res = (window.FP && FP.newGroupeModal) ? await FP.newGroupeModal() : null;
+      if (res) { fillBulkGroupes(); renderTabBar(); renderKPIs(); bulkAddGroupe(res.key); }
+      return;
+    }
+    bulkAddGroupe(v);
   });
   $('bulk-remove-groupe').addEventListener('change', (e) => {
     bulkRemoveGroupe(e.target.value);
@@ -6887,17 +6907,25 @@
     e.target.value = '';
   });
 
-  // Remplir les selects bulk-add/remove-groupe dynamiquement
-  (function fillBulkGroupes() {
+  // Remplir les selects bulk-add/remove-groupe dynamiquement — IDEMPOTENT (rappelé après création d'un groupe).
+  function fillBulkGroupes() {
     ['bulk-add-groupe','bulk-remove-groupe'].forEach(selId => {
-      const sel = $(selId);
+      const sel = $(selId); if (!sel) return;
+      while (sel.options.length > 1) sel.remove(1);        // garde le placeholder, vide le reste
       FP.groupeKeys().forEach(k => {
         const opt = document.createElement('option');
         opt.value = k; opt.textContent = FP.groupeLabel(k);
         sel.appendChild(opt);
       });
+      // Option de création (menu « + Ajouter au groupe… » seulement) → modale commune.
+      if (selId === 'bulk-add-groupe') {
+        const nw = document.createElement('option');
+        nw.value = '__new__'; nw.textContent = '➕ Créer un groupe…';
+        sel.appendChild(nw);
+      }
     });
-  })();
+  }
+  fillBulkGroupes();
 
   $('drawer-close').addEventListener('click', closeDrawer);
   $('drawer-prev').addEventListener('click', () => { const t = $('drawer-prev').dataset.targetId; if (t) openDrawer(t); });

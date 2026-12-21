@@ -1391,6 +1391,10 @@
     let tiles = '';
     FP.groupeKeys().forEach(k => { if (byG[k] && byG[k].length) tiles += tileEl(k, FP.groupeLabel(k), FP.groupeColor(k), byG[k]); });
     if (none.length) tiles += tileEl('__none__', 'Sans groupe', '#94A3B8', none);
+    // Tuile « + Ajouter un groupe » → modale COMMUNE (FP.newGroupeModal) + helper COMMUN (FP.groupes.create).
+    // Le groupe créé est GLOBAL (partagé avec Véhicules/Paramètres) ; côté Conducteurs il apparaît dès qu'un
+    // conducteur y est rattaché (via son véhicule). On le propose ici pour créer sans passer par les Paramètres.
+    if (window.FP && FP.newGroupeModal) tiles += `<div class="cc-tile cc-tile-add" data-addgroupe="1" title="Créer un nouveau groupe (modale Parc Pilot)" style="border:1.5px dashed var(--fp-border);cursor:pointer;align-items:center;justify-content:center"><div style="text-align:center"><div class="nm" style="color:var(--fp-accent)">＋ Ajouter</div><div class="ct">un groupe</div></div></div>`;
     const PILLS = [['tous', 'Tous'], ['actifs', 'Actifs'], ['conge', 'En congé'], ['amende', 'Avec amende']];
     const pills = PILLS.map(p => `<div class="cc-pill ${state.cardFilter === p[0] ? 'on' : ''}" data-cardpill="${p[0]}">${p[1]}</div>`).join('');
     // Étagères par groupe (chacune défile horizontalement) → remplit la page, pas de grand vide.
@@ -2483,6 +2487,9 @@
   $('drivers-grid').addEventListener('click', e => {
     const cb = e.target.closest('.driver-cb');
     if (cb) { toggleSelect(cb.dataset.key, cb.checked); return; } // case cochée → on n'ouvre pas la fiche
+    // « + Ajouter un groupe » → modale COMMUNE Parc Pilot (crée un groupe GLOBAL, partagé Véhicules/Paramètres).
+    const ag = e.target.closest('[data-addgroupe]');
+    if (ag) { if (window.FP && FP.newGroupeModal) FP.newGroupeModal().then(res => { if (res) { renderGrid(); if (res.created && FP.toast) FP.toast('Groupe « ' + res.label + ' » créé ✓ — disponible dans l\'affectation des véhicules'); } }); return; }
     // Vue « Cartes » : tuile de groupe = filtre par groupe (re-clic = tout) ; pastille = filtre par statut.
     const gt = e.target.closest('[data-cardgroup]');
     if (gt) { state.cardGroup = (state.cardGroup === gt.dataset.cardgroup) ? null : gt.dataset.cardgroup; renderGrid(); return; }
