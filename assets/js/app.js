@@ -7941,6 +7941,16 @@ FP.addSociete = (name) => {
     if (!s.societes.some(x => String(x).toLowerCase() === name.toLowerCase())) s.societes.push(name);
     FP.settings.save(s);
   } catch (e) {}
+  // ⚠️ ISOLATION MULTI-SOCIÉTÉS : la nouvelle société naît avec sa PROPRE ligne de réglages NEUTRE
+  // (identité seule + registre), pour qu'elle ne puisse JAMAIS hériter de la config ni des données de
+  // travail d'une autre société (loueurs, assureurs, groupes, tâches, alertes masquées…). Écriture
+  // ciblée sur la ligne app_settings id=<société> (jamais la société active), durable via FP.db.
+  try {
+    if (FP.db && FP.db.upsert) {
+      const regDel = (() => { try { return FP.settings.get().societesDeleted || []; } catch (e) { return []; } })();
+      FP.db.upsert('app_settings', { id: name, data: { societe: { nom: name }, societes: FP.getSocietes(), societesDeleted: regDel } });
+    }
+  } catch (e) {}
   try { FP.onboardingLog(name, 'societe_creee', 'Société créée', {}); } catch (e) {}
   return true;
 };
