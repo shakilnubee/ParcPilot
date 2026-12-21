@@ -802,6 +802,31 @@ FP.anneeAmende = (a) => { if (!a) return ''; const y = a.annee; if (y != null &&
 // pas une charge d'exploitation). À utiliser PARTOUT (dashboard, écran mural, rapport direction)
 // pour que « Coût du mois » affiche le même chiffre. `exclureType` réutilisable seul.
 FP.coutFactureExploit = (f) => { const t = String((f && f.type) || '').toLowerCase(); return t !== 'leasing' && t !== 'sinistre' && t !== 'achat' && t !== 'cession'; };
+// Détecteur PUR « facture anormale » — SOURCE UNIQUE de la règle « ce montant est-il anormal vs l'historique ? ».
+// Brique de la future Boîte Anomalies, aussi affichable en ligne sur une facture. L'appelant fournit les montants
+// COMPARABLES (même véhicule + même famille d'entretien). Base = MÉDIANE (robuste à un extrême, contrairement à
+// la moyenne). Renvoie { anormale, ratio, mediane, ecart, nbRef } ou null si l'historique est insuffisant
+// (< minRefs) ou le montant non chiffré — on ne crie JAMAIS « anomalie » sur 1-2 factures, et on n'invente rien.
+// Seuils réglables : par défaut ≥ 2.5× la médiane ET au moins +150 € d'écart (évite le bruit sur petits montants).
+FP.factureAnormale = function (montant, refsMontants, opts) {
+  try {
+    const o = opts || {};
+    const seuil = (o.seuil && o.seuil > 1) ? o.seuil : 2.5;
+    const ecartMini = (o.ecartMini != null) ? o.ecartMini : 150;
+    const minRefs = (o.minRefs != null) ? o.minRefs : 3;
+    const m = Number(montant);
+    if (!Number.isFinite(m) || m <= 0) return null;
+    const refs = (Array.isArray(refsMontants) ? refsMontants : []).map(Number).filter((x) => Number.isFinite(x) && x > 0);
+    if (refs.length < minRefs) return null;
+    refs.sort((a, b) => a - b);
+    const mid = Math.floor(refs.length / 2);
+    const mediane = refs.length % 2 ? refs[mid] : (refs[mid - 1] + refs[mid]) / 2;
+    if (!(mediane > 0)) return null;
+    const ratio = m / mediane;
+    const ecart = m - mediane;
+    return { anormale: ratio >= seuil && ecart >= ecartMini, ratio: +ratio.toFixed(2), mediane: +mediane.toFixed(2), ecart: +ecart.toFixed(2), nbRef: refs.length };
+  } catch (e) { return null; }
+};
 // ⚠️ INSERTION FACTURE TOLÉRANTE aux colonnes optionnelles (source/categorie/conducteur) — celles-ci
 // n'existent qu'après la migration `supabase/factures-notes-de-frais-columns.sql`. Si la base refuse
 // une colonne inconnue (schema cache / column does not exist), on RÉESSAIE sans ces colonnes → la
