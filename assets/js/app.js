@@ -827,6 +827,97 @@ FP.factureAnormale = function (montant, refsMontants, opts) {
     return { anormale: ratio >= seuil && ecart >= ecartMini, ratio: +ratio.toFixed(2), mediane: +mediane.toFixed(2), ecart: +ecart.toFixed(2), nbRef: refs.length };
   } catch (e) { return null; }
 };
+
+// ===== MOTEUR « ANOMALIES » — file unique des écarts détectés automatiquement (lecture seule) ============
+// Agrège des SIGNAUX en anomalies NORMALISÉES : { id, type, severite:'red'|'amber', vehImmat, montant,
+// titre, detail, source }. SOURCE UNIQUE réutilisée par l'onglet « Anomalies » (notifications.html).
+// Détecteurs PURS (prennent la liste des factures, zéro I/O) → testables et sans effet de bord.
+// ⚠️ On ne crée JAMAIS d'anomalie sans preuve (historique suffisant, doublon réel). Rien n'est modifié ici.
+FP.anomalies = FP.anomalies || {};
+
+// Clé stable d'une anomalie (pour la persistance « écartée » — même anomalie = même id entre deux calculs).
+FP.anomalies.id = function (a) {
+  if (!a) return '';
+  if (a.type === 'facture-anormale') return 'ANO-fa-' + String((a.detail && a.detail.factureId) || a.vehImmat || '');
+  if (a.type === 'doublon-facture') return 'ANO-df-' + String((a.detail && a.detail.numero) || '') + '-' + String(a.montant || '');
+  return 'ANO-' + String(a.type || 'x') + '-' + String(a.vehImmat || '') + '-' + String(a.montant || '');
+};
+
+// Détecteur « facture anormale » : pour chaque facture d'entretien d'exploitation, compare son TTC à la
+// MÉDIANE des AUTRES factures d'entretien du MÊME véhicule (via FP.factureAnormale). Besoin d'historique.
+FP.anomalies.detecteurFactures = function (factures) {
+  const out = [];
+  try {
+    const list = (Array.isArray(factures) ? factures : []).filter((f) =>
+      f && FP.estEntretien(f) && FP.coutFactureExploit(f) && Number(f.montantTTC) > 0 && f.vehiculeImmat);
+    const byVeh = {};
+    list.forEach((f) => { const k = FP.normImmat(f.vehiculeImmat); (byVeh[k] = byVeh[k] || []).push(f); });
+    Object.keys(byVeh).forEach((k) => {
+      const fs = byVeh[k];
+      fs.forEach((f) => {
+        const refs = fs.filter((x) => x !== f).map((x) => Number(x.montantTTC));
+        const r = FP.factureAnormale(Number(f.montantTTC), refs);
+        if (r && r.anormale) {
+          const a = {
+            type: 'facture-anormale',
+            severite: r.ratio >= 4 ? 'red' : 'amber',
+            vehImmat: f.vehiculeImmat,
+            montant: Number(f.montantTTC),
+            titre: 'Facture ' + (r.ratio >= 4 ? 'très ' : '') + 'au-dessus de la moyenne du véhicule',
+            detail: { ratio: r.ratio, mediane: r.mediane, ecart: r.ecart, nbRef: r.nbRef, fournisseur: f.fournisseur || null, date: f.date || null, factureId: (f.id != null ? f.id : null) },
+            source: 'factures',
+          };
+          a.id = FP.anomalies.id(a); out.push(a);
+        }
+      });
+    });
+  } catch (e) {}
+  return out;
+};
+
+// Détecteur « doublon de facture » : même n° de facture + même TTC = doublon (règle FP.dupe factures).
+// Une anomalie par groupe (>1). Ne compte que les factures AVEC n° (les notes de frais sont exclues).
+FP.anomalies.detecteurDoublonsFactures = function (factures) {
+  const out = [];
+  try {
+    const list = (Array.isArray(factures) ? factures : []).filter((f) => f && f.numeroFacture && Number(f.montantTTC) > 0);
+    const groupes = {};
+    list.forEach((f) => {
+      const key = String(f.numeroFacture).trim().toLowerCase() + '|' + Number(f.montantTTC).toFixed(2);
+      (groupes[key] = groupes[key] || []).push(f);
+    });
+    Object.keys(groupes).forEach((key) => {
+      const g = groupes[key];
+      if (g.length > 1) {
+        const f = g[0];
+        const a = {
+          type: 'doublon-facture',
+          severite: 'red',
+          vehImmat: f.vehiculeImmat || null,
+          montant: Number(f.montantTTC),
+          titre: g.length + ' factures identiques (même n° + montant)',
+          detail: { numero: f.numeroFacture, fournisseur: f.fournisseur || null, nb: g.length, ids: g.map((x) => (x.id != null ? x.id : null)) },
+          source: 'factures',
+        };
+        a.id = FP.anomalies.id(a); out.push(a);
+      }
+    });
+  } catch (e) {}
+  return out;
+};
+
+// Construit la file complète. `sources` = { factures } (d'autres signaux — conso pendant congé, carburant
+// diesel… — seront ajoutés ici). Trie par sévérité (red avant amber) puis montant décroissant.
+FP.anomalies.build = function (sources) {
+  const s = sources || {};
+  const factures = s.factures || (typeof data !== 'undefined' && data && data.factures) || [];
+  let out = [];
+  try { out = out.concat(FP.anomalies.detecteurFactures(factures)); } catch (e) {}
+  try { out = out.concat(FP.anomalies.detecteurDoublonsFactures(factures)); } catch (e) {}
+  const rang = (sev) => (sev === 'red' ? 0 : 1);
+  out.sort((a, b) => (rang(a.severite) - rang(b.severite)) || ((Number(b.montant) || 0) - (Number(a.montant) || 0)));
+  return out;
+};
 // ⚠️ INSERTION FACTURE TOLÉRANTE aux colonnes optionnelles (source/categorie/conducteur) — celles-ci
 // n'existent qu'après la migration `supabase/factures-notes-de-frais-columns.sql`. Si la base refuse
 // une colonne inconnue (schema cache / column does not exist), on RÉESSAIE sans ces colonnes → la
