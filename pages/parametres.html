@@ -3101,6 +3101,37 @@
         + '</div>'
         + '<p class="text-xs text-slate-400 mt-3">Le rôle <b>Gestionnaire</b> gère les <b>données du quotidien</b> (véhicules, amendes, factures, sinistres, relevés km, tâches…) — ajouter, modifier et supprimer. La <b>gestion des comptes</b> et la <b>configuration de la société</b> sont réservées au CEO / Admin.</p>';
       try { window.lucide && lucide.createIcons && lucide.createIcons(); } catch (e) {}
+      // Multi-sociétés : si ce compte est rattaché à ≥2 sociétés, proposer de BASCULER la société active
+      // (bornée côté serveur à l'ensemble autorisé via fp_set_active_societe). La page se recharge.
+      (async () => {
+        try {
+          if (!(window.FP && FP.supabase && FP.supabase.rpc)) return;
+          const { data: socs } = await FP.supabase.rpc('fp_mes_societes');
+          const liste = Array.isArray(socs) ? socs.filter(Boolean) : [];
+          if (liste.length < 2 || !mesAcces) return;
+          let active = ''; try { active = (FP.activeSociete && FP.activeSociete() !== '__all__' ? FP.activeSociete() : '') || (FP.profile && FP.profile.societe) || liste[0]; } catch (e) { active = liste[0]; }
+          if (!liste.includes(active)) active = liste[0];
+          const box = document.createElement('div');
+          box.style.marginTop = '.85rem'; box.style.paddingTop = '.75rem'; box.style.borderTop = '1px solid var(--fp-border)';
+          box.innerHTML = '<div class="text-sm font-semibold text-slate-700" style="margin-bottom:5px">🔁 Société active <span class="text-xs font-normal text-slate-400">(tu gères ' + liste.length + ' sociétés)</span></div>'
+            + '<select id="ms-switch" class="field-input text-sm" style="max-width:260px">'
+            + liste.map(s => '<option value="' + esc0(s) + '"' + (s === active ? ' selected' : '') + '>' + esc0(s) + '</option>').join('')
+            + '</select>'
+            + '<p class="text-xs text-slate-400 mt-1">Choisis la société sur laquelle tu travailles. La page se recharge pour n\'afficher que ses données.</p>';
+          mesAcces.appendChild(box);
+          const sel = box.querySelector('#ms-switch');
+          sel.addEventListener('change', async () => {
+            const v = sel.value; if (!v || v === active) return;
+            sel.disabled = true;
+            try { FP.busy && FP.busy('Bascule vers ' + v + '…'); } catch (e) {}
+            const { error } = await FP.supabase.rpc('fp_set_active_societe', { p_soc: v });
+            if (error) { sel.disabled = false; sel.value = active; try { FP.hideBusy && FP.hideBusy(); } catch (e) {} FP.notifyError && FP.notifyError('Bascule impossible : ' + (error.message || error)); return; }
+            try { FP.setActiveSociete && FP.setActiveSociete(v); } catch (e) {}
+            try { if (FP.profile) FP.profile.societe = v; const p = JSON.parse(localStorage.getItem('fp_profile') || 'null'); if (p) { p.societe = v; localStorage.setItem('fp_profile', JSON.stringify(p)); } } catch (e) {}
+            location.reload();
+          });
+        } catch (e) {}
+      })();
     }
     // Aiguillage PILOTÉ PAR LE RÔLE (fail-closed), rejoué quand le profil se confirme (fp:data-ready) :
     //  • admin/CEO → bloc « Utilisateurs & accès » (liste + invitation), « Mes accès » masqué ;
@@ -3160,6 +3191,36 @@
       return `<option value="">Toutes les sociétés</option>` +
         list.map(s => `<option value="${esc(s)}"${s === selected ? ' selected' : ''}>${esc(s)}</option>`).join('');
     }
+    // Modale « Sociétés gérées » (CEO) : coche les sociétés qu'UN compte peut gérer (un seul login).
+    // Résout un tableau de sociétés, ou null si annulé. Échap/clic-fond/Annuler ferment.
+    function openMultiSoc(email, current) {
+      return new Promise((resolve) => {
+        const socs = (FP.getSocietes ? FP.getSocietes() : []) || [];
+        const cur = new Set((current || []).map(String));
+        const ov = document.createElement('div');
+        ov.id = 'multisoc-modal'; ov.className = 'modal-backdrop';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.45);padding:16px';
+        ov.innerHTML = '<div role="dialog" aria-label="Sociétés gérées" style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:14px;max-width:420px;width:100%;max-height:85vh;overflow:auto;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.25)">'
+          + '<div style="font-weight:800;font-size:1rem;margin-bottom:2px">🏢 Sociétés gérées</div>'
+          + '<div class="text-xs text-slate-400" style="margin-bottom:12px">' + esc(email) + ' pourra basculer entre les sociétés cochées (un seul login). Une seule cochée = compte mono-société.</div>'
+          + '<div id="ms-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px">'
+          + (socs.length ? socs.map(s => '<label class="flex items-center gap-2 text-sm" style="cursor:pointer;padding:6px 8px;border:1px solid var(--fp-border);border-radius:8px"><input type="checkbox" class="task-check" value="' + esc(s) + '"' + (cur.has(String(s)) ? ' checked' : '') + '><span>' + esc(s) + '</span></label>').join('') : '<div class="text-sm text-slate-400">Aucune société. Crée d\'abord une société.</div>')
+          + '</div>'
+          + '<div class="flex justify-end gap-2"><button class="btn btn-outline text-sm" data-ms-cancel>Annuler</button><button class="btn btn-dark text-sm" data-ms-ok>Enregistrer</button></div>'
+          + '</div>';
+        document.body.appendChild(ov);
+        const close = (val) => { try { document.removeEventListener('keydown', onKey, true); } catch (e) {} try { ov.remove(); } catch (e) {} resolve(val); };
+        const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(null); } };
+        document.addEventListener('keydown', onKey, true);
+        ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-ms-cancel]')) close(null); });
+        const okBtn = ov.querySelector('[data-ms-ok]');
+        if (okBtn) okBtn.addEventListener('click', () => {
+          const picked = [...ov.querySelectorAll('#ms-list input:checked')].map(i => i.value);
+          if (!picked.length) { FP.notifyError && FP.notifyError('Coche au moins une société.'); return; }
+          close(picked);
+        });
+      });
+    }
     function renderList(users) {
       if (!users || !users.length) { listEl.innerHTML = '<div class="text-sm text-slate-400">Aucun utilisateur pour l\'instant.</div>'; return; }
       const isCEO = callerAcces === 'ceo';
@@ -3175,6 +3236,7 @@
           </div>
           <select class="field-input text-sm" data-uacc style="width:150px"${u.self ? ' disabled title="Vous ne pouvez pas changer votre propre accès"' : ''}>${accesOptions(isCEO, u.acces)}</select>
           ${socSelHtml}
+          ${(isCEO && !u.self && u.acces !== 'ceo') ? `<button class="btn btn-outline text-xs" data-umulti data-usocs="${esc(JSON.stringify(u.societes || (u.societe ? [u.societe] : [])))}" title="Rattacher ce compte à plusieurs sociétés clientes (un seul login, bascule de société)"><i data-lucide="building-2" class="w-4 h-4"></i> ${((u.societes && u.societes.length) || (u.societe ? 1 : 0))} société(s)</button>` : ''}
           <button class="btn btn-outline text-xs" data-uresetmail title="Envoyer un e-mail de réinitialisation — la personne choisit elle-même son nouveau mot de passe"><i data-lucide="mail" class="w-4 h-4"></i> Réinit. par e-mail</button>
           <button class="btn btn-outline text-xs" data-ureset title="Fixer un mot de passe manuellement (tu le communiques à la personne)"><i data-lucide="key-round" class="w-4 h-4"></i> Définir mot de passe</button>
           <button class="btn btn-outline text-xs" data-udel title="Supprimer le compte"${u.self ? ' disabled style="opacity:.4"' : ''}><i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i> <span class="text-red-600">Supprimer</span></button>
@@ -3279,6 +3341,19 @@
           if (pw.length < 8) return FP.notifyError('Mot de passe trop court (min. 8 caractères).');
           const r = await call({ action: 'resetPassword', id, password: pw });
           (r.error ? FP.notifyError('Échec : ' + r.error) : FP.toast('✓ Mot de passe réinitialisé.'));
+        } else if (e.target.closest('[data-umulti]')) {
+          // CEO : rattacher ce compte à plusieurs sociétés (accès multi-sociétés, un seul login).
+          const btn = e.target.closest('[data-umulti]');
+          const em = row.getAttribute('data-uemail') || '';
+          let current = []; try { current = JSON.parse(btn.getAttribute('data-usocs') || '[]'); } catch (_) {}
+          const chosen = await openMultiSoc(em, current);
+          if (!chosen) return;
+          btn.disabled = true;
+          const r = await call({ action: 'set_societes', id, societes: chosen });
+          btn.disabled = false;
+          if (r.error) return FP.notifyError('Échec : ' + r.error);
+          FP.toast('✓ ' + (em || 'Compte') + ' gère ' + chosen.length + ' société(s).');
+          load();
         } else if (e.target.closest('[data-udel]')) {
           if (!await FP.confirm('Supprimer définitivement ce compte ? La personne ne pourra plus se connecter. (Ses données de flotte ne sont pas supprimées.)')) return;
           const r = await call({ action: 'delete', id });
