@@ -131,6 +131,52 @@ async function aiTranslate(apiKey: string, texts: string[]): Promise<{ ok: boole
   }
   return { ok: false, out: [], error: lastErr };
 }
+
+// ─── PLAFOND IA par société (garde-fou de coût) — MIROIR de l'edge `assistant`. FAIL-OPEN : toute erreur
+//     de quota → on traduit quand même ; SEUL un refus explicite du plafond bloque l'appel IA. Self-contained. ───
+const IA_PLAFOND_DEFAUT = 1000;
+async function reserverQuotaIA(callerId: string, destSociete: string): Promise<{ autorise: boolean }> {
+  try {
+    const SUPA = Deno.env.get("SUPABASE_URL");
+    const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!SUPA || !SERVICE || !callerId) return { autorise: true };
+    const H = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
+    let profSoc = "", isCeo = false;
+    try {
+      const pr = await fetch(`${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe,role,is_admin`, { headers: H });
+      const rows = pr.ok ? (await pr.json().catch(() => [])) : [];
+      const p = Array.isArray(rows) ? rows[0] : null;
+      profSoc = String((p && p.societe) || "").trim();
+      isCeo = !!(p && (p.is_admin === true || String(p.role || "").toLowerCase() === "ceo"));
+    } catch (_) { /* fail-open */ }
+    const societe = (isCeo && destSociete.trim()) ? destSociete.trim() : profSoc;
+    if (!societe) return { autorise: true };
+    let plafond = IA_PLAFOND_DEFAUT;
+    try {
+      const lire = async (id: string) => {
+        const r = await fetch(`${SUPA}/rest/v1/app_settings?id=eq.${encodeURIComponent(id)}&select=data`, { headers: H });
+        const rows = r.ok ? (await r.json().catch(() => [])) : [];
+        const d = Array.isArray(rows) && rows[0] ? rows[0].data : null;
+        const v = d && (d.iaPlafondMensuel ?? d.iaPlafond);
+        return (v != null && Number.isFinite(Number(v))) ? Math.max(0, Math.floor(Number(v))) : null;
+      };
+      let p = await lire(societe);
+      if (p == null && societe === "PXP") p = await lire("global");
+      if (p != null) plafond = p;
+    } catch (_) { /* défaut */ }
+    if (!plafond || plafond <= 0) return { autorise: true };   // 0 = illimité
+    const rpc = await fetch(`${SUPA}/rest/v1/rpc/fp_ia_consommer`, {
+      method: "POST", headers: { ...H, "content-type": "application/json" },
+      body: JSON.stringify({ p_societe: societe, p_unites: 1, p_plafond: plafond }),
+    });
+    if (!rpc.ok) return { autorise: true };
+    const out = await rpc.json().catch(() => null);
+    const row = Array.isArray(out) ? out[0] : out;
+    if (!row || typeof row.autorise !== "boolean") return { autorise: true };
+    return { autorise: row.autorise };
+  } catch (_) { return { autorise: true }; }
+}
+
 // Extrait le premier tableau JSON d'un texte (robuste aux ```json … ``` et au bavardage).
 function extractArray(text: string): string[] | null {
   const cleaned = String(text || "").replace(/```json/gi, "").replace(/```/g, "").trim();
@@ -154,6 +200,7 @@ async function handle(req: Request) {
   // SÉCURITÉ : on VALIDE le jeton auprès de Supabase (fail-closed si variables absentes) — miroir scan-doc.
   const auth = req.headers.get("Authorization") || "";
   if (!auth.startsWith("Bearer ")) return json({ ok: false, error: "unauthorized" }, 401);
+  let callerId = "";
   {
     const token = auth.replace(/^Bearer\s+/i, "").trim();
     const SUPA = Deno.env.get("SUPABASE_URL"); const ANON = Deno.env.get("SUPABASE_ANON_KEY");
@@ -161,6 +208,8 @@ async function handle(req: Request) {
     try {
       const u = await fetch(`${SUPA}/auth/v1/user`, { headers: { Authorization: `Bearer ${token}`, apikey: ANON } });
       if (!u.ok) return json({ ok: false, error: "unauthorized" }, 401);
+      const uj = await u.json().catch(() => null);
+      callerId = (uj && (uj.id || (uj.user && uj.user.id))) || "";
     } catch (_) { return json({ ok: false, error: "unauthorized" }, 401); }
   }
 
@@ -196,6 +245,14 @@ async function handle(req: Request) {
       // Pas de clé IA : on ne peut pas traduire le texte libre → échec explicite (jamais de FR silencieux).
       toAi.forEach((i) => { out[i] = { text: items[i].text, ok: false, source: "error" }; });
       return json({ ok: false, error: "Aucune clé IA configurée (ANTHROPIC_API_KEY)", out });
+    }
+    // Plafond IA par société (garde-fou de coût) — compté AVANT l'appel IA, et UNIQUEMENT pour le texte libre
+    // (le dictionnaire des motifs reste gratuit). Refus explicite du plafond → on renvoie le FR d'origine +
+    // plafond:true (jamais de FR masqué silencieusement ; l'appelant affiche la raison).
+    const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
+    if (q && q.autorise === false) {
+      toAi.forEach((i) => { out[i] = { text: items[i].text, ok: false, source: "plafond" }; });
+      return json({ ok: false, plafond: true, error: "Plafond IA mensuel atteint pour cette société", out });
     }
     const res = await aiTranslate(anthropicKey, toAi.map((i) => items[i].text));
     if (res.ok) {

@@ -12395,7 +12395,7 @@ FP.injectAssistant = function () {
         chips.map(c => '<button class="fp-asst-chip" data-q="' + esc(c.q) + '">' + esc(c.label) + '</button>').join('') +
       '</div></div>' +
       '<div class="fp-asst-foot"><div class="fp-asst-inp"><textarea id="fp-asst-input" rows="1" autocomplete="off" placeholder="Pose ta question… (Entrée = envoyer · Maj+Entrée = ligne)"></textarea><button class="fp-asst-send" id="fp-asst-send" aria-label="Envoyer">↑</button></div>' +
-      '<div class="fp-asst-cap">🔒 Tes données restent privées — les chiffres viennent de Parc Pilot.</div></div>';
+      '<div class="fp-asst-cap">🔒 Tes données de flotte restent dans Parc Pilot — seule ta question peut être lue par l’IA pour être comprise ; les chiffres, eux, sont calculés depuis tes données.</div></div>';
     document.body.appendChild(fab); document.body.appendChild(panel);
 
     const body = panel.querySelector('#fp-asst-body');

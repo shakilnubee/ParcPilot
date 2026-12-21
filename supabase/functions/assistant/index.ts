@@ -124,6 +124,23 @@ async function callClaudeTools(key: string, system: string, messages: unknown[],
   return { ok: false, err: "aucun modèle disponible" };
 }
 
+// Vrai si le DERNIER message est un tour utilisateur NEUF (une question), pas une relance d'outils.
+// Tamper-résistant : indépendant de tout flag fourni par le client. Un message `user` de continuation
+// porte des blocs { type:"tool_result" } ; une question est un `user` en texte (string) ou sans tool_result.
+function isNewUserTurn(messages: unknown[]): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i] as Record<string, unknown> | null;
+    if (!m || m.role !== "user") continue;
+    const c = (m as { content?: unknown }).content;
+    if (Array.isArray(c)) {
+      const hasToolResult = c.some((b) => b && typeof b === "object" && (b as { type?: string }).type === "tool_result");
+      return !hasToolResult;
+    }
+    return true; // content string = texte libre = nouveau tour
+  }
+  return true;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     const reqH = req.headers.get("Access-Control-Request-Headers") || CORS["Access-Control-Allow-Headers"];
@@ -158,8 +175,12 @@ Deno.serve(async (req) => {
       if (!messages.length || messages.length > 60) return json({ error: "messages invalides" }, 400);
       const tools = Array.isArray(payload.tools) ? payload.tools : [];
       const systemTxt = (typeof payload.system === "string" && payload.system.trim()) ? String(payload.system).slice(0, 8000) : DEFAULT_SYSTEM;
-      // Quota IA : 1 unité par TOUR utilisateur (au 1er appel du tour), pas à chaque aller-retour d'outil.
-      if (payload.firstTurn === true) {
+      // Quota IA : 1 unité par TOUR utilisateur (la question), pas à chaque aller-retour d'outil. ⚠️ SÉCURITÉ :
+      // on NE se fie PLUS au flag client `firstTurn` (contournable : un client pouvait l'omettre pour appeler
+      // l'IA sans être compté). On DÉRIVE le « nouveau tour » de la structure des messages : un dernier message
+      // `user` qui NE contient PAS de bloc tool_result = une vraie question (compte) ; une relance d'outils
+      // (tool_result) = continuation du même tour (ne compte pas).
+      if (isNewUserTurn(messages)) {
         const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
         if (q && q.autorise === false) return json({ plafond: true }, 200);
       }
