@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261221h",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261221i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261221h">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261221i">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261221h"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261221i"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261221h">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261221i">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -248,6 +248,7 @@
         <div class="man-item"><b>Réorganiser / masquer les blocs</b> : chaque bloc se <b>déplace</b> (poignée « ⠿ ») et se <b>masque</b> (petite croix ✕ à droite de sa barre). Un bandeau « Blocs masqués » apparaît alors en haut pour les <b>réafficher</b> (un par un ou « Tout réafficher »). Choisis ce que tu veux voir — le reste est rangé, pas supprimé.</div>
         <div class="man-item"><b>Sélecteur de société</b> (bouton « bâtiment ») — <b>réservé au CEO</b> : basculer d'une société à l'autre, ouvrir <b>« Mes sociétés »</b> (l'annuaire de tes clients avec leur statut de mise en route — <b>clique une société</b> pour voir sa <b>fiche détaillée</b> : compteurs véhicules/conducteurs/amendes/factures/documents, étapes de mise en route cochées, prochaine action, <b>ses derniers imports</b> avec leur bilan, ses <b>gestionnaires &amp; accès</b> (qui a été <i>invité</i> et qui s'est déjà <i>connecté</i>, avec un bouton <b>« Renvoyer l'invitation »</b> directement sur la fiche pour ceux qui ne se sont pas encore connectés), sa <b>boîte mail &amp; envoi</b> (adresse d'envoi, copies, domaine), et un <b>journal d'onboarding</b> (la suite des événements réels : société créée, imports, gestionnaire invité, invitation renvoyée, 1ʳᵉ connexion…, du plus récent au plus ancien). Le statut <b>« Actif »</b> s'affiche automatiquement dès que le gestionnaire s'est connecté au moins une fois), et <b>« Ajouter une société »</b> (ouvre l'assistant de création). Chaque société ne voit <b>que ses propres données</b> (véhicules, conducteurs, amendes, factures, documents) : l'isolation est garantie côté serveur, un client ne peut jamais consulter ni modifier les données d'un autre.</div>
         <div class="man-item"><b>🏢 Un compte qui gère plusieurs sociétés</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — un même gestionnaire (une seule adresse, un seul login) peut s'occuper de <b>plusieurs sociétés</b> clientes. <b>Côté CEO</b> : dans <b>Paramètres → Utilisateurs &amp; accès</b>, chaque compte a un bouton <b>« 🏢 N société(s) »</b> → tu coches les sociétés qu'il peut gérer et tu enregistres. <b>Côté gestionnaire</b> : s'il gère au moins 2 sociétés, un menu <b>« 🔁 Société active »</b> apparaît dans <b>Paramètres → Mes accès</b> ; il y choisit la société sur laquelle il travaille et la page se recharge. <b>La sécurité est intacte</b> : à chaque instant il ne voit <b>qu'une seule société à la fois</b> (celle qui est active), exactement comme un compte normal — il ne peut pas pointer une société qui ne lui a pas été autorisée (contrôle côté serveur). Les <b>adresses d'envoi des e-mails</b> restent propres à chaque société (voir « Boîte mail &amp; envoi ») : un envoi fait depuis la société A part avec les réglages de A.</div>
+        <div class="man-item"><b>🆕 Une nouvelle société démarre vierge</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — quand tu crées un client via <b>« Ajouter une société »</b>, il naît dans un <b>environnement 100 % neuf</b> : aucun véhicule, conducteur, amende ou facture, et <b>aucun réglage recopié</b> d'une autre société (ni nom/SIRET/adresse, ni loueurs, assureurs, groupes, garages, prestataires, tâches ou alertes masquées). Tu configures ensuite sa propre identité et ses réglages. L'<b>isolation vaut dès la création</b> : une société ne peut jamais hériter des données ou de la configuration d'une autre.</div>
         <div class="man-item"><b>Importer en toute sécurité dans la bonne société</b> — quand tu importes un fichier (modèle Excel, collage, CSV), une bannière <b>« 📍 Import dans la société : [nom] »</b> rappelle <b>où</b> vont atterrir les données <b>avant</b> de valider. La société est <b>figée au lancement</b> : même si tu changes de société pendant le traitement (autre onglet), l'import se <b>termine dans la société de départ</b> — fichiers, données lues et bilan compris. En vue <b>« Toutes les sociétés »</b>, l'import est <b>bloqué</b> (on ne saurait pas où ranger) : choisis d'abord la société du client.</div>
 
         <div class="man-zone">Le bouton « ⚡ Raccourcis » (personnalisable)</div>
@@ -1336,8 +1337,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261221h"></script>
-<script src="../assets/js/supabase-client.js?v=20261221h"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261221i"></script>
+<script src="../assets/js/supabase-client.js?v=20261221i"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1353,10 +1354,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261221h"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261221i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261221h"></script>
+<script src="../assets/js/app.min.js?v=20261221i"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
