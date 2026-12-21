@@ -5024,6 +5024,22 @@
     mount: '#sin-io-mount', sheetName: 'Sinistres',
     baseName: () => 'sinistres-' + new Date().toISOString().slice(0, 10),
     period: { dateOf: s => s.date || '' },
+    // Filtres MULTI-sélection éditables DANS la fenêtre d'export (mêmes cases + recherche + tout/rien
+    //   + reset que les autres modules). opts dynamiques sur les lignes du relevé (dossiers visibles).
+    filters: [
+      { k: 'vehicule', label: 'Véhicule', type: 'multi',
+        opts: () => [...new Set(sinExportRows().map(r => (r.vehiculeImmat || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
+        apply: (r, vals) => vals.indexOf((r.vehiculeImmat || '').trim()) >= 0 },
+      { k: 'conducteur', label: 'Conducteur', type: 'multi',
+        opts: () => [...new Set(sinExportRows().map(r => (r.conducteur || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
+        apply: (r, vals) => vals.indexOf((r.conducteur || '').trim()) >= 0 },
+      { k: 'etat', label: 'État', type: 'multi',
+        opts: () => [...new Set(sinExportRows().map(r => (r.etat || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
+        apply: (r, vals) => vals.indexOf((r.etat || '').trim()) >= 0 },
+      { k: 'annee', label: 'Année', type: 'multi',
+        opts: () => [...new Set(sinExportRows().map(r => String(r.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse(),
+        apply: (r, vals) => vals.indexOf(String(r.date || '').slice(0, 4)) >= 0 },
+    ],
     releve: sinFicheConfig,
   });
 
