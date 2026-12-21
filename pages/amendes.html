@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261221k",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261221l",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Amendes — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261221k">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261221l">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261221k"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261221l"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261221k">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261221l">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -450,7 +450,7 @@
       <div class="flex items-center gap-1 flex-wrap" style="margin-left:auto">
         <button type="button" class="am-bulk-btn" id="am-bulk-fiche"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Relevé PDF</button>
         <button type="button" class="am-bulk-btn" id="am-bulk-envoi"><i data-lucide="mail" class="w-3.5 h-3.5"></i> Envoyer les demandes de paiement</button>
-        <button type="button" class="am-bulk-btn" id="am-bulk-relance"><i data-lucide="bell" class="w-3.5 h-3.5"></i> Relancer les paiements</button>
+        <button type="button" class="am-bulk-btn" id="am-bulk-relance"><i data-lucide="bell" class="w-3.5 h-3.5"></i> Relancer les amendes</button>
         <button type="button" class="am-bulk-btn" id="am-bulk-pay"><i data-lucide="check" class="w-3.5 h-3.5"></i> Marquer payées</button>
         <button type="button" class="am-bulk-btn" id="am-bulk-unpay"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Marquer non payées</button>
         <button type="button" class="am-bulk-btn danger" id="am-bulk-delete"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Supprimer</button>
@@ -667,8 +667,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261221k"></script>
-<script src="../assets/js/supabase-client.js?v=20261221k"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261221l"></script>
+<script src="../assets/js/supabase-client.js?v=20261221l"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -684,12 +684,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261221k"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261221l"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261221k"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261221k" defer></script>
+<script src="../assets/js/app.min.js?v=20261221l"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261221l" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1706,6 +1706,8 @@
   // Gmail ni de confirmation par amende (ce serait 1 popup par ligne) — on collecte et on résume à la fin.
   async function sendAmendeAuto(a, body, opts) {
     opts = opts || {};
+    // Désignation (demande OU relance) : JAMAIS de bouton « Payer », titre « à désigner », montant masqué.
+    const isDesig = (opts.kind === 'designation' || opts.kind === 'relanceDesignation');
     const _prof = (window.FP && FP.societeProfil) ? FP.societeProfil() : {};
     const EXPEDITEUR = _prof.mailExpediteur || '';
     const COPIE_MAIL = _prof.mailCopie || '';
@@ -1733,8 +1735,8 @@
     let signed = null; try { signed = await FP.signedScanUrl(a.avisUrl, 600); } catch (e) { console.warn('[bulk avis PJ]', e); }
     if (!signed) return 'no-pdf';
     attachments = [{ filename: `avis-${a.numeroAvis || 'contravention'}.pdf`, path: signed }];
-    // Lot = demandes/relances de PAIEMENT (jamais désignation) → bouton « Payer sur le site officiel » + consigne.
-    const _pay = amPayBlock(a);
+    // PAIEMENT → bouton « Payer sur le site officiel » + consigne. DÉSIGNATION → aucun bloc paiement.
+    const _pay = isDesig ? null : amPayBlock(a);
     const sigBody = body + (_pay ? _pay.text : '');   // corps TEXTE + lien officiel
     const escH = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const _bodyHtml = escH(body).replace(/\n/g, '<br>') + (_pay ? _pay.html : '');
@@ -1744,45 +1746,96 @@
       let _soc = ''; try { _soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
       const _plaque = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
       const _lang = (FP.condLangue && FP.condLangue(a.prenom) === 'en') ? 'en' : 'fr';
-      if (FP.mailAmende || FP.mailBrand) html = (FP.mailAmende || FP.mailBrand)({ lang: _lang, title: opts.reply ? (_lang === 'en' ? 'Fine reminder' : 'Rappel de contravention') : (_lang === 'en' ? 'Fine to pay' : 'Contravention à régler'), prenom: a.prenom || '', plaque: _plaque, vehicule: (function(){try{const v=FP.vehByImmat&&FP.vehByImmat(_plaque);return v?((v.marque||'')+' '+(v.modele||'')).trim():'';}catch(e){return '';}})(), montant: a.montant, numeroAvis: a.numeroAvis, nomSoc: _soc, logoUrl: _logo, bodyHtml: _bodyHtml });
+      const _title = isDesig
+        ? (_lang === 'en' ? 'Fine to designate' : 'Contravention à désigner')
+        : (opts.reply ? (_lang === 'en' ? 'Fine reminder' : 'Rappel de contravention') : (_lang === 'en' ? 'Fine to pay' : 'Contravention à régler'));
+      const _montant = isDesig ? null : a.montant;   // désignation = on NE montre PAS de montant à payer
+      if (FP.mailAmende || FP.mailBrand) html = (FP.mailAmende || FP.mailBrand)({ lang: _lang, title: _title, prenom: a.prenom || '', plaque: _plaque, vehicule: (function(){try{const v=FP.vehByImmat&&FP.vehByImmat(_plaque);return v?((v.marque||'')+' '+(v.modele||'')).trim():'';}catch(e){return '';}})(), montant: _montant, numeroAvis: a.numeroAvis, nomSoc: _soc, logoUrl: _logo, bodyHtml: _bodyHtml });
     } catch (e) { html = _bodyHtml; }
     try {
       await FP.sendEmail({ to, cc: COPIE_MAIL, subject, html, text: sigBody, replyTo: EXPEDITEUR, attachments, headers });
       return 'sent';
     } catch (e) { console.warn('[bulk sendEmail]', e); return 'error'; }
   }
+  // Pop-up récapitulative (charte PP) AVANT un envoi groupé : montre combien d'e-mails de chaque type et
+  // les amendes exclues avec leur motif. Renvoie une Promise<boolean> (true = envoyer).
+  function amendeRelanceRecap(label, plan) {
+    return new Promise((resolve) => {
+      const nPay = plan.paiement.length, nDes = plan.designation.length, total = nPay + nDes;
+      const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const lbl = a => esc((a.prenom || '?') + (a.numeroAvis ? ' (' + a.numeroAvis + ')' : ''));
+      const line = (icon, n, txt) => n ? `<div style="display:flex;align-items:center;gap:8px;padding:6px 0"><span style="font-size:1.05rem">${icon}</span><span><b>${n}</b> ${txt}</span></div>` : '';
+      const exBlock = plan.exclues.length
+        ? `<details style="margin-top:8px"><summary style="cursor:pointer;font-size:.85rem;color:var(--fp-muted,#64748b)">🚫 ${plan.exclues.length} exclue(s) — voir les motifs</summary><div style="font-size:.82rem;color:var(--fp-muted,#64748b);margin-top:6px;max-height:160px;overflow:auto">${plan.exclues.map(e => '• ' + lbl(e.a) + ' — ' + esc(e.raison)).join('<br>')}</div></details>`
+        : '';
+      const ov = document.createElement('div');
+      ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.5)';
+      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;max-width:460px;width:100%;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:18px">'
+        + `<div style="font-weight:800;font-size:1.05rem;margin-bottom:2px">${esc(label)}</div>`
+        + `<div style="font-size:.85rem;color:var(--fp-muted,#64748b);margin-bottom:10px">${total} e-mail(s) à envoyer — chaque amende reçoit le bon type (avis en pièce jointe).</div>`
+        + line('📨', nPay, (plan.mode === 'relance' ? 'relance(s) de paiement' : 'demande(s) de paiement'))
+        + line('📝', nDes, 'relance(s) de désignation (confirmation du conducteur)')
+        + exBlock
+        + '<div style="display:flex;gap:8px;margin-top:16px">'
+        + '<button type="button" class="rr-cancel btn btn-outline text-sm justify-center" style="flex:1">Annuler</button>'
+        + `<button type="button" class="rr-go btn btn-dark text-sm justify-center" style="flex:1"><i data-lucide="send" class="w-4 h-4"></i> Envoyer (${total})</button>`
+        + '</div></div>';
+      document.body.appendChild(ov);
+      if (window.lucide) try { lucide.createIcons(); } catch (e) {}
+      const done = (v) => { try { ov.remove(); } catch (e) {} resolve(v); };
+      ov.addEventListener('mousedown', e => { if (e.target === ov) done(false); });
+      ov.querySelector('.rr-cancel').addEventListener('click', () => done(false));
+      ov.querySelector('.rr-go').addEventListener('click', () => done(true));
+    });
+  }
+  // ENVOI GROUPÉ INTELLIGENT (source unique FP.amendeRelancePlan) : chaque amende est analysée AVANT envoi.
+  // mode 'relance' (bouton « Relancer les amendes ») → relance de paiement OU de désignation selon la
+  // démarche ; mode 'demande' (« Envoyer les demandes de paiement ») → demande de paiement, les amendes à
+  // désigner étant EXCLUES (jamais « payez »). Un récap s'affiche avant tout envoi.
   async function bulkEnvoiAmendes(ids, mode) {
-    const reply = mode === 'relance';
-    const def = reply
-      ? ((window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.relance) || `Bonjour {prenom},\n\nPetit rappel en douceur 😊\nLa contravention est toujours en attente. Un petit geste de ta part et c'est réglé !\n\nMerci beaucoup 🙏`)
-      : ((window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.paiement) || `Bonjour {prenom},\n\nUne contravention concerne le véhicule{plaque}\nMerci d'en effectuer le règlement, puis de transmettre le justificatif.\n\nMerci d'avance !`);
-    const cle = reply ? 'mailModeleRelance' : 'mailModelePaiement';
     const list = ids.map(id => data.amendes.find(x => x.id === id)).filter(Boolean);
     if (!list.length) return;
-    const label = reply ? 'Relancer les paiements' : 'Envoyer les demandes de paiement';
-    const okGo = await FP.confirm(`${label}\n\nEnvoyer ${list.length} e-mail(s) au(x) conducteur(s) sélectionné(s) ?\nChaque e-mail part avec l'avis en pièce jointe. Les amendes sans avis PDF ou sans e-mail conducteur seront ignorées et listées à la fin.`);
+    const plan = FP.amendeRelancePlan ? FP.amendeRelancePlan(list, mode) : { mode: (mode === 'demande' ? 'demande' : 'relance'), paiement: list, designation: [], exclues: [] };
+    const label = (plan.mode === 'relance') ? 'Relancer les amendes' : 'Envoyer les demandes de paiement';
+    const lbl = a => `${a.prenom || '?'}${a.numeroAvis ? ' (' + a.numeroAvis + ')' : ''}`;
+    if (!(plan.paiement.length + plan.designation.length)) {
+      const motifs = plan.exclues.map(e => '• ' + lbl(e.a) + ' — ' + e.raison).join('\n');
+      if (FP.alert) FP.alert(`${label}\n\nAucun e-mail à envoyer.\n\n${plan.exclues.length} amende(s) exclue(s) :\n${motifs}`);
+      return;
+    }
+    const okGo = await amendeRelanceRecap(label, plan);
     if (!okGo) return;
     let sent = 0; const noMail = [], noPdf = [], errs = []; let noConfig = false;
-    for (let i = 0; i < list.length; i++) {
-      const a = list[i];
-      if (FP.toast) FP.toast(`Envoi ${i + 1}/${list.length}…`);
-      // Modèle résolu PAR amende → respecte la langue de chaque conducteur (FR/EN).
-      const tpl = modeleMail(cle, def, prenomDe(a));
+    const envoie = async (a, kind) => {
+      const prenom = prenomDe(a);
       const _plq = (window.FP && FP.amendePlaque) ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || '');
-      const st = await sendAmendeAuto(a, appliquerModele(tpl, prenomDe(a), _plq), { reply });
-      if (st === 'sent') sent++;
+      const tpl = (FP.mailModeleAmende ? FP.mailModeleAmende(kind, prenom) : '') || '';   // modèle ACTIF par type (custom société sinon défaut), bilingue
+      const _en = !!(window.FP && FP.condLangue && FP.condLangue(prenom) === 'en');
+      const body = appliquerModele(tpl, prenom, _plq, { avis: a.numeroAvis, infraction: (FP.amendeInfraction ? FP.amendeInfraction(a, _en ? 'en' : 'fr') : '') });
+      const reply = (kind === 'relance' || kind === 'relanceDesignation');
+      const st = await sendAmendeAuto(a, body, { reply, kind });
+      if (st === 'sent') { sent++; if (FP.amendeDemarcheSet) FP.amendeDemarcheSet(a.id, (kind === 'designation' || kind === 'relanceDesignation') ? 'designation' : 'paiement'); }
       else if (st === 'no-mail') noMail.push(a);
       else if (st === 'no-pdf') noPdf.push(a);
-      else if (st === 'no-config') { noConfig = true; break; }
+      else if (st === 'no-config') noConfig = true;
       else errs.push(a);
+    };
+    const kindPay = (plan.mode === 'relance') ? 'relance' : 'paiement';
+    const queue = plan.paiement.map(a => [a, kindPay]).concat(plan.designation.map(a => [a, 'relanceDesignation']));
+    for (let i = 0; i < queue.length; i++) {
+      if (noConfig) break;
+      if (FP.toast) FP.toast(`Envoi ${i + 1}/${queue.length}…`);
+      await envoie(queue[i][0], queue[i][1]);
     }
     if (noConfig) { FP.notifyError("Aucune adresse d'envoi n'est configurée pour cette société.\nRenseigne-la dans Paramètres → Sociétés (e-mail d'envoi des amendes)."); return; }
-    const lbl = a => `${a.prenom || '?'}${a.numeroAvis ? ' (' + a.numeroAvis + ')' : ''}`;
-    let msg = `✓ ${sent} e-mail(s) envoyé(s).`;
+    let msg = `✓ ${sent} e-mail(s) envoyé(s)` + (plan.designation.length ? ` (dont ${plan.designation.length} relance(s) de désignation)` : '') + '.';
     if (noMail.length) msg += `\n\n${noMail.length} sans e-mail conducteur (ignorée·s) : ${noMail.slice(0, 8).map(lbl).join(', ')}${noMail.length > 8 ? '…' : ''}`;
     if (noPdf.length) msg += `\n\n${noPdf.length} sans avis PDF joint (ignorée·s — on n'envoie jamais sans pièce jointe) : ${noPdf.slice(0, 8).map(lbl).join(', ')}${noPdf.length > 8 ? '…' : ''}`;
     if (errs.length) msg += `\n\n${errs.length} échec·s d'envoi : ${errs.slice(0, 8).map(lbl).join(', ')}${errs.length > 8 ? '…' : ''}`;
+    if (plan.exclues.length) msg += `\n\n${plan.exclues.length} exclue(s) (non envoyée·s) : ${plan.exclues.slice(0, 8).map(e => lbl(e.a) + ' — ' + e.raison).join(' · ')}${plan.exclues.length > 8 ? '…' : ''}`;
     if (FP.alert) FP.alert(msg); else alert(msg);
+    renderTable();
   }
 
   // ---------- Charts ----------
@@ -3997,7 +4050,7 @@
     renderKPIs(); renderTable(); renderCharts();
     if (FP.toast) FP.toast(`✓ ${n} amende(s) → ${st === 'payée' ? 'payées' : 'à payer'}`);
   }
-  if ($('am-bulk-envoi')) $('am-bulk-envoi').addEventListener('click', () => { const ids = [...state.selectedIds]; if (ids.length) bulkEnvoiAmendes(ids, 'paiement'); });
+  if ($('am-bulk-envoi')) $('am-bulk-envoi').addEventListener('click', () => { const ids = [...state.selectedIds]; if (ids.length) bulkEnvoiAmendes(ids, 'demande'); });
   if ($('am-bulk-relance')) $('am-bulk-relance').addEventListener('click', () => { const ids = [...state.selectedIds]; if (ids.length) bulkEnvoiAmendes(ids, 'relance'); });
   $('am-bulk-pay').addEventListener('click', () => bulkStatut('payée'));
   $('am-bulk-unpay').addEventListener('click', () => bulkStatut('à payer'));
