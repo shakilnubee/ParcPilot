@@ -74,6 +74,49 @@ test('deux rappels actifs → deux entrées (pas de doublon, une par rappel)', (
   assert.deepStrictEqual(r.map(x => x.id).sort(), ['conges', 'km']);
 });
 
+// --- Lot 3 : paramétrage (délai d'anticipation + relance retard) ---
+
+test('anticipation : échéance le 25 (on est le 21), anticip. 5 j → remonte À PRÉVOIR (avant=4, pas en retard)', () => {
+  const FP = makeFP([{ id: 'km', titre: 'Relevé', freq: 'mensuel', actif: true, dateDebut: '2026-06-25', anticipationJours: 5 }], {});
+  const r = FP.rappelsRecurrents.aTraiter(NOW);
+  assert.strictEqual(r.length, 1);
+  assert.strictEqual(r[0].enRetard, false);
+  assert.strictEqual(r[0].avant, 4);   // du 21 au 25
+  assert.strictEqual(r[0].jours, 0);
+});
+
+test('anticipation : échéance le 25, anticip. 2 j (fenêtre pas encore ouverte le 21) → absent', () => {
+  const FP = makeFP([{ id: 'km', titre: 'Relevé', freq: 'mensuel', actif: true, dateDebut: '2026-06-25', anticipationJours: 2 }], {});
+  assert.strictEqual(FP.rappelsRecurrents.aTraiter(NOW).length, 0);
+});
+
+test('anticipation bornée 0..60 (valeur aberrante 999 → traitée comme 60, pas de crash)', () => {
+  const FP = makeFP([{ id: 'km', titre: 'Relevé', freq: 'mensuel', actif: true, dateDebut: '2026-06-25', anticipationJours: 999 }], {});
+  const r = FP.rappelsRecurrents.aTraiter(NOW);
+  assert.strictEqual(r.length, 1); // 60 j avant le 25 englobe le 21 → remonte
+  assert.strictEqual(r[0].avant, 4);
+});
+
+test('relanceRetard=false : échéance le 5 déjà passée (on est le 21) → PAS de relance → absent', () => {
+  const FP = makeFP([{ id: 'km', titre: 'Relevé', freq: 'mensuel', actif: true, dateDebut: '2026-06-05', relanceRetard: false }], {});
+  assert.strictEqual(FP.rappelsRecurrents.aTraiter(NOW).length, 0);
+});
+
+test('relanceRetard par défaut (absent) : échéance le 5 passée → relance normale (en retard)', () => {
+  const FP = makeFP([{ id: 'km', titre: 'Relevé', freq: 'mensuel', actif: true, dateDebut: '2026-06-05' }], {});
+  const r = FP.rappelsRecurrents.aTraiter(NOW);
+  assert.strictEqual(r.length, 1);
+  assert.strictEqual(r[0].enRetard, true);
+});
+
+test('rétro-compat : un rappel SANS les nouveaux champs se comporte comme avant (avant=0)', () => {
+  const FP = makeFP([{ id: 'km', titre: 'Relevé', freq: 'mensuel', actif: true }], {});
+  const r = FP.rappelsRecurrents.aTraiter(NOW);
+  assert.strictEqual(r.length, 1);
+  assert.strictEqual(r[0].avant, 0);
+  assert.strictEqual(r[0].enRetard, false);
+});
+
 test('periodKey : annuel / trimestriel / mensuel corrects', () => {
   const FP = makeFP([], {});
   assert.strictEqual(FP.rappelsRecurrents.periodKey('annuel', NOW), '2026');

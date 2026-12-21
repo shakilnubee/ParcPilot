@@ -16995,7 +16995,11 @@ FP.rappelsRecurrents = {
     if (r.freq === 'annuel') { const mm = anchor.getMonth(); return new Date(y, mm, Math.min(anchor.getDate(), this._dim(y, mm))); }
     return null;
   },
-  // Liste des rappels à traiter MAINTENANT : [{ id, titre, freq, lien, note, periode, due, enRetard, jours }].
+  // Délai d'anticipation (r.anticipationJours, 0..60) : le rappel remonte N jours AVANT l'échéance,
+  // dans sa propre période (ne « déborde » jamais sur la période précédente).
+  _ant(r) { const n = parseInt(r && r.anticipationJours, 10); return (isFinite(n) && n > 0) ? Math.min(n, 60) : 0; },
+  // Liste des rappels à traiter MAINTENANT : [{ id, titre, freq, lien, note, periode, due, enRetard, jours, avant }].
+  // `avant` = nb de jours AVANT l'échéance (fenêtre d'anticipation) ; `jours` = nb de jours de RETARD (0 si pas en retard).
   aTraiter(now) {
     now = this._mid(now); const out = [];
     let rappels = [], faits = {};
@@ -17007,9 +17011,15 @@ FP.rappelsRecurrents = {
       const anchor = this._iso(r.dateDebut);
       if (anchor && now < this._mid(anchor)) return;          // 1er rappel dans le futur → pas encore démarré
       const due = this.dueDate(r, now);
-      if (due && now < this._mid(due)) return;                // jour choisi mais pas encore atteint → à venir
-      const jours = due ? Math.floor((now - this._mid(due)) / 86400000) : 0;
-      out.push({ id: r.id, titre: r.titre || 'Rappel', freq: r.freq || 'mensuel', lien: r.lien || '', note: r.note || '', periode: pk, due: due, enRetard: jours > 0, jours: jours });
+      const ant = this._ant(r);                               // délai d'anticipation (jours avant l'échéance)
+      if (due) {
+        const seuil = new Date(this._mid(due)); seuil.setDate(seuil.getDate() - ant);
+        if (now < seuil) return;                              // pas encore dans la fenêtre d'anticipation → à venir
+      }
+      const ecart = due ? Math.floor((now - this._mid(due)) / 86400000) : 0;  // <0 = avant l'échéance, >0 = en retard
+      const enRetard = ecart > 0;
+      if (enRetard && r.relanceRetard === false) return;      // relance en retard désactivée → on arrête après l'échéance
+      out.push({ id: r.id, titre: r.titre || 'Rappel', freq: r.freq || 'mensuel', lien: r.lien || '', note: r.note || '', periode: pk, due: due, enRetard: enRetard, jours: enRetard ? ecart : 0, avant: ecart < 0 ? -ecart : 0 });
     });
     return out;
   }
@@ -17038,12 +17048,14 @@ FP.buildAlertes = (data) => {
   // « ✓ Vu » d'un mois ne masque pas le rappel du mois suivant. Cible = page Tâches (où on les coche).
   try {
     (FP.rappelsRecurrents ? FP.rappelsRecurrents.aTraiter(today) : []).forEach(r => {
+      // Message selon l'état : en retard (warn), à prévoir dans N j (anticipation, info), ou à faire (info).
+      const msg = r.titre + (r.enRetard ? ' — en retard de ' + r.jours + ' j' : (r.avant > 0 ? ' — à prévoir (dans ' + r.avant + ' j)' : ' à faire'));
       out.push({
         niveau: r.enRetard ? 'warn' : 'info',
         categorie: 'Rappels',
-        message: r.titre + (r.enRetard ? ' — en retard de ' + r.jours + ' j' : ' à faire'),
+        message: msg,
         detail: r.note || '',
-        sort: r.enRetard ? -r.jours : 25,
+        sort: r.enRetard ? -r.jours : (r.avant > 0 ? 30 + r.avant : 25),
         target: 'taches.html',
         muteKey: 'rappel|' + r.id + '|' + r.periode
       });
