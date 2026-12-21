@@ -150,6 +150,7 @@
 
     <div class="notif-tabs" id="notif-tabbar" role="tablist" aria-label="Sections du suivi">
       <button type="button" id="tab-alertes" class="notif-tab active">🔔 Alertes</button>
+      <button type="button" id="tab-anomalies" class="notif-tab">⚠️ Anomalies</button>
       <button type="button" id="tab-relances" class="notif-tab">📣 Relances</button>
       <!-- Relevé KM a DÉMÉNAGÉ dans Contrôle → bouton masqué ici (plus dans « Suivi & alertes »). Le
            contenu reste (affiché en embed depuis Contrôle via ?embed&tab=relevekm). -->
@@ -170,6 +171,7 @@
     <div id="suivi-complet" class="hidden"></div>
     <div id="suivi-flotte" class="hidden"></div>
     <div id="relances" class="hidden"></div>
+    <div id="suivi-anomalies" class="hidden"></div>
     <div id="suivi-averifier" class="hidden"></div>
 
     <div id="notif-masquees" class="mt-8"></div>
@@ -1807,7 +1809,7 @@
     }
   });
 
-  const tabD = document.getElementById('tab-decisions'), tabA = document.getElementById('tab-alertes'), tabE = document.getElementById('tab-echeances'), tabC = document.getElementById('tab-complet'), tabK = document.getElementById('tab-relevekm'), tabS = document.getElementById('tab-suivi'), tabR = document.getElementById('tab-relances'), tabV = document.getElementById('tab-averifier');
+  const tabD = document.getElementById('tab-decisions'), tabA = document.getElementById('tab-alertes'), tabE = document.getElementById('tab-echeances'), tabC = document.getElementById('tab-complet'), tabK = document.getElementById('tab-relevekm'), tabS = document.getElementById('tab-suivi'), tabR = document.getElementById('tab-relances'), tabV = document.getElementById('tab-averifier'), tabAn = document.getElementById('tab-anomalies');
   // Onglet « À vérifier » : MÊMES droits que l'entrée du menu latéral (gestionnaires de la société).
   // Réévalué au chargement ET sur fp:data-ready (quand le rôle est confirmé). La pastille « en attente »
   // réutilise le compteur déjà calculé par le module (FP_AVERIFIER.updateTabBadge).
@@ -1828,6 +1830,75 @@
   }
   gateAVerifierTab();
   document.addEventListener('fp:data-ready', gateAVerifierTab);
+  // Pastille « ⚠️ Anomalies » : calculée au chargement et à chaque rafraîchissement des données (même si
+  // l'onglet n'est pas ouvert), pour que le gestionnaire voie tout de suite qu'il y a des écarts à vérifier.
+  try { renderAnomalies(); } catch (e) {}
+  document.addEventListener('fp:data-ready', () => { try { renderAnomalies(); } catch (e) {} });
+  // ===== Onglet « ⚠️ Anomalies » : file des écarts détectés automatiquement (moteur FP.anomalies) =====
+  // Lecture seule des factures via FP.anomalies.build (source unique) ; « écarter » = FP.ignore (préfixe
+  // 'ANO-', persistant/synchronisé, réversible). Toute donnée affichée passe par esc (anti-XSS).
+  function renderAnomalies() {
+    const box = document.getElementById('suivi-anomalies'); if (!box) return;
+    let list = [];
+    try { list = (window.FP && FP.anomalies && FP.anomalies.build) ? FP.anomalies.build() : []; } catch (e) { list = []; }
+    try { if (window.FP && FP.ignore) list = list.filter(a => !FP.ignore.has(a.id)); } catch (e) {}
+    const nbEcart = (window.FP && FP.ignore && FP.ignore.countPrefix) ? FP.ignore.countPrefix('ANO-') : 0;
+    try { if (tabAn) tabAn.innerHTML = '⚠️ Anomalies' + (list.length ? ' <span style="background:#EF4444;color:#fff;border-radius:9999px;padding:1px 7px;font-size:11px;font-weight:800">' + list.length + '</span>' : ''); } catch (e) {}
+    const euro = (n) => (window.FP && FP.euro) ? FP.euro(n) : (Math.round(Number(n) || 0) + ' €');
+    const fdate = (d) => (window.FP && FP.date && d) ? FP.date(d) : (d || '');
+    const resetBtn = nbEcart ? '<div style="text-align:center;margin-top:12px"><button type="button" id="ano-reset" class="btn btn-outline text-xs">Revoir les ' + nbEcart + ' anomalie(s) écartée(s)</button></div>' : '';
+    if (!list.length) {
+      box.innerHTML = '<div style="text-align:center;padding:46px 20px;color:var(--fp-muted)">'
+        + '<div style="font-size:34px;margin-bottom:8px">✓</div>'
+        + '<div style="font-weight:700;color:var(--fp-primary)">Aucune anomalie à vérifier</div>'
+        + '<div style="font-size:13px;margin-top:4px">Parc Pilot surveille vos factures en continu — les écarts apparaîtront ici.</div>'
+        + resetBtn + '</div>';
+      const rb0 = document.getElementById('ano-reset'); if (rb0) rb0.addEventListener('click', () => { try { FP.ignore.clearPrefix('ANO-'); } catch (e) {} renderAnomalies(); });
+      return;
+    }
+    const enJeu = list.filter(a => a.type === 'doublon-facture').reduce((s, a) => s + (Number(a.montant) || 0), 0);
+    const sevColor = { red: '#EF4444', amber: '#F59E0B' };
+    const icon = { 'facture-anormale': '💶', 'doublon-facture': '🔁' };
+    const cards = list.map(a => {
+      const col = sevColor[a.severite] || '#F59E0B';
+      const d = a.detail || {};
+      let preuve = '', actions = '';
+      if (a.type === 'facture-anormale') {
+        preuve = 'Fournisseur ' + esc(d.fournisseur || '—') + (d.date ? ' · ' + esc(fdate(d.date)) : '') + ' · moyenne du véhicule ≈ ' + esc(euro(d.mediane)) + ' (×' + esc(d.ratio) + ')';
+        const href = d.factureId ? 'factures.html?facture=' + encodeURIComponent(d.factureId) : 'factures.html';
+        actions = '<a href="' + href + '" class="btn btn-dark text-xs" style="justify-content:center">Vérifier la facture</a>'
+                + '<button type="button" class="btn btn-outline text-xs ano-ign" data-id="' + esc(a.id) + '" data-lbl="' + esc(a.titre) + '">C\'est normal</button>';
+      } else if (a.type === 'doublon-facture') {
+        preuve = (d.nb || 2) + ' factures n° ' + esc(d.numero || '—') + ' · fournisseur ' + esc(d.fournisseur || '—');
+        actions = '<a href="factures.html?facture=' + encodeURIComponent((d.ids && d.ids[0]) || '') + '" class="btn btn-dark text-xs" style="justify-content:center">Voir les factures</a>'
+                + '<button type="button" class="btn btn-outline text-xs ano-ign" data-id="' + esc(a.id) + '" data-lbl="' + esc(a.titre) + '">Écarter</button>';
+      }
+      return '<div style="background:var(--fp-surface);border:1px solid var(--fp-border);border-left:4px solid ' + col + ';border-radius:14px;padding:14px 16px;margin-bottom:11px;display:flex;gap:13px;align-items:flex-start;flex-wrap:wrap">'
+        + '<div style="width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:19px;background:' + col + '22;flex:none">' + (icon[a.type] || '⚠️') + '</div>'
+        + '<div style="flex:1;min-width:200px">'
+          + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:3px">'
+            + (a.vehImmat ? '<span style="font-weight:800;font-size:12.5px;background:var(--fp-primary);color:#fff;padding:2px 8px;border-radius:6px">' + esc(a.vehImmat) + '</span>' : '')
+            + '<span style="font-size:17px;font-weight:800;color:' + col + '">' + esc(euro(a.montant)) + '</span>'
+          + '</div>'
+          + '<div style="font-weight:700;font-size:14.5px;color:var(--fp-primary)">' + esc(a.titre) + '</div>'
+          + '<div style="font-size:12.5px;color:var(--fp-muted);margin-top:4px">' + preuve + '</div>'
+        + '</div>'
+        + '<div style="display:flex;flex-direction:column;gap:6px;min-width:150px">' + actions + '</div>'
+      + '</div>';
+    }).join('');
+    const header = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">'
+      + '<div style="font-size:13px;color:var(--fp-muted)">Parc Pilot a repéré <b style="color:var(--fp-primary)">' + list.length + '</b> écart(s) à vérifier.</div>'
+      + (enJeu > 0 ? '<div style="font-size:13px;color:var(--fp-muted)">Potentiellement en jeu : <b style="color:#EF4444">' + esc(euro(enJeu)) + '</b></div>' : '')
+      + '</div>';
+    box.innerHTML = header + cards + resetBtn;
+    box.querySelectorAll('.ano-ign').forEach(b => b.addEventListener('click', () => {
+      try { FP.ignore.set(b.dataset.id, true, b.dataset.lbl || 'Anomalie écartée'); } catch (e) {}
+      if (window.FP && FP.toast) FP.toast('Anomalie écartée');
+      renderAnomalies();
+    }));
+    const rb = document.getElementById('ano-reset'); if (rb) rb.addEventListener('click', () => { try { FP.ignore.clearPrefix('ANO-'); } catch (e) {} renderAnomalies(); });
+  }
+
   function showTab(which) {
     document.getElementById('suivi-decisions').classList.toggle('hidden', which !== 'decisions');
     document.getElementById('suivi-relevekm').classList.toggle('hidden', which !== 'relevekm');
@@ -1838,8 +1909,10 @@
     document.getElementById('suivi-complet').classList.toggle('hidden', which !== 'complet');
     document.getElementById('suivi-flotte').classList.toggle('hidden', which !== 'suivi');
     document.getElementById('relances').classList.toggle('hidden', which !== 'relances');
+    document.getElementById('suivi-anomalies').classList.toggle('hidden', which !== 'anomalies');
     document.getElementById('suivi-averifier').classList.toggle('hidden', which !== 'averifier');
-    [[tabD, 'decisions'], [tabA, 'alertes'], [tabK, 'relevekm'], [tabE, 'echeances'], [tabC, 'complet'], [tabS, 'suivi'], [tabR, 'relances'], [tabV, 'averifier']].forEach(([t, w]) => { if (!t) return; t.classList.toggle('active', w === which); });
+    [[tabD, 'decisions'], [tabA, 'alertes'], [tabK, 'relevekm'], [tabE, 'echeances'], [tabC, 'complet'], [tabS, 'suivi'], [tabR, 'relances'], [tabV, 'averifier'], [tabAn, 'anomalies']].forEach(([t, w]) => { if (!t) return; t.classList.toggle('active', w === which); });
+    if (which === 'anomalies') renderAnomalies();
     if (which === 'decisions') renderDecisions();
     if (which === 'echeances') renderEcheances();
     if (which === 'complet') renderComplet();
@@ -1860,6 +1933,7 @@
   if (tabS) tabS.addEventListener('click', () => showTab('suivi'));
   if (tabR) tabR.addEventListener('click', () => showTab('relances'));
   if (tabV) tabV.addEventListener('click', () => showTab('averifier'));
+  if (tabAn) tabAn.addEventListener('click', () => showTab('anomalies'));
 
   // ===== Onglet « 📋 Suivi flotte » : matrice de suivi, branchée sur les données existantes =====
   // Colonnes : relevé km (km_requests), photos EDL / EDL signé (documents), double des clés (fiche
