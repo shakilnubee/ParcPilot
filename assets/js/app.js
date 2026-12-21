@@ -28672,6 +28672,10 @@ FP.mailDocument = function (inner) {
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<meta name="color-scheme" content="only light">'
     + '<meta name="supported-color-schemes" content="only light">'
+    // Empêche iOS/Apple Mail de transformer les longs numéros (n° d'avis de contravention) en lien
+    // « téléphone » bleu souligné — même garde-fou que le portail conducteur (v.html). Source unique.
+    + '<meta name="format-detection" content="telephone=no">'
+    + '<meta name="format-detection" content="date=no,address=no,email=no">'
     + '</head><body style="margin:0;padding:0;background:#EEF2F7;color:#0F1E3D">'
     + FP.mailNoWrap(inner || '')
     + '</body></html>';
@@ -28838,7 +28842,15 @@ FP.mailAmende = function (o) {
   const cells = [];
   if (prenom) cells.push(cell(LBL.dest, esc(prenom), false, false, 16));
   if (hasMontant) cells.push(cell(LBL.montant, esc(eur(o.montant)), false, true, 17));
-  if (hasAvis) cells.push(cell(LBL.avis, esc(o.numeroAvis), true, false, 14));
+  if (hasAvis) {
+    // N° d'avis = « badge premium » (pastille orange translucide, effet verre) — lisible et identifiable
+    // sans ressembler à un lien bleu souligné. Le meta format-detection (FP.mailDocument) empêche en plus
+    // les clients mail de le transformer en lien « téléphone ». Reste sélectionnable/copiable.
+    const avisPill = '<span style="display:inline-block;font-family:Consolas,monospace;font-size:13px;font-weight:800;letter-spacing:.5px;color:#FDBA74;background:rgba(249,115,22,.13);border:1px solid rgba(249,115,22,.4);border-radius:999px;padding:4px 11px;white-space:nowrap">' + esc(o.numeroAvis) + '</span>';
+    cells.push('<td style="padding:0 12px;text-align:center;vertical-align:top">'
+      + '<div style="font-size:11px;color:#7E8FA8;text-transform:uppercase;letter-spacing:.05em;font-weight:700">' + esc(LBL.avis) + '</div>'
+      + '<div style="margin-top:6px">' + avisPill + '</div></td>');
+  }
   let infoRow = '';
   if (cells.length) {
     const sep = '<td style="width:1px;background:rgba(255,255,255,.14)">&nbsp;</td>';
