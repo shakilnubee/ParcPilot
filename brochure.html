@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <script>
-    /* Sur mobile (QR code), la brochure A4 (210mm ≈ 794px) est plus large que l'écran.
+    /* Sur mobile, la brochure A4 (210mm ≈ 794px) est plus large que l'écran.
        On règle le viewport sur la largeur de la feuille → le navigateur l'ajuste tout seul
        à l'écran, sans dézoom. Desktop et impression PDF ne sont pas affectés. */
     (function () {
@@ -122,7 +122,7 @@
           </div>
           <div class="mt-6 flex flex-col items-start gap-2.5">
             <a href="mailto:jis.nubee@gmail.com?subject=Démonstration%20Parc%20Pilot" class="inline-flex items-center gap-2 text-white font-bold text-sm" style="padding:12px 20px;border-radius:12px;background:linear-gradient(145deg,var(--accent-2),var(--accent));box-shadow:0 14px 30px -12px rgba(249,115,22,.85)"><i data-lucide="calendar-check" style="width:16px;height:16px"></i> Demander une démo</a>
-            <div class="text-xs leading-snug" style="color:rgba(255,255,255,.6)"><b style="color:#fff">Gestion de flotte déléguée</b> — je gère tout pour vous, l'outil compris · une prestation mensuelle claire, logiciel inclus</div>
+            <div class="text-xs leading-snug" style="color:rgba(255,255,255,.6)"><b style="color:#fff">Deux formules</b> — en autonomie (le logiciel pour vous) ou en gestion déléguée (on gère tout, logiciel inclus).</div>
           </div>
         </div>
 
@@ -195,6 +195,43 @@
             <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span><b class="text-slate-800">On importe vos données</b> existantes au démarrage</span></li>
             <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Aucune installation — juste un navigateur</span></li>
             <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Données protégées &amp; confidentielles · dans le respect du <b class="text-slate-800">RGPD</b></span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- NOS DEUX FORMULES -->
+    <section class="px-12 pt-9 pb-2">
+      <div class="text-center mb-5">
+        <div class="text-xs font-bold uppercase tracking-widest" style="color:var(--accent)">Nos offres</div>
+        <h2 class="text-2xl font-extrabold mt-1">Deux façons de prendre les commandes</h2>
+        <p class="text-sm text-slate-500 max-w-2xl mx-auto" style="margin-top:6px">Le même logiciel au cœur des deux formules — vous choisissez votre niveau d'accompagnement.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-5 items-stretch">
+        <div class="feat p-6">
+          <div class="flex items-center gap-3 mb-2">
+            <div class="ic ic-2"><i data-lucide="gauge" class="w-5 h-5"></i></div>
+            <h3 class="font-extrabold text-lg">Parc Pilot <span class="text-sm font-semibold text-slate-500">· en autonomie</span></h3>
+          </div>
+          <p class="text-sm text-slate-600 mb-3">Vous gérez votre flotte vous-même, avec un logiciel qui fait l'administratif à votre place.</p>
+          <ul class="space-y-1.5 text-[13px] text-slate-600">
+            <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Accès complet à la plateforme, tous les modules</span></li>
+            <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Lecture automatique de vos documents</span></li>
+            <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Alertes &amp; relances automatiques</span></li>
+            <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Tableaux de bord, coûts, statistiques, fiscalité</span></li>
+          </ul>
+        </div>
+        <div class="feat p-6" style="border-color:rgba(249,115,22,.5);box-shadow:0 0 0 1px rgba(249,115,22,.18)">
+          <div class="flex items-center gap-3 mb-2">
+            <div class="ic"><i data-lucide="user-check" class="w-5 h-5"></i></div>
+            <h3 class="font-extrabold text-lg">Parc Pilot Gestion <span class="text-sm font-semibold" style="color:var(--accent)">· tout compris</span></h3>
+          </div>
+          <p class="text-sm text-slate-600 mb-3">Nous gérons votre flotte au quotidien — le logiciel est inclus. Vous recevez la synthèse, pas la charge.</p>
+          <ul class="space-y-1.5 text-[13px] text-slate-600">
+            <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Tout Parc Pilot, inclus</span></li>
+            <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Amendes, désignations &amp; relances prises en charge</span></li>
+            <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Entretiens, contrôles, contrats, sinistres suivis</span></li>
+            <li class="flex gap-2 items-start"><i data-lucide="check" class="w-4 h-4" style="color:var(--accent-2);flex-shrink:0;margin-top:2px"></i> <span>Reporting mensuel clair + un interlocuteur dédié</span></li>
           </ul>
         </div>
       </div>
@@ -463,6 +500,10 @@
 
     <!-- HOW -->
     <section class="px-12 py-9">
+      <div class="text-center mb-7">
+        <div class="text-xs font-bold uppercase tracking-widest" style="color:var(--accent)">La formule déléguée, pas à pas</div>
+        <h2 class="text-2xl font-extrabold mt-1">Comment ça se passe</h2>
+      </div>
       <div class="grid grid-cols-3 gap-6">
         <div class="text-center">
           <div class="w-10 h-10 rounded-full mx-auto flex items-center justify-center font-black text-white" style="background:var(--accent)">1</div>
