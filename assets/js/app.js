@@ -11938,12 +11938,225 @@ FP.assistant.ask = async function (question, opts) {
   ans.ok = true; ans.viaIA = viaIA; ans.plan = p;
   return ans;
 };
+
+// ============================================================================================
+//  MOTEUR CONVERSATIONNEL (Tool Use / Anthropic) — l'IA COMPREND la question + le contexte et
+//  CHOISIT les outils ; Parc Pilot FOURNIT les chiffres via ses helpers (source unique) et les
+//  filtres sont des PARAMÈTRES typés (jamais « perdus »). Repli sur le routeur+compute si l'IA
+//  est indisponible (hors-ligne, plafond). Les données de flotte ne sortent JAMAIS vers l'IA.
+// ============================================================================================
+FP.assistant._conv = FP.assistant._conv || [];   // mémoire = messages Anthropic (user/assistant/tool_result)
+FP.assistant.resetConversation = function () { FP.assistant._conv = []; };
+
+// Période libre (« 2026 », « septembre », « mois dernier », « cette année ») → {from,to,label} ou null.
+FP.assistant._perTxt = function (txt) {
+  const A = FP.assistant; if (!txt) return null;
+  const per = A._periode(A._norm(String(txt)), new Date());
+  if (per) return per;
+  const m = String(txt).match(/\b(20\d\d)\b/);
+  if (m) { const y = +m[1]; return { from: new Date(y, 0, 1), to: new Date(y, 11, 31, 23, 59, 59), label: String(y) }; }
+  return null;
+};
+// Résout un nom libre → prénom normalisé + nom d'affichage, en détectant l'ambiguïté (plusieurs fiches).
+FP.assistant._resoudreCond = function (nom) {
+  const A = FP.assistant; const D = A._data();
+  const np = FP.normPrenom ? FP.normPrenom(nom) : A._norm(nom);
+  if (!np) return { prenom: '', noms: [] };
+  const conds = (FP.conducteursTous ? FP.conducteursTous() : (D.conducteurs || [])) || [];
+  const noms = [];
+  conds.forEach(c => {
+    const dn = (FP.conducteurs && FP.conducteurs.displayName) ? FP.conducteurs.displayName(c) : (c.name || c.nom || c.prenom || '');
+    if (dn && FP.normPrenom && FP.normPrenom(dn) === np && !noms.includes(dn)) noms.push(dn);
+  });
+  return { prenom: np, noms: noms };
+};
+// Outil amendes AVEC filtre conducteur (le compute standard ne filtre pas par conducteur → la cause du bug « Jimmy »).
+FP.assistant._toolAmendes = function (input) {
+  const A = FP.assistant; const D = A._data();
+  let list = (D.amendes || []).slice();
+  const per = A._perTxt(input.periode);
+  if (per) list = list.filter(a => A._dansPeriode(a && a.date, per));
+  const filtres = { periode: per ? per.label : 'tout l’historique' };
+  if (input.conducteur) {
+    const r = A._resoudreCond(input.conducteur);
+    if (!r.prenom) return { count: 0, message: 'Conducteur « ' + input.conducteur + ' » introuvable — vérifie le nom.', lien: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
+    if (r.noms.length > 1) return { ambigu: true, message: 'Plusieurs conducteurs correspondent à « ' + input.conducteur + ' » : ' + r.noms.join(', ') + '. Lequel ?', candidats: r.noms };
+    list = list.filter(a => (FP.normPrenom ? FP.normPrenom(a.prenom || a.conducteur || '') : '') === r.prenom);
+    filtres.conducteur = r.noms[0] || input.conducteur;
+  }
+  const st = (input.statut || '').toLowerCase();
+  if (st === 'apayer') { list = list.filter(a => FP.estAPayer ? FP.estAPayer(a) : false); filtres.statut = 'à payer'; }
+  else if (st === 'payee' || st === 'payée') { list = list.filter(a => FP.estPayee ? FP.estPayee(a) : /pay[ée]/i.test(a.statut || '')); filtres.statut = 'payées'; }
+  else filtres.statut = 'toutes (reçues)';
+  const du = list.reduce((s, a) => s + (Number(FP.montantDu ? FP.montantDu(a) : a.montant) || 0), 0);
+  return { count: list.length, montant_du_eur: Math.round(du), filtres: filtres,
+    note: 'Par date d’infraction (même source que la page Amendes).', lien: { href: 'amendes.html', label: 'Voir les amendes' } };
+};
+// Outil factures : total TTC dédoublonné sur une période (+ fournisseur/plaque optionnels). Absent du compute.
+FP.assistant._toolFactures = function (input) {
+  const A = FP.assistant; const D = A._data();
+  let list = FP.dedupeFactures ? FP.dedupeFactures(D.factures || []) : (D.factures || []);
+  const per = A._perTxt(input.periode);
+  const filtres = { periode: per ? per.label : 'tout l’historique' };
+  if (per) list = list.filter(f => A._dansPeriode(f && f.date, per));
+  if (input.fournisseur) { const q = A._norm(input.fournisseur); list = list.filter(f => A._norm(f.fournisseur || '').includes(q)); filtres.fournisseur = input.fournisseur; }
+  if (input.plaque && FP.immatEq) { list = list.filter(f => FP.immatEq(f.immat || f.plaque || '', input.plaque)); filtres.plaque = input.plaque; }
+  const ttc = list.reduce((s, f) => s + (Number(f.montantTTC) || 0), 0);
+  return { count: list.length, total_ttc_eur: Math.round(ttc), filtres: filtres,
+    note: 'Factures dédoublonnées (même source que la page Factures).', lien: { href: 'factures.html', label: 'Ouvrir les factures' } };
+};
+// Résumé des alertes (via le helper canonique FP.buildAlertes) : nombre par catégorie.
+FP.assistant._toolAlertes = function () {
+  const A = FP.assistant;
+  try {
+    const al = (FP.buildAlertes ? FP.buildAlertes(A._data()) : []) || [];
+    const parCat = {};
+    al.forEach(a => { const c = a.categorie || 'Autres'; parCat[c] = (parCat[c] || 0) + 1; });
+    return { total: al.length, par_categorie: parCat, lien: { href: 'notifications.html', label: 'Suivi & alertes' } };
+  } catch (e) { return { total: 0, erreur: String(e && e.message || e) }; }
+};
+// Un seul calcul délégué au compute existant (source unique) → résultat compact pour l'IA.
+FP.assistant._viaCompute = function (plan) {
+  const ans = FP.assistant.compute(plan);
+  if (!ans) return { resultat: 'aucune donnée' };
+  const out = { resume: ans.t || '', valeur: ans.v || '', note: ans.sub || '' };
+  if (Array.isArray(ans.items) && ans.items.length) out.details = ans.items.slice(0, 12).map(it => ({ libelle: it.label, info: it.pill || null }));
+  if (ans.limite) out.limite = ans.limite;
+  if (ans.link && ans.link.href) out.lien = ans.link;
+  return out;
+};
+// Catalogue d'outils (schémas Anthropic). L'IA choisit ; le client exécute via les helpers FP.*.
+FP.assistant.TOOLS = [
+  { name: 'get_amendes', description: "Amendes : nombre et montant dû, filtrable par conducteur (prénom), statut (recues/apayer/payee) et période. Utilise TOUJOURS cet outil pour toute question sur les amendes d'un conducteur.",
+    input_schema: { type: 'object', properties: { conducteur: { type: 'string', description: 'prénom/nom du conducteur, ou vide pour toute la flotte' }, statut: { type: 'string', enum: ['recues', 'apayer', 'payee'] }, periode: { type: 'string', description: 'ex: 2026, septembre, ce mois, mois dernier, cette année' } } } },
+  { name: 'get_factures', description: 'Factures : nombre et total TTC dédoublonné, filtrable par fournisseur, plaque et période.',
+    input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, plaque: { type: 'string' }, periode: { type: 'string' } } } },
+  { name: 'compter_vehicules', description: 'Nombre de véhicules de la flotte, ou d’une marque donnée.',
+    input_schema: { type: 'object', properties: { marque: { type: 'string', description: 'ex: BYD, Tesla (vide = toute la flotte)' } } } },
+  { name: 'compter_conducteurs', description: 'Nombre de conducteurs.', input_schema: { type: 'object', properties: {} } },
+  { name: 'cout_exploitation', description: "Coût d'exploitation : d'un véhicule (TCO, via sa plaque) ou de toute la flotte sur une période.",
+    input_schema: { type: 'object', properties: { plaque: { type: 'string' }, periode: { type: 'string' } } } },
+  { name: 'carburant_peages', description: 'Coût carburant & péages sur une période, éventuellement pour un fournisseur (Total, DKV, Ulys…).',
+    input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, periode: { type: 'string' } } } },
+  { name: 'depense_fournisseur', description: 'Combien dépensé chez un fournisseur donné (période optionnelle), ou sa dernière facture.',
+    input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, periode: { type: 'string' }, derniere: { type: 'boolean', description: 'true = dernière facture seulement' } }, required: ['fournisseur'] } },
+  { name: 'get_sinistres', description: 'Sinistres : nombre et reste à charge sur une période.', input_schema: { type: 'object', properties: { periode: { type: 'string' } } } },
+  { name: 'echeances', description: 'Contrôles techniques (CT) ou révisions à venir / en retard.',
+    input_schema: { type: 'object', properties: { type: { type: 'string', enum: ['ct', 'revision'] } }, required: ['type'] } },
+  { name: 'assurance', description: "Prime d'assurance annuelle de la flotte.", input_schema: { type: 'object', properties: {} } },
+  { name: 'qui_conduit', description: 'Quel conducteur est attitré à un véhicule (par sa plaque).',
+    input_schema: { type: 'object', properties: { plaque: { type: 'string' } }, required: ['plaque'] } },
+  { name: 'vehicules_de', description: 'Quels véhicules sont attitrés à un conducteur donné.',
+    input_schema: { type: 'object', properties: { conducteur: { type: 'string' } }, required: ['conducteur'] } },
+  { name: 'top_amendes', description: 'Classement des conducteurs par nombre d’amendes (podium).', input_schema: { type: 'object', properties: {} } },
+  { name: 'alertes', description: 'Résumé des alertes en cours (nombre par catégorie : CT, assurance, révisions, docs…).', input_schema: { type: 'object', properties: {} } },
+  { name: 'chercher_doc', description: "AIDE : explique COMMENT utiliser une fonctionnalité, OÙ trouver un réglage, ou POURQUOI quelque chose se produit. Cherche dans le manuel. À utiliser pour les questions NON chiffrées.",
+    input_schema: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] } },
+];
+// Exécute un outil → objet compact (JSON) renvoyé à l'IA. Réutilise compute (source unique) + outils filtrés.
+FP.assistant._execTool = async function (name, input) {
+  const A = FP.assistant; input = input || {};
+  switch (name) {
+    case 'get_amendes': {
+      const st = (input.statut || '').toLowerCase();
+      if (!input.conducteur && st === 'apayer') return A._viaCompute({ op: 'amendes_apayer' });
+      return A._toolAmendes(input);
+    }
+    case 'get_factures': return A._toolFactures(input);
+    case 'compter_vehicules': return A._viaCompute(input.marque ? { op: 'vehicules_marque', marque: A._norm(input.marque) } : { op: 'flotte' });
+    case 'compter_conducteurs': return A._viaCompute({ op: 'conducteurs_compte' });
+    case 'cout_exploitation': return A._viaCompute(input.plaque ? { op: 'cout_vehicule', plaque: input.plaque } : { op: 'cout_flotte', periode: input.periode });
+    case 'carburant_peages': return A._viaCompute({ op: 'carburant', fournisseur: input.fournisseur, periode: input.periode });
+    case 'depense_fournisseur': return A._viaCompute(input.derniere ? { op: 'derniere_facture', fournisseur: input.fournisseur } : { op: 'depense_fournisseur', fournisseur: input.fournisseur, periode: input.periode });
+    case 'get_sinistres': return A._viaCompute({ op: 'sinistres_cout', periode: input.periode });
+    case 'echeances': return A._viaCompute({ op: input.type === 'revision' ? 'revisions' : 'ct' });
+    case 'assurance': return A._viaCompute({ op: 'assurance_prime' });
+    case 'qui_conduit': return A._viaCompute({ op: 'qui_conduit', plaque: input.plaque });
+    case 'vehicules_de': return A._viaCompute({ op: 'vehicules_conducteur', nom: input.conducteur });
+    case 'top_amendes': return A._viaCompute({ op: 'top_amendes' });
+    case 'alertes': return A._toolAlertes();
+    case 'chercher_doc': {
+      const aide = await A._aideAnswer(input.question || '');
+      if (aide && aide.ok) return { extrait: (aide.t ? aide.t + ' — ' : '') + (aide.v || '') + (aide.sub ? ' ' + aide.sub : ''), lien: aide.link || { href: '/pages/manuel.html', label: 'Ouvrir le manuel' } };
+      return { trouve: false, note: 'Rien trouvé dans le manuel pour cette question.' };
+    }
+    default: return { erreur: 'outil inconnu : ' + name };
+  }
+};
+// Système envoyé à l'IA (règles + date + société). Les outils portent déjà leurs descriptions.
+FP.assistant._system = function () {
+  const A = FP.assistant;
+  const soc = (FP.activeSociete && FP.activeSociete() !== '__all__') ? FP.activeSociete() : '';
+  const d = new Date(); const dateFr = ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear();
+  return "Tu es l'assistant de gestion de flotte automobile Parc Pilot" + (soc ? " (société active : " + soc + ")" : "") + ". "
+    + "Date du jour : " + dateFr + ". Réponds en FRANÇAIS, de façon concise et professionnelle (1 à 3 phrases).\n"
+    + "- Utilise TOUJOURS les outils pour tout chiffre ou donnée. N'invente JAMAIS un nombre.\n"
+    + "- Applique STRICTEMENT les filtres demandés (conducteur, véhicule, période, statut) en les passant en paramètres de l'outil. Ne donne JAMAIS un total global quand un filtre individuel est demandé.\n"
+    + "- Si un outil renvoie \"ambigu\": true ou \"introuvable\", demande une précision à l'utilisateur au lieu de deviner.\n"
+    + "- Tu peux enchaîner plusieurs outils pour croiser les données, et réutiliser le contexte des messages précédents (« et l'an dernier ? », « compare à Sergio »).\n"
+    + "- Pour « comment faire », « où trouver », « pourquoi », utilise l'outil chercher_doc (manuel).\n"
+    + "- Termine en rappelant la période et les filtres appliqués quand c'est pertinent. Ne mentionne pas les noms techniques des outils.";
+};
+// Nettoie la mémoire pour rester un historique Anthropic valide (commence par un user « texte »).
+FP.assistant._trimConv = function () {
+  const A = FP.assistant;
+  if (A._conv.length > 24) A._conv = A._conv.slice(-24);
+  while (A._conv.length && (A._conv[0].role !== 'user' || Array.isArray(A._conv[0].content))) A._conv.shift();
+};
+// Boucle Tool Use : question → (outils) → réponse texte. Repli {fallback:true} si l'IA indisponible.
+FP.assistant.askLLM = async function (question) {
+  const A = FP.assistant; A._lastErr = '';
+  if (!(FP.supabase && FP.supabase.functions && FP.supabase.functions.invoke)) return { ok: false, fallback: true };
+  A._conv.push({ role: 'user', content: String(question || '').slice(0, 400) });
+  A._trimConv();
+  const soc = (FP.activeSociete && FP.activeSociete()) || '';
+  let firstTurn = true, guard = 0, lastLink = null;
+  while (guard++ < 6) {
+    let d = null, error = null;
+    try { const r = await FP.supabase.functions.invoke('assistant', { body: { messages: A._conv, tools: A.TOOLS, system: A._system(), societe: soc, firstTurn: firstTurn } }); d = r && r.data; error = r && r.error; }
+    catch (e) { error = e; }
+    firstTurn = false;
+    if (error || !d) { A._lastErr = (FP._aiErrText && error ? await FP._aiErrText(error) : (error && error.message) || ''); A._conv.pop(); return { ok: false, fallback: true }; }
+    if (d.plafond) { A._conv.pop(); return { ok: false, plafond: true, message: 'Le plafond de scans IA du mois est atteint — je ne peux pas interpréter une question libre pour l’instant. Réessaie plus tard ou reformule avec un mot-clé (amendes, carburant, CT…).' }; }
+    if (d.error || !Array.isArray(d.content)) { A._lastErr = d.error || 'réponse vide'; A._conv.pop(); return { ok: false, fallback: true }; }
+    A._conv.push({ role: 'assistant', content: d.content });
+    if (d.stop_reason === 'tool_use') {
+      const results = [];
+      for (const b of d.content) {
+        if (b && b.type === 'tool_use') {
+          let out; try { out = await A._execTool(b.name, b.input || {}); } catch (e) { out = { erreur: String(e && e.message || e) }; }
+          if (out && out.lien) lastLink = out.lien;
+          results.push({ type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(out).slice(0, 4000) });
+        }
+      }
+      if (!results.length) break;
+      A._conv.push({ role: 'user', content: results });
+      continue;
+    }
+    const txt = d.content.filter(b => b && b.type === 'text').map(b => String(b.text || '')).join('\n').trim();
+    return { ok: true, llm: true, text: txt || '—', link: lastLink || null };
+  }
+  return { ok: false, fallback: true };
+};
+
 // ---- UI : bulle flottante + panneau (injectée partout par app.js, comme le « + »). ----
 FP.assistant._pref = function () { return /\/pages\//.test(location.pathname) ? '' : 'pages/'; };
 FP.assistant._renderAnswer = function (ans) {
   const esc = FP.esc || (s => s);
   if (!ans || !ans.ok) return '<div class="fp-asst-a"><div class="fp-asst-bulle">' + esc((ans && ans.message) || 'Je n’ai pas compris.') + '</div></div>';
   const pref = FP.assistant._pref();
+  // Réponse du moteur conversationnel (Tool Use) : texte libre de l'IA + lien éventuel du dernier outil.
+  if (ans.llm) {
+    let h2 = '<div class="fp-asst-a"><div class="fp-asst-bulle">';
+    h2 += '<div class="fp-asst-txt">' + esc(ans.text || '—').replace(/\n+/g, '<br>') + '</div>';
+    if (ans.link && ans.link.href) {
+      const raw = ans.link.href;
+      const href = (/^https?:/i.test(raw) || raw.charAt(0) === '/') ? raw : (pref + raw);
+      h2 += '<a class="fp-asst-link" href="' + esc(href) + '">' + esc(ans.link.label || 'Ouvrir') + ' →</a>';
+    }
+    h2 += '</div></div>';
+    return h2;
+  }
   let h = '<div class="fp-asst-a"><div class="fp-asst-bulle">';
   h += '<div class="fp-asst-t">' + esc(ans.t || '') + '</div>';
   h += '<div class="fp-asst-v">' + esc(ans.v || '') + '</div>';
@@ -11988,6 +12201,7 @@ FP.assistant._css = function () {
     '.fp-asst-src{margin-top:6px;font-size:10.5px;color:var(--fp-muted,#5a6577);font-style:italic}' +
     '.fp-asst-lim{margin-top:6px;font-size:10.5px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:4px 8px}' +
     '.fp-asst-link{display:inline-flex;margin-top:8px;font-size:12px;font-weight:700;color:var(--fp-accent);text-decoration:none}' +
+    '.fp-asst-txt{font-size:13px;line-height:1.55;color:var(--fp-text,#0f172a)}' +
     '.fp-asst-foot{padding:10px 12px;border-top:1px solid var(--fp-border,#e3e8f0);background:var(--fp-surface,#fff)}' +
     '.fp-asst-inp{display:flex;align-items:center;gap:8px;border:1.5px solid var(--fp-border,#e3e8f0);border-radius:12px;padding:5px 5px 5px 12px;background:#fff}' +
     '.fp-asst-inp input{flex:1;border:none;outline:none;font-size:13px;background:transparent;color:var(--fp-text,#111a2b)}' +
@@ -12041,10 +12255,15 @@ FP.injectAssistant = function () {
       const wait = document.createElement('div'); wait.className = 'fp-asst-a'; wait.innerHTML = '<div class="fp-asst-bulle">…</div>'; body.appendChild(wait);
       body.scrollTop = body.scrollHeight;
       FP.assistant._mem = FP.assistant._mem || [];
-      let ans = null; try { ans = await FP.assistant.ask(q, { memory: FP.assistant._mem }); } catch (e) { ans = { ok: false, message: 'Erreur — réessaie.' }; }
+      // 1) Moteur conversationnel (Tool Use) : l'IA comprend + choisit les outils, PP fournit les chiffres.
+      let ans = null;
+      try { ans = await FP.assistant.askLLM(q); } catch (e) { ans = { ok: false, fallback: true }; }
+      // 2) Repli (IA indisponible / hors-ligne) : routeur + compute local, gratuit.
+      if (ans && ans.fallback) {
+        try { ans = await FP.assistant.ask(q, { memory: FP.assistant._mem }); } catch (e) { ans = { ok: false, message: 'Erreur — réessaie.' }; }
+        try { FP.assistant._mem.push({ q, op: ans && ans.plan ? (ans.plan.op || ans.plan.intent) : null, filtres: ans && ans.plan ? { marque: ans.plan.marque, fournisseur: ans.plan.fournisseur, plaque: ans.plan.plaque, nom: ans.plan.nom, periode: (ans.plan.periode && ans.plan.periode.label) || ans.plan.periode } : null, reponse: ans && ans.v }); if (FP.assistant._mem.length > 6) FP.assistant._mem.shift(); } catch (e) {}
+      }
       wait.outerHTML = FP.assistant._renderAnswer(ans);
-      // Mémoire conversationnelle : garde la question + le plan résolu (pour les questions de suivi « qui les conduit », « lequel »).
-      try { FP.assistant._mem.push({ q, op: ans && ans.plan ? (ans.plan.op || ans.plan.intent) : null, filtres: ans && ans.plan ? { marque: ans.plan.marque, fournisseur: ans.plan.fournisseur, plaque: ans.plan.plaque, nom: ans.plan.nom, periode: (ans.plan.periode && ans.plan.periode.label) || ans.plan.periode } : null, reponse: ans && ans.v }); if (FP.assistant._mem.length > 6) FP.assistant._mem.shift(); } catch (e) {}
       body.scrollTop = body.scrollHeight;
       busy = false; send.disabled = false; try { input.focus(); } catch (e) {}
     };

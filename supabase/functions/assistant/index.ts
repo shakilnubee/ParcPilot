@@ -96,6 +96,34 @@ async function callClaude(key: string, prompt: string) {
   return { ok: false, err: "aucun modèle disponible" };
 }
 
+// Système par défaut (repli ; le client envoie normalement le sien, plus détaillé).
+const DEFAULT_SYSTEM =
+  "Tu es l'assistant de gestion de flotte automobile Parc Pilot. Réponds en français, de façon concise et professionnelle. " +
+  "Utilise TOUJOURS les outils fournis pour tout chiffre ou donnée — tu n'inventes JAMAIS un nombre. Applique STRICTEMENT les filtres " +
+  "demandés (conducteur, véhicule, période, statut). Si un conducteur ou un véhicule est ambigu ou introuvable, demande une précision " +
+  "au lieu de deviner ou d'ignorer le filtre. Rappelle la période et les filtres utilisés, et propose le lien vers la page quand un outil en donne un.";
+
+// Appel Claude AVEC OUTILS (tool use). Un seul tour : renvoie la réponse brute (stop_reason + content) pour
+// que le CLIENT exécute les outils (les données de flotte ne sont JAMAIS envoyées ici) puis rappelle avec les
+// résultats. Repli de modèle en cascade (404 → suivant), comme l'ancien routeur.
+async function callClaudeTools(key: string, system: string, messages: unknown[], tools: unknown[]) {
+  for (const model of MODELS) {
+    try {
+      const res = await fetch(ANTHROPIC_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({ model, max_tokens: 1024, system, tools, messages }),
+      });
+      if (res.status === 404) continue;
+      if (!res.ok) { const t = await res.text().catch(() => ""); return { ok: false, err: "HTTP " + res.status + " " + t.slice(0, 160) }; }
+      const j = await res.json().catch(() => null);
+      if (!j || !Array.isArray(j.content)) return { ok: false, err: "réponse vide" };
+      return { ok: true, stop_reason: String(j.stop_reason || ""), content: j.content, model };
+    } catch (e) { return { ok: false, err: (e as Error).message }; }
+  }
+  return { ok: false, err: "aucun modèle disponible" };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     const reqH = req.headers.get("Access-Control-Request-Headers") || CORS["Access-Control-Allow-Headers"];
@@ -121,6 +149,25 @@ Deno.serve(async (req) => {
 
     let payload: Record<string, unknown> = {};
     try { payload = await req.json(); } catch (_) { return json({ error: "corps invalide" }, 400); }
+
+    // ── MOTEUR CONVERSATIONNEL (tool use) : le client pilote la boucle, exécute les outils via FP.* et
+    //    rappelle avec les tool_result. On ne reçoit JAMAIS de données de flotte, seulement la conversation
+    //    (question + résultats d'outils déjà calculés côté client) + le catalogue d'outils. ──
+    if (Array.isArray(payload.messages)) {
+      const messages = payload.messages as unknown[];
+      if (!messages.length || messages.length > 60) return json({ error: "messages invalides" }, 400);
+      const tools = Array.isArray(payload.tools) ? payload.tools : [];
+      const systemTxt = (typeof payload.system === "string" && payload.system.trim()) ? String(payload.system).slice(0, 8000) : DEFAULT_SYSTEM;
+      // Quota IA : 1 unité par TOUR utilisateur (au 1er appel du tour), pas à chaque aller-retour d'outil.
+      if (payload.firstTurn === true) {
+        const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
+        if (q && q.autorise === false) return json({ plafond: true }, 200);
+      }
+      const r = await callClaudeTools(anthropicKey, systemTxt, messages, tools);
+      if (!r.ok) return json({ error: r.err }, 200);
+      return json({ stop_reason: r.stop_reason, content: r.content, model: r.model }, 200);
+    }
+
     const question = String(payload.question || "").slice(0, 400).trim();
     if (!question) return json({ op: "unknown" }, 200);
     const catalogue = Array.isArray(payload.catalogue) ? payload.catalogue : [];
