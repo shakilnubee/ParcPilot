@@ -4437,7 +4437,7 @@ FP.bulkSelect = function (opts) {
   wrap.className = 'fp-bulk-wrap';
   wrap.innerHTML =
     `<label class="fp-bulk-selall"><input type="checkbox" class="fp-bulk-all"> <span>Tout sélectionner <span class="fp-bulk-total"></span></span></label>`
-    + `<div class="fp-bulkbar"><span class="fp-bulkbar-count"><b class="fp-bulk-n">0</b> ${nounP} sélectionné(s)</span>`
+    + `<div class="fp-bulkbar"><span class="fp-bulkbar-count"><b class="fp-bulk-n">0</b> ${nounP} sélectionné(s)</span><span class="fp-bulk-sum" style="font-weight:700;opacity:.95"></span>`
     + `<button type="button" class="fp-bulk-btn danger" data-bulk="delete"><i data-lucide="trash-2" style="width:14px;height:14px"></i> Supprimer</button>`
     + `<button type="button" class="fp-bulk-btn" data-bulk="clear"><i data-lucide="x" style="width:14px;height:14px"></i> Désélectionner</button></div>`;
   host.prepend(wrap);
@@ -4447,6 +4447,15 @@ FP.bulkSelect = function (opts) {
   function update() {
     const ids = filteredIds();
     wrap.querySelector('.fp-bulk-n').textContent = sel.size;
+    // Total SELON LA SÉLECTION (opt-in via opts.sumOf(id) → nombre) : affiché à côté du compteur.
+    // Les pages qui ne fournissent pas sumOf ne voient rien (purement additif, aucune régression).
+    const sumEl = wrap.querySelector('.fp-bulk-sum');
+    if (sumEl) {
+      if (typeof opts.sumOf === 'function' && sel.size) {
+        let tot = 0; sel.forEach(id => { const v = Number(opts.sumOf(id)); if (!isNaN(v)) tot += v; });
+        sumEl.textContent = (typeof opts.sumLabel === 'function') ? opts.sumLabel(tot, sel.size) : (' · ' + (FP.euro ? FP.euro(tot) : tot));
+      } else sumEl.textContent = '';
+    }
     if (bar) bar.classList.toggle('active', sel.size > 0);
     const inFilter = ids.filter(id => sel.has(id)).length;
     allCb.checked = ids.length > 0 && inFilter === ids.length;
