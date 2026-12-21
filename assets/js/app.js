@@ -1526,6 +1526,58 @@ FP.vehByImmat = (immat, list) => {
   const vs = list || (window.FP_DATA && FP_DATA.vehicules) || (window.data && data.vehicules) || [];
   return vs.find(v => v && FP.normImmat(v.immat) === k) || null;
 };
+// ⚠️ HELPER CANONIQUE — normalisation d'un VIN / n° de série (MAJ + alphanumérique uniquement). SOURCE
+// UNIQUE : à utiliser partout pour comparer/joindre des VIN (comme FP.normImmat pour les plaques).
+FP.normVin = (s) => String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+// ⚠️ HELPER CANONIQUE — retrouve un véhicule par son VIN (châssis). Exige ≥ 11 caractères utiles (comme la
+// lecture historique inline de FP.detectDoc) pour éviter un faux positif sur un fragment. Lit v.vin /
+// v.vinNumber / v.numeroSerie (formats mixtes), compare NORMALISÉ, ne modifie jamais la valeur stockée.
+FP.vehByVin = (vin, list) => {
+  const k = FP.normVin(vin); if (k.length < 11) return null;
+  const vs = list || (window.FP_DATA && FP_DATA.vehicules) || (window.data && data.vehicules) || [];
+  return vs.find(v => v && FP.normVin(v.vin || v.vinNumber || v.numeroSerie || '') === k) || null;
+};
+// ⚠️ HELPER CANONIQUE — SOURCE UNIQUE de rattachement d'un document scanné/saisi à un VÉHICULE existant
+// (règle d'or : à réutiliser PARTOUT — scanner, factures, amendes, sinistres, entretiens, documents, mails
+// « À vérifier », imports — au lieu d'un .find brut immat/VIN). Ordre déterministe :
+//   (1) immatriculation exacte (FP.vehByImmat) ;
+//   (2) VIN exact (FP.vehByVin) ;
+//   (3) autre info : marque + modèle → UN SEUL candidat ;
+//   (4) rien → saisie manuelle.
+// Renvoie { veh, methode:'immat'|'vin'|'autre'|null, contradiction, candidats }.
+// `contradiction` = true quand immat et VIN désignent deux véhicules DIFFÉRENTS, ou quand le véhicule
+// trouvé par immat porte un VIN renseigné qui NE correspond PAS au VIN lu → l'appelant DOIT demander
+// confirmation (ne jamais rattacher en silence sur une contradiction : « lire, jamais deviner »).
+FP.vehiculeDepuisScan = (champs, list) => {
+  champs = champs || {};
+  const vs = list || (window.FP_DATA && FP_DATA.vehicules) || (window.data && data.vehicules) || [];
+  const out = { veh: null, methode: null, contradiction: false, candidats: [] };
+  const immat = champs.immat || champs.immatriculation || '';
+  const vin = champs.vin || champs.vinNumber || champs.numeroSerie || champs.chassis || '';
+  const vParImmat = immat ? FP.vehByImmat(immat, vs) : null;
+  const vParVin = vin ? FP.vehByVin(vin, vs) : null;
+  // Contradiction forte : immat ET VIN pointent chacun vers un véhicule DIFFÉRENT.
+  if (vParImmat && vParVin && String(vParImmat.id) !== String(vParVin.id)) {
+    out.veh = vParImmat; out.methode = 'immat'; out.contradiction = true; out.candidats = [vParImmat, vParVin]; return out;
+  }
+  // (1) immatriculation exacte — prioritaire.
+  if (vParImmat) {
+    out.veh = vParImmat; out.methode = 'immat';
+    if (vin) { const vn = FP.normVin(vin), vv = FP.normVin(vParImmat.vin || vParImmat.vinNumber || vParImmat.numeroSerie || ''); if (vv.length >= 11 && vn.length >= 11 && vv !== vn) { out.contradiction = true; } }
+    return out;
+  }
+  // (2) VIN exact.
+  if (vParVin) { out.veh = vParVin; out.methode = 'vin'; return out; }
+  // (3) autre info : marque + modèle → un seul candidat sûr.
+  const mk = String(champs.marque || '').trim().toLowerCase(), md = String(champs.modele || champs.modèle || '').trim().toLowerCase();
+  if (mk || md) {
+    const cands = vs.filter(v => v && (!mk || String(v.marque || '').trim().toLowerCase() === mk) && (!md || String(v.modele || '').trim().toLowerCase() === md));
+    out.candidats = cands.slice(0, 8);
+    if (cands.length === 1) { out.veh = cands[0]; out.methode = 'autre'; }
+  }
+  // (4) rien trouvé → l'appelant propose la saisie manuelle (sélecteur véhicule).
+  return out;
+};
 // ⚠️ HELPER CANONIQUE — prime d'assurance annuelle TTC d'un véhicule. La prime est stockée en OBJET
 // { ht, ttc } (settings.assurancePrimes[id]) — ne JAMAIS faire Number(prime) (→ NaN). Renvoie le TTC (nombre) ou 0.
 // La prime est keyée par IMMATRICULATION (comparaison normalisée, comme dans Contrats), PAS par id.
@@ -23864,8 +23916,8 @@ FP.detectDoc = function (rawText, vehicules) {
   if (m) out.immat = `${m[1]}-${m[2]}-${m[3]}`;
   const list = Array.isArray(vehicules) ? vehicules : [];
   if (out.immat) {
-    const ni = norm(out.immat);
-    out.vehicule = list.find(v => norm(v.immat) === ni) || null;
+    // Centralisé sur le helper canonique (immat normalisée, source unique) plutôt qu'un .find brut.
+    out.vehicule = (FP.vehByImmat ? FP.vehByImmat(out.immat, list) : null) || null;
   }
   // Repli : chercher n'importe quelle plaque connue présente dans le texte
   if (!out.vehicule && list.length) {

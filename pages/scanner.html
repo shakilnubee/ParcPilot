@@ -3,17 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261218r",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261221b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Scanner IA — Parc Pilot</title>
 <link rel="manifest" href="../manifest.json">
 <meta name="theme-color" content="#0F1E3D">
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218r">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261221b">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="../assets/js/lucide.min.js?v=20261218r"></script>
+<script defer src="../assets/js/lucide.min.js?v=20261221b"></script>
 <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261218r">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261221b">
 <style>
   .drop { border:2px dashed var(--fp-border); border-radius:1rem; padding:2.5rem 1.5rem; text-align:center; cursor:pointer; transition:.15s; background:#fff; }
   .drop:hover, .drop.over { border-color:var(--fp-accent); background:#FFF7ED; }
@@ -206,8 +206,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261218r"></script>
-<script src="../assets/js/supabase-client.js?v=20261218r"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261221b"></script>
+<script src="../assets/js/supabase-client.js?v=20261221b"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -223,11 +223,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218r"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261221b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261218r"></script>
-<script src="../assets/js/scanner2.js?v=20261221a"></script>
+<script src="../assets/js/app.min.js?v=20261221b"></script>
+<script src="../assets/js/scanner2.js?v=20261221b"></script>
 <script>
   if (window.lucide) lucide.createIcons();
   var $ = function (id) { return document.getElementById(id); };
@@ -362,10 +362,43 @@
     var anoms = (model.anomalies||[]).filter(Boolean);
     if(anoms.length){ form += '<div class="mb-3">'; anoms.forEach(function(a){ var g=(a.gravite||'moyenne'); form += '<div class="anom '+esc(g)+'"><b>⚠️ '+esc(a.type||'anomalie')+'</b> — '+esc(a.description||'')+'</div>'; }); form += '</div>'; }
 
+    // ===== Rattachement VÉHICULE (helper canonique) =====
+    // Pour un document qui RÉFÉRENCE un véhicule existant (facture, sinistre, amende, CT, assurance, EDL,
+    // contrat — PAS la carte grise, qui CRÉE le véhicule → saisie libre de la plaque), le champ immat
+    // devient un SÉLECTEUR de véhicules recherchable (plaque/marque/modèle/conducteur), pré-rempli par
+    // rapprochement immat → VIN → autre (FP.vehiculeDepuisScan). Résout le cas « plaque non lue ».
+    var _vehRefDoc = (schema.cible !== 'vehicules');
+    var _vehMatch = (_vehRefDoc && window.FP && FP.vehiculeDepuisScan)
+      ? FP.vehiculeDepuisScan({ immat: FP2.val(model, 'immat'), vin: FP2.val(model, 'vin'), marque: FP2.val(model, 'marque'), modele: FP2.val(model, 'modele') })
+      : null;
+    function _vehListe(){ try { return (window.FP_DATA && FP_DATA.vehicules) || (window.data && window.data.vehicules) || []; } catch(e){ return []; } }
+    function _normI(s){ return (window.FP && FP.normImmat) ? FP.normImmat(s) : String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9]/g,''); }
+    function _vehSelectHtml(immatLu, libelle){
+      var vs = _vehListe().slice().sort(function(a,b){ return String(a.immat||'').localeCompare(String(b.immat||''),'fr'); });
+      var selImmat = (_vehMatch && _vehMatch.veh) ? _vehMatch.veh.immat : (immatLu||'');
+      var selK = _normI(selImmat); var inList = false;
+      var opts = '<option value="">— non rattaché —</option>';
+      vs.forEach(function(v){
+        var k = _normI(v.immat); var sel = (k && k===selK); if(sel) inList=true;
+        var lab = (v.immat||'?') + ((v.marque||v.modele) ? ' — '+[v.marque,v.modele].filter(Boolean).join(' ') : '') + (v.chauffeur ? ' — '+v.chauffeur : '');
+        opts += '<option value="'+esc(v.immat||'')+'"'+(sel?' selected':'')+'>'+esc(lab)+'</option>';
+      });
+      // Plaque lue mais inconnue en base → on la garde comme option (non enregistré) pour ne pas la perdre.
+      if(immatLu && !inList){ opts += '<option value="'+esc(immatLu)+'" selected>'+esc(immatLu+' (non enregistré)')+'</option>'; }
+      var note='';
+      if(_vehMatch && _vehMatch.methode==='vin') note = '<div class="meta"><span class="conf eleve">rattaché par n° de série</span> la plaque n\'était pas lisible</div>';
+      else if(_vehMatch && _vehMatch.contradiction) note = '<div class="meta"><span class="conf faible">⚠️ à confirmer</span> la plaque et le n° de série ne désignent pas le même véhicule</div>';
+      else if(!(_vehMatch && _vehMatch.veh)) note = '<div class="meta">plaque non reconnue — choisis le véhicule dans la liste</div>';
+      return '<div class="fld'+((_vehMatch&&_vehMatch.contradiction)?' low':'')+'"><label>'+esc(libelle)+'</label><select class="sc-vehsel" data-k="immat">'+opts+'</select>'+note+'</div>';
+    }
+
     // Champs (dans l'ordre du schéma) — surlignage selon confiance (logique INCHANGÉE)
     form += '<div class="grid sm:grid-cols-2 gap-3">';
     schema.champs.forEach(function(c){
-      var key=c[0], libelle=c[1]; var ch = FP2.champ(model, key);
+      var key=c[0], libelle=c[1];
+      if(key==='immat' && _vehRefDoc){ form += _vehSelectHtml(FP2.val(model,'immat'), libelle); return; }
+      if(key==='vin' && _vehRefDoc && _vehMatch && _vehMatch.veh){ return; } // véhicule déjà rattaché → on masque le VIN (évite la double saisie)
+      var ch = FP2.champ(model, key);
       var v = ch ? (ch.valeur_normalisee!=null&&ch.valeur_normalisee!==''?ch.valeur_normalisee:ch.valeur_originale) : '';
       if(Array.isArray(v)) v = v.join(', ');
       var hasVal = !(v===''||v==null);
@@ -390,6 +423,8 @@
     var tabs = '<div class="sc-rev-tabs" role="tablist"><button type="button" class="sc-rev-tab on" data-rt="doc">📄 Document</button><button type="button" class="sc-rev-tab" data-rt="form">📝 Informations</button></div>';
     $('sc-result').innerHTML = tabs + '<div class="sc-rev">'+docHtml+formHtml+'</div>';
     if(window.lucide) lucide.createIcons();
+    // Sélecteur véhicule recherchable (plaque/marque/modèle/conducteur) — composant partagé FP.searchSelect.
+    try { if(window.FP && FP.searchSelect){ $('sc-result').querySelectorAll('select.sc-vehsel').forEach(function(sel){ FP.searchSelect(sel, { placeholder:'Tape une plaque, une marque, un conducteur…' }); }); } } catch(e){}
 
     // La colonne Document remplit la hauteur RÉELLEMENT disponible sous sa barre (desktop) : on mesure
     // l'espace entre le haut du panneau et le bas de la fenêtre → le fit-page se calcule sur cette vraie
