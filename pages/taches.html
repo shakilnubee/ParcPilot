@@ -401,6 +401,10 @@
             <span>Relancer si en retard</span>
           </label>
         </div>
+        <label class="flex items-center gap-2 text-sm" style="cursor:pointer" title="Recevoir une notification push le matin de l'échéance (sur les appareils où tu as activé les notifications, Paramètres → Notifications). Désactivé par défaut.">
+          <input id="rap-push" type="checkbox" class="task-check">
+          <span>🔔 Me notifier par push le jour de l'échéance</span>
+        </label>
         <input id="rap-note" class="field-input" placeholder="Note / consigne (optionnel)" autocomplete="off">
         <button class="btn btn-dark text-sm w-full justify-center" id="rap-add"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter</button>
       </div>
@@ -1401,6 +1405,10 @@
         <input type="checkbox" class="task-check" data-rap-relance="${escapeHtml(r.id)}" ${r.relanceRetard === false ? '' : 'checked'}>
         <span>relance retard</span>
       </label>
+      <label class="flex items-center gap-1 text-xs text-slate-500" style="cursor:pointer" title="Recevoir une notification push le matin de l'échéance (sur les appareils où tu as activé les notifications). Désactivé par défaut.">
+        <input type="checkbox" class="task-check" data-rap-push="${escapeHtml(r.id)}" ${r.notifPush === true ? 'checked' : ''}>
+        <span>🔔 push</span>
+      </label>
       <button class="ta-icon-btn" data-rap-del="${escapeHtml(r.id)}" title="Supprimer"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
     </div>`).join('');
     lucide.createIcons();
@@ -1431,6 +1439,8 @@
     if (an) { const arr = getRappels(); const r = arr.find(x => x && x.id === an.getAttribute('data-rap-ant')); if (r) { let n = parseInt(an.value, 10); if (!isFinite(n) || n < 0) n = 0; if (n > 60) n = 60; an.value = n; r.anticipationJours = n; saveRappels(arr); renderRappels(); if (FP.toast) FP.toast(n > 0 ? ('Prévenu ' + n + ' j avant l\'échéance') : 'Plus d\'anticipation (le jour même)'); } return; }
     const rl = e.target.closest('[data-rap-relance]');
     if (rl) { const arr = getRappels(); const r = arr.find(x => x && x.id === rl.getAttribute('data-rap-relance')); if (r) { r.relanceRetard = rl.checked; saveRappels(arr); renderRappels(); if (FP.toast) FP.toast(rl.checked ? 'Relance maintenue après l\'échéance' : 'Plus de relance après l\'échéance'); } return; }
+    const pu = e.target.closest('[data-rap-push]');
+    if (pu) { const arr = getRappels(); const r = arr.find(x => x && x.id === pu.getAttribute('data-rap-push')); if (r) { r.notifPush = pu.checked; saveRappels(arr); if (FP.toast) FP.toast(pu.checked ? 'Notification push activée (le matin de l\'échéance)' : 'Notification push désactivée'); } return; }
   });
   $('rap-cfg-list').addEventListener('click', async e => {
     const d = e.target.closest('[data-rap-del]'); if (!d) return;
@@ -1441,9 +1451,9 @@
     const titre = $('rap-titre').value.trim(); if (!titre) { $('rap-titre').focus(); return; }
     const arr = getRappels();
     let ant = parseInt($('rap-ant').value, 10); if (!isFinite(ant) || ant < 0) ant = 0; if (ant > 60) ant = 60;
-    arr.push({ id: 'r' + Math.random().toString(36).slice(2, 9), titre, freq: $('rap-freq').value || 'mensuel', note: $('rap-note').value.trim(), lien: $('rap-lien').value.trim(), dateDebut: $('rap-date').value || '', anticipationJours: ant, relanceRetard: $('rap-relance').checked, actif: true });
+    arr.push({ id: 'r' + Math.random().toString(36).slice(2, 9), titre, freq: $('rap-freq').value || 'mensuel', note: $('rap-note').value.trim(), lien: $('rap-lien').value.trim(), dateDebut: $('rap-date').value || '', anticipationJours: ant, relanceRetard: $('rap-relance').checked, notifPush: $('rap-push').checked, actif: true });
     saveRappels(arr);
-    $('rap-titre').value = ''; $('rap-note').value = ''; $('rap-lien').value = ''; $('rap-freq').value = 'mensuel'; $('rap-date').value = ''; $('rap-ant').value = '0'; $('rap-relance').checked = true;
+    $('rap-titre').value = ''; $('rap-note').value = ''; $('rap-lien').value = ''; $('rap-freq').value = 'mensuel'; $('rap-date').value = ''; $('rap-ant').value = '0'; $('rap-relance').checked = true; $('rap-push').checked = false;
     renderCfg(); renderRappels();
     if (FP.toast) FP.toast('Rappel ajouté');
   });

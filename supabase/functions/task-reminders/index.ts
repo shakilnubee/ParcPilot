@@ -86,6 +86,42 @@ const estEnAttente = (t: any) => (t && t.statut === "attente");
 // donc que les tâches MANUELLES, comme ce que l'utilisateur gère réellement sur la page Tâches.
 const estAuto = (t: any) => (t && t.auto === true);
 
+// ─── Rappels récurrents (page Tâches) : logique de période MIROIR de FP.rappelsRecurrents (app.js),
+//     portée ici pour décider si un rappel « notifPush » doit partir en push le matin. Fonctions en
+//     JS pur (aucune annotation de type dans les corps/params) → testables depuis Node (tests/unit/…).
+//     `anticipationJours` (0..60) = notifier N jours AVANT l'échéance ; une seule notif/période (dédoublon claim).
+function _rpIso(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); if (!m) return null; const d = new Date(+m[1], +m[2] - 1, +m[3]); return isNaN(d.getTime()) ? null : d; }
+function _rpDim(y, m) { return new Date(y, m + 1, 0).getDate(); }
+function _rpMid(d) { d = d || new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function _rpPeriodKey(freq, d) {
+  d = d || new Date(); const y = d.getFullYear(), m = d.getMonth();
+  if (freq === "hebdomadaire") { const dt = new Date(d); const day = (dt.getDay() + 6) % 7; dt.setDate(dt.getDate() - day); return "S" + dt.toISOString().slice(0, 10); }
+  if (freq === "trimestriel") return y + "-T" + (Math.floor(m / 3) + 1);
+  if (freq === "annuel") return "" + y;
+  return y + "-" + String(m + 1).padStart(2, "0");
+}
+function _rpDueDate(r, now) {
+  const anchor = _rpIso(r && r.dateDebut); if (!anchor) return null; now = _rpMid(now); const y = now.getFullYear(), m = now.getMonth();
+  if (!r.freq || r.freq === "mensuel") return new Date(y, m, Math.min(anchor.getDate(), _rpDim(y, m)));
+  if (r.freq === "hebdomadaire") { const mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7)); const d = new Date(mon); d.setDate(mon.getDate() + ((anchor.getDay() + 6) % 7)); return d; }
+  if (r.freq === "trimestriel") { const qs = Math.floor(m / 3) * 3; const mm = qs + (anchor.getMonth() % 3); return new Date(y, mm, Math.min(anchor.getDate(), _rpDim(y, mm))); }
+  if (r.freq === "annuel") { const mm = anchor.getMonth(); return new Date(y, mm, Math.min(anchor.getDate(), _rpDim(y, mm))); }
+  return null;
+}
+function _rpAnt(r) { const n = parseInt(r && r.anticipationJours, 10); return (isFinite(n) && n > 0) ? Math.min(n, 60) : 0; }
+// { due:boolean, periode:string } — un rappel ACTIF dont la fenêtre d'anticipation est ouverte et qui
+// n'est PAS coché pour la période courante. (Le push effectif est filtré par l'appelant sur notifPush===true.)
+function rappelANotifier(r, now, faits) {
+  if (!r || r.actif === false || !r.id) return { due: false, periode: "" };
+  const pk = _rpPeriodKey(r.freq, now);
+  if (faits && faits[r.id] && faits[r.id][pk]) return { due: false, periode: pk };
+  const anchor = _rpIso(r.dateDebut);
+  if (anchor && _rpMid(now) < _rpMid(anchor)) return { due: false, periode: pk };
+  const due = _rpDueDate(r, now);
+  if (due) { const seuil = new Date(_rpMid(due)); seuil.setDate(seuil.getDate() - _rpAnt(r)); if (_rpMid(now) < seuil) return { due: false, periode: pk }; }
+  return { due: true, periode: pk };
+}
+
 // Échappement HTML pour l'e-mail de rappel (titres/lieux/conducteurs saisis).
 const esc = (s: unknown) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => (({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }) as Record<string, string>)[c]);
 // Validation/dédoublonnage d'adresses (mirror km-relance) : une saisie bancale ne bloque pas l'envoi.
@@ -213,7 +249,7 @@ Deno.serve(async (req) => {
   const hourNow = parisHour(nowDate);
   const GRACE = 6 * 3600 * 1000;   // fenêtre de rattrapage si le cron a sauté un créneau
 
-  const summary = { digestSent: 0, leadSent: 0, veilleSent: 0, skipped: 0, societes: 0 };
+  const summary = { digestSent: 0, leadSent: 0, veilleSent: 0, rappelsSent: 0, skipped: 0, societes: 0 };
   const details: any[] = [];
 
   // Expéditeur e-mail (mirror km-relance / send-email) pour le rappel « la veille ».
@@ -240,15 +276,20 @@ Deno.serve(async (req) => {
 
   // Regroupe les tâches PAR SOCIÉTÉ (la ligne historique `global` = PXP, comme côté client), en
   // dédoublonnant par id — évite un double comptage si PXP a par erreur des tâches dans `global` ET `PXP`.
-  const bySoc: Record<string, { tasks: Map<string, any>; notif: any; profil: any; societeNom: string }> = {};
+  const bySoc: Record<string, { tasks: Map<string, any>; notif: any; profil: any; societeNom: string; rappels: any[]; faits: any }> = {};
   for (const row of (settingsRows as any[])) {
     if (!row || !row.id) continue;
     const soc = row.id === "global" ? "PXP" : String(row.id);
     if (onlySoc && soc !== onlySoc) continue;
     const data = (row.data && typeof row.data === "object") ? row.data : {};
     const taches = Array.isArray(data.taches) ? data.taches : [];
-    if (!taches.length) continue;
-    const slot = bySoc[soc] || (bySoc[soc] = { tasks: new Map(), notif: {}, profil: {}, societeNom: "" });
+    const rappelsPerso = Array.isArray(data.rappelsPerso) ? data.rappelsPerso : [];
+    // On traite la ligne si elle porte des tâches OU des rappels récurrents (une société peut avoir des
+    // rappels sans aucune tâche datée) — sinon on ignore (lignes de config sans données de travail).
+    if (!taches.length && !rappelsPerso.length) continue;
+    const slot = bySoc[soc] || (bySoc[soc] = { tasks: new Map(), notif: {}, profil: {}, societeNom: "", rappels: [], faits: {} });
+    if (rappelsPerso.length && (!slot.rappels.length || row.id === soc)) slot.rappels = rappelsPerso;
+    if (data.rappelsFaits && typeof data.rappelsFaits === "object" && (!Object.keys(slot.faits).length || row.id === soc)) slot.faits = data.rappelsFaits;
     // La config `notif`/`profil`/`societe` d'une société vient d'UNE ligne : on prend celle qui en a une
     // (priorité à la ligne portant le nom de la société plutôt que `global`, mais une seule en a en pratique).
     if (data.notif && typeof data.notif === "object" && (!slot.notif || !Object.keys(slot.notif).length || row.id === soc)) slot.notif = data.notif;
@@ -258,7 +299,7 @@ Deno.serve(async (req) => {
   }
 
   for (const soc of Object.keys(bySoc)) {
-    const { tasks, notif, profil, societeNom } = bySoc[soc];
+    const { tasks, notif, profil, societeNom, rappels, faits } = bySoc[soc];
     summary.societes++;
     const leadH = Math.max(0, Number.isFinite(Number(notif.tacheRappelHeures)) ? Number(notif.tacheRappelHeures) : 3);
     const digestHour = Math.min(23, Math.max(0, Number.isFinite(Number(notif.tacheDigestHeure)) ? Number(notif.tacheDigestHeure) : 8));
@@ -281,6 +322,30 @@ Deno.serve(async (req) => {
           summary.digestSent++;
           details.push({ societe: soc, type: "digest", due: dueToday.length, retard: overdue.length, devices: dryRun ? "(dry-run)" : n });
         } else summary.skipped++;
+      }
+    }
+
+    // ── (1b) RAPPELS RÉCURRENTS activés en push (relevé km, congés… — opt-in notifPush) ──
+    //   Dans la même fenêtre matinale, pousse UNE fois par période les rappels « notifPush » dont la
+    //   fenêtre d'anticipation est ouverte et qui ne sont pas cochés pour la période. Anti-doublon par
+    //   (société + id + période) → jamais deux fois le même rappel, même si le cron tourne souvent.
+    //   Lecture seule ; par société (isolation) ; aucun envoi si aucun rappel opt-in n'est dû.
+    if (hourNow >= digestHour && rappels.length) {
+      const nowR = new Date(todayYMD + "T12:00:00Z"); // jour de Paris, minuit « local » = UTC sur Deno
+      const aPousser: string[] = [];
+      for (const r of rappels) {
+        if (!r || r.notifPush !== true || !r.id) continue;
+        const st = rappelANotifier(r, nowR, faits);
+        if (!st.due) continue;
+        const key = "rappelpush:" + soc + ":" + String(r.id) + ":" + st.periode;
+        if (await claim(key, soc)) aPousser.push(String(r.titre || "Rappel"));
+        else summary.skipped++;
+      }
+      if (aPousser.length) {
+        const body = aPousser.slice(0, 4).join(" · ") + (aPousser.length > 4 ? "…" : "");
+        const n = await sendPush(soc, { title: "🔔 Rappel" + (aPousser.length > 1 ? "s" : "") + " à faire", body, url: "./pages/taches.html", tag: "rappels-" + todayYMD });
+        summary.rappelsSent += aPousser.length;
+        details.push({ societe: soc, type: "rappels", n: aPousser.length, devices: dryRun ? "(dry-run)" : n });
       }
     }
 
@@ -356,6 +421,6 @@ Deno.serve(async (req) => {
     }
   }
 
-  if (!dryRun) await _logRun("ok", { digestSent: summary.digestSent, leadSent: summary.leadSent, veilleSent: summary.veilleSent, skipped: summary.skipped, societes: summary.societes });
+  if (!dryRun) await _logRun("ok", { digestSent: summary.digestSent, leadSent: summary.leadSent, veilleSent: summary.veilleSent, rappelsSent: summary.rappelsSent, skipped: summary.skipped, societes: summary.societes });
   return json({ ok: true, dryRun, now: nowDate.toISOString(), todayYMD, hourNow, summary, details });
 });
