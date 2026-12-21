@@ -2852,6 +2852,36 @@ FP.amendeRelanceCible = (a) => {
   if (d === 'paiement') return 'paiement';
   return 'ambigu';
 };
+// ⚠️ PLAN DE RELANCE D'UN LOT — SOURCE UNIQUE (réutilise FP.amendeRelanceCible) : chaque amende est
+// analysée INDIVIDUELLEMENT avant tout envoi groupé, pour ne JAMAIS demander un paiement sur une amende
+// en attente de désignation. Partagé par tous les points d'entrée groupés (barre de sélection, alertes,
+// fiche conducteur, auto). mode = 'relance' (relancer selon la démarche) ou 'demande' (1re demande de
+// PAIEMENT). Renvoie { paiement:[], designation:[], exclues:[{a, raison}] } :
+//  - 'termine' (payée / désignée / contestée) → exclue (motif précis) ;
+//  - 'designation' → bucket désignation en mode relance ; EXCLUE en mode demande (jamais « payez ») ;
+//  - 'paiement' → bucket paiement ;
+//  - 'ambigu' (aucune démarche engagée) → EXCLUE « à vérifier » (dans les deux modes : on ne devine pas).
+FP.amendeRelancePlan = (amendes, mode) => {
+  mode = (mode === 'demande') ? 'demande' : 'relance';
+  const plan = { mode: mode, paiement: [], designation: [], exclues: [] };
+  (amendes || []).forEach((a) => {
+    if (!a) return;
+    const cible = FP.amendeRelanceCible ? FP.amendeRelanceCible(a) : 'ambigu';
+    if (cible === 'termine') {
+      const st = FP.amendeStatut ? FP.amendeStatut(a) : '';
+      const r = st === 'payee' ? 'déjà payée' : (st === 'designee' ? 'désignation terminée' : (st === 'contestee' ? 'contestée' : 'démarche terminée'));
+      plan.exclues.push({ a, raison: r });
+    } else if (cible === 'designation') {
+      if (mode === 'demande') plan.exclues.push({ a, raison: 'en attente de désignation (pas de demande de paiement)' });
+      else plan.designation.push(a);
+    } else if (cible === 'paiement') {
+      plan.paiement.push(a);
+    } else { // ambigu
+      plan.exclues.push({ a, raison: 'démarche non engagée — à vérifier (ouvre la fiche)' });
+    }
+  });
+  return plan;
+};
 // ⚠️ HELPER CANONIQUE — plaque d'une amende. L'amende NE STOCKE PAS de plaque : elle est liée au
 // CONDUCTEUR (prenom). On renvoie donc, dans l'ordre : un champ plaque explicite s'il existe, sinon la
 // plaque du véhicule du conducteur — UNIQUEMENT si UN SEUL véhicule (non vendu) correspond (sinon on
