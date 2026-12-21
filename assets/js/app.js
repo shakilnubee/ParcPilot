@@ -14294,6 +14294,12 @@ FP.applyFactureToVehicule = function (f, vehicules) {
           else if (_plusRecente) FP.setRevisionKmRef(v.id, null);                        // nouvelle révision SANS km lisible → efface l'ancienne réf (« km à vérifier », jamais l'ancien km)
         } catch (e) {}
       }
+      // ⚠️ SYNCHRO AUTO (prompt synchro inter-modules) : une facture de RÉVISION qui FAIT AVANCER la
+      // dernière révision clôture automatiquement le RDV garage de révision + le suivi (comme la modale
+      // manuelle « Enregistrer la révision »), pour ne plus faire 2× la même action. Garde-fous dans
+      // FP.clotureRevisionAuto : JAMAIS un RDV de contrôle technique (une révision ne prouve pas un CT),
+      // jamais sur une facture plus ancienne, et uniquement une facture qui compte comme révision.
+      if (_plusRecente) { try { if (FP.clotureRevisionAuto) FP.clotureRevisionAuto(v, f); } catch (e) {} }
     }
     // Pneus : entretien/réparation portant la mention « pneu », OU une facture explicitement typée « pneus »
     // (créée par l'écran « Remplacement de pneus ») — sinon sa date ne remontait pas à la fiche.
@@ -29048,6 +29054,36 @@ FP.revSuivi = {
     this._save(vehId, rec);
   },
   reset(v) { const vehId = this._vehId(v); if (vehId != null) this._save(vehId, null); }
+};
+
+// ===== CLÔTURE AUTOMATIQUE D'UNE RÉVISION À PARTIR D'UNE FACTURE (synchro inter-modules) =====
+// Appelé par FP.applyFactureToVehicule quand une facture de RÉVISION fait avancer la dernière révision.
+// Objectif : ne plus faire 2× la même action (le RDV/suivi se ferme tout seul), SANS jamais clôturer à tort.
+// ⚠️ Aucune écriture de facture/intervention ici → AUCUN impact KPI/TCO (pas de double-comptage).
+// Prédicat PUR (testable) : un RDV garage est-il clôturable par une facture de révision datée `factureDate` ?
+//  • RDV présent et NON fait ;
+//  • motif NON « contrôle technique » (une facture de révision ne prouve JAMAIS un CT) ;
+//  • la facture n'est pas trop EN AVANCE sur le RDV (révision faite autour/après la date prévue, 30 j de marge)
+//    → on ne ferme pas un RDV planifié pour un cycle FUTUR avec une facture bien antérieure.
+FP.rdvRevisionCloturable = (rdv, factureDate) => {
+  if (!rdv || typeof rdv !== 'object' || !rdv.date || rdv.fait === true) return false;
+  const motif = String(rdv.motif || '').toLowerCase();
+  if (/contr[oô]le\s*technique|\bct\b/.test(motif)) return false;
+  const fd = String(factureDate || '').slice(0, 10), rd = String(rdv.date || '').slice(0, 10);
+  if (fd && rd) { const diff = (new Date(fd) - new Date(rd)) / 86400000; if (!(diff >= -30)) return false; }
+  return true;
+};
+FP.clotureRevisionAuto = (v, f) => {
+  if (!v || v.id == null) return;
+  // Le suivi de révision est désormais caduc (l'ancre = dernière révision a changé) → on le réinitialise
+  // (comme markRevisionFaite). Idempotent : supprime l'entrée, sans toucher aux montants ni aux KPI.
+  try { if (FP.revSuivi && FP.revSuivi.reset) FP.revSuivi.reset(v); } catch (e) {}
+  // RDV garage : clôturé seulement si le rapprochement est CERTAIN (prédicat ci-dessus). Sinon on NE TOUCHE
+  // À RIEN (l'utilisateur le ferme à la main) — « ne jamais clôturer sur une facture quelconque ».
+  try {
+    const rdv = (FP.rdvGarage && FP.rdvGarage.get) ? FP.rdvGarage.get(v.id) : null;
+    if (FP.rdvRevisionCloturable(rdv, f && f.date) && FP.rdvGarage.done) FP.rdvGarage.done(v.id);
+  } catch (e) {}
 };
 
 // STATUT d'une révision — SOURCE UNIQUE lue par tous les écrans. Renvoie null si la révision n'est pas due ET
