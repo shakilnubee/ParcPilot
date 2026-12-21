@@ -2647,7 +2647,7 @@ FP.facturesZip = async function (veh) {
       rows.push([(f.date || '').slice(0, 10), f.fournisseur || '', String(f.description || '').replace(/[\r\n]+/g, ' '), f.numeroFacture || '', money(f.montantHT), money(f.montantTVA), money(f.montantTTC), f.km || '', fileCol]);
     }
     // Récap CSV « état des factures » (séparateur ; + BOM → s'ouvre proprement dans Excel FR).
-    const csv = '﻿' + rows.map(r => r.map(c => { const s = String(c == null ? '' : c); return /[;"\n]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s; }).join(';')).join('\r\n');
+    const csv = '﻿' + rows.map(r => r.map(c => { const s = FP.csvGuard(c); return /[;"\n]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s; }).join(';')).join('\r\n');
     zip.file('etat-des-factures.csv', csv);
     if (drive.length) zip.file('liens-Drive.txt', 'Factures hébergées sur Google Drive (à télécharger depuis Drive, non incluses dans le ZIP) :\n\n' + drive.join('\n'));
     const out = await zip.generateAsync({ type: 'blob' });
@@ -2713,7 +2713,7 @@ FP.facturesZipList = async function (list, opts) {
       } else { nofile++; fileCol = ''; motif = 'aucun PDF renseigné'; }
       rows.push([folder, (f.date || '').slice(0, 10), f.fournisseur || '', String(f.description || '').replace(/[\r\n]+/g, ' '), f.numeroFacture || '', money(f.montantHT), money(f.montantTVA), money(f.montantTTC), fileCol, motif]);
     }
-    const csv = '﻿' + rows.map(r => r.map(c => { const s = String(c == null ? '' : c); return /[;"\n]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s; }).join(';')).join('\r\n');
+    const csv = '﻿' + rows.map(r => r.map(c => { const s = FP.csvGuard(c); return /[;"\n]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s; }).join(';')).join('\r\n');
     zip.file('rapport_export.csv', csv);
     if (drive.length) zip.file('liens-Drive.txt', 'Factures hébergées sur Google Drive (non incluses, à récupérer depuis Drive) :\n\n' + drive.join('\n'));
     const out = await zip.generateAsync({ type: 'blob' });
@@ -2790,7 +2790,7 @@ FP.bulkDownload = async function (opts) {
       if (hasCsv) { try { const r = opts.rowOf(it) || []; r.push(fileCol, motif); rows.push(r.map(esc0)); } catch (e) {} }
     }
     if (hasCsv) {
-      const csv = '﻿' + rows.map(r => r.map(c => { const s = esc0(c); return /[;"\n]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s; }).join(';')).join('\r\n');
+      const csv = '﻿' + rows.map(r => r.map(c => { const s = FP.csvGuard(esc0(c)); return /[;"\n]/.test(s) ? ('"' + s.replace(/"/g, '""') + '"') : s; }).join(';')).join('\r\n');
       zip.file('rapport_export.csv', csv);
     }
     if (drive.length) zip.file('liens-Drive.txt', 'Fichiers hébergés sur Google Drive (non inclus, à récupérer depuis Drive) :\n\n' + drive.join('\n'));
@@ -25644,11 +25644,20 @@ FP._exportBrandLines = function (title) {
 // =====================================================================
 // CSV produit avec : BOM UTF-8 (accents OK), séparateur ';' (colonnes
 // séparées dans Excel FR), champs entre guillemets si nécessaire.
+// Anti-injection de formule CSV (source UNIQUE) : préfixe d'une apostrophe toute valeur commençant par
+// = + - @ (ou tab/CR), sinon Excel/LibreOffice/Sheets l'exécute comme une formule à l'ouverture. À utiliser
+// dans TOUT builder CSV (y compris ad-hoc) avant le quoting. Renvoie la chaîne neutralisée.
+FP.csvGuard = (v) => { const s = String(v == null ? '' : v); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
 FP.csv = {
   BOM: '﻿',
   _esc(v) {
     if (v === null || v === undefined) v = '';
     v = String(v);
+    // ⚠️ ANTI-INJECTION DE FORMULE (CSV injection) : une cellule commençant par = + - @ (ou tab/CR) est
+    // interprétée comme une FORMULE par Excel/LibreOffice/Sheets. Une donnée scannée/saisie malveillante
+    // (fournisseur, description, motif…) pourrait s'exécuter à l'ouverture du fichier par l'utilisateur.
+    // On la neutralise en la préfixant d'une apostrophe (source UNIQUE → protège tous les exports CSV).
+    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
     if (/[";\n\r]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
     return v;
   },
@@ -27002,7 +27011,7 @@ FP.exportSel = {
     return `<div class="fp-xc-xls"><table><thead><tr>${hdr}</tr></thead><tbody><tr>${lbl}</tr>${body}${tf}</tbody></table></div>` + (rows.length > sample.length ? `<div style="color:#94a3b8;font-size:10px;padding:0 10px 10px">… +${rows.length - sample.length} lignes</div>` : '');
   }
   function pvCsv(cols, sample, rows) {
-    const q = s => { s = String(s); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const q = s => { s = FP.csvGuard(s); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const head = cols.map(c => q(c.label)).join(';');
     const lines = sample.map(r => cols.map(c => q(cellTxt(r, c))).join(';'));
     return `<div class="fp-xc-csv"><span class="h">${esc(head)}</span>\n${esc(lines.join('\n'))}</div>` + (rows.length > sample.length ? `<div style="color:#94a3b8;font-size:10px;padding:0 10px 10px">UTF-8 · séparateur « ; » · +${rows.length - sample.length} lignes</div>` : '');

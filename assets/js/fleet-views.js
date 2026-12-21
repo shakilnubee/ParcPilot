@@ -637,7 +637,7 @@
         const data = src.map(c => cols.map(k => { const v = c[k]; if (numCols[k]) { const n = Number(v); return isFinite(n) ? n : ''; } return v == null ? '' : v; }));
         FP.downloadXlsx('ulys-conso', head, data, { sheet: 'Ulys' }); return;
       }
-      const q = v => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+      const q = v => { const s = (FP.csvGuard ? FP.csvGuard(v) : String(v == null ? '' : v)); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
       const lines = ['sep=;', head.join(';')].concat(src.map(c => cols.map(k => q(c[k])).join(';')));
       const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ulys-conso.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
@@ -1377,7 +1377,7 @@
         const data = src.map(c => cols.map(k => { const v = c[k]; if (numCols[k]) { const n = Number(v); return isFinite(n) ? n : ''; } return v == null ? '' : v; }));
         FP.downloadXlsx('total-fleet-conso', head, data, { sheet: 'Total Fleet' }); return;
       }
-      const q = v => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+      const q = v => { const s = (FP.csvGuard ? FP.csvGuard(v) : String(v == null ? '' : v)); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
       const lines = ['sep=;', head.join(';')].concat(src.map(c => cols.map(k => q(c[k])).join(';')));
       const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'total-fleet-conso.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
