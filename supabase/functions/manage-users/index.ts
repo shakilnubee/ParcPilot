@@ -94,11 +94,55 @@ Deno.serve(async (req) => {
       if (!isCEO) q = q.eq("societe", mySociete);
       const { data, error } = await q;
       if (error) return json({ error: error.message }, 500);
-      const users = (data || []).map((p) => ({
-        id: p.id, email: p.email, societe: p.societe,
-        acces: profileToAcces(p), self: p.id === caller.id,
-      }));
+      // Rattachements multi-sociétés (table user_societes, écrite seulement ici). Carte id → [sociétés].
+      const ids = (data || []).map((p) => p.id);
+      const extra: Record<string, string[]> = {};
+      if (ids.length) {
+        const { data: us } = await admin.from("user_societes").select("user_id,societe").in("user_id", ids);
+        for (const r of (us || []) as Array<{ user_id: string; societe: string }>) {
+          (extra[r.user_id] = extra[r.user_id] || []).push(r.societe);
+        }
+      }
+      const users = (data || []).map((p) => {
+        // Ensemble des sociétés gérées = société active du profil ∪ rattachements. Trié, sans doublon.
+        const set = new Set<string>([...(extra[p.id] || [])]);
+        if (p.societe) set.add(p.societe);
+        return {
+          id: p.id, email: p.email, societe: p.societe,
+          societes: [...set].sort(), acces: profileToAcces(p), self: p.id === caller.id,
+        };
+      });
       return json({ ok: true, users, callerAcces, mySociete });
+    }
+
+    // -------- RATTACHER UN GESTIONNAIRE À PLUSIEURS SOCIÉTÉS (CEO uniquement) --------
+    // Le CEO peut donner à UN compte l'accès à plusieurs sociétés clientes distinctes. On remplace
+    // l'ensemble des rattachements (table user_societes) et on pose la 1ʳᵉ comme société ACTIVE
+    // (profiles.societe). Aucune policy RLS de données n'est touchée : l'utilisateur basculera sa
+    // société active via fp_set_active_societe(), bornée à cet ensemble (voir migration multi_societe).
+    if (action === "set_societes") {
+      if (!isCEO) return json({ error: "Seul le CEO peut rattacher un compte à plusieurs sociétés." }, 403);
+      const targetId = String(body.id || "");
+      const liste = Array.isArray(body.societes) ? [...new Set(body.societes.map((s: unknown) => String(s || "").trim()).filter(Boolean))] : [];
+      if (!targetId) return json({ error: "Compte cible manquant." }, 400);
+      if (!liste.length) return json({ error: "Choisis au moins une société." }, 400);
+      // Cible : ni CEO, ni soi-même (un CEO voit déjà toutes les sociétés).
+      const { data: t } = await admin.from("profiles").select("id,is_admin").eq("id", targetId).maybeSingle();
+      if (!t) return json({ error: "Compte introuvable." }, 400);
+      if (t.is_admin) return json({ error: "Un compte CEO voit déjà toutes les sociétés." }, 400);
+      if (targetId === caller.id) return json({ error: "Gère ton propre accès via « Mes sociétés »." }, 400);
+      // Remplace l'ensemble des rattachements, puis pose la 1ʳᵉ société comme active + rôle gestionnaire.
+      const { error: dErr } = await admin.from("user_societes").delete().eq("user_id", targetId);
+      if (dErr) return json({ error: "Nettoyage des rattachements impossible : " + dErr.message }, 500);
+      const rows = liste.map((s) => ({ user_id: targetId, societe: s }));
+      const { error: iErr } = await admin.from("user_societes").insert(rows);
+      if (iErr) return json({ error: "Rattachement impossible : " + iErr.message }, 500);
+      const prof = (liste.length > 1)
+        ? { is_admin: false, role: "gestionnaire", societe: liste[0] }  // multi-sociétés ⇒ gestionnaire
+        : { societe: liste[0] };                                        // une seule ⇒ on ne force pas le rôle
+      const { error: pErr } = await admin.from("profiles").update(prof).eq("id", targetId);
+      if (pErr) return json({ error: "Société active non enregistrée : " + pErr.message }, 500);
+      return json({ ok: true, societes: liste });
     }
 
     // -------- STATUT DE MISE EN ROUTE (lecture seule) --------
