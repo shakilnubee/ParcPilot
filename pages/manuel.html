@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261221m",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261221n",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261221m">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261221n">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261221m"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261221n"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261221m">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261221n">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -279,6 +279,7 @@
           <tr><td><b>Carte verte / attestation d'assurance</b> (type <b>« Carte mémo »</b>) <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span></td><td>Documents du véhicule</td><td><b>Remplit la fiche assurance</b> : assureur + n° de police, <b>rattache le véhicule</b> à cet assureur, et enregistre les <b>dates de validité</b> → plus besoin de tout ressaisir à la main. <b>Il suffit de déposer la carte mémo</b> dans les documents de la fiche véhicule : l'assurance se renseigne toute seule. Une <b>alerte « Assurance à renouveler »</b> apparaît quand l'échéance approche (comme le contrôle technique).</td></tr>
         </table>
         <div class="man-note"><b>Anti-doublon :</b> une facture déjà présente (même n° + montant) n'est pas ré-importée. Le véhicule est obligatoire pour les documents de véhicule, mais facultatif pour le carburant/péages (qui couvrent toute la flotte).</div>
+        <div class="man-item"><b>🔧 Une facture de révision clôt le rendez-vous toute seule — même par lot</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — quand vous importez une <b>facture de révision</b> (à l'unité <b>ou par « Importer un lot »</b>) et qu'elle devient la <b>dernière révision</b> du véhicule, Parc Pilot <b>clôture automatiquement le rendez-vous garage</b> de révision et son suivi — comme si vous aviez cliqué « Enregistrer la révision ». Plus besoin de refaire l'action à la main après un import groupé. <i>Garde-fous :</i> un rendez-vous de <b>contrôle technique</b> n'est <b>jamais</b> fermé par une facture de révision, et un <b>vieux justificatif</b> réimporté (révision plus ancienne) <b>ne ferme rien</b>.</div>
         <div class="man-note"><b>Prochain CT & motos :</b> sur la carte grise, la date du <b>prochain contrôle technique</b> est lue au repère <b>X.1</b> (« VISITE AVANT LE … ») — jamais confondue avec le repère <b>I</b> (date du certificat) ni <b>B</b> (1<sup>re</sup> immatriculation). Pour une <b>moto</b> (ou une ancienne carte) où X.1 est vide, la plateforme <b>laisse le CT vide</b> plutôt que d'inventer une date. Si un ancien scan a mis une mauvaise date, <b>re-scanne la carte grise</b> (ou corrige à la main sur la fiche) → l'alerte se recale.</div>
       </div>
     </details>
@@ -1339,8 +1340,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261221m"></script>
-<script src="../assets/js/supabase-client.js?v=20261221m"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261221n"></script>
+<script src="../assets/js/supabase-client.js?v=20261221n"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1356,10 +1357,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261221m"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261221n"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261221m"></script>
+<script src="../assets/js/app.min.js?v=20261221n"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();
