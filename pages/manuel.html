@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261218q",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261218r",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -20,11 +20,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218q">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261218r">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261218q"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261218r"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261218q">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261218r">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -654,6 +654,7 @@
     <details class="acc" id="s-amendes">
       <summary><i data-lucide="ticket" class="w-5 h-5"></i> Amendes <i data-lucide="chevron-down" class="w-5 h-5 chev"></i></summary>
       <div class="acc-body">
+        <div class="man-item"><b>🗂️ Export : regrouper avec des sous-totaux</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — dans le bouton <b>« Exporter »</b>, un menu <b>« Regrouper par »</b> (section « Période &amp; filtres ») organise le relevé par <b>Conducteur</b>, <b>Statut</b>, <b>Mois</b> ou <b>Année</b> (selon le module : Factures = Fournisseur / Type / Véhicule / Mois / Année ; Sinistres = Véhicule / Conducteur / État…). Dans le <b>PDF</b>, chaque groupe a son <b>titre de section</b> et une ligne de <b>sous-total</b> (sommes des montants), en plus du <b>total général</b>. Dans <b>Excel / CSV</b>, une colonne <b>« Groupe »</b> est ajoutée pour que tu puisses trier/pivoter toi-même. L'<b>aperçu</b> montre exactement le résultat. « ↺ Réinitialiser » enlève le regroupement comme les filtres. <i>(Même mécanique partout où l'export le propose.)</i></div>
         <div class="man-item"><b>🎚️ Export : choisir plusieurs conducteurs / statuts / années à la fois</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — dans le bouton <b>« Exporter »</b> (PDF / Excel / CSV), la section <b>« Période &amp; filtres »</b> propose des <b>filtres à cocher</b> : <b>Conducteur</b>, <b>Statut</b> et <b>Année</b>. Clique sur un filtre pour ouvrir la liste, <b>coche plusieurs valeurs</b> (avec une <b>recherche</b> et des liens <b>« Tout / Rien »</b>), et combine-les — par exemple <b>Pauline, Guangyue et Nicolas</b>, en <b>2026</b>, <b>payées</b>. Le petit <b>badge orange</b> sur chaque filtre indique le nombre de valeurs choisies, et <b>« ↺ Réinitialiser »</b> (en haut à droite de la section) efface tous les filtres d'un coup. L'<b>aperçu</b>, le <b>compteur</b> et le <b>fichier téléchargé</b> montrent <b>exactement</b> la sélection. Pour partir de <b>toutes</b> les amendes (pas seulement celles affichées à l'écran), utilise <b>« Exporter toutes les données »</b>. <i>(Même mécanique partout où l'export propose ces filtres.)</i></div>
         <div class="man-item"><b>👤 Conducteur : prénom + NOM dans la liste, et la bonne fiche à l'ouverture</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Corrigé</span> — la colonne <b>Conducteur</b> de la liste des amendes affiche désormais le <b>prénom ET le nom</b> (ex. <b>« Daniel DIKOUME »</b> et <b>« Daniel CALVO »</b>, bien distincts). Et un clic ouvre <b>la fiche du bon conducteur</b> : même quand deux personnes ont le même prénom, l'amende ouvre celle rattachée au dossier (par son nom complet), plus jamais le premier homonyme. <i>(La règle « nom → bonne fiche » est corrigée au cœur de l'appli, donc elle vaut partout où un conducteur est cliquable.)</i></div>
         <div class="man-item"><b>🧾 Fiche amende repensée (ordinateur ET mobile)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — en ouvrant une amende, tu vois <b>tout de suite</b> l'essentiel : le <b>montant</b>, le <b>statut</b>, l'<b>échéance</b> (avec « Limite estimée » quand la date est déduite, pas lue sur l'avis), la <b>plaque</b> et le <b>conducteur</b>. Les <b>références de paiement</b> sont regroupées dans une section <b>« Références »</b> : <b>N° d'avis</b>, <b>N° de télépaiement</b> et <b>Clé</b>, chacun avec <b>son bouton de copie</b>. La <b>barre du bas</b> ne montre plus qu'<b>une seule action principale</b>, adaptée au dossier : <b>« Payer en ligne »</b> pour une amende à payer (le bouton indique le site officiel ; <b>ouvrir le site ne change pas</b> le statut), <b>« Voir le justificatif »</b> si l'amende est payée et que le justificatif existe (sinon <b>« Joindre un justificatif »</b>), ou <b>« Voir le nouvel avis »</b> pour un dossier désigné. Toutes les autres actions (Marquer payée, Justificatif, Désigner, Relancer, SMS/WhatsApp, Contester) sont regroupées, avec <b>Supprimer</b> bien à part, en rouge et avec sa confirmation. Les <b>documents</b> (avis initial, justificatif, nouvel avis après désignation…) s'affichent en <b>liste compacte</b> : un appui ouvre la pièce <b>en grand</b> dans le lecteur de Parc Pilot, et en le fermant tu <b>reviens à la même amende</b>. ⚠️ <b>Joindre un justificatif</b> à une amende à payer <b>demande confirmation avant</b> (il la passe en « payée »). <b>Sur ordinateur</b>, la fiche s'affiche en <b>deux colonnes</b> (détails + références à gauche, documents à droite) pour <b>comparer tes saisies à l'avis sans faire défiler</b> ; ces actions secondaires sont affichées <b>directement sous « Documents »</b> dans une section <b>« Actions de l'amende »</b> (deux colonnes), sans menu à ouvrir — « Payer en ligne » reste l'action principale (section Paiement). <b>Sur mobile</b>, elles restent dans un menu compact <b>« Plus d'actions »</b> (bouton en bas) : ce panneau se ferme avec <b>Échap</b>, un <b>appui en dehors</b> ou sa <b>croix ✕</b>, et <b>seul le panneau se ferme</b> — la fiche reste ouverte au même endroit. Fini les doublons (un seul accès au paiement, un seul bouton de justificatif) et le bouton orange « + » ne chevauche plus les actions.</div>
@@ -1329,8 +1330,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261218q"></script>
-<script src="../assets/js/supabase-client.js?v=20261218q"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261218r"></script>
+<script src="../assets/js/supabase-client.js?v=20261218r"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1346,10 +1347,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218q"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261218r"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261218q"></script>
+<script src="../assets/js/app.min.js?v=20261218r"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();

@@ -25338,7 +25338,7 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
         const cols = (opts.columns || []).map((c, i) => ({ id: 'c' + i, label: c.label, def: true, get: c.value, num: !!c.number, align: c.number ? 'right' : undefined, sum: (c.number && !c.noTotal) ? c.value : undefined }));
         cfg = { key: 'exp-' + (opts.sheetName || 'export'), title: opts.sheetName || 'Export', cols: cols, getRows: () => { try { return (typeof opts.getRows === 'function' ? opts.getRows() : []) || []; } catch (e) { return []; } }, date: hasPeriod ? (row => opts.period.dateOf(row)) : null };
       }
-      cfg.imports = imports; cfg.baseName = opts.baseName; cfg.filters = opts.filters;
+      cfg.imports = imports; cfg.baseName = opts.baseName; cfg.filters = opts.filters; cfg.groupBy = opts.groupBy;
       // Filtres ACTIFS de la page (affichés « Filtres repris ») + jeu COMPLET autorisé (bouton « tout »).
       cfg.activeFilters = opts.activeFilters; cfg.allRows = opts.allRows;
       // Sélection fine des lignes à exporter (opt-in) : { idOf, labelOf, searchText, groups?, groupOf? }.
@@ -25603,6 +25603,11 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
       c.groups.forEach(g => {
         _body.push([{ content: clean(g.label) + '  (' + g.count + ')', colSpan: cols.length + 1, styles: { fillColor: [226, 232, 240], textColor: [11, 18, 32], fontStyle: 'bold', halign: 'left' } }]);
         for (let j = 0; j < g.count; j++) { const r = rows[_gi++]; _body.push([String(j + 1)].concat(cols.map(c2 => clean(c2.get(r))))); }
+        // Sous-total du groupe (additif : uniquement si fourni par l'appelant, sinon aucun changement).
+        if (Array.isArray(g.subtotal) && g.subtotal.length) {
+          _body.push([{ content: 'Sous-total', styles: { fontStyle: 'bold', fillColor: [237, 242, 247], textColor: [71, 85, 105] } }].concat(
+            g.subtotal.map(x => ({ content: clean(x == null ? '' : x), styles: { fontStyle: 'bold', fillColor: [237, 242, 247], textColor: [15, 23, 42], halign: (x && /[0-9]/.test(String(x))) ? 'right' : 'left' } }))));
+        }
       });
     } else {
       _body = rows.map((r, i) => [String(i + 1)].concat(cols.map(c2 => clean(c2.get(r)))));
@@ -25809,6 +25814,24 @@ FP.exportSel = {
     });
     return rows;
   },
+  // Regroupe des lignes par une dimension (Phase 2 export). keyOf(row)→clé ; labelOf(row)→libellé affiché.
+  //  Renvoie [{key,label,rows}] trié : par libellé (fr) par défaut, par clé DÉCROISSANTE si opts.dateDesc
+  //  (mois/année récents en premier). Les lignes sans clé vont dans un groupe « (vide) ». PURE & testable.
+  groupBy(rows, keyOf, opts) {
+    opts = opts || {};
+    const labelOf = typeof opts.labelOf === 'function' ? opts.labelOf : keyOf;
+    const by = new Map();
+    (Array.isArray(rows) ? rows : []).forEach(r => {
+      let key = ''; try { key = String(keyOf(r) == null ? '' : keyOf(r)); } catch (e) {}
+      let label = key; try { label = String(labelOf(r) == null ? '' : labelOf(r)) || key; } catch (e) {}
+      const k = key || '__vide__'; if (!label) label = '(vide)';
+      if (!by.has(k)) by.set(k, { key: k, label: label, rows: [] });
+      by.get(k).rows.push(r);
+    });
+    const arr = Array.from(by.values());
+    arr.sort((a, b) => opts.dateDesc ? String(b.key).localeCompare(String(a.key)) : String(a.label).localeCompare(String(b.label), 'fr'));
+    return arr;
+  },
   // Identifiants (idOf) des lignes qui appartiennent au groupe `groupKey` — pour cocher/décocher tout un groupe.
   idsOfGroup(rows, sel, groupKey) {
     const out = [];
@@ -25841,6 +25864,8 @@ FP.exportSel = {
   let selMode = 'all', selIds = new Set(), selSep = false;
   // Filtres MULTI-sélection par dimension (conducteur, statut…) : k → Set des valeurs cochées. Vide = tout.
   let selMulti = {};
+  // Regroupement de l'export par dimension (Phase 2) : '' = aucun, sinon la clé d'une dimension groupable.
+  let grpKey = '';
   function injectStyle() {
     if (document.getElementById('fp-xc-style')) return;
     const st = document.createElement('style'); st.id = 'fp-xc-style';
@@ -26114,6 +26139,34 @@ FP.exportSel = {
     return g.length > 1 ? g : null;
   }
   function chosenCols() { return cur.cols.filter(c => c.on); }
+  // ── REGROUPEMENT (Phase 2) : dimensions disponibles = celles fournies par la page (cfg.groupBy) + Mois/Année
+  //    déduits automatiquement de la date. Chaque dimension : { k, label, keyOf(row), labelOf(row) }.
+  function groupDims() {
+    const out = (cur.groupBy || []).filter(d => d && d.k && typeof d.keyOf === 'function').map(d => ({ k: d.k, label: d.label || d.k, keyOf: d.keyOf, labelOf: d.labelOf || d.keyOf }));
+    if (typeof cur.date === 'function' && !out.some(d => d.k === 'mois')) {
+      const moisLbl = (ym) => (FP.moisLabel ? FP.moisLabel(ym) : ym);
+      out.push({ k: 'mois', label: 'Mois', keyOf: r => String(cur.date(r) || '').slice(0, 7), labelOf: r => { const ym = String(cur.date(r) || '').slice(0, 7); return ym ? moisLbl(ym) : '(sans date)'; } });
+      out.push({ k: 'annee', label: 'Année', keyOf: r => String(cur.date(r) || '').slice(0, 4), labelOf: r => String(cur.date(r) || '').slice(0, 4) || '(sans date)' });
+    }
+    return out;
+  }
+  function curDim() { return groupDims().find(d => d.k === grpKey) || null; }
+  // Groupe les lignes par la dimension active → [{key,label,rows}] trié (clé décroissante pour mois/année). null si aucun.
+  function exportGroups(rows) {
+    const dim = curDim(); if (!dim) return null;
+    const arr = FP.exportSel.groupBy(rows, dim.keyOf, { labelOf: dim.labelOf, dateDesc: (grpKey === 'mois' || grpKey === 'annee') });
+    return arr.length ? arr : null;
+  }
+  // Cellules de sous-total alignées sur `cols` : somme formatée pour les colonnes sommables, '' sinon.
+  function subtotalCells(cols, rows) {
+    return cols.map(c => {
+      if (typeof c.sum !== 'function') return '';
+      const t = (rows || []).reduce((s, r) => { const n = Number(c.sum(r)); return s + (isFinite(n) ? n : 0); }, 0);
+      return c.fmt ? c.fmt(t) : (FP.euro ? FP.euro(t) : String(t));
+    });
+  }
+  // Groupes ACTIFS pour la sortie : regroupement par dimension (prioritaire) sinon présentation manuelle par groupe.
+  function activeGroups() { return exportGroups(filteredRows()) || selGroupsOrNull(); }
   function reorderFromDom() { const ids = Array.from(modal.querySelectorAll('#fp-xc-collist .fp-xc-colrow')).map(r => r.dataset.id); cur.cols.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)); }
   // Étiquette d'un bouton de filtre multi : « Tous » si rien, sinon la 1re valeur (+ badge compteur).
   function multiBtnLabel(f) {
@@ -26182,6 +26235,7 @@ FP.exportSel = {
   function resetFilters() {
     const du = modal.querySelector('#fp-xc-du'), au = modal.querySelector('#fp-xc-au');
     if (du) du.value = ''; if (au) au.value = '';
+    grpKey = ''; const gs = modal.querySelector('#fp-xc-group'); if (gs) gs.value = '';
     (cur.filters || []).forEach(f => {
       if (f.type === 'multi') { delete selMulti[f.k]; refreshMultiBtn(f.k); return; }
       const el = modal.querySelector('[data-xcf="' + f.k + '"]'); if (el) { if (el.tagName === 'SELECT') el.selectedIndex = 0; else el.value = ''; }
@@ -26191,6 +26245,9 @@ FP.exportSel = {
   function renderFilters() {
     const wrap = modal.querySelector('#fp-xc-filters-wrap'), host = modal.querySelector('#fp-xc-filters');
     let html = '';
+    // REGROUPER PAR (Phase 2) : sections + sous-totaux dans le relevé (colonne « Groupe » pour Excel/CSV).
+    const dims = groupDims();
+    if (dims.length) html += `<div class="fp-xc-f"><label>Regrouper par</label><select id="fp-xc-group"><option value="">Aucun regroupement</option>${dims.map(d => `<option value="${esc(d.k)}"${d.k === grpKey ? ' selected' : ''}>${esc(d.label)}</option>`).join('')}</select></div>`;
     if (cur.date) html += '<div class="fp-xc-f"><label>Du</label><input type="date" id="fp-xc-du"></div><div class="fp-xc-f"><label>Au</label><input type="date" id="fp-xc-au"></div>';
     (cur.filters || []).forEach(f => {
       if (f.type === 'select') html += `<div class="fp-xc-f"><label>${esc(f.label)}</label><select data-xcf="${esc(f.k)}">${((typeof f.opts === 'function' ? f.opts() : f.opts) || []).map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`;
@@ -26203,6 +26260,7 @@ FP.exportSel = {
     if (cur.date) { modal.querySelector('#fp-xc-du').addEventListener('change', () => { updateFiltResetVis(); renderAll(); }); modal.querySelector('#fp-xc-au').addEventListener('change', () => { updateFiltResetVis(); renderAll(); }); }
     host.querySelectorAll('select[data-xcf],input[data-xcf]').forEach(el => el.addEventListener('input', () => { updateFiltResetVis(); renderAll(); }));
     host.querySelectorAll('[data-xcm-btn]').forEach(btn => { const k = btn.getAttribute('data-xcm-btn'); const f = (cur.filters || []).find(x => x && x.k === k); refreshMultiBtn(k); btn.addEventListener('click', (e) => { e.stopPropagation(); if (mpopFor === k && mpop && mpop.style.display !== 'none') closeMpop(); else openMpop(btn, f); }); });
+    const gsel = modal.querySelector('#fp-xc-group'); if (gsel) gsel.addEventListener('change', () => { grpKey = gsel.value || ''; renderAll(); });
     const rb = modal.querySelector('#fp-xc-filtreset'); if (rb) rb.onclick = resetFilters;
     updateFiltResetVis();
   }
@@ -26299,7 +26357,8 @@ FP.exportSel = {
     renderAll();
   }
   function renderMain() {
-    const rows = filteredRows(), cols = chosenCols();
+    // Aperçu = EXACTEMENT ce qui sortira (mêmes colonnes, lignes, ordre, sections/sous-totaux) → ctxFor = source unique.
+    const c = ctxFor(); const rows = c.rows, cols = c.cols;
     renderReprise(rows.length);
     const manualEmpty = !!(cur.selection && selMode === 'manual' && !rows.length && baseFilteredRows().length);
     modal.querySelector('#fp-xc-cnt').textContent = rows.length + ' ligne' + (rows.length > 1 ? 's' : '') + ' · ' + cols.length + ' colonne' + (cols.length > 1 ? 's' : '');
@@ -26308,14 +26367,10 @@ FP.exportSel = {
     const host = modal.querySelector('#fp-xc-preview');
     if (!rows.length) { host.innerHTML = '<div style="padding:30px 14px;text-align:center;color:#64748b;font-size:13px">' + (manualEmpty ? 'Coche au moins une ligne à exporter.' : 'Aucune ligne pour ces filtres.') + '</div>'; return; }
     if (!cols.length) { host.innerHTML = '<div style="padding:30px 14px;text-align:center;color:#64748b;font-size:13px">Sélectionne au moins une colonne.</div>'; return; }
-    // Aperçu = EXACTEMENT ce qui sortira (mêmes lignes, même ordre, mêmes sections) → via ctxFor (source unique).
-    const groups = selGroupsOrNull();
-    const gmeta = groups ? groups.map(g => ({ label: g.label, count: g.rows.length })) : null;
-    const exportRows = groups ? groups.reduce((a, g) => a.concat(g.rows), []) : rows;
-    const sample = exportRows.slice(0, 8), opts = optsOf();
-    if (fmt === 'pdf') host.innerHTML = pvPdf(cols, sample, exportRows, opts, gmeta);
-    else if (fmt === 'xlsx') host.innerHTML = pvXls(cols, sample, exportRows, opts);
-    else host.innerHTML = pvCsv(cols, sample, exportRows);
+    const sample = rows.slice(0, 8), opts = optsOf();
+    if (fmt === 'pdf') host.innerHTML = pvPdf(cols, sample, rows, opts, c.groups);
+    else if (fmt === 'xlsx') host.innerHTML = pvXls(cols, sample, rows, opts);
+    else host.innerHTML = pvCsv(cols, sample, rows);
   }
   function renderAll() { renderSel(true); renderMain(); }
   function totalsCells(cols, rows) { if (!cols.some(c => typeof c.sum === 'function')) return null; const first = cols.findIndex(c => typeof c.sum === 'function'); return cols.map((c, i) => { if (typeof c.sum === 'function') { const t = rows.reduce((s, r) => { const n = Number(c.sum(r)); return s + (isFinite(n) ? n : 0); }, 0); return { t: c.fmt ? c.fmt(t) : (FP.euro ? FP.euro(t) : String(t)), num: 1 }; } return { t: i === Math.max(0, first - 1) ? 'TOTAL' : '' }; }); }
@@ -26330,6 +26385,7 @@ FP.exportSel = {
         if (shown >= sample.length) break;
         body += `<tr><td colspan="${cols.length}" style="background:#e2e8f0;font-weight:800;color:#0f172a">${esc(g.label)} (${g.count})</td></tr>`;
         for (let j = 0; j < g.count && shown < sample.length; j++) body += rowHtml(sample[shown++]);
+        if (Array.isArray(g.subtotal) && g.subtotal.length) body += `<tr>${g.subtotal.map((x, i) => `<td style="background:#edf2f7;font-weight:800;color:#0f172a${/[0-9]/.test(String(x || '')) ? ';text-align:right' : ''}">${esc(i === 0 && !String(x || '') ? 'Sous-total' : (x || ''))}</td>`).join('')}</tr>`;
       }
     } else {
       body = sample.map(rowHtml).join('');
@@ -26382,11 +26438,23 @@ FP.exportSel = {
     setFavs(favs); renderFavs(); if (FP.toast) FP.toast('Configuration « ' + name + ' » enregistrée');
   }
   function ctxFor() {
-    const cols = chosenCols().map(c => ({ label: c.label, get: c.get, num: c.num, align: c.align, sum: c.sum, mono: c.mono, tint: c.tint }));
-    const groups = selGroupsOrNull();
-    // Présentation séparée : lignes RÉORDONNÉES par groupe + méta {label,count} pour les en-têtes de section (PDF).
+    const chosen = chosenCols();
+    const dimGroups = exportGroups(filteredRows());        // regroupement par dimension (Phase 2) ou null
+    const groups = dimGroups || selGroupsOrNull();          // sinon présentation manuelle par groupe
+    // Lignes RÉORDONNÉES par groupe (pour les sections PDF / l'ordre Excel-CSV).
     const rows = groups ? groups.reduce((a, g) => a.concat(g.rows), []) : filteredRows();
-    return { cols, title: titleOf(), rows, groups: groups ? groups.map(g => ({ label: g.label, count: g.rows.length })) : null };
+    const forData = (fmt === 'xlsx' || fmt === 'csv');
+    // Excel / CSV + regroupement par dimension → colonne « Groupe » (données à plat, pivotables), pas de sections.
+    if (dimGroups && forData) {
+      const lbl = new Map(); dimGroups.forEach(g => g.rows.forEach(r => lbl.set(r, g.label)));
+      const cols = [{ label: 'Groupe', get: r => lbl.get(r) || '', num: false }].concat(
+        chosen.map(c => ({ label: c.label, get: c.get, num: c.num, align: c.align, sum: c.sum, mono: c.mono, tint: c.tint })));
+      return { cols, title: titleOf(), rows, groups: null };
+    }
+    const cols = chosen.map(c => ({ label: c.label, get: c.get, num: c.num, align: c.align, sum: c.sum, mono: c.mono, tint: c.tint }));
+    // Méta de sections pour le PDF : libellé + nombre + SOUS-TOTAL par groupe (sommes des colonnes sommables).
+    const groupsMeta = groups ? groups.map(g => ({ label: g.label, count: g.rows.length, subtotal: subtotalCells(chosen, g.rows) })) : null;
+    return { cols, title: titleOf(), rows, groups: groupsMeta };
   }
   // Verrou de défilement de la PAGE pendant que la modale est ouverte → helper commun FP.scrollLock
   // (source unique, partagé par toutes les modales de la plateforme).
@@ -26435,7 +26503,7 @@ FP.exportSel = {
       modal.querySelector('#fp-xc-title').value = cfg.title || 'Relevé';
       fmt = 'pdf'; showAll = false; modal.querySelectorAll('.fp-xc-card').forEach(b => b.setAttribute('aria-pressed', b.dataset.fmt === 'pdf'));
       // Sélection de lignes : on repart toujours de « Tous les résultats filtrés » (aucune case cochée).
-      selMode = 'all'; selIds = new Set(); selSep = false; selMulti = {};
+      selMode = 'all'; selIds = new Set(); selSep = false; selMulti = {}; grpKey = '';
       modal.querySelector('#fp-xc-selsearch').value = '';
       modal.querySelector('#fp-xc-opt-totaux').checked = true; modal.querySelector('#fp-xc-opt-logo').checked = true; modal.querySelector('#fp-xc-opt-paysage').checked = false;
       modal.querySelector('#fp-xc-tab-imp').style.display = (cur.imports && cur.imports.length) ? '' : 'none';
