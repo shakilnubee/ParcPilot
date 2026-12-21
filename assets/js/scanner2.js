@@ -90,6 +90,7 @@
     facture_achat: { label: "Facture / achat", cible: "factures", factureType: null, champs: [
       ["typeDoc", "Type (facture/devis/avoir)"], ["numero", "N° de facture"], ["date", "Date d'emission"],
       ["fournisseur", "Fournisseur (emetteur, PAS le client)"], ["immat", "Immatriculation (si liee a un vehicule)"],
+      ["vin", "N° de serie / chassis (VIN, 17 car. : si present, permet de retrouver le vehicule meme sans la plaque)"],
       ["description", "Nature de l'achat (court)"], ["montantHT", "Total HT"], ["montantTVA", "TVA"], ["montantTTC", "Total TTC"]
     ]},
     facture_carburant: { label: "Carburant / péages TotalEnergies", cible: "factures", factureType: "carburant", fournisseurDefaut: "TotalEnergies", champs: [
@@ -258,7 +259,8 @@
   function societe() { try { return (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { return 'PXP'; } }
   function nextVehId() { let m = 0; try { (data.vehicules || []).forEach(v => { const x = String(v.id || '').match(/(\d+)/); if (x) m = Math.max(m, +x[1]); }); } catch (e) {} return 'V-' + String(m + 1).padStart(3, '0'); }
   function normI(s) { return (window.FP && FP.normImmat) ? FP.normImmat(s) : String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
-  function findVeh(immat) { if (!immat) return null; const up = normI(immat); try { return (data.vehicules || []).find(v => normI(v.immat) === up) || null; } catch (e) { return null; } }
+  // Rattachement par immat → helper CANONIQUE (source unique). Repli local si app.js pas encore prêt.
+  function findVeh(immat) { try { if (window.FP && FP.vehByImmat) return FP.vehByImmat(immat, data.vehicules || []); if (!immat) return null; const up = normI(immat); return (data.vehicules || []).find(v => normI(v.immat) === up) || null; } catch (e) { return null; } }
   function uid(p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
   // Garde-fou multi-sociétés (défense en profondeur) : jamais d'enregistrement en vue « Toutes les sociétés ».
@@ -329,9 +331,13 @@
       // ⚠️ La colonne DB s'appelle `numeroFacture` (→ numero_facture), PAS `numero` : écrire
       // `numero` faisait rejeter tout l'INSERT (facture jamais enregistrée). Plaque normalisée
       // via le helper canonique (tirets/espaces) pour rattacher au bon véhicule.
+      // Rattachement véhicule via le helper CANONIQUE (immat → VIN → autre) : relie la facture au bon
+      // véhicule même quand la plaque n'a pas été lue mais que le VIN correspond à un véhicule enregistré.
+      let _vehImmat = FP.normImmat ? FP.normImmat(g('immat')) : (g('immat') || '').toUpperCase();
+      try { if (FP.vehiculeDepuisScan) { const _m = FP.vehiculeDepuisScan({ immat: g('immat'), vin: g('vin'), marque: g('marque'), modele: g('modele') }, data.vehicules || []); if (_m && _m.veh) _vehImmat = FP.normImmat ? FP.normImmat(_m.veh.immat) : (_m.veh.immat || '').toUpperCase(); } } catch (e) {}
       const rec = { id: uid('F'), societe: societe(), date: g('date') || '', fournisseur: g('fournisseur') || sc.fournisseurDefaut || '', numeroFacture: g('numero') || '',
         montantHT: num(g('montantHT')), montantTVA: num(g('montantTVA')), montantTTC: num(g('montantTTC')),
-        vehiculeImmat: FP.normImmat ? FP.normImmat(g('immat')) : (g('immat') || '').toUpperCase(), km: intv(g('km')), description: g('description') || '', type: factureType,
+        vehiculeImmat: _vehImmat, km: intv(g('km')), description: g('description') || '', type: factureType,
         fileId: model._fileUrl || null };  // PDF scanné rattaché → bouton « Voir » sur la fiche facture
       // Anti-doublon central (règle plateforme) : n° + TTC, sinon fournisseur+TTC+date.
       if (FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('factures', rec, data.factures || []))) return { table: 'factures', id: null, annule: true };
