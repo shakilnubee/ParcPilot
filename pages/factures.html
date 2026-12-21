@@ -2330,6 +2330,25 @@
       mount: '#fa-export-mount', label: 'Importer / Exporter', sheetName: 'Factures', total: true, columns: colDefs,
       getRows: () => filtered().slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')),
       period: { dateOf: r => r.date || '' },
+      // Jeu COMPLET autorisé (« Exporter toutes les données ») → filtrer dans la fenêtre sans être limité
+      //   par les filtres de la page (ex. choisir plusieurs fournisseurs / véhicules précis).
+      allRows: () => (data.factures || []).slice(),
+      // Filtres MULTI-sélection éditables DANS la fenêtre d'export (mêmes cases + recherche + tout/rien
+      //   + reset que les autres modules). opts dynamiques = toutes les valeurs réelles.
+      filters: [
+        { k: 'fournisseur', label: 'Fournisseur', type: 'multi',
+          opts: () => [...new Set((data.factures || []).map(f => (f.fournisseur || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
+          apply: (f, vals) => vals.indexOf((f.fournisseur || '').trim()) >= 0 },
+        { k: 'type', label: 'Type', type: 'multi',
+          opts: () => [...new Set((data.factures || []).map(f => f.type || 'autre'))].sort((a, b) => a.localeCompare(b, 'fr')),
+          apply: (f, vals) => vals.indexOf(f.type || 'autre') >= 0 },
+        { k: 'vehicule', label: 'Véhicule', type: 'multi',
+          opts: () => [...new Set((data.factures || []).map(f => (f.vehiculeImmat || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
+          apply: (f, vals) => vals.indexOf((f.vehiculeImmat || '').trim()) >= 0 },
+        { k: 'annee', label: 'Année', type: 'multi',
+          opts: () => [...new Set((data.factures || []).map(f => String(f.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse(),
+          apply: (f, vals) => vals.indexOf(String(f.date || '').slice(0, 4)) >= 0 },
+      ],
       baseName: () => 'factures-comptable-' + (state.mois !== 'all' ? state.mois : (state.annee !== 'all' ? state.annee : 'tout')),
       // Centre unifié : + Relevé PDF (colonnes/aperçu) + section Importer (lot PDF + collage Excel/CSV).
       // « Importer une facture » (primaire) et « Télécharger les PDF » (ZIP) restent visibles à part.
