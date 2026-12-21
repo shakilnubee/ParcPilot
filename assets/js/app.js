@@ -16970,6 +16970,51 @@ FP.contratCadreMissing = (c) => {
   return out;
 };
 
+// ⚠️ HELPER CANONIQUE — rappels récurrents « à traiter » (relevé km, congés…) pour « Suivi & alertes ».
+// Source : settings.rappelsPerso (actifs) + settings.rappelsFaits (coché PAR PÉRIODE). Un rappel est « à
+// traiter » si : actif, période commencée (dateDebut passée ou absente), échéance du jour atteinte, et PAS
+// coché fait pour la période COURANTE. Cycle de vie naturel : coché → disparaît ; période suivante →
+// réapparaît (renouvellement auto) ; historique conservé dans rappelsFaits ; UNE entrée par rappel/période
+// → jamais de doublon. Même logique de période que la page Tâches (periodKey/dueDate).
+FP.rappelsRecurrents = {
+  _mid(d) { d = d || new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); },
+  _dim(y, m) { return new Date(y, m + 1, 0).getDate(); },
+  _iso(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); if (!m) return null; const d = new Date(+m[1], +m[2] - 1, +m[3]); return isNaN(d) ? null : d; },
+  periodKey(freq, d) {
+    d = d || new Date(); const y = d.getFullYear(), m = d.getMonth();
+    if (freq === 'hebdomadaire') { const dt = new Date(d); const day = (dt.getDay() + 6) % 7; dt.setDate(dt.getDate() - day); return 'S' + dt.toISOString().slice(0, 10); }
+    if (freq === 'trimestriel') return y + '-T' + (Math.floor(m / 3) + 1);
+    if (freq === 'annuel') return '' + y;
+    return y + '-' + String(m + 1).padStart(2, '0');
+  },
+  dueDate(r, now) {
+    const anchor = this._iso(r && r.dateDebut); if (!anchor) return null; now = this._mid(now); const y = now.getFullYear(), m = now.getMonth();
+    if (!r.freq || r.freq === 'mensuel') return new Date(y, m, Math.min(anchor.getDate(), this._dim(y, m)));
+    if (r.freq === 'hebdomadaire') { const mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7)); const d = new Date(mon); d.setDate(mon.getDate() + ((anchor.getDay() + 6) % 7)); return d; }
+    if (r.freq === 'trimestriel') { const qs = Math.floor(m / 3) * 3; const mm = qs + (anchor.getMonth() % 3); return new Date(y, mm, Math.min(anchor.getDate(), this._dim(y, mm))); }
+    if (r.freq === 'annuel') { const mm = anchor.getMonth(); return new Date(y, mm, Math.min(anchor.getDate(), this._dim(y, mm))); }
+    return null;
+  },
+  // Liste des rappels à traiter MAINTENANT : [{ id, titre, freq, lien, note, periode, due, enRetard, jours }].
+  aTraiter(now) {
+    now = this._mid(now); const out = [];
+    let rappels = [], faits = {};
+    try { const s = FP.settings.get(); rappels = Array.isArray(s.rappelsPerso) ? s.rappelsPerso : []; faits = (s.rappelsFaits && typeof s.rappelsFaits === 'object') ? s.rappelsFaits : {}; } catch (e) { return out; }
+    rappels.forEach(r => {
+      if (!r || r.actif === false || !r.id) return;
+      const pk = this.periodKey(r.freq, now);
+      if (faits[r.id] && faits[r.id][pk]) return;             // fait pour la période courante → aucune alerte
+      const anchor = this._iso(r.dateDebut);
+      if (anchor && now < this._mid(anchor)) return;          // 1er rappel dans le futur → pas encore démarré
+      const due = this.dueDate(r, now);
+      if (due && now < this._mid(due)) return;                // jour choisi mais pas encore atteint → à venir
+      const jours = due ? Math.floor((now - this._mid(due)) / 86400000) : 0;
+      out.push({ id: r.id, titre: r.titre || 'Rappel', freq: r.freq || 'mensuel', lien: r.lien || '', note: r.note || '', periode: pk, due: due, enRetard: jours > 0, jours: jours });
+    });
+    return out;
+  }
+};
+
 FP.buildAlertes = (data) => {
   const out = [];
   const today = new Date();
@@ -16985,6 +17030,25 @@ FP.buildAlertes = (data) => {
   // cette seule redéfinition coupe toutes les alertes du véhicule d'un coup (source unique).
   const _horsFlotteBase = FP.horsFlotte; // défini plus haut (source unique)
   const horsFlotte = (v) => _horsFlotteBase(v) || !!(FP.alertesOff && FP.alertesOff(v));
+
+  // --- Rappels récurrents (relevé km mensuel, congés mensuels…) ---
+  // Avant : ces rappels ne vivaient QUE sur la page Tâches → invisibles dans « Suivi & alertes ».
+  // Désormais ils remontent ici via le helper canonique FP.rappelsRecurrents (cycle de vie : coché →
+  // disparaît ; période suivante → réapparaît). La muteKey inclut la PÉRIODE → pas de doublon, et un
+  // « ✓ Vu » d'un mois ne masque pas le rappel du mois suivant. Cible = page Tâches (où on les coche).
+  try {
+    (FP.rappelsRecurrents ? FP.rappelsRecurrents.aTraiter(today) : []).forEach(r => {
+      out.push({
+        niveau: r.enRetard ? 'warn' : 'info',
+        categorie: 'Rappels',
+        message: r.titre + (r.enRetard ? ' — en retard de ' + r.jours + ' j' : ' à faire'),
+        detail: r.note || '',
+        sort: r.enRetard ? -r.jours : 25,
+        target: 'taches.html',
+        muteKey: 'rappel|' + r.id + '|' + r.periode
+      });
+    });
+  } catch (e) {}
 
   // --- Contrôles techniques ---
   (data.vehicules || []).forEach(v => {
