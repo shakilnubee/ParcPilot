@@ -22,13 +22,13 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:url" content="https://parc-pilot.fr/">
 <meta property="og:title" content="Parc Pilot — Le poste de pilotage de votre flotte automobile">
-<meta property="og:description" content="Centralisez véhicules, conducteurs, amendes, entretiens, contrats, TVS et alertes. Lecture automatique des documents, portail conducteur par QR code, pilotage des coûts — en temps réel sur tous vos postes.">
+<meta property="og:description" content="Centralisez véhicules, conducteurs, amendes, entretiens, contrats, TVS et alertes. Lecture automatique des documents, pilotage des coûts et alertes d'échéance — en temps réel sur tous vos postes.">
 <meta property="og:image" content="https://parc-pilot.fr/assets/icons/apple-touch-icon.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Parc Pilot — Gestion de flotte automobile">
-<meta name="twitter:description" content="Centralisez véhicules, conducteurs, amendes, entretiens, contrats, TVS et alertes. Lecture auto des documents, portail conducteur QR, pilotage des coûts.">
+<meta name="twitter:description" content="Centralisez véhicules, conducteurs, amendes, entretiens, contrats, TVS et alertes. Lecture auto des documents, pilotage des coûts et alertes d'échéance.">
 <meta name="twitter:image" content="https://parc-pilot.fr/assets/icons/apple-touch-icon.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Parc Pilot","url":"https://parc-pilot.fr/","logo":"https://parc-pilot.fr/assets/icons/apple-touch-icon.png","description":"Solution de gestion de flotte automobile pour TPE et PME : logiciel SaaS en autonomie ou gestion de flotte externalisée."},{"@type":"WebSite","name":"Parc Pilot","url":"https://parc-pilot.fr/","inLanguage":"fr-FR"},{"@type":"SoftwareApplication","name":"Parc Pilot","applicationCategory":"BusinessApplication","operatingSystem":"Web","url":"https://parc-pilot.fr/","description":"Plateforme de gestion de flotte automobile : véhicules, conducteurs, amendes, entretiens, contrats, TVS, alertes, lecture automatique des documents et portail conducteur par QR code."}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Parc Pilot","url":"https://parc-pilot.fr/","logo":"https://parc-pilot.fr/assets/icons/apple-touch-icon.png","description":"Solution de gestion de flotte automobile pour TPE et PME : logiciel SaaS en autonomie ou gestion de flotte externalisée."},{"@type":"WebSite","name":"Parc Pilot","url":"https://parc-pilot.fr/","inLanguage":"fr-FR"},{"@type":"SoftwareApplication","name":"Parc Pilot","applicationCategory":"BusinessApplication","operatingSystem":"Web","url":"https://parc-pilot.fr/","description":"Plateforme de gestion de flotte automobile : véhicules, conducteurs, amendes, entretiens, contrats, TVS, alertes, lecture automatique des documents et pilotage des coûts."}]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
@@ -116,6 +116,54 @@
     .neon-trace::after{animation:none}
     .hero-ticker .live{animation:none}
   }
+
+  /* ===== Blocs spécifiques à la refonte vitrine (scopés .st) ===== */
+  /* Deux offres */
+  .st .offer-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.1rem;align-items:stretch}
+  @media (max-width:860px){ .st .offer-grid{grid-template-columns:1fr} }
+  .st .offer{display:flex;flex-direction:column;padding:1.7rem 1.6rem}
+  .st .offer .offer-tag{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--fp-accent)}
+  .st .offer h3{font-family:'Space Grotesk',sans-serif;font-size:1.5rem;font-weight:700;color:#F4F8FF;margin:.5rem 0 .3rem;letter-spacing:-.01em}
+  .st .offer .offer-who{color:#9FB0C7;font-size:.95rem;min-height:2.8em}
+  .st .offer ul{list-style:none;margin:1.1rem 0 1.4rem;padding:0}
+  .st .offer li{display:flex;gap:.6rem;align-items:flex-start;padding:.5rem 0;font-size:.92rem;color:#CBD6E6;border-top:1px solid var(--st-line)}
+  .st .offer li:first-child{border-top:0}
+  .st .offer li i,.st .offer li svg{color:var(--fp-accent);flex:none;margin-top:2px;width:16px;height:16px}
+  .st .offer .offer-foot{margin-top:auto}
+  .st .offer-badge-feat{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--fp-accent);background:rgba(249,115,22,.14);padding:4px 10px;border-radius:999px}
+
+  /* Simulateur d'économies */
+  .st .sim-card{padding:1.8rem 1.6rem}
+  .st .sim-row{display:grid;grid-template-columns:1.1fr .9fr;gap:1.6rem;align-items:center}
+  @media (max-width:760px){ .st .sim-row{grid-template-columns:1fr;gap:1.2rem} }
+  .st .sim-ctrl label{display:block;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8aa0c0;margin-bottom:.5rem}
+  .st .sim-veh{font-family:'Space Grotesk',sans-serif;font-size:2rem;font-weight:700;color:#F4F8FF;letter-spacing:-.02em}
+  .st input[type=range].sim-range{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:999px;margin-top:1rem;
+    background:linear-gradient(90deg,var(--fp-accent) 0%,var(--fp-accent) var(--p,30%),rgba(255,255,255,.12) var(--p,30%),rgba(255,255,255,.12) 100%);cursor:pointer}
+  .st input[type=range].sim-range::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid var(--fp-accent);box-shadow:0 4px 12px rgba(249,115,22,.5);cursor:pointer}
+  .st input[type=range].sim-range::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid var(--fp-accent);box-shadow:0 4px 12px rgba(249,115,22,.5);cursor:pointer}
+  .st .sim-out{text-align:center;padding:1.3rem 1rem;border-radius:16px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.28)}
+  .st .sim-out .sim-amt{font-family:'Space Grotesk',sans-serif;font-size:2.4rem;font-weight:700;color:#34D399;letter-spacing:-.02em;line-height:1}
+  .st .sim-out .sim-sub{font-size:.8rem;color:#8aa0c0;margin-top:.4rem}
+  .st .sim-hyp{font-size:12px;color:#8aa0c0;margin-top:1.1rem;line-height:1.5}
+  .st .sim-hyp b{color:#CBD6E6}
+
+  /* Section sécurité */
+  .st .sec-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-top:2.2rem}
+  @media (max-width:860px){ .st .sec-grid{grid-template-columns:1fr 1fr} }
+  .st .sec-item{padding:1.4rem 1.2rem;text-align:left}
+  .st .sec-item .sec-ic{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(249,115,22,.14);color:var(--fp-accent-2);margin-bottom:.9rem}
+  .st .sec-item h4{font-weight:700;color:#F4F8FF;font-size:1rem}
+  .st .sec-item p{color:#9FB0C7;font-size:.85rem;margin-top:.3rem}
+
+  /* Étapes de mise en service (frise) */
+  .st .mes-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-top:2rem}
+  @media (max-width:900px){ .st .mes-grid{grid-template-columns:1fr 1fr} }
+  @media (max-width:520px){ .st .mes-grid{grid-template-columns:1fr} }
+  .st .mes-step{padding:1.3rem 1.2rem}
+  .st .mes-step .mes-n{font-family:'Space Mono',monospace;font-size:.8rem;font-weight:700;color:var(--fp-accent)}
+  .st .mes-step h4{font-weight:700;color:#F4F8FF;margin-top:.4rem;font-size:1rem}
+  .st .mes-step p{color:#9FB0C7;font-size:.85rem;margin-top:.3rem}
 </style>
 </head>
 <body>
@@ -134,17 +182,19 @@
       <svg width="132" height="30" viewBox="0 0 154 36" xmlns="http://www.w3.org/2000/svg" aria-label="Parc Pilot" style="overflow:visible"><line x1="2" y1="10" x2="24" y2="10" stroke="#FB923C" stroke-width="3" stroke-linecap="round"/><line x1="0" y1="18" x2="28" y2="18" stroke="#F97316" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="26" x2="22" y2="26" stroke="#FB923C" stroke-width="3" stroke-linecap="round"/><text x="34" y="26" font-size="20" font-weight="900" font-style="italic"><tspan fill="currentColor">Parc</tspan><tspan fill="#F97316">Pilot</tspan></text></svg>
     </a>
 
-    <nav class="hidden md:flex items-center gap-8">
-      <a href="#pourquoi" class="st-navlink">Pourquoi</a>
-      <a href="#modules" class="st-navlink">Ce que ça pilote</a>
-      <a href="#comment" class="st-navlink">Comment ça marche</a>
-      <a href="#formules" class="st-navlink">Formules</a>
+    <nav class="hidden md:flex items-center gap-7">
+      <a href="#fonctionnalites" class="st-navlink">Fonctionnalités</a>
+      <a href="#offres" class="st-navlink">Nos offres</a>
+      <a href="#demonstration" class="st-navlink">Démonstration</a>
+      <a href="#securite" class="st-navlink">Sécurité</a>
       <a href="brochure.html" class="st-navlink" target="_blank" rel="noopener">Brochure</a>
       <a href="#faq" class="st-navlink">FAQ</a>
+      <a href="#" class="st-navlink js-prospect" data-sujet="Contact">Contact</a>
     </nav>
 
     <div class="hidden md:flex items-center gap-3">
-      <a href="dashboard.html" class="btn btn-glow text-sm"><i data-lucide="gauge" class="w-4 h-4"></i> Accéder</a>
+      <a href="login.html" class="st-navlink" style="font-weight:600">Espace client</a>
+      <a href="#" class="btn btn-glow text-sm js-prospect" data-sujet="Démo"><i data-lucide="calendar-check" class="w-4 h-4"></i> Demander une démo</a>
     </div>
 
     <button id="burger" class="md:hidden p-2 text-white" aria-label="Menu">
@@ -152,13 +202,15 @@
     </button>
   </div>
   <div id="mobile-menu" class="hidden md:hidden px-5 py-4 space-y-3 text-sm font-medium" style="border-top:1px solid var(--st-line);color:#CBD6E6">
-    <a href="#pourquoi" class="block">Pourquoi</a>
-    <a href="#modules" class="block">Ce que ça pilote</a>
-    <a href="#comment" class="block">Comment ça marche</a>
-    <a href="#formules" class="block">Formules</a>
+    <a href="#fonctionnalites" class="block">Fonctionnalités</a>
+    <a href="#offres" class="block">Nos offres</a>
+    <a href="#demonstration" class="block">Démonstration</a>
+    <a href="#securite" class="block">Sécurité</a>
     <a href="brochure.html" class="block" target="_blank" rel="noopener">Brochure</a>
     <a href="#faq" class="block">FAQ</a>
-    <a href="dashboard.html" class="btn btn-glow w-full justify-center mt-2">Accéder à la plateforme</a>
+    <a href="#" class="block js-prospect" data-sujet="Contact">Contact</a>
+    <a href="login.html" class="block">Espace client</a>
+    <a href="#" class="btn btn-glow w-full justify-center mt-2 js-prospect" data-sujet="Démo">Demander une démo</a>
   </div>
 </header>
 
@@ -173,18 +225,18 @@
       Les documents se lisent tout seuls, les échéances vous préviennent, en temps réel sur tous les postes.
     </p>
     <div class="mt-9 flex flex-col sm:flex-row gap-3 justify-center">
-      <a href="dashboard.html" class="btn btn-glow"><i data-lucide="gauge" class="w-4 h-4"></i> Ouvrir le poste de pilotage</a>
-      <a href="#" class="st-btn-ghost js-prospect" data-sujet="Démo"><i data-lucide="calendar-check" class="w-4 h-4"></i> Demander une démo</a>
+      <a href="#" class="btn btn-glow js-prospect" data-sujet="Démo"><i data-lucide="calendar-check" class="w-4 h-4"></i> Demander une démo</a>
+      <a href="#demonstration" class="st-btn-ghost"><i data-lucide="play-circle" class="w-4 h-4"></i> Voir une démonstration</a>
     </div>
     <div class="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm st-muted">
       <span class="flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 fp-text-accent"></i> Données protégées</span>
       <span class="flex items-center gap-2"><i data-lucide="smartphone" class="w-4 h-4 fp-text-accent"></i> Rien à installer</span>
       <span class="flex items-center gap-2"><i data-lucide="refresh-cw" class="w-4 h-4 fp-text-accent"></i> Synchro multi-postes</span>
     </div>
-    <div class="hero-ticker"><span class="live"></span> Système opérationnel <span class="sep"></span> <b>52</b> véhicules <span class="sep"></span> <b>9</b> modules <span class="sep"></span> synchro temps réel</div>
+    <div class="hero-ticker"><span class="live"></span> Système opérationnel <span class="sep"></span> toute la flotte <span class="sep"></span> tous les modules <span class="sep"></span> synchro temps réel</div>
   </div>
 
-  <!-- Aperçu produit : 3 cartes "verre" -->
+  <!-- Aperçu produit : 3 cartes "verre" (exemple fictif, données anonymisées) -->
   <div class="container-fp mt-14">
     <div class="st-showcase reveal">
       <!-- Santé flotte (jauge) -->
@@ -197,8 +249,8 @@
           </div>
           <div class="flex-1 space-y-2">
             <div class="flex items-center justify-between text-sm"><span class="st-muted">CT à jour</span><b style="color:#34D399">100 %</b></div>
-            <div class="flex items-center justify-between text-sm"><span class="st-muted">Révisions OK</span><b style="color:#34D399">48/52</b></div>
-            <div class="flex items-center justify-between text-sm"><span class="st-muted">À surveiller</span><b style="color:var(--fp-accent-2)">4</b></div>
+            <div class="flex items-center justify-between text-sm"><span class="st-muted">Révisions OK</span><b style="color:#34D399">35/38</b></div>
+            <div class="flex items-center justify-between text-sm"><span class="st-muted">À surveiller</span><b style="color:var(--fp-accent-2)">3</b></div>
           </div>
         </div>
       </div>
@@ -225,6 +277,7 @@
         </div>
       </div>
     </div>
+    <p class="text-center st-muted" style="font-size:11px;margin-top:1rem;font-family:'Space Mono',monospace;letter-spacing:.08em">Aperçu illustratif · données fictives</p>
   </div>
 </section>
 
@@ -262,26 +315,26 @@
   </div>
 </section>
 
-<!-- ============== BENTO — CE QUE ÇA PILOTE ============== -->
-<section id="modules" class="section">
+<!-- ============== BENTO — FONCTIONNALITÉS ============== -->
+<section id="fonctionnalites" class="section">
   <div class="container-fp">
     <div class="max-w-3xl reveal">
-      <span class="st-eyebrow">Ce que Parc Pilot pilote</span>
+      <span class="st-eyebrow">Fonctionnalités</span>
       <h2 class="st-h2 mt-3">Tout l'atelier, dans un <span class="it">tableau de bord</span></h2>
-      <p class="st-lead mt-4">Chaque tuile est un module. Cliquez pour y aller (connexion requise).</p>
+      <p class="st-lead mt-4">Chaque tuile est un module de la plateforme : véhicules, amendes, coûts, alertes, sinistres, contrats.</p>
     </div>
 
     <div class="lp-bento mt-10">
-      <a href="pages/notifications.html" class="lp-bento-item dark b-2col reveal">
+      <div class="lp-bento-item dark b-2col reveal">
         <div class="b-ic"><i data-lucide="bell-ring"></i></div>
         <h3>Alertes d'échéance</h3>
         <p>CT, anti-pollution, révisions, fins de leasing, permis, anomalies — traqués et signalés à temps.</p>
         <div class="mt-3">
           <div class="lp-tick"><span class="d" style="background:#EF4444;box-shadow:0 0 8px #EF4444"></span> Contrôle technique — dans 12 jours</div>
         </div>
-      </a>
+      </div>
 
-      <a href="pages/vehicules.html" class="lp-bento-item b-2row reveal d1">
+      <div class="lp-bento-item b-2row reveal d1">
         <div class="b-ic"><i data-lucide="car"></i></div>
         <h3>Fiche véhicule</h3>
         <p>Version, km, CT, pneus, autonomie, carte grise, clés, carnet d'entretien.</p>
@@ -292,15 +345,15 @@
           <div><div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Kilométrage</div><div class="text-lg font-black italic" style="letter-spacing:-.02em;color:#F4F8FF">30 400</div></div>
           <div><div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Prochaine rév.</div><div class="text-lg font-black italic" style="letter-spacing:-.02em;color:#F4F8FF">38 000</div></div>
         </div>
-      </a>
+      </div>
 
-      <a href="dashboard.html" class="lp-bento-item reveal d2">
+      <div class="lp-bento-item reveal d2">
         <div class="b-ic"><i data-lucide="scan-line"></i></div>
         <h3>Lecture automatique</h3>
         <p>Photo ou PDF → les champs se remplissent seuls.</p>
-      </a>
+      </div>
 
-      <a href="pages/amendes.html" class="lp-bento-item b-2col reveal">
+      <div class="lp-bento-item b-2col reveal">
         <div class="b-ic"><i data-lucide="ticket"></i></div>
         <h3>Amendes</h3>
         <p>Suivi, désignation du conducteur, télépaiement, relance par email.</p>
@@ -309,15 +362,15 @@
           <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[9px] font-bold" style="background:#94A3B8">2</span> Sarah <span class="text-slate-400">175&nbsp;€</span></div>
           <div class="flex items-center gap-1.5"><span class="w-4 h-4 rounded-full text-white flex items-center justify-center text-[9px] font-bold" style="background:#B45309">3</span> Karim <span class="text-slate-400">90&nbsp;€</span></div>
         </div>
-      </a>
+      </div>
 
-      <a href="pages/statistiques.html" class="lp-bento-item reveal d1">
+      <div class="lp-bento-item reveal d1">
         <div class="b-ic"><i data-lucide="calculator"></i></div>
         <h3>TVS & coûts</h3>
         <p>Taxe 2026, TCO et coût au km, par véhicule.</p>
-      </a>
+      </div>
 
-      <a href="pages/vehicules.html" class="lp-bento-item b-2col reveal">
+      <div class="lp-bento-item b-2col reveal">
         <div class="b-ic"><i data-lucide="layout-grid"></i></div>
         <h3>Vue par groupe</h3>
         <div class="mt-3 space-y-2 text-[12px]">
@@ -325,28 +378,95 @@
           <div><div class="flex justify-between mb-1"><span>Siège</span><span class="text-slate-400">14</span></div><div class="b-bar-bg"><div class="b-bar" style="width:78%"></div></div></div>
           <div><div class="flex justify-between mb-1"><span>International</span><span class="text-slate-400">9</span></div><div class="b-bar-bg"><div class="b-bar" style="width:50%"></div></div></div>
         </div>
-      </a>
+      </div>
 
-      <a href="pages/sinistres.html" class="lp-bento-item reveal d1">
+      <div class="lp-bento-item reveal d1">
         <div class="b-ic"><i data-lucide="alert-octagon"></i></div>
         <h3>Sinistres</h3>
         <p>Accidents, réparations, timeline.</p>
-      </a>
+      </div>
 
-      <a href="pages/contrats.html" class="lp-bento-item reveal d2">
+      <div class="lp-bento-item reveal d2">
         <div class="b-ic"><i data-lucide="file-text"></i></div>
         <h3>Contrats</h3>
         <p>Assurances & leasings, échéances, km.</p>
-      </a>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- ============== COMMENT ÇA MARCHE ============== -->
-<section id="comment" class="section">
+<!-- ============== NOS OFFRES (2 formules) ============== -->
+<section id="offres" class="section">
   <div class="container-fp">
     <div class="max-w-3xl reveal">
-      <span class="st-eyebrow">Comment ça marche</span>
+      <span class="st-eyebrow">Nos offres</span>
+      <h2 class="st-h2 mt-3">Deux façons de <span class="it">prendre les commandes</span></h2>
+      <p class="st-lead mt-4">Le même logiciel au cœur des deux formules. Vous choisissez votre niveau d'accompagnement.</p>
+    </div>
+
+    <div class="offer-grid mt-10">
+      <!-- Offre 1 : autonomie -->
+      <div class="st-glass offer reveal">
+        <div class="flex items-center justify-between">
+          <span class="offer-tag">En autonomie</span>
+          <div style="width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(56,189,248,.14);color:#38BDF8"><i data-lucide="gauge" class="w-5 h-5"></i></div>
+        </div>
+        <h3>Parc Pilot</h3>
+        <p class="offer-who">Vous gérez votre flotte vous-même, avec un logiciel qui fait l'administratif à votre place.</p>
+        <ul>
+          <li><i data-lucide="check"></i> Accès complet à la plateforme, tous les modules</li>
+          <li><i data-lucide="check"></i> Lecture automatique de vos documents</li>
+          <li><i data-lucide="check"></i> Alertes & relances automatiques</li>
+          <li><i data-lucide="check"></i> Tableaux de bord, coûts, statistiques, TVS</li>
+        </ul>
+        <div class="offer-foot">
+          <a href="#" class="btn btn-glow w-full justify-center js-prospect" data-sujet="Démo"><i data-lucide="calendar-check" class="w-4 h-4"></i> Demander une démo</a>
+          <p class="st-muted text-xs mt-3 text-center">Tarif sur devis, adapté à votre flotte.</p>
+        </div>
+      </div>
+
+      <!-- Offre 2 : gestion déléguée (mise en avant) -->
+      <div class="st-glass neon-trace offer reveal d1" style="box-shadow:0 0 0 1px var(--fp-accent),0 18px 40px -20px rgba(249,115,22,.5)">
+        <div class="flex items-center justify-between">
+          <span class="offer-tag">Gestion externalisée</span>
+          <span class="offer-badge-feat">Tout compris</span>
+        </div>
+        <h3>Parc Pilot Gestion</h3>
+        <p class="offer-who">Nous gérons votre flotte au quotidien — le logiciel Parc Pilot est inclus. Vous recevez la synthèse, pas la charge.</p>
+        <ul>
+          <li><i data-lucide="check"></i> Tout Parc Pilot, inclus</li>
+          <li><i data-lucide="check"></i> Amendes, désignations & relances prises en charge</li>
+          <li><i data-lucide="check"></i> Entretiens, contrôles, contrats, sinistres suivis</li>
+          <li><i data-lucide="check"></i> Reporting mensuel clair + un interlocuteur dédié</li>
+        </ul>
+        <div class="offer-foot">
+          <a href="#" class="btn btn-glow w-full justify-center js-prospect" data-sujet="Devis"><i data-lucide="user-cog" class="w-4 h-4"></i> Demander un devis</a>
+          <p class="st-muted text-xs mt-3 text-center">Une facture claire — jamais un salarié à recruter.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ce qu'on gère pour vous (formule déléguée) -->
+    <div class="max-w-3xl reveal" style="margin-top:3.5rem">
+      <span class="st-eyebrow">Formule déléguée · chaque mois, sans que vous y pensiez</span>
+      <h2 class="st-h2 mt-3" style="font-size:1.7rem">Ce qu'on <span class="it">gère pour vous</span></h2>
+    </div>
+    <div class="mt-6 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div class="st-glass p-5 reveal"><i data-lucide="ticket" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Amendes &amp; désignations</h4><p class="st-muted text-sm mt-1">Réception, paiement au tarif minoré, désignation du conducteur, relances — zéro majoration oubliée.</p></div>
+      <div class="st-glass p-5 reveal d1"><i data-lucide="wrench" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Entretiens &amp; contrôles</h4><p class="st-muted text-sm mt-1">Révisions, contrôles techniques, rappels d'échéance planifiés et suivis pour vous.</p></div>
+      <div class="st-glass p-5 reveal d2"><i data-lucide="file-text" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Contrats &amp; leasing</h4><p class="st-muted text-sm mt-1">Fins de leasing, restitutions, dépassements kilométriques anticipés, assurances à jour.</p></div>
+      <div class="st-glass p-5 reveal"><i data-lucide="receipt" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Factures &amp; coûts</h4><p class="st-muted text-sm mt-1">Lecture automatique, ventilation par véhicule, TVA récupérable, budget suivi.</p></div>
+      <div class="st-glass p-5 reveal d1"><i data-lucide="alert-octagon" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Sinistres</h4><p class="st-muted text-sm mt-1">Déclaration, suivi assureur, franchises et remboursements pilotés jusqu'au bout.</p></div>
+      <div class="st-glass p-5 reveal d2"><i data-lucide="bar-chart-3" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Reporting clair</h4><p class="st-muted text-sm mt-1">Une synthèse mensuelle lisible : coûts, alertes, décisions à prendre. Rien à gérer.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============== DÉMONSTRATION (comment ça marche + mise en service) ============== -->
+<section id="demonstration" class="section">
+  <div class="container-fp">
+    <div class="max-w-3xl reveal">
+      <span class="st-eyebrow">Démonstration</span>
       <h2 class="st-h2 mt-3">Trois gestes, et c'est <span class="it">piloté</span></h2>
       <p class="st-lead mt-4">Pas de saisie fastidieuse : vous déposez, la plateforme lit, elle vous prévient.</p>
     </div>
@@ -368,94 +488,73 @@
         <p class="mt-2 text-sm">CT, révision, leasing, permis : Parc Pilot vous alerte avant l'échéance, avec le lien direct vers la fiche.</p>
       </div>
     </div>
-  </div>
-</section>
 
-<!-- ============== GESTION DÉLÉGUÉE (offre unique — sur devis) ============== -->
-<section id="formules" class="section">
-  <div class="container-fp">
-    <div class="max-w-3xl reveal">
-      <span class="st-eyebrow">Votre flotte, gérée pour vous</span>
-      <h2 class="st-h2 mt-3">On <span class="it">pilote votre flotte</span> — vous ne gérez plus rien</h2>
-      <p class="st-lead mt-4">Amendes, entretiens, contrôles, contrats, sinistres, reporting : notre équipe s'en occupe, avec l'outil Parc Pilot inclus. Vous recevez la synthèse, pas la charge.</p>
-    </div>
-
-    <!-- Carte offre : gestion déléguée (sur devis) + « une facture, pas un salaire » -->
-    <div class="mt-10 grid lg:grid-cols-2 gap-5 items-stretch">
-      <div class="st-glass neon-trace p-7 reveal" style="box-shadow:0 0 0 1px var(--fp-accent),0 18px 40px -20px rgba(249,115,22,.5)">
-        <div class="flex items-center justify-between">
-          <div style="width:46px;height:46px;border-radius:13px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,var(--fp-accent-2),var(--fp-accent));box-shadow:inset 0 1px 0 rgba(255,255,255,.35)"><i data-lucide="user-cog" class="w-5 h-5" style="color:#fff"></i></div>
-          <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.12em;color:var(--fp-accent);background:rgba(249,115,22,.14);padding:4px 10px;border-radius:999px">Formule tout compris</span>
-        </div>
-        <h3 class="text-xl font-black mt-4" style="color:#F4F8FF">La gestion déléguée</h3>
-        <p class="st-muted mt-2">Pas le temps, pas de gestionnaire de flotte ? On devient <b style="color:#F4F8FF">votre service flotte externalisé</b>, l'outil compris. Une facture claire — jamais un salarié à recruter.</p>
-        <ul class="mt-4 space-y-2 text-sm st-muted">
-          <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 fp-text-accent" style="margin-top:2px;flex:none"></i> Amendes, désignations &amp; relances</li>
-          <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 fp-text-accent" style="margin-top:2px;flex:none"></i> Entretiens, contrôles, contrats, sinistres</li>
-          <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 fp-text-accent" style="margin-top:2px;flex:none"></i> Reporting mensuel clair — sans rien gérer</li>
-        </ul>
-        <div class="mt-6 flex flex-col sm:flex-row gap-3">
-          <a href="#" class="btn btn-glow js-prospect" data-sujet="Devis"><i data-lucide="calendar-check" class="w-4 h-4"></i> Demander un devis</a>
-          <a href="brochure.html" target="_blank" rel="noopener" class="st-btn-ghost"><i data-lucide="file-text" class="w-4 h-4"></i> Voir la brochure</a>
-        </div>
-        <p class="st-muted text-xs mt-3">Tarif <b style="color:#F4F8FF">sur devis</b>, adapté à votre flotte.</p>
-      </div>
-
-      <!-- Une facture, pas un salaire -->
-      <div class="st-glass p-7 reveal d1" style="display:flex;flex-direction:column;justify-content:center">
-        <span class="st-eyebrow" style="color:var(--fp-accent-2)">Une facture, pas un salaire</span>
-        <div class="mt-4 space-y-1">
-          <div class="flex items-baseline justify-between" style="padding:.55rem 0;border-bottom:1px solid var(--st-line)"><span class="st-muted text-sm">Gestion déléguée</span><span class="font-black" style="color:#F4F8FF;font-size:1.15rem">un forfait clair</span></div>
-          <div class="flex items-baseline justify-between" style="padding:.55rem 0;border-bottom:1px solid var(--st-line)"><span class="st-muted text-sm">Gestionnaire de flotte salarié</span><span class="font-black" style="color:#cbd5e1;font-size:1.15rem">~30 000 €<span class="st-muted" style="font-size:.72rem;font-weight:500">/an</span></span></div>
-          <div class="flex items-baseline justify-between" style="padding:.55rem 0"><span class="st-muted text-sm">Ce que vous économisez</span><span class="font-black" style="color:#34D399;font-size:1.3rem">des milliers d'€/an</span></div>
-        </div>
-        <p class="st-muted text-xs mt-3">Estimation indicative. En prime : les amendes majorées, dépassements de leasing et oublis évités — non chiffrés ici.</p>
-      </div>
-    </div>
-
-    <!-- Ce qu'on gère pour vous -->
+    <!-- Mise en service -->
     <div class="max-w-3xl reveal" style="margin-top:3.5rem">
-      <span class="st-eyebrow">Chaque mois, sans que vous y pensiez</span>
-      <h2 class="st-h2 mt-3" style="font-size:1.7rem">Ce qu'on <span class="it">gère pour vous</span></h2>
+      <span class="st-eyebrow">Mise en service</span>
+      <h2 class="st-h2 mt-3" style="font-size:1.7rem">Opérationnel en <span class="it">quelques jours</span></h2>
+      <p class="st-lead mt-4">On reprend votre existant, on met tout à jour, vous pilotez.</p>
     </div>
-    <div class="mt-6 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      <div class="st-glass p-5 reveal"><i data-lucide="ticket" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Amendes &amp; désignations</h4><p class="st-muted text-sm mt-1">Réception, paiement au tarif minoré, désignation du conducteur, relances — zéro majoration oubliée.</p></div>
-      <div class="st-glass p-5 reveal d1"><i data-lucide="wrench" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Entretiens &amp; contrôles</h4><p class="st-muted text-sm mt-1">Révisions, contrôles techniques, rappels d'échéance planifiés et suivis pour vous.</p></div>
-      <div class="st-glass p-5 reveal d2"><i data-lucide="file-text" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Contrats &amp; leasing</h4><p class="st-muted text-sm mt-1">Fins de leasing, restitutions, dépassements kilométriques anticipés, assurances à jour.</p></div>
-      <div class="st-glass p-5 reveal"><i data-lucide="receipt" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Factures &amp; coûts</h4><p class="st-muted text-sm mt-1">Lecture automatique, ventilation par véhicule, TVA récupérable, budget suivi.</p></div>
-      <div class="st-glass p-5 reveal d1"><i data-lucide="alert-octagon" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Sinistres</h4><p class="st-muted text-sm mt-1">Déclaration, suivi assureur, franchises et remboursements pilotés jusqu'au bout.</p></div>
-      <div class="st-glass p-5 reveal d2"><i data-lucide="bar-chart-3" class="w-6 h-6 fp-text-accent"></i><h4 class="font-bold mt-3" style="color:#F4F8FF">Reporting clair</h4><p class="st-muted text-sm mt-1">Une synthèse mensuelle lisible : coûts, alertes, décisions à prendre. Rien à gérer.</p></div>
-    </div>
-
-    <!-- Comment ça se passe -->
-    <div class="max-w-3xl reveal" style="margin-top:3.5rem">
-      <span class="st-eyebrow">Simple, dès le premier jour</span>
-      <h2 class="st-h2 mt-3" style="font-size:1.7rem">Comment ça <span class="it">se passe</span></h2>
-    </div>
-    <div class="mt-6 grid md:grid-cols-3 gap-4">
-      <div class="st-glass p-6 reveal"><div class="lp-step-num fp-text-accent" style="font-family:'Space Mono',monospace;font-size:.85rem;font-weight:700">01</div><h4 class="font-bold mt-1" style="color:#F4F8FF">On reprend l'existant</h4><p class="st-muted text-sm mt-1">Vous nous transmettez véhicules, conducteurs et documents — on importe et met tout à jour.</p></div>
-      <div class="st-glass p-6 reveal d1"><div class="lp-step-num fp-text-accent" style="font-family:'Space Mono',monospace;font-size:.85rem;font-weight:700">02</div><h4 class="font-bold mt-1" style="color:#F4F8FF">On gère au quotidien</h4><p class="st-muted text-sm mt-1">Amendes, échéances, contrats, sinistres : on traite, on relance, on anticipe.</p></div>
-      <div class="st-glass p-6 reveal d2"><div class="lp-step-num fp-text-accent" style="font-family:'Space Mono',monospace;font-size:.85rem;font-weight:700">03</div><h4 class="font-bold mt-1" style="color:#F4F8FF">Vous recevez la synthèse</h4><p class="st-muted text-sm mt-1">Un point clair chaque mois + un accès à l'outil pour tout voir en temps réel si vous voulez.</p></div>
+    <div class="mes-grid">
+      <div class="st-glass mes-step reveal"><div class="mes-n">01</div><h4>Échange de départ</h4><p>On fait le point sur votre flotte, vos contraintes et vos documents.</p></div>
+      <div class="st-glass mes-step reveal d1"><div class="mes-n">02</div><h4>Reprise de l'existant</h4><p>Véhicules, conducteurs, contrats et documents sont importés et mis à jour.</p></div>
+      <div class="st-glass mes-step reveal d2"><div class="mes-n">03</div><h4>Prise en main</h4><p>On vous forme (ou on gère pour vous). Accès sur tous vos postes, rien à installer.</p></div>
+      <div class="st-glass mes-step reveal d3"><div class="mes-n">04</div><h4>Pilotage</h4><p>Les alertes tournent, les coûts se calculent, vous gardez la main en temps réel.</p></div>
     </div>
 
-    <div class="mt-8 text-center reveal">
-      <a href="#" class="btn btn-glow js-prospect" data-sujet="Devis"><i data-lucide="calendar-check" class="w-4 h-4"></i> Demander un devis</a>
+    <div class="mt-9 text-center reveal">
+      <a href="#" class="btn btn-glow js-prospect" data-sujet="Démo"><i data-lucide="calendar-check" class="w-4 h-4"></i> Demander une démo</a>
     </div>
   </div>
 </section>
 
-<!-- ============== LA FLOTTE EN CHIFFRES ============== -->
-<section class="section">
+<!-- ============== SIMULATEUR D'ÉCONOMIES ============== -->
+<section id="simulateur" class="section">
+  <div class="container-fp max-w-4xl">
+    <div class="max-w-3xl reveal">
+      <span class="st-eyebrow">Simulateur</span>
+      <h2 class="st-h2 mt-3">Combien de temps <span class="it">récupéré</span> chaque année ?</h2>
+      <p class="st-lead mt-4">Une estimation indicative du temps administratif que Parc Pilot vous évite. Les hypothèses sont affichées : à ajuster ensemble selon votre réalité.</p>
+    </div>
+
+    <div class="st-glass sim-card reveal d1" style="margin-top:2rem">
+      <div class="sim-row">
+        <div class="sim-ctrl">
+          <label for="sim-range">Taille de votre flotte</label>
+          <div class="sim-veh"><span id="sim-veh-n">20</span> <span style="font-size:1rem;color:#8aa0c0;font-weight:500">véhicules</span></div>
+          <input type="range" id="sim-range" class="sim-range" min="3" max="150" value="20" step="1" aria-label="Nombre de véhicules">
+          <div class="flex justify-between st-muted" style="font-size:11px;font-family:'Space Mono',monospace;margin-top:.4rem"><span>3</span><span>150</span></div>
+        </div>
+        <div class="sim-out">
+          <div class="st-show-lbl" style="color:#8aa0c0">Temps administratif évité</div>
+          <div class="sim-amt" id="sim-amt">≈ 60 h/an</div>
+          <div class="sim-sub" id="sim-money">soit l'équivalent de ≈ 2 100 €/an</div>
+        </div>
+      </div>
+      <p class="sim-hyp">
+        <b>Hypothèses (ajustables avec vous)&nbsp;:</b> environ <b>3&nbsp;h de saisie et de suivi évitées par véhicule et par an</b> (lecture automatique des documents, relances et alertes gérées par la plateforme), valorisées à <b>35&nbsp;€/h</b>.
+        Estimation indicative, hors gains non chiffrés ici&nbsp;: amendes majorées évitées, dépassements de leasing anticipés, oublis d'échéance. Ne constitue pas un engagement contractuel.
+      </p>
+      <div class="mt-5 text-center">
+        <a href="#" class="btn btn-glow js-prospect" data-sujet="Devis"><i data-lucide="calendar-check" class="w-4 h-4"></i> Chiffrer précisément avec nous</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============== SÉCURITÉ ============== -->
+<section id="securite" class="section">
   <div class="container-fp">
     <div class="max-w-3xl reveal">
-      <span class="st-eyebrow">La flotte en chiffres</span>
-      <h2 class="st-h2 mt-3">Une plateforme, tout le parc</h2>
+      <span class="st-eyebrow">Sécurité &amp; confidentialité</span>
+      <h2 class="st-h2 mt-3">Vos données restent <span class="it">les vôtres</span></h2>
+      <p class="st-lead mt-4">Chaque société est strictement isolée. Les données personnelles ne sont chargées qu'après connexion et restent protégées côté serveur.</p>
     </div>
-    <div class="mt-10 grid grid-cols-2 md:grid-cols-4 gap-5">
-      <div class="st-glass p-6 reveal"><div class="st-stat" data-count="52">52</div><div class="st-stat-lbl">Véhicules suivis</div></div>
-      <div class="st-glass p-6 reveal d1"><div class="st-stat" data-count="9">9</div><div class="st-stat-lbl">Modules connectés</div></div>
-      <div class="st-glass p-6 reveal d2"><div class="st-stat">Temps réel</div><div class="st-stat-lbl">Sur tous les postes</div></div>
-      <div class="st-glass p-6 reveal d3"><div class="st-stat">Scan IA</div><div class="st-stat-lbl">Documents lus &amp; pré-remplis</div></div>
+    <div class="sec-grid">
+      <div class="st-glass sec-item reveal"><div class="sec-ic"><i data-lucide="building-2" class="w-5 h-5"></i></div><h4>Isolation par société</h4><p>Chaque client ne voit que ses propres véhicules, conducteurs et documents.</p></div>
+      <div class="st-glass sec-item reveal d1"><div class="sec-ic"><i data-lucide="lock" class="w-5 h-5"></i></div><h4>Connexion chiffrée</h4><p>Accès sécurisé en HTTPS, authentification par compte et par rôle.</p></div>
+      <div class="st-glass sec-item reveal d2"><div class="sec-ic"><i data-lucide="users" class="w-5 h-5"></i></div><h4>Accès par rôles</h4><p>CEO, administrateur, gestionnaire : chacun voit et fait ce qui le concerne.</p></div>
+      <div class="st-glass sec-item reveal d3"><div class="sec-ic"><i data-lucide="database-backup" class="w-5 h-5"></i></div><h4>Sauvegardes quotidiennes</h4><p>Sauvegarde chiffrée automatique, avec restauration d'essai vérifiée.</p></div>
     </div>
   </div>
 </section>
@@ -469,8 +568,16 @@
     </div>
     <div class="mt-8 reveal d1">
       <details class="st-faq">
+        <summary>Quelle est la différence entre les deux offres ?<i data-lucide="chevron-down" class="chev w-5 h-5"></i></summary>
+        <div class="faq-body"><b>Parc Pilot</b> : vous utilisez le logiciel en autonomie. <b>Parc Pilot Gestion</b> : notre équipe gère votre flotte au quotidien (amendes, échéances, contrats, sinistres), l'outil est inclus, et vous recevez une synthèse mensuelle. Les deux reposent sur la même plateforme.</div>
+      </details>
+      <details class="st-faq">
+        <summary>Combien de temps pour être opérationnel ?<i data-lucide="chevron-down" class="chev w-5 h-5"></i></summary>
+        <div class="faq-body">Quelques jours : on reprend votre existant (véhicules, conducteurs, contrats, documents), on importe et met à jour, puis vous pilotez. Rien à installer, un simple navigateur suffit.</div>
+      </details>
+      <details class="st-faq">
         <summary>Mes données sont-elles en sécurité ?<i data-lucide="chevron-down" class="chev w-5 h-5"></i></summary>
-        <div class="faq-body">Oui. Les données personnelles (coordonnées des conducteurs, etc.) ne sont chargées qu'<b>après connexion</b> et restent protégées côté serveur. Chaque société ne voit que ses propres données.</div>
+        <div class="faq-body">Oui. Les données personnelles (coordonnées des conducteurs, etc.) ne sont chargées qu'<b>après connexion</b> et restent protégées côté serveur. Chaque société ne voit que ses propres données, en connexion chiffrée (HTTPS), avec des sauvegardes quotidiennes.</div>
       </details>
       <details class="st-faq">
         <summary>Est-ce que ça marche sur téléphone ?<i data-lucide="chevron-down" class="chev w-5 h-5"></i></summary>
@@ -479,10 +586,6 @@
       <details class="st-faq">
         <summary>Peut-on gérer plusieurs sociétés ?<i data-lucide="chevron-down" class="chev w-5 h-5"></i></summary>
         <div class="faq-body">Oui. Les véhicules et amendes sont propres à chaque société, tandis que l'outil (boutons, mises en page, fonctions) est partagé — vous ne vous perdez pas d'une structure à l'autre.</div>
-      </details>
-      <details class="st-faq">
-        <summary>Les données sont-elles à jour partout ?<i data-lucide="chevron-down" class="chev w-5 h-5"></i></summary>
-        <div class="faq-body">Oui : chaque modification est enregistrée instantanément dans le cloud et disponible sur tous les postes — il suffit d'ouvrir ou de rafraîchir la page concernée. Aucun export ni synchronisation manuelle.</div>
       </details>
       <details class="st-faq">
         <summary>Comment les documents sont-ils lus ?<i data-lucide="chevron-down" class="chev w-5 h-5"></i></summary>
@@ -497,10 +600,10 @@
   <div class="container-fp">
     <div class="st-cta neon-trace reveal">
       <h2 class="st-h2" style="color:#fff">Prenez les commandes de la flotte</h2>
-      <p class="st-lead mt-4" style="color:#C7D2E4">Connectez-vous pour accéder à toutes les données, en temps réel.</p>
+      <p class="st-lead mt-4" style="color:#C7D2E4">Découvrez Parc Pilot sur vos propres cas, en 20 minutes. Sans engagement.</p>
       <div class="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-        <a href="dashboard.html" class="btn btn-glow"><i data-lucide="gauge" class="w-4 h-4"></i> Ouvrir le poste de pilotage</a>
-        <a href="#" class="st-btn-ghost js-prospect" data-sujet="Démo"><i data-lucide="calendar-check" class="w-4 h-4"></i> Demander une démo</a>
+        <a href="#" class="btn btn-glow js-prospect" data-sujet="Démo"><i data-lucide="calendar-check" class="w-4 h-4"></i> Demander une démo</a>
+        <a href="brochure.html" target="_blank" rel="noopener" class="st-btn-ghost"><i data-lucide="file-text" class="w-4 h-4"></i> Voir la brochure</a>
       </div>
     </div>
   </div>
@@ -518,8 +621,9 @@
     <div>
       <h4 class="font-semibold mb-3" style="color:#fff">Aide</h4>
       <ul class="space-y-2 st-muted">
+        <li><a href="#" class="hover:text-white js-prospect" data-sujet="Démo">Demander une démo</a></li>
         <li><a href="#" class="hover:text-white js-prospect" data-sujet="Contact">Nous contacter</a></li>
-        <li><a href="login.html" class="hover:text-white">Se connecter</a></li>
+        <li><a href="login.html" class="hover:text-white">Espace client</a></li>
       </ul>
     </div>
   </div>
@@ -659,6 +763,26 @@
   const nav = document.getElementById('lp-nav');
   const onScroll = () => { if (nav) nav.classList.toggle('is-scrolled', window.scrollY > 8); };
   onScroll(); addEventListener('scroll', onScroll, { passive: true });
+
+  // Simulateur d'économies (temps administratif évité) — hypothèses affichées, non contractuelles.
+  (function(){
+    const r = document.getElementById('sim-range');
+    if (!r) return;
+    const nEl = document.getElementById('sim-veh-n'), amtEl = document.getElementById('sim-amt'), moneyEl = document.getElementById('sim-money');
+    const H_PAR_VEH = 3, COUT_H = 35; // hypothèses affichées dans la section
+    const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(n));
+    const upd = () => {
+      const v = Math.max(3, Math.min(150, parseInt(r.value, 10) || 3));
+      const heures = v * H_PAR_VEH;
+      const euros = heures * COUT_H;
+      nEl.textContent = v;
+      amtEl.textContent = '≈ ' + fmt(heures) + ' h/an';
+      moneyEl.textContent = "soit l'équivalent de ≈ " + fmt(euros) + ' €/an';
+      const p = ((v - 3) / (150 - 3)) * 100;
+      r.style.setProperty('--p', p.toFixed(1) + '%');
+    };
+    r.addEventListener('input', upd); upd();
+  })();
 
   if (document.documentElement.classList.contains('reveal-on')) {
     const io = new IntersectionObserver((entries) => {
