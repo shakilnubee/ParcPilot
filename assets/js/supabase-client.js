@@ -26,7 +26,7 @@
       // + fp_ctrl_ (caches Contrôle : conso/trouvailles → contiennent des NOMS de conducteurs = PII) :
       // sur un poste partagé, ils ne doivent pas survivre à la déconnexion. On NE purge PAS fp_bak_
       // (filet de restauration local des réglages — le supprimer effacerait des points de restauration).
-      const KILL = /^(fp_data_cache|fp_cond_cache|fp_docs_cache|fp_emprunts|fp_ctrl_|auto_flotte_settings)/;
+      const KILL = /^(fp_data_cache|fp_cond_cache|fp_docs_cache|fp_emprunts|fp_ctrl_|auto_flotte_settings|auto_flotte_vehicle_overrides|auto_flotte_leasing_contrats|fp_ulys_conso_done)/;
       const drop = [];
       for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && KILL.test(k)) drop.push(k); }
       drop.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
