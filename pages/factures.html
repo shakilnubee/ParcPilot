@@ -633,6 +633,11 @@
           </select>
         </div>
       </div>
+      <!-- Lot 2 : interventions détaillées (visible pour la catégorie « Entretien et réparation ») -->
+      <div id="fa-interv-block" class="hidden">
+        <div class="field-label">Interventions concernées <span style="font-weight:400;color:var(--fp-muted)">(optionnel — coche tout ce qui s'applique)</span></div>
+        <div id="fa-interv-chips" class="flex flex-wrap gap-2"></div>
+      </div>
       <div class="grid grid-cols-3 gap-4">
         <div><div class="field-label">Montant HT (€)</div><input class="field-input" type="text" inputmode="decimal" id="fa-ht" placeholder="0" /></div>
         <div><div class="field-label">TVA (€)</div><input class="field-input" type="text" inputmode="decimal" id="fa-tva" placeholder="0" /></div>
@@ -1074,6 +1079,14 @@
         ${typePill(f.type)}
         <span id="fa-type-val" class="text-xs underline cursor-pointer text-slate-500" title="Cliquer pour changer le type">modifier le type</span>
       </div>
+      ${(FP.estEntretien && FP.estEntretien(f)) ? `
+      <div class="flex justify-between items-start gap-2">
+        <div style="flex:1;min-width:0">
+          <div class="text-xs text-slate-400 mb-1">Interventions</div>
+          <div id="fa-interv-view" class="flex flex-wrap gap-2"></div>
+        </div>
+        <span id="fa-interv-edit" class="text-xs underline cursor-pointer text-slate-500 whitespace-nowrap" title="Modifier les interventions">modifier</span>
+      </div>` : ''}
 
       <div class="grid grid-cols-3 gap-3">
         <div class="kpi p-3"><div class="kpi-label">HT</div><div class="kpi-value" style="font-size:1rem"><span id="fa-ht-val" class="cursor-pointer hover:underline" title="Cliquer pour modifier">${f.montantHT != null ? FP.euroPrecis(f.montantHT) : empty}</span></div></div>
@@ -1117,6 +1130,8 @@
     oc('fa-km-val', el => editFaField(el, 'km', 'number'));
     oc('fa-desc-val', el => editFaField(el, 'description', 'textarea'));   // description longue → éditeur multiligne
     oc('fa-type-val', el => editFaType(el));
+    renderFaIntervView(f);                              // Lot 2 : affiche les interventions de la facture
+    oc('fa-interv-edit', () => editFaInterv(f));
 
     // Bouton "Ouvrir le PDF" : fichier Drive (id) OU fichier stocké en ligne (URL complète, ex. scan).
     // ⚠️ Un fichier Supabase Storage (bucket "scans" PRIVÉ) n'est PAS accessible via son URL publique
@@ -1655,6 +1670,7 @@
         if (key === 'entretien' || key === 'reparation') { el.value = 'entretien'; el.dataset.raw = key; filled.push('type'); }
         else { const map = { achat:'achat', leasing:'leasing', cession:'cession', sinistre:'sinistre', autre:'autre' }; const val = map[key]; if (val && el.value !== val){ el.value = val; delete el.dataset.raw; filled.push('type'); } }
       }
+      try { faIntervVisibility(); } catch(e){}
     }
     // Avoir détecté par l'IA (montant négatif ou description « Avoir … ») : on coche la case
     // et on remet les montants en POSITIF (la case les re-passera en négatif à l'enregistrement).
@@ -1812,11 +1828,56 @@
   }
   let _faFileName = '';
   let _faFile = null; // le fichier importé, conservé pour le stocker en ligne à l'enregistrement
+  // ===== Lot 2 — interventions détaillées (types) d'une facture d'entretien/réparation =====
+  const IV_TYPES = () => (window.FP && FP.INTERVENTION_TYPES) ? FP.INTERVENTION_TYPES : [];
+  let _faInterv = new Set();
+  function faIntervApplicable(){ return !!(FP.factureCategorieKey && FP.factureCategorieKey($('fa-type').value) === 'entretien-reparation'); }
+  function renderFaIntervChips(){
+    const box = $('fa-interv-chips'); if (!box) return;
+    box.innerHTML = IV_TYPES().map(t => `<button type="button" class="filter-chip${_faInterv.has(t.key)?' active':''}" data-iv="${t.key}">${escapeHtml(t.label)}</button>`).join('');
+  }
+  function faIntervVisibility(){ const b = $('fa-interv-block'); if (!b) return; b.classList.toggle('hidden', !faIntervApplicable()); }
+  function faIntervReset(){ _faInterv = new Set(); renderFaIntervChips(); faIntervVisibility(); }
+  // toggle d'un chip du FORMULAIRE (délégation globale, scopée à #fa-interv-chips)
+  document.addEventListener('click', (e) => {
+    const c = e.target.closest('#fa-interv-chips [data-iv]'); if (!c) return;
+    const k = c.dataset.iv; if (_faInterv.has(k)) _faInterv.delete(k); else _faInterv.add(k);
+    c.classList.toggle('active');
+  });
+  // Payload écrit en base : [{type}] seulement si catégorie entretien/réparation ET au moins 1 coché, sinon null.
+  function faIntervPayload(){ return (faIntervApplicable() && _faInterv.size) ? [..._faInterv].map(k => ({ type: k })) : null; }
+
+  // --- FICHE : affichage (lecture) + édition inline des interventions ---
+  function renderFaIntervView(f){
+    const box = $('fa-interv-view'); if (!box) return;
+    box.onclick = null; box.dataset.mode = 'view';
+    const list = FP.factureInterventions ? FP.factureInterventions(f) : [];
+    box.innerHTML = list.length
+      ? list.map(iv => `<span class="type-pill type-entretien">${escapeHtml(FP.interventionLabel ? FP.interventionLabel(iv.type) : iv.type)}</span>`).join('')
+      : '<span class="text-slate-400 text-sm">— aucune (clique « modifier »)</span>';
+  }
+  function editFaInterv(f){
+    const box = $('fa-interv-view'); const lnk = $('fa-interv-edit'); if (!box) return;
+    if (box.dataset.mode === 'edit'){ renderFaIntervView(f); if (lnk) lnk.textContent = 'modifier'; return; } // ✓ ok → replie
+    const sel = new Set((FP.factureInterventions ? FP.factureInterventions(f) : []).map(iv => iv.type));
+    box.dataset.mode = 'edit';
+    box.innerHTML = IV_TYPES().map(t => `<button type="button" class="filter-chip${sel.has(t.key)?' active':''}" data-ive="${t.key}">${escapeHtml(t.label)}</button>`).join('');
+    if (lnk) lnk.textContent = '✓ ok';
+    box.onclick = (e) => {
+      const c = e.target.closest('[data-ive]'); if (!c) return;
+      const k = c.dataset.ive; if (sel.has(k)) sel.delete(k); else sel.add(k);
+      c.classList.toggle('active');
+      f.interventions = [...sel].map(x => ({ type: x }));
+      if (FP.persist) FP.persist.update('factures', f.id, { interventions: f.interventions }); // auto-save (synchro)
+      if (FP.history && FP.history.commit) FP.history.commit();
+    };
+  }
+
   let _faGmailAv = null; // { avId, societe } quand le formulaire est ouvert depuis un mail Gmail « À vérifier »
   function openFactureModal(opts){
     ['fa-fournisseur','fa-num','fa-ht','fa-tva','fa-ttc','fa-immat','fa-km','fa-desc'].forEach(id => $(id).value = '');
     $('fa-date').value = new Date().toISOString().slice(0,10);
-    $('fa-type').value = 'entretien'; delete $('fa-type').dataset.raw;
+    $('fa-type').value = 'entretien'; delete $('fa-type').dataset.raw; faIntervReset();
     if ($('fa-avoir')) $('fa-avoir').checked = false;
     // Import depuis un onglet dédié (ex. Ulys) : on pré-remplit le fournisseur. Le helper `set`
     // ne remplit que les champs VIDES → l'OCR ne l'écrasera pas, et la facture atterrit dans le bon onglet.
@@ -1824,7 +1885,7 @@
     // Préremplissage depuis « À vérifier » (Gmail) : véhicule proposé + type éventuel. L'IA (handleFacture)
     // complétera les montants/fournisseur/date en lisant le PDF ; l'utilisateur corrige avant d'enregistrer.
     if (opts && opts.immat) $('fa-immat').value = (FP.immatFmt ? FP.immatFmt(opts.immat) : String(opts.immat).toUpperCase());
-    if (opts && opts.type) { const k = String(opts.type).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim(); if (k === 'entretien' || k === 'reparation') { $('fa-type').value = 'entretien'; $('fa-type').dataset.raw = k; } else { $('fa-type').value = opts.type; delete $('fa-type').dataset.raw; } }
+    if (opts && opts.type) { const k = String(opts.type).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim(); if (k === 'entretien' || k === 'reparation') { $('fa-type').value = 'entretien'; $('fa-type').dataset.raw = k; } else { $('fa-type').value = opts.type; delete $('fa-type').dataset.raw; } faIntervVisibility(); }
     _faGmailAv = (opts && opts._gmailAv) || null;
     _faFileName = ''; _faFile = null;
     _faClosed = false; _faScanSeq++;   // nouvelle session : invalide toute analyse résiduelle
@@ -2114,6 +2175,7 @@
       numeroFacture: $('fa-num').value.trim() || null,
       description: desc || null,
       type: (function(){ const el = $('fa-type'); const v = el.value || 'autre'; const raw = el.dataset.raw; return (v === 'entretien' && (raw === 'reparation' || raw === 'entretien')) ? raw : v; })(),
+      interventions: faIntervPayload(),
       montantHT: sHt, montantTVA: sTva, montantTTC: sTtc,
       km: num($('fa-km').value),
       fileId,
@@ -2458,7 +2520,7 @@
   $('facture-form').addEventListener('submit', saveFacture);
   // Le bloc Pneumatiques se réévalue si l'utilisateur modifie le type ou la description à la main
   // (ex. il tape « pneus » dans la description → le bloc apparaît ; il retire → il disparaît).
-  try { $('fa-type').addEventListener('change', () => { try { delete $('fa-type').dataset.raw; } catch(e){} try { updatePneusBlock(); } catch(e){} }); } catch(e){}
+  try { $('fa-type').addEventListener('change', () => { try { delete $('fa-type').dataset.raw; } catch(e){} try { faIntervVisibility(); } catch(e){} try { updatePneusBlock(); } catch(e){} }); } catch(e){}
   try { $('fa-desc').addEventListener('input', () => { try { updatePneusBlock(); } catch(e){} }); } catch(e){}
   $('fa-trigger').addEventListener('click', () => $('fa-file').click());
   $('fa-file').addEventListener('change', (e) => { const file = e.target.files && e.target.files[0]; _faFileName = file ? file.name : ''; _faFile = file || null; handleFacture(file); e.target.value = ''; });
