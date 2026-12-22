@@ -82,5 +82,26 @@ test('optionsHtml : filtre par sous-ensemble de familles (ex. fiche véhicule)',
   assert.ok(!/<optgroup label="Sinistres"/.test(html), 'famille hors filtre présente');
 });
 
+test('dest() : destination par type (socle routage Phase 3), tolérant aux clés héritées', () => {
+  // Assurance : contrat → module assurance ; attestation → archivée en doc véhicule
+  assert.deepStrictEqual(FP.docTypes.dest('contrat-assurance'), { module: 'assurance', form: 'contrat' });
+  assert.deepStrictEqual(FP.docTypes.dest('avis-echeance-prime'), { module: 'assurance', form: 'prime' });
+  assert.strictEqual(FP.docTypes.dest('attestation-assurance').module, 'vehicule-doc');
+  // clés HÉRITÉES résolues avant le mapping
+  assert.strictEqual(FP.docTypes.dest('assurance').module, 'vehicule-doc');      // legacy → attestation
+  assert.deepStrictEqual(FP.docTypes.dest('carte_grise'), { module: 'vehicule-doc', form: 'document' });
+  assert.deepStrictEqual(FP.docTypes.dest('prise_en_charge'), { module: 'sinistre', form: 'piece' });
+  assert.deepStrictEqual(FP.docTypes.dest('avis_amende'), { module: 'amende', form: 'scan' });
+  // CT → parcours maintenance dédié
+  assert.strictEqual(FP.docTypes.dest('controle-technique').module, 'maintenance');
+  // sans parcours dédié / inconnu → null
+  assert.strictEqual(FP.docTypes.dest('autre'), null);
+  assert.strictEqual(FP.docTypes.dest('n-existe-pas'), null);
+  // chaque type canonique (hors « autre ») a une destination
+  FP.docTypes.all().filter((t) => t.k !== 'autre').forEach((t) => {
+    assert.ok(FP.docTypes.dest(t.k), 'dest manquante pour ' + t.k);
+  });
+});
+
 console.log(`\n${ok}/${ok + ko} OK — référentiel documentaire`);
 process.exit(ko ? 1 : 0);
