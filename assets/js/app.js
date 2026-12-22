@@ -6874,7 +6874,12 @@ FP.rapprochementPanel = function (mount, items, onDone) {
 // Source UNIQUE : à utiliser partout où on lit/somme total_conso_tx (Contrôle, Total Fleet, fiche…).
 FP.dedupeConsoTx = (list) => {
   if (!Array.isArray(list)) return list || [];
-  const seen = new Set(); const out = [];
+  // ⚠️ Quand deux lignes partagent la MÊME clé (même relevé importé 2× : ancien id legacy SANS litres +
+  //   nouvel id CTX AVEC litres), on NE garde plus bêtement la 1re rencontrée (qui pouvait être celle sans
+  //   litres → prix/L masqué). On garde la MEILLEURE : litres présents d'abord, puis id déterministe CTX.
+  //   (Audit V2027 : le relevé K6354898 était importé deux fois, litres perdus si l'ancienne ligne gagnait.)
+  const score = (t) => (Number(t && (t.litres != null ? t.litres : 0)) > 0 ? 2 : 0) + (/^CTX-/.test(String((t && t.id) || '')) ? 1 : 0);
+  const byKey = new Map(); const order = [];
   for (const t of list) {
     if (!t) continue;
     const carte = (t.carte || t.badge || '') + '';
@@ -6885,10 +6890,10 @@ FP.dedupeConsoTx = (list) => {
     // Sans carte/badge → clé = id unique (jamais fusionné). Avec carte/badge → clé sans la plaque.
     const key = carte ? ('c|' + carte + '|' + date + '|' + mtt + '|' + prod + '|' + fac)
                       : ('i|' + (t.id != null ? t.id : (date + '|' + mtt + '|' + prod + '|' + (t.plaque || ''))));
-    if (seen.has(key)) continue;
-    seen.add(key); out.push(t);
+    if (!byKey.has(key)) { byKey.set(key, t); order.push(key); }
+    else if (score(t) > score(byKey.get(key))) { byKey.set(key, t); }   // doublon → garder la ligne avec litres (sinon la 1re)
   }
-  return out;
+  return order.map(k => byKey.get(k));
 };
 
 /*<consotxid>*/
