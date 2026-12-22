@@ -918,6 +918,103 @@ FP.anomalies.build = function (sources) {
   out.sort((a, b) => (rang(a.severite) - rang(b.severite)) || ((Number(b.montant) || 0) - (Number(a.montant) || 0)));
   return out;
 };
+
+// ⚠️ RAPPORT MENSUEL — agrégateur PUR (lecture seule). Réunit, pour un mois `ym` (YYYY-MM), les chiffres
+// déjà calculés par les helpers CANONIQUES (coûts, échéances, anomalies…). AUCUN chiffre inventé : tout
+// vient des données de la société active (déjà filtrées par RLS). Testable : FP.rapportMensuel(ym, {data,
+// settings, today}) — défauts = globals de la page. `statsBrutes` (chiffres agrégés, SANS nom de personne)
+// = la SEULE chose envoyée à l'IA pour rédiger la synthèse (confidentialité). Réutilisé par la page Rapport
+// mensuel ET le widget du dashboard — une seule source de vérité.
+FP.rapportMensuel = function (ym, opts) {
+  opts = opts || {};
+  const data = opts.data || (typeof window !== 'undefined' && window.FP_DATA) || {};
+  let S = opts.settings; if (!S) { try { S = (FP.settings && FP.settings.get) ? FP.settings.get() : {}; } catch (e) { S = {}; } }
+  S = S || {};
+  const today = opts.today ? new Date(opts.today) : new Date();
+  const vehs = Array.isArray(data.vehicules) ? data.vehicules : [];
+  const amendes = Array.isArray(data.amendes) ? data.amendes : [];
+  const factures = Array.isArray(data.factures) ? data.factures : [];
+  const conducteurs = Array.isArray(data.conducteurs) ? data.conducteurs : [];
+  const n = (x) => Number(x) || 0;
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  const moisPrec = (y) => { const p = String(y).split('-').map(Number); const d = new Date(p[0], (p[1] || 1) - 2, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const ymPrev = moisPrec(ym);
+  const moisFr = (function () { try { const p = ym.split('-'); return new Date(p[0], p[1] - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); } catch (e) { return ym; } })();
+
+  const actifs = vehs.filter((v) => v && !(FP.horsFlotte && FP.horsFlotte(v)));
+  const ded = (FP.dedupeFactures ? FP.dedupeFactures(factures) : factures);
+  const facMois = (y) => ded.filter((f) => f && (f.date || '').slice(0, 7) === y && (FP.coutFactureExploit ? FP.coutFactureExploit(f) : true));
+
+  const coutTotal = (y) => (FP.coutMois ? FP.coutMois(data, y, ded) : facMois(y).reduce((s, f) => s + n(f.montantTTC), 0));
+  const estCarb = (f) => { const t = norm(f.type); const src = norm(f.source); return /carburant|peage/.test(t) || src.indexOf('presta') === 0 || /total|ulys|dkv|shell/.test(norm(f.fournisseur)); };
+  const carbMois = (y) => facMois(y).filter(estCarb).reduce((s, f) => s + n(f.montantTTC), 0);
+  const entretienMois = (y) => facMois(y).filter((f) => FP.estEntretien && FP.estEntretien(f)).reduce((s, f) => s + n(f.montantTTC), 0);
+  const dateAmende = (a) => (a.dateRecu || a.date || a.dateInfraction || '').slice(0, 7);
+  const amendesMois = (y) => amendes.filter((a) => dateAmende(a) === y);
+
+  const pct = (val, prev) => (prev > 0 ? Math.round(((val - prev) / prev) * 100) : null);
+  const kpi = (fn) => { const val = fn(ym), prev = fn(ymPrev); return { val: Math.round(val * 100) / 100, prev: Math.round(prev * 100) / 100, delta: pct(val, prev) }; };
+  const kpis = {
+    coutTotal: kpi(coutTotal),
+    carburant: kpi(carbMois),
+    entretien: kpi(entretienMois),
+    amendesRecues: (function () { const val = amendesMois(ym).length, prev = amendesMois(ymPrev).length; return { val: val, prev: prev, delta: pct(val, prev) }; })(),
+  };
+
+  const SEUIL = 60;
+  const jr = (d) => (FP.joursRestants ? FP.joursRestants(d) : null);
+  const attention = [];
+  const ctList = actifs.filter((v) => v.prochainCT && v.prochainCT !== '\u2014' && !(FP.ctIgnored && FP.ctIgnored(v)))
+    .map((v) => ({ v: v, j: jr(v.prochainCT) })).filter((x) => x.j != null && x.j >= 0 && x.j <= SEUIL).sort((a, b) => a.j - b.j);
+  if (ctList.length) attention.push({ type: 'ct', pill: 'amber', titre: ctList.length + ' contr\u00f4le' + (ctList.length > 1 ? 's' : '') + ' technique' + (ctList.length > 1 ? 's' : '') + ' \u00e0 pr\u00e9voir', detail: ctList.slice(0, 3).map((x) => (x.v.immat || '?') + ' (dans ' + x.j + ' j)').join(' \u00b7 '), items: ctList.map((x) => ({ immat: x.v.immat, id: x.v.id, jours: x.j })) });
+  const lldList = actifs.map((v) => { let fin = null; try { const c = FP.leasingContrat && FP.leasingContrat(v.immat); fin = (c && FP.leasingEcheance) ? FP.leasingEcheance(c) : null; } catch (e) {} return { v: v, fin: fin, j: fin ? jr(fin) : null }; })
+    .filter((x) => x.j != null && x.j >= 0 && x.j <= SEUIL).sort((a, b) => a.j - b.j);
+  if (lldList.length) attention.push({ type: 'lld', pill: 'blue', titre: lldList.length + ' restitution' + (lldList.length > 1 ? 's' : '') + ' LLD \u00e0 venir', detail: lldList.slice(0, 3).map((x) => (x.v.immat || '?') + ' (dans ' + x.j + ' j)').join(' \u00b7 '), items: lldList.map((x) => ({ immat: x.v.immat, id: x.v.id, jours: x.j })) });
+  const assurMap = (S.assuranceEcheance && typeof S.assuranceEcheance === 'object') ? S.assuranceEcheance : {};
+  const assurList = [];
+  actifs.forEach((v) => { try { let rec = null; const ik = FP.normImmat ? FP.normImmat(v.immat) : v.immat; Object.keys(assurMap).forEach((kk) => { if ((FP.normImmat ? FP.normImmat(kk) : kk) === ik) rec = assurMap[kk]; }); const fin = rec && rec.fin; const j = fin ? jr(fin) : null; if (j != null && j >= 0 && j <= SEUIL) assurList.push({ immat: v.immat, id: v.id, jours: j }); } catch (e) {} });
+  if (assurList.length) { assurList.sort((a, b) => a.jours - b.jours); attention.push({ type: 'assurance', pill: 'amber', titre: assurList.length + ' assurance' + (assurList.length > 1 ? 's' : '') + ' \u00e0 renouveler', detail: assurList.slice(0, 3).map((x) => (x.immat || '?') + ' (dans ' + x.jours + ' j)').join(' \u00b7 '), items: assurList }); }
+  let anos = []; try { anos = (FP.anomalies && FP.anomalies.build) ? FP.anomalies.build({ factures: factures }) : []; } catch (e) {}
+  try { if (FP.ignore) anos = anos.filter((a) => !FP.ignore.has(a.id)); } catch (e) {}
+  if (anos.length) attention.push({ type: 'anomalie', pill: 'red', titre: anos.length + ' anomalie' + (anos.length > 1 ? 's' : '') + ' financi\u00e8re' + (anos.length > 1 ? 's' : '') + ' \u00e0 v\u00e9rifier', detail: anos.slice(0, 2).map((a) => (a.vehImmat ? a.vehImmat + ' \u00b7 ' : '') + a.titre).join(' \u00b7 '), items: anos });
+  const aPayer = amendes.filter((a) => FP.estAPayer && FP.estAPayer(a));
+  const duTotal = aPayer.reduce((s, a) => s + (FP.montantDu ? n(FP.montantDu(a)) : n(a.montant)), 0);
+  if (aPayer.length) attention.push({ type: 'amende', pill: 'red', titre: aPayer.length + ' amende' + (aPayer.length > 1 ? 's' : '') + ' \u00e0 payer', detail: (FP.euro ? FP.euro(duTotal) : Math.round(duTotal) + ' \u20ac') + ' d\u00fb', items: aPayer.map((a) => ({ id: a.id, montant: FP.montantDu ? FP.montantDu(a) : a.montant })), montant: duTotal });
+
+  const faits = [];
+  const entreeMap = (S.vehEntree && typeof S.vehEntree === 'object') ? S.vehEntree : {};
+  const entres = [];
+  actifs.forEach((v) => { const d = entreeMap[v.id] || entreeMap[v.immat]; if (d && String(d).slice(0, 7) === ym) entres.push(v); });
+  if (entres.length) faits.push({ ic: '\ud83d\ude97', txt: entres.length + ' v\u00e9hicule' + (entres.length > 1 ? 's' : '') + ' entr\u00e9' + (entres.length > 1 ? 's' : '') + ' dans la flotte : ' + entres.slice(0, 3).map((v) => (v.marque ? (v.marque + ' ' + (v.modele || '')).trim() : v.immat)).join(', ') });
+  const consoByVeh = {};
+  facMois(ym).filter(estCarb).forEach((f) => { const k = FP.normImmat ? FP.normImmat(f.vehiculeImmat) : f.vehiculeImmat; if (!k) return; consoByVeh[k] = (consoByVeh[k] || 0) + n(f.montantTTC); });
+  const topK = Object.keys(consoByVeh).sort((a, b) => consoByVeh[b] - consoByVeh[a])[0];
+  if (topK) { const vv = FP.vehByImmat ? FP.vehByImmat(topK) : null; faits.push({ ic: '\u26fd', txt: 'V\u00e9hicule le plus consommateur ce mois : ' + ((vv && vv.immat) || topK) + ' (' + (FP.euro ? FP.euro(consoByVeh[topK]) : Math.round(consoByVeh[topK]) + ' \u20ac') + ')' }); }
+  try { const rdv = (S.vehRdvGarage && typeof S.vehRdvGarage === 'object') ? S.vehRdvGarage : {}; const nbRev = Object.keys(rdv).filter((k) => rdv[k] && rdv[k].fait && String(rdv[k].faitLe || '').slice(0, 7) === ym).length; if (nbRev) faits.push({ ic: '\u2705', txt: nbRev + ' r\u00e9vision' + (nbRev > 1 ? 's' : '') + ' cl\u00f4tur\u00e9e' + (nbRev > 1 ? 's' : '') + ' ce mois' }); } catch (e) {}
+
+  const comp = [];
+  (function () { const p = ym.split('-').map(Number); for (let k = 2; k >= 0; k--) { const d = new Date(p[0], (p[1] - 1) - k, 1); const yy = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); comp.push({ ym: yy, label: d.toLocaleDateString('fr-FR', { month: 'short' }), val: Math.round(coutTotal(yy)) }); } })();
+  const nbAnoRed = anos.filter((a) => a.severite === 'red').length;
+
+  return {
+    ym: ym, mois: moisFr.charAt(0).toUpperCase() + moisFr.slice(1),
+    societe: (FP.activeSociete ? FP.activeSociete() : 'PXP'),
+    nomSociete: (function () { try { return (S.societe && S.societe.nom) || ''; } catch (e) { return ''; } })(),
+    genereLe: today.toISOString().slice(0, 10),
+    nbVehicules: actifs.length, nbConducteurs: conducteurs.length,
+    kpis: kpis, attention: attention, faits: faits, comparo: comp,
+    statsBrutes: {
+      mois: moisFr, nbVehicules: actifs.length,
+      coutTotal: kpis.coutTotal.val, deltaCout: kpis.coutTotal.delta,
+      carburant: kpis.carburant.val, entretien: kpis.entretien.val,
+      amendesRecues: kpis.amendesRecues.val, amendesAPayer: aPayer.length, montantDuAmendes: Math.round(duTotal),
+      ctAVenir: ctList.length, lldAVenir: lldList.length, assurancesAVenir: assurList.length,
+      anomalies: anos.length, anomaliesGraves: nbAnoRed, vehiculesEntres: entres.length,
+      comparo: comp.map((c) => ({ mois: c.label, cout: c.val })),
+    },
+  };
+};
 // ⚠️ INSERTION FACTURE TOLÉRANTE aux colonnes optionnelles (source/categorie/conducteur) — celles-ci
 // n'existent qu'après la migration `supabase/factures-notes-de-frais-columns.sql`. Si la base refuse
 // une colonne inconnue (schema cache / column does not exist), on RÉESSAIE sans ces colonnes → la
