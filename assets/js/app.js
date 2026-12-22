@@ -449,40 +449,75 @@ const FP = {
 // Les montants changent chaque année. Ne s'applique qu'aux véhicules de tourisme (VP).
 // Vérifié : un véhicule à 100 g CO2 (WLTP) = 213 € en 2026 ; 150 g = 1 733 €.
 /*<tvs>*/
-FP.TVS_ANNEE = 2026;
-// Barème WLTP 2026 : tarif marginal par g/km (cumulatif par tranches)
-FP.TVS_CO2_BAREME = [
-  { jusqua: 4,        taux: 0 },
-  { jusqua: 45,       taux: 1 },
-  { jusqua: 53,       taux: 2 },
-  { jusqua: 85,       taux: 3 },
-  { jusqua: 105,      taux: 4 },
-  { jusqua: 125,      taux: 10 },
-  { jusqua: 145,      taux: 50 },
-  { jusqua: 165,      taux: 60 },
-  { jusqua: Infinity, taux: 65 },
-];
-FP.tvsCo2 = (co2) => {
+// ⚠️⚠️ BARÈMES FISCAUX PAR ANNÉE (une entrée par année de taxe) — pour que Parc Pilot avance SEUL d'une
+// année à l'autre sans intervention dans le code. 2026 = valeurs OFFICIELLES
+// (entreprendre.service-public.gouv.fr/vosdroits/F22203), CONSERVÉES À L'IDENTIQUE (recalcul de l'historique
+// inchangé). ⚠️ RÈGLE « ne jamais inventer » : une année sans barème CONFIRMÉ (ex. 2027 tant que la loi de
+// finances n'est pas publiée) n'a AUCUNE valeur ici → on applique, en ESTIMATION, le dernier barème confirmé
+// ET on le SIGNALE (tvsDetail.baremeAConfirmer = true). Jamais un barème périmé appliqué en silence.
+FP.TVS_BAREMES = {
+  2026: {
+    confirme: true,
+    // Barème WLTP 2026 : tarif marginal par g/km (cumulatif par tranches).
+    co2: [
+      { jusqua: 4,        taux: 0 },
+      { jusqua: 45,       taux: 1 },
+      { jusqua: 53,       taux: 2 },
+      { jusqua: 85,       taux: 3 },
+      { jusqua: 105,      taux: 4 },
+      { jusqua: 125,      taux: 10 },
+      { jusqua: 145,      taux: 50 },
+      { jusqua: 165,      taux: 60 },
+      { jusqua: Infinity, taux: 65 },
+    ],
+    // Taxe polluants atmosphériques 2026 : cat. 1 (essence/hybride/gaz Euro 5/6) = 130 €, « les plus polluants » = 650 €.
+    polluantCat1: 130, polluantMax: 650, seuilEuro: 2011,
+  },
+  // 2027 : bascule au 01/01/2027 (perte de la tranche 0 €, seuils WLTP décalés, hausse polluants ~160/800 €).
+  // Valeurs NON encore confirmées (loi de finances 2027) → laissées VIDES : l'appli signale « à confirmer »
+  // et applique le dernier barème confirmé en ESTIMATION, sans jamais inventer de montant.
+  2027: { confirme: false, co2: null, polluantCat1: null, polluantMax: null, seuilEuro: null },
+};
+// Année de taxe COURANTE — DYNAMIQUE (avance toute seule au 1er janvier). (Repli 2026 si Date indispo.)
+FP.TVS_ANNEE = (function () { try { return new Date().getFullYear(); } catch (e) { return 2026; } })();
+// Barème applicable pour une année : le sien s'il est confirmé, sinon le DERNIER barème confirmé (≤ année si
+// possible) + drapeau `aConfirmer`. Renvoie { annee, bareme, aConfirmer, baremeAnnee }.
+FP.tvsBareme = (annee) => {
+  const an = Number(annee) || FP.TVS_ANNEE;
+  const b = FP.TVS_BAREMES[an];
+  if (b && b.confirme) return { annee: an, bareme: b, aConfirmer: false, baremeAnnee: an };
+  const confirmes = Object.keys(FP.TVS_BAREMES).map(Number).filter(y => FP.TVS_BAREMES[y] && FP.TVS_BAREMES[y].confirme).sort((a, c) => a - c);
+  let ref = null; confirmes.forEach(y => { if (y <= an) ref = y; });
+  if (ref == null) ref = confirmes.length ? confirmes[confirmes.length - 1] : null;
+  return { annee: an, bareme: (ref != null ? FP.TVS_BAREMES[ref] : null), aConfirmer: true, baremeAnnee: ref };
+};
+// Compat : alias du barème CO2 de l'année courante (anciens appels éventuels).
+FP.TVS_CO2_BAREME = ((FP.tvsBareme(FP.TVS_ANNEE).bareme) || FP.TVS_BAREMES[2026]).co2;
+FP.tvsCo2 = (co2, annee) => {
+  const bar = ((FP.tvsBareme(annee).bareme) || FP.TVS_BAREMES[2026]).co2 || [];
   let total = 0, prev = 0;
-  for (const b of FP.TVS_CO2_BAREME) {
+  for (const b of bar) {
     if (co2 > prev) { total += (Math.min(co2, b.jusqua) - prev) * b.taux; prev = b.jusqua; }
     else break;
   }
   return Math.round(total);
 };
-// Taxe annuelle sur les émissions de polluants atmosphériques — barème OFFICIEL 2026
-// (source : entreprendre.service-public.gouv.fr/vosdroits/F22203) :
+// Taxe annuelle sur les émissions de polluants atmosphériques (selon énergie + barème de l'année de taxe) :
 //  - Catégorie E : électrique / hydrogène → 0 €
-//  - Catégorie 1 : essence, hybride, gaz conformes Euro 5/6 (1re immat ≳ 2011) → 130 €
-//  - « Les plus polluants » : tout le reste (TOUS les diesels, essence/hybride antérieurs) → 650 €
-// (Passe à 160 € / 800 € en 2027.) `anneeImmat` = année de 1re mise en circulation si connue.
-FP.tvsPolluant = (carburant, anneeImmat) => {
+//  - Catégorie 1 : essence, hybride, gaz Euro 5/6 (1re immat ≥ seuil) → polluantCat1
+//  - « Les plus polluants » : tout le reste (diesels, essence/hybride antérieurs) → polluantMax
+// `anneeImmat` = année de 1re mise en circulation ; `anneeTaxe` = année de taxe (barème appliqué).
+FP.tvsPolluant = (carburant, anneeImmat, anneeTaxe) => {
+  const bar = FP.tvsBareme(anneeTaxe).bareme || FP.TVS_BAREMES[2026];
+  const cat1 = (bar.polluantCat1 != null) ? bar.polluantCat1 : 130;
+  const max = (bar.polluantMax != null) ? bar.polluantMax : 650;
+  const seuil = (bar.seuilEuro != null) ? bar.seuilEuro : 2011;
   const c = (carburant || '').toLowerCase();
   if (/lectri|hydrog/.test(c)) return 0;                 // Catégorie E
-  if (/diesel|gazole|gas-?oil/.test(c)) return 650;      // diesel : jamais Crit'Air 1 → catégorie la + chère
+  if (/diesel|gazole|gas-?oil/.test(c)) return max;      // diesel : jamais Crit'Air 1 → catégorie la + chère
   const y = Number(anneeImmat);
-  if (Number.isFinite(y) && y > 0 && y < 2011) return 650; // essence/hybride/gaz d'avant Euro 5
-  return 130;                                            // essence/hybride/gaz Euro 5/6 (ou année inconnue → flotte récente)
+  if (Number.isFinite(y) && y > 0 && y < seuil) return max; // essence/hybride/gaz d'avant Euro 5
+  return cat1;                                            // essence/hybride/gaz Euro 5/6 (ou année inconnue → flotte récente)
 };
 // ⚠️ SOURCE UNIQUE — genre FISCAL réel d'un véhicule : 'VP' (tourisme) / 'VU' (utilitaire) / 'moto' / 'inconnu'.
 // v.categorie est un SEGMENT COMMERCIAL (Citadine/SUV/Berline/Utilitaire…), PAS le genre de la carte grise
@@ -565,6 +600,12 @@ FP.tvsDetail = (v) => {
   base.totalAnnee = (base.total != null) ? Math.round(base.total * pr.coef) : null;
   base.co2Annee = (base.co2 != null) ? Math.round(base.co2 * pr.coef) : null;
   base.polluantAnnee = (base.polluant != null) ? Math.round(base.polluant * pr.coef) : null;
+  // Année de taxe appliquée + drapeau « barème non confirmé » (ex. 2027 tant que la loi de finances n'est
+  // pas publiée) : l'UI affiche alors « barème <année> à confirmer » au lieu de présenter un montant sûr.
+  const _bi = FP.tvsBareme(FP.TVS_ANNEE);
+  base.anneeTaxe = FP.TVS_ANNEE;
+  base.baremeAConfirmer = !!_bi.aConfirmer;
+  base.baremeAnnee = _bi.baremeAnnee;
   return base;
 };
 /*</tvs>*/
