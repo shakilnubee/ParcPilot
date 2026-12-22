@@ -43,7 +43,7 @@
   function toast(m, t) { try { (FP.toast || function () {})(m, t); } catch (e) {} }
   function err(m) { try { (FP.notifyError || FP.toast || function () {})(m); } catch (e) {} }
 
-  var DOMAINE_LABEL = { facture: '🧾 Facture', amende: '🅿️ Amende', maintenance: '🔧 Maintenance', sinistre: '💥 Sinistre', assurance: '🛡️ Assurance', relance: '📣 Relance', relevekm: '📏 Relevé km', edl: '📋 État des lieux', inconnu: '❓ À qualifier' };
+  var DOMAINE_LABEL = { facture: '🧾 Facture', amende: '🅿️ Amende', maintenance: '🔧 Maintenance', sinistre: '💥 Sinistre', assurance: '🛡️ Assurance', leasing: '📑 Leasing', relance: '📣 Relance', relevekm: '📏 Relevé km', edl: '📋 État des lieux', inconnu: '❓ À qualifier' };
   // Libellé DÉTAILLÉ de l'action (ligne « Action : … » du détail).
   var ACTION_LABEL = {
     facture_saisir: 'Saisir la facture (formulaire de scan)',
@@ -76,6 +76,12 @@
     if (it && it.domaine === 'assurance') {
       var ra0 = it.dossier_ref || {};
       return ra0.plaque ? '🛡️ Enregistrer l’assurance' : '↗ Ouvrir le dossier';
+    }
+    // LEASING : un contrat / une offre de leasing avec véhicule identifié → on ouvre le FORMULAIRE LLD
+    // prérempli (loyer, durée, forfait km, dates lus du PDF) ; l'utilisateur vérifie puis enregistre.
+    if (it && it.domaine === 'leasing') {
+      var rl0 = it.dossier_ref || {};
+      return rl0.plaque ? '📑 Enregistrer le contrat de leasing' : '↗ Ouvrir le dossier';
     }
     switch (it && it.action) {
       case 'facture_saisir': { var _p = A.prestataireDeFacture(it); return _p ? ('📂 Vérifier dans ' + _p.nom) : '🧾 Vérifier la facture'; }
@@ -1033,6 +1039,7 @@
     if (it.domaine === 'amende') return (it.action === 'amende_payee') ? A.verifierAmendeJustif(host, it) : A.verifierAmende(host, it);
     if (it.domaine === 'sinistre') return A.verifierSinistre(host, it);
     if (it.domaine === 'assurance' && it.dossier_ref && it.dossier_ref.plaque) return A.verifierAssurance(host, it);
+    if (it.domaine === 'leasing' && it.dossier_ref && it.dossier_ref.plaque) return A.verifierLeasing(host, it);
     return A.confirmer(host, it);
   };
 
@@ -1051,6 +1058,23 @@
     try { sessionStorage.setItem('fp_gmailassur', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }
     try { location.href = 'vehicules.html?gmailassur=' + encodeURIComponent(it.id); }
+    catch (e) { err('Navigation impossible.'); }
+  };
+
+  // LEASING (contrat / offre LLD) : ouvre contrats.html → FORMULAIRE LLD prérempli (parseur déterministe +
+  // repli IA : loyer, durée, forfait km, dates) + PDF attaché. L'utilisateur VÉRIFIE puis enregistre
+  // (parcours existant saveLocAdd). Le mail passe « traité » seulement au moment de l'enregistrement réel.
+  // Sans PDF ou sans plaque → ouverture honnête du dossier.
+  A.verifierLeasing = function (host, it) {
+    var ref = it.dossier_ref || {};
+    var cls = A.classerPieces(it);
+    if (cls.aucun || cls.factureIdx == null) return A.confirmer(host, it);
+    var pj = (it.pieces || [])[cls.factureIdx];
+    if (!pj || !pj.attachmentId || !it.message_id || !ref.plaque) return A.confirmer(host, it);
+    var payload = { avId: it.id, societe: A.societeDe(it), plaque: ref.plaque, messageId: it.message_id, attachmentId: pj.attachmentId, filename: pj.filename || 'contrat-leasing.pdf' };
+    try { sessionStorage.setItem('fp_gmaillease', JSON.stringify(payload)); }
+    catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+    try { location.href = 'contrats.html?gmaillease=' + encodeURIComponent(it.id); }
     catch (e) { err('Navigation impossible.'); }
   };
 
