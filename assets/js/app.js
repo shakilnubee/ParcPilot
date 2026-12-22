@@ -3470,6 +3470,61 @@ FP.docTypes = (function () {
     return null;
   }
   function canon(key) { const r = get(key); return r ? r.k : ''; }
+  // DESTINATION par type (Phase 3) : où un document de ce type s'enregistre, et avec quel formulaire.
+  // SOURCE UNIQUE du routage « mail → bon parcours » (et plus tard fiches/exports). `module` = brique
+  // métier, `form` = le sous-parcours à ouvrir prérempli. null = pas de parcours dédié (ouverture libre).
+  const DEST = {
+    // Assurance
+    'attestation-assurance': { module: 'vehicule-doc', form: 'document' },
+    'contrat-assurance': { module: 'assurance', form: 'contrat' },
+    'avenant-assurance': { module: 'assurance', form: 'avenant' },
+    'avis-echeance-prime': { module: 'assurance', form: 'prime' },
+    'resiliation-assurance': { module: 'assurance', form: 'resiliation' },
+    // Leasing / contrats
+    'contrat-leasing': { module: 'leasing', form: 'contrat' },
+    'contrat-location': { module: 'leasing', form: 'contrat' },
+    'avenant-leasing': { module: 'leasing', form: 'avenant' },
+    'facture-loyer': { module: 'facture', form: 'scan' },
+    'restitution-lld': { module: 'vehicule-doc', form: 'document' },
+    // Véhicule (administratif)
+    'carte-grise': { module: 'vehicule-doc', form: 'document' },
+    'controle-technique': { module: 'maintenance', form: 'ct' },
+    'code-cession': { module: 'vehicule-doc', form: 'document' },
+    'etat-des-lieux': { module: 'edl', form: 'document' },
+    'photo-vehicule': { module: 'vehicule-doc', form: 'document' },
+    // Entretien & réparation
+    'facture-entretien': { module: 'facture', form: 'scan' },
+    'devis-entretien': { module: 'vehicule-doc', form: 'document' },
+    'ordre-reparation': { module: 'vehicule-doc', form: 'document' },
+    'rdv-garage': { module: 'maintenance', form: 'rdv' },
+    // Carburant & péage
+    'releve-carburant': { module: 'facture', form: 'scan' },
+    'releve-peage': { module: 'facture', form: 'scan' },
+    'facture-carburant': { module: 'facture', form: 'scan' },
+    // Amendes
+    'avis-amende': { module: 'amende', form: 'scan' },
+    'avis-majoration': { module: 'amende', form: 'scan' },
+    'justificatif-paiement': { module: 'amende', form: 'justificatif' },
+    // Sinistres
+    'constat': { module: 'sinistre', form: 'piece' },
+    'rapport-expertise': { module: 'sinistre', form: 'piece' },
+    'prise-en-charge': { module: 'sinistre', form: 'piece' },
+    'devis-reparation': { module: 'sinistre', form: 'devis' },
+    'courrier-assureur': { module: 'sinistre', form: 'piece' },
+    // Achat / Vente
+    'facture-achat': { module: 'vehicule-doc', form: 'document' },
+    'bon-commande': { module: 'vehicule-doc', form: 'document' },
+    'facture-vente': { module: 'vehicule-doc', form: 'document' },
+    // Conducteurs
+    'permis': { module: 'conducteur-doc', form: 'document' },
+    'carte-identite': { module: 'conducteur-doc', form: 'document' },
+    'titre-sejour': { module: 'conducteur-doc', form: 'document' },
+    // Fiscalité
+    'avis-tvs': { module: 'fiscalite', form: 'document' },
+    'justificatif-fiscal': { module: 'fiscalite', form: 'document' },
+    // Autres → pas de parcours dédié
+  };
+  function dest(key) { const c = canon(key); return (c && DEST[c]) ? DEST[c] : null; }
   function label(key) { const r = get(key); return r ? r.label : ''; }
   function icon(key) { const r = get(key); return r ? r.ic : ''; }
   function all(familyKeys) {
@@ -3494,7 +3549,7 @@ FP.docTypes = (function () {
     });
     return html;
   }
-  return { get, canon, label, icon, all, optionsHtml, FAMILIES: FP.DOC_TYPES };
+  return { get, canon, dest, label, icon, all, optionsHtml, FAMILIES: FP.DOC_TYPES };
 })();
 /*</doctypes>*/
 
