@@ -3347,6 +3347,55 @@ FP.amendePlaque = (a) => {
 // reparation). À utiliser PARTOUT (carnet fiche, page Entretiens, coût véhicule, budget, alertes) — sinon
 // une facture typée « reparation » (sans accent) apparaît sur un écran et pas sur l'autre.
 FP.estEntretien = (f) => { const t = ((f && f.type) || '').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim(); return t === 'entretien' || t === 'reparation'; };
+/*<interventions>*/
+// ⚠️ LOT 0 Factures/Scan — TAXONOMIE PARTAGÉE des types d'intervention (SOURCE UNIQUE). Une facture
+// d'entretien/réparation peut porter PLUSIEURS interventions (colonne jsonb factures.interventions).
+// `syn` = synonymes (NFD, minuscule) pour l'auto-détection au scan (Lot 5). Des types personnalisés
+// par société s'ajouteront plus tard — toujours via ce registre (jamais une 2ᵉ liste maison).
+FP.INTERVENTION_TYPES = [
+  { key: 'revision',      label: 'Révision / vidange',          syn: ['revision', 'vidange', 'entretien periodique', 'entretien constructeur', 'service', 'huile moteur'] },
+  { key: 'pneus',         label: 'Pneumatiques',                syn: ['pneu', 'pneumatique', 'train de pneus', 'monte', 'gomme'] },
+  { key: 'freinage',      label: 'Freinage',                    syn: ['frein', 'plaquette', 'disque', 'etrier', 'machoire'] },
+  { key: 'distribution',  label: 'Distribution',                syn: ['distribution', 'courroie', 'chaine de distribution', 'galet', 'kit distribution'] },
+  { key: 'amortisseurs',  label: 'Amortisseurs / suspension',   syn: ['amortisseur', 'suspension', 'triangle', 'rotule', 'silentbloc', 'biellette'] },
+  { key: 'embrayage',     label: 'Embrayage',                   syn: ['embrayage', 'volant moteur', 'butee', 'kit embrayage'] },
+  { key: 'batterie',      label: 'Batterie / démarrage',        syn: ['batterie', 'demarreur', 'alternateur', 'demarrage'] },
+  { key: 'climatisation', label: 'Climatisation',               syn: ['clim', 'climatisation', 'recharge gaz', 'compresseur clim'] },
+  { key: 'echappement',   label: 'Échappement',                 syn: ['echappement', 'pot catalytique', 'catalyseur', 'fap', 'silencieux'] },
+  { key: 'carrosserie',   label: 'Carrosserie',                 syn: ['carrosserie', 'peinture', 'choc', 'aile', 'pare-choc', 'parechoc', 'debosselage'] },
+  { key: 'vitrage',       label: 'Vitrage / pare-brise',        syn: ['pare-brise', 'parebrise', 'vitre', 'vitrage', 'lunette', 'retroviseur'] },
+  { key: 'electrique',    label: 'Électrique / électronique',   syn: ['electrique', 'electronique', 'faisceau', 'capteur', 'calculateur', 'ampoule', 'eclairage'] },
+  { key: 'geometrie',     label: 'Géométrie / parallélisme',    syn: ['geometrie', 'parallelisme', 'train avant', 'equilibrage'] },
+  { key: 'diagnostic',    label: 'Diagnostic / recherche de panne', syn: ['diagnostic', 'diag', 'recherche de panne', 'valise', 'voyant'] },
+  { key: 'autre',         label: 'Autre',                       syn: [] }
+];
+// Libellé lisible d'un type d'intervention (clé → label ; repli = la clé telle quelle pour un type
+// personnalisé société). SOURCE UNIQUE d'affichage des types.
+FP.interventionLabel = (key) => {
+  const k = String(key || '').toLowerCase().trim();
+  const hit = FP.INTERVENTION_TYPES.find((t) => t.key === k);
+  return hit ? hit.label : (key ? String(key) : 'Autre');
+};
+// ⚠️ SOURCE UNIQUE de lecture des interventions d'une facture. Normalise TOUJOURS vers un tableau
+// d'objets { type, libelle, montantHT, montantTTC }. null/undefined/non-tableau → [] (rétro-compat :
+// les 501 factures existantes n'ont pas la colonne). Robuste si un élément est une simple chaîne.
+FP.factureInterventions = (f) => {
+  const raw = f && f.interventions;
+  if (!Array.isArray(raw)) return [];
+  const num = (x) => { const v = Number(x); return Number.isFinite(v) ? v : null; };
+  return raw.map((it) => {
+    if (it == null) return null;
+    if (typeof it === 'string') return { type: it.toLowerCase().trim() || 'autre', libelle: '', montantHT: null, montantTTC: null };
+    if (typeof it !== 'object') return null;
+    return {
+      type: String(it.type || 'autre').toLowerCase().trim() || 'autre',
+      libelle: String(it.libelle || it.label || '').trim(),
+      montantHT: num(it.montantHT),
+      montantTTC: num(it.montantTTC)
+    };
+  }).filter(Boolean);
+};
+/*</interventions>*/
 // ⚠️ « VRAIE révision » — SOURCE UNIQUE pour la DATE de « dernière révision ». Une révision = entretien
 // PÉRIODIQUE / vidange (huile moteur/boîte, révision constructeur, service). PAS un pneu seul, une
 // géométrie/parallélisme, une clim, des freins, une suspension… : ce sont des entretiens (type
