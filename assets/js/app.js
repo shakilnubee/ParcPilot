@@ -22373,17 +22373,41 @@ FP.exportBackup = async function () {
   if (!(FP.isCEO && FP.isCEO())) { alert('La sauvegarde complète est réservée au CEO.'); return; }
   if (!(FP.supabase && FP.db)) { alert('Connexion requise pour exporter.'); return; }
   // Toutes les tables de données (RLS → seules les lignes de ta/tes société(s) sont renvoyées).
-  const tables = ['vehicules', 'amendes', 'factures', 'conducteurs', 'documents', 'emprunts', 'total_conso', 'ulys_conso', 'app_settings'];
+  // total_conso_tx = détail daté des consommations (indispensable à une VRAIE sauvegarde complète).
+  const tables = ['vehicules', 'amendes', 'factures', 'conducteurs', 'documents', 'emprunts', 'total_conso', 'total_conso_tx', 'ulys_conso', 'app_settings'];
   const out = { app: 'Parc Pilot', type: 'sauvegarde-complete', exportedAt: new Date().toISOString(), counts: {} };
+  // ⚠️ ANTI-PERTE (audit V2027 — P0) : une sauvegarde PARTIELLE ne doit JAMAIS passer pour complète.
+  // Avant, une table en erreur renvoyait [] EN SILENCE (faux filet), et au-delà de 1000 lignes une table
+  // était SILENCIEUSEMENT tronquée (pas de pagination). On PAGINE (helper canonique FP.selectAllPaged
+  // qui boucle par pages de 1000) ET on PROPAGE l'erreur ; toute table en échec est signalée au CEO.
+  const errs = [];
   for (const t of tables) {
-    try { const r = await FP.supabase.from(t).select('*'); out[t] = (r && r.data) || []; out.counts[t] = out[t].length; }
-    catch (e) { out[t] = []; out.counts[t] = 0; }
+    try {
+      const r = (FP.selectAllPaged
+        ? await FP.selectAllPaged(t, null, null)       // paginé + { data, error }
+        : await FP.supabase.from(t).select('*'));
+      if (r && r.error) errs.push(t + ' : ' + ((r.error && r.error.message) || r.error));
+      out[t] = (r && r.data) || [];
+      out.counts[t] = out[t].length;
+    } catch (e) { errs.push(t + ' : ' + ((e && (e.message || e)) || 'erreur')); out[t] = []; out.counts[t] = 0; }
   }
-  try { out.reglages = FP.settings.get(); } catch (e) {}
+  try { out.reglages = FP.settings.get(); } catch (e) { errs.push('reglages : ' + ((e && (e.message || e)) || 'erreur')); }
+  if (errs.length) {
+    // Sauvegarde incomplète : on PRÉVIENT, on marque le fichier « INCOMPLET » et on demande confirmation.
+    out.incomplete = true; out.errors = errs;
+    const liste = errs.join('\n');
+    let go = true;
+    try {
+      if (FP.confirm) go = await FP.confirm('⚠️ Sauvegarde INCOMPLÈTE — ' + errs.length + ' table(s) n\'ont pas pu être lues :\n\n' + liste + '\n\nTélécharger quand même le fichier partiel (il sera marqué « INCOMPLET ») ?');
+      else { alert('⚠️ Sauvegarde incomplète :\n' + liste); }
+    } catch (e) {}
+    if (!go) { try { if (FP.notifyError) FP.notifyError('Sauvegarde annulée (incomplète).'); } catch (e) {} return null; }
+    try { if (FP.notifyError) FP.notifyError('⚠️ Sauvegarde téléchargée mais INCOMPLÈTE (' + errs.length + ' table(s) en erreur).'); } catch (e) {}
+  }
   const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `parc-pilot-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `parc-pilot-sauvegarde${out.incomplete ? '-INCOMPLET' : ''}-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   return out;
