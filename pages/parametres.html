@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Paramètres — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222g">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261222e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261222g"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222g">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -411,7 +411,11 @@
       </div>
 
       <!-- Assistant « Nouveau client » (société + compte admin en une fois) — CEO -->
-      <div id="nc-modal" style="position:fixed;inset:0;background:rgba(15,30,61,.5);display:none;align-items:center;justify-content:center;z-index:80;padding:1rem">
+      <!-- ⚠️ Fermé par une CLASSE `!important` (nc-hidden), pas seulement par un style inline : l'init de la
+           page (rendu/normalisation des sections) peut effacer un `display:none` inline → la modale
+           apparaissait alors toute seule en ouvrant l'onglet Société. La classe résiste à ça. -->
+      <style>#nc-modal.nc-hidden{display:none!important}</style>
+      <div id="nc-modal" class="nc-hidden" style="position:fixed;inset:0;background:rgba(15,30,61,.5);display:none;align-items:center;justify-content:center;z-index:80;padding:1rem">
         <div style="background:#fff;border-radius:1rem;max-width:480px;width:100%;max-height:90vh;overflow:auto;padding:1.2rem 1.3rem" onclick="event.stopPropagation()">
           <div class="flex items-center justify-between mb-2">
             <h3 class="font-bold text-slate-900 text-lg flex items-center gap-2"><i data-lucide="building-2" class="w-5 h-5" style="color:var(--fp-accent)"></i> Nouveau client</h3>
@@ -1049,8 +1053,8 @@
 <!-- Toast -->
 <div class="toast" id="toast">Enregistré ✓</div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222e"></script>
-<script src="../assets/js/supabase-client.js?v=20261222e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222g"></script>
+<script src="../assets/js/supabase-client.js?v=20261222g"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1066,10 +1070,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261222e"></script>
+<script src="../assets/js/app.min.js?v=20261222g"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -1799,7 +1803,7 @@
     // Rattacher la modale directement au <body> : garantit le centrage plein écran même si un ancêtre
     // porte un `transform` (qui, sinon, redéfinit le point d'ancrage d'un position:fixed → modale décalée).
     try { if (m.parentElement !== document.body) document.body.appendChild(m); } catch (e) {}
-    m.style.display = 'flex';
+    m.classList.remove('nc-hidden'); m.style.display = 'flex';
     const n = document.getElementById('nc-nom'); if (n) n.focus();
     if (window.lucide) lucide.createIcons();
   }
@@ -1807,7 +1811,7 @@
   (function ncWizard(){
     const m = document.getElementById('nc-modal'); if (!m) return;
     const g = id => document.getElementById(id);
-    const close = () => { m.style.display = 'none'; };
+    const close = () => { m.classList.add('nc-hidden'); m.style.display = 'none'; };
     const setSt = (msg, ok) => { const el = g('nc-status'); if (el) { el.textContent = msg || ''; el.style.color = ok ? '#059669' : '#DC2626'; } };
     if (g('nc-close')) g('nc-close').addEventListener('click', close);
     if (g('nc-cancel')) g('nc-cancel').addEventListener('click', close);
@@ -3807,7 +3811,13 @@
 //  ?pp=users           → va à « Utilisateurs & accès »
 (function(){
   try {
-    var pp = new URLSearchParams(location.search).get('pp'); if (!pp) return;
+    var params = new URLSearchParams(location.search);
+    var pp = params.get('pp'); if (!pp) return;
+    // ⚠️ RETRAIT IMMÉDIAT de ?pp de l'URL : l'action (ouvrir l'assistant / aller à Utilisateurs) ne doit se
+    // produire QU'UNE fois. Sans ça, le paramètre restait dans l'URL et la boucle act() rouvrait la modale
+    // « Nouveau client » dès qu'on ouvrait l'onglet Société (le bouton apparaissait enfin) ET à chaque
+    // rafraîchissement. Consulter / créer une société sont désormais deux actions distinctes.
+    try { params.delete('pp'); var qs = params.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } catch(e){}
     var tries = 0;
     (function act(){
       tries++;
@@ -3818,7 +3828,7 @@
         var u = document.getElementById('users-admin');
         if (u && u.offsetParent !== null) { try { u.scrollIntoView({behavior:'smooth',block:'start'}); } catch(e){} return; }
       }
-      if (tries < 30) setTimeout(act, 200);   // attend que le rôle (app.js async) ait affiché les blocs CEO
+      if (tries < 15) setTimeout(act, 200);   // borne réduite : attend que le rôle (app.js async) ait affiché les blocs CEO
     })();
   } catch(e){}
 })();
