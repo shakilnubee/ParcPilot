@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Rapport mensuel — Parc Pilot</title>
@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222e">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="../assets/js/lucide.min.js?v=20261222d"></script>
+<script defer src="../assets/js/lucide.min.js?v=20261222e"></script>
 <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222e">
 <style>
   .rap-head{background:linear-gradient(135deg,#0F1E3D 0%,#1B3362 100%);color:#fff;border-radius:18px;padding:22px 24px;margin-bottom:16px;position:relative;overflow:hidden}
   .rap-head::after{content:"";position:absolute;right:-40px;top:-40px;width:200px;height:200px;background:radial-gradient(circle,rgba(249,115,22,.28),transparent 68%)}
@@ -65,7 +65,35 @@
   .bar-l{font-size:11px;color:var(--fp-muted,#64748B);font-weight:600}
   .rap-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
   .rap-empty{text-align:center;padding:40px 18px;color:var(--fp-muted,#64748B)}
-  @media(max-width:640px){ .kpis{grid-template-columns:repeat(2,1fr)} .att .go{margin-left:0;width:100%;margin-top:7px} .att{flex-wrap:wrap} }
+  /* Maquette B — cartes KPI avec liseré de couleur par poste */
+  .kpi{position:relative;overflow:hidden}
+  .kpi::before{content:"";position:absolute;left:0;top:0;height:3px;width:100%;background:var(--c,transparent)}
+  .kpi.c-orange{--c:#F97316} .kpi.c-blue{--c:#2563EB} .kpi.c-purple{--c:#7C3AED} .kpi.c-red{--c:#EF4444}
+  /* Coût complet — 2 grands totaux + postes détaillés + donut de répartition */
+  .cc-two{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .cc-big{flex:1;min-width:160px;border:1px solid var(--fp-border,#E6EAF2);border-radius:13px;padding:13px 15px;background:#FAFBFE}
+  .cc-big .lbl{font-size:11.5px;color:var(--fp-muted,#64748B);font-weight:600}
+  .cc-big .val{font-size:25px;font-weight:800;letter-spacing:-.5px;margin-top:3px;font-variant-numeric:tabular-nums}
+  .cc-big.full{border-color:#C7D2FE;background:linear-gradient(135deg,#EEF2FF,#F8FAFF)}
+  .cc-big.full .val{color:var(--fp-primary,#0F1E3D)} .cc-big.expl .val{color:var(--fp-accent,#F97316)}
+  .cc-big .sub{font-size:11px;color:var(--fp-muted,#64748B);margin-top:3px}
+  .cc-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:20px;align-items:center}
+  .cc-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--fp-border,#E6EAF2);font-size:13.5px}
+  .cc-row:last-child{border-bottom:0}
+  .cc-dot{width:10px;height:10px;border-radius:3px;flex:none}
+  .cc-row .m{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cc-tag{font-size:9.5px;font-weight:800;border-radius:9999px;padding:1px 7px;letter-spacing:.2px;white-space:nowrap}
+  .cc-tag.reel{background:#DCFCE7;color:#15803D} .cc-tag.est{background:#E0E7FF;color:#4338CA}
+  .donut-wrap{display:flex;flex-direction:column;align-items:center;gap:11px}
+  .donut{width:148px;height:148px;border-radius:50%;position:relative;flex:none}
+  .donut::after{content:"";position:absolute;inset:27px;background:var(--fp-surface,#fff);border-radius:50%}
+  .donut-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  .donut-c .t{font-size:9.5px;color:var(--fp-muted,#64748B);font-weight:700;text-transform:uppercase;letter-spacing:.4px}
+  .donut-c .v{font-size:15px;font-weight:800;color:var(--fp-primary,#0F1E3D);font-variant-numeric:tabular-nums}
+  .donut-leg{display:flex;flex-direction:column;gap:5px;font-size:12px;width:100%}
+  .donut-leg div{display:flex;align-items:center;gap:7px}
+  .donut-leg .m{margin-left:auto;font-weight:700;color:var(--fp-muted,#64748B)}
+  @media(max-width:640px){ .kpis{grid-template-columns:repeat(2,1fr)} .att .go{margin-left:0;width:100%;margin-top:7px} .att{flex-wrap:wrap} .cc-grid{grid-template-columns:1fr} }
 </style>
 <script>
 (function(){
@@ -173,8 +201,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222d"></script>
-<script src="../assets/js/supabase-client.js?v=20261222d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222e"></script>
+<script src="../assets/js/supabase-client.js?v=20261222e"></script>
 <script>/* ⚡ PERF : data.js n'est chargé QU'EN DÉMARRAGE À FROID (cache société complet → on peuple FP_DATA). */
 (function(){
   try {
@@ -187,11 +215,11 @@
       return;
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222d"><\/scr' + 'ipt>');
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222e"><\/scr' + 'ipt>');
 })();
 </script>
 <script>window.FP_PDF=1;/* jsPDF chargé à la demande via FP.ensureJsPDF (bouton PDF) */</script>
-<script src="../assets/js/app.min.js?v=20261222d"></script>
+<script src="../assets/js/app.min.js?v=20261222e"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -231,16 +259,44 @@
     if (!R) { root.innerHTML = '<div class="rap-empty">Impossible de générer le rapport.</div>'; return; }
 
     const enJeu = (R.attention.find(a => a.type === 'amende') || {}).montant || 0;
-    const kpiCard = (lbl, o, acc) => '<div class="kpi"><div class="lbl">'+esc(lbl)+'</div><div class="val'+(acc?' acc':'')+'">'
-      + (typeof o.val === 'number' && o.val > 999 ? euro(o.val) : (acc ? euro(o.val) : esc(o.val)))
+    // Maquette B : chaque carte KPI porte un liseré de couleur ; la valeur « hero » (coût d'exploitation) en orange.
+    const kpiCard = (lbl, o, color, isEuro) => '<div class="kpi '+color+'"><div class="lbl">'+esc(lbl)+'</div><div class="val'+(color==='c-orange'?' acc':'')+'">'
+      + (isEuro ? euro(o.val) : esc(o.val))
       + '</div>'+deltaHtml(o.delta)+'</div>';
 
     const kpis = '<div class="kpis">'
-      + kpiCard("Coût d'exploitation", R.kpis.coutTotal, true)
-      + kpiCard('Carburant & péages', R.kpis.carburant, true)
-      + '<div class="kpi"><div class="lbl">Entretien</div><div class="val">'+euro(R.kpis.entretien.val)+'</div>'+deltaHtml(R.kpis.entretien.delta)+'</div>'
-      + '<div class="kpi"><div class="lbl">Amendes reçues</div><div class="val">'+esc(R.kpis.amendesRecues.val)+'</div>'+deltaHtml(R.kpis.amendesRecues.delta)+'</div>'
+      + kpiCard("Coût d'exploitation", R.kpis.coutTotal, 'c-orange', true)
+      + kpiCard('Carburant & péages', R.kpis.carburant, 'c-blue', true)
+      + kpiCard('Entretien', R.kpis.entretien, 'c-purple', true)
+      + kpiCard('Amendes reçues', R.kpis.amendesRecues, 'c-red', false)
       + '</div>';
+
+    // ─── Coût complet du mois (exploitation + leasing + assurance + TVS + amendes + sinistres) ───
+    const ccColor = { exploitation:'#F97316', leasing:'#6366F1', assurance:'#0EA5E9', tvs:'#8B5CF6', amendes:'#EF4444', sinistres:'#F59E0B' };
+    let ccHtml = '';
+    if (R.coutComplet) {
+      const cc = R.coutComplet;
+      const shown = cc.postes.filter(p => p.montant > 0);
+      const tot = cc.total || 0;
+      let acc2 = 0;
+      const segs = shown.map(p => { const from = tot>0 ? acc2/tot*360 : 0; acc2 += p.montant; const to = tot>0 ? acc2/tot*360 : 0; return (ccColor[p.key]||'#94A3B8')+' '+from.toFixed(2)+'deg '+to.toFixed(2)+'deg'; });
+      const donut = (shown.length && tot > 0)
+        ? '<div class="donut-wrap"><div class="donut" style="background:conic-gradient('+segs.join(',')+')"><div class="donut-c"><div class="t">Coût complet</div><div class="v">'+euro(cc.total)+'</div></div></div>'
+          + '<div class="donut-leg">'+ shown.map(p => '<div><span class="cc-dot" style="background:'+(ccColor[p.key]||'#94A3B8')+'"></span>'+esc(p.label.replace(/\s*\(.*\)/,''))+'<span class="m">'+Math.round(p.montant/tot*100)+' %</span></div>').join('') +'</div></div>'
+        : '<div style="color:var(--fp-muted);font-size:13px;text-align:center">Aucun poste chiffré ce mois.</div>';
+      const rows = cc.postes.map(p => '<div class="cc-row"><span class="cc-dot" style="background:'+(ccColor[p.key]||'#94A3B8')+'"></span>'
+        + '<div style="min-width:0"><div>'+esc(p.label)+'</div>'+(p.note?'<div style="font-size:11px;color:var(--fp-muted)">'+esc(p.note)+'</div>':'')+'</div>'
+        + '<span class="cc-tag '+(p.nature==='reel'?'reel':'est')+'">'+(p.nature==='reel'?'réel':'estimé')+'</span>'
+        + '<span class="m">'+euro(p.montant)+'</span></div>').join('');
+      ccHtml = '<div class="rap-card"><p class="sect-t">Coût complet du mois — '+esc(R.mois)+'</p>'
+        + '<div class="cc-two">'
+          + '<div class="cc-big expl"><div class="lbl">Coût d\'exploitation</div><div class="val">'+euro(R.kpis.coutTotal.val)+'</div><div class="sub">entretien · carburant · péages · réparation</div></div>'
+          + '<div class="cc-big full"><div class="lbl">Coût complet (tout compris)</div><div class="val">'+euro(cc.total)+'</div><div class="sub">'+euro(cc.reel)+' réel · '+euro(cc.estime)+' estimé'+(cc.aDeterminer?' · '+esc(cc.aDeterminer)+' à déterminer':'')+'</div></div>'
+        + '</div>'
+        + '<div class="cc-grid"><div>'+rows+'</div>'+donut+'</div>'
+        + '<p style="font-size:11px;color:var(--fp-muted);margin-top:11px;line-height:1.5">Le <b>coût complet</b> ajoute au coût d\'exploitation les loyers de leasing, l\'assurance et la TVS (au prorata du mois), les amendes dues et le reste à charge des sinistres. Les postes « estimés » sont des charges récurrentes rattachées au mois ; un reste à charge sinistre non confirmé n\'est pas compté.</p>'
+        + '</div>';
+    }
 
     const att = R.attention.length ? R.attention.map(a =>
       '<div class="att"><div class="att-ic" style="background:'+(a.pill==='red'?'#FEE2E2':a.pill==='blue'?'#DBEAFE':'#FEF3C7')+'">'+(attIc[a.type]||'⚠️')+'</div>'
@@ -276,6 +332,7 @@
       + '<div class="rap-card"><p class="sect-t">Bilan de la période — '+esc(R.mois)+'</p>'+kpis
         + (enJeu > 0 ? '<p style="font-size:12.5px;color:var(--fp-muted);margin-top:11px">Potentiellement en jeu (amendes à payer) : <b style="color:#EF4444">'+euro(enJeu)+'</b></p>' : '')
         + '</div>'
+      + ccHtml
       + '<div class="rap-card"><p class="sect-t">Situation actuelle &amp; échéances <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--fp-muted)">— à la date du '+esc((window.FP&&FP.date)?FP.date(R.genereLe):R.genereLe)+' (pas l\'état du mois sélectionné)</span></p>'+att+'</div>'
       + '<div class="rap-card"><p class="sect-t">Coût d\'exploitation — 3 derniers mois</p>'+bars+'</div>'
       + '<p style="font-size:11.5px;color:var(--fp-muted);text-align:center;margin-top:6px;line-height:1.5">Rapport généré automatiquement à partir de vos données Parc Pilot. Les chiffres sont des estimations basées sur les factures, amendes et relevés enregistrés. L\'IA rédige la synthèse ; les montants proviennent uniquement de vos données.</p>';
@@ -345,6 +402,22 @@
       doc.setFont('helvetica','normal'); doc.setTextColor(110,120,135); T(String(c.label||'').replace(/^./, m => m.toUpperCase()), x + bw/2, baseY + 5, { align:'center' });
     });
     y = baseY + 12;
+    // Coût complet du mois (exploitation + leasing + assurance + TVS + amendes + sinistres)
+    if (R.coutComplet) {
+      const cc = R.coutComplet;
+      h2('Coût complet du mois — ' + R.mois);
+      doc.setFontSize(10);
+      cc.postes.forEach(p => {
+        if (y > 272) { doc.addPage(); y = 18; }
+        doc.setFont('helvetica','normal'); doc.setTextColor(90,100,120); T(p.label, L, y);
+        doc.setFontSize(8); doc.setTextColor(p.nature==='reel'?21:67, p.nature==='reel'?128:56, p.nature==='reel'?61:202); T(p.nature==='reel'?'réel':'estimé', L + 92, y);
+        doc.setFontSize(10); doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); T(euro(p.montant), L + 120, y); y += 6;
+      });
+      doc.setDrawColor(226,232,240); doc.line(L, y - 2, L + 140, y - 2); y += 2;
+      doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); T('Coût complet (tout compris)', L, y); T(euro(cc.total), L + 120, y); y += 6;
+      doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(110,120,135);
+      T(euro(cc.reel) + ' réel · ' + euro(cc.estime) + ' estimé (prorata mensuel)' + (cc.aDeterminer ? ' · ' + cc.aDeterminer + ' reste(s) sinistre à déterminer (non compté)' : ''), L, y); y += 8;
+    }
     // Situation actuelle & échéances (à la date de génération — pas l'état du mois)
     h2('Situation actuelle & échéances (au ' + ((window.FP&&FP.date)?FP.date(R.genereLe):R.genereLe) + ')');
     doc.setFontSize(10);
