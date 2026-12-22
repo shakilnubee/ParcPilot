@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222m",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222r",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Factures — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222m">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222r">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261222m"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261222r"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222m">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222r">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -304,6 +304,16 @@
         <div class="flex items-center gap-1">
           <input id="filter-mois" type="month" class="text-sm border border-slate-200 rounded-lg px-3 py-2" title="Filtrer sur un mois précis" />
           <button id="filter-mois-clear" type="button" class="text-xs text-slate-400 hover:text-slate-700 px-1 hidden" title="Effacer le mois">✕</button>
+        </div>
+
+        <select id="filter-periode" class="text-sm border border-slate-200 rounded-lg px-3 py-2" title="Période rapide (aujourd'hui, ce mois, 30 jours…)">
+          <option value="all">Toute période</option>
+        </select>
+        <div id="filter-plage" class="flex items-center gap-1" title="Période personnalisée (Du → Au)">
+          <input id="filter-from" type="date" class="text-sm border border-slate-200 rounded-lg px-2 py-1.5" title="Du">
+          <span class="text-slate-400">→</span>
+          <input id="filter-to" type="date" class="text-sm border border-slate-200 rounded-lg px-2 py-1.5" title="Au">
+          <button id="filter-plage-clear" type="button" class="text-xs text-slate-400 hover:text-slate-700 px-1 hidden" title="Effacer la période">✕</button>
         </div>
 
         <select id="filter-vehicule" class="text-sm border border-slate-200 rounded-lg px-3 py-2">
@@ -680,8 +690,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222m"></script>
-<script src="../assets/js/supabase-client.js?v=20261222m"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222r"></script>
+<script src="../assets/js/supabase-client.js?v=20261222r"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -697,13 +707,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222m"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222r"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261222m"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261222m"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261222m" defer></script>
+<script src="../assets/js/app.min.js?v=20261222r"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261222r"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261222r" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -729,7 +739,7 @@
     factures.length = 0; Array.prototype.push.apply(factures, list);
   }
   rebuildFactures();
-  const state = { search: '', type: 'all', annee: 'all', mois: 'all', vehicule: 'all', fournisseur: 'all', sortKey: 'date', sortDir: 'desc', currentId: null };
+  const state = { search: '', type: 'all', annee: 'all', mois: 'all', from: '', to: '', periode: 'all', vehicule: 'all', fournisseur: 'all', sortKey: 'date', sortDir: 'desc', currentId: null };
   let faBulk = null; // barre de sélection multiple (instanciée à l'init)
   // Tri des factures (par colonne choisie dans le menu « Tri »)
   function sortRowsFa(arr) {
@@ -788,11 +798,28 @@
       if (state.type !== 'all' && (FP.factureCategorieKey ? FP.factureCategorieKey(f.type) : (f.type || 'autre')) !== state.type) return false;
       if (state.annee !== 'all' && getYear(f.date) !== state.annee) return false;
       if (state.mois !== 'all' && (f.date || '').slice(0,7) !== state.mois) return false;
+      // Période personnalisée Du→Au (ISO inclusif ; comparaison de chaînes ISO = comparaison de dates).
+      if (state.from && (f.date || '') < state.from) return false;
+      if (state.to && (f.date || '') > state.to) return false;
       if (state.vehicule !== 'all' && f.vehiculeImmat !== state.vehicule) return false;
       if (state.fournisseur !== 'all' && f.fournisseur !== state.fournisseur) return false;
       if (q && !(FP.norm(`${f.fournisseur} ${f.description} ${f.numeroFacture} ${f.vehiculeImmat}`).includes(q))) return false;
       return true;
     });
+  }
+
+  // Libellé de la période active (source unique) — mois > année > plage Du→Au. Utilisé par les exports.
+  function facPeriodeLibelle(fallback) {
+    if (state.mois !== 'all') return state.mois;
+    if (state.annee !== 'all') return state.annee;
+    if (state.from || state.to) return (state.from ? FP.date(state.from) : '…') + ' → ' + (state.to ? FP.date(state.to) : '…');
+    return fallback || '';
+  }
+  function facPeriodeFichier(fallback) {
+    if (state.mois !== 'all') return state.mois;
+    if (state.annee !== 'all') return state.annee;
+    if (state.from || state.to) return (state.from || '') + '_' + (state.to || '');
+    return fallback || '';
   }
 
   function renderKPIs() {
@@ -916,6 +943,7 @@
     if (state.type && state.type !== 'all') b.push('type : ' + state.type);
     if (state.annee && state.annee !== 'all') b.push('année : ' + state.annee);
     if (state.mois && state.mois !== 'all' && state.mois !== '') b.push('mois : ' + state.mois);
+    if (state.from || state.to) b.push('période : ' + facPeriodeLibelle(''));
     if (state.vehicule && state.vehicule !== 'all') b.push('véhicule : ' + state.vehicule);
     if (state.fournisseur && state.fournisseur !== 'all') b.push('fournisseur : ' + state.fournisseur);
     return b;
@@ -1848,28 +1876,55 @@
   function faIntervPayload(){ return (faIntervApplicable() && _faInterv.size) ? [..._faInterv].map(k => ({ type: k })) : null; }
 
   // --- FICHE : affichage (lecture) + édition inline des interventions ---
+  // Ligne de contrôle de ventilation (Lot 3) : somme des montants d'intervention vs TTC facture.
+  function faVentilLine(f){
+    const v = FP.ventilationInterventions ? FP.ventilationInterventions(f) : null;
+    if (!v || !v.avecMontant) return '';
+    const col = v.ok ? '#16a34a' : 'var(--fp-warn)';
+    const msg = v.ok ? '✓ ventilation = TTC' : (v.ecart > 0 ? `+${FP.euro(v.ecart)} de trop` : `${FP.euro(Math.abs(v.ecart))} manquant`);
+    return `<div style="color:${col};font-weight:600;font-size:.72rem;margin-top:4px">Ventilé ${FP.euro(v.somme)} / TTC ${v.ttc!=null?FP.euro(v.ttc):'—'} · ${msg}</div>`;
+  }
   function renderFaIntervView(f){
     const box = $('fa-interv-view'); if (!box) return;
-    box.onclick = null; box.dataset.mode = 'view';
+    box.onclick = null; box.oninput = null; box.dataset.mode = 'view';
     const list = FP.factureInterventions ? FP.factureInterventions(f) : [];
-    box.innerHTML = list.length
-      ? list.map(iv => `<span class="type-pill type-entretien">${escapeHtml(FP.interventionLabel ? FP.interventionLabel(iv.type) : iv.type)}</span>`).join('')
-      : '<span class="text-slate-400 text-sm">— aucune (clique « modifier »)</span>';
+    if (!list.length){ box.innerHTML = '<span class="text-slate-400 text-sm">— aucune (clique « modifier »)</span>'; return; }
+    const badges = list.map(iv => {
+      const lbl = FP.interventionLabel ? FP.interventionLabel(iv.type) : iv.type;
+      const m = (Number.isFinite(iv.montantTTC) && iv.montantTTC > 0) ? ` · ${FP.euro(iv.montantTTC)}` : '';
+      return `<span class="type-pill type-entretien">${escapeHtml(lbl)}${m}</span>`;
+    }).join('');
+    box.innerHTML = `<div class="flex flex-wrap gap-2">${badges}</div>${faVentilLine(f)}`;
   }
   function editFaInterv(f){
     const box = $('fa-interv-view'); const lnk = $('fa-interv-edit'); if (!box) return;
     if (box.dataset.mode === 'edit'){ renderFaIntervView(f); if (lnk) lnk.textContent = 'modifier'; return; } // ✓ ok → replie
-    const sel = new Set((FP.factureInterventions ? FP.factureInterventions(f) : []).map(iv => iv.type));
+    const cur = FP.factureInterventions ? FP.factureInterventions(f) : [];
+    const sel = new Set(cur.map(iv => iv.type));
+    const amt = {}; cur.forEach(iv => { if (Number.isFinite(iv.montantTTC)) amt[iv.type] = iv.montantTTC; });
     box.dataset.mode = 'edit';
-    box.innerHTML = IV_TYPES().map(t => `<button type="button" class="filter-chip${sel.has(t.key)?' active':''}" data-ive="${t.key}">${escapeHtml(t.label)}</button>`).join('');
     if (lnk) lnk.textContent = '✓ ok';
-    box.onclick = (e) => {
-      const c = e.target.closest('[data-ive]'); if (!c) return;
-      const k = c.dataset.ive; if (sel.has(k)) sel.delete(k); else sel.add(k);
-      c.classList.toggle('active');
-      f.interventions = [...sel].map(x => ({ type: x }));
+    const persist = () => {
+      f.interventions = [...sel].map(k => { const r = String(amt[k] != null ? amt[k] : '').replace(',', '.').trim(); const n = r === '' ? null : Number(r); return { type: k, montantTTC: Number.isFinite(n) ? n : null }; });
       if (FP.persist) FP.persist.update('factures', f.id, { interventions: f.interventions }); // auto-save (synchro)
       if (FP.history && FP.history.commit) FP.history.commit();
+    };
+    const paint = () => {
+      const chips = IV_TYPES().map(t => `<button type="button" class="filter-chip${sel.has(t.key)?' active':''}" data-ive="${t.key}">${escapeHtml(t.label)}</button>`).join('');
+      const rows = [...sel].map(k => `<div class="flex items-center gap-2" style="margin:3px 0"><span style="flex:1;min-width:0;font-size:.8rem">${escapeHtml(FP.interventionLabel ? FP.interventionLabel(k) : k)}</span><input type="text" inputmode="decimal" data-ivamt="${k}" value="${amt[k]!=null?amt[k]:''}" placeholder="€ (optionnel)" class="field-input" style="width:140px;padding:4px 8px;font-size:.8rem"></div>`).join('');
+      box.innerHTML = `<div class="flex flex-wrap gap-2">${chips}</div>${rows ? `<div style="margin-top:6px">${rows}</div>` : ''}<div id="fa-interv-ctrl">${faVentilLine(f) || '<span class="text-slate-400" style="font-size:.7rem">Montants optionnels — laisse vide si tu ne ventiles pas.</span>'}</div>`;
+    };
+    paint();
+    box.onclick = (e) => {
+      const c = e.target.closest('[data-ive]'); if (!c) return;
+      const k = c.dataset.ive; if (sel.has(k)){ sel.delete(k); delete amt[k]; } else sel.add(k);
+      persist(); paint();
+    };
+    box.oninput = (e) => {
+      const inp = e.target.closest('[data-ivamt]'); if (!inp) return;
+      amt[inp.dataset.ivamt] = inp.value;
+      persist();
+      const cl = $('fa-interv-ctrl'); if (cl) cl.innerHTML = faVentilLine(f) || '<span class="text-slate-400" style="font-size:.7rem">Montants optionnels — laisse vide si tu ne ventiles pas.</span>';
     };
   }
 
@@ -2438,7 +2493,7 @@
         { k: 'type', label: 'Type', keyOf: f => f.type || 'autre' },
         { k: 'vehicule', label: 'Véhicule', keyOf: f => (f.vehiculeImmat || '').trim() || '(sans véhicule)' },
       ],
-      baseName: () => 'factures-comptable-' + (state.mois !== 'all' ? state.mois : (state.annee !== 'all' ? state.annee : 'tout')),
+      baseName: () => 'factures-comptable-' + facPeriodeFichier('tout'),
       // Centre unifié : + Relevé PDF (colonnes/aperçu) + section Importer (lot PDF + collage Excel/CSV).
       // « Importer une facture » (primaire) et « Télécharger les PDF » (ZIP) restent visibles à part.
       releve: facturesFicheConfig,
@@ -2458,7 +2513,7 @@
       if (!liste.length) { if (FP.toast) FP.toast('Aucune facture à télécharger (ajuste les filtres).'); return; }
       const hasPdf = f => { const u = FP._factUrl ? FP._factUrl(f) : ''; return !!u; };
       const dispo = liste.filter(hasPdf).length, manquants = liste.length - dispo;
-      const per = state.mois !== 'all' ? state.mois : (state.annee !== 'all' ? state.annee : '');
+      const per = facPeriodeLibelle('');
       const quoi = sel.length ? (sel.length + ' facture(s) cochée(s)') : (liste.length + ' facture(s) filtrée(s)');
       const recap = quoi + '\n' + dispo + ' PDF disponible(s)' + (manquants ? ' · ' + manquants + ' sans PDF (listés dans rapport_export.csv)' : '') + '\n\nTélécharger ' + dispo + ' PDF en ZIP ?';
       const ok = FP.confirm ? await FP.confirm(recap) : window.confirm(recap);
@@ -2467,7 +2522,7 @@
     });
     function facturesFicheConfig() {
       const rows = filtered().slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      const per = state.mois !== 'all' ? state.mois : (state.annee !== 'all' ? state.annee : '');
+      const per = facPeriodeLibelle('');
       return {
         key: 'factures',
         title: 'Relevé de dépenses' + (per ? ' — ' + per : ''),
@@ -2511,7 +2566,7 @@
           .map(o => ({ poste: o.poste, nb: o.nb, ht: Math.round(o.ht * 100) / 100, tva: Math.round(o.tva * 100) / 100, ttc: Math.round(o.ttc * 100) / 100 }))
           .sort((a, b) => b.ttc - a.ttc);
       },
-      baseName: () => 'ventilation-postes-' + (state.mois !== 'all' ? state.mois : (state.annee !== 'all' ? state.annee : 'tout')),
+      baseName: () => 'ventilation-postes-' + facPeriodeFichier('tout'),
     });
   })();
   $('facture-close').addEventListener('click', closeFactureModal);
@@ -2631,12 +2686,14 @@
     $(id).addEventListener('change', e => {
       const key = id.replace('filter-','');
       state[key] = e.target.value;
+      if (id === 'filter-annee' && e.target.value !== 'all') clearPlage(); // année ↔ période : une seule sélection temporelle
       faExpanded = false; renderKPIs(); renderTable(); renderCharts();
     });
   });
   // Bouton « Réinitialiser » de la barre de filtres (recherche, type, année, mois, véhicule, fournisseur).
   function resetFactureFilters() {
     state.search = ''; state.type = 'all'; state.annee = 'all'; state.mois = 'all'; state.vehicule = 'all'; state.fournisseur = 'all';
+    state.from = ''; state.to = ''; state.periode = 'all';
     state.sortKey = 'date'; state.sortDir = 'desc';
     if ($('fa-sort-key')) $('fa-sort-key').value = 'date';
     { const sd = $('fa-sort-dir'); if (sd) { const i = sd.querySelector('i'); if (i) i.setAttribute('data-lucide', 'arrow-down-wide-narrow'); } }
@@ -2644,6 +2701,7 @@
     if ($('filter-annee')) $('filter-annee').value = 'all';
     if ($('filter-mois')) $('filter-mois').value = '';
     const mc = $('filter-mois-clear'); if (mc) mc.classList.add('hidden');
+    { const sp = $('filter-periode'); if (sp) sp.value = 'all'; if ($('filter-from')) $('filter-from').value = ''; if ($('filter-to')) $('filter-to').value = ''; const pc = $('filter-plage-clear'); if (pc) pc.classList.add('hidden'); }
     ['filter-vehicule', 'filter-fournisseur'].forEach(id => { const s = $(id); if (s) { s.value = 'all'; s.dispatchEvent(new Event('change', { bubbles: true })); } });
     document.querySelectorAll('#filters-type .filter-chip').forEach(c => c.classList.toggle('active', c.dataset.value === 'all'));
     faExpanded = false; renderKPIs(); renderTable(); renderCharts();
@@ -2672,10 +2730,58 @@
     $('filter-mois').value = val || '';
     $('filter-mois-clear').classList.toggle('hidden', !val);
     if (val) { state.annee = 'all'; $('filter-annee').value = 'all'; } // mois prime sur année
+    if (val) { clearPlage(); }                                        // mois prime aussi sur la période Du→Au
     renderKPIs(); renderTable(); renderCharts();
   }
   $('filter-mois').addEventListener('change', e => applyMois(e.target.value));
   $('filter-mois-clear').addEventListener('click', () => applyMois(''));
+
+  // ── Période : raccourcis (FP.periodeRaccourcis, source unique) + Du→Au (réutilise FP.datePicker sur
+  //    les input[type=date] → beau calendrier + clavier + saisie manuelle, y compris en modale). Une seule
+  //    sélection temporelle active : choisir une période efface mois/année, et inversement. Zéro année en dur.
+  function clearPlage() {
+    state.from = ''; state.to = ''; state.periode = 'all';
+    const sp = $('filter-periode'); if (sp) sp.value = 'all';
+    if ($('filter-from')) $('filter-from').value = '';
+    if ($('filter-to')) $('filter-to').value = '';
+    const c = $('filter-plage-clear'); if (c) c.classList.add('hidden');
+  }
+  (function initPeriode() {
+    const selP = $('filter-periode'), fFrom = $('filter-from'), fTo = $('filter-to'), clr = $('filter-plage-clear');
+    if (!selP) return;
+    try {
+      const racc = (window.FP && FP.periodeRaccourcis) ? FP.periodeRaccourcis() : [];
+      selP.innerHTML = '<option value="all">Toute période</option>'
+        + racc.map(r => `<option value="${r.key}">${escapeHtml(r.label)}</option>`).join('')
+        + '<option value="custom">Personnalisée…</option>';
+    } catch (e) {}
+    const syncClear = () => { if (clr) clr.classList.toggle('hidden', !(state.from || state.to)); };
+    const clearMoisAnnee = () => {
+      if (state.mois !== 'all') { state.mois = 'all'; if ($('filter-mois')) $('filter-mois').value = ''; const mc = $('filter-mois-clear'); if (mc) mc.classList.add('hidden'); }
+      if (state.annee !== 'all') { state.annee = 'all'; if ($('filter-annee')) $('filter-annee').value = 'all'; }
+    };
+    const applyRange = (from, to) => {
+      state.from = from || ''; state.to = to || '';
+      if (fFrom) fFrom.value = state.from; if (fTo) fTo.value = state.to;
+      if (state.from || state.to) clearMoisAnnee();
+      syncClear(); faExpanded = false; renderKPIs(); renderTable(); renderCharts();
+    };
+    selP.addEventListener('change', e => {
+      const v = e.target.value; state.periode = v;
+      if (v === 'all') applyRange('', '');
+      else if (v === 'custom') { try { if (fFrom) fFrom.focus(); } catch (_) {} }
+      else { const r = (window.FP && FP.periodeRaccourci) ? FP.periodeRaccourci(v) : null; if (r) applyRange(r.from, r.to); }
+    });
+    const onManual = () => {
+      state.from = (fFrom && fFrom.value) || ''; state.to = (fTo && fTo.value) || '';
+      if (state.from || state.to) { state.periode = 'custom'; selP.value = 'custom'; clearMoisAnnee(); }
+      else { state.periode = 'all'; selP.value = 'all'; }
+      syncClear(); faExpanded = false; renderKPIs(); renderTable(); renderCharts();
+    };
+    if (fFrom) fFrom.addEventListener('change', onManual);
+    if (fTo) fTo.addEventListener('change', onManual);
+    if (clr) clr.addEventListener('click', () => { clearPlage(); faExpanded = false; renderKPIs(); renderTable(); renderCharts(); });
+  })();
 
   // Lien « Coûts du mois » du tableau de bord : ?periode=mois → mois courant ; ?mois=YYYY-MM → ce mois
   (function initPeriode(){

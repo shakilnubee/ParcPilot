@@ -3395,6 +3395,27 @@ FP.factureInterventions = (f) => {
     };
   }).filter(Boolean);
 };
+// ⚠️ LOT 3 Factures/Scan — VENTILATION : contrôle de cohérence entre les montants saisis par intervention
+// et le TTC de la facture (SOURCE UNIQUE). La ventilation est OPTIONNELLE : tant qu'aucun montant n'est
+// saisi, `ok=true` (rien à contrôler). Dès qu'au moins un montant est saisi, on vérifie que la SOMME des
+// montants d'intervention ≈ TTC de la facture (tolérance 2 cts). On compare en valeur absolue (un avoir a un
+// TTC négatif). Ne modifie jamais les montants — il SIGNALE seulement (jamais de validation silencieuse).
+FP.ventilationInterventions = (f) => {
+  const list = FP.factureInterventions(f);
+  const somme = list.reduce((s, iv) => s + (Number.isFinite(iv.montantTTC) ? iv.montantTTC : 0), 0);
+  const avecMontant = list.some((iv) => Number.isFinite(iv.montantTTC) && iv.montantTTC > 0);
+  const ttcRaw = Number(f && f.montantTTC);
+  const ttc = Number.isFinite(ttcRaw) ? Math.abs(ttcRaw) : null;
+  const ok = !avecMontant || (ttc != null && Math.abs(somme - ttc) <= 0.02);
+  return {
+    nb: list.length,
+    somme: +somme.toFixed(2),
+    ttc,
+    avecMontant,
+    ok,
+    ecart: (ttc != null) ? +(somme - ttc).toFixed(2) : null   // >0 = ventilé en trop ; <0 = ventilé en moins
+  };
+};
 /*</interventions>*/
 /*<facture-categorie>*/
 // ⚠️ LOT 1 Factures/Scan — CATÉGORIE d'une facture (SOURCE UNIQUE d'affichage/filtre). « entretien » et
@@ -13865,6 +13886,35 @@ FP.prochainAnnuelISO = (iso, opts) => {
   d.setFullYear(d.getFullYear() + 1);
   return d.toISOString().slice(0, 10);
 };
+/*<periode>*/
+// RACCOURCIS DE PÉRIODE — source unique réutilisable (Factures, Contrôle, exports, rapports…).
+// Renvoie [{key,label,from,to}] en ISO yyyy-mm-dd. ⚠️ AUCUNE année codée en dur : tout est calculé depuis
+// `ref` (par défaut aujourd'hui) → fonctionne pour 2027, 2028 et au-delà. `from`/`to` inclusifs.
+FP.periodeRaccourcis = function (ref) {
+  const d = (ref instanceof Date && !isNaN(ref)) ? new Date(ref) : new Date();
+  const iso = (x) => { const z = new Date(x); z.setHours(12, 0, 0, 0); return z.toISOString().slice(0, 10); }; // midi = pas de décalage de fuseau
+  const Y = d.getFullYear(), M = d.getMonth(), D = d.getDate();
+  const month = (y, m) => ({ from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0)) });
+  const dow = (d.getDay() + 6) % 7;                 // 0 = lundi
+  const lundi = new Date(Y, M, D - dow), dim = new Date(Y, M, D - dow + 6);
+  const q = Math.floor(M / 3);                      // trimestre courant (0..3)
+  const minus = (n) => iso(new Date(Y, M, D - n));
+  const cm = month(Y, M), pm = month(Y, M - 1);
+  return [
+    { key: 'aujourdhui', label: "Aujourd'hui", from: iso(d), to: iso(d) },
+    { key: 'semaine', label: 'Cette semaine', from: iso(lundi), to: iso(dim) },
+    { key: 'mois', label: 'Ce mois-ci', from: cm.from, to: cm.to },
+    { key: 'moisDernier', label: 'Mois dernier', from: pm.from, to: pm.to },
+    { key: 'trimestre', label: 'Ce trimestre', from: iso(new Date(Y, q * 3, 1)), to: iso(new Date(Y, q * 3 + 3, 0)) },
+    { key: 'annee', label: 'Cette année', from: iso(new Date(Y, 0, 1)), to: iso(new Date(Y, 11, 31)) },
+    { key: 'anneeDerniere', label: 'Année dernière', from: iso(new Date(Y - 1, 0, 1)), to: iso(new Date(Y - 1, 11, 31)) },
+    { key: 'j30', label: '30 derniers jours', from: minus(29), to: iso(d) },
+    { key: 'j90', label: '90 derniers jours', from: minus(89), to: iso(d) },
+    { key: 'm12', label: '12 derniers mois', from: iso(new Date(Y - 1, M, D + 1)), to: iso(d) }
+  ];
+};
+FP.periodeRaccourci = function (key, ref) { const l = FP.periodeRaccourcis(ref); for (let i = 0; i < l.length; i++) if (l[i].key === key) return l[i]; return null; };
+/*</periode>*/
 // Un calendrier FP.datePicker est-il ouvert ? (overlay .fp-dp) — pour ne pas committer un éditeur
 // inline par blur pendant que l'utilisateur tape dans le calendrier (sinon re-render → éjection).
 FP.datePickerOuvert = () => { try { return !!document.querySelector('.fp-dp'); } catch (e) { return false; } };

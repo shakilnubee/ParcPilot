@@ -66,5 +66,31 @@ test('factureInterventions : normalisation {type,libelle,montantHT,montantTTC}',
   assert.strictEqual(r[3].montantTTC, null);           // '90,00' n'est pas un nombre JS → null (pas de devinette)
 });
 
+test('ventilation (Lot 3) : ok tant qu\'aucun montant ; contrôle somme ≈ TTC sinon', () => {
+  // aucun montant saisi → rien à contrôler → ok
+  let v = FP.ventilationInterventions({ montantTTC: 600, interventions: [{ type: 'revision' }, { type: 'pneus' }] });
+  assert.strictEqual(v.avecMontant, false);
+  assert.strictEqual(v.ok, true);
+  assert.strictEqual(v.somme, 0);
+  // somme = TTC (à la tolérance) → ok
+  v = FP.ventilationInterventions({ montantTTC: 600, interventions: [{ type: 'revision', montantTTC: 200 }, { type: 'pneus', montantTTC: 400 }] });
+  assert.strictEqual(v.avecMontant, true);
+  assert.strictEqual(v.somme, 600);
+  assert.strictEqual(v.ttc, 600);
+  assert.strictEqual(v.ok, true);
+  assert.strictEqual(v.ecart, 0);
+  // somme ≠ TTC → pas ok + écart signé
+  v = FP.ventilationInterventions({ montantTTC: 600, interventions: [{ type: 'revision', montantTTC: 200 }] });
+  assert.strictEqual(v.ok, false);
+  assert.strictEqual(v.ecart, -400);   // 400 manquant
+  v = FP.ventilationInterventions({ montantTTC: 600, interventions: [{ type: 'revision', montantTTC: 700 }] });
+  assert.strictEqual(v.ok, false);
+  assert.strictEqual(v.ecart, 100);    // 100 de trop
+  // avoir (TTC négatif) : comparaison en valeur absolue
+  v = FP.ventilationInterventions({ montantTTC: -150, interventions: [{ type: 'carrosserie', montantTTC: 150 }] });
+  assert.strictEqual(v.ttc, 150);
+  assert.strictEqual(v.ok, true);
+});
+
 if (ko) { console.error('\nfacture-interventions: ' + ok + ' OK, ' + ko + ' KO'); process.exit(1); }
 console.log('✅ facture-interventions : ' + ok + ' assertions OK');
