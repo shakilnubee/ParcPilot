@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222u",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222v",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Statistiques — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222u">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222v">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261222u"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261222v"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222u">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222v">
 <style>
   .chart-wrap { position: relative; height: 280px; }
   .chart-wrap-sm { position: relative; height: 220px; }
@@ -335,8 +335,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222u"></script>
-<script src="../assets/js/supabase-client.js?v=20261222u"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222v"></script>
+<script src="../assets/js/supabase-client.js?v=20261222v"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -352,11 +352,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222u"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222v"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261222u"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261222u" defer></script>
+<script src="../assets/js/app.min.js?v=20261222v"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261222v" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -589,19 +589,21 @@
   function clusterAccidents(sins) {
     const groups = {};
     sins.forEach(f => { const k = FP.normImmat(f.vehiculeImmat); if (!k) return; (groups[k] = groups[k] || []).push(f); }); // clé plaque NORMALISÉE → même véhicule = 1 groupe, quel que soit le format
-    let count = 0; const perImmat = {};
+    let count = 0; const perImmat = {}; const accidents = [];
     Object.entries(groups).forEach(([immat, fs]) => {
       fs.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       let lastT = -Infinity, c = 0;
-      fs.forEach(f => { const t = f.date ? new Date(f.date).getTime() : 0; if (t - lastT > 30 * 86400000) { count++; c++; } lastT = t; });
+      // On mémorise la DATE du 1er justificatif de CHAQUE accident → sert à retrouver le conducteur
+      // de l'époque (attribution historique) au lieu du chauffeur actuel du véhicule.
+      fs.forEach(f => { const t = f.date ? new Date(f.date).getTime() : 0; if (t - lastT > 30 * 86400000) { count++; c++; accidents.push({ immat, date: f.date || '' }); } lastT = t; });
       perImmat[immat] = c;
     });
-    return { count, perImmat };
+    return { count, perImmat, accidents };
   }
   function renderSinistres(fact, annee) {
     $('sin-periode').textContent = (annee === 'all') ? 'toutes années' : annee;
     const sins = fact.filter(f => (f.type || '').toLowerCase() === 'sinistre');
-    const { count, perImmat } = clusterAccidents(sins);
+    const { count, perImmat, accidents } = clusterAccidents(sins);
     // Coût = MÊME source que la page Sinistres : helper canonique FP.coutSinistre (0 pour un devis ET
     // pour un sinistre pris en charge / remboursé). Avant : montantTTC brut sans annuler PEC/remboursé
     // → le KPI Coût des Statistiques divergeait de la page Sinistres pour un incident pris en charge.
@@ -609,11 +611,17 @@
     // la page Sinistres / le Budget / le TCO). Avant : coutSinistre seul → remboursement partiel ignoré,
     // d'où un KPI « net » > au « Reste à charge » de la page Sinistres qu'il prétend égaler.
     const cout = FP.resteChargeSinistre ? FP.resteChargeSinistre(sins) : sins.reduce((s, f) => s + (FP.coutSinistre ? FP.coutSinistre(f) : (+f.montantTTC || 0)), 0);
+    // ⚠️ ATTRIBUTION HISTORIQUE (audit V2027 — P1) : chaque accident revient au conducteur qui avait le
+    //   véhicule À LA DATE de l'accident (FP.conducteurHistoriqueVeh), PAS au chauffeur ACTUEL (un accident
+    //   d'il y a 6 mois était à tort imputé au nouveau conducteur — même source que la page Sinistres).
+    //   Repli sur le chauffeur courant uniquement quand l'historique d'affectation ne tranche pas.
     const condCount = {};
-    Object.entries(perImmat).forEach(([immat, c]) => {
-      let ch = immatChauffeur[immat] || '';
+    (accidents || []).forEach(({ immat, date }) => {
+      let ch = '';
+      try { const h = (FP.conducteurHistoriqueVeh && date) ? FP.conducteurHistoriqueVeh(immat, date) : null; if (h && h.statut === 'certain' && h.nom) ch = h.nom.trim(); } catch (e) {}
+      if (!ch) ch = immatChauffeur[immat] || '';
       if (!ch || ch === '—' || NON_CH.includes(ch)) ch = '(non attribué)';
-      condCount[ch] = (condCount[ch] || 0) + c;
+      condCount[ch] = (condCount[ch] || 0) + 1;
     });
     const conducteurs = Object.keys(condCount).filter(c => c !== '(non attribué)');
     $('kpi-sin-nb').textContent = count;

@@ -12729,12 +12729,20 @@ FP.assistant._toolSinistres = function (input) {
     sins = sins.filter(f => {
       let cond = f.conducteur || f.prenom || '';
       const imm = f.vehiculeImmat || f.immat || f.plaque;
-      if (!cond && imm && FP.vehByImmat) { const v = FP.vehByImmat(imm); cond = (v && v.chauffeur) || ''; }
+      // Attribution HISTORIQUE (conducteur de l'époque) plutôt que le chauffeur ACTUEL (audit V2027 — P1).
+      if (!cond && imm) {
+        let h = null; try { h = (FP.conducteurHistoriqueVeh && f.date) ? FP.conducteurHistoriqueVeh(imm, f.date) : null; } catch (e) {}
+        if (h && h.statut === 'certain' && h.nom) cond = h.nom;
+        else if (FP.vehByImmat) { const v = FP.vehByImmat(imm); cond = (v && v.chauffeur) || ''; }
+      }
       return FP.normPrenom && FP.normPrenom(cond) === r.prenom;
     });
     filtres.conducteur = r.noms[0] || input.conducteur;
   }
-  const reste = sins.reduce((s, f) => s + (Number(FP.coutSinistre ? FP.coutSinistre(f) : 0) || 0), 0);
+  // Reste à charge = SOURCE UNIQUE FP.resteChargeSinistre (déduit PEC + remboursements PARTIELS par
+  // incident) — même valeur que la page Sinistres / Statistiques / TCO. Avant : Σ coutSinistre par facture
+  // (ignorait les remboursements partiels) → chiffre divergent de ce que l'app affiche ailleurs.
+  const reste = FP.resteChargeSinistre ? FP.resteChargeSinistre(sins) : sins.reduce((s, f) => s + (Number(FP.coutSinistre ? FP.coutSinistre(f) : 0) || 0), 0);
   return { count: sins.length, reste_a_charge_eur: Math.round(reste), filtres: filtres, lien: { href: 'sinistres.html', label: 'Ouvrir Sinistres' } };
 };
 // Dépenses regroupées : par fournisseur / conducteur / véhicule (classement, top N), sur une période.
