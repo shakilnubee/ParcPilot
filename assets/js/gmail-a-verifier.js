@@ -70,6 +70,13 @@
       if (nAvis > 1) return '🅿️ Traiter les ' + nAvis + ' amendes';
       return nAvis === 1 ? '🅿️ Scanner l’amende' : '↗ Ouvrir le dossier';
     }
+    // ASSURANCE : un contrat / une attestation (carte verte) avec véhicule identifié → on ENREGISTRE
+    // l'assurance (archive le PDF dans la fiche + renseigne assureur / n° de police / échéance via le
+    // parcours structuré existant, NON destructif). Sans véhicule (contrat-cadre / flotte) → ouverture libre.
+    if (it && it.domaine === 'assurance') {
+      var ra0 = it.dossier_ref || {};
+      return ra0.plaque ? '🛡️ Enregistrer l’assurance' : '↗ Ouvrir le dossier';
+    }
     switch (it && it.action) {
       case 'facture_saisir': { var _p = A.prestataireDeFacture(it); return _p ? ('📂 Vérifier dans ' + _p.nom) : '🧾 Vérifier la facture'; }
       case 'amende_payee': return '🧾 Déposer le justificatif';
@@ -1025,7 +1032,26 @@
     if (it.domaine === 'maintenance' && it.dossier_ref && it.dossier_ref.plaque) return A._estCT(it) ? A.verifierCT(host, it) : A.verifierRdv(host, it);
     if (it.domaine === 'amende') return (it.action === 'amende_payee') ? A.verifierAmendeJustif(host, it) : A.verifierAmende(host, it);
     if (it.domaine === 'sinistre') return A.verifierSinistre(host, it);
+    if (it.domaine === 'assurance' && it.dossier_ref && it.dossier_ref.plaque) return A.verifierAssurance(host, it);
     return A.confirmer(host, it);
+  };
+
+  // ASSURANCE (contrat / attestation / carte verte) : ouvre vehicules.html avec le PDF → MÊME parcours
+  // structuré que le scan manuel d'une carte verte (FP.assuranceApplyScan : assureur + n° police + échéance,
+  // NON destructif) + archive du PDF dans les Documents de la fiche. Le mail passe « traité » seulement
+  // après enregistrement réussi. Sans PDF ou sans plaque → ouverture honnête du dossier (saisie à la main).
+  A.verifierAssurance = function (host, it) {
+    var ref = it.dossier_ref || {};
+    var cls = A.classerPieces(it);
+    if (cls.aucun || cls.factureIdx == null) return A.confirmer(host, it);
+    var pj = (it.pieces || [])[cls.factureIdx];
+    if (!pj || !pj.attachmentId || !it.message_id || !ref.plaque) return A.confirmer(host, it);
+    var docType = (pj.type != null ? pj.type : A.typeDePiece(pj.filename)) || 'assurance';
+    var payload = { avId: it.id, societe: A.societeDe(it), plaque: ref.plaque, messageId: it.message_id, attachmentId: pj.attachmentId, filename: pj.filename || 'assurance.pdf', docType: docType };
+    try { sessionStorage.setItem('fp_gmailassur', JSON.stringify(payload)); }
+    catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+    try { location.href = 'vehicules.html?gmailassur=' + encodeURIComponent(it.id); }
+    catch (e) { err('Navigation impossible.'); }
   };
 
   // SINISTRE : ouvre sinistres.html avec la pièce (courrier/PEC/expertise) → rattachement au dossier

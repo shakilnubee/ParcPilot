@@ -9429,6 +9429,10 @@ FP.noticeOf = (v) => {
   try { const a = FP.assureurOf(v); if (a && a.notice) return a.notice; } catch (e) {}
   try { return String(((FP.settings.get().portail) || {}).assistanceNotice || '').trim(); } catch (e) { return ''; }
 };
+// SOURCE UNIQUE du prompt de lecture d'une assurance (attestation / carte verte / contrat) — réutilisé par
+// le scan MANUEL (fiche véhicule) ET l'enregistrement depuis un MAIL (Mails à vérifier). Clés alignées sur
+// FP.assuranceApplyScan (assureur, numeroPolice, numeroAssistance, vehiculeImmat, dateDebut, dateFin).
+FP.ASSUR_SCAN_PROMPT = "Lis cette attestation d'assurance (carte verte) / contrat d'assurance / carte memo d'un vehicule. Renvoie UNIQUEMENT un objet JSON valide, sans texte autour, avec ces cles (null si absent) : assureur (nom de la compagnie d'assurance, ex AXA, MAIF, SWISSLIFE), numeroPolice (n° de police ou de contrat), numeroAssistance (n° d'assistance/depannage 24/7 si present), vehiculeImmat (plaque francaise AB-123-CD), dateDebut (debut de validite AAAA-MM-JJ), dateFin (fin de validite AAAA-MM-JJ).";
 // ⚠️ SOURCE UNIQUE — applique une ATTESTATION D'ASSURANCE lue (carte verte) au modèle STRUCTURÉ :
 // crée/retrouve l'assureur (settings.assureurs, par n° de police sinon par nom), rattache le VÉHICULE
 // (settings.assureurVeh[immat]=id, comme la page Contrats), et enregistre la PÉRIODE DE VALIDITÉ
