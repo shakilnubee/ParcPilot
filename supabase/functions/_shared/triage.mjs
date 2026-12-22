@@ -38,6 +38,9 @@ T.RE_ASSURANCE = /(attestation d['’ ]?assur|carte verte|contrat d['’ ]?assur
 // Contrat de LEASING / location longue durée (distinct de l'assurance) — termes spécifiques + loueurs connus.
 // « loyer » seul est trop faible (immobilier) : on exige un signal leasing (LLD/LOA/loueur/restitution/marque).
 T.RE_LEASING = /(leasing|\bLLD\b|\bLOA\b|location longue dur[eé]e|location avec option d['’ ]?achat|\bloueur\b|restitution (?:du|de votre|de la) (?:v[eé]hicule|voiture)|contrat de (?:location|leasing)|offre de (?:location|leasing)|\bAyvens\b|\bArval\b|\bALD\b|Lease ?Plan|Localease|\bTEMSYS\b|\bAthlon\b|Alphabet Lease|\bLeasys\b)/i;
+// DOCUMENT ADMINISTRATIF de véhicule (carte grise, certificat de cession) à archiver dans la fiche.
+// Volontairement RESTREINT (pas « état des lieux » seul, ambigu immobilier) : géré par le menu de type.
+T.RE_VEHDOC = /(carte grise|certificat d['’ ]?immatriculation|certificat de cession|code de cession|d[eé]claration de cession|c[eé]der (?:le|votre|un) v[eé]hicule)/i;
 T.RE_PAIEMENT = /(paiement|pay[eé]e?\b|r[eè]glement|r[eé]gl[eé]|re[çc]u\b|justificatif|quittance|acquitt|ticket de paiement|preuve de paiement)/i;
 // DEMANDE de paiement (l'amende reste À PAYER) → la pièce jointe est l'AVIS, pas une preuve de paiement.
 // Prime sur RE_PAIEMENT : « à régler », « merci d'effectuer le règlement », « transmettre le justificatif »,
@@ -346,11 +349,11 @@ T.classify = (msg, ctx) => {
   const sinistreFort = T.RE_SINISTRE_FORT.test(texte);
   const autoCtx = T.RE_AUTO_CONTEXT.test(texte);
   const fleetSpec = T.RE_FLOTTE_SPEC.test(texte) || T.RE_IMMAT_FORMAT.test(texte) || T.RE_CARB_PEAGE.test(texte);
-  const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte);
+  const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte);
   // Thème AUTO-SPÉCIFIQUE (sans le « rdv »/« rendez-vous » générique) : seul celui-ci corrobore un
   // EXPÉDITEUR CONNU. Un « RDV » générique d'un collègue interne ne vaut plus « lien flotte » (faux positif
   // « RDV Fibre »/« compte Orange » du 14/12 : expéditeur interne + mot générique ≠ flotte).
-  const actionThemeSpec = T.RE_MAINT_SPEC.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte);
+  const actionThemeSpec = T.RE_MAINT_SPEC.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte);
   const senderKnown = !!(ctx.knownSenders && msg.fromEmail && T.senderConnu(msg.fromEmail, ctx.knownSenders));
   const refFlotteForte = ancres.length || numeroAvis || plaques.length;
   const lienFlotteFort = !!(refFlotteForte || fleetSpec);
@@ -366,7 +369,7 @@ T.classify = (msg, ctx) => {
 
   // RH / newsletter / promo clairement hors flotte → écarté MÊME avec le libellé (tant qu'aucun lien fort).
   if (!lienFlotteFort && T.RE_HORSFLOTTE.test(texte) &&
-      !T.RE_AMENDE.test(texte) && !T.RE_MAINT.test(texte) && !T.RE_SINISTRE.test(texte) && !T.RE_ASSURANCE.test(texte) && !T.RE_LEASING.test(texte) && !RE_FACT) {
+      !T.RE_AMENDE.test(texte) && !T.RE_MAINT.test(texte) && !T.RE_SINISTRE.test(texte) && !T.RE_ASSURANCE.test(texte) && !T.RE_LEASING.test(texte) && !T.RE_VEHDOC.test(texte) && !RE_FACT) {
     return out({ domaine: 'horsflotte', action: 'ignore', confidence: 'haute', besoinIA: false, motif: 'RH / hors flotte' });
   }
 
@@ -492,6 +495,15 @@ T.classify = (msg, ctx) => {
     return out({ domaine: 'assurance', action: 'a_verifier', refs: { plaque: p1 ? plaques[0] : null },
       confidence: 'moyenne', besoinIA: true, bloque: true,
       motif: 'Document d\u2019assurance (contrat / attestation / prime / avenant) \u2014 \u00e0 qualifier et rattacher' });
+  }
+
+  // DOCUMENT VÉHICULE (carte grise / certificat de cession) sans signal sinistre/facture → domaine « vehdoc »
+  // (à archiver dans la fiche + lire la carte grise). Après assurance/leasing (déjà consommés plus haut).
+  if (T.RE_VEHDOC.test(texte) && !sinistreFort && !factureReelle) {
+    const pd1 = plaques.length === 1;
+    return out({ domaine: 'vehdoc', action: 'a_verifier', refs: { plaque: pd1 ? plaques[0] : null },
+      confidence: 'moyenne', besoinIA: true, bloque: true,
+      motif: 'Document v\u00e9hicule (carte grise / cession) \u2014 \u00e0 v\u00e9rifier et archiver' });
   }
 
   if (T.RE_SINISTRE.test(texte)) {
