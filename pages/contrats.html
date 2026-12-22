@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261223e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Contrats — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261223e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261223e">
 <style>
   .filter-chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .filter-chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -906,8 +906,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223d"></script>
-<script src="../assets/js/supabase-client.js?v=20261223d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261223e"></script>
+<script src="../assets/js/supabase-client.js?v=20261223e"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -923,11 +923,11 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223d"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261223d"></script>
+<script src="../assets/js/app.min.js?v=20261223e"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -4804,6 +4804,15 @@
 
   // ----- Ajouter UN contrat de leasing (LLD) : dépôt du contrat + lecture auto + total mis à jour -----
   let _locAddDoc = null, _locAddScan = null, _locEditIdx = null;
+  // Enregistrement d'un contrat de leasing reçu PAR MAIL (À vérifier → Gmail) : on retient l'id du mail
+  // pendant que l'utilisateur VÉRIFIE le formulaire prérempli ; le mail n'est marqué « traité » qu'au
+  // moment de l'ENREGISTREMENT réel (saveLocAdd). Annuler / fermer sans enregistrer → le mail reste à vérifier.
+  let _leaseGmailAvId = null;
+  function markLeaseGmailTreated(){
+    const id = _leaseGmailAvId; _leaseGmailAvId = null;
+    if (!id) return;
+    try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', id).then(function(){}, function(){}); } catch (e) {}
+  }
   function openLocAddModal(){
     _locAddDoc = null; _locAddScan = null; _locEditIdx = null;
     { const t = $('locadd-title'); if (t) t.textContent = 'Ajouter un contrat de leasing'; }
@@ -4831,7 +4840,7 @@
     const m = $('locadd-modal'); m.classList.remove('hidden'); m.classList.add('flex');
     if (window.lucide) lucide.createIcons();
   }
-  function closeLocAddModal(){ const m = $('locadd-modal'); m.classList.add('hidden'); m.classList.remove('flex'); _locAddDoc = null; _locAddScan = null; _locEditIdx = null; }
+  function closeLocAddModal(){ const m = $('locadd-modal'); m.classList.add('hidden'); m.classList.remove('flex'); _locAddDoc = null; _locAddScan = null; _locEditIdx = null; _leaseGmailAvId = null; }
   // Édition d'un contrat existant : on réutilise la MÊME fenêtre (forfait km, durée, loyer, dates…).
   function openLocEditModal(i){
     const list = getLocalease(); const c = list[i]; if (!c) return;
@@ -4991,7 +5000,7 @@
         s.localeaseContrats = list; FP.contratsLLD.sauver(s);
         var createdE = autoCreateVehFromContrat(c);   // crée le véhicule si la plaque vient d'être ajoutée
       }
-      closeLocAddModal(); renderLocalease(); renderKPIs();
+      markLeaseGmailTreated(); closeLocAddModal(); renderLocalease(); renderKPIs();
       if (FP.toast) FP.toast(createdE ? '✓ Contrat modifié · véhicule ajouté à la flotte' : '✓ Contrat modifié — coûts mis à jour');
       return;
     }
@@ -5804,6 +5813,47 @@
     FP.viewState.register('contrats', { snapshot: function(){ return { scrollY: _vsY }; }, restore: function(snap){ if (_vsR) return; _vsR = true; if (snap && typeof snap.scrollY === 'number') requestAnimationFrame(function(){ FP.viewState.scrollTo(snap.scrollY); }); } });
     var _vsDo = function(){ try { FP.viewState.restore(); } catch(e){} };
     document.addEventListener('fp:data-ready', _vsDo); setTimeout(_vsDo, 350);
+  })();
+
+  // ===== Enregistrement d'un CONTRAT DE LEASING reçu par mail (À vérifier → Gmail) : ?gmaillease=<avId> =====
+  // On récupère le PDF (gmail-read) et on OUVRE le FORMULAIRE LLD prérempli via locAddFileSelected (MÊME
+  // parcours que l'import manuel : parseur déterministe loyer/durée/forfait km/dates + repli IA + PDF attaché).
+  // L'utilisateur VÉRIFIE puis clique « Enregistrer » (saveLocAdd). Le mail passe « traité » SEULEMENT à
+  // l'enregistrement réel (markLeaseGmailTreated). Un contrat EXISTANT pour la plaque est ouvert en ÉDITION
+  // (anti-doublon). Sans PDF / plaque → le handoff est ignoré proprement.
+  (function openLeaseFromGmail(){
+    const avId = new URLSearchParams(location.search).get('gmaillease');
+    if (!avId) return;
+    let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmaillease') || 'null'); } catch (e) {}
+    const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmaillease'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
+    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId || !info.plaque) { cleanUrl(); return; }
+    try { sessionStorage.removeItem('fp_gmaillease'); } catch (e) {}
+    const run = async () => {
+      const busy = FP.scanBusy ? FP.scanBusy('du contrat de leasing', 'Lecture du loyer, de la durée et du forfait km') : (FP.busy ? FP.busy('Lecture du contrat de leasing…') : null);
+      try {
+        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: info.societe } });
+        const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
+        const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const file = new File([bytes], info.filename || 'contrat-leasing.pdf', { type: d.mimeType || 'application/pdf' });
+        if (busy && busy.done) busy.done('✓ Contrat récupéré');
+        // Contrat EXISTANT pour cette plaque → édition (anti-doublon) ; sinon ajout, véhicule présélectionné.
+        const list = (typeof getLocalease === 'function') ? getLocalease() : [];
+        const idx = list.findIndex(c => c && c.immat && FP.immatEq && FP.immatEq(c.immat, info.plaque));
+        if (idx >= 0) { openLocEditModal(idx); }
+        else {
+          openLocAddModal();
+          const vsel = $('locadd-veh');
+          if (vsel) { const opt = [...vsel.options].find(o => FP.normImmat(o.value) === FP.normImmat(info.plaque)); if (opt) { vsel.value = opt.value; try { vsel.dispatchEvent(new Event('change')); } catch (e) {} } }
+        }
+        _leaseGmailAvId = info.avId;         // marqué « traité » seulement à l'enregistrement réel
+        await locAddFileSelected(file);      // parse + préremplit (cases vides) + attache le PDF
+      } catch (e) {
+        if (busy && busy.fail) busy.fail('Échec : ' + (e.message || e)); else { try { FP.notifyError('Échec de la lecture du contrat : ' + (e.message || e)); } catch (_) {} }
+      }
+      cleanUrl();
+    };
+    if (window.FP && FP.supabase && data && Array.isArray(data.vehicules)) run();
+    else document.addEventListener('fp:data-ready', run, { once: true });
   })();
 </script>
 

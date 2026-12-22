@@ -557,5 +557,41 @@ r = T.classify({ id: 'as5', from: 'assureur@axa.fr', subject: 'Déclaration de s
   snippet: 'Nous accusons réception de votre constat ; une expertise fait suite à l\u2019accident.' }, ctxAssur);
 check('A5. sinistre simple (constat/accident/expertise) → sinistre (inchangé)', r.domaine === 'sinistre', r);
 
+// ════════════════════════════════════════════════════════════════════════════════════════
+//  LEASING (Phase 3.3) — un contrat / une offre de leasing (LLD) → domaine « leasing », distinct
+//  de l'assurance (« avenant » seul matche RE_ASSURANCE → le leasing est testé AVANT). Une facture
+//  de loyer RÉELLE reste une facture ; un sinistre fort reste un sinistre.
+// ════════════════════════════════════════════════════════════════════════════════════════
+const ctxLease = { vehicules: [{ immat: 'HL-724-CD' }], amendes: [], sinistres: [] };
+
+// L1) Contrat de leasing (loueur connu) → domaine leasing
+r = T.classify({ id: 'l1', from: 'contrats@ayvens.com', subject: 'Votre contrat de leasing (LLD) — HL-724-CD',
+  snippet: 'Veuillez trouver votre contrat de location longue durée pour le véhicule HL-724-CD.',
+  hasPdf: true, pdfs: [{ filename: 'Contrat-LLD-Ayvens.pdf', attachmentId: 'L1' }] }, ctxLease);
+check('L1. contrat de leasing (LLD, Ayvens) → domaine leasing', r.domaine === 'leasing' && r.action === 'a_verifier' && r.bloque === true, r);
+check('L1b. … plaque proposée', r.refs && r.refs.plaque === 'HL724CD', r);
+
+// L2) Avenant de LEASING (termes leasing présents) → leasing, PAS assurance
+r = T.classify({ id: 'l2', from: 'gestion@arval.fr', subject: 'Avenant à votre contrat de leasing',
+  snippet: 'Avenant au contrat LLD : nouveau loyer et prolongation de la location.',
+  hasPdf: true, pdfs: [{ filename: 'avenant-lld.pdf', attachmentId: 'L2' }] }, ctxLease);
+check('L2. avenant de leasing → leasing (pas assurance)', r.domaine === 'leasing', r);
+
+// L3) RÉGRESSION — un avenant d'ASSURANCE (sans terme leasing) reste assurance
+r = T.classify({ id: 'l3', from: 'gestion@assureur.fr', subject: 'Avenant à votre police d’assurance',
+  snippet: 'Avenant à votre police d’assurance automobile — nouvelles garanties.' }, ctxLease);
+check('L3. avenant d’assurance (sans terme leasing) → assurance', r.domaine === 'assurance', r);
+
+// L4) RÉGRESSION — une facture de loyer RÉELLE + PDF → reste facture (pas leasing)
+r = T.classify({ id: 'l4', from: 'facturation@ayvens.com', subject: 'Facture de loyer n°2026-114 — HL-724-CD',
+  snippet: 'Veuillez trouver la facture de loyer mensuel de votre leasing pour HL-724-CD.',
+  hasPdf: true, pdfs: [{ filename: 'facture-loyer-2026-114.pdf', attachmentId: 'L4' }] }, ctxLease);
+check('L4. facture de loyer réelle → facture (pas leasing)', r.domaine === 'facture', r);
+
+// L5) RÉGRESSION — un sinistre fort cité avec « leasing » reste sinistre
+r = T.classify({ id: 'l5', from: 'expert@cabinet.fr', subject: 'Expertise sinistre — véhicule en leasing HL-724-CD',
+  snippet: 'Prise en charge et expertise suite au sinistre du véhicule en LLD.' }, ctxLease);
+check('L5. sinistre fort (avec « leasing ») → sinistre', r.domaine === 'sinistre', r);
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
