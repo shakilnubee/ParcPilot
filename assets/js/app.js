@@ -30608,7 +30608,20 @@ FP.relances = {
     (data.vehicules || []).forEach(v => {
       if ((FP.horsFlotte && FP.horsFlotte(v)) || (FP.alertesOff && FP.alertesOff(v))) return;
       if (this._rdvPris(v)) return;   // RDV garage déjà programmé → rien à relancer (rappel auto la veille)
-      if (v.prochaineRevisionDate) { const j = this._jours(v.prochaineRevisionDate); if (j != null && j <= win) out.push(this._vehItem(v, 'entretien', v.prochaineRevisionDate, j)); }
+      // ⚠️ RÉVISION = PREMIER des deux atteint, km OU date (audit V2027 — P1). On relance dès que
+      //    FP.revisionInfo().niveau est posé (danger = km dépassé OU date passée ; warn = proche) — PAS
+      //    seulement quand la date approche, sinon un véhicule en retard PAR KM n'était JAMAIS relancé.
+      try {
+        const _ri = FP.revisionInfo ? FP.revisionInfo(v) : null;
+        if (_ri && _ri.niveau) {
+          const _dStr = _ri.prochaineDate ? _ri.prochaineDate.toISOString().slice(0, 10) : (v.prochaineRevisionDate || '');
+          const _jd = (_dStr ? this._jours(_dStr) : null);
+          // jours affichés : la date si connue, sinon 0 ; l'urgence vient du niveau (km-aware).
+          const _it = this._vehItem(v, 'entretien', _dStr, (_jd != null ? _jd : 0));
+          _it.urgence = (_ri.niveau === 'danger') ? 'retard' : 'proche';
+          out.push(_it);
+        }
+      } catch (e) {}
       if (v.prochainCT && v.prochainCT !== '—' && !(FP.ctIgnored && FP.ctIgnored(v))) { const j = this._jours(v.prochainCT); if (j != null && j <= win) out.push(this._vehItem(v, 'ct', v.prochainCT, j)); }
     });
     return out;

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222s",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222t",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222s">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222t">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261222s"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261222t"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222s">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222t">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1308,8 +1308,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222s"></script>
-<script src="../assets/js/supabase-client.js?v=20261222s"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222t"></script>
+<script src="../assets/js/supabase-client.js?v=20261222t"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1325,13 +1325,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222s"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222t"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261222s"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261222s"></script>
+<script src="../assets/js/fleet-docs.js?v=20261222t"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261222t"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261222s"></script><script>
+<script src="../assets/js/app.min.js?v=20261222t"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -4538,7 +4538,26 @@
           _echItems.push(`<span class="ins-chip" style="--c:${col}">${label} · <b>${FP.dateNum(dateStr)}</b> · ${txt}</span>`);
         };
         if (v.prochainCT && v.prochainCT !== '—' && !(FP.ctIgnored && FP.ctIgnored(v))) _pushEch('CT', v.prochainCT, 'ct');
-        try { if (rev && rev.prochaineDate) _pushEch('Révision', rev.prochaineDate.toISOString().slice(0, 10)); } catch (e2) {}
+        // ⚠️ RÉVISION = PREMIER des deux (km OU date) atteint (audit V2027 — P1). On NE colore PAS sur la
+        //    seule date (sinon « dans 272 j » en VERT alors que le kilométrage est dépassé). Source unique
+        //    du niveau = FP.revisionInfo().niveau (danger/warn/null, calcule km ET date).
+        try {
+          if (rev && (rev.prochaineDate || rev.prochaineKm != null)) {
+            const _col = rev.niveau === 'danger' ? '#dc2626' : (rev.niveau === 'warn' ? '#ea580c' : '#16a34a');
+            const _dStr = rev.prochaineDate ? rev.prochaineDate.toISOString().slice(0, 10) : null;
+            let _txt;
+            if (rev.kmRestant != null && rev.kmRestant <= 0) _txt = `km dépassé (~${FP.num(Math.abs(rev.kmRestant))} km)`;
+            else if (rev.joursRestant != null && rev.joursRestant < 0) _txt = `en retard ${-rev.joursRestant} j`;
+            else {
+              const _cfgKm = (FP.notifCfg ? FP.notifCfg().revAlerteKm : 1500) || 1500;
+              if (rev.kmRestant != null && rev.kmRestant <= _cfgKm) _txt = `~${FP.num(rev.kmRestant)} km`;
+              else if (rev.joursRestant != null) _txt = (rev.joursRestant === 0 ? "aujourd'hui" : `dans ${rev.joursRestant} j`);
+              else _txt = '';
+            }
+            const _dLbl = _dStr ? `<b>${FP.dateNum(_dStr)}</b> · ` : '';
+            _echItems.push(`<span class="ins-chip" style="--c:${_col}">Révision · ${_dLbl}${_txt}</span>`);
+          }
+        } catch (e2) {}
         if (v.antiPollution && v.antiPollution !== '—') _pushEch('Anti-poll.', v.antiPollution);
         try { const _fc = (typeof lease !== 'undefined' && lease && FP.leasingEcheance) ? FP.leasingEcheance(lease) : null; if (_fc && !isNaN(_fc)) _pushEch('Fin leasing', _fc.toISOString().slice(0, 10)); } catch (e2) {}
         const _echHTML = _echItems.length ? _echItems.join('') : '<span class="ins-none">Aucune échéance connue</span>';
