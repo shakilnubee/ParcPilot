@@ -752,9 +752,15 @@
       // Aperçu intégré du PDF complet : URL directe (Supabase Storage) → embed direct ;
       // lien Google Drive « /view » → variante « /preview » qui s'affiche dans une iframe.
       const embed = url ? (/drive\.google\.com/.test(url) ? url.replace(/\/view.*$/, '/preview') : url) : null;
+      // Supabase (bucket privé) → aperçu canvas « une seule barre » (FP.docReview, même moteur que Factures/
+      // Amendes), monté APRÈS résolution de l'URL SIGNÉE (bloc async ci-dessous). Un lien Google Drive reste
+      // en iframe /preview (HTML, pas de fetch CORS possible → canvas inadapté). Repli : iframe/lien d'ouverture.
+      const isStorageUrl = embed && /\/storage\/v1\/object\//.test(embed);
       const preview = embed
-        ? `<div><div class="field-label">Facture (PDF complet)</div>
-             ${(window.FP && FP.docFrame) ? FP.docFrame(embed, { height:'62vh', title:'Facture ' + (f.numeroFacture || '') }) : `<iframe src="${esc(embed)}" title="Facture ${esc(f.numeroFacture || '')}" style="width:100%;height:62vh;border:1px solid var(--fp-border);border-radius:.6rem;background:#fff"></iframe>`}</div>`
+        ? ((isStorageUrl && window.FP && FP.docReviewHostHTML && FP.mountDocReviewHosts)
+            ? `<div><div class="field-label">Facture (PDF complet)</div><div data-tf-pdf-host style="height:62vh;border:1px solid var(--fp-border);border-radius:.6rem;background:#f8fafc;overflow:hidden"><div class="fp-docspin" style="height:100%;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--fp-muted)"><span class="fp-docspin-ic" aria-hidden="true"></span><span>Chargement du document…</span></div></div></div>`
+            : `<div><div class="field-label">Facture (PDF complet)</div>
+             ${(window.FP && FP.docFrame) ? FP.docFrame(embed, { height:'62vh', title:'Facture ' + (f.numeroFacture || '') }) : `<iframe src="${esc(embed)}" title="Facture ${esc(f.numeroFacture || '')}" style="width:100%;height:62vh;border:1px solid var(--fp-border);border-radius:.6rem;background:#fff"></iframe>`}</div>`)
         : `<div class="text-sm text-slate-400 bg-slate-50 p-3 rounded-lg">Aucun PDF stocké pour ce relevé (réimporte-le une fois pour l'attacher).</div>`;
       $('drawer-body').innerHTML = `
         <div class="grid grid-cols-3 gap-3">
@@ -775,7 +781,13 @@
             if (!m) return;
             const r = await FP.supabase.storage.from(decodeURIComponent(m[1])).createSignedUrl(decodeURIComponent(m[2]), 3600);
             const signed = r && r.data && (r.data.signedUrl || r.data.signedURL); if (!signed) return;
-            const ifr = $('drawer-body') && $('drawer-body').querySelector('iframe'); if (ifr && ifr.src !== signed) ifr.src = signed;
+            // Aperçu canvas « une seule barre » monté avec l'URL SIGNÉE (fetchable). Repli : swap de l'iframe.
+            const host = $('drawer-body') && $('drawer-body').querySelector('[data-tf-pdf-host]');
+            if (host && window.FP && FP.docReviewHostHTML && FP.mountDocReviewHosts) {
+              try { host.innerHTML = FP.docReviewHostHTML(signed, { height: '62vh', label: 'Facture ' + (f.numeroFacture || '') }); FP.mountDocReviewHosts(host); } catch (e) {}
+            } else {
+              const ifr = $('drawer-body') && $('drawer-body').querySelector('iframe'); if (ifr && ifr.src !== signed) ifr.src = signed;
+            }
             if (openBtn) openBtn.href = signed;
           } catch (e) {}
         })();
