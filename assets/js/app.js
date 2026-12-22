@@ -3375,6 +3375,222 @@ FP.INTERVENTION_TYPES = [
   { key: 'diagnostic',    label: 'Diagnostic / recherche de panne', syn: ['diagnostic', 'diag', 'recherche de panne', 'valise', 'voyant'] },
   { key: 'autre',         label: 'Autre',                       syn: [] }
 ];
+// ====================================================================================================
+//  RÉFÉRENTIEL DOCUMENTAIRE UNIFIÉ — FP.DOC_TYPES (Phase 2 « Mails à vérifier »)
+//  SOURCE UNIQUE des types de document, groupés par FAMILLE. Remplace les listes éparses
+//  (A.PIECE_TYPES des mails, et plus tard les sélecteurs des fiches). Les CLÉS réutilisent celles
+//  déjà en base (table `documents` : carte-grise, controle-technique, assurance, contrat, edl,
+//  code-cession, permis, facture-achat…) pour NE RIEN CASSER. `legacy` liste les anciennes clés
+//  (A.PIECE_TYPES underscore, triage serveur) qui doivent se résoudre vers le type canonique.
+//  Un NOUVEAU type/famille s'ajoute ICI et devient dispo partout (mails, fiches, exports).
+// ====================================================================================================
+/*<doctypes>*/
+FP.DOC_TYPES = [
+  { f: 'assurance', ic: '🛡️', label: 'Assurance', types: [
+    { k: 'attestation-assurance', ic: '🪪', label: "Attestation d'assurance (carte verte)", legacy: ['assurance', 'attestation'] },
+    { k: 'contrat-assurance',     ic: '📄', label: "Contrat d'assurance" },
+    { k: 'avenant-assurance',     ic: '✏️', label: 'Avenant' },
+    { k: 'avis-echeance-prime',   ic: '💶', label: "Avis d'échéance / prime" },
+    { k: 'resiliation-assurance', ic: '🚫', label: 'Résiliation' },
+  ] },
+  { f: 'leasing', ic: '📑', label: 'Leasing / Contrats', types: [
+    { k: 'contrat-leasing',  ic: '📄', label: 'Contrat de leasing (LLD/LOA)', legacy: ['contrat'] },
+    { k: 'contrat-location', ic: '📄', label: 'Contrat de location' },
+    { k: 'avenant-leasing',  ic: '✏️', label: 'Avenant de contrat' },
+    { k: 'facture-loyer',    ic: '💶', label: 'Facture de loyer / échéance' },
+    { k: 'restitution-lld',  ic: '↩️', label: 'PV de restitution' },
+  ] },
+  { f: 'vehicule', ic: '🚗', label: 'Véhicule (administratif)', types: [
+    { k: 'carte-grise',        ic: '🪪', label: 'Carte grise', legacy: ['carte_grise'] },
+    { k: 'controle-technique', ic: '🔎', label: 'Contrôle technique' },
+    { k: 'code-cession',       ic: '🔑', label: 'Certificat de cession' },
+    { k: 'etat-des-lieux',     ic: '📋', label: 'État des lieux (EDL)', legacy: ['edl'] },
+    { k: 'photo-vehicule',     ic: '📷', label: 'Photo du véhicule' },
+  ] },
+  { f: 'entretien', ic: '🔧', label: 'Entretien & réparation', types: [
+    { k: 'facture-entretien', ic: '🧾', label: "Facture d'entretien / réparation", legacy: ['facture'] },
+    { k: 'devis-entretien',   ic: '📝', label: 'Devis', legacy: ['devis'] },
+    { k: 'ordre-reparation',  ic: '📄', label: 'Ordre de réparation / rapport' },
+    { k: 'rdv-garage',        ic: '📅', label: 'Confirmation de RDV garage' },
+  ] },
+  { f: 'carburant', ic: '⛽', label: 'Carburant & péage', types: [
+    { k: 'releve-carburant',  ic: '🧾', label: 'Relevé carte carburant' },
+    { k: 'releve-peage',      ic: '🛣️', label: 'Relevé badge péage' },
+    { k: 'facture-carburant', ic: '💶', label: 'Facture carburant / péage' },
+  ] },
+  { f: 'amende', ic: '🅿️', label: 'Amendes', types: [
+    { k: 'avis-amende',           ic: '📨', label: 'Avis de contravention', legacy: ['avis_amende'] },
+    { k: 'avis-majoration',       ic: '⚠️', label: 'Avis de majoration' },
+    { k: 'justificatif-paiement', ic: '✅', label: 'Justificatif de paiement' },
+  ] },
+  { f: 'sinistre', ic: '💥', label: 'Sinistres', types: [
+    { k: 'constat',           ic: '🤝', label: 'Constat amiable' },
+    { k: 'rapport-expertise', ic: '🔬', label: "Rapport d'expertise", legacy: ['expertise'] },
+    { k: 'prise-en-charge',   ic: '🛡️', label: 'Prise en charge', legacy: ['prise_en_charge'] },
+    { k: 'devis-reparation',  ic: '📝', label: 'Devis de réparation' },
+    { k: 'courrier-assureur', ic: '✉️', label: 'Courrier assureur / indemnisation' },
+  ] },
+  { f: 'achat', ic: '🧾', label: 'Achat / Vente', types: [
+    { k: 'facture-achat', ic: '💶', label: "Facture d'achat du véhicule" },
+    { k: 'bon-commande',  ic: '📄', label: 'Bon de commande' },
+    { k: 'facture-vente', ic: '💶', label: 'Facture de vente' },
+  ] },
+  { f: 'conducteur', ic: '👤', label: 'Conducteurs', types: [
+    { k: 'permis',         ic: '🪪', label: 'Permis de conduire' },
+    { k: 'carte-identite', ic: '🪪', label: "Carte d'identité" },
+    { k: 'titre-sejour',   ic: '🪪', label: 'Titre de séjour' },
+  ] },
+  { f: 'fiscalite', ic: '🏛️', label: 'Fiscalité', types: [
+    { k: 'avis-tvs',           ic: '📊', label: 'Avis TVS / taxe' },
+    { k: 'justificatif-fiscal', ic: '📄', label: 'Justificatif fiscal' },
+  ] },
+  { f: 'autre', ic: '📎', label: 'Autres', types: [
+    { k: 'autre', ic: '📎', label: 'Autre document' },
+  ] },
+];
+
+// Helpers de lecture du référentiel (résolution tolérante aux clés héritées). SOURCE UNIQUE.
+FP.docTypes = (function () {
+  const byKey = new Map();      // clé canonique → { ...type, family, familyLabel, familyIc }
+  const legacy = new Map();     // ancienne clé → clé canonique
+  (FP.DOC_TYPES || []).forEach((fam) => {
+    (fam.types || []).forEach((t) => {
+      const rec = { k: t.k, ic: t.ic, label: t.label, family: fam.f, familyLabel: fam.label, familyIc: fam.ic };
+      byKey.set(t.k, rec);
+      (t.legacy || []).forEach((old) => { if (!legacy.has(old)) legacy.set(old, t.k); });
+    });
+  });
+  const esc = (s) => (window.FP && FP.esc) ? FP.esc(s) : String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // Résout n'importe quelle clé (canonique OU héritée) vers le type canonique, ou null si inconnue.
+  function get(key) {
+    const k = String(key == null ? '' : key).trim();
+    if (!k) return null;
+    if (byKey.has(k)) return byKey.get(k);
+    if (legacy.has(k)) return byKey.get(legacy.get(k));
+    return null;
+  }
+  function canon(key) { const r = get(key); return r ? r.k : ''; }
+  function label(key) { const r = get(key); return r ? r.label : ''; }
+  function icon(key) { const r = get(key); return r ? r.ic : ''; }
+  function all(familyKeys) {
+    const set = familyKeys && familyKeys.length ? new Set(familyKeys) : null;
+    const out = [];
+    (FP.DOC_TYPES || []).forEach((fam) => { if (!set || set.has(fam.f)) (fam.types || []).forEach((t) => out.push(byKey.get(t.k))); });
+    return out;
+  }
+  // Construit les <optgroup>/<option> (data-ic + data-fic) pour un <select> ; sélectionne la clé
+  // (canonisée). `familyKeys` optionnel = sous-ensemble de familles (ex. une fiche véhicule).
+  function optionsHtml(selectedKey, familyKeys) {
+    const sel = canon(selectedKey);
+    const set = familyKeys && familyKeys.length ? new Set(familyKeys) : null;
+    let html = '<option value=""' + (sel ? '' : ' selected') + '>— type —</option>';
+    (FP.DOC_TYPES || []).forEach((fam) => {
+      if (set && !set.has(fam.f)) return;
+      html += '<optgroup label="' + esc(fam.label) + '" data-fic="' + esc(fam.ic) + '">';
+      (fam.types || []).forEach((t) => {
+        html += '<option value="' + esc(t.k) + '" data-ic="' + esc(t.ic) + '"' + (t.k === sel ? ' selected' : '') + '>' + esc(t.label) + '</option>';
+      });
+      html += '</optgroup>';
+    });
+    return html;
+  }
+  return { get, canon, label, icon, all, optionsHtml, FAMILIES: FP.DOC_TYPES };
+})();
+/*</doctypes>*/
+
+// Picker de TYPE de document : transforme un <select> (à <optgroup>, cf. FP.docTypes.optionsHtml) en
+// combobox RECHERCHE + liste GROUPÉE par famille (en-têtes collants + icônes). Le <select> natif reste
+// la SOURCE (value + événement change) → compatible avec tous les lecteurs existants. Modèle calqué sur
+// FP.searchSelect (menu position:fixed, clavier, tactile). Réutilisable (mails, fiches, exports).
+FP.docTypePicker = function (select, opts) {
+  try {
+    if (!select || select.dataset.dtpDone === '1') return;
+    select.dataset.dtpDone = '1';
+    opts = opts || {};
+    if (!document.getElementById('fp-dtp-style')) {
+      const st = document.createElement('style'); st.id = 'fp-dtp-style';
+      st.textContent = '.fp-dtp-opt:hover{background:var(--fp-accent-soft,#FFF3EA)}.fp-dtp-q:focus{border-color:var(--fp-accent,#F97316);box-shadow:0 0 0 3px var(--fp-accent-soft,#FFF3EA)}.fp-dtp-trig:hover{border-color:var(--fp-accent,#F97316)}';
+      document.head.appendChild(st);
+    }
+    const esc = (s) => (window.FP && FP.esc) ? FP.esc(s) : String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const norm = (s) => (window.FP && FP.norm) ? FP.norm(s) : String(s || '').toLowerCase();
+    const wrap = document.createElement('div');
+    wrap.style.position = 'relative';
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+    select.style.display = 'none';
+    select.setAttribute('tabindex', '-1');
+    const trig = document.createElement('button');
+    trig.type = 'button';
+    trig.className = (select.className || '') + ' fp-dtp-trig';
+    trig.setAttribute('aria-haspopup', 'listbox');
+    trig.style.cssText = 'display:flex;align-items:center;gap:7px;width:100%;max-width:240px;border:1.5px solid var(--fp-border,#E3E8F0);border-radius:9px;padding:6px 9px;background:var(--fp-bg,#EEF1F6);color:var(--fp-text,#111A2B);font-size:.8rem;cursor:pointer;text-align:left';
+    wrap.appendChild(trig);
+    const menu = document.createElement('div');
+    menu.className = 'fp-dtp-menu';
+    menu.style.cssText = 'position:fixed;z-index:1000001;background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border:1px solid var(--fp-border,#E3E8F0);border-top:3px solid var(--fp-accent,#F97316);border-radius:12px;box-shadow:0 18px 44px -16px rgba(11,18,32,.34);width:300px;max-width:92vw;display:none;overflow:hidden';
+    menu.innerHTML = '<div class="fp-dtp-sb" style="padding:8px 8px 6px;border-bottom:1px solid var(--fp-border,#E3E8F0)"><input type="text" class="fp-dtp-q" autocomplete="off" placeholder="' + esc(opts.placeholder || 'Rechercher un type…') + '" style="width:100%;border:1.5px solid var(--fp-border,#E3E8F0);border-radius:9px;padding:8px 10px;font-size:.84rem;background:var(--fp-bg,#EEF1F6);color:inherit;outline:none"></div><div class="fp-dtp-list" style="max-height:260px;overflow:auto;padding:4px 0 6px"></div>';
+    document.body.appendChild(menu);
+    const input = menu.querySelector('.fp-dtp-q');
+    const list = menu.querySelector('.fp-dtp-list');
+    // Modèle des options directement depuis le <select> (optgroup = famille, data-ic = icône).
+    const model = () => Array.from(select.querySelectorAll('optgroup')).map((g) => ({
+      fam: g.getAttribute('label') || '', fic: g.getAttribute('data-fic') || '',
+      opts: Array.from(g.querySelectorAll('option')).map((o) => ({ v: o.value, label: o.textContent, ic: o.getAttribute('data-ic') || '' })),
+    }));
+    const labelFor = (v) => { const o = Array.from(select.options).find((o) => o.value === v); return o ? o.textContent : ''; };
+    const icFor = (v) => { const r = FP.docTypes && FP.docTypes.get(v); return r ? r.ic : ''; };
+    const sync = () => {
+      const v = select.value;
+      trig.innerHTML = v
+        ? '<span class="fp-dtp-ic" style="font-size:1rem;line-height:1">' + esc(icFor(v)) + '</span><span class="fp-dtp-val" style="flex:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(labelFor(v)) + '</span><span class="fp-dtp-cz" style="color:var(--fp-muted,#5A6577);font-size:.7rem">▾</span>'
+        : '<span class="fp-dtp-val fp-dtp-ph" style="flex:1;color:var(--fp-muted,#5A6577)">— type —</span><span class="fp-dtp-cz" style="color:var(--fp-muted,#5A6577);font-size:.7rem">▾</span>';
+    };
+    const place = () => { const r = trig.getBoundingClientRect(); menu.style.left = Math.max(6, Math.min(r.left, window.innerWidth - menu.offsetWidth - 6)) + 'px'; menu.style.top = (r.bottom + 4) + 'px'; };
+    let flat = [], active = -1;
+    function render(q) {
+      const nq = norm(q); let html = ''; flat = [];
+      model().forEach((g) => {
+        const os = g.opts.filter((o) => o.v && (!nq || norm(g.fam + ' ' + o.label).includes(nq)));
+        if (!os.length) return;
+        html += '<div class="fp-dtp-fam" style="position:sticky;top:0;background:var(--fp-surface,#fff);display:flex;align-items:center;gap:6px;padding:8px 12px 4px;font-size:.66rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--fp-muted,#5A6577)"><span>' + esc(g.fic) + '</span>' + esc(g.fam) + '</div>';
+        os.forEach((o) => {
+          const i = flat.length; flat.push(o.v);
+          html += '<div class="fp-dtp-opt" data-v="' + esc(o.v) + '" data-i="' + i + '" style="display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;font-size:.86rem"><span style="width:18px;text-align:center">' + esc(o.ic) + '</span><span style="flex:1">' + esc(o.label) + '</span>' + (o.v === select.value ? '<span style="color:var(--fp-accent,#F97316);font-weight:900">✓</span>' : '') + '</div>';
+        });
+      });
+      list.innerHTML = html || '<div style="padding:10px 12px;color:var(--fp-muted,#5A6577)">Aucun type</div>';
+      active = -1; place();
+    }
+    const open = () => { menu.style.display = 'block'; render(''); input.value = ''; place(); setTimeout(() => { try { input.focus(); } catch (e) {} }, 0); };
+    const close = () => { menu.style.display = 'none'; };
+    const choose = (v) => {
+      select.value = v;
+      select.dispatchEvent(new Event('input', { bubbles: true }));
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      sync(); close();
+      if (typeof opts.onPick === 'function') { try { opts.onPick(v, FP.docTypes && FP.docTypes.get(v)); } catch (e) {} }
+    };
+    trig.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (menu.style.display === 'block') { close(); } else { open(); } });
+    input.addEventListener('input', () => render(input.value));
+    input.addEventListener('keydown', (e) => {
+      const its = Array.from(list.querySelectorAll('.fp-dtp-opt'));
+      if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(active + 1, its.length - 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(active - 1, 0); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (its[active]) choose(its[active].getAttribute('data-v')); return; }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); trig.focus(); return; }
+      else return;
+      its.forEach((el, i) => { el.style.background = (i === active) ? 'var(--fp-accent-soft,#FFF3EA)' : ''; });
+      if (its[active]) its[active].scrollIntoView({ block: 'nearest' });
+    });
+    menu.addEventListener('pointerdown', (e) => { const it = e.target.closest('.fp-dtp-opt'); if (!it) return; e.preventDefault(); choose(it.getAttribute('data-v')); });
+    document.addEventListener('pointerdown', (e) => { if (menu.style.display === 'block' && !menu.contains(e.target) && e.target !== trig && !trig.contains(e.target)) close(); }, true);
+    window.addEventListener('scroll', () => { if (menu.style.display === 'block') place(); }, true);
+    window.addEventListener('resize', () => { if (menu.style.display === 'block') place(); });
+    sync();
+  } catch (e) { /* en cas d'échec, le <select> natif reste utilisable */ }
+};
+
 // Libellé lisible d'un type d'intervention (clé → label ; repli = la clé telle quelle pour un type
 // personnalisé société). SOURCE UNIQUE d'affichage des types.
 FP.interventionLabel = (key) => {
