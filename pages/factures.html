@@ -332,6 +332,11 @@
           <option value="numeroFacture">Tri : N° facture</option>
         </select>
         <button id="fa-sort-dir" type="button" class="btn btn-outline text-sm !px-2.5" title="Inverser le sens du tri"><i data-lucide="arrow-down-wide-narrow" class="w-4 h-4"></i></button>
+
+        <div class="w-full flex flex-wrap items-center gap-2" id="filters-interv-row">
+          <span class="text-xs text-slate-500 font-semibold mr-1"><i data-lucide="wrench" class="w-3.5 h-3.5 inline" style="vertical-align:-2px"></i> Intervention :</span>
+          <div class="flex flex-wrap gap-2" id="filters-interv"></div>
+        </div>
       </div>
     </div>
 
@@ -739,7 +744,10 @@
     factures.length = 0; Array.prototype.push.apply(factures, list);
   }
   rebuildFactures();
-  const state = { search: '', type: 'all', annee: 'all', mois: 'all', from: '', to: '', periode: 'all', vehicule: 'all', fournisseur: 'all', sortKey: 'date', sortDir: 'desc', currentId: null };
+  // ⚠️ Filtres MULTI-sélection (Set) : catégories (types) + types d'intervention (intervs).
+  //    Set VIDE = aucune contrainte (= « Tous »). OU dans une famille, ET entre familles (même sémantique
+  //    que FP.exportSel.multiKeep). Les filtres uniques (véhicule, fournisseur, année, période) restent tels quels.
+  const state = { search: '', types: new Set(), intervs: new Set(), annee: 'all', mois: 'all', from: '', to: '', periode: 'all', vehicule: 'all', fournisseur: 'all', sortKey: 'date', sortDir: 'desc', currentId: null };
   let faBulk = null; // barre de sélection multiple (instanciée à l'init)
   // Tri des factures (par colonne choisie dans le menu « Tri »)
   function sortRowsFa(arr) {
@@ -795,7 +803,11 @@
   function filtered() {
     const q = FP.norm(state.search).trim();
     return factures.filter(f => {
-      if (state.type !== 'all' && (FP.factureCategorieKey ? FP.factureCategorieKey(f.type) : (f.type || 'autre')) !== state.type) return false;
+      // Catégories (OU) : set vide = toutes. Sinon la catégorie de la facture doit être dans l'ensemble coché.
+      if (state.types.size) { const ck = (FP.factureCategorieKey ? FP.factureCategorieKey(f.type) : (f.type || 'autre')); if (!state.types.has(ck)) return false; }
+      // Types d'intervention (OU) : une facture apparaît si AU MOINS une de ses interventions est cochée
+      // (facture multi-interventions = une seule ligne, jamais comptée plusieurs fois).
+      if (state.intervs.size) { const ivs = (FP.factureInterventions ? FP.factureInterventions(f) : []).map(x => x && x.type).filter(Boolean); if (!ivs.some(t => state.intervs.has(t))) return false; }
       if (state.annee !== 'all' && getYear(f.date) !== state.annee) return false;
       if (state.mois !== 'all' && (f.date || '').slice(0,7) !== state.mois) return false;
       // Période personnalisée Du→Au (ISO inclusif ; comparaison de chaînes ISO = comparaison de dates).
@@ -807,6 +819,20 @@
       return true;
     });
   }
+
+  // Hook de test (non-régression filtres multi) : applique types/intervs sur un jeu injecté, renvoie les ids retenus.
+  try {
+    window.__fpTest = Object.assign(window.__fpTest || {}, {
+      facFilter: (rows, opts) => {
+        const save = factures.slice(), sT = state.types, sI = state.intervs;
+        factures.length = 0; (rows || []).forEach(r => factures.push(r));
+        state.types = new Set((opts && opts.types) || []); state.intervs = new Set((opts && opts.intervs) || []);
+        let out; try { out = filtered().map(f => (f.fileId != null ? f.fileId : f.id)); }
+        finally { factures.length = 0; save.forEach(r => factures.push(r)); state.types = sT; state.intervs = sI; }
+        return out;
+      }
+    });
+  } catch (e) {}
 
   // Libellé de la période active (source unique) — mois > année > plage Du→Au. Utilisé par les exports.
   function facPeriodeLibelle(fallback) {
@@ -940,7 +966,8 @@
   function faActiveFilterBits() {
     const b = [];
     if (state.search && String(state.search).trim()) b.push('recherche « ' + String(state.search).trim() + ' »');
-    if (state.type && state.type !== 'all') b.push('type : ' + state.type);
+    if (state.types.size) { const CAT_LBL = { 'entretien-reparation': 'Entretien et réparation', 'achat': 'Achat', 'autre': 'Autre' }; b.push('type : ' + [...state.types].map(k => CAT_LBL[k] || k).join(' ou ')); }
+    if (state.intervs.size) b.push('intervention : ' + [...state.intervs].map(k => (FP.interventionLabel ? FP.interventionLabel(k) : k)).join(' ou '));
     if (state.annee && state.annee !== 'all') b.push('année : ' + state.annee);
     if (state.mois && state.mois !== 'all' && state.mois !== '') b.push('mois : ' + state.mois);
     if (state.from || state.to) b.push('période : ' + facPeriodeLibelle(''));
@@ -2674,14 +2701,38 @@
   // On DÉBOUNCE (~180 ms) → un seul rendu quand tu arrêtes de taper. La valeur du champ reste live.
   let _faSearchT = 0;
   $('search').addEventListener('input', e => { state.search = e.target.value; faExpanded = false; clearTimeout(_faSearchT); _faSearchT = setTimeout(() => { renderKPIs(); renderTable(); renderCharts(); }, 180); });
+  // Filtres chips MULTI (catégorie) : clic = (dé)sélectionne ; « Tous » vide la famille. OU dans la famille.
+  function syncTypeChips() {
+    document.querySelectorAll('#filters-type .filter-chip').forEach(c => {
+      const v = c.dataset.value;
+      c.classList.toggle('active', v === 'all' ? state.types.size === 0 : state.types.has(v));
+    });
+  }
   document.querySelectorAll('#filters-type .filter-chip').forEach(chip => {
     chip.addEventListener('click', () => {
-      document.querySelectorAll('#filters-type .filter-chip').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
-      state.type = chip.dataset.value;
+      const v = chip.dataset.value;
+      if (v === 'all') state.types.clear();
+      else if (state.types.has(v)) state.types.delete(v); else state.types.add(v);
+      syncTypeChips();
       faExpanded = false; renderKPIs(); renderTable(); renderCharts();
     });
   });
+  // Chips de TYPE D'INTERVENTION (multi) — « Tous » + un chip par FP.INTERVENTION_TYPES. Une facture
+  // multi-interventions matche si AU MOINS un type coché est présent (OU), sans double comptage (filtrage).
+  function renderIntervChips() {
+    const box = $('filters-interv'); if (!box) return;
+    const chips = ['<button type="button" class="filter-chip' + (state.intervs.size === 0 ? ' active' : '') + '" data-iv="__all">Tous</button>'];
+    IV_TYPES().forEach(t => { chips.push('<button type="button" class="filter-chip' + (state.intervs.has(t.key) ? ' active' : '') + '" data-iv="' + escapeHtml(t.key) + '">' + escapeHtml(t.label) + '</button>'); });
+    box.innerHTML = chips.join('');
+    box.querySelectorAll('.filter-chip').forEach(ch => ch.addEventListener('click', () => {
+      const v = ch.dataset.iv;
+      if (v === '__all') state.intervs.clear();
+      else if (state.intervs.has(v)) state.intervs.delete(v); else state.intervs.add(v);
+      renderIntervChips();
+      faExpanded = false; renderKPIs(); renderTable(); renderCharts();
+    }));
+  }
+  syncTypeChips(); renderIntervChips();
   ['filter-annee','filter-vehicule','filter-fournisseur'].forEach(id => {
     $(id).addEventListener('change', e => {
       const key = id.replace('filter-','');
@@ -2692,7 +2743,7 @@
   });
   // Bouton « Réinitialiser » de la barre de filtres (recherche, type, année, mois, véhicule, fournisseur).
   function resetFactureFilters() {
-    state.search = ''; state.type = 'all'; state.annee = 'all'; state.mois = 'all'; state.vehicule = 'all'; state.fournisseur = 'all';
+    state.search = ''; state.types.clear(); state.intervs.clear(); state.annee = 'all'; state.mois = 'all'; state.vehicule = 'all'; state.fournisseur = 'all';
     state.from = ''; state.to = ''; state.periode = 'all';
     state.sortKey = 'date'; state.sortDir = 'desc';
     if ($('fa-sort-key')) $('fa-sort-key').value = 'date';
@@ -2703,7 +2754,7 @@
     const mc = $('filter-mois-clear'); if (mc) mc.classList.add('hidden');
     { const sp = $('filter-periode'); if (sp) sp.value = 'all'; if ($('filter-from')) $('filter-from').value = ''; if ($('filter-to')) $('filter-to').value = ''; const pc = $('filter-plage-clear'); if (pc) pc.classList.add('hidden'); }
     ['filter-vehicule', 'filter-fournisseur'].forEach(id => { const s = $(id); if (s) { s.value = 'all'; s.dispatchEvent(new Event('change', { bubbles: true })); } });
-    document.querySelectorAll('#filters-type .filter-chip').forEach(c => c.classList.toggle('active', c.dataset.value === 'all'));
+    syncTypeChips(); renderIntervChips();
     faExpanded = false; renderKPIs(); renderTable(); renderCharts();
   }
   if (FP.filterResetButton) FP.filterResetButton($('fa-filterbar'), { onReset: resetFactureFilters });
