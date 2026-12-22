@@ -14661,8 +14661,13 @@ FP.notifCounts = function () {
   const c = FP.notifCountsCache.get();
   const aVerifier = Number(c.aVerifier) || 0;
   const aCompleter = Number(c.aCompleter) || 0;
+  // ⚠️ L'onglet « Alertes » (buildAlertes : CT, assurance, leasing, révision, amendes, relevé km, permis…)
+  //   DOIT compter dans la pastille (audit V2027) — sinon une flotte avec des CT dépassés affichait une
+  //   pastille VIDE. buildAlertes étant le SUR-ENSEMBLE, on ne ré-additionne PAS `relances` (ce serait du
+  //   double comptage) ; `relances` reste renvoyé pour le badge du sous-onglet « 📣 Relances ».
+  const alertes = Number(c.alertes) || 0;
   const nouveautes = Number(FP._notifNouveautes) || 0;
-  return { relances, aVerifier, aCompleter, nouveautes, aTraiter: relances + aVerifier + aCompleter };
+  return { relances, aVerifier, aCompleter, alertes, nouveautes, aTraiter: alertes + aVerifier + aCompleter };
 };
 // Calcule et applique les pastilles du menu SANS requête réseau (à partir de notifCounts + les derniers
 // nouveautes/sinistres déjà connus). VERSION DÉTAILLÉE (maquette validée) : « Suivi & alertes » = NOMBRE à

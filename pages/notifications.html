@@ -314,6 +314,10 @@
   }
   function render() {
     const alerts = FP.buildAlertes(data);
+    // Pastille du menu « Suivi & alertes » : elle doit refléter CET onglet (Alertes) — sinon une flotte
+    // avec des CT/assurances dépassés affichait une pastille VIDE. On publie le compteur dans le cache
+    // partagé lu par toutes les pages (même mécanisme que aVerifier / aCompleter).
+    try { if (FP.notifCountsCache) FP.notifCountsCache.set({ alertes: alerts.length }); } catch (e) {}
     // ⚡ ANTI-FLASH : render() est appelé plusieurs fois au chargement (fp:data-ready + chargements
     // async relevé km / EDL / QR / conducteurs). Si l'ENSEMBLE des alertes n'a pas changé, on NE
     // réécrit PAS le DOM → plus de clignotement « ancienne alerte qui apparaît puis part ». Une vraie
