@@ -1006,8 +1006,12 @@ FP.rapportMensuel = function (ym, opts) {
     kpis: kpis, attention: attention, faits: faits, comparo: comp,
     statsBrutes: {
       mois: moisFr, nbVehicules: actifs.length,
-      coutTotal: kpis.coutTotal.val, deltaCout: kpis.coutTotal.delta,
-      carburant: kpis.carburant.val, entretien: kpis.entretien.val,
+      // ⚠️ UNITÉS EXPLICITES pour l'IA (sinon « +234 % » lu comme « 234 € ») : coutExploitation en EUROS,
+      // deltaCoutPct en POURCENTAGE, variationCoutEuro en EUROS (signé).
+      coutExploitation: kpis.coutTotal.val, deltaCoutPct: kpis.coutTotal.delta,
+      variationCoutEuro: Math.round(kpis.coutTotal.val - kpis.coutTotal.prev),
+      carburant: kpis.carburant.val, deltaCarburantPct: kpis.carburant.delta,
+      entretien: kpis.entretien.val, deltaEntretienPct: kpis.entretien.delta,
       amendesRecues: kpis.amendesRecues.val, amendesAPayer: aPayer.length, montantDuAmendes: Math.round(duTotal),
       ctAVenir: ctList.length, lldAVenir: lldList.length, assurancesAVenir: assurList.length,
       anomalies: anos.length, anomaliesGraves: nbAnoRed, vehiculesEntres: entres.length,
