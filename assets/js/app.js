@@ -1015,6 +1015,105 @@ FP.rapportMensuel = function (ym, opts) {
     },
   };
 };
+
+// ⚠️ ÉCHÉANCES À VENIR — vue PROSPECTIVE (lecture seule) des N prochains mois (défaut 6). Réunit via les
+// helpers CANONIQUES : CT (v.prochainCT), assurance (settings.assuranceEcheance), restitution LLD
+// (FP.leasingEcheance), RÉVISION PRÉDITE au rythme km réel (FP.revisionInfo → pace + prochaineDate) et
+// dépassement de forfait km leasing (FP.leasingInfo). Chaque item est `exact` (date connue) ou estimé
+// (calculé au rythme km). AUCUNE date inventée : si ni date ni rythme fiable → l'item est omis.
+// Testable : FP.echeancesAVenir({ data, settings, today, mois }). Données déjà filtrées par société.
+FP.echeancesAVenir = function (opts) {
+  opts = opts || {};
+  const data = opts.data || (typeof window !== 'undefined' && window.FP_DATA) || {};
+  let S = opts.settings; if (!S) { try { S = (FP.settings && FP.settings.get) ? FP.settings.get() : {}; } catch (e) { S = {}; } }
+  S = S || {};
+  const today = opts.today ? new Date(opts.today) : new Date();
+  today.setHours(0, 0, 0, 0);
+  const horizonMois = opts.mois || 6;
+  const limit = new Date(today); limit.setMonth(limit.getMonth() + horizonMois);
+  const vehs = (Array.isArray(data.vehicules) ? data.vehicules : []).filter((v) => v && !(FP.horsFlotte && FP.horsFlotte(v)));
+  const parseDate = (d) => { if (!d) return null; if (d instanceof Date) return isNaN(d) ? null : d; const s = String(d).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null; const x = new Date(s + 'T00:00:00'); return isNaN(x) ? null : x; };
+  const jours = (d) => Math.round((d - today) / 86400000);
+  const items = [];
+  const add = (o) => { if (o && o.date instanceof Date && o.date >= today && o.date <= limit) items.push(o); };
+  const vehLabel = (v) => (v.marque ? (v.marque + ' ' + (v.modele || '')).trim() : (v.immat || '?'));
+
+  vehs.forEach((v) => {
+    const base = { immat: v.immat || '', vehId: (v.id != null ? v.id : null), veh: vehLabel(v) };
+    // CT (date exacte)
+    try {
+      if (v.prochainCT && v.prochainCT !== '\u2014' && !(FP.ctIgnored && FP.ctIgnored(v))) {
+        const d = parseDate(v.prochainCT);
+        if (d) add(Object.assign({ type: 'ct', exact: true, pill: 'amber', titre: 'Contr\u00f4le technique', detail: base.veh + ' \u00b7 \u00e0 faire avant la date limite', date: d }, base));
+      }
+    } catch (e) {}
+    // Assurance (date exacte)
+    try {
+      const map = (S.assuranceEcheance && typeof S.assuranceEcheance === 'object') ? S.assuranceEcheance : {};
+      let rec = null; const ik = FP.normImmat ? FP.normImmat(v.immat) : v.immat;
+      Object.keys(map).forEach((kk) => { if ((FP.normImmat ? FP.normImmat(kk) : kk) === ik) rec = map[kk]; });
+      const d = rec && parseDate(rec.fin);
+      if (d) add(Object.assign({ type: 'assurance', exact: true, pill: 'amber', titre: 'Assurance \u00e0 renouveler', detail: base.veh + " \u00b7 fin de la police d'assurance", date: d }, base));
+    } catch (e) {}
+    // Restitution LLD (date exacte)
+    try {
+      const c = FP.leasingContrat && FP.leasingContrat(v.immat);
+      const fin = (c && FP.leasingEcheance) ? FP.leasingEcheance(c) : null;
+      const d = parseDate(fin);
+      if (d) add(Object.assign({ type: 'lld', exact: true, pill: 'blue', titre: 'Restitution LLD', detail: base.veh + ' \u00b7 fin de contrat de leasing', date: d }, base));
+    } catch (e) {}
+    // Révision PRÉDITE (au rythme km réel) — seulement si le véhicule est suivi et pas en « alertes off »
+    try {
+      if ((!FP.kmSuivi || FP.kmSuivi(v)) && !(FP.alertesOff && FP.alertesOff(v)) && FP.revisionInfo) {
+        const r = FP.revisionInfo(v);
+        if (r) {
+          const cand = [];
+          if (r.prochaineDate instanceof Date && !isNaN(r.prochaineDate) && r.prochaineDate >= today) cand.push(r.prochaineDate);
+          if (r.pace > 0 && r.kmRestant != null && r.kmRestant > 0) { const d = new Date(today.getTime() + (r.kmRestant / r.pace) * 86400000); cand.push(d); }
+          else if (r.kmRestant != null && r.kmRestant <= 0) cand.push(new Date(today)); // seuil km déjà atteint → à faire
+          if (cand.length) {
+            const d = new Date(Math.min.apply(null, cand.map((x) => x.getTime())));
+            const kmMois = (r.pace > 0) ? Math.round(r.pace * 30.44) : null;
+            const det = (r.prochaineKm != null && kmMois)
+              ? (base.veh + ' \u00b7 seuil ' + (FP.num ? FP.num(r.prochaineKm) : r.prochaineKm) + ' km au rythme actuel (~' + (FP.num ? FP.num(kmMois) : kmMois) + ' km/mois)')
+              : (base.veh + ' \u00b7 prochaine r\u00e9vision estim\u00e9e');
+            add(Object.assign({ type: 'revision', exact: false, pill: 'amber', titre: 'R\u00e9vision pr\u00e9vue', detail: det, date: d }, base));
+          }
+        }
+      }
+    } catch (e) {}
+    // Dépassement de forfait km leasing (PRÉDIT)
+    try {
+      const li = FP.leasingInfo && FP.leasingInfo(v);
+      if (li && li.kmParMoisReel > 0 && li.kmContrat > 0 && li.kmParcouru < li.kmContrat && li.projectionFin > li.kmContrat) {
+        const reste = li.kmContrat - li.kmParcouru;
+        const d = new Date(today.getTime() + (reste / li.kmParMoisReel) * 30.44 * 86400000);
+        add(Object.assign({ type: 'forfait', exact: false, pill: 'blue', titre: 'D\u00e9passement forfait km', detail: base.veh + ' \u00b7 \u00e0 ce rythme, forfait LLD d\u00e9pass\u00e9 avant la fin du contrat', date: d }, base));
+      }
+    } catch (e) {}
+  });
+
+  items.sort((a, b) => a.date - b.date);
+  // Sérialisation (Date → ISO) + regroupement par mois
+  const groupes = []; const idx = {};
+  const out = items.map((it) => {
+    const key = it.date.getFullYear() + '-' + String(it.date.getMonth() + 1).padStart(2, '0');
+    const iso = it.date.toISOString().slice(0, 10);
+    const item = { type: it.type, exact: it.exact, pill: it.pill, titre: it.titre, detail: it.detail, immat: it.immat, vehId: it.vehId, date: iso, jours: jours(it.date), ym: key };
+    if (idx[key] == null) { idx[key] = groupes.length; const lbl = it.date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); groupes.push({ ym: key, label: lbl.charAt(0).toUpperCase() + lbl.slice(1), items: [] }); }
+    groupes[idx[key]].items.push(item);
+    return item;
+  });
+  const ymNow = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
+  return {
+    total: out.length,
+    ceMois: out.filter((x) => x.ym === ymNow).length,
+    revisions: out.filter((x) => x.type === 'revision').length,
+    lld: out.filter((x) => x.type === 'lld').length,
+    ct: out.filter((x) => x.type === 'ct').length,
+    groupes: groupes, items: out,
+  };
+};
 // ⚠️ INSERTION FACTURE TOLÉRANTE aux colonnes optionnelles (source/categorie/conducteur) — celles-ci
 // n'existent qu'après la migration `supabase/factures-notes-de-frais-columns.sql`. Si la base refuse
 // une colonne inconnue (schema cache / column does not exist), on RÉESSAIE sans ces colonnes → la
@@ -13884,6 +13983,7 @@ FP.NAV_SUBMENUS = {
     // « Points à vérifier » retiré (consigne utilisateur) : les anomalies de conso sont centralisées
     // dans l'onglet CONTRÔLE (source unique). L'ancien onglet 'verif' reste inaccessible côté UI.
     { label: 'Renouvellements', tab: 'echeances' },
+    { label: 'À venir', tab: 'avenir' },
     { label: 'À compléter', tab: 'complet' },
     { label: 'Suivi flotte', tab: 'suivi' },
     { label: 'Décisions', tab: 'decisions' },
