@@ -13739,6 +13739,7 @@ FP.newGroupeModal = function (opts) {
 FP.DEFAULT_NAV_LABELS = {
   'dashboard.html':     'Tableau de bord',
   'notifications.html': 'Suivi & alertes',
+  'rapport.html':      'Rapport mensuel',
   'taches.html':       'Tâches',
   'statistiques.html': 'Statistiques',
   'fiscalite.html':    'Fiscalité & TCO',
@@ -13797,7 +13798,7 @@ FP.NAV_ACCOUNT = ['guide.html', 'manuel.html', 'aide.html', 'parametres.html', '
 // changer l'ordre d'un onglet, le déplacer ICI (et répercuter dans le bloc CSS statique de styles.css,
 // « Ordre des onglets AVANT l'exécution du JS », keyé par [data-nav]).
 FP.NAV_FAMILIES = [
-  { key: 'pilotage', label: 'Pilotage',        items: ['dashboard.html', 'notifications.html', 'statistiques.html', 'taches.html', 'fiscalite.html'] },
+  { key: 'pilotage', label: 'Pilotage',        items: ['dashboard.html', 'notifications.html', 'rapport.html', 'statistiques.html', 'taches.html', 'fiscalite.html'] },
   { key: 'parc',     label: 'Parc',            items: ['conducteurs.html', 'vehicules.html', 'emprunts.html', 'a-vendre.html'] },
   { key: 'vie',      label: 'Vie du véhicule', items: ['amendes.html', 'sinistres.html', 'controle.html', 'entretiens.html'] },
   { key: 'finances', label: 'Finances',        items: ['factures.html', 'contrats.html', 'budget.html'] },
@@ -14530,7 +14531,7 @@ try {
 
 // === Bouton « Mémo » : depuis le titre de chaque page → la section correspondante du Manuel ===
 FP.MANUAL_SECTION = {
-  'dashboard.html': 's-dashboard', 'notifications.html': 's-alertes', 'taches.html': 's-divers',
+  'dashboard.html': 's-dashboard', 'notifications.html': 's-alertes', 'rapport.html': 's-dashboard', 'taches.html': 's-divers',
   'statistiques.html': 's-stats', 'vehicules.html': 's-vehicules', 'emprunts.html': 's-divers',
   'conducteurs.html': 's-conducteurs', 'amendes.html': 's-amendes', 'sinistres.html': 's-sinistres',
   'factures.html': 's-factures', 'entretiens.html': 's-factures', 'contrats.html': 's-contrats',
