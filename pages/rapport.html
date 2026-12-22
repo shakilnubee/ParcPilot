@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Rapport mensuel — Parc Pilot</title>
@@ -17,11 +17,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222d">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="../assets/js/lucide.min.js?v=20261222c"></script>
+<script defer src="../assets/js/lucide.min.js?v=20261222d"></script>
 <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222d">
 <style>
   .rap-head{background:linear-gradient(135deg,#0F1E3D 0%,#1B3362 100%);color:#fff;border-radius:18px;padding:22px 24px;margin-bottom:16px;position:relative;overflow:hidden}
   .rap-head::after{content:"";position:absolute;right:-40px;top:-40px;width:200px;height:200px;background:radial-gradient(circle,rgba(249,115,22,.28),transparent 68%)}
@@ -173,8 +173,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222c"></script>
-<script src="../assets/js/supabase-client.js?v=20261222c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222d"></script>
+<script src="../assets/js/supabase-client.js?v=20261222d"></script>
 <script>/* ⚡ PERF : data.js n'est chargé QU'EN DÉMARRAGE À FROID (cache société complet → on peuple FP_DATA). */
 (function(){
   try {
@@ -187,11 +187,11 @@
       return;
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222c"><\/scr' + 'ipt>');
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222d"><\/scr' + 'ipt>');
 })();
 </script>
 <script>window.FP_PDF=1;/* jsPDF chargé à la demande via FP.ensureJsPDF (bouton PDF) */</script>
-<script src="../assets/js/app.min.js?v=20261222c"></script>
+<script src="../assets/js/app.min.js?v=20261222d"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -236,7 +236,7 @@
       + '</div>'+deltaHtml(o.delta)+'</div>';
 
     const kpis = '<div class="kpis">'
-      + kpiCard('Coût total flotte', R.kpis.coutTotal, true)
+      + kpiCard("Coût d'exploitation", R.kpis.coutTotal, true)
       + kpiCard('Carburant & péages', R.kpis.carburant, true)
       + '<div class="kpi"><div class="lbl">Entretien</div><div class="val">'+euro(R.kpis.entretien.val)+'</div>'+deltaHtml(R.kpis.entretien.delta)+'</div>'
       + '<div class="kpi"><div class="lbl">Amendes reçues</div><div class="val">'+esc(R.kpis.amendesRecues.val)+'</div>'+deltaHtml(R.kpis.amendesRecues.delta)+'</div>'
@@ -267,80 +267,99 @@
     root.innerHTML =
       '<div class="rap-head"><div class="rap-brand">✦ <b style="color:#fff">Parc</b> <b>Pilot</b> · Rapport automatique</div>'
         + '<div class="rap-title">Rapport mensuel — '+esc(R.mois)+'</div>'
-        + '<div class="rap-sub">'+esc(R.nomSociete || R.societe || '')+' · '+esc(R.nbVehicules)+' véhicules</div>'
+        + '<div class="rap-sub">'+esc(R.nomSociete || R.societe || '')+' · '+esc(R.nbVehicules)+' véhicules (à ce jour)</div>'
         + '<div class="rap-meta"><span class="rap-chip">📅 Généré le '+esc((window.FP&&FP.date)?FP.date(R.genereLe):R.genereLe)+'</span>'
-        + '<span class="rap-chip">🚙 '+esc(R.nbVehicules)+' véhicules actifs</span>'
-        + '<span class="rap-chip">👥 '+esc(R.nbConducteurs)+' conducteurs</span></div></div>'
+        + '<span class="rap-chip">🚙 '+esc(R.nbVehicules)+' véhicules (à ce jour)</span>'
+        + '<span class="rap-chip">👥 '+esc(R.nbConducteurs)+' conducteurs (à ce jour)</span></div></div>'
       + '<div class="rap-card"><div class="synth"><div class="synth-ic">✨</div><div style="flex:1">'
         + '<h2>Synthèse du mois <span class="ai-tag">RÉDIGÉ PAR L\'IA</span></h2><div id="rap-synth">'+synthInner+'</div></div></div></div>'
-      + '<div class="rap-card"><p class="sect-t">Les chiffres du mois</p>'+kpis
+      + '<div class="rap-card"><p class="sect-t">Bilan de la période — '+esc(R.mois)+'</p>'+kpis
         + (enJeu > 0 ? '<p style="font-size:12.5px;color:var(--fp-muted);margin-top:11px">Potentiellement en jeu (amendes à payer) : <b style="color:#EF4444">'+euro(enJeu)+'</b></p>' : '')
         + '</div>'
-      + '<div class="rap-card"><p class="sect-t">Ce qui demande votre attention</p>'+att+'</div>'
-      + '<div class="rap-card"><p class="sect-t">Faits marquants</p>'+faits+'</div>'
-      + '<div class="rap-card"><p class="sect-t">Coût total — 3 derniers mois</p>'+bars+'</div>'
+      + '<div class="rap-card"><p class="sect-t">Situation actuelle &amp; échéances <span style="font-weight:600;text-transform:none;letter-spacing:0;color:var(--fp-muted)">— à la date du '+esc((window.FP&&FP.date)?FP.date(R.genereLe):R.genereLe)+' (pas l\'état du mois sélectionné)</span></p>'+att+'</div>'
+      + '<div class="rap-card"><p class="sect-t">Coût d\'exploitation — 3 derniers mois</p>'+bars+'</div>'
       + '<p style="font-size:11.5px;color:var(--fp-muted);text-align:center;margin-top:6px;line-height:1.5">Rapport généré automatiquement à partir de vos données Parc Pilot. Les chiffres sont des estimations basées sur les factures, amendes et relevés enregistrés. L\'IA rédige la synthèse ; les montants proviennent uniquement de vos données.</p>';
 
     if (synthCache[ym] == null) fetchSynthese(ym, R);
   }
 
+  // Récupère (et met en cache) la synthèse IA. Renvoie une promesse → '' si indisponible (jamais inventé).
+  function synthPromise(ym, R){
+    if (synthCache[ym] != null) return Promise.resolve(synthCache[ym]);
+    if (!(window.FP && FP.supabase && FP.supabase.functions && FP.supabase.functions.invoke)) { synthCache[ym] = ''; return Promise.resolve(''); }
+    const soc = (window.FP && FP.activeSociete) ? FP.activeSociete() : '';
+    return FP.supabase.functions.invoke('rapport-ia', { body: { stats: R.statsBrutes, societe: soc } })
+      .then(res => { const d = res && res.data; synthCache[ym] = (d && d.ok && d.texte) ? String(d.texte) : ''; synthCache['__plafond__' + ym] = !!(d && d.plafond); return synthCache[ym]; })
+      .catch(() => { synthCache[ym] = ''; return ''; });
+  }
   function fetchSynthese(ym, R){
     const box = () => $('rap-synth');
-    if (!(window.FP && FP.supabase && FP.supabase.functions && FP.supabase.functions.invoke)) {
-      synthCache[ym] = ''; const b = box(); if (b) b.innerHTML = '<p style="color:var(--fp-muted)">Synthèse indisponible hors-ligne — les chiffres ci-dessus restent exacts.</p>';
-      return;
-    }
-    const soc = (window.FP && FP.activeSociete) ? FP.activeSociete() : '';
-    FP.supabase.functions.invoke('rapport-ia', { body: { stats: R.statsBrutes, societe: soc } })
-      .then(res => {
-        const d = res && res.data;
-        const b = box(); if (!b) return;
-        if (d && d.ok && d.texte) { synthCache[ym] = String(d.texte); b.innerHTML = '<p>'+esc(synthCache[ym])+'</p>'; }
-        else if (d && d.plafond) { b.innerHTML = '<p style="color:var(--fp-muted)">Plafond IA mensuel atteint — la synthèse rédigée n\'est pas disponible ce mois-ci. Les chiffres ci-dessus restent exacts.</p>'; }
-        else { b.innerHTML = '<p style="color:var(--fp-muted)">Synthèse indisponible pour le moment — les chiffres ci-dessus restent exacts.</p>'; }
-      })
-      .catch(() => { const b = box(); if (b) b.innerHTML = '<p style="color:var(--fp-muted)">Synthèse indisponible pour le moment — les chiffres ci-dessus restent exacts.</p>'; });
+    synthPromise(ym, R).then((txt) => {
+      const b = box(); if (!b) return;
+      if (txt) b.innerHTML = '<p>' + esc(txt) + '</p>';
+      else if (synthCache['__plafond__' + ym]) b.innerHTML = '<p style="color:var(--fp-muted)">Plafond IA mensuel atteint — la synthèse rédigée n\'est pas disponible ce mois-ci. Les chiffres ci-dessus restent exacts.</p>';
+      else b.innerHTML = '<p style="color:var(--fp-muted)">Synthèse indisponible pour le moment — les chiffres ci-dessus restent exacts.</p>';
+    });
   }
 
-  // ─── Export PDF (jsPDF, chargé à la demande) ───
-  function exportPDF(){
+  // ─── Export PDF (jsPDF, chargé à la demande). Synthèse GARANTIE (await), séparateurs de milliers
+  //     assainis (jsPDF rend l'espace fine insécable U+202F en « / »), graphique comparo inclus. ───
+  const sani = (s) => String(s == null ? '' : s).replace(/[\u202f\u00a0]/g, ' ');  // espaces fines/insécables → espace normale
+  async function exportPDF(){
     if (!CUR) return;
-    if (!(window.jspdf && window.jspdf.jsPDF)) { if (window.FP && FP.ensureJsPDF) { FP.ensureJsPDF().then(exportPDF); } return; }
+    if (!(window.jspdf && window.jspdf.jsPDF)) { if (window.FP && FP.ensureJsPDF) { await FP.ensureJsPDF(); } if (!(window.jspdf && window.jspdf.jsPDF)) return; }
     const R = CUR;
+    if (window.FP && FP.toast) FP.toast('Génération du PDF…');
+    const synth = await synthPromise(R.ym, R);   // ⚠️ la synthèse DOIT être dans le PDF (bug D)
     const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit:'mm', format:'a4' });
     const W = 210; let y = 18; const L = 16; const acc = [249,115,22]; const ink = [15,30,61];
-    doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); doc.setFontSize(18);
-    doc.text('Rapport mensuel — ' + R.mois, L, y); y += 7;
-    doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(90,100,120);
-    doc.text((R.nomSociete || R.societe || '') + ' · ' + R.nbVehicules + ' véhicules · généré le ' + ((window.FP&&FP.date)?FP.date(R.genereLe):R.genereLe), L, y); y += 9;
-    // Synthèse
-    const synth = synthCache[R.ym];
-    if (synth) {
-      doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text('Synthèse du mois', L, y); y += 5;
-      doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(50,60,80);
-      const lines = doc.splitTextToSize(synth, W - 2*L); doc.text(lines, L, y); y += lines.length * 5 + 4;
-    }
-    // KPIs
-    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text('Les chiffres du mois', L, y); y += 6;
-    const k = R.kpis; const row = (lbl, val, d) => { doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(90,100,120); doc.text(lbl, L, y); doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text(String(val), L + 70, y); if (d != null) { doc.setFont('helvetica','normal'); doc.setTextColor(d>0?220:40, d>0?40:160, 40); doc.text((d>0?'+':'')+d+' %', L + 110, y); } y += 6; };
-    row('Coût total flotte', euro(k.coutTotal.val), k.coutTotal.delta);
+    const T = (s, x, yy, opt) => doc.text(sani(s), x, yy, opt);
+    const h2 = (s) => { if (y > 272) { doc.addPage(); y = 18; } doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); T(s, L, y); y += 6; };
+    // En-tête
+    doc.setFillColor(ink[0],ink[1],ink[2]); doc.rect(0, 0, W, 26, 'F');
+    doc.setFont('helvetica','bold'); doc.setTextColor(255,255,255); doc.setFontSize(16); T('Rapport mensuel — ' + R.mois, L, 13);
+    doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(210,218,232);
+    T((R.nomSociete || R.societe || '') + '  ·  ' + R.nbVehicules + ' véhicules (à ce jour)  ·  généré le ' + ((window.FP&&FP.date)?FP.date(R.genereLe):R.genereLe), L, 20);
+    y = 36;
+    // Synthèse (toujours présente : texte IA, ou repli honnête)
+    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(acc[0],acc[1],acc[2]); T('Synthèse du mois', L, y); y += 5;
+    doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(50,60,80);
+    const synthTxt = synth || (synthCache['__plafond__' + R.ym] ? 'Plafond IA mensuel atteint — synthèse rédigée indisponible ce mois-ci. Les chiffres ci-dessous restent exacts.' : 'Synthèse rédigée indisponible pour le moment. Les chiffres ci-dessous restent exacts.');
+    const sl = doc.splitTextToSize(synthTxt, W - 2*L); doc.text(sl.map(sani), L, y); y += sl.length * 5 + 5;
+    // Bilan de la période (chiffres du mois)
+    h2('Bilan de la période — ' + R.mois);
+    const k = R.kpis; const row = (lbl, val, d) => { doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(90,100,120); T(lbl, L, y); doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); T(val, L + 75, y); if (d != null) { doc.setFont('helvetica','normal'); doc.setTextColor(d>0?220:40, d>0?40:160, 40); T((d>0?'+':'')+d+' %', L + 120, y); } y += 6; };
+    row("Coût d'exploitation", euro(k.coutTotal.val), k.coutTotal.delta);
     row('Carburant & péages', euro(k.carburant.val), k.carburant.delta);
     row('Entretien', euro(k.entretien.val), k.entretien.delta);
-    row('Amendes reçues', k.amendesRecues.val, k.amendesRecues.delta);
-    y += 3;
-    // Attention
-    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text('Ce qui demande votre attention', L, y); y += 6;
+    row('Amendes reçues', String(k.amendesRecues.val), k.amendesRecues.delta);
+    y += 4;
+    // Graphique comparo (barres) — bug F
+    h2("Coût d'exploitation — 3 derniers mois");
+    const comp = R.comparo || []; const maxC = Math.max(1, ...comp.map(c => c.val || 0));
+    const bw = 30, gap = 16, baseY = y + 40;
+    comp.forEach((c, i) => { const x = L + i*(bw+gap); const hh = Math.max(2, (c.val / maxC) * 36); const last = i === comp.length-1;
+      if (last) doc.setFillColor(acc[0],acc[1],acc[2]); else doc.setFillColor(226,232,240);
+      doc.rect(x, baseY - hh, bw, hh, 'F');
+      doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(ink[0],ink[1],ink[2]); T(euro(c.val), x + bw/2, baseY - hh - 2, { align:'center' });
+      doc.setFont('helvetica','normal'); doc.setTextColor(110,120,135); T(String(c.label||'').replace(/^./, m => m.toUpperCase()), x + bw/2, baseY + 5, { align:'center' });
+    });
+    y = baseY + 12;
+    // Situation actuelle & échéances (à la date de génération — pas l'état du mois)
+    h2('Situation actuelle & échéances (au ' + ((window.FP&&FP.date)?FP.date(R.genereLe):R.genereLe) + ')');
     doc.setFontSize(10);
-    if (R.attention.length) { R.attention.forEach(a => { doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); const t = doc.splitTextToSize('• ' + a.titre, W - 2*L); doc.text(t, L, y); y += t.length*5; if (a.detail){ doc.setFont('helvetica','normal'); doc.setTextColor(110,120,135); const dl = doc.splitTextToSize('   ' + a.detail, W - 2*L); doc.text(dl, L, y); y += dl.length*5; } y += 1; if (y > 275) { doc.addPage(); y = 18; } }); }
-    else { doc.setFont('helvetica','normal'); doc.setTextColor(110,120,135); doc.text('Rien d\'urgent ce mois.', L, y); y += 6; }
-    y += 2;
-    // Faits
-    if (y > 255) { doc.addPage(); y = 18; }
-    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text('Faits marquants', L, y); y += 6;
+    if (R.attention.length) { R.attention.forEach(a => { doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); const t = doc.splitTextToSize('• ' + a.titre, W - 2*L); doc.text(t.map(sani), L, y); y += t.length*5; if (a.detail){ doc.setFont('helvetica','normal'); doc.setTextColor(110,120,135); const dl = doc.splitTextToSize('   ' + a.detail, W - 2*L); doc.text(dl.map(sani), L, y); y += dl.length*5; } y += 1; if (y > 275) { doc.addPage(); y = 18; } }); }
+    else { doc.setFont('helvetica','normal'); doc.setTextColor(110,120,135); T('Aucune échéance proche ni amende à régler.', L, y); y += 6; }
+    y += 3;
+    // Faits marquants
+    h2('Faits marquants du mois');
     doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(50,60,80);
-    (R.faits.length ? R.faits : [{txt:'Aucun fait marquant ce mois.'}]).forEach(f => { const t = doc.splitTextToSize('• ' + f.txt, W - 2*L); doc.text(t, L, y); y += t.length*5 + 1; if (y > 280) { doc.addPage(); y = 18; } });
-    doc.setFontSize(8); doc.setTextColor(140,150,165);
-    doc.text('Généré automatiquement par Parc Pilot — chiffres issus de vos données (estimations).', L, 290);
+    (R.faits.length ? R.faits : [{txt:'Aucun fait marquant ce mois.'}]).forEach(f => { const t = doc.splitTextToSize('• ' + f.txt, W - 2*L); doc.text(t.map(sani), L, y); y += t.length*5 + 1; if (y > 280) { doc.addPage(); y = 18; } });
+    // Pied de page sur chaque page
+    const n = doc.getNumberOfPages();
+    for (let p = 1; p <= n; p++) { doc.setPage(p); doc.setFontSize(8); doc.setTextColor(150,158,172);
+      T('Parc Pilot — chiffres issus de vos données (estimations). Coût d\'exploitation hors loyers/assurances/amendes.', L, 290);
+      T(p + '/' + n, W - L, 290, { align:'right' }); }
     doc.save('Rapport-' + R.ym + '.pdf');
     if (window.FP && FP.toast) FP.toast('Rapport PDF téléchargé');
   }

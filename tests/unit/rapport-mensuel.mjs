@@ -133,7 +133,9 @@ test('comparo 3 mois + statsBrutes (entrée IA sans NaN)', () => {
   const sb = R.statsBrutes;
   assert.strictEqual(sb.anomalies, 1);
   assert.strictEqual(sb.vehiculesEntres, 1);
-  assert.ok(Number.isFinite(sb.coutTotal) && Number.isFinite(sb.carburant) && Number.isFinite(sb.entretien));
+  assert.ok(Number.isFinite(sb.coutExploitation) && Number.isFinite(sb.carburant) && Number.isFinite(sb.entretien));
+  assert.ok(Number.isFinite(sb.deltaCoutPct) || sb.deltaCoutPct === null, 'deltaCoutPct % explicite');
+  assert.ok(Number.isFinite(sb.variationCoutEuro), 'variationCoutEuro en € : ' + sb.variationCoutEuro);
   assert.strictEqual(sb.ctAVenir, 1);
   assert.strictEqual(sb.lldAVenir, 1);
   assert.strictEqual(sb.assurancesAVenir, 1);
