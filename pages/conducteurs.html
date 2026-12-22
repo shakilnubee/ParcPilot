@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223g",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261223h",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Conducteurs — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223g">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223h">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223g"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261223h"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223g">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261223h">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -703,8 +703,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223g"></script>
-<script src="../assets/js/supabase-client.js?v=20261223g"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261223h"></script>
+<script src="../assets/js/supabase-client.js?v=20261223h"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -720,12 +720,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223g"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223h"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261223g"></script>
-<script src="../assets/js/app.min.js?v=20261223g"></script>
+<script src="../assets/js/fleet-docs.js?v=20261223h"></script>
+<script src="../assets/js/app.min.js?v=20261223h"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -3784,6 +3784,84 @@
     else openCondFromUrl();
     openReattrFromUrl();
   });
+
+  // ===== Classement d'un DOCUMENT CONDUCTEUR reçu par mail (À vérifier → Gmail) : ?gmailconddoc=<avId> =====
+  // On récupère le PDF (gmail-read) et on ouvre l'écran « À quel conducteur ? » (FP.conducteurPicker =
+  // choisir OU créer). À la validation : upload + lecture IA (scanCondDocIA) + archivage dans la fiche du
+  // conducteur (condDocs, NON destructif — on AJOUTE un document). Le mail passe « traité » après succès.
+  // Document personnel sensible : même stockage privé que le dépôt manuel, aucune nouvelle exposition.
+  (function openCondDocFromGmail(){
+    const avId = new URLSearchParams(location.search).get('gmailconddoc');
+    if (!avId) return;
+    let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailconddoc') || 'null'); } catch (e) {}
+    const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailconddoc'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
+    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { cleanUrl(); return; }
+    try { sessionStorage.removeItem('fp_gmailconddoc'); } catch (e) {}
+    const markTreated = () => { try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function(){}, function(){}); } catch (e) {} };
+    const esc = (window.FP && FP.esc) ? FP.esc : (s => String(s == null ? '' : s));
+    let started = false;
+    const run = async () => {
+      if (started) return; started = true;
+      let file = null;
+      try {
+        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: info.societe } });
+        const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
+        const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        file = new File([bytes], info.filename || 'document.pdf', { type: d.mimeType || 'application/pdf' });
+      } catch (e) { try { FP.notifyError('Document indisponible : ' + (e.message || e)); } catch (_) {} cleanUrl(); return; }
+      const TYPES = [{ key: 'permis', label: 'Permis de conduire' }].concat(COND_DOC_TYPES);
+      const defType = (info.docType && TYPES.some(t => t.key === info.docType)) ? info.docType : 'autre';
+      const ov = document.createElement('div');
+      ov.id = 'gcd-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+      ov.style.cssText = 'position:fixed;inset:0;z-index:2147483100;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border-radius:16px;width:100%;max-width:460px;max-height:92vh;overflow:auto;box-shadow:0 30px 80px -20px rgba(15,30,61,.5)">'
+        + '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--fp-border,#E3E8F0)"><div style="font-weight:800">👤 À quel conducteur ?</div><button type="button" id="gcd-x" style="border:none;background:var(--fp-bg,#F1F5F9);width:30px;height:30px;border-radius:50%;cursor:pointer;color:inherit">✕</button></div>'
+        + '<div style="padding:14px 18px;display:flex;flex-direction:column;gap:12px">'
+        +   '<div style="display:flex;align-items:center;gap:10px;border:1px solid var(--fp-border,#E3E8F0);border-radius:10px;padding:9px 11px;background:var(--fp-bg,#EEF1F6)"><span style="font-size:1.3rem">📄</span><span style="flex:1;min-width:0;font-weight:700;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(info.filename || 'document.pdf') + '</span></div>'
+        +   '<label style="display:flex;flex-direction:column;gap:5px"><span style="font-size:.74rem;font-weight:800;color:var(--fp-muted,#5A6577);text-transform:uppercase">Conducteur — choisir ou créer</span><input type="text" id="gcd-cond" autocomplete="off" placeholder="Nom du conducteur…" style="border:1.5px solid var(--fp-border,#E3E8F0);border-radius:9px;padding:9px 11px;font-size:.9rem;background:var(--fp-bg,#EEF1F6);color:inherit"></label>'
+        +   '<label style="display:flex;flex-direction:column;gap:5px"><span style="font-size:.74rem;font-weight:800;color:var(--fp-muted,#5A6577);text-transform:uppercase">Type de document</span><select id="gcd-type" style="border:1.5px solid var(--fp-border,#E3E8F0);border-radius:9px;padding:9px 11px;font-size:.9rem;background:var(--fp-bg,#EEF1F6);color:inherit">' + TYPES.map(t => '<option value="' + t.key + '"' + (t.key === defType ? ' selected' : '') + '>' + esc(t.label) + '</option>').join('') + '</select></label>'
+        +   '<div style="display:flex;gap:8px;font-size:.78rem;color:#92400e;background:#FEF3C7;border:1px solid #FDE68A;border-radius:9px;padding:9px 11px">🔒 <span>Document personnel sensible : rangé dans la fiche du conducteur, visible selon les droits.</span></div>'
+        + '</div>'
+        + '<div style="display:flex;gap:10px;padding:13px 18px;border-top:1px solid var(--fp-border,#E3E8F0)"><button type="button" id="gcd-save" style="flex:1;border:none;border-radius:10px;background:var(--fp-accent,#F97316);color:#fff;font-weight:800;padding:11px;cursor:pointer">Classer dans la fiche</button><button type="button" id="gcd-cancel" style="border:1px solid var(--fp-border,#E3E8F0);border-radius:10px;background:var(--fp-surface,#fff);color:inherit;padding:11px 16px;cursor:pointer">Annuler</button></div>'
+        + '</div>';
+      document.body.appendChild(ov);
+      let chosenKey = null, chosenCond = null;
+      const close = () => { try { ov.remove(); } catch (e) {} cleanUrl(); };
+      ov.querySelector('#gcd-x').addEventListener('click', close);
+      ov.querySelector('#gcd-cancel').addEventListener('click', close);
+      ov.addEventListener('click', e => { if (e.target === ov) close(); });
+      const inp = ov.querySelector('#gcd-cond');
+      if (window.FP && FP.conducteurPicker) FP.conducteurPicker(inp, { onPick: (c) => { chosenCond = c; chosenKey = c && c.key; } });
+      ov.querySelector('#gcd-save').addEventListener('click', async () => {
+        let key = chosenKey;
+        if (!key) { const nm = (inp.value || '').trim(); if (nm && FP.conducteurs && FP.conducteurs.find) { const f = FP.conducteurs.find(nm); if (f) { key = f.key; chosenCond = f; } } }
+        if (!key) { try { FP.notifyError('Choisis ou crée un conducteur dans la liste.'); } catch (e) {} return; }
+        const type = ov.querySelector('#gcd-type').value || 'autre';
+        const btn = ov.querySelector('#gcd-save'); btn.disabled = true; const lbl = btn.textContent; btn.textContent = 'Enregistrement…';
+        const busy = FP.busy ? FP.busy('Classement du document…') : null;
+        try {
+          let ia = null; try { ia = await scanCondDocIA(file); } catch (e) {}
+          const url = await FP.uploadScan(file, 'documents'); if (!url) throw new Error('Envoi échoué');
+          const t = COND_DOC_TYPES.find(x => x.key === type);
+          const label = type === 'permis' ? 'Permis de conduire' : (t ? t.label : 'Document');
+          const numero = (ia && (ia.numero || ia.idNumero || ia.permisNumero)) || null;
+          const dExp = (ia && (ia.expiration || ia.idExpiration || ia.permisExpiration)) || null;
+          const doc = { id: 'DC' + Date.now().toString(36), type, label, url, date: dExp, numero, createdAt: new Date().toISOString() };
+          condDocsSave(key, [...condDocsGet(key), doc]);
+          markTreated();
+          if (busy && busy.done) busy.done('✓ Document classé dans la fiche');
+          try { ov.remove(); } catch (e) {}
+          cleanUrl();
+          if (FP.toast) { try { FP.toast('✓ Document ajouté à ' + ((FP.conducteurs && FP.conducteurs.displayName && chosenCond) ? FP.conducteurs.displayName(chosenCond) : 'la fiche')); } catch (e) {} }
+          try { drivers = buildDrivers(); renderGrid(); } catch (e) {}
+          try { openDrawer(key); } catch (e) {}
+        } catch (e) { btn.disabled = false; btn.textContent = lbl; if (busy && busy.fail) busy.fail('Échec : ' + (e.message || e)); else { try { FP.notifyError('Échec : ' + (e.message || e)); } catch (_) {} } }
+      });
+      setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+    };
+    document.addEventListener('fp:data-ready', run, { once: true });
+    setTimeout(run, 1500);   // repli si les données étaient déjà prêtes (pas de nouvel événement)
+  })();
 </script>
 </body>
 </html>

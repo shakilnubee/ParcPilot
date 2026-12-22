@@ -617,5 +617,28 @@ r = T.classify({ id: 'd3', from: 'compta@garage-dupont.fr', subject: 'Facture n�
   hasPdf: true, pdfs: [{ filename: 'facture-2026-114.pdf', attachmentId: 'D3' }] }, ctxVD);
 check('D3. facture garage → facture (pas vehdoc)', r.domaine === 'facture', r);
 
+// ════════════════════════════════════════════════════════════════════════════════════════
+//  DOCUMENTS CONDUCTEUR (Phase 3.6) — permis / CI / titre de séjour → domaine « conddoc »
+//  (à classer dans une fiche conducteur). Un sinistre fort / une facture restent prioritaires.
+// ════════════════════════════════════════════════════════════════════════════════════════
+const ctxCD = { vehicules: [{ immat: 'HL-724-CD' }], amendes: [], sinistres: [] };
+
+// C1) Permis de conduire → conddoc
+r = T.classify({ id: 'c1', from: 'rh@tjmax.fr', subject: 'Permis de conduire de Charles',
+  snippet: 'Veuillez trouver le permis de conduire du collaborateur.',
+  hasPdf: true, pdfs: [{ filename: 'permis.pdf', attachmentId: 'C1' }] }, ctxCD);
+check('C1. permis de conduire → conddoc', r.domaine === 'conddoc' && r.action === 'a_verifier', r);
+
+// C2) Carte d'identité / titre de séjour → conddoc
+r = T.classify({ id: 'c2', from: 'x@y.fr', subject: 'Titre de séjour',
+  snippet: 'Copie du titre de séjour en pièce jointe.',
+  hasPdf: true, pdfs: [{ filename: 'titre.pdf', attachmentId: 'C2' }] }, ctxCD);
+check('C2. titre de séjour → conddoc', r.domaine === 'conddoc', r);
+
+// C3) RÉGRESSION — « permis » cité dans un sinistre fort reste sinistre
+r = T.classify({ id: 'c3', from: 'assureur@axa.fr', subject: 'Sinistre HL-724-CD',
+  snippet: 'Suite au sinistre, merci de nous transmettre le permis de conduire du conducteur ; expertise en cours.' }, ctxCD);
+check('C3. permis dans un sinistre fort → sinistre (pas conddoc)', r.domaine === 'sinistre', r);
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

@@ -43,7 +43,7 @@
   function toast(m, t) { try { (FP.toast || function () {})(m, t); } catch (e) {} }
   function err(m) { try { (FP.notifyError || FP.toast || function () {})(m); } catch (e) {} }
 
-  var DOMAINE_LABEL = { facture: '🧾 Facture', amende: '🅿️ Amende', maintenance: '🔧 Maintenance', sinistre: '💥 Sinistre', assurance: '🛡️ Assurance', leasing: '📑 Leasing', vehdoc: '🚗 Doc véhicule', relance: '📣 Relance', relevekm: '📏 Relevé km', edl: '📋 État des lieux', inconnu: '❓ À qualifier' };
+  var DOMAINE_LABEL = { facture: '🧾 Facture', amende: '🅿️ Amende', maintenance: '🔧 Maintenance', sinistre: '💥 Sinistre', assurance: '🛡️ Assurance', leasing: '📑 Leasing', vehdoc: '🚗 Doc véhicule', conddoc: '👤 Doc conducteur', relance: '📣 Relance', relevekm: '📏 Relevé km', edl: '📋 État des lieux', inconnu: '❓ À qualifier' };
   // Libellé DÉTAILLÉ de l'action (ligne « Action : … » du détail).
   var ACTION_LABEL = {
     facture_saisir: 'Saisir la facture (formulaire de scan)',
@@ -67,6 +67,22 @@
       var raw = (pj.type != null ? pj.type : A.typeDePiece(pj.filename)) || '';
       var canon = (window.FP && FP.docTypes && FP.docTypes.canon) ? (FP.docTypes.canon(raw) || '') : raw;
       return A._FICHE_DOC_TYPES[canon] ? canon : '';
+    } catch (e) { return ''; }
+  };
+  // Types de document CONDUCTEUR (classés dans une fiche conducteur, par choix du type ou par nom de fichier).
+  A._COND_DOC_TYPES = { 'permis': 1, 'carte-identite': 1, 'titre-sejour': 1 };
+  A._condDocType = function (it) {
+    try {
+      var cls = A.classerPieces(it); if (!cls || cls.factureIdx == null) return '';
+      var pj = (it.pieces || [])[cls.factureIdx]; if (!pj) return '';
+      var raw = (pj.type != null ? pj.type : '') || '';
+      var canon = (window.FP && FP.docTypes && FP.docTypes.canon) ? (FP.docTypes.canon(raw) || '') : raw;
+      if (A._COND_DOC_TYPES[canon]) return canon;
+      var n = A._norm(pj.filename || '');
+      if (/permis/.test(n)) return 'permis';
+      if (/carte.?id|\bcni\b|identit/.test(n)) return 'carte-identite';
+      if (/s[eé]jour/.test(n)) return 'titre-sejour';
+      return '';
     } catch (e) { return ''; }
   };
 
@@ -105,6 +121,8 @@
     }
     // Routage PAR TYPE (achat/vente, carte grise, cession, EDL choisis sur la pièce) → archive fiche.
     if (it && it.dossier_ref && it.dossier_ref.plaque && A._ficheDocType(it)) return '🚗 Enregistrer dans la fiche';
+    // DOCUMENT CONDUCTEUR (permis / identité / séjour) → classer dans une fiche conducteur (choisir/créer).
+    if (it && (it.domaine === 'conddoc' || A._condDocType(it))) return '👤 Classer dans un conducteur';
     switch (it && it.action) {
       case 'facture_saisir': { var _p = A.prestataireDeFacture(it); return _p ? ('📂 Vérifier dans ' + _p.nom) : '🧾 Vérifier la facture'; }
       case 'amende_payee': return '🧾 Déposer le justificatif';
@@ -1066,7 +1084,24 @@
     // Routage PAR TYPE : une pièce d'un type « fiche » (achat/vente, carte grise, cession, EDL) + plaque →
     // archive dans la fiche, même si le domaine de tri ne l'avait pas détecté.
     if (it.dossier_ref && it.dossier_ref.plaque && A._ficheDocType(it)) return A.verifierVehDoc(host, it);
+    if (it.domaine === 'conddoc' || A._condDocType(it)) return A.verifierConducteurDoc(host, it);
     return A.confirmer(host, it);
+  };
+
+  // DOCUMENT CONDUCTEUR (permis / carte d'identité / titre de séjour) : ouvre conducteurs.html → écran
+  // « À quel conducteur ? » (choisir ou créer le conducteur) qui archive le PDF dans sa fiche (condDocs).
+  // Le type est détecté (ou choisi dans l'écran). Mail « traité » après enregistrement réel.
+  A.verifierConducteurDoc = function (host, it) {
+    var cls = A.classerPieces(it);
+    if (cls.aucun || cls.factureIdx == null) return A.confirmer(host, it);
+    var pj = (it.pieces || [])[cls.factureIdx];
+    if (!pj || !pj.attachmentId || !it.message_id) return A.confirmer(host, it);
+    var docType = A._condDocType(it) || 'autre';
+    var payload = { avId: it.id, societe: A.societeDe(it), messageId: it.message_id, attachmentId: pj.attachmentId, filename: pj.filename || 'document.pdf', docType: docType };
+    try { sessionStorage.setItem('fp_gmailconddoc', JSON.stringify(payload)); }
+    catch (e) { err('Stockage local indisponible — réessaie.'); return; }
+    try { location.href = 'conducteurs.html?gmailconddoc=' + encodeURIComponent(it.id); }
+    catch (e) { err('Navigation impossible.'); }
   };
 
   // ASSURANCE (contrat / attestation / carte verte) : ouvre vehicules.html avec le PDF → MÊME parcours
