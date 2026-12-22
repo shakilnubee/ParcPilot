@@ -3395,6 +3395,27 @@ FP.factureInterventions = (f) => {
     };
   }).filter(Boolean);
 };
+// ⚠️ LOT 3 Factures/Scan — VENTILATION : contrôle de cohérence entre les montants saisis par intervention
+// et le TTC de la facture (SOURCE UNIQUE). La ventilation est OPTIONNELLE : tant qu'aucun montant n'est
+// saisi, `ok=true` (rien à contrôler). Dès qu'au moins un montant est saisi, on vérifie que la SOMME des
+// montants d'intervention ≈ TTC de la facture (tolérance 2 cts). On compare en valeur absolue (un avoir a un
+// TTC négatif). Ne modifie jamais les montants — il SIGNALE seulement (jamais de validation silencieuse).
+FP.ventilationInterventions = (f) => {
+  const list = FP.factureInterventions(f);
+  const somme = list.reduce((s, iv) => s + (Number.isFinite(iv.montantTTC) ? iv.montantTTC : 0), 0);
+  const avecMontant = list.some((iv) => Number.isFinite(iv.montantTTC) && iv.montantTTC > 0);
+  const ttcRaw = Number(f && f.montantTTC);
+  const ttc = Number.isFinite(ttcRaw) ? Math.abs(ttcRaw) : null;
+  const ok = !avecMontant || (ttc != null && Math.abs(somme - ttc) <= 0.02);
+  return {
+    nb: list.length,
+    somme: +somme.toFixed(2),
+    ttc,
+    avecMontant,
+    ok,
+    ecart: (ttc != null) ? +(somme - ttc).toFixed(2) : null   // >0 = ventilé en trop ; <0 = ventilé en moins
+  };
+};
 /*</interventions>*/
 /*<facture-categorie>*/
 // ⚠️ LOT 1 Factures/Scan — CATÉGORIE d'une facture (SOURCE UNIQUE d'affichage/filtre). « entretien » et
