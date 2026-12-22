@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Notifications — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261222b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261222c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222c">
 <style>
   .notif { display: flex; gap: .8rem; align-items: flex-start; padding: .85rem 1rem; border-radius: 14px; border: 1px solid var(--fp-border); background: var(--fp-surface, #fff); text-decoration: none; transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease; box-shadow: 0 1px 2px rgba(15,30,61,.04); }
   .notif + .notif { margin-top: .55rem; }
@@ -152,6 +152,7 @@
     <div class="notif-tabs" id="notif-tabbar" role="tablist" aria-label="Sections du suivi">
       <button type="button" id="tab-alertes" class="notif-tab active">🔔 Alertes</button>
       <button type="button" id="tab-anomalies" class="notif-tab">⚠️ Anomalies</button>
+      <button type="button" id="tab-avenir" class="notif-tab">📅 À venir</button>
       <button type="button" id="tab-relances" class="notif-tab">📣 Relances</button>
       <!-- Relevé KM a DÉMÉNAGÉ dans Contrôle → bouton masqué ici (plus dans « Suivi & alertes »). Le
            contenu reste (affiché en embed depuis Contrôle via ?embed&tab=relevekm). -->
@@ -173,6 +174,7 @@
     <div id="suivi-flotte" class="hidden"></div>
     <div id="relances" class="hidden"></div>
     <div id="suivi-anomalies" class="hidden"></div>
+    <div id="suivi-avenir" class="hidden"></div>
     <div id="suivi-averifier" class="hidden"></div>
 
     <div id="notif-masquees" class="mt-8"></div>
@@ -180,8 +182,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222b"></script>
-<script src="../assets/js/supabase-client.js?v=20261222b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222c"></script>
+<script src="../assets/js/supabase-client.js?v=20261222c"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -197,12 +199,12 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222b"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222c"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261222b"></script>
-<script src="../assets/js/gmail-a-verifier.js?v=20261222b"></script>
+<script src="../assets/js/app.min.js?v=20261222c"></script>
+<script src="../assets/js/gmail-a-verifier.js?v=20261222c"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1810,7 +1812,7 @@
     }
   });
 
-  const tabD = document.getElementById('tab-decisions'), tabA = document.getElementById('tab-alertes'), tabE = document.getElementById('tab-echeances'), tabC = document.getElementById('tab-complet'), tabK = document.getElementById('tab-relevekm'), tabS = document.getElementById('tab-suivi'), tabR = document.getElementById('tab-relances'), tabV = document.getElementById('tab-averifier'), tabAn = document.getElementById('tab-anomalies');
+  const tabD = document.getElementById('tab-decisions'), tabA = document.getElementById('tab-alertes'), tabE = document.getElementById('tab-echeances'), tabC = document.getElementById('tab-complet'), tabK = document.getElementById('tab-relevekm'), tabS = document.getElementById('tab-suivi'), tabR = document.getElementById('tab-relances'), tabV = document.getElementById('tab-averifier'), tabAn = document.getElementById('tab-anomalies'), tabAv = document.getElementById('tab-avenir');
   // Onglet « À vérifier » : MÊMES droits que l'entrée du menu latéral (gestionnaires de la société).
   // Réévalué au chargement ET sur fp:data-ready (quand le rôle est confirmé). La pastille « en attente »
   // réutilise le compteur déjà calculé par le module (FP_AVERIFIER.updateTabBadge).
@@ -1834,7 +1836,8 @@
   // Pastille « ⚠️ Anomalies » : calculée au chargement et à chaque rafraîchissement des données (même si
   // l'onglet n'est pas ouvert), pour que le gestionnaire voie tout de suite qu'il y a des écarts à vérifier.
   try { renderAnomalies(); } catch (e) {}
-  document.addEventListener('fp:data-ready', () => { try { renderAnomalies(); } catch (e) {} });
+  try { renderAVenir(); } catch (e) {}
+  document.addEventListener('fp:data-ready', () => { try { renderAnomalies(); } catch (e) {} try { renderAVenir(); } catch (e) {} });
   // ===== Onglet « ⚠️ Anomalies » : file des écarts détectés automatiquement (moteur FP.anomalies) =====
   // Lecture seule des factures via FP.anomalies.build (source unique) ; « écarter » = FP.ignore (préfixe
   // 'ANO-', persistant/synchronisé, réversible). Toute donnée affichée passe par esc (anti-XSS).
@@ -1900,6 +1903,49 @@
     const rb = document.getElementById('ano-reset'); if (rb) rb.addEventListener('click', () => { try { FP.ignore.clearPrefix('ANO-'); } catch (e) {} renderAnomalies(); });
   }
 
+  function renderAVenir() {
+    const box = document.getElementById('suivi-avenir'); if (!box) return;
+    let R = null;
+    try { R = (window.FP && FP.echeancesAVenir) ? FP.echeancesAVenir({ mois: 6 }) : null; } catch (e) { R = null; }
+    try { if (tabAv) tabAv.innerHTML = '📅 À venir' + (R && R.total ? ' <span style="background:var(--fp-accent);color:#fff;border-radius:9999px;padding:1px 7px;font-size:11px;font-weight:800">' + R.total + '</span>' : ''); } catch (e) {}
+    if (!R || !R.total) {
+      box.innerHTML = '<div style="text-align:center;padding:46px 20px;color:var(--fp-muted)">'
+        + '<div style="font-size:34px;margin-bottom:8px">📅</div>'
+        + '<div style="font-weight:700;color:var(--fp-primary)">Rien à l\'horizon des 6 prochains mois</div>'
+        + '<div style="font-size:13px;margin-top:4px">Contrôles techniques, assurances, restitutions LLD et révisions prévues apparaîtront ici dès qu\'une échéance approche.</div></div>';
+      return;
+    }
+    const ic = { ct: '🔧', assurance: '🛡️', lld: '📄', revision: '🛠️', forfait: '📈' };
+    const bg = { red: '#FEE2E2', amber: '#FEF3C7', blue: '#DBEAFE' };
+    const jour = (iso) => { try { return new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }); } catch (e) { return iso; } };
+    const ymNow = new Date().toISOString().slice(0, 7);
+    const rec = '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin-bottom:20px">'
+      + '<div class="card" style="padding:12px 14px"><div style="font-size:22px;font-weight:800;color:var(--fp-accent)">' + R.total + '</div><div style="font-size:11.5px;color:var(--fp-muted);font-weight:600">échéances sur 6 mois</div></div>'
+      + '<div class="card" style="padding:12px 14px"><div style="font-size:22px;font-weight:800">' + R.ceMois + '</div><div style="font-size:11.5px;color:var(--fp-muted);font-weight:600">ce mois-ci</div></div>'
+      + '<div class="card" style="padding:12px 14px"><div style="font-size:22px;font-weight:800">' + R.revisions + '</div><div style="font-size:11.5px;color:var(--fp-muted);font-weight:600">révisions prévues</div></div>'
+      + '<div class="card" style="padding:12px 14px"><div style="font-size:22px;font-weight:800">' + R.lld + '</div><div style="font-size:11.5px;color:var(--fp-muted);font-weight:600">restitutions LLD</div></div>'
+      + '</div>';
+    const mois = R.groupes.map((g) => {
+      const now = g.ym === ymNow;
+      const rows = g.items.map((it) => {
+        const tag = it.exact ? '<span style="font-size:10.5px;font-weight:800;border-radius:9999px;padding:2px 8px;background:#E2E8F0;color:#475569">Date exacte</span>'
+          : '<span style="font-size:10.5px;font-weight:800;border-radius:9999px;padding:2px 8px;background:#FEF3C7;color:#B45309">Prévu (estimé)</span>';
+        const href = 'vehicules.html?immat=' + encodeURIComponent(it.immat || '');
+        return '<a href="' + href + '" data-nav-href="' + href + '" style="display:flex;gap:12px;align-items:flex-start;background:var(--fp-surface,#fff);border:1px solid var(--fp-border);border-radius:13px;padding:12px 15px;margin-bottom:9px;text-decoration:none;color:inherit;flex-wrap:wrap">'
+          + '<div style="width:38px;height:38px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px;background:' + (bg[it.pill] || '#FEF3C7') + '">' + (ic[it.type] || '📅') + '</div>'
+          + '<div style="flex:1;min-width:160px"><div style="font-weight:700;font-size:14px"><span style="font-weight:800;font-size:12px;background:var(--fp-primary);color:#fff;padding:2px 8px;border-radius:6px;margin-right:6px">' + esc(it.immat || '?') + '</span>' + esc(it.titre) + '</div>'
+          + '<div style="font-size:12.5px;color:var(--fp-muted);margin-top:2px">' + esc(it.detail || '') + '</div></div>'
+          + '<div style="text-align:right;flex:none;min-width:110px"><div style="font-weight:800;font-size:14px">' + (it.exact ? '' : '~ ') + esc(jour(it.date)) + '</div><div style="margin-top:3px">' + tag + '</div></div>'
+          + '</a>';
+      }).join('');
+      return '<div style="margin-bottom:20px"><div style="display:flex;align-items:baseline;gap:9px;margin:0 0 10px;padding-bottom:7px;border-bottom:2px solid ' + (now ? 'var(--fp-accent)' : 'var(--fp-border)') + '">'
+        + '<span style="font-size:15px;font-weight:800;text-transform:capitalize' + (now ? ';color:var(--fp-accent)' : '') + '">' + esc(g.label) + '</span>'
+        + '<span style="font-size:12px;color:var(--fp-muted);font-weight:600">· ' + g.items.length + ' échéance' + (g.items.length > 1 ? 's' : '') + '</span></div>' + rows + '</div>';
+    }).join('');
+    const leg = '<p style="font-size:11.5px;color:var(--fp-muted);margin-top:4px;line-height:1.5"><b>Date exacte</b> = échéance à date connue (CT, assurance, fin de contrat). <b>Prévu (estimé)</b> = date calculée au <b>rythme kilométrique réel</b> du véhicule (relevés + factures) — une estimation, d\'autant plus fiable qu\'il y a de relevés km. Clique une ligne pour ouvrir la fiche du véhicule.</p>';
+    box.innerHTML = rec + mois + leg;
+  }
+
   function showTab(which) {
     document.getElementById('suivi-decisions').classList.toggle('hidden', which !== 'decisions');
     document.getElementById('suivi-relevekm').classList.toggle('hidden', which !== 'relevekm');
@@ -1911,9 +1957,11 @@
     document.getElementById('suivi-flotte').classList.toggle('hidden', which !== 'suivi');
     document.getElementById('relances').classList.toggle('hidden', which !== 'relances');
     document.getElementById('suivi-anomalies').classList.toggle('hidden', which !== 'anomalies');
+    document.getElementById('suivi-avenir').classList.toggle('hidden', which !== 'avenir');
     document.getElementById('suivi-averifier').classList.toggle('hidden', which !== 'averifier');
-    [[tabD, 'decisions'], [tabA, 'alertes'], [tabK, 'relevekm'], [tabE, 'echeances'], [tabC, 'complet'], [tabS, 'suivi'], [tabR, 'relances'], [tabV, 'averifier'], [tabAn, 'anomalies']].forEach(([t, w]) => { if (!t) return; t.classList.toggle('active', w === which); });
+    [[tabD, 'decisions'], [tabA, 'alertes'], [tabK, 'relevekm'], [tabE, 'echeances'], [tabC, 'complet'], [tabS, 'suivi'], [tabR, 'relances'], [tabV, 'averifier'], [tabAn, 'anomalies'], [tabAv, 'avenir']].forEach(([t, w]) => { if (!t) return; t.classList.toggle('active', w === which); });
     if (which === 'anomalies') renderAnomalies();
+    if (which === 'avenir') renderAVenir();
     if (which === 'decisions') renderDecisions();
     if (which === 'echeances') renderEcheances();
     if (which === 'complet') renderComplet();
@@ -1935,6 +1983,7 @@
   if (tabR) tabR.addEventListener('click', () => showTab('relances'));
   if (tabV) tabV.addEventListener('click', () => showTab('averifier'));
   if (tabAn) tabAn.addEventListener('click', () => showTab('anomalies'));
+  if (tabAv) tabAv.addEventListener('click', () => showTab('avenir'));
 
   // ===== Onglet « 📋 Suivi flotte » : matrice de suivi, branchée sur les données existantes =====
   // Colonnes : relevé km (km_requests), photos EDL / EDL signé (documents), double des clés (fiche
