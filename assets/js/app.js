@@ -21327,8 +21327,16 @@ FP.persist = {
   _abandonnerEchecs() { this._saveQ(this._loadQ().filter(it => !it.failed)); },
   // Chaque écriture : on tente la base ; si ça échoue, on garde en file locale
   // (filet de sécurité) et on renverra automatiquement plus tard.
-  async insert(table, row) { FP._syncDataCacheSoon(table); return this._write({ op: 'insert', table, row }, () => FP.db.insert(table, row)); },
-  async upsert(table, row, fusion) { FP._syncDataCacheSoon(table); return this._write(fusion ? { op: 'upsert', table, row, fusion } : { op: 'upsert', table, row }, () => FP.db.upsert(table, row)); },
+  // ⚠️ ISOLATION — société DÉCIDÉE à l'enfilement (pas au flush) : si l'utilisateur bascule de société
+  // avant que la file hors-ligne ne reparte, l'écriture doit rester rattachée à la société où elle a été
+  // SAISIE. Même décision que stampSociete : import figé > société active ≠ PXP > null (= PXP, pas d'étiquette).
+  _captureSoc() {
+    try { if (FP.importScope && FP.importScope.current && FP.importScope.current()) { const p = FP.importScope.current(); if (p && p !== '__all__') return p; } } catch (e) {}
+    try { const s = FP.activeSociete && FP.activeSociete(); if (s && s !== 'PXP' && s !== '__all__') return s; } catch (e) {}
+    return null;   // PXP / __all__ / inconnu → null (aucune étiquette, comportement PXP inchangé)
+  },
+  async insert(table, row) { FP._syncDataCacheSoon(table); return this._write({ op: 'insert', table, row, _soc: this._captureSoc() }, () => FP.db.insert(table, row)); },
+  async upsert(table, row, fusion) { FP._syncDataCacheSoon(table); const _soc = this._captureSoc(); return this._write(fusion ? { op: 'upsert', table, row, fusion, _soc } : { op: 'upsert', table, row, _soc }, () => FP.db.upsert(table, row)); },
   // ⚠️ Renvoi d'une écriture de RÉGLAGES restée en file : relit la ligne serveur et FUSIONNE (FP._fusion.rejouer),
   // au lieu de remplacer toute la ligne par la copie en file (cause de vidages complets vécus le 17/10/2026).
   async _rejouerReglages(it) {
@@ -21393,7 +21401,7 @@ FP.persist = {
           let r;
           if (it.op === 'rpc') r = await FP.supabase.rpc(it.fn, it.args);
           else if ((it.op === 'insert' || it.op === 'upsert') && it.table === 'app_settings') r = await this._rejouerReglages(it);
-          else if (it.op === 'insert' || it.op === 'upsert') r = await FP.db.upsert(it.table, it.row);
+          else if (it.op === 'insert' || it.op === 'upsert') r = await FP.db.upsert(it.table, it.row, it._soc);   // société DÉCIDÉE à l'enfilement (it._soc), pas la société active du moment
           else if (it.op === 'update') r = await FP.db.update(it.table, it.id, it.fields);
           else if (it.op === 'delete') r = await FP.db.delete(it.table, it.id);
           if (r && r.error) throw r.error;

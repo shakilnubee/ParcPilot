@@ -238,7 +238,15 @@
   }
   // Étiquette une nouvelle ligne avec la société active — UNIQUEMENT si on n'est pas sur "PXP"
   // (ainsi, tant qu'on reste sur PXP, on n'envoie rien de nouveau → aucun risque avant la migration SQL).
-  function stampSociete(row) {
+  function stampSociete(row, pinOverride) {
+    // ⚠️ FILE HORS-LIGNE (anti-fuite inter-sociétés) — quand une écriture a été ENFILÉE dans une société
+    // puis rejouée APRÈS un changement de société (FP.persist.flush), la société de destination a été
+    // DÉCIDÉE à l'enfilement et passée ici en `pinOverride` : on l'applique telle quelle sans relire la
+    // société active (qui a pu changer). `null` = PXP décidé → aucune étiquette (comportement PXP inchangé).
+    if (pinOverride !== undefined) {
+      if (pinOverride == null || pinOverride === '__all__') return row;
+      return (row && row.societe == null) ? { ...row, societe: pinOverride } : row;
+    }
     // ⚠️ ISOLATION IMPORT — si un import est EN COURS (FP.importScope a figé une société de destination),
     // on étiquette avec CETTE société figée, même si l'utilisateur a basculé sur une autre entre-temps
     // (autre onglet, localStorage partagé). Hors import, comportement inchangé = société active.
@@ -377,8 +385,8 @@
     },
 
     /** Insère une nouvelle ligne. */
-    async insert(table, row) {
-      const snake = toDb(table === 'app_settings' ? row : stampSociete(row));
+    async insert(table, row, pinOverride) {
+      const snake = toDb(table === 'app_settings' ? row : stampSociete(row, pinOverride));
       const res = await writeResilient(table, snake, p => client.from(table).insert(p));
       if (res.error) console.error(`[FP.db.insert ${table}]`, res.error);
       return res;
@@ -398,8 +406,8 @@
     },
 
     /** Insère ou met à jour (upsert) une ligne par sa clé primaire. */
-    async upsert(table, row) {
-      const snake = toDb(table === 'app_settings' ? row : stampSociete(row));
+    async upsert(table, row, pinOverride) {
+      const snake = toDb(table === 'app_settings' ? row : stampSociete(row, pinOverride));
       // Conflit sur la VRAIE clé primaire (ex. conducteurs → 'key', sinon 'id')
       const res = await writeResilient(table, snake, p => client.from(table).upsert(p, { onConflict: pkColumn(table) }));
       if (res.error) console.error(`[FP.db.upsert ${table}]`, res.error);
