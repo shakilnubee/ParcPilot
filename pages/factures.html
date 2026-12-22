@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222l",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222m",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Factures — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222l">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222m">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261222l"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261222m"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222l">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222m">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -290,8 +290,7 @@
 
         <div class="flex flex-wrap gap-2" id="filters-type">
           <button class="filter-chip active" data-value="all">Tous</button>
-          <button class="filter-chip" data-value="entretien">Entretien</button>
-          <button class="filter-chip" data-value="réparation">Réparation</button>
+          <button class="filter-chip" data-value="entretien-reparation">Entretien et réparation</button>
           <button class="filter-chip" data-value="achat">Achat</button>
           <button class="filter-chip" data-value="autre">Autre</button>
         </div>
@@ -625,8 +624,7 @@
         <div><div class="field-label">N° de facture</div><input class="field-input" id="fa-num" placeholder="ex. F-2026-466" /></div>
         <div><div class="field-label">Type</div>
           <select class="field-input" id="fa-type">
-            <option value="entretien">Entretien</option>
-            <option value="réparation">Réparation</option>
+            <option value="entretien">Entretien et réparation</option>
             <option value="achat">Achat</option>
             <option value="leasing">Leasing</option>
             <option value="cession">Cession</option>
@@ -677,8 +675,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222l"></script>
-<script src="../assets/js/supabase-client.js?v=20261222l"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222m"></script>
+<script src="../assets/js/supabase-client.js?v=20261222m"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -694,13 +692,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222l"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222m"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261222l"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261222l"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261222l" defer></script>
+<script src="../assets/js/app.min.js?v=20261222m"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261222m"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261222m" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -746,9 +744,11 @@
   const $ = (id) => document.getElementById(id);
 
   function typePill(t) {
-    const key = (t || 'autre').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-    const cls = ['entretien','reparation','achat','leasing','cession','sinistre','autre'].includes(key) ? key : 'autre';
-    const label = t ? (t.charAt(0).toUpperCase() + t.slice(1)) : '—';
+    // Catégorie unifiée (Lot 1) : « entretien » + « réparation » → « Entretien et réparation ».
+    const key = FP.factureCategorieKey ? FP.factureCategorieKey(t) : (t || 'autre').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const CLS = { 'entretien-reparation': 'entretien', achat: 'achat', leasing: 'leasing', cession: 'cession', sinistre: 'sinistre' };
+    const cls = CLS[key] || 'autre';
+    const label = FP.factureCategorieLabel ? FP.factureCategorieLabel(t) : (t ? (t.charAt(0).toUpperCase() + t.slice(1)) : '—');
     return `<span class="type-pill type-${cls}">${escapeHtml(label)}</span>`;
   }
 
@@ -780,7 +780,7 @@
   function filtered() {
     const q = FP.norm(state.search).trim();
     return factures.filter(f => {
-      if (state.type !== 'all' && (f.type || 'autre') !== state.type) return false;
+      if (state.type !== 'all' && (FP.factureCategorieKey ? FP.factureCategorieKey(f.type) : (f.type || 'autre')) !== state.type) return false;
       if (state.annee !== 'all' && getYear(f.date) !== state.annee) return false;
       if (state.mois !== 'all' && (f.date || '').slice(0,7) !== state.mois) return false;
       if (state.vehicule !== 'all' && f.vehiculeImmat !== state.vehicule) return false;
@@ -1010,7 +1010,8 @@
     // Types
     const typesCount = {};
     rows.forEach(f => {
-      const t = f.type || 'autre';
+      // Catégorie unifiée (Lot 1) : entretien + réparation comptent sous « Entretien et réparation ».
+      const t = FP.factureCategorieLabel ? FP.factureCategorieLabel(f.type) : (f.type || 'autre');
       typesCount[t] = (typesCount[t] || 0) + (f.montantTTC || 0);
     });
     if (typesChart) typesChart.destroy();
@@ -1199,13 +1200,18 @@
       onCancel: () => openDrawer(f.fileId),
     });
   }
-  const FA_TYPES_EDIT = ['entretien', 'réparation', 'achat', 'leasing', 'cession', 'sinistre', 'autre'];
+  // Catégorie unifiée (Lot 1) : l'éditeur inline propose des CATÉGORIES ; « Entretien et réparation »
+  // préserve le type réel stocké (entretien OU réparation) s'il l'était déjà.
+  const FA_CAT_EDIT = ['Entretien et réparation', 'Achat', 'Leasing', 'Cession', 'Sinistre', 'Autre'];
+  const FA_CAT_LBL2TYPE = { 'Entretien et réparation': 'entretien', 'Achat': 'achat', 'Leasing': 'leasing', 'Cession': 'cession', 'Sinistre': 'sinistre', 'Autre': 'autre' };
   function editFaType(el) {
     const f = factures.find(x => x.fileId === state.currentId); if (!f || !el || !FP.cellEditor) return;
-    FP.cellEditor(el, f.type || 'autre', 'select', {
-      options: FA_TYPES_EDIT,
+    const curLabel = FP.factureCategorieLabel ? FP.factureCategorieLabel(f.type) : (f.type || 'Autre');
+    FP.cellEditor(el, FA_CAT_EDIT.includes(curLabel) ? curLabel : 'Autre', 'select', {
+      options: FA_CAT_EDIT,
       onSave: (nv) => {
-        const match = FA_TYPES_EDIT.includes(nv) ? nv : 'autre';
+        let match = FA_CAT_LBL2TYPE[nv] || 'autre';
+        if (match === 'entretien' && FP.estEntretien && FP.estEntretien(f)) match = f.type; // préserve entretien/réparation
         f.type = match;
         if (FP.history && FP.history.commit) FP.history.commit();
         renderKPIs(); renderTable(); renderCharts();
@@ -1641,10 +1647,14 @@
     // Type de facture déterminé par l'IA (entretien/réparation/achat/leasing/cession/sinistre/autre).
     // On l'applique (en écrasant le défaut « entretien ») pour éviter la correction manuelle systématique.
     if (fromIA && parsed.factureType){
-      const map = { entretien:'entretien', reparation:'réparation', achat:'achat', leasing:'leasing', cession:'cession', sinistre:'sinistre', autre:'autre' };
       const key = String(parsed.factureType).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
-      const val = map[key];
-      if (val){ const el = $('fa-type'); if (el && el.value !== val){ el.value = val; filled.push('type'); } }
+      const el = $('fa-type');
+      if (el) {
+        // Catégorie unifiée : entretien/réparation → l'option « Entretien et réparation » (value 'entretien'),
+        // mais on GARDE le type réel lu par l'IA dans dataset.raw (préservé à l'enregistrement — carnet/scan).
+        if (key === 'entretien' || key === 'reparation') { el.value = 'entretien'; el.dataset.raw = key; filled.push('type'); }
+        else { const map = { achat:'achat', leasing:'leasing', cession:'cession', sinistre:'sinistre', autre:'autre' }; const val = map[key]; if (val && el.value !== val){ el.value = val; delete el.dataset.raw; filled.push('type'); } }
+      }
     }
     // Avoir détecté par l'IA (montant négatif ou description « Avoir … ») : on coche la case
     // et on remet les montants en POSITIF (la case les re-passera en négatif à l'enregistrement).
@@ -1806,7 +1816,7 @@
   function openFactureModal(opts){
     ['fa-fournisseur','fa-num','fa-ht','fa-tva','fa-ttc','fa-immat','fa-km','fa-desc'].forEach(id => $(id).value = '');
     $('fa-date').value = new Date().toISOString().slice(0,10);
-    $('fa-type').value = 'entretien';
+    $('fa-type').value = 'entretien'; delete $('fa-type').dataset.raw;
     if ($('fa-avoir')) $('fa-avoir').checked = false;
     // Import depuis un onglet dédié (ex. Ulys) : on pré-remplit le fournisseur. Le helper `set`
     // ne remplit que les champs VIDES → l'OCR ne l'écrasera pas, et la facture atterrit dans le bon onglet.
@@ -1814,7 +1824,7 @@
     // Préremplissage depuis « À vérifier » (Gmail) : véhicule proposé + type éventuel. L'IA (handleFacture)
     // complétera les montants/fournisseur/date en lisant le PDF ; l'utilisateur corrige avant d'enregistrer.
     if (opts && opts.immat) $('fa-immat').value = (FP.immatFmt ? FP.immatFmt(opts.immat) : String(opts.immat).toUpperCase());
-    if (opts && opts.type) $('fa-type').value = opts.type;
+    if (opts && opts.type) { const k = String(opts.type).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim(); if (k === 'entretien' || k === 'reparation') { $('fa-type').value = 'entretien'; $('fa-type').dataset.raw = k; } else { $('fa-type').value = opts.type; delete $('fa-type').dataset.raw; } }
     _faGmailAv = (opts && opts._gmailAv) || null;
     _faFileName = ''; _faFile = null;
     _faClosed = false; _faScanSeq++;   // nouvelle session : invalide toute analyse résiduelle
@@ -2103,7 +2113,7 @@
       fournisseur: $('fa-fournisseur').value.trim() || null,
       numeroFacture: $('fa-num').value.trim() || null,
       description: desc || null,
-      type: $('fa-type').value || 'autre',
+      type: (function(){ const el = $('fa-type'); const v = el.value || 'autre'; const raw = el.dataset.raw; return (v === 'entretien' && (raw === 'reparation' || raw === 'entretien')) ? raw : v; })(),
       montantHT: sHt, montantTVA: sTva, montantTTC: sTtc,
       km: num($('fa-km').value),
       fileId,
@@ -2448,7 +2458,7 @@
   $('facture-form').addEventListener('submit', saveFacture);
   // Le bloc Pneumatiques se réévalue si l'utilisateur modifie le type ou la description à la main
   // (ex. il tape « pneus » dans la description → le bloc apparaît ; il retire → il disparaît).
-  try { $('fa-type').addEventListener('change', () => { try { updatePneusBlock(); } catch(e){} }); } catch(e){}
+  try { $('fa-type').addEventListener('change', () => { try { delete $('fa-type').dataset.raw; } catch(e){} try { updatePneusBlock(); } catch(e){} }); } catch(e){}
   try { $('fa-desc').addEventListener('input', () => { try { updatePneusBlock(); } catch(e){} }); } catch(e){}
   $('fa-trigger').addEventListener('click', () => $('fa-file').click());
   $('fa-file').addEventListener('change', (e) => { const file = e.target.files && e.target.files[0]; _faFileName = file ? file.name : ''; _faFile = file || null; handleFacture(file); e.target.value = ''; });

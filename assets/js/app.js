@@ -3396,6 +3396,35 @@ FP.factureInterventions = (f) => {
   }).filter(Boolean);
 };
 /*</interventions>*/
+/*<facture-categorie>*/
+// ⚠️ LOT 1 Factures/Scan — CATÉGORIE d'une facture (SOURCE UNIQUE d'affichage/filtre). « entretien » et
+// « reparation » sont regroupés sous UNE catégorie « Entretien et réparation » (la nuance fine
+// entretien/réparation reste dans le `type` stocké — carnet, scan — et dans les interventions au Lot 2).
+// Le `type` stocké n'est PAS modifié par ces helpers : ils ne font que l'AFFICHER/REGROUPER.
+FP.FACTURE_CATEGORIES = [
+  { key: 'entretien-reparation', label: 'Entretien et réparation', types: ['entretien', 'reparation'] },
+  { key: 'carburant',            label: 'Carburant',               types: ['carburant'] },
+  { key: 'peage',                label: 'Péage',                   types: ['peage', 'ulys'] },
+  { key: 'leasing',              label: 'Leasing',                 types: ['leasing'] },
+  { key: 'sinistre',             label: 'Sinistre',                types: ['sinistre'] },
+  { key: 'achat',                label: 'Achat',                   types: ['achat'] },
+  { key: 'cession',              label: 'Cession',                 types: ['cession'] },
+  { key: 'autre',                label: 'Autre',                   types: ['autre', 'note-frais'] }
+];
+FP._normTypeFacture = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+// Libellé de catégorie d'un `type` de facture. Repli : capitalise le type brut.
+FP.factureCategorieLabel = (type) => {
+  const t = FP._normTypeFacture(type);
+  const c = FP.FACTURE_CATEGORIES.find((x) => x.types.includes(t));
+  return c ? c.label : (type ? (String(type).charAt(0).toUpperCase() + String(type).slice(1)) : '—');
+};
+// Clé de catégorie (pour filtrer/grouper) : entretien ET reparation → 'entretien-reparation'.
+FP.factureCategorieKey = (type) => {
+  const t = FP._normTypeFacture(type);
+  const c = FP.FACTURE_CATEGORIES.find((x) => x.types.includes(t));
+  return c ? c.key : (t || 'autre');
+};
+/*</facture-categorie>*/
 // ⚠️ « VRAIE révision » — SOURCE UNIQUE pour la DATE de « dernière révision ». Une révision = entretien
 // PÉRIODIQUE / vidange (huile moteur/boîte, révision constructeur, service). PAS un pneu seul, une
 // géométrie/parallélisme, une clim, des freins, une suspension… : ce sont des entretiens (type
