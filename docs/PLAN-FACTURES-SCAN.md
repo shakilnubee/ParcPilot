@@ -61,7 +61,7 @@
 ## E. Avancement
 
 - [x] **Lot 0** — modèle + migration (`interventions` jsonb + helpers + mapping + tests)
-- [ ] Lot 1 — catégorie unifiée « Entretien et réparation »
+- [x] Lot 1 — catégorie unifiée « Entretien et réparation » (affichage + filtre + formulaire + graphique ; `type` stocké inchangé, helper `FP.factureCategorieLabel`/`Key`)
 - [ ] Lot 2 — types d'intervention (UI, écriture)
 - [ ] Lot 3 — ventilation financière + contrôle somme
 - [ ] Lot 4 — filtres multi-sélection partout
