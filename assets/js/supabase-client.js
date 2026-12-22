@@ -543,6 +543,14 @@
           if (sres && sres.error) return null;
           const shared = sres && sres.data && sres.data.data;
           try { if (FP.settings) FP.settings._effectiveId = _sid; } catch (e) {}
+          // ⚠️⚠️ ISOLATION : la lecture a RÉUSSI (pas d'erreur réseau) mais il n'y a AUCUNE ligne pour cette
+          // société (société neuve, ou dont la ligne clonée a été retirée) → le serveur la dit VIERGE. On
+          // PURGE alors le cache local de CETTE société (clé + ::soc) : sinon un cache HÉRITÉ (ancien clone,
+          // écrit avant l'estampillage) resterait lu comme ses réglages et pourrait se ré-écrire (re-clone).
+          // On ne purge JAMAIS sur une erreur réseau (sres.error, traité au-dessus) → aucun risque hors-ligne.
+          if (!shared) {
+            try { const k = 'auto_flotte_settings_' + _sid; localStorage.removeItem(k); localStorage.removeItem(k + '::soc'); } catch (e) {}
+          }
           return shared;
         }).catch(() => null);
     } catch (e) { _settingsPromise = null; }
