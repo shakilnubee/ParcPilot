@@ -3489,6 +3489,10 @@
   (function cronSupervision() {
     const listEl = document.getElementById('cron-super-list');
     if (!listEl) return;
+    // ⚠️ Supervision = journal d'exploitation GLOBAL (cron_runs) désormais réservé au CEO côté base
+    //   (policy fp_is_ceo — correctif de fuite inter-sociétés). On masque donc le panneau aux non-CEO
+    //   (sinon il resterait vide et trompeur). Le CEO garde la supervision complète.
+    try { if (!(window.FP && FP.isCEO && FP.isCEO())) { const _box = document.getElementById('cron-super'); if (_box) _box.style.display = 'none'; return; } } catch (e) {}
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const JOBS = [
       { id: 'km-relance', label: 'Relances km + rappels de rendez-vous', fmt: (d) => `${d.kmSent || 0} relance(s) km · ${d.ctSent || 0} rappel(s) RDV` + (((d.kmFailed || 0) + (d.ctFailed || 0)) ? ` · ${(d.kmFailed || 0) + (d.ctFailed || 0)} échec(s)` : '') },
