@@ -3019,7 +3019,13 @@ FP.rapprochement.controlesBase = function (factures, opts) {
   list.forEach(function (f) {
     if (!estExploit(f)) return;
     var ht = Number(f.montantHT) || 0, tva = Number(f.montantTVA) || 0, ttc = Number(f.montantTTC) || 0;
-    if (ht > 0 && Math.abs(ht + tva - ttc) > TOL) out.push({ gravite: 'risque', code: 'ht-tva-ttc', ids: [f.id], numero: f.numeroFacture, message: 'HT + TVA ≠ TTC (' + euro(ht) + ' + ' + euro(tva) + ' ≠ ' + euro(ttc) + ') — extraction à vérifier', montant: ttc, ecart: n2(ht + tva - ttc) });
+    if (ht > 0 && Math.abs(ht + tva - ttc) > TOL) {
+      // ⚠️ Afficher les CENTIMES (audit V2027 — P2) : avec euro() (0 décimale), « 966 € + 193 € ≠ 1 159 € »
+      //   paraissait faux alors que le vrai écart est aux centimes (966,20 + 193,10 = 1 159,30). On montre
+      //   donc euroPrecis + l'écart exact, pour que le message soit crédible.
+      var _eu = (FP.euroPrecis ? function (n) { return FP.euroPrecis(n); } : euro);
+      out.push({ gravite: 'risque', code: 'ht-tva-ttc', ids: [f.id], numero: f.numeroFacture, message: 'HT + TVA ≠ TTC (' + _eu(ht) + ' + ' + _eu(tva) + ' ≠ ' + _eu(ttc) + ', écart ' + _eu(Math.abs(ht + tva - ttc)) + ') — extraction à vérifier', montant: ttc, ecart: n2(ht + tva - ttc) });
+    }
   });
 
   // 3) Facture SANS pièce (PDF) dans le périmètre exploitation → non vérifiable sur pièce.

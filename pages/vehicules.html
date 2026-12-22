@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222t",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222u",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222t">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222u">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261222t"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261222u"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222t">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222u">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1308,8 +1308,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222t"></script>
-<script src="../assets/js/supabase-client.js?v=20261222t"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222u"></script>
+<script src="../assets/js/supabase-client.js?v=20261222u"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1325,13 +1325,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222t"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222u"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261222t"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261222t"></script>
+<script src="../assets/js/fleet-docs.js?v=20261222u"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261222u"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261222t"></script><script>
+<script src="../assets/js/app.min.js?v=20261222u"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -3793,8 +3793,13 @@
       // Montant RÉEL de l'année = proratisé sur la période de détention (.totalAnnee). « Total incomplet » si
       // le CO₂ manque (seule la part polluants est chiffrée). La tuile reste compacte ; le détail explique le prorata.
       const tvsTxt = td && td.applicable
-        ? (td.totalAnnee != null ? (FP.euro(td.totalAnnee) + (td.co2Manquant ? ' <span style="color:#B45309;font-size:.7em;font-weight:700">incomplet</span>' : '')) : '—')
+        ? (td.totalAnnee != null ? FP.euro(td.totalAnnee) : '—')
         : 'Non soumis';
+      // ⚠️ Le badge « incomplet » est du HTML → il doit être rendu NON échappé (sinon la balise <span>
+      //   s'affichait en toutes lettres à côté du montant — bug §12). On le passe en SUFFIXE brut (7ᵉ élément
+      //   du tuple), jamais concaténé à la valeur qui, elle, est échappée.
+      const tvsSuffix = (td && td.applicable && td.totalAnnee != null && td.co2Manquant)
+        ? ' <span style="color:#B45309;font-size:.7em;font-weight:700">incomplet</span>' : '';
       const kmMajDate = (() => { try { const m = FP.settings.get().kmMajDates || {}; return m[v.immat] || ''; } catch (e) { return ''; } })();
       const ct = (v.prochainCT && v.prochainCT !== '—') ? FP.dateNum(v.prochainCT) : '—';
       // DERNIÈRE RÉVISION (tuile + panneau + tableau) : SOURCE UNIQUE = FP.derniereRevision → la date la
@@ -3833,7 +3838,7 @@
         ['Carburant', v.carburant || '—', 'carburant', 'text', 'P.3'],
         ['Prochain CT', ct, 'prochainCT', 'date', 'X.1'],
         ['Dernière révision', revTxt, null, null, '', revSub],
-        ['TVS ' + (FP.TVS_ANNEE || ''), tvsTxt, null, null, ''],
+        ['TVS ' + (FP.TVS_ANNEE || ''), tvsTxt, null, null, '', null, tvsSuffix],
       ];
       // Loyer (LLD/leasing) — readout cockpit. SOURCE CANONIQUE = FP.leasingCoutContrat (forfait OU
       // contrat LLD retrouvé par la plaque) → le loyer s'affiche pour TOUT véhicule en leasing, même
@@ -3850,13 +3855,15 @@
       // par le try/catch, et la tuile ne s'affichait jamais.
       try { const _an = String(new Date().getFullYear()); const _ca = FP.coutExploitAnnee ? FP.coutExploitAnnee(v, _an, data.factures) : null; if (typeof _ca === 'number') items.push(['Coût ' + _an, FP.euro(_ca), null, null, '']); } catch (e) {}
       try { const _au = (v.autonomie != null && v.autonomie !== '') ? String(v.autonomie) : ''; if (_au) items.push(['Autonomie', _au + (/\d$/.test(_au) ? ' km' : ''), 'autonomie', 'text', '']); } catch (e) {}
-      box.innerHTML = items.map(([k, val, df, dt, code, customSub]) => {
+      box.innerHTML = items.map(([k, val, df, dt, code, customSub, rawSuffix]) => {
         const inner = df
           ? `<span data-df="${df}" data-dt="${dt}" class="cursor-pointer" style="border-bottom:1px dashed var(--fp-border)" title="Cliquer pour modifier">${escapeHtml(val)}</span>`
           : escapeHtml(val);
+        // rawSuffix = petit badge HTML INTERNE (ex. « incomplet » TVS), jamais de donnée utilisateur → sûr non échappé.
+        const suffix = rawSuffix || '';
         const cg = code ? ` <span style="opacity:.65;font-weight:600" title="Repère sur la carte grise">(${code})</span>` : '';
         const sub = customSub || ((df === 'km' && kmMajDate) ? `<div style="font-size:10px;color:var(--fp-faint);margin-top:1px" title="Dernière mise à jour du kilométrage">🕒 MAJ le ${FP.dateNum(kmMajDate)}</div>` : '');
-        return `<div><div style="font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--fp-faint)">${k}${cg}</div><div style="color:var(--fp-text);font-weight:800;font-size:1.15rem;margin-top:2px">${inner}</div>${sub}</div>`;
+        return `<div><div style="font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--fp-faint)">${k}${cg}</div><div style="color:var(--fp-text);font-weight:800;font-size:1.15rem;margin-top:2px">${inner}${suffix}</div>${sub}</div>`;
       }).join('');
     })();
     if (window.lucide) lucide.createIcons();
