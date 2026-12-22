@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261222m",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261222q",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222m">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222q">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261222m"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261222q"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261222m">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222q">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -818,6 +818,7 @@
     <details class="acc" id="s-factures">
       <summary><i data-lucide="receipt" class="w-5 h-5"></i> Factures <i data-lucide="chevron-down" class="w-5 h-5 chev"></i></summary>
       <div class="acc-body">
+        <div class="man-item"><b>📅 Choisir la période (jour, mois, année ou « Du → Au »)</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — la barre de filtres des Factures permet maintenant de choisir <b>exactement la période</b> qui t'intéresse, pas seulement le mois ou l'année. Un menu <b>« Période »</b> propose des <b>raccourcis</b> : <b>Aujourd'hui, Cette semaine, Ce mois-ci, Mois dernier, Ce trimestre, Cette année, Année dernière, 30 derniers jours, 90 derniers jours, 12 derniers mois</b>. Et deux champs <b>« Du → Au »</b> permettent une <b>période personnalisée</b> (ex. du 15/09 au 20/11). Un clic sur un champ de date ouvre le <b>calendrier Parc Pilot</b> (tu peux aussi <b>taper la date au clavier</b>) — c'est le <b>même calendrier partout dans l'appli</b>, y compris dans les fenêtres. <b>Une seule sélection de temps à la fois</b> : choisir une période efface le mois / l'année (et inversement), pour éviter les mélanges ; les <b>autres filtres</b> (type, véhicule, fournisseur, recherche) <b>restent actifs</b>. Le bouton <b>« ↺ Réinitialiser »</b> remet tout à zéro. Les <b>totaux, le tableau, les graphiques ET les exports</b> (PDF / Excel / CSV) suivent <b>exactement</b> la période choisie — l'export reprend la période dans son titre. <i>Les dates s'affichent au format de ton navigateur (JJ/MM/AAAA en français). Tout est calculé à partir de la date du jour, donc les raccourcis fonctionnent aussi en 2027, 2028 et au-delà, sans réglage.</i></div>
         <div class="man-item"><b>📧 Boîte Gmail</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — en haut de la page Factures, un bouton <b>« Boîte Gmail »</b> (visible par le CEO et les administrateurs) ouvre une fenêtre qui liste les <b>nouveaux e-mails</b> de la boîte Gmail connectée (Paramètres → Compte), classés en deux listes : <b>📄 Avec facture / avis</b> (le mail a un vrai PDF joint) et <b>📌 Infos &amp; échéances</b> (mails sans pièce jointe : réponses des collaborateurs sur une révision, un contrôle technique…). Pour chaque PDF, deux boutons : <b>« Aperçu »</b> (ouvre le PDF dans un nouvel onglet) et <b>« Importer »</b>. <b>Importer</b> fait exactement comme un <b>dépôt de facture manuel</b> : l'IA lit le PDF (fournisseur, montants, plaque…), <b>contrôle HT + TVA = TTC</b>, détecte les <b>doublons</b>, et ouvre la fenêtre de facture <b>pré-remplie</b> — tu <b>relis et valides</b> avant d'enregistrer (jamais d'ajout à l'aveugle). La facture est alors rattachée au bon véhicule et le PDF stocké, comme d'habitude. Les mails de la liste <b>« Infos &amp; échéances »</b> restent en lecture (pas d'import). Seuls les mails reçus <b>depuis l'activation</b> sont lus (pas de rattrapage de l'historique), et un simple <b>lien Google Drive</b> dans un mail n'est <b>pas</b> pris pour une pièce jointe.</div>
         <div class="man-item"><b>🧾 Catégorie « Entretien et réparation »</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — les factures d'<b>entretien</b> et de <b>réparation</b> sont désormais regroupées sous une <b>seule catégorie « Entretien et réparation »</b> partout : les <b>filtres</b> (une seule puce), l'<b>étiquette de type</b> dans le tableau, le graphique <b>« Répartition par type »</b>, et le <b>formulaire</b> d'ajout comme la <b>modification du type</b>. Le <b>détail</b> (révision, pneus, freins, panne, carrosserie…) sera précisé <b>facture par facture</b> dans une prochaine étape. <b>Rien ne change</b> dans tes chiffres, tes calculs ni tes anciennes factures : seule la présentation est regroupée.</div>
         <div class="man-item"><b>🔧 Interventions détaillées sur une facture</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — sur une facture d'<b>entretien / réparation</b>, tu peux préciser <b>ce qui a été fait</b> en cochant un ou plusieurs <b>types d'intervention</b> : <b>révision / vidange, pneumatiques, freinage, distribution, amortisseurs, embrayage, batterie, climatisation, échappement, carrosserie, vitrage, électrique, géométrie, diagnostic</b> (ou « Autre »). Deux endroits : dans le <b>formulaire d'ajout</b> (un bloc « Interventions concernées » apparaît sous le type dès que la catégorie est « Entretien et réparation »), et sur la <b>fiche de la facture</b> (ligne « Interventions » → bouton <b>« modifier »</b> pour cocher/décocher — c'est <b>enregistré tout de suite</b> et synchronisé). C'est <b>optionnel</b> et n'affecte pas les montants : ça sert à mieux <b>retrouver</b> et <b>analyser</b> tes dépenses d'entretien (ex. « toutes les factures de freinage »). Bientôt : le <b>scan</b> proposera automatiquement les types détectés.</div>
@@ -1351,8 +1352,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261222m"></script>
-<script src="../assets/js/supabase-client.js?v=20261222m"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261222q"></script>
+<script src="../assets/js/supabase-client.js?v=20261222q"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1368,10 +1369,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222m"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222q"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261222m"></script>
+<script src="../assets/js/app.min.js?v=20261222q"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();

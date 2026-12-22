@@ -13886,6 +13886,35 @@ FP.prochainAnnuelISO = (iso, opts) => {
   d.setFullYear(d.getFullYear() + 1);
   return d.toISOString().slice(0, 10);
 };
+/*<periode>*/
+// RACCOURCIS DE PÉRIODE — source unique réutilisable (Factures, Contrôle, exports, rapports…).
+// Renvoie [{key,label,from,to}] en ISO yyyy-mm-dd. ⚠️ AUCUNE année codée en dur : tout est calculé depuis
+// `ref` (par défaut aujourd'hui) → fonctionne pour 2027, 2028 et au-delà. `from`/`to` inclusifs.
+FP.periodeRaccourcis = function (ref) {
+  const d = (ref instanceof Date && !isNaN(ref)) ? new Date(ref) : new Date();
+  const iso = (x) => { const z = new Date(x); z.setHours(12, 0, 0, 0); return z.toISOString().slice(0, 10); }; // midi = pas de décalage de fuseau
+  const Y = d.getFullYear(), M = d.getMonth(), D = d.getDate();
+  const month = (y, m) => ({ from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0)) });
+  const dow = (d.getDay() + 6) % 7;                 // 0 = lundi
+  const lundi = new Date(Y, M, D - dow), dim = new Date(Y, M, D - dow + 6);
+  const q = Math.floor(M / 3);                      // trimestre courant (0..3)
+  const minus = (n) => iso(new Date(Y, M, D - n));
+  const cm = month(Y, M), pm = month(Y, M - 1);
+  return [
+    { key: 'aujourdhui', label: "Aujourd'hui", from: iso(d), to: iso(d) },
+    { key: 'semaine', label: 'Cette semaine', from: iso(lundi), to: iso(dim) },
+    { key: 'mois', label: 'Ce mois-ci', from: cm.from, to: cm.to },
+    { key: 'moisDernier', label: 'Mois dernier', from: pm.from, to: pm.to },
+    { key: 'trimestre', label: 'Ce trimestre', from: iso(new Date(Y, q * 3, 1)), to: iso(new Date(Y, q * 3 + 3, 0)) },
+    { key: 'annee', label: 'Cette année', from: iso(new Date(Y, 0, 1)), to: iso(new Date(Y, 11, 31)) },
+    { key: 'anneeDerniere', label: 'Année dernière', from: iso(new Date(Y - 1, 0, 1)), to: iso(new Date(Y - 1, 11, 31)) },
+    { key: 'j30', label: '30 derniers jours', from: minus(29), to: iso(d) },
+    { key: 'j90', label: '90 derniers jours', from: minus(89), to: iso(d) },
+    { key: 'm12', label: '12 derniers mois', from: iso(new Date(Y - 1, M, D + 1)), to: iso(d) }
+  ];
+};
+FP.periodeRaccourci = function (key, ref) { const l = FP.periodeRaccourcis(ref); for (let i = 0; i < l.length; i++) if (l[i].key === key) return l[i]; return null; };
+/*</periode>*/
 // Un calendrier FP.datePicker est-il ouvert ? (overlay .fp-dp) — pour ne pas committer un éditeur
 // inline par blur pendant que l'utilisateur tape dans le calendrier (sinon re-render → éjection).
 FP.datePickerOuvert = () => { try { return !!document.querySelector('.fp-dp'); } catch (e) { return false; } };
