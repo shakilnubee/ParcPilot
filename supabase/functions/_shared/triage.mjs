@@ -25,7 +25,16 @@ T.normAvis = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/
 T.RE_HORSFLOTTE = /(bulletin de paie|fiche de paie|\bpaie\b|ressources humaines|\brh\b|cong[eé]s?\b|arret maladie|arr[eê]t maladie|mutuelle|urssaf|note de service|newsletter|desabonn|se d[eé]sabonner|unsubscribe|promotion|solde[s]? d|black friday)/i;
 T.RE_AMENDE = /(contravention|amende|avis de contravention|\bantai\b|stationnement|forfait post-stationnement|\bfps\b|exc[eè]s de vitesse|infraction|t[eé]l[eé]paiement)/i;
 T.RE_MAINT = /(rendez-?vous|\brdv\b|r[eé]vision|vidange|entretien|garage|carrosserie|pneus?|contr[oô]le technique|r[eé]paration|atelier|m[eé]canic)/i;
-T.RE_SINISTRE = /(sinistre|expertise|\bexpert\b|indemnisation|indemnit[eé]|franchise|prise en charge|\bconstat\b|accident|assurance|assureur)/i;
+// ⚠️ « assurance » / « assureur » ne sont PLUS des signaux de SINISTRE (régression vécue : un CONTRAT
+// d'assurance était classé « Sinistre »). Un sinistre se reconnaît à ses termes propres (sinistre,
+// expertise, constat, accident, prise en charge, indemnisation). Les documents d'assurance ont leur
+// PROPRE domaine via T.RE_ASSURANCE ci-dessous.
+T.RE_SINISTRE = /(sinistre|expertise|\bexpert\b|indemnisation|indemnit[eé]|prise en charge|\bconstat\b|accident)/i;
+// Documents d'ASSURANCE (contrat, attestation, police, prime, avenant, échéance, renouvellement,
+// résiliation, conditions générales/particulières, carte verte) — distincts d'un SINISTRE. Volontairement
+// SANS « franchise » seul (ambigu). La nature précise (contrat / attestation / prime / avenant) est
+// confirmée à la lecture du document ; ici on route seulement vers le bon DOMAINE.
+T.RE_ASSURANCE = /(attestation d['’ ]?assur|carte verte|contrat d['’ ]?assur|police d['’ ]?assur|n[°o]\s*de police|num[eé]ro de police|avenant|prime (?:annuelle|d['’ ]?assur|ttc|h\.?t)|[eé]ch[eé]ance (?:annuelle|de (?:prime|cotisation)|du contrat)|cotisation (?:annuelle|d['’ ]?assur)|renouvellement (?:de (?:votre|la|l['’ ]) (?:police|assurance|cotisation)|du contrat|de contrat)|conditions (?:g[eé]n[eé]rales|particuli[eè]res)|r[eé]siliation (?:du contrat|de (?:votre|la) (?:police|assurance))|contrat (?:auto|flotte|automobile)|assurance (?:auto|automobile|flotte|du (?:v[eé]hicule|parc)))/i;
 T.RE_PAIEMENT = /(paiement|pay[eé]e?\b|r[eè]glement|r[eé]gl[eé]|re[çc]u\b|justificatif|quittance|acquitt|ticket de paiement|preuve de paiement)/i;
 // DEMANDE de paiement (l'amende reste À PAYER) → la pièce jointe est l'AVIS, pas une preuve de paiement.
 // Prime sur RE_PAIEMENT : « à régler », « merci d'effectuer le règlement », « transmettre le justificatif »,
@@ -334,11 +343,11 @@ T.classify = (msg, ctx) => {
   const sinistreFort = T.RE_SINISTRE_FORT.test(texte);
   const autoCtx = T.RE_AUTO_CONTEXT.test(texte);
   const fleetSpec = T.RE_FLOTTE_SPEC.test(texte) || T.RE_IMMAT_FORMAT.test(texte) || T.RE_CARB_PEAGE.test(texte);
-  const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte);
+  const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte);
   // Thème AUTO-SPÉCIFIQUE (sans le « rdv »/« rendez-vous » générique) : seul celui-ci corrobore un
   // EXPÉDITEUR CONNU. Un « RDV » générique d'un collègue interne ne vaut plus « lien flotte » (faux positif
   // « RDV Fibre »/« compte Orange » du 14/12 : expéditeur interne + mot générique ≠ flotte).
-  const actionThemeSpec = T.RE_MAINT_SPEC.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte);
+  const actionThemeSpec = T.RE_MAINT_SPEC.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte);
   const senderKnown = !!(ctx.knownSenders && msg.fromEmail && T.senderConnu(msg.fromEmail, ctx.knownSenders));
   const refFlotteForte = ancres.length || numeroAvis || plaques.length;
   const lienFlotteFort = !!(refFlotteForte || fleetSpec);
@@ -354,7 +363,7 @@ T.classify = (msg, ctx) => {
 
   // RH / newsletter / promo clairement hors flotte → écarté MÊME avec le libellé (tant qu'aucun lien fort).
   if (!lienFlotteFort && T.RE_HORSFLOTTE.test(texte) &&
-      !T.RE_AMENDE.test(texte) && !T.RE_MAINT.test(texte) && !T.RE_SINISTRE.test(texte) && !RE_FACT) {
+      !T.RE_AMENDE.test(texte) && !T.RE_MAINT.test(texte) && !T.RE_SINISTRE.test(texte) && !T.RE_ASSURANCE.test(texte) && !RE_FACT) {
     return out({ domaine: 'horsflotte', action: 'ignore', confidence: 'haute', besoinIA: false, motif: 'RH / hors flotte' });
   }
 
@@ -458,6 +467,17 @@ T.classify = (msg, ctx) => {
       confidence: p1 ? 'moyenne' : 'faible', besoinIA: false, bloque: true,
       motif: plaques.length > 1 ? 'Facture — plusieurs véhicules cités, à préciser'
         : (p1 ? 'Facture reçue — véhicule proposé, à vérifier au formulaire' : 'Facture reçue — véhicule à préciser au formulaire') });
+  }
+
+  // ASSURANCE : un document d'assurance (contrat, attestation, police, prime, avenant, échéance,
+  // renouvellement, résiliation, conditions générales/particulières…) SANS signal de sinistre fort →
+  // domaine « assurance » (à qualifier + rattacher au véhicule/contrat). JAMAIS « sinistre » (régression
+  // vécue). La nature précise et les montants seront confirmés à la LECTURE du document (IA / scan).
+  if (T.RE_ASSURANCE.test(texte) && !sinistreFort) {
+    const p1 = plaques.length === 1;
+    return out({ domaine: 'assurance', action: 'a_verifier', refs: { plaque: p1 ? plaques[0] : null },
+      confidence: 'moyenne', besoinIA: true, bloque: true,
+      motif: 'Document d\u2019assurance (contrat / attestation / prime / avenant) \u2014 \u00e0 qualifier et rattacher' });
   }
 
   if (T.RE_SINISTRE.test(texte)) {

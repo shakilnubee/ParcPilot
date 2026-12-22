@@ -27,6 +27,19 @@
   'use strict';
   var A = {};
   function esc(s) { return (window.FP && FP.esc) ? FP.esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  // Décode les entités HTML (&lt; &gt; &amp; &#39; &eacute;…) d'un texte REÇU (objet / corps de mail déjà
+  // encodé HTML par la source Gmail) AVANT de le ré-échapper via esc(). Sans ça, « &lt; » s'affichait brut.
+  // Anti-XSS préservé : on ne parse AUCUN HTML (table + numérique uniquement), puis esc() ré-échappe tout.
+  function decodeEntities(s) {
+    s = String(s == null ? '' : s);
+    if (s.indexOf('&') === -1) return s;
+    var cp = function (n) { try { return (n >= 32 && n <= 0x10FFFF) ? String.fromCodePoint(n) : null; } catch (e) { return null; } };
+    var NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', laquo: '\u00ab', raquo: '\u00bb', hellip: '\u2026', rsquo: '\u2019', lsquo: '\u2018', ldquo: '\u201c', rdquo: '\u201d', ndash: '\u2013', mdash: '\u2014', euro: '\u20ac', deg: '\u00b0', eacute: '\u00e9', egrave: '\u00e8', ecirc: '\u00ea', euml: '\u00eb', agrave: '\u00e0', acirc: '\u00e2', ccedil: '\u00e7', ocirc: '\u00f4', ugrave: '\u00f9', ucirc: '\u00fb', icirc: '\u00ee', iuml: '\u00ef', Eacute: '\u00c9', Egrave: '\u00c8', Agrave: '\u00c0', Ccedil: '\u00c7' };
+    return s.replace(/&#x([0-9a-fA-F]+);/g, function (m, h) { var c = cp(parseInt(h, 16)); return c == null ? m : c; })
+            .replace(/&#(\d+);/g, function (m, d) { var c = cp(parseInt(d, 10)); return c == null ? m : c; })
+            .replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, function (m, name) { return Object.prototype.hasOwnProperty.call(NAMED, name) ? NAMED[name] : m; });
+  }
+  function escTxt(s) { return esc(decodeEntities(s)); }
   function toast(m, t) { try { (FP.toast || function () {})(m, t); } catch (e) {} }
   function err(m) { try { (FP.notifyError || FP.toast || function () {})(m); } catch (e) {} }
 
@@ -118,7 +131,7 @@
       + '<div class="gav-item-top"><span class="gav-dom">' + dom + '</span>'
       + (traite ? (A._estAReprendre(it) ? '<span class="gav-statut gav-areprendre">à reprendre</span>' : '<span class="gav-statut gav-' + esc(it.statut) + '">' + esc(it.statut) + '</span>') : '')
       + '<span class="gav-date">' + esc(A.fmtDate(it.recu_le || it.cree_le)) + '</span></div>'
-      + '<div class="gav-obj">' + esc(it.objet || '(sans objet)') + '</div>'
+      + '<div class="gav-obj">' + escTxt(it.objet || '(sans objet)') + '</div>'
       + '<div class="gav-item-sub">' + esc(it.from_email || '—') + '</div>'
       + (veh ? '<div class="gav-item-veh">🚗 ' + esc(veh) + '</div>' : '')
       + (nPj ? '<div class="gav-item-pj">📎 ' + nPj + ' pièce' + (nPj > 1 ? 's' : '') + '</div>' : '')
@@ -278,7 +291,7 @@
       + '<div class="gav-d-head"><span class="gav-dom">' + dom + '</span>'
       + (traite ? (A._estAReprendre(it) ? '<span class="gav-statut gav-areprendre">à reprendre</span>' : '<span class="gav-statut gav-' + esc(it.statut) + '">' + esc(it.statut) + '</span>') : '')
       + '<span class="gav-date">' + esc(A.fmtDate(it.recu_le || it.cree_le)) + '</span></div>'
-      + '<div class="gav-d-obj">' + esc(it.objet || '(sans objet)') + '</div>'
+      + '<div class="gav-d-obj">' + escTxt(it.objet || '(sans objet)') + '</div>'
       + '<div class="gav-d-from"><b>De :</b> ' + esc(it.from_email || '—') + '</div>'
       + '<div class="gav-d-label"><b>Type :</b> ' + dom.replace(/^[^ ]+ /, '') + '</div>'
       + (veh ? '<div class="gav-d-label"><b>Véhicule proposé :</b> ' + esc(veh) + '</div>' : '<div class="gav-d-label"><b>Véhicule proposé :</b> <span class="gav-muted">à préciser</span></div>')
@@ -288,7 +301,7 @@
           ? '<div class="gav-d-motif" style="background:#DBEAFE;color:#1E3A8A">📥 ' + A.avisProgress(it).done.length + ' avis traité(s) sur ' + A.avisProgress(it).total + ' — « ' + esc(A.actionBtnLabel(it).replace(/^🅿️\s*/, '')) + ' » ouvre les avis restants.</div>'
           : '')
       + (it.motif_blocage ? '<div class="gav-d-motif">⚠️ À vérifier : ' + esc(it.motif_blocage) + '</div>' : '')
-      + '<div class="gav-d-msg-t">Message</div><div class="gav-d-msg">' + (it.extrait ? esc(it.extrait) : '<span class="gav-muted">(aperçu indisponible)</span>') + '</div>'
+      + '<div class="gav-d-msg-t">Message</div><div class="gav-d-msg">' + (it.extrait ? escTxt(it.extrait) : '<span class="gav-muted">(aperçu indisponible)</span>') + '</div>'
       + '<div class="gav-d-msg-t">Pièces jointes</div>' + piecesHtml
       + actions;
   };
@@ -1808,7 +1821,7 @@
       + '<div class="gcr-head"><div class="gcr-title">✎ Corriger le type et le rattachement</div>'
       + '<button type="button" class="gcr-x" aria-label="Fermer">✕</button></div>'
       + '<div class="gcr-body">'
-      + '<div class="gcr-obj">' + esc(it.objet || '(sans objet)') + '</div>'
+      + '<div class="gcr-obj">' + escTxt(it.objet || '(sans objet)') + '</div>'
       + '<div class="gcr-cur">Proposition actuelle : <b>' + esc((DOMAINE_LABEL[curDom] || DOMAINE_LABEL.inconnu)) + '</b> · ' + esc(A.refSummary(ref)) + '</div>'
       + '<label class="gcr-f"><span>Module de destination</span><select id="gcr-module">' + modOpts + '</select></label>'
       + '<div id="gcr-dest">' + A._destFieldsHtml(curDom, ref, it) + '</div>'
