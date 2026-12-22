@@ -55,6 +55,21 @@
   A.DOMAINE_LABEL = DOMAINE_LABEL; A.ACTION_LABEL = ACTION_LABEL;
 
   // Libellé du BOUTON principal — il ANNONCE l'action (demande explicite).
+  // Types de document qui s'ARCHIVENT dans la fiche véhicule (un bucket réel existe) → routage PAR TYPE
+  // (indépendant du domaine de tri) : dès que la pièce principale porte l'un de ces types (choisi par
+  // l'utilisateur via le menu unifié, ou détecté), le bouton enregistre dans la fiche. Couvre Achat/Vente
+  // (facture d'achat / de vente) + carte grise / cession / EDL — sans toucher le routage des factures.
+  A._FICHE_DOC_TYPES = { 'carte-grise': 1, 'code-cession': 1, 'etat-des-lieux': 1, 'facture-achat': 1, 'facture-vente': 1 };
+  A._ficheDocType = function (it) {
+    try {
+      var cls = A.classerPieces(it); if (!cls || cls.factureIdx == null) return '';
+      var pj = (it.pieces || [])[cls.factureIdx]; if (!pj) return '';
+      var raw = (pj.type != null ? pj.type : A.typeDePiece(pj.filename)) || '';
+      var canon = (window.FP && FP.docTypes && FP.docTypes.canon) ? (FP.docTypes.canon(raw) || '') : raw;
+      return A._FICHE_DOC_TYPES[canon] ? canon : '';
+    } catch (e) { return ''; }
+  };
+
   A.actionBtnLabel = function (it) {
     if (A._estCT(it)) return '🔧 Enregistrer le contrôle technique';
     // Amende NOUVELLE (pas un justificatif) : si un PDF (avis) est joint → on annonce le SCAN (même
@@ -88,6 +103,8 @@
       var rv0 = it.dossier_ref || {};
       return rv0.plaque ? '🚗 Enregistrer dans la fiche' : '↗ Ouvrir le dossier';
     }
+    // Routage PAR TYPE (achat/vente, carte grise, cession, EDL choisis sur la pièce) → archive fiche.
+    if (it && it.dossier_ref && it.dossier_ref.plaque && A._ficheDocType(it)) return '🚗 Enregistrer dans la fiche';
     switch (it && it.action) {
       case 'facture_saisir': { var _p = A.prestataireDeFacture(it); return _p ? ('📂 Vérifier dans ' + _p.nom) : '🧾 Vérifier la facture'; }
       case 'amende_payee': return '🧾 Déposer le justificatif';
@@ -1046,6 +1063,9 @@
     if (it.domaine === 'assurance' && it.dossier_ref && it.dossier_ref.plaque) return A.verifierAssurance(host, it);
     if (it.domaine === 'leasing' && it.dossier_ref && it.dossier_ref.plaque) return A.verifierLeasing(host, it);
     if (it.domaine === 'vehdoc' && it.dossier_ref && it.dossier_ref.plaque) return A.verifierVehDoc(host, it);
+    // Routage PAR TYPE : une pièce d'un type « fiche » (achat/vente, carte grise, cession, EDL) + plaque →
+    // archive dans la fiche, même si le domaine de tri ne l'avait pas détecté.
+    if (it.dossier_ref && it.dossier_ref.plaque && A._ficheDocType(it)) return A.verifierVehDoc(host, it);
     return A.confirmer(host, it);
   };
 
