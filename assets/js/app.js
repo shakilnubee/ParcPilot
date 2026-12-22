@@ -925,6 +925,83 @@ FP.anomalies.build = function (sources) {
 // settings, today}) — défauts = globals de la page. `statsBrutes` (chiffres agrégés, SANS nom de personne)
 // = la SEULE chose envoyée à l'IA pour rédiger la synthèse (confidentialité). Réutilisé par la page Rapport
 // mensuel ET le widget du dashboard — une seule source de vérité.
+// ⚠️ COÛT COMPLET DE LA FLOTTE pour un mois — vue DIRECTION (lecture seule). DISTINCT du « coût
+// d'exploitation » (factures entretien/carburant/péages/réparation du mois) : il AJOUTE, SANS double
+// comptage (chaque poste vient d'une source DISJOINTE), les engagements et charges du mois :
+//   1) Exploitation (RÉEL, factures du mois)            → FP.coutMois (type ≠ leasing/sinistre/achat/cession)
+//   2) Loyers leasing du mois (ESTIMÉ, récurrent)       → Σ FP.leasingInfo(v).loyer (véh. en leasing possédés)
+//   3) Assurance au prorata mensuel (ESTIMÉ)            → FP.assuranceAnnuelle(vehs possédés) ÷ 12
+//   4) TVS au prorata mensuel (ESTIMÉ)                  → Σ FP.tvsDetail(v).total ÷ 12 (véh. soumis possédés)
+//   5) Amendes dues reçues ce mois (RÉEL)               → Σ FP.montantDu (amendes du mois)
+//   6) Reste à charge sinistres facturés ce mois (RÉEL) → FP.sinistreFin par incident touché ce mois
+// RÈGLE « ne jamais inventer » (CLAUDE.md) : un reste à charge sinistre INCONNU (accord sans montant
+// confirmé → resteChargePrev=null) n'est PAS ajouté au total — il est seulement COMPTÉ dans `aDeterminer`.
+// Aucun double comptage par construction : exploitation exclut déjà leasing/sinistre (FP.coutFactureExploit),
+// les loyers/assurance/TVS ne viennent PAS des factures, les amendes/sinistres ont leur propre source.
+// Renvoie { ym, total, reel, estime, aDeterminer, postes:[{key,label,montant,nature,note}] }.
+// Testable : FP.coutCompletFlotte(ym, { data, settings }). Données déjà filtrées par société.
+FP.coutCompletFlotte = function (ym, opts) {
+  opts = opts || {};
+  const data = opts.data || (typeof window !== 'undefined' && window.FP_DATA) || {};
+  let S = opts.settings; if (!S) { try { S = (FP.settings && FP.settings.get) ? FP.settings.get() : {}; } catch (e) { S = {}; } }
+  S = S || {};
+  const n = (x) => Number(x) || 0;
+  const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+  const vehs = Array.isArray(data.vehicules) ? data.vehicules : [];
+  const amendes = Array.isArray(data.amendes) ? data.amendes : [];
+  const factures = Array.isArray(data.factures) ? data.factures : [];
+  const owned = vehs.filter((v) => v && !(FP.horsFlotte && FP.horsFlotte(v)));
+
+  // 1) Exploitation — factures du mois (entretien/carburant/péages/réparation), dédoublonnées.
+  const ded = (FP.dedupeFactures ? FP.dedupeFactures(factures) : factures);
+  const exploitation = FP.coutMois ? n(FP.coutMois(data, ym, ded)) : 0;
+
+  // 2) Loyers leasing du mois — Σ des loyers MENSUELS des véhicules en leasing possédés.
+  let leasing = 0, leasingNb = 0, leasingManquant = 0;
+  owned.forEach((v) => {
+    try {
+      if (!(FP.estLeasing && FP.estLeasing(v))) return;
+      const info = FP.leasingInfo ? FP.leasingInfo(v) : null;
+      const loyer = (info && info.loyer != null) ? n(info.loyer) : null;
+      if (loyer != null && loyer > 0) { leasing += loyer; leasingNb++; } else leasingManquant++;
+    } catch (e) {}
+  });
+
+  // 3) Assurance — prime annuelle du parc possédé ÷ 12.
+  let assurAnnuelle = 0; try { assurAnnuelle = FP.assuranceAnnuelle ? n(FP.assuranceAnnuelle(owned)) : 0; } catch (e) {}
+  const assurance = r2(assurAnnuelle / 12);
+
+  // 4) TVS — barème annuel (plein) ÷ 12, véhicules soumis possédés.
+  let tvsAnnuelle = 0; try { owned.forEach((v) => { const t = FP.tvsDetail ? FP.tvsDetail(v) : null; if (t && t.applicable && t.total != null) tvsAnnuelle += n(t.total); }); } catch (e) {}
+  const tvs = r2(tvsAnnuelle / 12);
+
+  // 5) Amendes dues reçues ce mois (montant RÉELLEMENT dû, source unique FP.montantDu).
+  const dateAmende = (a) => (a.dateRecu || a.date || a.dateInfraction || '').slice(0, 7);
+  let amendesDues = 0; amendes.forEach((a) => { if (dateAmende(a) === ym) amendesDues += (FP.montantDu ? n(FP.montantDu(a)) : n(a.montant)); });
+
+  // 6) Reste à charge sinistres — incidents ayant une facture de sinistre (non-devis) datée ce mois.
+  let sinistres = 0, sinistreADet = 0;
+  try {
+    const grp = (S.sinistreGroupes && typeof S.sinistreGroupes === 'object') ? S.sinistreGroupes : {};
+    const incs = new Set();
+    factures.forEach((f) => { if (f && String(f.type || '').toLowerCase() === 'sinistre' && String(f.date || '').slice(0, 7) === ym && !(FP._sinistreEstDevis && FP._sinistreEstDevis(f))) incs.add(grp[f.id] || f.id); });
+    incs.forEach((k) => { try { const fin = FP.sinistreFin ? FP.sinistreFin(k, factures) : null; if (fin) { if (fin.resteChargePrev != null) sinistres += n(fin.resteChargePrev); else sinistreADet++; } } catch (e) {} });
+  } catch (e) {}
+
+  const postes = [
+    { key: 'exploitation', label: 'Co\u00fbt d\u2019exploitation', montant: r2(exploitation), nature: 'reel', note: 'Factures du mois (entretien, carburant, p\u00e9ages, r\u00e9paration)' },
+    { key: 'leasing', label: 'Loyers leasing', montant: r2(leasing), nature: 'estime', note: leasingNb + ' v\u00e9hicule' + (leasingNb > 1 ? 's' : '') + ' en leasing' + (leasingManquant ? ' \u00b7 ' + leasingManquant + ' sans loyer saisi' : '') },
+    { key: 'assurance', label: 'Assurance (prorata mensuel)', montant: assurance, nature: 'estime', note: assurAnnuelle > 0 ? (r2(assurAnnuelle) + ' \u20ac / an \u00f7 12') : 'Prime annuelle non saisie' },
+    { key: 'tvs', label: 'TVS (prorata mensuel)', montant: tvs, nature: 'estime', note: tvsAnnuelle > 0 ? (r2(tvsAnnuelle) + ' \u20ac / an \u00f7 12') : 'Aucune TVS due' },
+    { key: 'amendes', label: 'Amendes dues (re\u00e7ues ce mois)', montant: r2(amendesDues), nature: 'reel', note: '' },
+    { key: 'sinistres', label: 'Reste \u00e0 charge sinistres', montant: r2(sinistres), nature: 'reel', note: sinistreADet ? (sinistreADet + ' incident' + (sinistreADet > 1 ? 's' : '') + ' \u00e0 d\u00e9terminer (non compt\u00e9)') : '' },
+  ];
+  const total = postes.reduce((s, p) => s + n(p.montant), 0);
+  const reel = postes.filter((p) => p.nature === 'reel').reduce((s, p) => s + n(p.montant), 0);
+  const estime = postes.filter((p) => p.nature === 'estime').reduce((s, p) => s + n(p.montant), 0);
+  return { ym: ym, total: r2(total), reel: r2(reel), estime: r2(estime), aDeterminer: sinistreADet, postes: postes };
+};
+
 FP.rapportMensuel = function (ym, opts) {
   opts = opts || {};
   const data = opts.data || (typeof window !== 'undefined' && window.FP_DATA) || {};
@@ -996,6 +1073,8 @@ FP.rapportMensuel = function (ym, opts) {
   const comp = [];
   (function () { const p = ym.split('-').map(Number); for (let k = 2; k >= 0; k--) { const d = new Date(p[0], (p[1] - 1) - k, 1); const yy = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); comp.push({ ym: yy, label: d.toLocaleDateString('fr-FR', { month: 'short' }), val: Math.round(coutTotal(yy)) }); } })();
   const nbAnoRed = anos.filter((a) => a.severite === 'red').length;
+  // COÛT COMPLET du mois (exploitation + leasing + assurance + TVS + amendes + sinistres), via le helper canonique.
+  let coutComplet = null; try { coutComplet = FP.coutCompletFlotte ? FP.coutCompletFlotte(ym, { data: data, settings: S }) : null; } catch (e) { coutComplet = null; }
 
   return {
     ym: ym, mois: moisFr.charAt(0).toUpperCase() + moisFr.slice(1),
@@ -1004,6 +1083,7 @@ FP.rapportMensuel = function (ym, opts) {
     genereLe: today.toISOString().slice(0, 10),
     nbVehicules: actifs.length, nbConducteurs: conducteurs.length,
     kpis: kpis, attention: attention, faits: faits, comparo: comp,
+    coutComplet: coutComplet,
     statsBrutes: {
       mois: moisFr, nbVehicules: actifs.length,
       // ⚠️ UNITÉS EXPLICITES pour l'IA (sinon « +234 % » lu comme « 234 € ») : coutExploitation en EUROS,
@@ -1016,6 +1096,14 @@ FP.rapportMensuel = function (ym, opts) {
       ctAVenir: ctList.length, lldAVenir: lldList.length, assurancesAVenir: assurList.length,
       anomalies: anos.length, anomaliesGraves: nbAnoRed, vehiculesEntres: entres.length,
       comparo: comp.map((c) => ({ mois: c.label, cout: c.val })),
+      // COÛT COMPLET en EUROS (exploitation + leasing + assurance + TVS + amendes + sinistres). reel/estime
+      // séparés pour l'IA ; postesCoutComplet = chaque poste détaillé (nature réel/estimé). JAMAIS confondre
+      // avec coutExploitation (sous-ensemble). aDeterminer = nb de restes sinistre inconnus (NON comptés).
+      coutComplet: coutComplet ? coutComplet.total : null,
+      coutCompletReel: coutComplet ? coutComplet.reel : null,
+      coutCompletEstime: coutComplet ? coutComplet.estime : null,
+      postesCoutComplet: coutComplet ? coutComplet.postes.map((p) => ({ poste: p.label, montant: p.montant, nature: (p.nature === 'reel' ? 'réel' : 'estimé') })) : [],
+      sinistresADeterminer: coutComplet ? coutComplet.aDeterminer : 0,
     },
   };
 };
