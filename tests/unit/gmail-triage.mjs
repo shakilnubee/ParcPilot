@@ -518,5 +518,44 @@ check('P7. sans PDF → besoinLecturePdf = false', T.besoinLecturePdf(noPdf, r) 
   check('T8. carburant/péage non écarté par le filtre télécom', d.domaine !== 'horsflotte' || !/T[eé]l[eé]com/i.test(d.motif || ''), d);
 })();
 
+// ════════════════════════════════════════════════════════════════════════════════════════
+//  ASSURANCE vs SINISTRE (bug 22/12/2026) — un DOCUMENT d'assurance (contrat, attestation,
+//  police, prime, avenant, échéance, renouvellement…) doit être classé « assurance », JAMAIS
+//  « sinistre ». Un SINISTRE (expertise / prise en charge / accident / constat) reste sinistre.
+//  Cause : « assurance »/« assureur » étaient des signaux de RE_SINISTRE → contrat classé Sinistre.
+// ════════════════════════════════════════════════════════════════════════════════════════
+const ctxAssur = { vehicules: [{ immat: 'HL-724-CD' }], amendes: [],
+  sinistres: [{ key: 'sin-hl724-01', plaque: 'HL-724-CD' }] };
+
+// A1) LE CAS EXACT (capture) : « Assurance automobile » — contrat d'assurance → domaine assurance (pas sinistre)
+r = T.classify({ id: 'as1', from: 'Courtier <contact@assur-pro.fr>', fromEmail: 'contact@assur-pro.fr',
+  subject: 'Fwd: Assurance automobile — votre contrat', snippet: 'Veuillez trouver ci-joint votre contrat d\u2019assurance automobile et les conditions particulières.',
+  hasPdf: true, pdfs: [{ filename: 'Contrat-assurance-auto.pdf', attachmentId: 'AS1' }] }, ctxAssur);
+check('A1. contrat d\u2019assurance auto → domaine assurance (PAS sinistre/facture)', r.domaine === 'assurance' && r.domaine !== 'sinistre' && r.action !== 'facture_saisir', r);
+check('A1b. … à vérifier + besoin de lecture IA (nature/montants à confirmer)', r.action === 'a_verifier' && r.besoinIA === true && r.bloque === true, r);
+
+// A2) Attestation d'assurance (carte verte) → assurance
+r = T.classify({ id: 'as2', from: 'noreply@assureur.fr', subject: 'Votre attestation d\u2019assurance',
+  snippet: 'Bonjour, voici votre attestation d\u2019assurance (carte verte) pour le véhicule HL-724-CD.',
+  hasPdf: true, pdfs: [{ filename: 'attestation.pdf', attachmentId: 'AS2' }] }, ctxAssur);
+check('A2. attestation d\u2019assurance (carte verte) + plaque → assurance, véhicule proposé', r.domaine === 'assurance' && r.refs && r.refs.plaque === 'HL724CD', r);
+
+// A3) Avis d'échéance de prime → assurance (surtout pas un paiement / une facture à saisir)
+r = T.classify({ id: 'as3', from: 'gestion@mutuelle-auto.fr', subject: 'Avis d\u2019échéance — prime annuelle',
+  snippet: 'Votre avenant et l\u2019échéance de prime annuelle de votre assurance flotte.',
+  hasPdf: true, pdfs: [{ filename: 'avis-echeance-prime.pdf', attachmentId: 'AS3' }] }, ctxAssur);
+check('A3. avis d\u2019échéance / prime / avenant → assurance (pas facture_saisir)', r.domaine === 'assurance' && r.action !== 'facture_saisir', r);
+
+// A4) RÉGRESSION — un SINISTRE FORT prime, même si le mail cite « contrat d'assurance »
+r = T.classify({ id: 'as4', from: 'expert@cabinet.fr', subject: 'Expertise suite sinistre HL-724-CD',
+  snippet: 'Suite au sinistre, prise en charge et expertise programmées ; voir aussi les conditions particulières de votre contrat d\u2019assurance.',
+}, ctxAssur);
+check('A4. sinistre fort (expertise/prise en charge) prime sur « contrat d\u2019assurance » → sinistre', r.domaine === 'sinistre', r);
+
+// A5) RÉGRESSION — un sinistre « simple » (sans terme assurance) reste bien sinistre
+r = T.classify({ id: 'as5', from: 'assureur@axa.fr', subject: 'Déclaration de sinistre HL-724-CD',
+  snippet: 'Nous accusons réception de votre constat ; une expertise fait suite à l\u2019accident.' }, ctxAssur);
+check('A5. sinistre simple (constat/accident/expertise) → sinistre (inchangé)', r.domaine === 'sinistre', r);
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
