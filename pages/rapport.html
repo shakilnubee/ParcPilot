@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script>/* pp-build */(function(){try{var B="20261222b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
+<link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
+<title>Rapport mensuel — Parc Pilot</title>
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#0F1E3D">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Parc Pilot">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261222b">
+<script>window.lucide={createIcons:function(){}};</script>
+<script defer src="../assets/js/lucide.min.js?v=20261222b"></script>
+<script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261222b">
+<style>
+  .rap-head{background:linear-gradient(135deg,#0F1E3D 0%,#1B3362 100%);color:#fff;border-radius:18px;padding:22px 24px;margin-bottom:16px;position:relative;overflow:hidden}
+  .rap-head::after{content:"";position:absolute;right:-40px;top:-40px;width:200px;height:200px;background:radial-gradient(circle,rgba(249,115,22,.28),transparent 68%)}
+  .rap-brand{font-weight:800;font-size:12.5px;letter-spacing:.4px;opacity:.85}
+  .rap-brand b{color:#F97316}
+  .rap-title{font-size:23px;font-weight:800;margin:8px 0 2px;letter-spacing:-.4px}
+  .rap-sub{opacity:.8;font-size:13px}
+  .rap-meta{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+  .rap-chip{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:4px 10px;font-size:12px;font-weight:600}
+  .rap-card{background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#E6EAF2);border-radius:16px;padding:18px 20px;margin-bottom:15px}
+  .synth{display:flex;gap:12px;align-items:flex-start}
+  .synth-ic{width:38px;height:38px;border-radius:11px;flex:none;display:flex;align-items:center;justify-content:center;font-size:19px;background:linear-gradient(135deg,#F97316,#FB923C);box-shadow:0 4px 12px rgba(249,115,22,.3)}
+  .synth h2{margin:0 0 2px;font-size:14.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ai-tag{font-size:10px;font-weight:800;color:#fff;background:var(--fp-accent,#F97316);border-radius:9999px;padding:2px 8px;letter-spacing:.3px}
+  .synth p{margin:7px 0 0;font-size:14px;color:#334155;line-height:1.6}
+  .synth b{color:var(--fp-primary,#0F1E3D)}
+  .sect-t{font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--fp-muted,#64748B);margin:0 0 12px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}
+  .kpi{border:1px solid var(--fp-border,#E6EAF2);border-radius:13px;padding:12px 13px;background:#FAFBFE}
+  .kpi .lbl{font-size:11.5px;color:var(--fp-muted,#64748B);font-weight:600}
+  .kpi .val{font-size:21px;font-weight:800;margin:3px 0 2px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+  .kpi .val.acc{color:var(--fp-accent,#F97316)}
+  .delta{font-size:11.5px;font-weight:700}
+  .delta.up{color:#EF4444} .delta.down{color:#16A34A} .delta.flat{color:var(--fp-muted,#64748B)}
+  .att{display:flex;gap:11px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--fp-border,#E6EAF2)}
+  .att:last-child{border-bottom:0}
+  .att-ic{width:34px;height:34px;border-radius:9px;flex:none;display:flex;align-items:center;justify-content:center;font-size:16px}
+  .att .t{font-weight:700;font-size:13.5px}
+  .att .d{font-size:12.5px;color:var(--fp-muted,#64748B);margin-top:1px}
+  .att .go{margin-left:auto;align-self:center}
+  .pill{font-size:11px;font-weight:800;border-radius:9999px;padding:2px 9px;white-space:nowrap}
+  .pill.red{background:#FEE2E2;color:#B91C1C} .pill.amber{background:#FEF3C7;color:#B45309} .pill.blue{background:#DBEAFE;color:#1D4ED8}
+  .fait{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:13.5px}
+  .fait .b{font-size:17px;flex:none;line-height:1.2}
+  .fait b{color:var(--fp-primary,#0F1E3D)}
+  .bars{display:flex;align-items:flex-end;gap:14px;height:120px;padding:4px 2px 0}
+  .bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+  .bar{width:100%;max-width:54px;border-radius:7px 7px 3px 3px;background:#E2E8F0}
+  .bar.cur{background:linear-gradient(180deg,#F97316,#FB923C)}
+  .bar-v{font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
+  .bar-l{font-size:11px;color:var(--fp-muted,#64748B);font-weight:600}
+  .rap-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+  .rap-empty{text-align:center;padding:40px 18px;color:var(--fp-muted,#64748B)}
+  @media(max-width:640px){ .kpis{grid-template-columns:repeat(2,1fr)} .att .go{margin-left:0;width:100%;margin-top:7px} .att{flex-wrap:wrap} }
+</style>
+<script>
+(function(){
+  var remember = localStorage.getItem('fp_remember_me') === '1';
+  var alive = sessionStorage.getItem('fp_session_alive') === '1';
+  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
+  sessionStorage.setItem('fp_session_alive', '1');
+  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
+  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
+  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
+})();
+</script>
+<script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
+</head>
+<body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
+
+<div class="flex min-h-screen flex-col md:flex-row">
+
+  <aside class="fp-sidebar p-4 flex-shrink-0">
+    <a href="../dashboard.html" class="fp-logo text-white text-lg mb-8 px-2">
+      <svg width="132" height="30" viewBox="0 0 154 36" xmlns="http://www.w3.org/2000/svg" aria-label="Parc Pilot" style="overflow:visible"><line x1="2" y1="10" x2="24" y2="10" stroke="#FB923C" stroke-width="3" stroke-linecap="round"/><line x1="0" y1="18" x2="28" y2="18" stroke="#F97316" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="26" x2="22" y2="26" stroke="#FB923C" stroke-width="3" stroke-linecap="round"/><text x="34" y="26" font-size="20" font-weight="900" font-style="italic"><tspan fill="currentColor">Parc</tspan><tspan fill="#F97316">Pilot</tspan></text></svg>
+    </a>
+    <nav class="space-y-1">
+      <a href="../dashboard.html" data-nav="dashboard.html"><i data-lucide="layout-dashboard"></i> Tableau de bord</a>
+      <a href="notifications.html" data-nav="notifications.html"><i data-lucide="bell"></i> Suivi &amp; alertes</a>
+      <a href="rapport.html" data-nav="rapport.html"><i data-lucide="file-bar-chart-2"></i> Rapport mensuel</a>
+      <a href="taches.html" data-nav="taches.html"><i data-lucide="list-todo"></i> Tâches</a>
+      <a href="statistiques.html" data-nav="statistiques.html"><i data-lucide="bar-chart-3"></i> Statistiques</a>
+      <a href="fiscalite.html" data-nav="fiscalite.html"><i data-lucide="calculator"></i> Fiscalité &amp; TCO</a>
+      <a href="vehicules.html"    data-nav="vehicules.html"><i data-lucide="car"></i> Véhicules</a>
+      <a href="a-vendre.html" data-nav="a-vendre.html"><i data-lucide="tag"></i> Achat &amp; vente</a>
+      <a href="emprunts.html" data-nav="emprunts.html"><i data-lucide="key-round"></i> Emprunt véhicule</a>
+      <a href="conducteurs.html"  data-nav="conducteurs.html"><i data-lucide="users"></i> Conducteurs</a>
+      <a href="amendes.html"      data-nav="amendes.html"><i data-lucide="ticket"></i> Amendes</a>
+      <a href="sinistres.html"    data-nav="sinistres.html"><i data-lucide="alert-octagon"></i> Sinistres</a>
+      <a href="factures.html"     data-nav="factures.html"><i data-lucide="receipt"></i> Factures</a>
+      <a href="controle.html" data-nav="controle.html"><i data-lucide="shield-alert"></i> Contrôle</a>
+      <a href="entretiens.html" data-nav="entretiens.html"><i data-lucide="wrench"></i> Entretiens</a>
+      <a href="contrats.html"     data-nav="contrats.html"><i data-lucide="file-text"></i> Contrats</a>
+      <a href="budget.html" data-nav="budget.html"><i data-lucide="piggy-bank"></i> Budget</a>
+      <a href="guide.html"   data-nav="guide.html"><i data-lucide="book-open"></i> Guide</a>
+      <a href="manuel.html" data-nav="manuel.html"><i data-lucide="book-marked"></i> Manuel</a>
+      <a href="aide.html" data-nav="aide.html"><i data-lucide="life-buoy"></i> Aide</a>
+      <a href="parametres.html"   data-nav="parametres.html"><i data-lucide="settings"></i> Paramètres</a>
+      <a href="../brochure.html"   data-nav="brochure.html" target="_blank" rel="noopener"><i data-lucide="sparkles"></i> Brochure</a>
+      <a href="../prix.html" data-nav="prix.html" target="_blank" rel="noopener"><i data-lucide="badge-euro"></i> Tarifs</a>
+    </nav>
+    <script>/* Sidebar : affiche la barre DANS SON ÉTAT FINAL avant le 1er affichage (sinon elle « saute » quand
+   app.js la réorganise). MODÈLE UNIQUE : scripts/sidebar-prerender.inline.js, recopié tel quel dans chaque
+   page par scripts/sync-sidebar-prerender.mjs (check-bugs vérifie que les copies sont identiques).
+   1) Menu : reprend la dernière version construite par app.js (FP.saveNavSnapshot, même compte/société/
+      rôle) et garde le HTML d'origine dans window.__fpNavOrig : app.js le remet au DOMContentLoaded et
+      reconstruit le menu comme d'habitude (seule source), dans la même tâche → rien ne bouge à l'écran. Sans copie (1re visite),
+      seule la barre de recherche est posée et l'ordre vient du CSS (styles.css).
+   2) Onglet actif + sous-menu de la page déplié.
+   3) Bouton « Retour » : décide tout de suite s'il y en aura un (même règle que FP.injectBackButton) pour
+      que le CSS lui réserve sa place → le titre ne descend plus quand il apparaît. Autonome (localStorage). */
+(function(){try{
+  var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
+  var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
+  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  if(!sb.querySelector('.fp-global-search')){
+    var w=document.createElement('div');w.className='fp-global-search';
+    w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
+    sb.insertBefore(w,nav);
+  }
+  var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
+  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
+    window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
+    /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
+  }else{
+    var lb=s.sidebarLabels||{};
+    [].slice.call(nav.querySelectorAll('a[data-nav]')).forEach(function(a){var t=lb[a.dataset.nav];if(!t)return;
+      for(var i=0;i<a.childNodes.length;i++){var n=a.childNodes[i];if(n.nodeType===3&&n.textContent.trim()){n.textContent=' '+t;break;}}});
+  }
+  var file=location.pathname.split('/').pop()||'index.html';var page=file.replace(/\.html$/,'');
+  [].slice.call(nav.querySelectorAll('a[data-nav]')).forEach(function(a){a.classList.toggle('active',(a.dataset.nav||'').replace(/\.html$/,'')===page);});
+  var cur=nav.querySelector('a[data-nav="'+file+'"]'),box=cur&&cur.nextElementSibling;
+  if(box&&box.classList&&box.classList.contains('fp-subnav')){
+    box.classList.add('open');cur.classList.add('sub-open');
+    var tab='';try{tab=new URLSearchParams(location.search).get('tab')||'';}catch(e){}
+    if(!tab){try{tab=((s.lastTab||{})[page])||'';}catch(e){}}
+    [].slice.call(box.querySelectorAll('.fp-subnav-item')).forEach(function(a){a.classList.toggle('active',a.dataset.subtab===tab);});
+  }
+  var back='0';
+  try{if(!/dashboard|index|login|brochure|prix|logos|carte|avis|ecran|demo/i.test(location.pathname)){var r=document.referrer?new URL(document.referrer):null;if(r&&r.host===location.host&&r.pathname!==location.pathname)back='1';}}catch(e){}
+  document.documentElement.setAttribute('data-fp-back',back);
+}catch(e){}})();</script>
+  </aside>
+
+  <main class="flex-1 p-6 md:p-10 max-w-4xl">
+    <div class="mb-5">
+      <h1 class="text-2xl font-extrabold" style="color:var(--fp-primary)">Rapport mensuel</h1>
+      <p class="text-slate-500 text-sm mt-1">Un récap du mois généré automatiquement — coûts, échéances, anomalies et faits marquants, prêt à présenter.</p>
+    </div>
+    <div class="rap-bar">
+      <label class="text-sm font-semibold" style="color:var(--fp-muted)">Mois</label>
+      <select id="rap-mois" class="field-input" style="max-width:220px"></select>
+      <button type="button" id="rap-pdf" class="btn btn-dark text-sm">⬇ Télécharger le rapport PDF</button>
+      <button type="button" id="rap-print" class="btn btn-outline text-sm">🖨 Imprimer</button>
+    </div>
+    <div id="rap-root"><div class="rap-empty">Chargement…</div></div>
+  </main>
+</div>
+
+<script src="../assets/js/vendor/supabase.js?v=20261222b"></script>
+<script src="../assets/js/supabase-client.js?v=20261222b"></script>
+<script>/* ⚡ PERF : data.js n'est chargé QU'EN DÉMARRAGE À FROID (cache société complet → on peuple FP_DATA). */
+(function(){
+  try {
+    var soc = localStorage.getItem('fp_societe') || 'PXP';
+    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
+    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
+    if (full) {
+      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
+      window.__fpSeeded = 1;
+      return;
+    }
+  } catch (e) {}
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261222b"><\/scr' + 'ipt>');
+})();
+</script>
+<script>window.FP_PDF=1;/* jsPDF chargé à la demande via FP.ensureJsPDF (bouton PDF) */</script>
+<script src="../assets/js/app.min.js?v=20261222b"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => (window.FP && FP.esc) ? FP.esc(s) : String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+  const euro = n => (window.FP && FP.euro) ? FP.euro(n) : (Math.round(Number(n) || 0) + ' €');
+  const mono = { red:'#EF4444', amber:'#F59E0B', blue:'#1D4ED8' };
+  const attIc = { ct:'🔧', lld:'📄', assurance:'🛡️', anomalie:'💶', amende:'🅿️' };
+  const synthCache = {}; // ym → texte (évite de rappeler l'IA au changement d'onglet)
+  let CUR = null;        // dernier rapport rendu (pour l'export)
+
+  function moisOptions(){
+    const sel = $('rap-mois'); if (!sel) return;
+    const now = new Date(); const opts = [];
+    for (let k = 0; k < 12; k++){
+      const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
+      const ym = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+      const lbl = d.toLocaleDateString('fr-FR', { month:'long', year:'numeric' });
+      opts.push('<option value="'+ym+'">'+ (lbl.charAt(0).toUpperCase()+lbl.slice(1)) +'</option>');
+    }
+    sel.innerHTML = opts.join('');
+    // défaut = mois précédent (le mois courant est souvent incomplet)
+    sel.selectedIndex = Math.min(1, sel.options.length - 1);
+  }
+
+  function deltaHtml(d){
+    if (d == null) return '<span class="delta flat">—</span>';
+    if (d > 0) return '<span class="delta up">▲ +'+d+' %</span>';
+    if (d < 0) return '<span class="delta down">▼ '+d+' %</span>';
+    return '<span class="delta flat">= stable</span>';
+  }
+
+  function render(ym){
+    const root = $('rap-root'); if (!root) return;
+    if (!(window.FP && FP.rapportMensuel)) { root.innerHTML = '<div class="rap-empty">Chargement des données…</div>'; return; }
+    let R; try { R = FP.rapportMensuel(ym); } catch(e){ R = null; }
+    CUR = R;
+    if (!R) { root.innerHTML = '<div class="rap-empty">Impossible de générer le rapport.</div>'; return; }
+
+    const enJeu = (R.attention.find(a => a.type === 'amende') || {}).montant || 0;
+    const kpiCard = (lbl, o, acc) => '<div class="kpi"><div class="lbl">'+esc(lbl)+'</div><div class="val'+(acc?' acc':'')+'">'
+      + (typeof o.val === 'number' && o.val > 999 ? euro(o.val) : (acc ? euro(o.val) : esc(o.val)))
+      + '</div>'+deltaHtml(o.delta)+'</div>';
+
+    const kpis = '<div class="kpis">'
+      + kpiCard('Coût total flotte', R.kpis.coutTotal, true)
+      + kpiCard('Carburant & péages', R.kpis.carburant, true)
+      + '<div class="kpi"><div class="lbl">Entretien</div><div class="val">'+euro(R.kpis.entretien.val)+'</div>'+deltaHtml(R.kpis.entretien.delta)+'</div>'
+      + '<div class="kpi"><div class="lbl">Amendes reçues</div><div class="val">'+esc(R.kpis.amendesRecues.val)+'</div>'+deltaHtml(R.kpis.amendesRecues.delta)+'</div>'
+      + '</div>';
+
+    const att = R.attention.length ? R.attention.map(a =>
+      '<div class="att"><div class="att-ic" style="background:'+(a.pill==='red'?'#FEE2E2':a.pill==='blue'?'#DBEAFE':'#FEF3C7')+'">'+(attIc[a.type]||'⚠️')+'</div>'
+      + '<div><div class="t">'+esc(a.titre)+'</div><div class="d">'+esc(a.detail||'')+'</div></div>'
+      + '<span class="pill '+esc(a.pill||'amber')+' go">'+esc({ct:'Échéance',lld:'Contrat',assurance:'Assurance',anomalie:'Anomalie',amende:'À payer'}[a.type]||'À voir')+'</span></div>'
+    ).join('') : '<div class="att"><div class="att-ic" style="background:#DCFCE7">✓</div><div><div class="t">Rien d\'urgent ce mois</div><div class="d">Aucune échéance proche, anomalie ni amende à régler.</div></div></div>';
+
+    const faits = R.faits.length ? R.faits.map(f => '<div class="fait"><span class="b">'+esc(f.ic)+'</span><div>'+esc(f.txt)+'</div></div>').join('')
+      : '<div class="fait"><span class="b">•</span><div style="color:var(--fp-muted)">Aucun fait marquant ce mois.</div></div>';
+
+    const maxC = Math.max(1, ...R.comparo.map(c => c.val));
+    const bars = '<div class="bars">'+ R.comparo.map((c,i) => {
+      const last = i === R.comparo.length - 1;
+      const h = Math.max(6, Math.round((c.val / maxC) * 100));
+      return '<div class="bar-col"><div class="bar-v"'+(last?' style="color:var(--fp-accent)"':'')+'>'+euro(c.val)+'</div>'
+        + '<div class="bar'+(last?' cur':'')+'" style="height:'+h+'%"></div>'
+        + '<div class="bar-l"'+(last?' style="color:var(--fp-primary);font-weight:800"':'')+'>'+esc((c.label||'').charAt(0).toUpperCase()+(c.label||'').slice(1))+'</div></div>';
+    }).join('') +'</div>';
+
+    const synthInner = (synthCache[ym] != null)
+      ? '<p>'+esc(synthCache[ym])+'</p>'
+      : '<p id="rap-synth-wait" style="color:var(--fp-muted)">Génération de la synthèse…</p>';
+
+    root.innerHTML =
+      '<div class="rap-head"><div class="rap-brand">✦ <b style="color:#fff">Parc</b> <b>Pilot</b> · Rapport automatique</div>'
+        + '<div class="rap-title">Rapport mensuel — '+esc(R.mois)+'</div>'
+        + '<div class="rap-sub">'+esc(R.nomSociete || R.societe || '')+' · '+esc(R.nbVehicules)+' véhicules</div>'
+        + '<div class="rap-meta"><span class="rap-chip">📅 Généré le '+esc((window.FP&&FP.date)?FP.date(R.genereLe):R.genereLe)+'</span>'
+        + '<span class="rap-chip">🚙 '+esc(R.nbVehicules)+' véhicules actifs</span>'
+        + '<span class="rap-chip">👥 '+esc(R.nbConducteurs)+' conducteurs</span></div></div>'
+      + '<div class="rap-card"><div class="synth"><div class="synth-ic">✨</div><div style="flex:1">'
+        + '<h2>Synthèse du mois <span class="ai-tag">RÉDIGÉ PAR L\'IA</span></h2><div id="rap-synth">'+synthInner+'</div></div></div></div>'
+      + '<div class="rap-card"><p class="sect-t">Les chiffres du mois</p>'+kpis
+        + (enJeu > 0 ? '<p style="font-size:12.5px;color:var(--fp-muted);margin-top:11px">Potentiellement en jeu (amendes à payer) : <b style="color:#EF4444">'+euro(enJeu)+'</b></p>' : '')
+        + '</div>'
+      + '<div class="rap-card"><p class="sect-t">Ce qui demande votre attention</p>'+att+'</div>'
+      + '<div class="rap-card"><p class="sect-t">Faits marquants</p>'+faits+'</div>'
+      + '<div class="rap-card"><p class="sect-t">Coût total — 3 derniers mois</p>'+bars+'</div>'
+      + '<p style="font-size:11.5px;color:var(--fp-muted);text-align:center;margin-top:6px;line-height:1.5">Rapport généré automatiquement à partir de vos données Parc Pilot. Les chiffres sont des estimations basées sur les factures, amendes et relevés enregistrés. L\'IA rédige la synthèse ; les montants proviennent uniquement de vos données.</p>';
+
+    if (synthCache[ym] == null) fetchSynthese(ym, R);
+  }
+
+  function fetchSynthese(ym, R){
+    const box = () => $('rap-synth');
+    if (!(window.FP && FP.supabase && FP.supabase.functions && FP.supabase.functions.invoke)) {
+      synthCache[ym] = ''; const b = box(); if (b) b.innerHTML = '<p style="color:var(--fp-muted)">Synthèse indisponible hors-ligne — les chiffres ci-dessus restent exacts.</p>';
+      return;
+    }
+    const soc = (window.FP && FP.activeSociete) ? FP.activeSociete() : '';
+    FP.supabase.functions.invoke('rapport-ia', { body: { stats: R.statsBrutes, societe: soc } })
+      .then(res => {
+        const d = res && res.data;
+        const b = box(); if (!b) return;
+        if (d && d.ok && d.texte) { synthCache[ym] = String(d.texte); b.innerHTML = '<p>'+esc(synthCache[ym])+'</p>'; }
+        else if (d && d.plafond) { b.innerHTML = '<p style="color:var(--fp-muted)">Plafond IA mensuel atteint — la synthèse rédigée n\'est pas disponible ce mois-ci. Les chiffres ci-dessus restent exacts.</p>'; }
+        else { b.innerHTML = '<p style="color:var(--fp-muted)">Synthèse indisponible pour le moment — les chiffres ci-dessus restent exacts.</p>'; }
+      })
+      .catch(() => { const b = box(); if (b) b.innerHTML = '<p style="color:var(--fp-muted)">Synthèse indisponible pour le moment — les chiffres ci-dessus restent exacts.</p>'; });
+  }
+
+  // ─── Export PDF (jsPDF, chargé à la demande) ───
+  function exportPDF(){
+    if (!CUR) return;
+    if (!(window.jspdf && window.jspdf.jsPDF)) { if (window.FP && FP.ensureJsPDF) { FP.ensureJsPDF().then(exportPDF); } return; }
+    const R = CUR;
+    const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit:'mm', format:'a4' });
+    const W = 210; let y = 18; const L = 16; const acc = [249,115,22]; const ink = [15,30,61];
+    doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); doc.setFontSize(18);
+    doc.text('Rapport mensuel — ' + R.mois, L, y); y += 7;
+    doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(90,100,120);
+    doc.text((R.nomSociete || R.societe || '') + ' · ' + R.nbVehicules + ' véhicules · généré le ' + ((window.FP&&FP.date)?FP.date(R.genereLe):R.genereLe), L, y); y += 9;
+    // Synthèse
+    const synth = synthCache[R.ym];
+    if (synth) {
+      doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text('Synthèse du mois', L, y); y += 5;
+      doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(50,60,80);
+      const lines = doc.splitTextToSize(synth, W - 2*L); doc.text(lines, L, y); y += lines.length * 5 + 4;
+    }
+    // KPIs
+    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text('Les chiffres du mois', L, y); y += 6;
+    const k = R.kpis; const row = (lbl, val, d) => { doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(90,100,120); doc.text(lbl, L, y); doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text(String(val), L + 70, y); if (d != null) { doc.setFont('helvetica','normal'); doc.setTextColor(d>0?220:40, d>0?40:160, 40); doc.text((d>0?'+':'')+d+' %', L + 110, y); } y += 6; };
+    row('Coût total flotte', euro(k.coutTotal.val), k.coutTotal.delta);
+    row('Carburant & péages', euro(k.carburant.val), k.carburant.delta);
+    row('Entretien', euro(k.entretien.val), k.entretien.delta);
+    row('Amendes reçues', k.amendesRecues.val, k.amendesRecues.delta);
+    y += 3;
+    // Attention
+    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text('Ce qui demande votre attention', L, y); y += 6;
+    doc.setFontSize(10);
+    if (R.attention.length) { R.attention.forEach(a => { doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); const t = doc.splitTextToSize('• ' + a.titre, W - 2*L); doc.text(t, L, y); y += t.length*5; if (a.detail){ doc.setFont('helvetica','normal'); doc.setTextColor(110,120,135); const dl = doc.splitTextToSize('   ' + a.detail, W - 2*L); doc.text(dl, L, y); y += dl.length*5; } y += 1; if (y > 275) { doc.addPage(); y = 18; } }); }
+    else { doc.setFont('helvetica','normal'); doc.setTextColor(110,120,135); doc.text('Rien d\'urgent ce mois.', L, y); y += 6; }
+    y += 2;
+    // Faits
+    if (y > 255) { doc.addPage(); y = 18; }
+    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); doc.text('Faits marquants', L, y); y += 6;
+    doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(50,60,80);
+    (R.faits.length ? R.faits : [{txt:'Aucun fait marquant ce mois.'}]).forEach(f => { const t = doc.splitTextToSize('• ' + f.txt, W - 2*L); doc.text(t, L, y); y += t.length*5 + 1; if (y > 280) { doc.addPage(); y = 18; } });
+    doc.setFontSize(8); doc.setTextColor(140,150,165);
+    doc.text('Généré automatiquement par Parc Pilot — chiffres issus de vos données (estimations).', L, 290);
+    doc.save('Rapport-' + R.ym + '.pdf');
+    if (window.FP && FP.toast) FP.toast('Rapport PDF téléchargé');
+  }
+
+  function boot(){
+    moisOptions();
+    const sel = $('rap-mois');
+    if (sel) sel.addEventListener('change', () => render(sel.value));
+    const pdf = $('rap-pdf'); if (pdf) pdf.addEventListener('click', exportPDF);
+    const pr = $('rap-print'); if (pr) pr.addEventListener('click', () => window.print());
+    if (sel && sel.value) render(sel.value);
+  }
+  // Rendu quand les données sont prêtes (et 1er rendu immédiat sur cache).
+  document.addEventListener('DOMContentLoaded', boot);
+  document.addEventListener('fp:data-ready', () => { const sel = $('rap-mois'); if (sel && sel.value) render(sel.value); });
+})();
+</script>
+</body>
+</html>
