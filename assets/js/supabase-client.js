@@ -40,7 +40,7 @@
       // encore plein → et réécrivait la config par les valeurs par défaut (nom de société, groupes,
       // ordre sidebar…). En le remettant à null, tout enregistrement repart en mode « le serveur gagne,
       // on ne comble que les trous » (cf. FP.settings._pushSettings). Rien ne peut plus être réinitialisé.
-      try { if (window.FP && FP.settings) FP.settings._serverSnap = null; } catch (e) {}
+      try { if (window.FP && FP.settings) { FP.settings._serverSnap = null; FP.settings._serverSnapSoc = null; } } catch (e) {}
     } catch (e) {}
   };
 
@@ -609,8 +609,12 @@
           const _freshSettingsRaw = JSON.stringify(shared);
           settingsChanged = (_prevSettingsRaw !== _freshSettingsRaw);
           localStorage.setItem(key, _freshSettingsRaw);
+          // ⚠️ ISOLATION : estampille SÉPARÉE de la société propriétaire du cache (clé `<key>::soc`) → get()
+          // ignore un cache hérité d'une AUTRE société (coupe la perpétuation d'un ancien clone). Séparée du
+          // contenu pour ne pas fausser la comparaison `settingsChanged`.
+          try { localStorage.setItem(key + '::soc', _sid); } catch (_) {}
           // Point de référence pour la fusion « delta » anti-écrasement des réglages (cf. FP.settings._pushSettings).
-          try { if (FP.settings) FP.settings._serverSnap = JSON.parse(JSON.stringify(shared)); } catch (_) {}
+          try { if (FP.settings) { FP.settings._serverSnap = JSON.parse(JSON.stringify(shared)); FP.settings._serverSnapSoc = _sid; } } catch (_) {}
           // Migration unique PXP : BPCE devient un loueur normal (settings.loueurs), plus codé en dur.
           // Placée ICI = juste après le chargement des réglages serveur (⇒ pas d'écrasement, base fraîche).
           try { if (FP.normaliserLoueursPXP) FP.normaliserLoueursPXP(); } catch (_) {}
@@ -718,8 +722,8 @@
         try { if (FP.projections) shared = FP.projections.projeter(shared, tablesLues, sid); } catch (e) {}   // congés, affectations… : source = tables
         const fresh = JSON.stringify(shared);
         const changed = (prev !== fresh);
-        try { localStorage.setItem(key, fresh); } catch (e) {}
-        try { FP.settings._serverSnap = JSON.parse(fresh); } catch (e) {}   // base de fusion delta = serveur frais
+        try { localStorage.setItem(key, fresh); localStorage.setItem(key + '::soc', sid); } catch (e) {}
+        try { FP.settings._serverSnap = JSON.parse(fresh); FP.settings._serverSnapSoc = sid; } catch (e) {}   // base de fusion delta = serveur frais
         if (changed) {
           try { if (FP.normaliserLoueursPXP) FP.normaliserLoueursPXP(); } catch (e) {}
           try { if (FP.migrerModelesAmendeObsoletes) FP.migrerModelesAmendeObsoletes(); } catch (e) {}

@@ -8198,7 +8198,20 @@ FP.cartePicker = function (opts) {
 
 // === Multi-sociétés (vue admin) ===
 FP.activeSociete = () => { try { return localStorage.getItem('fp_societe') || 'PXP'; } catch (e) { return 'PXP'; } };
-FP.setActiveSociete = (s) => { try { localStorage.setItem('fp_societe', s || 'PXP'); } catch (e) {} };
+FP.setActiveSociete = (s) => {
+  try {
+    const prev = localStorage.getItem('fp_societe');
+    const next = s || 'PXP';
+    localStorage.setItem('fp_societe', next);
+    // ⚠️⚠️ ISOLATION MULTI-SOCIÉTÉS (cause racine du clone PXP→autre société) : au moindre CHANGEMENT de
+    // société active, on RÉINITIALISE le contexte d'écriture des réglages — cible (_effectiveId) et
+    // instantané de fusion (_serverSnap) — sinon une sauvegarde lue dans une société « finit » dans la ligne
+    // d'une autre (ex. une sauvegarde commencée dans PXP se terminait dans ROASTLAND). Cf. FP.settings._pushSettings.
+    if (prev !== next && FP.settings) {
+      try { FP.settings._effectiveId = null; FP.settings._serverSnap = null; FP.settings._serverSnapSoc = null; } catch (e) {}
+    }
+  } catch (e) {}
+};
 // ⚠️⚠️ ISOLATION IMPORT — SOCIÉTÉ DE DESTINATION FIGÉE (consigne explicite : un import lancé dans la
 // société A doit se TERMINER dans A, même si on bascule sur B pendant le traitement). Problème réel :
 // `fp_societe` vit dans localStorage, PARTAGÉ ENTRE ONGLETS → changer de société dans un 2e onglet
@@ -10166,7 +10179,12 @@ FP.settings = {
       const _raw = this._readLocal();
       const _soc = (FP.activeSociete ? FP.activeSociete() : 'PXP');
       if (this._gcVal && this._gcRaw === _raw && this._gcSoc === _soc) return this._gcVal;
-      const stored = JSON.parse(_raw) || {};
+      let stored = JSON.parse(_raw) || {};
+      // ⚠️⚠️ ISOLATION : un cache local appartenant à une AUTRE société (hérité d'un ancien clone) ne doit
+      // JAMAIS être lu comme les réglages de la société active → on l'IGNORE (repart neutre) et on le PURGE
+      // pour couper la perpétuation. Estampille SÉPARÉE (`<clé>::soc`, posée par save()/le load) ; un cache
+      // sans estampille (compat) est considéré comme sien.
+      try { const cs = localStorage.getItem(this._key() + '::soc'); if (cs && cs !== _soc) { localStorage.removeItem(this._key()); localStorage.removeItem(this._key() + '::soc'); stored = {}; } } catch (e) {}
       const merged = {
         // ⚠️ On REPART de tout ce qui est stocké : ainsi TOUTE nouvelle clé de réglage est
         // conservée automatiquement, même si elle n'est pas listée ci-dessous. (Sans ce spread,
@@ -10290,6 +10308,9 @@ FP.settings = {
     // Collections migrées en table générique (assurances…) : envoi des éléments modifiés (cf. FP.elementsReglages).
     try { if (FP.elementsReglages && FP.elementsReglages.apresSauvegarde) FP.elementsReglages.apresSauvegarde(obj, prevLocal); } catch (e) { try { console.error('[FP.elementsReglages]', e); } catch (_) {} }
     localStorage.setItem(this._key(), JSON.stringify(obj));
+    // ⚠️ ISOLATION : estampille SÉPARÉE de la société propriétaire du cache (clé `<clé>::soc`) → get() ignore
+    // un cache hérité d'une autre société. Séparée du contenu (ne pollue pas la ligne serveur ni les comparaisons).
+    try { localStorage.setItem(this._key() + '::soc', this._soc()); } catch (e) {}
     // ⚡ Réglages modifiés (congés, cartes, affectations…) → invalide le cache de résolution clé→prénom.
     try { FP.bumpCondResolveGen && FP.bumpCondResolveGen(); } catch (e) {}
     this.applyTheme();
@@ -10309,6 +10330,18 @@ FP.settings = {
   // Réf. = ce que le serveur contenait au dernier chargement/écriture (posé par supabase-client au load).
   // Sert à ne réécrire QUE les clés que CE poste a modifiées (le « delta »).
   _serverSnap: null,
+  // ⚠️ ISOLATION : société à laquelle appartient _serverSnap. Un snapshot d'une AUTRE société ne doit
+  // JAMAIS servir de base de fusion (sinon ses clés seraient réécrites dans la société active). Cf. _pushSettings.
+  _serverSnapSoc: null,
+  // ⚠️⚠️ ISOLATION — cible d'écriture des réglages = TOUJOURS la société active (pur, testable).
+  // Un `_effectiveId` hérité d'un chargement d'une AUTRE société (bascule sans réinitialisation) est IGNORÉ.
+  // Renvoie { id, abort } : id === société active (garanti) ; abort=true seulement si la société est absente
+  // ou que la cible calculée ne correspond pas (on refuse alors d'écrire plutôt que risquer un clone).
+  _isoTarget(effectiveId, soc) {
+    const eff = (effectiveId && effectiveId !== soc) ? null : effectiveId;
+    const id = eff || soc || 'global';
+    return { id: id, abort: !soc || id !== soc };
+  },
   // Ligne app_settings RÉELLEMENT utilisée = celle d'où les réglages ont été LUS au chargement
   // (posée par supabase-client). Pour PXP dont la config historique vit dans la ligne 'global', on
   // ÉCRIT donc dans 'global' (et plus dans 'PXP') → l'écriture et la lecture visent la MÊME ligne,
@@ -10339,7 +10372,19 @@ FP.settings = {
   },
   _pushSettings(obj, prevLocal) {
     const self = this;
-    let id; try { id = this._effectiveId || this._dbId(); } catch (e) { id = this._effectiveId || 'global'; }
+    // ⚠️⚠️ GARDE-FOU ISOLATION (cause racine du clone de config PXP → autre société) : la société RÉELLEMENT
+    // active est la source des réglages (obj vient de get(), keyé par _soc()). La CIBLE d'écriture doit donc
+    // être CETTE société. Un `_effectiveId` hérité d'un chargement d'une AUTRE société (bascule sans
+    // réinitialisation) est IGNORÉ → sinon une sauvegarde lue dans la société active « finit » dans la ligne
+    // d'une autre (ex. réglages PXP écrits sous ROASTLAND via gapFill). Cf. FP.setActiveSociete (qui remet
+    // _effectiveId/_serverSnap à null au changement) : ici on se protège même si ce reset n'a pas eu lieu.
+    const soc = this._soc();
+    if (this._effectiveId && this._effectiveId !== soc) { this._effectiveId = null; }   // nettoie l'état desync
+    const _t = this._isoTarget(this._effectiveId, soc);
+    // Défense en profondeur : on REFUSE d'écrire si la cible n'est pas la société active (jamais la config
+    // d'une société dans la ligne d'une autre). Avec _isoTarget, id === soc est garanti en usage normal.
+    if (_t.abort) { try { console.warn('[FP.settings] écriture bloquée (isolation) — société active ' + soc + ' ≠ cible ' + _t.id); } catch (e) {} return; }
+    const id = _t.id;
     // `fusion` = comment rejouer cette écriture si elle reste en file (cf. FP._fusion.rejouer) : jamais un
     // remplacement complet de la ligne par une copie locale.
     const GAPFILL = { mode: 'gapfill' };
@@ -10358,7 +10403,11 @@ FP.settings = {
     // instantané serveur, `base` reste null → on part sur le chemin ADDITIF (gapFill : le serveur gagne, on
     // comble seulement les trous) → un cache pas encore synchronisé ne peut JAMAIS effacer des données.
     // (prevLocal n'est donc plus utilisé comme base ; le 1er push d'une session passe en additif, sûr.)
-    const base = (this._serverSnap && typeof this._serverSnap === 'object') ? this._serverSnap : null;
+    // ⚠️ ISOLATION : la base de fusion ne vaut QUE si l'instantané appartient à la société active (sinon ses
+    // clés — celles d'une autre société — seraient réécrites ici). Un snapshot d'une autre société → base null
+    // (chemin additif sûr : le serveur de CETTE société gagne, on comble seulement les trous).
+    const snapOk = (this._serverSnap && typeof this._serverSnap === 'object' && this._serverSnapSoc === soc);
+    const base = snapOk ? this._serverSnap : null;
     // Sans Supabase : on ne peut rien lire/écrire côté serveur → file/local (comportement d'avant).
     if (!(FP.supabase && FP.supabase.from)) { plainUpsert(obj, GAPFILL); return; }
     // ⚠️ AUCUN repère FIABLE (ni snapshot serveur, ni état local précédent) = tout 1er enregistrement
@@ -10379,8 +10428,8 @@ FP.settings = {
           const r = await FP.supabase.from('app_settings').select('data').eq('id', id).maybeSingle();
           const remote = (r && r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null;
           const merged = remote ? gapFill(remote, obj) : obj;
-          self._serverSnap = JSON.parse(JSON.stringify(merged));
-          try { localStorage.setItem(self._key(), JSON.stringify(merged)); } catch (_) {}
+          self._serverSnap = JSON.parse(JSON.stringify(merged)); self._serverSnapSoc = soc;
+          try { localStorage.setItem(self._key(), JSON.stringify(merged)); localStorage.setItem(self._key() + '::soc', soc); } catch (_) {}
           try { if (_settleUid0 && FP.persist && FP.persist._removeUid) FP.persist._removeUid(_settleUid0); } catch (e) {}
           plainUpsert(merged, GAPFILL);
         } catch (e) { try { if (_settleUid0 && FP.persist && FP.persist._removeUid) FP.persist._removeUid(_settleUid0); } catch (_) {} plainUpsert(obj, GAPFILL); }   // échec de lecture → au moins mettre en file (ne pas perdre l'écriture)
@@ -10530,9 +10579,9 @@ FP.settings = {
       return merged;
     };
     const commit = (merged) => {
-      self._serverSnap = JSON.parse(JSON.stringify(merged));
+      self._serverSnap = JSON.parse(JSON.stringify(merged)); self._serverSnapSoc = soc;
       // Le local se met à jour vers la fusion (il récupère aussi les changements de l'autre poste).
-      try { localStorage.setItem(self._key(), JSON.stringify(merged)); } catch (_) {}
+      try { localStorage.setItem(self._key(), JSON.stringify(merged)); localStorage.setItem(self._key() + '::soc', soc); } catch (_) {}
     };
     // ⚠️ FILET ANTI-PERTE (mid-flight) : le CAS ci-dessous est un IIFE « fire-and-forget ». Si l'utilisateur
     // QUITTE la page pendant le SELECT/UPDATE (fetch avorté), NI `commit` NI `plainUpsert` ne s'exécutent →
@@ -10587,7 +10636,7 @@ FP.settings = {
           if (r && r.error) throw r.error;
           const remote = (r && r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null;
           const remoteRev = (r && r.data && typeof r.data.rev === 'number') ? r.data.rev : null;
-          if (!remote) { self._serverSnap = JSON.parse(JSON.stringify(obj)); _dropSettle(); plainUpsert(obj, DELTA); return; } // pas encore de ligne → insert simple
+          if (!remote) { self._serverSnap = JSON.parse(JSON.stringify(obj)); self._serverSnapSoc = soc; _dropSettle(); plainUpsert(obj, DELTA); return; } // pas encore de ligne → insert simple
           const merged = applyDelta(remote);
           if (remoteRev === null) { commit(merged); _dropSettle(); plainUpsert(merged, DELTA); return; } // colonne rev absente → fusion sans CAS (comme avant)
           // Écrit seulement si rev inchangé ; .select() renvoie les lignes réellement modifiées.
