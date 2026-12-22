@@ -41,6 +41,9 @@ T.RE_LEASING = /(leasing|\bLLD\b|\bLOA\b|location longue dur[eé]e|location avec
 // DOCUMENT ADMINISTRATIF de véhicule (carte grise, certificat de cession) à archiver dans la fiche.
 // Volontairement RESTREINT (pas « état des lieux » seul, ambigu immobilier) : géré par le menu de type.
 T.RE_VEHDOC = /(carte grise|certificat d['’ ]?immatriculation|certificat de cession|code de cession|d[eé]claration de cession|c[eé]der (?:le|votre|un) v[eé]hicule)/i;
+// DOCUMENT CONDUCTEUR (permis, carte d'identité, titre de séjour, visite médicale) à classer dans une
+// fiche conducteur. Restreint à des libellés spécifiques (pas « carte » seule).
+T.RE_CONDDOC = /(permis de conduire|carte d['’ ]?identit[eé]|pi[eè]ce d['’ ]?identit[eé]|titre de s[eé]jour|carte de s[eé]jour|visite m[eé]dicale)/i;
 T.RE_PAIEMENT = /(paiement|pay[eé]e?\b|r[eè]glement|r[eé]gl[eé]|re[çc]u\b|justificatif|quittance|acquitt|ticket de paiement|preuve de paiement)/i;
 // DEMANDE de paiement (l'amende reste À PAYER) → la pièce jointe est l'AVIS, pas une preuve de paiement.
 // Prime sur RE_PAIEMENT : « à régler », « merci d'effectuer le règlement », « transmettre le justificatif »,
@@ -348,12 +351,14 @@ T.classify = (msg, ctx) => {
   // SINISTRE FORT (prise en charge / expertise / constat / indemnisation / « sinistre ») → PRIME sur facture.
   const sinistreFort = T.RE_SINISTRE_FORT.test(texte);
   const autoCtx = T.RE_AUTO_CONTEXT.test(texte);
-  const fleetSpec = T.RE_FLOTTE_SPEC.test(texte) || T.RE_IMMAT_FORMAT.test(texte) || T.RE_CARB_PEAGE.test(texte);
-  const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte);
+  // RE_CONDDOC (permis / identité / séjour) établit un lien flotte : un document conducteur n'a pas de
+  // plaque mais concerne bien un collaborateur du parc → sinon la garde « lien flotte » l'écarterait.
+  const fleetSpec = T.RE_FLOTTE_SPEC.test(texte) || T.RE_IMMAT_FORMAT.test(texte) || T.RE_CARB_PEAGE.test(texte) || T.RE_CONDDOC.test(texte);
+  const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte) || T.RE_CONDDOC.test(texte);
   // Thème AUTO-SPÉCIFIQUE (sans le « rdv »/« rendez-vous » générique) : seul celui-ci corrobore un
   // EXPÉDITEUR CONNU. Un « RDV » générique d'un collègue interne ne vaut plus « lien flotte » (faux positif
   // « RDV Fibre »/« compte Orange » du 14/12 : expéditeur interne + mot générique ≠ flotte).
-  const actionThemeSpec = T.RE_MAINT_SPEC.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte);
+  const actionThemeSpec = T.RE_MAINT_SPEC.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte) || T.RE_CONDDOC.test(texte);
   const senderKnown = !!(ctx.knownSenders && msg.fromEmail && T.senderConnu(msg.fromEmail, ctx.knownSenders));
   const refFlotteForte = ancres.length || numeroAvis || plaques.length;
   const lienFlotteFort = !!(refFlotteForte || fleetSpec);
@@ -369,7 +374,7 @@ T.classify = (msg, ctx) => {
 
   // RH / newsletter / promo clairement hors flotte → écarté MÊME avec le libellé (tant qu'aucun lien fort).
   if (!lienFlotteFort && T.RE_HORSFLOTTE.test(texte) &&
-      !T.RE_AMENDE.test(texte) && !T.RE_MAINT.test(texte) && !T.RE_SINISTRE.test(texte) && !T.RE_ASSURANCE.test(texte) && !T.RE_LEASING.test(texte) && !T.RE_VEHDOC.test(texte) && !RE_FACT) {
+      !T.RE_AMENDE.test(texte) && !T.RE_MAINT.test(texte) && !T.RE_SINISTRE.test(texte) && !T.RE_ASSURANCE.test(texte) && !T.RE_LEASING.test(texte) && !T.RE_VEHDOC.test(texte) && !T.RE_CONDDOC.test(texte) && !RE_FACT) {
     return out({ domaine: 'horsflotte', action: 'ignore', confidence: 'haute', besoinIA: false, motif: 'RH / hors flotte' });
   }
 
@@ -495,6 +500,14 @@ T.classify = (msg, ctx) => {
     return out({ domaine: 'assurance', action: 'a_verifier', refs: { plaque: p1 ? plaques[0] : null },
       confidence: 'moyenne', besoinIA: true, bloque: true,
       motif: 'Document d\u2019assurance (contrat / attestation / prime / avenant) \u2014 \u00e0 qualifier et rattacher' });
+  }
+
+  // DOCUMENT CONDUCTEUR (permis / carte d'identité / titre de séjour / visite médicale) → domaine « conddoc »
+  // (à classer dans une fiche conducteur, choisie/créée par l'utilisateur). Pas de plaque. Après assurance/
+  // leasing/vehdoc, gardé !sinistreFort && !factureReelle.
+  if (T.RE_CONDDOC.test(texte) && !sinistreFort && !factureReelle) {
+    return out({ domaine: 'conddoc', action: 'a_verifier', confidence: 'moyenne', besoinIA: true, bloque: true,
+      motif: 'Document conducteur (permis / identit\u00e9 / s\u00e9jour) \u2014 \u00e0 classer dans une fiche' });
   }
 
   // DOCUMENT VÉHICULE (carte grise / certificat de cession) sans signal sinistre/facture → domaine « vehdoc »
