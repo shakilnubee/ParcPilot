@@ -192,7 +192,8 @@
         + '<div class="gav-pcm-list">' + fRows + '</div>'
         + (facPrg.partiel ? '<div class="gav-pc-choix" style="background:#DBEAFE;color:#1E3A8A">📥 ' + facPrg.done.length + ' facture(s) déjà enregistrée(s) sur ' + facPrg.total + ' — « Vérifier » reprend les restantes, sans doublon.</div>' : '');
     } else if (sinMulti) {
-      var topts = function (t) { return A.PIECE_TYPES.map(function (o) { return '<option value="' + o.v + '"' + (o.v === t ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join(''); };
+      // Options groupées par famille via le RÉFÉRENTIEL UNIFIÉ FP.DOC_TYPES (repli : ancienne liste plate).
+      var topts = function (t) { return (window.FP && FP.docTypes) ? FP.docTypes.optionsHtml(t) : A.PIECE_TYPES.map(function (o) { return '<option value="' + o.v + '"' + (o.v === t ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join(''); };
       var rows = cls.pieces.map(function (p) {
         var hasPdf = !!p.attachmentId;
         var tdef = (p.type != null ? p.type : A.typeDePiece(p.filename)) || '';
@@ -879,6 +880,8 @@
       if (allBtn) { var total = chks.length; var allOn = (n >= total && total > 0); allBtn.dataset.all = allOn ? '1' : '0'; allBtn.textContent = allOn ? '☐ Tout désélectionner' : '☑︎ Tout sélectionner'; }
     };
     host.querySelectorAll('.gav-pcm-sel').forEach(function (c) { c.addEventListener('change', refreshMultiCount); });
+    // Picker de type UNIFIÉ (menu groupé + recherche) sur chaque sélecteur de rubrique de pièce.
+    if (window.FP && FP.docTypePicker) host.querySelectorAll('.gav-pcm-type').forEach(function (s) { FP.docTypePicker(s); });
     var allB = host.querySelector('.gav-pcm-all');
     if (allB) allB.addEventListener('click', function () {
       var on = allB.dataset.all !== '1';   // si pas déjà tout coché → tout cocher
@@ -1808,7 +1811,7 @@
     var piecesHtml = pieces.length ? pieces.map(function (p, i) {
       var t = (p && p.type) || A.typeDePiece(p && p.filename) || '';
       var selDefault = (cls.factureIdx == null) ? (p && p.attachmentId) : (i === cls.factureIdx);
-      var topts = A.PIECE_TYPES.map(function (o) { return '<option value="' + o.v + '"' + (o.v === t ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('');
+      var topts = (window.FP && FP.docTypes) ? FP.docTypes.optionsHtml(t) : A.PIECE_TYPES.map(function (o) { return '<option value="' + o.v + '"' + (o.v === t ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('');
       return '<div class="gcr-pc">'
         + '<label class="gcr-pc-chk"><input type="checkbox" class="gcr-pc-sel" data-i="' + i + '"' + (selDefault ? ' checked' : '') + (p && p.attachmentId ? '' : ' disabled') + '></label>'
         + '<div class="gcr-pc-main"><div class="gcr-pc-name">' + esc((p && p.filename) || ('pièce ' + (i + 1))) + '</div>'
@@ -1848,6 +1851,8 @@
     ov.querySelectorAll('.gcr-pc-open').forEach(function (b) {
       b.addEventListener('click', function () { A.openPdf(it, Number(b.dataset.i) || 0); });
     });
+    // Picker de type UNIFIÉ (menu groupé + recherche) sur chaque sélecteur de rubrique de la modale.
+    if (window.FP && FP.docTypePicker) ov.querySelectorAll('.gcr-pc-type').forEach(function (s) { FP.docTypePicker(s); });
     ov.querySelector('.gcr-save').addEventListener('click', function () {
       var btn = this; btn.disabled = true;
       var dom = moduleSel.value;
