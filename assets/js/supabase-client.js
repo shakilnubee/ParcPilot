@@ -549,7 +549,7 @@
           // écrit avant l'estampillage) resterait lu comme ses réglages et pourrait se ré-écrire (re-clone).
           // On ne purge JAMAIS sur une erreur réseau (sres.error, traité au-dessus) → aucun risque hors-ligne.
           if (!shared) {
-            try { const k = 'auto_flotte_settings_' + _sid; localStorage.removeItem(k); localStorage.removeItem(k + '::soc'); } catch (e) {}
+            try { const k = 'auto_flotte_settings_' + _sid; localStorage.removeItem(k); localStorage.removeItem(k + '::soc'); localStorage.removeItem(k + '::uid'); } catch (e) {}
           }
           return shared;
         }).catch(() => null);
@@ -620,7 +620,7 @@
           // ⚠️ ISOLATION : estampille SÉPARÉE de la société propriétaire du cache (clé `<key>::soc`) → get()
           // ignore un cache hérité d'une AUTRE société (coupe la perpétuation d'un ancien clone). Séparée du
           // contenu pour ne pas fausser la comparaison `settingsChanged`.
-          try { localStorage.setItem(key + '::soc', _sid); } catch (_) {}
+          try { localStorage.setItem(key + '::soc', _sid); localStorage.setItem(key + '::uid', localStorage.getItem('fp_last_uid') || ''); } catch (_) {}
           // Point de référence pour la fusion « delta » anti-écrasement des réglages (cf. FP.settings._pushSettings).
           try { if (FP.settings) { FP.settings._serverSnap = JSON.parse(JSON.stringify(shared)); FP.settings._serverSnapSoc = _sid; } } catch (_) {}
           // Migration unique PXP : BPCE devient un loueur normal (settings.loueurs), plus codé en dur.
@@ -730,7 +730,7 @@
         try { if (FP.projections) shared = FP.projections.projeter(shared, tablesLues, sid); } catch (e) {}   // congés, affectations… : source = tables
         const fresh = JSON.stringify(shared);
         const changed = (prev !== fresh);
-        try { localStorage.setItem(key, fresh); localStorage.setItem(key + '::soc', sid); } catch (e) {}
+        try { localStorage.setItem(key, fresh); localStorage.setItem(key + '::soc', sid); localStorage.setItem(key + '::uid', localStorage.getItem('fp_last_uid') || ''); } catch (e) {}
         try { FP.settings._serverSnap = JSON.parse(fresh); FP.settings._serverSnapSoc = sid; } catch (e) {}   // base de fusion delta = serveur frais
         if (changed) {
           try { if (FP.normaliserLoueursPXP) FP.normaliserLoueursPXP(); } catch (e) {}

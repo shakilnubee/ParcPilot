@@ -10314,6 +10314,13 @@ FP.settings = {
       // pour couper la perpétuation. Estampille SÉPARÉE (`<clé>::soc`, posée par save()/le load) ; un cache
       // sans estampille (compat) est considéré comme sien.
       try { const cs = localStorage.getItem(this._key() + '::soc'); if (cs && cs !== _soc) { localStorage.removeItem(this._key()); localStorage.removeItem(this._key() + '::soc'); stored = {}; } } catch (e) {}
+      // ⚠️⚠️ ISOLATION PAR COMPTE (incident ROASTLAND 22/12) : un cache de réglages appartient au COMPTE
+      // qui l'a écrit. S'il porte un autre uid (compte différent sur ce navigateur) OU aucune estampille
+      // d'uid (cache legacy / hérité d'un ancien clone), on l'IGNORE et on le PURGE → le serveur le remplit
+      // avec la ligne de la société active (source de vérité). Ferme la fuite inter-session indépendamment
+      // du chemin de connexion (reconnexion auto, navigation déjà authentifiée…). On NE purge QUE si l'uid
+      // courant est connu (évite de vider pendant la fenêtre pré-auth / hors-ligne au tout premier chargement).
+      try { const au = localStorage.getItem('fp_last_uid'); if (au) { const cu = localStorage.getItem(this._key() + '::uid'); if (cu !== au) { localStorage.removeItem(this._key()); localStorage.removeItem(this._key() + '::soc'); localStorage.removeItem(this._key() + '::uid'); stored = {}; } } } catch (e) {}
       const merged = {
         // ⚠️ On REPART de tout ce qui est stocké : ainsi TOUTE nouvelle clé de réglage est
         // conservée automatiquement, même si elle n'est pas listée ci-dessous. (Sans ce spread,
@@ -10439,7 +10446,7 @@ FP.settings = {
     localStorage.setItem(this._key(), JSON.stringify(obj));
     // ⚠️ ISOLATION : estampille SÉPARÉE de la société propriétaire du cache (clé `<clé>::soc`) → get() ignore
     // un cache hérité d'une autre société. Séparée du contenu (ne pollue pas la ligne serveur ni les comparaisons).
-    try { localStorage.setItem(this._key() + '::soc', this._soc()); } catch (e) {}
+    try { localStorage.setItem(this._key() + '::soc', this._soc()); localStorage.setItem(this._key() + '::uid', localStorage.getItem('fp_last_uid') || ''); } catch (e) {}
     // ⚡ Réglages modifiés (congés, cartes, affectations…) → invalide le cache de résolution clé→prénom.
     try { FP.bumpCondResolveGen && FP.bumpCondResolveGen(); } catch (e) {}
     this.applyTheme();
@@ -10558,7 +10565,7 @@ FP.settings = {
           const remote = (r && r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null;
           const merged = remote ? gapFill(remote, obj) : obj;
           self._serverSnap = JSON.parse(JSON.stringify(merged)); self._serverSnapSoc = soc;
-          try { localStorage.setItem(self._key(), JSON.stringify(merged)); localStorage.setItem(self._key() + '::soc', soc); } catch (_) {}
+          try { localStorage.setItem(self._key(), JSON.stringify(merged)); localStorage.setItem(self._key() + '::soc', soc); localStorage.setItem(self._key() + '::uid', localStorage.getItem('fp_last_uid') || ''); } catch (_) {}
           try { if (_settleUid0 && FP.persist && FP.persist._removeUid) FP.persist._removeUid(_settleUid0); } catch (e) {}
           plainUpsert(merged, GAPFILL);
         } catch (e) { try { if (_settleUid0 && FP.persist && FP.persist._removeUid) FP.persist._removeUid(_settleUid0); } catch (_) {} plainUpsert(obj, GAPFILL); }   // échec de lecture → au moins mettre en file (ne pas perdre l'écriture)
