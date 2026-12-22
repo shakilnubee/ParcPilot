@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261223f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261223f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261223f">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1308,8 +1308,8 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223e"></script>
-<script src="../assets/js/supabase-client.js?v=20261223e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261223f"></script>
+<script src="../assets/js/supabase-client.js?v=20261223f"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1325,13 +1325,13 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223e"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223f"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/fleet-docs.js?v=20261223e"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261223e"></script>
+<script src="../assets/js/fleet-docs.js?v=20261223f"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261223f"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261223e"></script><script>
+<script src="../assets/js/app.min.js?v=20261223f"></script><script>
   lucide.createIcons();
 
   // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
@@ -6449,22 +6449,9 @@
     await Promise.all(Array.from({ length: Math.min(CONC, targets.length) }, () => reader()));
     // ⚡ PHASE 2 — ÉCRITURES SÉQUENTIELLES (une à la fois) : logique STRICTEMENT identique à avant,
     //    juste sortie de la boucle de lecture → pas de course entre deux FP.settings.save().
-    for (const r of results) {
+    for (const r of results) {  /* applyCarteGriseScan : SOURCE UNIQUE (lot + mail). */
       if (!r || r.err || !r.p) continue;
-      const v = r.v, p = r.p;
-      try {
-        const upd = {};
-        const setIf = (k, val) => { if (val != null && val !== '' && (v[k] == null || v[k] === '')) { v[k] = val; upd[k] = val; } };
-        ['marque', 'modele', 'dateMiseEnCirculation', 'prochainCT', 'vin', 'carburant', 'categorie', 'proprietaire'].forEach(k => setIf(k, p[k]));
-        if (Number.isFinite(p.co2) && (v.co2 == null || v.co2 === '')) { v.co2 = p.co2; upd.co2 = p.co2; }
-        if (Number.isFinite(p.puissanceFiscale) && (v.puissanceFiscale == null || v.puissanceFiscale === '')) { v.puissanceFiscale = p.puissanceFiscale; upd.puissanceFiscale = p.puissanceFiscale; }
-        const keys = Object.keys(upd);
-        if (keys.length) await persistVehFields(v, keys);
-        if (Number.isFinite(p.masse)) { const s = FP.settings.get(); s.vehMasse = s.vehMasse || {}; if (!s.vehMasse[v.id]) { s.vehMasse[v.id] = p.masse; FP.settings.save(s); } }
-        let gfDone = false;
-        if (p.genreFiscal) { const gf = (FP.categorieFiscale ? FP.categorieFiscale({ genreFiscal: p.genreFiscal }) : ''); if (gf === 'VP' || gf === 'VU' || gf === 'moto') { const s = FP.settings.get(); s.vehGenreFiscal = s.vehGenreFiscal || {}; if (!s.vehGenreFiscal[v.id]) { s.vehGenreFiscal[v.id] = gf; FP.settings.save(s); gfDone = true; } } }
-        if (keys.length || Number.isFinite(p.masse) || gfDone) done++;
-      } catch (e) { console.warn('[completerCG écriture]', v.immat, e); }
+      try { if (await applyCarteGriseScan(r.v, r.p)) done++; } catch (e) { console.warn('[completerCG écriture]', r.v && r.v.immat, e); }
     }
     if (btn) { btn.disabled = false; btn.innerHTML = lbl; }
     renderTable(); renderKPIs();
@@ -9363,6 +9350,24 @@
     return labels;
   }
 
+  // SOURCE UNIQUE — applique les champs lus d'une CARTE GRISE au véhicule (NON destructif : ne remplit que les
+  // cases vides). Utilisée par le lot « compléter les cartes grises » ET par l'enregistrement depuis un mail.
+  // Renvoie true si au moins un champ a été renseigné. `p` = champs lus (FP.CG_SCAN_PROMPT / parseCarteGrise).
+  async function applyCarteGriseScan(v, p) {
+    if (!v || !p) return false;
+    const upd = {};
+    const setIf = (k, val) => { if (val != null && val !== '' && (v[k] == null || v[k] === '')) { v[k] = val; upd[k] = val; } };
+    ['marque', 'modele', 'dateMiseEnCirculation', 'prochainCT', 'vin', 'carburant', 'categorie', 'proprietaire'].forEach(k => setIf(k, p[k]));
+    if (Number.isFinite(p.co2) && (v.co2 == null || v.co2 === '')) { v.co2 = p.co2; upd.co2 = p.co2; }
+    if (Number.isFinite(p.puissanceFiscale) && (v.puissanceFiscale == null || v.puissanceFiscale === '')) { v.puissanceFiscale = p.puissanceFiscale; upd.puissanceFiscale = p.puissanceFiscale; }
+    const keys = Object.keys(upd);
+    if (keys.length) await persistVehFields(v, keys);
+    if (Number.isFinite(p.masse)) { const s = FP.settings.get(); s.vehMasse = s.vehMasse || {}; if (!s.vehMasse[v.id]) { s.vehMasse[v.id] = p.masse; FP.settings.save(s); } }
+    let gfDone = false;
+    if (p.genreFiscal) { const gf = (FP.categorieFiscale ? FP.categorieFiscale({ genreFiscal: p.genreFiscal }) : ''); if (gf === 'VP' || gf === 'VU' || gf === 'moto') { const s = FP.settings.get(); s.vehGenreFiscal = s.vehGenreFiscal || {}; if (!s.vehGenreFiscal[v.id]) { s.vehGenreFiscal[v.id] = gf; FP.settings.save(s); gfDone = true; } } }
+    return keys.length > 0 || Number.isFinite(p.masse) || gfDone;
+  }
+
   // ===== Enregistrement d'un CONTRÔLE TECHNIQUE reçu par mail (À vérifier → Gmail) : ?gmailct=<avId> =====
   // On récupère le PDF du PV (gmail-read), on le LIT (scanIA, prompt CT), on l'ARCHIVE dans les documents du
   // véhicule, et on APPLIQUE le résultat (appliquerCT = même logique que le scan manuel). Le mail n'est marqué
@@ -9440,6 +9445,54 @@
         try { openDrawer(v.id); } catch (e) {}
       } catch (e) {
         if (busy && busy.fail) busy.fail('Échec : ' + (e.message || e)); else { try { FP.notifyError('Échec de l’enregistrement de l’assurance : ' + (e.message || e)); } catch (_) {} }
+      }
+      cleanUrl();
+    };
+    if (window.FP && FP.supabase && data && Array.isArray(data.vehicules) && data.vehicules.length) run();
+    else document.addEventListener('fp:data-ready', run, { once: true });
+  })();
+
+  // ===== Enregistrement d'un DOCUMENT VÉHICULE reçu par mail (carte grise / certificat de cession) :
+  // ?gmailvehdoc=<avId>. On récupère le PDF (gmail-read), on l'ARCHIVE dans les Documents de la fiche avec
+  // le bon bucket, et pour une CARTE GRISE on LIT + applique les champs (applyCarteGriseScan, NON destructif).
+  // Calque des récepteurs CT / assurance. Le mail passe « traité » seulement après succès.
+  (function openVehDocFromGmail() {
+    const avId = new URLSearchParams(location.search).get('gmailvehdoc');
+    if (!avId) return;
+    let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailvehdoc') || 'null'); } catch (e) {}
+    const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailvehdoc'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
+    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId || !info.plaque) { cleanUrl(); return; }
+    try { sessionStorage.removeItem('fp_gmailvehdoc'); } catch (e) {}
+    // Sous-type canonique (via le référentiel unifié) → bucket Documents de la fiche.
+    const canon = (window.FP && FP.docTypes && FP.docTypes.canon) ? (FP.docTypes.canon(info.docType) || '') : (info.docType || '');
+    const BUCKET = { 'carte-grise': 'carte-grise', 'code-cession': 'code-cession', 'etat-des-lieux': 'etat-des-lieux' };
+    const LABEL = { 'carte-grise': 'Carte grise', 'code-cession': 'Certificat de cession', 'etat-des-lieux': 'État des lieux' };
+    const bucket = BUCKET[canon] || 'carte-grise';
+    const markApplique = () => { try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {} };
+    const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const run = async () => {
+      const v = (window.FP && FP.vehByImmat) ? FP.vehByImmat(info.plaque) : (data.vehicules || []).find(x => x && norm(x.immat) === norm(info.plaque));
+      if (!v) { cleanUrl(); try { FP.notifyError('Véhicule ' + info.plaque + ' introuvable dans cette société — impossible d’enregistrer le document.'); } catch (e) {} return; }
+      const busy = FP.scanBusy ? FP.scanBusy('du document', 'Lecture et archivage') : (FP.busy ? FP.busy('Lecture du document…') : null);
+      try {
+        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: info.societe } });
+        const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
+        const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const file = new File([bytes], info.filename || (bucket + '.pdf'), { type: d.mimeType || 'application/pdf' });
+        try { const url = await FP.uploadScan(file, 'documents'); if (url && typeof addVehDoc === 'function') await addVehDoc(v.id, bucket, LABEL[bucket] || 'Document', url); } catch (e) {}
+        let applied = false;
+        if (bucket === 'carte-grise') {
+          let p = {};
+          try { const ai = FP.scanIA ? await FP.scanIA(file, 'carte-grise', FP.CG_SCAN_PROMPT) : null; if (ai) p = { marque: ai.marque || '', modele: ai.modele || '', dateMiseEnCirculation: ai.dateMiseEnCirculation || '', prochainCT: ai.prochainCT || '', vin: ai.vin ? String(ai.vin).toUpperCase().replace(/[^A-Z0-9]/g, '') : '', co2: Number(ai.co2), puissanceFiscale: Number(ai.puissanceFiscale), carburant: ai.carburant || '', masse: Number(ai.masse), categorie: ai.categorie || '', genreFiscal: ai.genreFiscal || '', proprietaire: ai.proprietaire || '' }; } catch (e) {}
+          try { if (FP.ocr && typeof parseCarteGrise === 'function') { const txt = await FP.ocr.fileToText(file); const loc = parseCarteGrise(txt) || {}; for (const k in loc) { if ((p[k] == null || p[k] === '') && loc[k] != null && loc[k] !== '') p[k] = loc[k]; } } } catch (e) {}
+          if (p.carburant && FP.normCarburant) p.carburant = FP.normCarburant(p.carburant);
+          try { applied = await applyCarteGriseScan(v, p); } catch (e) {}
+        }
+        if (busy && busy.done) busy.done(applied ? '✓ Carte grise archivée + fiche complétée' : ('✓ ' + (LABEL[bucket] || 'Document') + ' archivé(e)'));
+        markApplique();
+        try { openDrawer(v.id); } catch (e) {}
+      } catch (e) {
+        if (busy && busy.fail) busy.fail('Échec : ' + (e.message || e)); else { try { FP.notifyError('Échec de l’enregistrement du document : ' + (e.message || e)); } catch (_) {} }
       }
       cleanUrl();
     };

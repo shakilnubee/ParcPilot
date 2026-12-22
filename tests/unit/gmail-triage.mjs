@@ -593,5 +593,29 @@ r = T.classify({ id: 'l5', from: 'expert@cabinet.fr', subject: 'Expertise sinist
   snippet: 'Prise en charge et expertise suite au sinistre du véhicule en LLD.' }, ctxLease);
 check('L5. sinistre fort (avec « leasing ») → sinistre', r.domaine === 'sinistre', r);
 
+// ════════════════════════════════════════════════════════════════════════════════════════
+//  DOCUMENTS VÉHICULE (Phase 3.4) — carte grise / certificat de cession → domaine « vehdoc »
+//  (à archiver dans la fiche). Après assurance/leasing (déjà consommés). Une facture reste facture.
+// ════════════════════════════════════════════════════════════════════════════════════════
+const ctxVD = { vehicules: [{ immat: 'HL-724-CD' }], amendes: [], sinistres: [] };
+
+// D1) Carte grise → vehdoc + plaque
+r = T.classify({ id: 'd1', from: 'ants@interieur.gouv.fr', subject: 'Votre carte grise — HL-724-CD',
+  snippet: 'Veuillez trouver le certificat d’immatriculation (carte grise) du véhicule HL-724-CD.',
+  hasPdf: true, pdfs: [{ filename: 'carte-grise.pdf', attachmentId: 'D1' }] }, ctxVD);
+check('D1. carte grise → vehdoc (+ plaque)', r.domaine === 'vehdoc' && r.action === 'a_verifier' && r.refs && r.refs.plaque === 'HL724CD', r);
+
+// D2) Certificat de cession → vehdoc
+r = T.classify({ id: 'd2', from: 'vendeur@ex.fr', subject: 'Certificat de cession HL-724-CD',
+  snippet: 'Déclaration de cession du véhicule signée en pièce jointe.',
+  hasPdf: true, pdfs: [{ filename: 'cession.pdf', attachmentId: 'D2' }] }, ctxVD);
+check('D2. certificat de cession → vehdoc', r.domaine === 'vehdoc', r);
+
+// D3) RÉGRESSION — une facture de garage reste facture (pas vehdoc)
+r = T.classify({ id: 'd3', from: 'compta@garage-dupont.fr', subject: 'Facture n°2026-114 — HL-724-CD',
+  snippet: 'Veuillez trouver la facture de la révision de votre véhicule HL-724-CD.',
+  hasPdf: true, pdfs: [{ filename: 'facture-2026-114.pdf', attachmentId: 'D3' }] }, ctxVD);
+check('D3. facture garage → facture (pas vehdoc)', r.domaine === 'facture', r);
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
