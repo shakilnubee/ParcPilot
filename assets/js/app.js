@@ -13480,6 +13480,9 @@ FP.automations = {
   _list() { try { const a = FP.settings.get().automations; return Array.isArray(a) ? a : []; } catch (e) { return []; } },
   rules() { return this._list().filter(r => r && r.actif !== false); },
   _vehActifs() { try { return (FP_DATA.vehicules || []).filter(v => !(FP.horsFlotte && FP.horsFlotte(v)) && !(FP.alertesOff && FP.alertesOff(v))); } catch (e) { return (typeof FP_DATA !== 'undefined' && FP_DATA.vehicules) || []; } },
+  // E-mail du conducteur d'un véhicule (pour que l'action e-mail parte sur un déclencheur VÉHICULE —
+  // CT, doc-véhicule : avant, l'item n'avait pas d'e-mail → envoi ignoré en silence). Source unique FP.conducteurContact.
+  _emailVeh(v) { try { return (v && v.chauffeur && FP.conducteurContact) ? (FP.conducteurContact(v.chauffeur).email || '') : ''; } catch (e) { return ''; } },
   _grpOk(v, groupe) { if (!groupe || groupe === 'all') return true; try { return (FP.poolDe ? FP.poolDe(v) : v.pool) === groupe; } catch (e) { return true; } },
   // Évalue UNE règle → [{ key, label, vehId?, immat?, condKey?, email?, amendeId? }]. key = identifiant stable anti-doublon.
   // ctx.docsMap = { vehId: [documents de la table] } (chargé par run() pour le déclencheur doc-manquant).
@@ -13495,14 +13498,14 @@ FP.automations = {
           if (!v.prochainCT || v.prochainCT === '—') return;
           if (FP.ctIgnored && FP.ctIgnored(v)) return;
           const j = FP.joursRestants ? FP.joursRestants(v.prochainCT) : null;
-          if (j != null && j >= 0 && j <= seuil) out.push({ key: 'ct:' + v.id, label: (v.immat || '?') + ' — CT dans ' + j + ' j', vehId: v.id, immat: v.immat, echeance: String(v.prochainCT).slice(0, 10) });
+          if (j != null && j >= 0 && j <= seuil) out.push({ key: 'ct:' + v.id, label: (v.immat || '?') + ' — CT dans ' + j + ' j', vehId: v.id, immat: v.immat, echeance: String(v.prochainCT).slice(0, 10), email: this._emailVeh(v) });
         });
       } else if (rule.trigger.type === 'doc-manquant') {
         if (!(FP.docsRequis && FP.docsRequis.manquants)) return out;
         this._vehActifs().forEach(v => {
           if (!this._grpOk(v, rule.groupe)) return;
           const docs = FP.docsRequis.vehDocs(v, docsMap[v.id] || []);
-          FP.docsRequis.manquants('vehicule', v.id, docs).forEach(m => out.push({ key: 'doc:v:' + v.id + ':' + m.req.type, label: (v.immat || '?') + ' — ' + FP.docsRequis.typeLabel('vehicule', m.req.type) + ' (' + (m.code === 'expire' ? 'expiré' : m.code === 'bientot' ? 'expire bientôt' : 'manquant') + ')', vehId: v.id, immat: v.immat }));
+          FP.docsRequis.manquants('vehicule', v.id, docs).forEach(m => out.push({ key: 'doc:v:' + v.id + ':' + m.req.type, label: (v.immat || '?') + ' — ' + FP.docsRequis.typeLabel('vehicule', m.req.type) + ' (' + (m.code === 'expire' ? 'expiré' : m.code === 'bientot' ? 'expire bientôt' : 'manquant') + ')', vehId: v.id, immat: v.immat, email: this._emailVeh(v) }));
         });
         try {
           (FP_DATA.conducteurs || []).filter(c => c && c.masque !== true).forEach(c => {
@@ -13517,7 +13520,7 @@ FP.automations = {
             if (!(FP.estAPayer && FP.estAPayer(a))) return;
             if (!a.date) return;
             const j = FP.joursRestants ? -FP.joursRestants(a.date) : null; // jours ÉCOULÉS depuis la date
-            if (j != null && j >= seuil) out.push({ key: 'am:' + a.id, label: (a.prenom || 'Amende') + ' — ' + (FP.euro ? FP.euro(FP.montantDu ? FP.montantDu(a) : a.montant) : '') + ' dû depuis ' + j + ' j', amendeId: a.id });
+            if (j != null && j >= seuil) out.push({ key: 'am:' + a.id, label: (a.prenom || 'Amende') + ' — ' + (FP.euro ? FP.euro(FP.montantDu ? FP.montantDu(a) : a.montant) : '') + ' dû depuis ' + j + ' j', amendeId: a.id, email: (FP.conducteurContact ? (FP.conducteurContact(a.prenom || '').email || '') : '') });
           });
         } catch (e) {}
       }
