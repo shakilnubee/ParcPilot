@@ -452,13 +452,18 @@ const FP = {
 // ⚠️⚠️ BARÈMES FISCAUX PAR ANNÉE (une entrée par année de taxe) — pour que Parc Pilot avance SEUL d'une
 // année à l'autre sans intervention dans le code. 2026 = valeurs OFFICIELLES
 // (entreprendre.service-public.gouv.fr/vosdroits/F22203), CONSERVÉES À L'IDENTIQUE (recalcul de l'historique
-// inchangé). ⚠️ RÈGLE « ne jamais inventer » : une année sans barème CONFIRMÉ (ex. 2027 tant que la loi de
-// finances n'est pas publiée) n'a AUCUNE valeur ici → on applique, en ESTIMATION, le dernier barème confirmé
-// ET on le SIGNALE (tvsDetail.baremeAConfirmer = true). Jamais un barème périmé appliqué en silence.
+// inchangé). ⚠️ RÈGLE « ne jamais inventer » : une composante sans barème CONFIRMÉ n'a AUCUNE valeur ici →
+// on applique, en ESTIMATION, le dernier barème confirmé ET on le SIGNALE (aConfirmer = true). Jamais un
+// barème périmé ou inventé appliqué en silence.
+// ⚠️ CONFIRMATION PAR COMPOSANTE : la taxe CO₂ (barème WLTP) et la taxe polluants sont confirmées
+// SÉPARÉMENT (co2Confirme / polluantConfirme). Cas réel 2027 : la taxe polluants est OFFICIELLE dès
+// maintenant (service-public), mais le barème CO₂ WLTP 2027 n'est publié par AUCUNE source officielle
+// (service-public n'affiche que 2026 ; les sites tiers se contredisent) → CO₂ laissé en estimation, polluants
+// appliqués pour de vrai.
 FP.TVS_BAREMES = {
   2026: {
-    confirme: true,
-    // Barème WLTP 2026 : tarif marginal par g/km (cumulatif par tranches).
+    co2Confirme: true,
+    // Barème WLTP 2026 : tarif marginal par g/km (cumulatif par tranches). Source : service-public F22203.
     co2: [
       { jusqua: 4,        taux: 0 },
       { jusqua: 45,       taux: 1 },
@@ -471,30 +476,49 @@ FP.TVS_BAREMES = {
       { jusqua: Infinity, taux: 65 },
     ],
     // Taxe polluants atmosphériques 2026 : cat. 1 (essence/hybride/gaz Euro 5/6) = 130 €, « les plus polluants » = 650 €.
-    polluantCat1: 130, polluantMax: 650, seuilEuro: 2011,
+    polluantConfirme: true, polluantCat1: 130, polluantMax: 650, seuilEuro: 2011,
   },
-  // 2027 : bascule au 01/01/2027 (perte de la tranche 0 €, seuils WLTP décalés, hausse polluants ~160/800 €).
-  // Valeurs NON encore confirmées (loi de finances 2027) → laissées VIDES : l'appli signale « à confirmer »
-  // et applique le dernier barème confirmé en ESTIMATION, sans jamais inventer de montant.
-  2027: { confirme: false, co2: null, polluantCat1: null, polluantMax: null, seuilEuro: null },
+  2027: {
+    // Barème CO₂ WLTP 2027 : NON publié par une source officielle (service-public n'affiche que le tableau
+    // 2026 ; Légifrance inaccessible ; les sites de conseil donnent des tranches contradictoires). On ne
+    // l'invente PAS → co2:null, estimation sur le dernier barème CO₂ confirmé (2026) + drapeau « à confirmer ».
+    co2Confirme: false, co2: null,
+    // Taxe polluants atmosphériques 2027 : OFFICIELLE (entreprendre.service-public.gouv.fr/vosdroits/F22203,
+    // tableau par catégorie Crit'Air) : cat. 1 = 160 € (vs 130 en 2026), « les plus polluants » = 800 € (vs 650).
+    polluantConfirme: true, polluantCat1: 160, polluantMax: 800, seuilEuro: 2011,
+  },
 };
 // Année de taxe COURANTE — DYNAMIQUE (avance toute seule au 1er janvier). (Repli 2026 si Date indispo.)
 FP.TVS_ANNEE = (function () { try { return new Date().getFullYear(); } catch (e) { return 2026; } })();
-// Barème applicable pour une année : le sien s'il est confirmé, sinon le DERNIER barème confirmé (≤ année si
-// possible) + drapeau `aConfirmer`. Renvoie { annee, bareme, aConfirmer, baremeAnnee }.
-FP.tvsBareme = (annee) => {
+// Résolution d'UNE composante (co2Confirme ou polluantConfirme) pour une année : l'année elle-même si cette
+// composante y est confirmée, sinon le DERNIER barème où ELLE est confirmée (≤ année si possible) + drapeau
+// `aConfirmer`. Permet que CO₂ et polluants avancent indépendamment (ex. 2027 : polluants confirmés, CO₂ estimé).
+FP._tvsResoudre = (annee, champConfirme) => {
   const an = Number(annee) || FP.TVS_ANNEE;
   const b = FP.TVS_BAREMES[an];
-  if (b && b.confirme) return { annee: an, bareme: b, aConfirmer: false, baremeAnnee: an };
-  const confirmes = Object.keys(FP.TVS_BAREMES).map(Number).filter(y => FP.TVS_BAREMES[y] && FP.TVS_BAREMES[y].confirme).sort((a, c) => a - c);
+  if (b && b[champConfirme]) return { annee: an, bareme: b, aConfirmer: false, baremeAnnee: an };
+  const confirmes = Object.keys(FP.TVS_BAREMES).map(Number).filter(y => FP.TVS_BAREMES[y] && FP.TVS_BAREMES[y][champConfirme]).sort((a, c) => a - c);
   let ref = null; confirmes.forEach(y => { if (y <= an) ref = y; });
   if (ref == null) ref = confirmes.length ? confirmes[confirmes.length - 1] : null;
   return { annee: an, bareme: (ref != null ? FP.TVS_BAREMES[ref] : null), aConfirmer: true, baremeAnnee: ref };
 };
+FP.tvsCo2Bareme = (annee) => FP._tvsResoudre(annee, 'co2Confirme');
+FP.tvsPolluantBareme = (annee) => FP._tvsResoudre(annee, 'polluantConfirme');
+// Compat / vue COMBINÉE : { annee, bareme (= réf. CO₂, pour les accès `.co2`), aConfirmer (vrai si l'UNE des
+// deux composantes est estimée), baremeAnnee (année de réf. CO₂) } + le détail par composante.
+FP.tvsBareme = (annee) => {
+  const c = FP.tvsCo2Bareme(annee), p = FP.tvsPolluantBareme(annee);
+  return {
+    annee: Number(annee) || FP.TVS_ANNEE, bareme: c.bareme,
+    aConfirmer: (c.aConfirmer || p.aConfirmer), baremeAnnee: c.baremeAnnee,
+    co2AConfirmer: c.aConfirmer, co2BaremeAnnee: c.baremeAnnee,
+    polluantAConfirmer: p.aConfirmer, polluantBaremeAnnee: p.baremeAnnee,
+  };
+};
 // Compat : alias du barème CO2 de l'année courante (anciens appels éventuels).
-FP.TVS_CO2_BAREME = ((FP.tvsBareme(FP.TVS_ANNEE).bareme) || FP.TVS_BAREMES[2026]).co2;
+FP.TVS_CO2_BAREME = ((FP.tvsCo2Bareme(FP.TVS_ANNEE).bareme) || FP.TVS_BAREMES[2026]).co2;
 FP.tvsCo2 = (co2, annee) => {
-  const bar = ((FP.tvsBareme(annee).bareme) || FP.TVS_BAREMES[2026]).co2 || [];
+  const bar = ((FP.tvsCo2Bareme(annee).bareme) || FP.TVS_BAREMES[2026]).co2 || [];
   let total = 0, prev = 0;
   for (const b of bar) {
     if (co2 > prev) { total += (Math.min(co2, b.jusqua) - prev) * b.taux; prev = b.jusqua; }
@@ -508,7 +532,7 @@ FP.tvsCo2 = (co2, annee) => {
 //  - « Les plus polluants » : tout le reste (diesels, essence/hybride antérieurs) → polluantMax
 // `anneeImmat` = année de 1re mise en circulation ; `anneeTaxe` = année de taxe (barème appliqué).
 FP.tvsPolluant = (carburant, anneeImmat, anneeTaxe) => {
-  const bar = FP.tvsBareme(anneeTaxe).bareme || FP.TVS_BAREMES[2026];
+  const bar = FP.tvsPolluantBareme(anneeTaxe).bareme || FP.TVS_BAREMES[2026];
   const cat1 = (bar.polluantCat1 != null) ? bar.polluantCat1 : 130;
   const max = (bar.polluantMax != null) ? bar.polluantMax : 650;
   const seuil = (bar.seuilEuro != null) ? bar.seuilEuro : 2011;
@@ -604,8 +628,11 @@ FP.tvsDetail = (v) => {
   // pas publiée) : l'UI affiche alors « barème <année> à confirmer » au lieu de présenter un montant sûr.
   const _bi = FP.tvsBareme(FP.TVS_ANNEE);
   base.anneeTaxe = FP.TVS_ANNEE;
-  base.baremeAConfirmer = !!_bi.aConfirmer;
-  base.baremeAnnee = _bi.baremeAnnee;
+  base.baremeAConfirmer = !!_bi.aConfirmer;         // compat : vrai si l'UNE des deux composantes est estimée
+  base.co2AConfirmer = !!_bi.co2AConfirmer;         // part CO₂ estimée (ex. 2027 : barème WLTP non publié)
+  base.polluantAConfirmer = !!_bi.polluantAConfirmer; // part polluants estimée
+  base.baremeAnnee = _bi.baremeAnnee;               // année de référence du barème CO₂ (estimation)
+  base.co2BaremeAnnee = _bi.co2BaremeAnnee;
   return base;
 };
 /*</tvs>*/
