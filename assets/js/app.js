@@ -30,13 +30,12 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch (e) {}
 });
 
-// Affichage instantané sans "flash" de chiffres : on ré-hydrate FP_DATA avec la
-// dernière copie live mise en cache (écrite après chaque chargement Supabase),
-// au lieu des données figées de data.js. Supabase rafraîchit juste après.
+// Affichage instantané sans "flash" de chiffres : on remplit FP_DATA avec la
+// dernière copie live mise en cache dans CE navigateur (écrite après chaque chargement Supabase).
+// Supabase rafraîchit juste après. Sans cache : listes vides (data.js est vide, volontairement — fichier
+// public) et pastille « Chargement… » (etatChargement).
 // (app.js s'exécute après data.js et avant que les pages lisent window.FP_DATA)
-// ⚠️ La clé est VERSIONNÉE (…_v3). Un ancien cache périmé d'une session précédente
-// écraserait sinon le data.js (à jour) par de vieux chiffres → re-flash. En changeant
-// la clé, tout cache obsolète est ignoré et on repart du data.js frais jusqu'au 1er
+// ⚠️ La clé est VERSIONNÉE (…_v4) : en la changeant, tout cache obsolète est ignoré jusqu'au 1er
 // chargement Supabase (qui réécrit un cache propre).
 // ⚠️ Clé de cache PAR SOCIÉTÉ : sinon le cache d'une société (ex. PXP) s'afficherait sur une
 // autre (ex. « essaie B »). On suffixe par la société active (lue directement en localStorage,
@@ -52,17 +51,17 @@ window.FP_CACHE_KEY = 'fp_data_cache_v4_' + (function(){ try { return localStora
   try {
     const c = JSON.parse(localStorage.getItem(window.FP_CACHE_KEY) || 'null');
     if (c && window.FP_DATA && Array.isArray(c.amendes)) {
-      // Auto-réparation : un cache VIDE ne doit JAMAIS écraser des données présentes dans data.js
-      // (sinon une visite faite pendant un incident — ex. 0 amende — fige la page à 0 ensuite).
+      // Un cache VIDE n'écrase jamais des données déjà en mémoire (sinon une visite faite pendant un
+      // incident — ex. 0 amende — figerait la page à 0 ensuite).
       const seed = (k) => {
         if (!Array.isArray(c[k])) return;
         const cur = window.FP_DATA[k];
-        if (c[k].length === 0 && Array.isArray(cur) && cur.length > 0) return; // garde data.js
+        if (c[k].length === 0 && Array.isArray(cur) && cur.length > 0) return;
         window.FP_DATA[k] = c[k];
       };
       seed('vehicules'); seed('amendes'); seed('factures'); seed('conducteurs'); seed('interventions');
     }
-  } catch (e) { /* cache illisible : on garde data.js */ }
+  } catch (e) { /* cache illisible : on part de listes vides */ }
 })();
 
 // === Densité d'affichage (compact / confortable) — réglée dans Paramètres, appliquée à TOUTES les pages ===
@@ -9615,12 +9614,12 @@ FP._MODELES_AMENDE_OBSOLETES = {
 // désormais CONSERVÉS tels quels, définitivement (aucune réécriture automatique). No-op volontaire.
 // (Ne PAS réactiver de nettoyage automatique des modèles e-mail sans demande explicite.)
 FP.migrerModelesAmendeObsoletes = function () { /* no-op : ne jamais écraser les modèles e-mail enregistrés */ };
-// Le cache statique data.js ne contient que PXP : si une autre société est active,
-// on le vide au démarrage (les vraies données filtrées arriveront via Supabase),
-// sinon on verrait des données PXP sur une autre société.
+// FILET : tout ce qui est en mémoire au démarrage et n'appartient PAS à la société active est retiré (les vraies
+// données filtrées arrivent via Supabase). data.js est vide depuis le 24/12/2026 ; ce filtre protège encore d'un
+// cache de navigateur mal rangé.
 (function filterStaticCacheBySociete() {
   try {
-    // ⚠️ data.js = instantané PXP. On ne le peint QUE si on est CERTAIN d'être PXP / super-admin :
+    // ⚠️ On ne garde tout QUE si on est CERTAIN d'être PXP / super-admin :
     // société explicitement 'PXP'/'__all__', OU profil super-admin confirmé (is_admin=true) sans société
     // précise. Sinon — client, OU société ENCORE INCONNUE au TOUT 1er login (navigateur vierge, profil
     // pas encore en cache) — on filtre : un nouveau client ne doit JAMAIS voir la flotte PXP, même le
@@ -9643,8 +9642,8 @@ FP.migrerModelesAmendeObsoletes = function () { /* no-op : ne jamais écraser le
 })();
 
 // (Anciennement « antiFlashCache » : on masquait le contenu jusqu'au chargement Supabase pour
-// cacher le clignotement du cache statique périmé. Désormais data.js est régénéré à jour et le
-// cache local ré-hydrate FP_DATA AVANT le rendu → le 1er affichage est déjà correct. On n'a donc
+// cacher le clignotement du cache statique périmé. Désormais le
+// cache local remplit FP_DATA AVANT le rendu → le 1er affichage est déjà correct. On n'a donc
 // plus besoin de masquer la page : on l'affiche IMMÉDIATEMENT (zéro latence à chaque onglet).
 // La mise à jour live (fp:data-ready) se fait ensuite en place, sans masquage.)
 
@@ -21769,6 +21768,7 @@ FP._ensureSyncBadge = function () {
   b.addEventListener('click', async () => {
     // Cliquable UNIQUEMENT en cas de souci (bloqué / échec) → sinon simple indicateur passif.
     const echecs = FP.persist.failedCount();
+    if (!echecs && FP._chargement === 'echec') { location.reload(); return; }   // données non chargées → on relance
     if (echecs > 0) {
       const detail = FP.persist._resumeEchecs();
       const ok = await FP.confirm(
@@ -21791,6 +21791,8 @@ FP._ensureSyncBadge = function () {
 //   • bloqué > 8 s (réseau) → ambre calme « Synchronisation… », cliquable ;
 //   • en cours d'envoi     → gris « Enregistrement… » + spinner (rassure sans alarmer) ;
 //   • vient d'être enregistré → vert « ✓ Enregistré » qui s'efface tout seul (~1,6 s) ;
+//   • premier chargement sans aucune donnée en mémoire → « Chargement… », puis rouge cliquable si la base ne
+//     répond pas (FP._chargement, posé par etatChargement plus bas) ;
 //   • rien en attente      → masqué.
 // ⚠️ On ne touche PAS à la logique de synchro (FP.persist) : uniquement l'AFFICHAGE.
 FP._syncBadge = function (justSynced) {
@@ -21805,7 +21807,7 @@ FP._syncBadge = function (justSynced) {
     if (p > 0) FP._wasSaving = true; // pour afficher « ✓ Enregistré » quand la synchro aboutira au retour du réseau
     const txt = p > 0
       ? `📴 Hors ligne · ${p} modif${p > 1 ? 's' : ''} en attente de synchro`
-      : `📴 Hors ligne · consultation`;
+      : (FP._chargement ? '📴 Hors ligne · données non disponibles sur cet appareil' : '📴 Hors ligne · consultation');
     b.innerHTML = txt;
     b.style.background = 'rgba(241,245,249,.97)'; b.style.color = '#334155';
     b.classList.remove('clickable');
@@ -21830,6 +21832,11 @@ FP._syncBadge = function (justSynced) {
     FP._wasSaving = false;
     set(`⚠️ ${echecs} modif${echecs > 1 ? 's' : ''} non enregistrée${echecs > 1 ? 's' : ''} — appuie pour réessayer`, 'rgba(254,226,226,.96)', '#991B1B', true);
     b.title = 'Cliquer pour réessayer ou voir le détail';
+  } else if (FP._chargement === 'echec') {
+    // Avant « Synchronisation… / Enregistrement… » : même panne, mais c'est CE message qui explique les zéros
+    // à l'écran. Les écritures en attente ne risquent rien (file durable, rejouée au rechargement).
+    set('⚠️ Données non chargées — appuie pour réessayer', 'rgba(254,226,226,.96)', '#991B1B', true);
+    b.title = 'La base ne répond pas : les zéros affichés ne sont pas tes vrais chiffres';
   } else if (stuck > 0) {
     FP._wasSaving = true;
     set(`<span class="fp-sync-dot"></span>Synchronisation…`, 'rgba(254,243,199,.96)', '#92400E', true);
@@ -21846,10 +21853,26 @@ FP._syncBadge = function (justSynced) {
     requestAnimationFrame(() => b.classList.add('fp-sync-ok'));   // petit « pop » de confirmation
     b.title = '';
     FP._syncBadgeT = setTimeout(hide, 2200);
+  } else if (FP._chargement === 'en-cours') {
+    set(`<span class="fp-sync-dot"></span>Chargement de tes données…`, 'rgba(255,255,255,.94)', '#475569', false);
+    b.title = '';
   } else {
     hide();
   }
 };
+// PREMIER AFFICHAGE SANS AUCUNE DONNÉE EN MÉMOIRE (navigateur neuf, juste après la connexion, cache vidé) : on
+// DIT que ça charge et, si la base ne répond pas, on propose de réessayer — jamais une flotte « à zéro » sans
+// explication. (data.js est vide volontairement : plus aucun instantané de flotte dans un fichier public.)
+(function etatChargement() {
+  const vide = () => { const D = window.FP_DATA || {}; return !['vehicules', 'amendes', 'factures', 'conducteurs'].some(k => Array.isArray(D[k]) && D[k].length); };
+  if (!FP.dbReady || typeof FP.dbReady.then !== 'function' || !vide()) return;
+  const poser = (etat) => { FP._chargement = etat; FP._syncBadge(); };
+  const attente = setTimeout(() => poser('en-cours'), 600);       // base rapide → rien ne clignote
+  const fini = (echec) => { clearTimeout(attente); poser(echec && vide() ? 'echec' : null); };
+  // Écouteur posé AVANT ceux des pages : elles lisent FP._chargement déjà à jour dans leur propre écouteur.
+  document.addEventListener('fp:data-ready', (e) => fini(!!(e.detail && e.detail.error)), { once: true });
+  FP.dbReady.then((d) => fini(!d), () => fini(true));             // rien n'a changé (société vierge) → pas d'événement
+})();
 // Renvoi automatique : au chargement des données, au retour en ligne, et régulièrement.
 document.addEventListener('fp:data-ready', () => { FP.persist.flush(); });
 if (typeof window !== 'undefined') {

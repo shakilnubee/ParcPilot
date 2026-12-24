@@ -59,7 +59,7 @@
 
 ## B. Pages secondaires & tableau de bord `[VÉRIFIÉ]`
 
-**Infra commune** (pages `pages/*` + dashboard) : garde d'auth synchrone dans `<head>` (token `sb-tzjuptlzoywjeigmyfuj-auth-token` → `login.html`, tolérante hors-ligne) ; sidebar reconstruite avant 1er affichage depuis `localStorage` (`navOrder`/`navHidden`/`sidebarLabels`) ; `FP_DATA` peuplé depuis le cache `fp_data_cache_v4_<societe>` (repli `data.js`) ; re-render sur `fp:data-ready` ; thème sombre `fp-dark`.
+**Infra commune** (pages `pages/*` + dashboard) : garde d'auth synchrone dans `<head>` (token `sb-tzjuptlzoywjeigmyfuj-auth-token` → `login.html`, tolérante hors-ligne) ; sidebar reconstruite avant 1er affichage depuis `localStorage` (`navOrder`/`navHidden`/`sidebarLabels`) ; `FP_DATA` peuplé depuis le cache `fp_data_cache_v4_<societe>` (sinon listes vides + pastille « Chargement… ») ; re-render sur `fp:data-ready` ; thème sombre `fp-dark`.
 
 - **`dashboard.html`** — Tableau de bord. KPIs (véhicules, conducteurs, amendes à payer, **coût d'exploitation du mois** + sparkline, alertes) ; sélecteur **société** (multi-tenant), **Mode écran** (`pages/ecran.html`), **Raccourcis** personnalisables, **Scanner un document** (→ `pages/scanner.html`), modales (km en lot, **km par photo du compteur** OCR, immobiliser, congé), widgets réordonnables/masquables (coûts, podium&tâches, alertes, santé, emprunts). Lit `controle_findings` (KPI alertes). Helpers : `FP.coutMois`, `FP.montantDu`, `FP.buildEcheances`, `FP.scanIA`. *(Un ancien scanner-modale subsiste **dormant**, activé seulement si `#btn-scan-doc-classic` existe.)* `[VÉRIFIÉ]`
 - **`pages/statistiques.html`** — Analyse dépenses/fournisseurs + **TCO par véhicule**. Filtre période, **Rapport de direction**, 4 graphiques Chart.js (mois/type/fournisseurs/société). Helpers canoniques `FP.dedupeFactures`/`coutFactureExploit`/`resteChargeSinistre`/`tvsDetail`/`assuranceAnnuelle`. TCO exclut prix d'achat et cessions. Pas de table directe (lit `FP_DATA`). `[VÉRIFIÉ]`
@@ -84,7 +84,7 @@
 - **`reserver.html`** — Réservation publique (`?t=<token>`) en 3 étapes (dates → véhicules dispos avec galerie photos → coordonnées Prénom/Nom/e-mail/tél/motif, e-mail **ou** tél obligatoire). Edge Function **`reservation`**. `[VÉRIFIÉ]`
 - **`km.html`** — Relevé km public (QR `?q=` ou lien e-mail usage unique `?t=`), 6 langues, garde-fou saut de km. Edge Function **`km-collect`**. `[VÉRIFIÉ]`
 - **`signer.html`** — Signature électronique d'un EDL (`?t=<token>&who=employe|societe`), pad canvas tactile, **refus avec motif obligatoire**, téléchargement du PDF signé. Edge Function **`edl-sign`**. `[VÉRIFIÉ]`
-- **`carte.html`** — Fiche véhicule publique (QR, lecture seule) via **RPC `vehicule_public_par_plaque`** (repli vue `vehicules_public`, puis `data.js`). `[VÉRIFIÉ]`
+- **`carte.html`** — Fiche véhicule publique (QR, lecture seule) via **RPC `vehicule_public_par_plaque`** (repli vue `vehicules_public`). `[VÉRIFIÉ]`
 - **`avis.html`** — Avis de contravention public : ouvre le PDF via **lien signé temporaire** (bucket `scans` privé, sous-dossier `avis/`, 1h). `[VÉRIFIÉ]`
 - **`onboarding.html`** — Outil **propriétaire** (garde OWNERS + `is_admin`) : checklists, dépôt en masse (iframe scanner), modèle d'e-mail. `[VÉRIFIÉ]`
 - **`login.html`** — Auth Supabase (`signInWithPassword`, « Se souvenir de moi », mot de passe oublié, reprise liens `recovery`/`invite`) + formulaire **prospect** (insert anonyme `prospects`). `[VÉRIFIÉ]`

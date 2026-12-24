@@ -566,7 +566,7 @@
     try {
       const data = await FP.db.loadAll();
       // Signature LÉGÈRE des champs affichés : si les données live sont IDENTIQUES à ce qui est
-      // déjà affiché (data.js régénéré à jour), on évite le re-rendu inutile (« grisaille » /
+      // déjà affiché (cache du navigateur), on évite le re-rendu inutile (« grisaille » /
       // page qui se remet). On ne ré-émet 'fp:data-ready' que si quelque chose a réellement changé.
       // ⚠️ La signature doit couvrir TOUS les champs AFFICHÉS quelque part, sinon modifier un
       // champe hors-liste (ex. valeurAchat, marque, fournisseur, montantHT/TVA…) ne déclenche
@@ -585,7 +585,7 @@
       if (Array.isArray(data.interventions)) replaceArrayInPlace(window.FP_DATA.interventions, data.interventions);
       const dataChanged = (sigBefore !== sigAfter);
       // Cache local des dernières données live → sert d'affichage initial à la prochaine ouverture
-      // (évite le "flash" data.js figé → vraies données). On cache TOUT (source unique _writeDataCache).
+      // (évite le "flash" anciens chiffres → vraies données). On cache TOUT (source unique _writeDataCache).
       _writeDataCache(data);
       console.log(`[FP.db] Chargé depuis Supabase : ${data.vehicules.length} véhicules, ${data.amendes.length} amendes, ${data.factures.length} factures`);
       // Re-appliquer les overrides locaux (cases cochées par l'utilisateur, etc.)
@@ -643,7 +643,7 @@
         }
       } catch (e) { /* table absente ou hors-ligne : on garde les réglages locaux */ }
       // On ne déclenche le re-rendu des pages QUE si les données OU les réglages ont réellement
-      // changé (sinon le 1er affichage depuis data.js/cache est déjà bon → pas de clignotement).
+      // changé (sinon le 1er affichage depuis le cache est déjà bon → pas de clignotement).
       // `settingsChanged` couvre les données stockées dans app_settings (congés, badges/cartes,
       // km majorés, immobilisations, loueurs/assureurs…) → un appareil au cache périmé rafraîchit
       // ces éléments dès l'arrivée des réglages serveur, sans rechargement manuel.
@@ -661,7 +661,7 @@
       if (!settingsLoaded) { try { setTimeout(function () { try { if (FP.refreshSettings) FP.refreshSettings(); } catch (e) {} }, 3000); } catch (e) {} }
       return data;
     } catch (e) {
-      console.warn('[FP.db] Supabase indisponible, fallback sur data.js local :', e);
+      console.warn('[FP.db] Supabase indisponible, on reste sur les données en mémoire (cache du navigateur) :', e);
       // Appliquer quand même les modifs locales (overrides) pour qu'elles s'affichent partout
       if (FP.loadVehicleOverrides) FP.loadVehicleOverrides();
       document.dispatchEvent(new CustomEvent('fp:data-ready', { detail: { source: 'local', error: e.message } }));

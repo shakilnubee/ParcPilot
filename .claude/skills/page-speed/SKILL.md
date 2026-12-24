@@ -96,7 +96,7 @@ Avant tout commit, relire `CLAUDE.md`. En particulier :
 - **Rebuild Tailwind** si des classes HTML/JS ont changé :
   `npx tailwindcss@3.4.17 -c tailwind.config.js -i assets/css/_tw-input.css -o assets/css/tailwind.css --minify`
 - **Bumper le `?v=` PARTOUT** (`sed` sur tous les `.html`) dès qu'on touche `app.js`/`supabase-client.js`/`data.js`/`styles.css`/`tailwind.css` — sinon le cache sert l'ancien fichier.
-- **`data.js` : jamais de données personnelles** (repo public) — ne pas régénérer sans re-anonymiser.
+- **`data.js` : reste VIDE** (fichier public) — jamais de données de société, même anonymisées.
 - **Manuel** : si l'UX visible change, mettre à jour `pages/manuel.html`.
 - Échapper toute donnée utilisateur via `FP.esc` (anti-XSS).
 

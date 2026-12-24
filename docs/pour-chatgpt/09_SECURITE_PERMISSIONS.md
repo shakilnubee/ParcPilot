@@ -43,12 +43,12 @@ Gardes d'interface : `FP.canManageSociete()` (config, 2589), `FP.canManageUsers(
 
 ## 6. Anti-XSS & validation
 - Toute donnée saisie/scannée/Supabase injectée en HTML → **`FP.esc()`** (app.js:7216, source unique). Helpers `FP.lienVehicule`/`lienConducteur`/`escAmende` échappent déjà. `[DOC: CLAUDE.md]` `[VÉRIFIÉ]`
-- Contrôle statique `check-bugs.mjs` (CI bloquante) : syntaxe JS + scripts inline, RGPD `data.js` (0 donnée perso), champ « nom complet » interdit, `<details>` « Voir tout » interdit, `.min.js` à jour. `[VÉRIFIÉ: scripts/check-bugs.mjs, ci.yml]`
+- Contrôle statique `check-bugs.mjs` (CI bloquante) : syntaxe JS + scripts inline, `data.js` vide (aucune donnée publique), champ « nom complet » interdit, `<details>` « Voir tout » interdit, `.min.js` à jour. `[VÉRIFIÉ: scripts/check-bugs.mjs, ci.yml]`
 - E-mails : `send-email` empêche un non-CEO d'usurper l'adresse d'une autre société (`from` calculé serveur). `[VÉRIFIÉ]`
 
 ## 7. Secrets
 - Clé Supabase **publishable** côté client (safe) ; **`service_role`** uniquement dans les Edge Functions. Clés IA (`ANTHROPIC_API_KEY`/`OPENAI_API_KEY`), Resend (`RESEND_API_KEY`), VAPID privé (`VAPID_PRIVATE_KEY`), Ulys/Yousign, secrets CRON (`KM_RELANCE_SECRET`…) : **jamais dans le dépôt** (GitHub Secrets / secrets Supabase). `[DOC: CLAUDE.md]` `[VÉRIFIÉ: placeholders dans les .sql]`
-- Dépôt **public** → `data.js` anonymisé (0 PII), contrôle RGPD en CI. `[VÉRIFIÉ]`
+- Dépôt **public** → `data.js` vide, contrôle bloquant en CI. `[VÉRIFIÉ]`
 
 ## 8. Journalisation & sauvegardes
 - `audit_log` (par société, insert ouvert, delete CEO, **pas d'UPDATE** = inviolable). `[VÉRIFIÉ: audit-log.sql]`

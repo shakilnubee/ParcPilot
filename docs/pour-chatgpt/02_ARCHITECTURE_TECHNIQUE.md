@@ -37,7 +37,7 @@ GitHub : Pages (publie main → parc-pilot.fr) · Actions (CI, déploiement Edge
 │       ├── fleet-views.js (~1960 l.) / fleet-views.min.js → rendus de vues partagées
 │       ├── fleet-docs.js      → gestion documents (helper FP.docsFolder, cf. 03/06)
 │       ├── bareme.js          → barème (app_settings id `bareme`, pull/push)
-│       ├── data.js            → instantané hors-ligne ANONYMISÉ (RGPD, dépôt public)
+│       ├── data.js            → VIDE volontairement (fichier public)
 │       ├── scanner2.js        → scan (cf. 06)
 │       └── vendor/  (jspdf.umd.min.js, autotable, lucide…)
 ├── pages/        # 24 pages de gestion (vehicules, conducteurs, amendes, factures, …)
@@ -74,7 +74,7 @@ Grandes familles (détail plus bas) : **persistance/synchro** (`FP.persist`, `FP
 - **Supabase = source de vérité**. `localStorage` = **cache d'affichage** uniquement.
 - **Cache local complet** par société : clé versionnée **`fp_data_cache_v4_<societe>`** (véhicules + amendes + factures + conducteurs), + `fp_cond_cache_<societe>`, `fp_emprunts_<societe>`, `fp_docs_cache`, `fp_ctrl_*`. Relu par `seedFromCache` **avant** le rendu → 1er affichage immédiat, puis rafraîchissement sur l'événement `fp:data-ready` (uniquement si les données/réglages ont changé — signature légère `_fpDataSig`). `[VÉRIFIÉ: app.js:26, supabase-client.js:428,493]`
   > ⚠️ **Écart avec `CLAUDE.md`** : la doc mentionne `fp_data_cache_v3` ; le code utilise bien **`v4`**. (Fait vérifié, à corriger un jour dans CLAUDE.md — hors périmètre de cette mission lecture seule.)
-- **`data.js`** = instantané hors-ligne anonymisé (RGPD), filtré par société par l'IIFE `filterStaticCacheBySociete`. `[DOC]`
+- **`data.js`** = vide volontairement (fichier public) ; le 1er affichage vient du cache du navigateur, par société. `[DOC]`
 - **Écritures durables** : `FP.persist` enfile l'écriture **avant** l'appel réseau (file optimiste), retente, et signale les échecs (pastille `#fp-sync-badge`, `FP.notifyError`) → **pas d'échec silencieux**. `[DOC]`
 - **Réglages** : `FP.settings` écrit dans `app_settings` sur la **même ligne** que la lecture (`_effectiveId`) ; toute map keyée doit figurer dans **`COLLECTION_KEYS`** pour ne pas être écrasée en bloc. `[DOC]`
 - **Données de travail migrées** vers des tables dédiées via `FP.projections` (congés, affectations, contrats LLD, forfaits leasing, éléments de réglages) — cf. `04`. `[DOC]`

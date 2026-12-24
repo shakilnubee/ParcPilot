@@ -20,7 +20,7 @@
 │       ├── fleet-views.js (~1960 l) / fleet-views.min.js → vues Total/Ulys
 │       ├── fleet-docs.js (9 l)      → FP_DOCS (vidé RGPD)
 │       ├── bareme.js (146 l)        → barème commercial (indépendant de FP)
-│       ├── data.js                  → instantané hors-ligne ANONYMISÉ
+│       ├── data.js                  → VIDE volontairement (fichier public)
 │       ├── scanner2.js (514 l)      → scanner IA v2 (module FP2)
 │       ├── lucide*.min.js           → icônes
 │       └── vendor/  jspdf.umd.min.js, jspdf.plugin.autotable.min.js, …

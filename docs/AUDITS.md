@@ -20,7 +20,7 @@
 >
 > ### Les 25 auditeurs (périmètre · critère de réussite)
 > 1. **Sécurité & accès** — secrets/XSS/rôles/auth · aucune donnée non échappée, restriction tenue serveur.
-> 2. **Isolation sociétés & RGPD** — caches/filtres par société, PII `data.js` · 0 fuite, grep PII = 0.
+> 2. **Isolation sociétés & RGPD** — caches/filtres par société, `data.js` vide · 0 fuite, 0 donnée de société dans le dépôt.
 > 3. **Calculs financiers** — un coût remonte dans TOUS les totaux · pas de double-compte, pas de /0.
 > 4. **Cohérence inter-pages** — même concept = même helper `FP.*` · aucun écran qui diverge.
 > 5. **Synchro / perte de données** — mapping base, écriture non avalée · une saisie se retrouve après rechargement.
@@ -190,8 +190,8 @@ majoration » ; `montantTTC` = minoré ; contrôle HT+TVA=TTC ; `FP.dupe` branch
 tous les points d'ajout ; factures Ulys reconstruites par position.
 
 ## 4. Isolation multi-sociétés & RGPD
-Clés de cache suffixées par société ; migrations/seeds réservés à PXP ; grep PII sur
-`assets/js/data.js` (doit être **0**, repo public) ; aucun filtre `societe` oublié.
+Clés de cache suffixées par société ; migrations/seeds réservés à PXP ; `assets/js/data.js` **vide** et aucune
+donnée de société (même anonymisée) dans les fichiers du dépôt, qui est public ; aucun filtre `societe` oublié.
 
 ## 5. Bugs front / robustesse
 Cache-busting `?v=` cohérent partout + `sw.js` ; liens internes ; classes Tailwind

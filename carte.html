@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261224a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>Fiche véhicule — Parc Pilot</title>
 <meta name="robots" content="noindex">
@@ -39,6 +39,8 @@
   .pill.ok { background:#DCFCE7; color:#14532D; }
   .pill.other { background:#F1F5F9; color:#475569; }
   .empty { text-align:center; padding:3rem 1.4rem; color:var(--muted); }
+  .retry { margin-top:1rem; min-height:44px; padding:.6rem 1.4rem; border:0; border-radius:9999px; background:var(--ink); color:#fff; font-size:.95rem; font-weight:700; cursor:pointer; }
+  .retry:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -46,13 +48,12 @@
     <div class="card" id="card"><div class="empty">Chargement…</div></div>
   </div>
 
-  <script src="assets/js/data.js?v=20261223i"></script>
   <script>
   (function () {
     var params = new URLSearchParams(location.search);
     var raw = (params.get('v') || params.get('immat') || '').trim();
-    // Plaque NORMALISÉE (min/maj, tirets, espaces = pareil) pour le rapprochement snapshot ; `qLive` garde
-    // les tirets pour la requête exacte de la vue publique (le QR encode déjà la plaque au bon format).
+    // `q` = plaque NORMALISÉE (min/maj, tirets, espaces = pareil), pour savoir si le QR en porte une ; `qLive`
+    // garde les tirets pour la requête exacte de la vue publique (le QR encode déjà la plaque au bon format).
     var q = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
     var qLive = raw.toUpperCase().replace(/\s+/g, '');
     var card = document.getElementById('card');
@@ -64,43 +65,43 @@
     function num(n) { n = Number(n); return isFinite(n) ? n.toLocaleString('fr-FR') : '—'; }
     function dateFr(d) { if (!d || d === '—') return '—'; var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d); return m ? (m[3] + '/' + m[2] + '/' + m[1]) : d; }
 
-    // 1) Source SNAPSHOT (data.js) — public, déjà anonymisé, dispo tout de suite.
-    function fromSnapshot() {
-      var D = (window.FP_DATA && Array.isArray(window.FP_DATA.vehicules)) ? window.FP_DATA.vehicules : [];
-      return D.find(function (x) { return (x.immat || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === q; }) || null;
-    }
-    // 2) Source TEMPS RÉEL (Supabase). On passe par la RPC « vehicule_public_par_plaque »
-    //    qui ne renvoie QUE le véhicule scanné (l'anonyme ne peut plus lister tout le parc).
-    //    Repli sur l'ancienne vue tant que la base n'a pas la RPC, puis sur le snapshot.
-    //    Renvoie null si indisponible → repli snapshot (géré par render()).
+    // SEULE source : le TEMPS RÉEL (Supabase), via la RPC « vehicule_public_par_plaque » qui ne renvoie QUE le
+    // véhicule scanné (l'anonyme ne peut pas lister le parc). Repli sur l'ancienne vue si la RPC ne répond pas.
+    // ⚠️ Plus aucune copie de la flotte dans un fichier public (data.js est vide, volontairement) → si la base
+    //    est injoignable, on le DIT et on propose de réessayer (au lieu de « véhicule introuvable »).
+    // cb(vehicule, panne) : vehicule = null si non trouvé ; panne = true si AUCUNE source n'a répondu.
     var SB_HDR = { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY } };
     function mapLive(v) {
       return { immat: v.immat, marque: v.marque, modele: v.modele, categorie: v.categorie, carburant: v.carburant,
                km: v.km, prochainCT: v.prochain_ct, dateMiseEnCirculation: v.date_mise_en_circulation,
-               statut: v.statut, version: v.version, _live: true };
+               statut: v.statut, version: v.version };
     }
-    function fromView(cb) { // repli : ancienne vue (plaque exacte), le temps que la RPC soit en prod
+    function lignes(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+    function fromView(cb, rpcARepondu) { // repli : ancienne vue (plaque exacte)
       var url = SB_URL + '/rest/v1/vehicules_public?immat=eq.' + encodeURIComponent(qLive) + '&select=*&limit=1';
       fetch(url, SB_HDR)
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (rows) { cb(rows && rows.length ? mapLive(rows[0]) : null); })
-        .catch(function () { cb(null); });
+        .then(lignes)
+        .then(function (rows) { cb(rows && rows.length ? mapLive(rows[0]) : null, false); })
+        .catch(function () { cb(null, !rpcARepondu); });
     }
     function fromLive(cb) {
-      if (!q) { cb(null); return; }
+      if (!q) { cb(null, false); return; }
       var rpc = SB_URL + '/rest/v1/rpc/vehicule_public_par_plaque?p_immat=' + encodeURIComponent(qLive);
       fetch(rpc, SB_HDR)
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (rows) {
-          if (rows && rows.length) { cb(mapLive(rows[0])); return; }
-          fromView(cb); // RPC absente/vide → ancienne vue
-        })
-        .catch(function () { fromView(cb); });
+        .then(lignes)
+        .then(function (rows) { if (rows && rows.length) cb(mapLive(rows[0]), false); else fromView(cb, true); }) // réponse vide → ancienne vue
+        .catch(function () { fromView(cb, false); });
     }
 
     function cell(lbl, val) { return '<div class="cell"><div class="lbl">' + lbl + '</div><div class="val">' + val + '</div></div>'; }
 
-    function render(v) {
+    function render(v, panne) {
+      if (q && !v && panne) {
+        card.innerHTML = '<div class="empty" role="status"><div style="font-size:2rem">📡</div><p style="margin-top:.6rem"><b>Fiche momentanément indisponible</b><br>Vérifiez votre connexion, puis réessayez.</p>' +
+          '<button type="button" class="retry" id="retry">Réessayer</button></div>';
+        document.getElementById('retry').addEventListener('click', function () { card.innerHTML = '<div class="empty">Chargement…</div>'; fromLive(render); });
+        return;
+      }
       if (!q || !v) {
         card.innerHTML = '<div class="empty"><div style="font-size:2rem">🔍</div><p style="margin-top:.6rem"><b>Véhicule introuvable</b><br>' + (q ? ('Aucun véhicule « ' + esc(q) + ' ».') : 'QR code invalide.') + '</p></div>';
         return;
@@ -122,13 +123,12 @@
         '</div>' +
         '<div class="foot">' +
           '<span class="pill ' + (statutOk ? 'ok' : 'other') + '">' + (statutOk ? '✓ En service' : esc(v.statut || '—')) + '</span>' +
-          '<div style="margin-top:.6rem">Véhicule géré via <b class="logo">Parc<span class="o">Pilot</span></b> — ' + (v._live ? 'infos à jour.' : 'informations publiques.') + '</div>' +
+          '<div style="margin-top:.6rem">Véhicule géré via <b class="logo">Parc<span class="o">Pilot</span></b> — infos à jour.</div>' +
         '</div>';
       document.title = plateNum + ' — Parc Pilot';
     }
 
-    // Temps réel d'abord ; repli sur le snapshot public si la vue n'existe pas / hors-ligne.
-    fromLive(function (live) { render(live || fromSnapshot()); });
+    fromLive(render);
   })();
   </script>
 </body>

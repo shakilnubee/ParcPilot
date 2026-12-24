@@ -7,7 +7,7 @@
 //   1. Syntaxe JS de assets/js/*.js (node --check)
 //   2. Cohérence du cache-busting : un seul ?v= partout
 //   3. Liens/assets internes cassés (href/src vers un fichier absent)
-//   4. RGPD : aucune donnée personnelle dans data.js (repo public)
+//   4. Données publiques : data.js reste VIDE (aucune donnée de société dans un fichier public)
 //   5. Anti « contrôle piégé » : pas de masquage d'ancêtre via .closest().style.display
 // Sort en code 1 si un problème est trouvé (→ bloque le déploiement).
 // ============================================================
@@ -151,13 +151,16 @@ for (const h of htmlFiles()) {
   }
 }
 
-// 4) RGPD — aucune donnée personnelle dans data.js (repo public)
+// 4) DONNÉES PUBLIQUES — data.js est servi à tout le monde, SANS connexion : il doit rester VIDE.
+//    « Anonymisé » ne suffit pas (une plaque, une facture ou un montant identifient un client) → VIDE, et assez
+//    court pour qu'aucune donnée ne se cache dans un commentaire.
+//    Besoin de données dans un test ? tests/fixtures/flotte-fictive.js (jeu 100 % inventé), jamais ce fichier.
+const DATA_VIDE = 'window.FP_DATA = { vehicules: [], amendes: [], factures: [], conducteurs: [] };';
 const dataPath = join(ROOT, 'assets/js/data.js');
 if (existsSync(dataPath)) {
-  const d = readFileSync(dataPath, 'utf8');
-  const re = /"(email|adresse|dateNaissance|tel|nom|prenom|name|poste|permisNumero|permisUrl|permisFileId|chauffeur|vin|cgUrl|avisUrl|justifUrl)"\s*:\s*"[^"]+"/g;
-  const hits = (d.match(re) || []).filter(s => !/:\s*""/.test(s));
-  if (hits.length) errors.push(`RGPD : ${hits.length} champ(s) personnel(s) NON vidé(s) dans data.js (ex. ${hits[0].slice(0, 60)}…). Strippe l'identité avant commit.`);
+  const brut = readFileSync(dataPath, 'utf8');
+  const code = brut.split('\n').filter(l => l.trim() && !/^\s*\/\//.test(l)).join('\n').trim();
+  if (code !== DATA_VIDE || brut.length > 1500) errors.push(`Données publiques : assets/js/data.js doit contenir UNIQUEMENT « ${DATA_VIDE} » et un court commentaire (fichier lisible par tous sans connexion). Retire toute donnée, même anonymisée.`);
 }
 
 // 5) Anti « contrôle piégé » : ne jamais masquer un conteneur ANCÊTRE via .closest(...).style.display
@@ -329,4 +332,4 @@ if (errors.length) {
   console.error('\nCorrige avant de déployer.');
   process.exit(1);
 }
-console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, RGPD data.js, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro).');
+console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, data.js vide, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro).');

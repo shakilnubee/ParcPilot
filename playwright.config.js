@@ -6,6 +6,10 @@
 import { defineConfig } from '@playwright/test';
 
 const EN_CI = !!process.env.CI;
+// ⛔ Les tests ne contactent JAMAIS Supabase (la production est inscrite dans les pages) : son nom ne se résout
+// pas dans le navigateur de test, et tout proxy est ignoré. Un test qui a besoin d'une réponse la simule
+// (page.route) — la simulation passe avant la résolution du nom, donc elle fonctionne normalement.
+const ARGS = ['--no-sandbox', '--disable-dev-shm-usage', '--no-proxy-server', '--host-resolver-rules=MAP *.supabase.co ~NOTFOUND'];
 const CHROME_LOCAL = process.env.PW_CHROME || '/opt/pw-browsers/chromium_headless_shell-1194/chrome-linux/headless_shell';
 
 export default defineConfig({
@@ -22,8 +26,11 @@ export default defineConfig({
   },
   use: {
     baseURL: 'http://127.0.0.1:8899',
+    // Pas de mode hors ligne (sw.js) pendant les tests : il servirait les fichiers depuis SON cache au 2e
+    // chargement et contournerait les réponses simulées (page.route).
+    serviceWorkers: 'block',
     launchOptions: EN_CI
-      ? { args: ['--no-sandbox', '--disable-dev-shm-usage'] }            // CI : navigateur de Playwright
-      : { executablePath: CHROME_LOCAL, args: ['--no-sandbox', '--disable-dev-shm-usage'] }, // local : binaire présent
+      ? { args: ARGS }                                  // CI : navigateur de Playwright
+      : { executablePath: CHROME_LOCAL, args: ARGS },   // local : binaire présent
   },
 });

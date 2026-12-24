@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261224a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Manuel — Parc Pilot</title>
@@ -21,11 +21,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261224a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261224a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261224a">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -224,6 +224,8 @@
 
         <div class="man-item"><b>✨ Rapport mensuel</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — une page <b>« Rapport mensuel »</b> (dans le menu, sous « Suivi &amp; alertes » ; un <b>raccourci</b> est aussi posé sur le tableau de bord) génère <b>toute seule</b> un récap du mois, prêt à présenter à votre direction ou à un client. Choisissez le <b>mois</b> en haut (par défaut le mois précédent, souvent le plus complet) et Parc Pilot assemble : une <b>synthèse rédigée automatiquement</b> (3-5 phrases, « Synthèse du mois »), <b>les chiffres du mois</b> (coût total de la flotte, carburant &amp; péages, entretien, amendes reçues — chacun avec son <b>évolution par rapport au mois précédent</b>), <b>ce qui demande votre attention</b> (contrôles techniques et restitutions LLD à venir dans 60 jours, assurances à renouveler, <b>anomalies de factures</b>, amendes encore à payer), les <b>faits marquants</b> (véhicule entré, révisions clôturées, véhicule le plus consommateur…) et un <b>comparatif du coût sur 3 mois</b>. ⚠️ <b>Les montants viennent uniquement de vos données</b> (factures, amendes, relevés) — l'IA ne fait que <b>rédiger la synthèse</b>, elle n'invente aucun chiffre, et aucune donnée personnelle ne lui est envoyée. Boutons <b>« Télécharger le rapport PDF »</b> (vrai fichier en un clic) et <b>« Imprimer »</b>. S'il manque de l'historique (moins de 3 factures sur un véhicule, mois récent), certaines sections peuvent être vides — c'est normal, elles se rempliront avec le temps.</div>
         <div class="man-item"><b>💶 Coût complet du mois</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — dans le rapport, une carte <b>« Coût complet du mois »</b> montre <b>deux chiffres côte à côte</b> : le <b>coût d'exploitation</b> (entretien, carburant, péages, réparation — ce que vous dépensez vraiment en factures du mois) et le <b>coût complet « tout compris »</b>, qui lui ajoute <b>les loyers de leasing</b>, <b>l'assurance</b> et <b>la TVS</b> (au prorata du mois), <b>les amendes dues</b> reçues ce mois et <b>le reste à charge des sinistres</b> facturés ce mois. Chaque poste est détaillé, avec une pastille <b>« réel »</b> (une vraie dépense) ou <b>« estimé »</b> (une charge récurrente rattachée au mois, ex. la prime d'assurance annuelle ÷ 12), et un <b>graphique en anneau</b> montre la répartition. ⚠️ <b>Aucun double comptage</b> (chaque poste a sa propre source) et <b>aucun chiffre inventé</b> : si le reste à charge d'un sinistre n'est pas encore confirmé par l'assureur, il n'est <b>pas</b> compté dans le total (il est signalé « à déterminer »). Le coût complet apparaît aussi dans le <b>PDF</b>. Utile pour présenter à votre direction le <b>vrai coût de la flotte</b>, pas seulement l'entretien.</div>
+
+        <div class="man-item"><b>⏳ « Chargement de tes données… » / « Données non chargées »</b> <span style="font-size:.7rem;font-weight:700;color:#fff;background:var(--fp-accent);border-radius:9999px;padding:1px 8px">Nouveau</span> — juste après la connexion, sur un nouvel appareil ou quand la mémoire du navigateur a été vidée, les chiffres restent à <b>0</b> une ou deux secondes, le temps de lire vos données : une petite pastille en bas de l'écran indique <b>« Chargement de tes données… »</b>. Si la connexion échoue, elle devient rouge : <b>« Données non chargées — appuie pour réessayer »</b>. Les zéros affichés ne sont alors <b>pas</b> vos vrais chiffres et rien n'est perdu : touchez la pastille pour recharger. Les fois suivantes, l'affichage est immédiat.</div>
 
         <div class="man-zone">Les 6 grands chiffres (cliquables)</div>
         <div class="man-item"><b>Véhicules</b> — nombre de véhicules possédés (tous sauf les vendus).</div>
@@ -1360,8 +1362,8 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261224a"></script>
+<script src="../assets/js/supabase-client.js?v=20261224a"></script>
 <script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
    localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
    data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
@@ -1377,10 +1379,10 @@
       return; // data.js NON chargé
     }
   } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
+  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261224a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
 })();
 </script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
+<script src="../assets/js/app.min.js?v=20261224a"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   if(window.lucide) lucide.createIcons();

@@ -4,10 +4,12 @@
 //   2) « [object Object] », « NaN » ou « undefined » VISIBLE dans le texte de la page (KPI cassé),
 //   3) (mobile) débordement horizontal du body (scroll latéral involontaire).
 //   4) l'élément clé de la page est absent (page blanche / JS mort).
-// LECTURE SEULE : pages servies en local (data.js + cache), aucune donnée de prod touchée.
+// LECTURE SEULE : pages servies en local avec la flotte FICTIVE (tests/fixtures/flotte-fictive.js, servie à la
+// place du data.js vide), aucune donnée de prod touchée ni même contactée (cf. playwright.config.js).
 import { test, expect } from '@playwright/test';
+import { servirFlotteFictive } from './fixtures/flotte-fictive.js';
 
-// Contournement du garde d'authentification (jeton factice : la page REND depuis data.js/cache ;
+// Contournement du garde d'authentification (jeton factice : la page REND depuis la flotte fictive/cache ;
 // les appels Supabase échouent en silence, ce qui n'empêche pas de tester la santé du JS).
 const AUTH = () => {
   try {
@@ -81,6 +83,7 @@ for (const vp of VIEWPORTS) {
         page.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) jsErr.push('console.error: ' + m.text()); });
 
         await page.addInitScript(AUTH);
+        await servirFlotteFictive(page);
         await page.goto(path, { waitUntil: 'commit', timeout: 25000 });
         await page.waitForTimeout(2800);
 
