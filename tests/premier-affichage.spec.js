@@ -47,6 +47,20 @@ for (const [nom, viewport] of [['ordinateur', { width: 1280, height: 800 }], ['m
   });
 }
 
+test('base injoignable : aucun traitement automatique ne se marque « fait » ni n’enregistre', async ({ page, context }) => {
+  const base = await installerFausseBase(context, { active: 'PXP', panne: true, tables: { ...flotteFictive('PXP'), app_settings: REGLAGES } });
+  await page.goto('/pages/vehicules.html');
+  await expect(pastille(page)).toContainText('Données non chargées');
+  await page.waitForTimeout(2500);                                            // les reprises partent 1,2 s et 1,6 s après
+  const s = await page.evaluate(() => { const r = FP.settings.get(); return { revisions: !!r.revisionFix1, km: !!r.revisionKmRefInit, enFile: FP.persist._loadQ().filter((q) => q.table === 'app_settings').length }; });
+  expect(s).toEqual({ revisions: false, km: false, enFile: 0 });
+  // La base revient : les reprises se font, une seule fois, à partir des vraies données.
+  await base.panne(page, false);
+  await page.reload();
+  await expect.poll(async () => !!((await base.reglages(page, 'PXP')) || {}).revisionKmRefInit, { timeout: 15000 }).toBe(true);
+  expect(Object.keys((await base.reglages(page, 'PXP')).revisionKmRef || {}).length, 'km de référence posés').toBeGreaterThan(0);
+});
+
 test('société vraiment vide : ni message d’erreur, ni chargement sans fin', async ({ page, context }) => {
   await installerFausseBase(context, { active: 'SOC-NEUVE', tables: { app_settings: [{ id: 'SOC-NEUVE', data: { societe: { nom: 'SOC-NEUVE' } } }] } });
   await page.goto('/dashboard.html');

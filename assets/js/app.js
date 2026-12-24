@@ -3916,6 +3916,7 @@ FP.auditRevisions = function (opts) {
 // Idempotente et sans risque de perte → même relancée, elle ne casse rien.
 FP._fixRevisionsUneFois = function () {
   try {
+    if (!FP.settings.lusSurServeur()) return;                // base injoignable → on repassera au prochain chargement
     const s = FP.settings.get();
     if (s.revisionFix1) return;                              // déjà fait → on ne repasse plus
     const done = FP.auditRevisions({ apply: true });
@@ -3932,6 +3933,7 @@ try { document.addEventListener('fp:data-ready', () => { setTimeout(() => { try 
 // une seule fois (drapeau revisionKmRefInit), n'écrase JAMAIS une réf déjà présente (saisie manuelle).
 FP._initRevisionKmRef = function () {
   try {
+    if (!FP.settings.lusSurServeur()) return;                // idem : jamais « fait » sans avoir lu la base
     const s = FP.settings.get();
     if (s.revisionKmRefInit) return;
     const vehs = (typeof window !== 'undefined' && window.FP_DATA && window.FP_DATA.vehicules) || [];
@@ -10880,6 +10882,10 @@ FP.settings = {
   // ⚠️ ISOLATION : société à laquelle appartient _serverSnap. Un snapshot d'une AUTRE société ne doit
   // JAMAIS servir de base de fusion (sinon ses clés seraient réécrites dans la société active). Cf. _pushSettings.
   _serverSnapSoc: null,
+  // Les réglages de la société ouverte ont-ils été LUS SUR LE SERVEUR dans cette page ? Condition obligatoire de
+  // tout traitement AUTOMATIQUE qui enregistre (reprise « une seule fois », valeurs semées…) : sans cette lecture,
+  // il travaillerait sur des listes vides ou un cache périmé, se marquerait « fait » pour rien et l'enregistrerait.
+  lusSurServeur() { return !!(this._serverSnap && typeof this._serverSnap === 'object' && this._serverSnapSoc === this._soc()); },
   // ⚠️⚠️ ISOLATION — cible d'écriture des réglages = TOUJOURS la société active (pur, testable).
   // Un `_effectiveId` hérité d'un chargement d'une AUTRE société (bascule sans réinitialisation) est IGNORÉ.
   // Renvoie { id, abort } : id === société active (garanti) ; abort=true seulement si la société est absente
