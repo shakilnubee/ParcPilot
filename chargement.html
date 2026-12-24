@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script>/* pp-build */(function(){try{var B="20261224a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? (jeton expiré → on passe aussi par chargement.html, qui le renouvelle) */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false;
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
+<script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<title>Chargement — Parc Pilot</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0F1E3D">
+<link rel="stylesheet" href="assets/css/styles.css?v=20261224a">
+<script>window.__fpChargement = true; /* aucun traitement automatique n'enregistre depuis cette page (FP.baseLue) */ window.lucide = { createIcons: function () {} };</script>
+<style>
+  /* Une seule idée : les trois traits du logo SONT l'avancement (compte, réglages, données). */
+  .ch { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+        padding: 24px max(20px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  .ch-logo { width: min(58vw, 236px); height: auto; overflow: visible; }
+  .ch-logo line { stroke-width: 3.2; stroke-linecap: round; }
+  .ch-piste { stroke: #D3DBE8; }
+  .ch-trait { stroke: var(--fp-accent); stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .45s cubic-bezier(.2, .8, .3, 1), opacity .15s; }
+  .ch-trait.encours { stroke-dashoffset: .55; opacity: 1; }
+  .ch-trait.fait { stroke-dashoffset: 0; opacity: 1; }
+  .ch-logo text { font: italic 900 20px 'Inter', system-ui, sans-serif; }
+  .ch h1 { margin: 26px 0 0; font-size: 1.05rem; line-height: 1.4; font-weight: 700; color: var(--fp-text); }
+  .ch p { margin: 6px 0 0; max-width: 42ch; font-size: .9rem; line-height: 1.55; color: var(--fp-muted); }
+  .ch-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 20px; }
+  .ch-actions[hidden], .ch-actions [hidden] { display: none; }
+  .ch-actions .btn { min-height: 44px; }
+  @media (prefers-reduced-motion: reduce) { .ch-trait { transition: none; } }
+</style>
+</head>
+<body>
+<main class="ch">
+  <svg class="ch-logo" viewBox="0 0 154 36" role="img" aria-label="Parc Pilot">
+    <line class="ch-piste" x1="2" y1="10" x2="24" y2="10"/><line class="ch-piste" x1="0" y1="18" x2="28" y2="18"/><line class="ch-piste" x1="6" y1="26" x2="22" y2="26"/>
+    <line class="ch-trait encours" pathLength="1" x1="2" y1="10" x2="24" y2="10"/><line class="ch-trait" pathLength="1" x1="0" y1="18" x2="28" y2="18"/><line class="ch-trait" pathLength="1" x1="6" y1="26" x2="22" y2="26"/>
+    <text x="34" y="26"><tspan fill="#0B1220">Parc</tspan><tspan fill="#F97316">Pilot</tspan></text>
+  </svg>
+  <div role="status" aria-live="polite">
+    <h1 id="ch-titre">Ouverture de ton espace</h1>
+    <p id="ch-texte">Lecture de tes véhicules, conducteurs, amendes et factures.</p>
+  </div>
+  <div class="ch-actions" id="ch-actions" hidden>
+    <button type="button" class="btn btn-dark" id="ch-retry">Réessayer</button>
+    <button type="button" class="btn btn-outline" id="ch-sortir">Se déconnecter</button>
+  </div>
+</main>
+<script src="assets/js/vendor/supabase.js?v=20261224a"></script>
+<script src="assets/js/supabase-client.js?v=20261224a"></script>
+<script src="assets/js/app.min.js?v=20261224a"></script>
+<script>
+// PAGE DE CHARGEMENT — passage obligé quand la page demandée n'a pas encore les données de SA société en mémoire
+// (connexion, navigateur neuf, autre société, session à renouveler). Elle confirme le compte, lit réglages et listes,
+// les range, puis ouvre la page demandée : aucune page de l'application ne s'ouvre donc « à vide ».
+// La page demandée est dans le # de l'adresse (jamais envoyé au serveur ni mis en cache).
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const SOC = window.__fpSoc;
+  // Destination : une page de l'application, sur ce site, et rien d'autre.
+  const destination = (() => {
+    try {
+      const u = new URL(decodeURIComponent(location.hash.slice(1)) || 'dashboard.html', location.href);
+      if (u.origin === location.origin && /\/(dashboard|pages\/[a-z-]+)\.html$/.test(u.pathname)) return u.pathname + u.search + u.hash;
+    } catch (e) {}
+    return 'dashboard.html';
+  })();
+  const dire = (titre, texte, actions) => { $('ch-titre').textContent = titre; $('ch-texte').textContent = texte; $('ch-actions').hidden = !actions; };
+  if (SOC) $('ch-titre').textContent = 'Ouverture de ' + SOC;
+  const traits = document.querySelectorAll('.ch-trait');
+  document.addEventListener('fp:etape', (e) => { traits.forEach((t, i) => { t.classList.toggle('fait', i < e.detail); t.classList.toggle('encours', i === e.detail); }); });
+  $('ch-retry').addEventListener('click', () => location.reload());
+  $('ch-sortir').addEventListener('click', () => FP.auth.signOut());
+  // Réseau très lent ou requête qui ne revient jamais : on le dit et on propose de relancer.
+  const lent = setTimeout(() => dire($('ch-titre').textContent, 'C\'est plus long que d\'habitude. Tu peux patienter ou relancer la lecture.', true), 12000);
+
+  const echec = () => {
+    if (navigator.onLine === false) dire('Tu es hors ligne', 'Cet appareil n\'a pas encore de données en mémoire. Connecte-le à internet, puis réessaie.', true);
+    else dire('Tes données n\'ont pas pu être lues', 'La base ne répond pas. Vérifie ta connexion, puis réessaie. Rien n\'est perdu.', true);
+  };
+  FP.dbReady.then((data) => {
+    clearTimeout(lent);
+    if (FP._perimee) return;
+    if (!SOC) {
+      const p = FP.profile, connu = p && p.uid === window.__fpUid;
+      if (connu && p.is_admin === true && !p.societe) { location.replace('mes-societes.html'); return; }
+      if (connu && !p.societe) {
+        dire('Ton compte n\'est rattaché à aucune société', 'Demande à la personne qui gère Parc Pilot dans ton entreprise de te rattacher à ta société, puis reconnecte-toi.', true);
+        $('ch-retry').hidden = true; return;
+      }
+      echec(); return;
+    }
+    if (!data || !FP.depart || !FP.depart.reglages) { echec(); return; }
+    FP._sortie = true;                                             // tout est rangé : plus rien à réécrire en quittant
+    location.replace(destination);
+  }, () => { clearTimeout(lent); echec(); });
+})();
+</script>
+</body>
+</html>

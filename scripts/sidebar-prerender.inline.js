@@ -11,15 +11,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */

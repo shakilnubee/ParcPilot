@@ -256,7 +256,7 @@
   // ============================================================
   //  ENREGISTREMENT (après validation humaine) — route vers la bonne table
   // ============================================================
-  function societe() { try { return (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { return 'PXP'; } }
+  function societe() { return FP.activeSociete(); }
   function nextVehId() { let m = 0; try { (data.vehicules || []).forEach(v => { const x = String(v.id || '').match(/(\d+)/); if (x) m = Math.max(m, +x[1]); }); } catch (e) {} return 'V-' + String(m + 1).padStart(3, '0'); }
   function normI(s) { return (window.FP && FP.normImmat) ? FP.normImmat(s) : String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   // Rattachement par immat → helper CANONIQUE (source unique). Repli local si app.js pas encore prêt.

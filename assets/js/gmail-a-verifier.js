@@ -628,7 +628,7 @@
   A.loadPending = function (cb) {
     cb = cb || function () {};
     if (!(window.FP && FP.supabase)) { cb(null, new Error('offline')); return; }
-    FP.supabase.from('gmail_a_verifier').select('*').or('statut.is.null,statut.eq.a_verifier')
+    FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('*').or('statut.is.null,statut.eq.a_verifier'))
       .order('cree_le', { ascending: false }).limit(1000)
       .then(function (r) {
         if (r.error) { cb(null, r.error); return; }
@@ -641,7 +641,7 @@
     tabEl = tabEl || document.getElementById('tab-averifier');
     if (!tabEl || !(window.FP && FP.supabase)) return;
     if (A._loaded) { tabEl.innerHTML = A.badgeHtml(A._pending()); return; }
-    FP.supabase.from('gmail_a_verifier').select('id', { count: 'exact', head: true }).eq('statut', 'a_verifier')
+    FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('id', { count: 'exact', head: true }).eq('statut', 'a_verifier'))
       .then(function (r) { if (r.error) return; tabEl.innerHTML = A.badgeHtml(r.count || 0); });
   };
 
@@ -655,7 +655,7 @@
     if (!(window.FP && FP.supabase)) { host.innerHTML = '<div class="gav-empty">Connexion indisponible.</div>'; return; }
     host.innerHTML = '<div class="gav-empty"><i data-lucide="loader" class="w-5 h-5 animate-spin" style="display:inline-block"></i><br>Chargement…</div>';
     try { window.lucide && lucide.createIcons && lucide.createIcons(); } catch (e) {}
-    FP.supabase.from('gmail_a_verifier').select('*').order('cree_le', { ascending: false }).limit(1000)
+    FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('*')).order('cree_le', { ascending: false }).limit(1000)
       .then(function (r) {
         if (r.error) {
           var msg = /relation|does not exist|not exist|schema cache/i.test(String(r.error.message || ''))
@@ -681,7 +681,7 @@
   A._loadConn = function () {
     try {
       if (!(window.FP && FP.supabase)) return;
-      var soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+      var soc = FP.activeSociete();
       FP.supabase.functions.invoke('gmail-read', { body: { action: 'status', societe: soc } }).then(function (r) {
         var d = (r && r.data) || {};
         var probleme = false, titre = '', detail = '';
@@ -808,7 +808,7 @@
     if (bf) bf.addEventListener('click', function () {
       if (bf.disabled) return;
       var mode = A._bfSel || '90';
-      var payload = { action: 'run', societe: (FP.activeSociete && FP.activeSociete()) || 'PXP' };
+      var payload = { action: 'run', societe: FP.activeSociete() };
       if (mode === 'custom') {
         var du = (document.getElementById('gav-bf-du') || {}).value || A._bfDu || '';
         var au = (document.getElementById('gav-bf-au') || {}).value || A._bfAu || '';

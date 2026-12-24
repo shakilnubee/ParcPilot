@@ -5,6 +5,53 @@
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <script>/* pp-build */(function(){try{var B="20261224a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? (jeton expiré → on passe aussi par chargement.html, qui le renouvelle) */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false;
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Véhicules — Parc Pilot</title>
@@ -525,19 +572,6 @@
   .qrhub-arrow { width:40px; height:40px; border-radius:9999px; border:1px solid var(--fp-border); background:var(--fp-surface); color:var(--fp-text,#0B1220); font-size:1.35rem; font-weight:900; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
   .qrhub-arrow:disabled { opacity:.3; cursor:default; }
 </style>
-<script>
-(function(){
-  // Si "Se souvenir de moi" décoché ET nouvelle session browser : on nettoie le token
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  // Bloque l'affichage si pas connecté
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -611,15 +645,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -1310,32 +1344,11 @@
 
 <script src="../assets/js/vendor/supabase.js?v=20261224a"></script>
 <script src="../assets/js/supabase-client.js?v=20261224a"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261224a"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
 <script src="../assets/js/fleet-docs.js?v=20261224a"></script>
 <script src="../assets/js/vendor/qrcode.js?v=20261224a"></script>
   <script>window.FP_PDF=1;</script>
 <script src="../assets/js/app.min.js?v=20261224a"></script><script>
   lucide.createIcons();
-
-  // Charge les overrides utilisateur (cases cochées/décochées, etc.) AVANT le 1er rendu
-  FP.loadVehicleOverrides();
 
   const data = window.FP_DATA;
   const state = {
@@ -1434,7 +1447,7 @@
   // ====== Favoris / véhicules épinglés (⭐, par société, local) ======
   // Les épinglés remontent en tête de liste, sur toutes les vues. Stockage local
   // par société (comme les autres préférences d'affichage) — propre à chaque poste.
-  const FAV_KEY = 'fp_veh_favoris_' + (function () { try { return localStorage.getItem('fp_societe') || 'PXP'; } catch (e) { return 'PXP'; } })();
+  const FAV_KEY = 'fp_veh_favoris_' + FP.activeSociete();
   // ⭐ Favoris SYNCHRONISÉS tous appareils (règle 0-sync) via FP.pref (app_settings) + cache local.
   function favGet() { try { const a = (window.FP && FP.pref) ? FP.pref.get(FAV_KEY, []) : JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return new Set(Array.isArray(a) ? a : []); } catch (e) { return new Set(); } }
   function favSave(set) { try { if (window.FP && FP.pref) FP.pref.set(FAV_KEY, [...set]); else localStorage.setItem(FAV_KEY, JSON.stringify([...set])); } catch (e) {} }
@@ -1463,7 +1476,7 @@
     { key: 'autre',               label: 'Autre',                    icon: 'paperclip' },
   ];
   // Cache local des documents (par société) → 1er affichage immédiat, sans « flash » vide.
-  const DOCS_CACHE_KEY = 'fp_docs_cache_v1_' + (function(){ try { return localStorage.getItem('fp_societe') || 'PXP'; } catch(e){ return 'PXP'; } })();
+  const DOCS_CACHE_KEY = 'fp_docs_cache_v1_' + FP.activeSociete();
   let docsCache = (() => { try { const c = JSON.parse(localStorage.getItem(DOCS_CACHE_KEY) || 'null'); return Array.isArray(c) ? c : null; } catch { return null; } })();
   function driveIdFromUrl(url){
     const m = String(url || '').match(/\/d\/([A-Za-z0-9_-]{20,})/) || String(url || '').match(/[?&]id=([A-Za-z0-9_-]{20,})/);
@@ -1726,7 +1739,7 @@
 
   // Documents « intégrés » masqués par véhicule (ex. mémo assurance/carte grise retiré par l'utilisateur).
   // Mémorisé en local (par société) ; la carte grise est en plus effacée du véhicule (champ cgUrl).
-  const HIDDEN_BUILTIN_KEY = 'fp_hidden_builtin_docs_' + (function(){ try { return localStorage.getItem('fp_societe') || 'PXP'; } catch(e){ return 'PXP'; } })();
+  const HIDDEN_BUILTIN_KEY = 'fp_hidden_builtin_docs_' + FP.activeSociete();
   // Docs intégrés masqués — SYNCHRONISÉS tous appareils (règle 0-sync) via FP.pref + cache local.
   function hiddenBuiltinAll(){ try { const o = (window.FP && FP.pref) ? FP.pref.get(HIDDEN_BUILTIN_KEY, {}) : JSON.parse(localStorage.getItem(HIDDEN_BUILTIN_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch(e){ return {}; } }
   function hiddenBuiltinSave(h){ try { if (window.FP && FP.pref) FP.pref.set(HIDDEN_BUILTIN_KEY, h); else localStorage.setItem(HIDDEN_BUILTIN_KEY, JSON.stringify(h)); } catch(e){} }
@@ -3513,7 +3526,7 @@
     const nbAmendes = (data.amendes || []).filter(a => selPlates.has(FP.normImmat(a.vehiculeImmat || a.plaque || a.immatriculation))).length;
     let nbEmpOuverts = 0;
     try {
-      const EK = 'fp_emprunts_' + ((window.FP && FP.activeSociete) ? FP.activeSociete() : 'PXP');
+      const EK = 'fp_emprunts_' + FP.activeSociete();
       const emps = JSON.parse(localStorage.getItem(EK) || '[]');
       if (Array.isArray(emps)) nbEmpOuverts = emps.filter(e => e && selPlates.has(FP.normImmat(e.vehicule)) && (FP.empEnCours ? FP.empEnCours(e) : !e.dateRetour)).length;
     } catch (e) {}
@@ -3728,7 +3741,7 @@
     // pas encore de relevé → renseigne le km de début (remise) / restitution sans action de l'utilisateur.
     try {
       if (window.FP && FP.scanEdlKm && FP.edlHisto) {
-        const _soc = (FP.activeSociete ? (FP.activeSociete() || '') : '') || 'PXP';
+        const _soc = FP.activeSociete();
         const _flag = 'fp_edlkm_auto_' + _soc + '_' + id;
         // ⚠️ CRÉDITS DE SCAN (demande utilisateur) : on NE relit PLUS le PDF à chaque ouverture de fiche
         // (ça consommait des crédits pour rien et pouvait faire « bouger » une valeur déjà captée). On tente
@@ -5112,39 +5125,13 @@
     try { FP.enterValide(ov, { button: '#pr-save' }); } catch (e) {}
     setTimeout(() => { try { $id('pr-dim').focus(); } catch (e) {} }, 30);
   }
-  // Enregistre un véhicule (ajout OU édition de la ligne complète).
-  // ⚠️ DURABILITÉ (piège #6 du CLAUDE.md) : on passe par FP.persist (file optimiste enfilée AVANT le réseau,
-  // retente auto + pastille d'erreur). Avant, l'écriture directe via FP.db était « fire-and-forget » : un
-  // ajout/une édition via la modale suivi d'une navigation immédiate avortait le fetch → véhicule/correction
-  // PERDU en silence malgré le toast « ✓ enregistré ». (persistVehFields/setVehKm étaient déjà protégés ;
-  // seul ce chemin « ligne complète » modale/lot/fusion ne l'était pas.)
+  // Enregistre un véhicule (ajout, ou édition de la fiche complète), par la file durable.
   async function persistVehicleUpsert(v, isNew) {
-    if (!dbAvailable()) {
-      // Hors-ligne : au moins garder une ÉDITION via l'override local (un NOUVEau véhicule, lui, sera rejoué
-      // par la file dès le retour réseau si FP.persist est dispo ci-dessous).
-      try { if (!isNew && FP.saveVehicleOverride) { const { id, ...fields } = vehToDb(v); FP.saveVehicleOverride(v.id, fields); } } catch (e) {}
-      return false;
-    }
-    try {
-      if (FP.persist) {
-        if (isNew) FP.persist.insert('vehicules', vehToDb(v));            // enfilé AVANT le réseau → durable
-        else { const { id, ...fields } = vehToDb(v); FP.persist.update('vehicules', v.id, fields); }
-      } else {
-        if (isNew) await FP.db.insert('vehicules', vehToDb(v));
-        else { const { id, ...fields } = vehToDb(v); await FP.db.update('vehicules', v.id, fields); }
-      }
-      // Rafraîchit le cache local (fp_data_cache_v4_<soc>) tout de suite → pas de flash de valeur périmée.
-      try { FP.refreshDataCache && FP.refreshDataCache(); } catch (e) {}
-      return true;
-    } catch (err) {
-      console.error('[persistVehicle]', err);
-      // Filet : garde l'édition en override local (la file FP.persist remonte déjà l'échec via la pastille).
-      try { if (!isNew && FP.saveVehicleOverride) { const { id, ...fields } = vehToDb(v); FP.saveVehicleOverride(v.id, fields); } } catch (e) {}
-      return false;
-    }
+    const { id, ...champs } = vehToDb(v);
+    if (isNew) FP.persist.insert('vehicules', vehToDb(v)); else FP.persist.update('vehicules', v.id, champs);
+    return true;
   }
-  // Persiste un (ou plusieurs) champ(s) : base Supabase si dispo (source de vérité,
-  // partagée entre tous les postes) sinon override local ; garde le local si la base échoue.
+  // Enregistre un (ou plusieurs) champ(s) d'un véhicule — jamais toute la ligne.
   async function persistVehFields(v, fields) {
     fields = Array.isArray(fields) ? fields : [fields];
     // Cohérence compteur (tous les chemins d'édition) : une DERNIÈRE RÉVISION enregistrée à un km
@@ -5168,67 +5155,14 @@
       const full = vehToDb(v);
       const patch = {};
       // Inclure TOUT champ édité — même hors du mapping "complet" vehToDb (ex. couleur, boite,
-      // prixVente). Sinon le patch est vide, l'update "réussit" à vide, l'override local est
-      // effacé à tort, et la valeur saisie disparaît au rechargement.
+      // prixVente) — sinon la valeur saisie disparaîtrait au rechargement.
       fields.forEach(f => { patch[f] = (f in full) ? full[f] : (v[f] === undefined ? null : v[f]); });
-      let ok = false;
-      // ⚠️ DURABILITÉ AVANT L'AWAIT (piège #6 du CLAUDE.md) : on pose l'override local AVANT l'appel réseau.
-      // Sinon un Save suivi d'une navigation immédiate avorte le fetch → ni .then ni catch ne s'exécutent →
-      // la saisie serait perdue EN SILENCE (modèle identique à FP.setVehKm / FP.persist). On le RETIRE à la réussite.
-      fields.forEach(f => { if (FP.saveVehicleOverride) FP.saveVehicleOverride(v.id, { [f]: v[f] }); });
-      try {
-        const res = await FP.db.update('vehicules', v.id, patch);
-        if (res && res.error) throw res.error;
-        ok = true;
-      } catch (err) {
-        console.error('[persistVehFields]', err);
-      }
-      if (ok) fields.forEach(f => { if (FP.removeVehicleOverride) FP.removeVehicleOverride(v.id, f); });
-      // en cas d'échec : l'override reste posé (ci-dessus) → la valeur est conservée + re-tentée
-      // Écriture serveur OK → rafraîchit le cache local tout de suite (pas de flash périmé à la navigation).
-      if (ok) { try { FP.refreshDataCache && FP.refreshDataCache(); } catch (e) {} }
-      // ⚠️ Ne PAS échouer en silence : si l'écriture serveur a raté, prévenir l'utilisateur
-      // (la valeur est gardée sur cet appareil et re-tentée, mais elle n'est pas encore partagée).
-      if (!ok) { try { (FP.notifyError || FP.toast || alert)('⚠ Modification gardée sur cet appareil mais non synchronisée au serveur — vérifiez la connexion (réessai automatique).'); } catch (e) {} }
-    } else {
-      fields.forEach(f => FP.saveVehicleOverride && FP.saveVehicleOverride(v.id, { [f]: v[f] }));
+      await FP.persist.update('vehicules', v.id, patch);   // file durable : échec visible, renvoyé tout seul
     }
-  }
-  // Pousse vers Supabase toutes les modifs encore stockées localement (récupération
-  // de changements faits hors-ligne / avant l'ajout des colonnes). Idempotent.
-  async function syncLocalOverrides() {
-    if (!dbAvailable()) { FP.notifyError('Base de données indisponible — réessaie quand tu es en ligne.'); return; }
-    const overrides = FP.getVehicleOverrides ? FP.getVehicleOverrides() : {};
-    const ids = Object.keys(overrides);
-    if (!ids.length) { FP.toast('Aucune modification locale en attente : tout est déjà synchronisé. ✓'); return; }
-    if (!(await FP.confirm(`Envoyer vers le serveur les modifications locales de ${ids.length} véhicule(s) ?`))) return;
-    let done = 0;
-    for (const id of ids) {
-      const v = data.vehicules.find(x => x.id === id);
-      if (!v) continue;
-      const fields = Object.keys(overrides[id] || {});
-      if (fields.length) { await persistVehFields(v, fields); done++; }
-    }
-    renderTabBar(); renderKPIs(); renderTable();
-    FP.toast(`Synchronisation terminée ✓ — ${done} véhicule(s) envoyé(s) au serveur. Ils sont maintenant visibles sur tous les postes.`);
   }
   async function persistVehicleDelete(id, rec) {
-    if (!dbAvailable()) return;
-    // ⚠️ Suppression DURABLE (règle intégrité ⑥) : FP.persist.delete enfile l'opération AVANT l'appel
-    // réseau (survit à une navigation/fermeture immédiate) et dépose une copie en corbeille (restauration).
-    // Repli FP.db.delete si la file durable n'est pas dispo.
-    try {
-      if (FP.persist && FP.persist.delete) {
-        const v = rec || (data.vehicules || []).find(x => x.id === id);
-        await FP.persist.delete('vehicules', id, v);
-      } else {
-        const res = await FP.db.delete('vehicules', id);
-        if (res && res.error) throw res.error;
-      }
-    } catch (err) {
-      console.error('[deleteVehicle]', err);
-      if (FP.notifyError) FP.notifyError("Suppression véhicule : échec serveur — en attente de renvoi.");
-    }
+    // File durable (survit à une fermeture immédiate, échec visible) + copie dans la Corbeille.
+    await FP.persist.delete('vehicules', id, rec || (data.vehicules || []).find(x => x.id === id));
   }
 
   async function saveVehicule(e) {
@@ -9375,7 +9309,7 @@
   (function openCtFromGmail() {
     const avId = new URLSearchParams(location.search).get('gmailct');
     if (!avId) return;
-    let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailct') || 'null'); } catch (e) {}
+    let info = FP.mailTransmis('fp_gmailct');
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailct'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     if (!info || info.avId !== avId || !info.messageId || !info.attachmentId || !info.plaque) { cleanUrl(); return; }
     try { sessionStorage.removeItem('fp_gmailct'); } catch (e) {}
@@ -9415,7 +9349,7 @@
   (function openAssurFromGmail() {
     const avId = new URLSearchParams(location.search).get('gmailassur');
     if (!avId) return;
-    let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailassur') || 'null'); } catch (e) {}
+    let info = FP.mailTransmis('fp_gmailassur');
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailassur'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     if (!info || info.avId !== avId || !info.messageId || !info.attachmentId || !info.plaque) { cleanUrl(); return; }
     try { sessionStorage.removeItem('fp_gmailassur'); } catch (e) {}
@@ -9459,7 +9393,7 @@
   (function openVehDocFromGmail() {
     const avId = new URLSearchParams(location.search).get('gmailvehdoc');
     if (!avId) return;
-    let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailvehdoc') || 'null'); } catch (e) {}
+    let info = FP.mailTransmis('fp_gmailvehdoc');
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailvehdoc'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     if (!info || info.avId !== avId || !info.messageId || !info.attachmentId || !info.plaque) { cleanUrl(); return; }
     try { sessionStorage.removeItem('fp_gmailvehdoc'); } catch (e) {}

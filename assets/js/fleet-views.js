@@ -261,7 +261,7 @@
     window.__ulysImportConsoCsv = async function (csvText) {
       const pc = parseUlysCsv(String(csvText || ''));
       if (pc.error) return { error: pc.error };
-      let soc = (FP.activeSociete ? FP.activeSociete() : 'PXP') || 'PXP';
+      let soc = FP.activeSociete() || 'PXP';
       if (soc === '__all__') soc = 'PXP';   // vue CEO « toutes sociétés » → rattacher à PXP (règle canonique), jamais écrire '__all__'
       let okC = 0, okTx = 0, koTx = 0;
       for (const c of (pc.rows || [])) {

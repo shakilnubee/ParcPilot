@@ -14,7 +14,7 @@ const CACHE = 'parcpilot-v20261224a';
 // (ils sont partagés par toutes les pages et déjà mis en cache dès la 1ʳᵉ navigation en ligne).
 // allSettled + cache:'reload' : un échec (page absente / réseau) ne bloque JAMAIS l'installation.
 const PRECACHE = [
-  './dashboard.html',
+  './dashboard.html', './chargement.html',
   './pages/vehicules.html', './pages/amendes.html', './pages/factures.html',
   './pages/conducteurs.html', './pages/notifications.html', './pages/contrats.html',
   './pages/statistiques.html', './pages/entretiens.html', './pages/sinistres.html',

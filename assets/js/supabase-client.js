@@ -15,34 +15,60 @@
   window.FP = window.FP || {};
   FP.supabase = client;
 
-  // ⚠️ MULTI-SOCIÉTÉS — purge des caches locaux liés à un TENANT (société) + à l'identité.
-  // Indispensable pour que, sur un navigateur PARTAGÉ (ex. la démo de Shakil puis la connexion d'un
-  // NOUVEAU CLIENT), le client suivant ne voie JAMAIS — même le temps d'un flash — les données de la
-  // société précédente (véhicules, amendes, factures, NOMS de conducteurs) figées dans le cache/profil
-  // du user précédent. Appelée à la connexion ET à la déconnexion, et en filet si l'id user change.
-  // NE touche PAS aux préférences per-appareil (mode sombre, densité, « se souvenir de moi »).
-  FP.purgeTenantCache = function () {
-    try {
-      // + fp_ctrl_ (caches Contrôle : conso/trouvailles → contiennent des NOMS de conducteurs = PII) :
-      // sur un poste partagé, ils ne doivent pas survivre à la déconnexion. On NE purge PAS fp_bak_
-      // (filet de restauration local des réglages — le supprimer effacerait des points de restauration).
-      const KILL = /^(fp_data_cache|fp_cond_cache|fp_docs_cache|fp_emprunts|fp_ctrl_|auto_flotte_settings|auto_flotte_vehicle_overrides|auto_flotte_leasing_contrats|fp_ulys_conso_done)/;
-      const drop = [];
-      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && KILL.test(k)) drop.push(k); }
-      drop.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-      ['fp_profile', 'fp_societe', 'fp_email', 'fp_data_cache', 'fp_nav_snap'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
-      // + viewState (fp_vs_*, sessionStorage : défilement + fiche ouverte mémorisés pour « revenir à sa place »).
-      // Sur un poste PARTAGÉ, ne doit pas survivre à la déconnexion : un autre utilisateur de la MÊME société ne
-      // doit pas retrouver la position / l'amende ouverte du précédent (la clé fp_vs_ est par société, pas par uid).
-      try { const ss = []; for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.indexOf('fp_vs_') === 0) ss.push(k); } ss.forEach(k => { try { sessionStorage.removeItem(k); } catch (e) {} }); } catch (e) {}
-      // ⚠️ ANTI-PERTE : on vide aussi le snapshot serveur EN MÉMOIRE des réglages. Sinon, après cette
-      // purge (cache localStorage vidé), un enregistrement compare des DÉFAUTS locaux à un snapshot
-      // encore plein → et réécrivait la config par les valeurs par défaut (nom de société, groupes,
-      // ordre sidebar…). En le remettant à null, tout enregistrement repart en mode « le serveur gagne,
-      // on ne comble que les trous » (cf. FP.settings._pushSettings). Rien ne peut plus être réinitialisé.
-      try { if (window.FP && FP.settings) { FP.settings._serverSnap = null; FP.settings._serverSnapSoc = null; } } catch (e) {}
-    } catch (e) {}
+  // ===== UNE PAGE = UN COMPTE + UNE SOCIÉTÉ =====
+  // Décidés tout en haut de la page par le script « pp-depart » (scripts/depart-page.inline.js), puis FIGÉS. Tout le
+  // code lit la société ICI (FP.activeSociete) : elle ne change JAMAIS pendant la vie de la page. Changer de société =
+  // ouvrir une autre page. '' = société inconnue → rien n'est lu, affiché ni enregistré (jamais de société « par défaut »).
+  const UID = window.__fpUid || '', SOC = window.__fpSoc || '';
+  const TOKEN = 'sb-tzjuptlzoywjeigmyfuj-auth-token';
+  const estCeo = (p) => !!p && p.is_admin === true && !p.societe;
+  const lireJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  FP.activeSociete = () => SOC;
+  // Choisit la société de la PROCHAINE page (l'appelant navigue ou recharge aussitôt). La page en cours garde la
+  // sienne : un enregistrement encore en route part donc toujours dans la société où il a été saisi.
+  FP.setActiveSociete = (s) => {
+    try { sessionStorage.setItem('fp_societe', s || ''); } catch (e) {}
+    try { localStorage.setItem('fp_societe', s || ''); } catch (e) {}
   };
+  // CEO avec plusieurs onglets sur des sociétés différentes : un lien ouvert dans un NOUVEL onglet s'ouvre dans la
+  // société de l'onglet d'où il vient (= celui que l'on est en train d'utiliser).
+  if (SOC) ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, () => {
+    try { if (sessionStorage.getItem('fp_societe') !== null && sessionStorage.getItem('fp_societe') !== SOC) return; if (localStorage.getItem('fp_societe') !== SOC) localStorage.setItem('fp_societe', SOC); } catch (e) {}
+  }, { capture: true, passive: true }));
+
+  // Efface tout ce que ce navigateur garde des données du compte (déconnexion, changement de compte). Source unique :
+  // window.__fpPurger (pp-depart), qui le fait aussi AVANT tout affichage quand un autre compte ouvre une page.
+  // Jamais effacé : la file des saisies pas encore envoyées (rangée par société, renvoyée à la prochaine ouverture).
+  FP.purgeTenantCache = function () {
+    try { if (window.__fpPurger) window.__fpPurger(); } catch (e) {}
+  };
+
+  // PAGE PÉRIMÉE : le compte — ou sa société — a changé dans un autre onglet. Cette page n'a plus le droit d'enregistrer
+  // (FP.persist et FP.settings s'arrêtent, les saisies en attente restent dans leur file) : on le dit, puis on repart.
+  FP.pagePerimee = function (raison) {
+    if (FP._perimee) return;
+    FP._perimee = raison;
+    if (raison === 'deconnecte') { document.documentElement.style.display = 'none'; window.location.replace(loginPath); return; }
+    const msg = raison === 'compte' ? 'Un autre compte s\'est connecté dans un autre onglet.' : 'La société ouverte a changé dans un autre onglet.';
+    const repartir = () => window.location.reload();
+    try { FP.alert(msg + '\n\nCette page va se recharger pour n\'afficher que ses données.', { okText: 'Recharger' }).then(repartir, repartir); } catch (e) { repartir(); }
+  };
+  const uidStocke = () => { const t = lireJson(TOKEN); return (t && t.user && t.user.id) || ''; };
+  function verifierIdentite() {
+    if (!UID || FP._sortie) return;
+    const u = uidStocke();
+    if (u !== UID) return FP.pagePerimee(u ? 'compte' : 'deconnecte');
+    const p = lireJson('fp_profile');
+    if (p && p.uid === UID && SOC && !estCeo(p) && (p.societe || '') !== SOC) FP.pagePerimee('societe');
+  }
+  window.addEventListener('storage', (e) => { if (e.key === TOKEN || e.key === 'fp_profile' || e.key === null) verifierIdentite(); });
+  // Page ressortie telle quelle de la mémoire du navigateur (bouton Précédent) : même contrôle, et si l'onglet est
+  // passé à une autre société entre-temps, on recharge — un onglet n'affiche qu'une société à la fois.
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    verifierIdentite();
+    try { const s = sessionStorage.getItem('fp_societe'); if (!FP._perimee && SOC && s && s !== SOC && estCeo(lireJson('fp_profile'))) window.location.reload(); } catch (err) {}
+  });
 
   // Envoi d'e-mail via l'Edge Function 'send-email' (la clé Resend reste SECRÈTE côté serveur).
   // Rejette si la fonction n'est pas (encore) déployée → l'appelant peut alors se replier sur Gmail.
@@ -133,9 +159,11 @@
       // Déconnexion : plus d'ancienne transition « hyperspace » — on redirige vers login.html
       // où la scène d'orage joue un DÉLUGE d'éclairs (drapeau fp_logout_burst lu au chargement).
       try { sessionStorage.setItem('fp_logout_burst', '1'); } catch (e) {}
-      // Purge tenant : le prochain compte connecté sur ce navigateur ne doit hériter d'aucune donnée.
-      try { if (FP.purgeTenantCache) FP.purgeTenantCache(); } catch (e) {}
-      try { localStorage.removeItem('fp_last_uid'); } catch (e) {}
+      // Envoie d'abord ce qui attend encore, puis efface les données du compte de ce navigateur. `_sortie` : en
+      // quittant la page, plus rien ne doit être réécrit (avant, la copie des listes revenait juste après la purge).
+      try { if (FP.persist && FP.persist.pendingCount() > 0) await Promise.race([FP.persist.flush(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
+      FP._sortie = true;
+      try { FP.purgeTenantCache(); } catch (e) {}
       try { await client.auth.signOut(); } catch (e) {}
       setTimeout(function () { window.location.href = loginPath; }, 120);
     },
@@ -157,24 +185,9 @@
     },
   };
 
-  // Si "Se souvenir de moi" n'était pas coché ET que le navigateur a été fermé entre-temps,
-  // on nettoie la session pour forcer une reconnexion (sessionStorage est vidé à la fermeture).
-  const rememberMe = localStorage.getItem('fp_remember_me') === '1';
-  const sessionAlive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!rememberMe && !sessionAlive) {
-    // L'utilisateur ne voulait pas être mémorisé, et c'est une nouvelle session navigateur
-    localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token');
-  }
-  // Marqueur pour cette session navigateur (sera vidé à la fermeture)
-  sessionStorage.setItem('fp_session_alive', '1');
-
-  // Auto-redirect vers login.html si pas connecté (sauf sur login.html ou index.html)
-  const path = window.location.pathname;
-  const isLoginPage = path.endsWith('login.html');
-  const isLandingPage = path.endsWith('index.html') || path === '/' || path.endsWith('/fleet-app/');
-  if (!isLoginPage && !isLandingPage) {
-    FP.auth.requireAuth();
-  }
+  // Pas de session valable (jeton refusé par le serveur) → connexion. L'absence de session est déjà traitée en haut
+  // de la page (pp-depart), avant tout affichage.
+  if (UID) FP.auth.requireAuth();
 
   // ===== Mappings snake_case ↔ camelCase =====
   // Le cas général : snake_case → camelCase par split-_ + capitalize.
@@ -226,42 +239,37 @@
     return v;
   }
 
-  // ===== Multi-sociétés (étiquette "societe" par ligne) =====
-  // Société active = celle affichée par l'admin. Par défaut "PXP" (= comportement actuel).
-  function activeSociete() { try { return localStorage.getItem('fp_societe') || 'PXP'; } catch (e) { return 'PXP'; } }
-  // Filtre des lignes selon la société active ('__all__' = tout afficher). Une ligne
-  // sans étiquette est considérée comme "PXP" (rétro-compatible avec les données existantes).
-  function filterSociete(rows) {
-    const s = activeSociete();
-    if (s === '__all__') return rows;
-    return (rows || []).filter(r => (r.societe || 'PXP') === s);
-  }
-  // Étiquette une nouvelle ligne avec la société active — UNIQUEMENT si on n'est pas sur "PXP"
-  // (ainsi, tant qu'on reste sur PXP, on n'envoie rien de nouveau → aucun risque avant la migration SQL).
-  function stampSociete(row, pinOverride) {
-    // ⚠️ FILE HORS-LIGNE (anti-fuite inter-sociétés) — quand une écriture a été ENFILÉE dans une société
-    // puis rejouée APRÈS un changement de société (FP.persist.flush), la société de destination a été
-    // DÉCIDÉE à l'enfilement et passée ici en `pinOverride` : on l'applique telle quelle sans relire la
-    // société active (qui a pu changer). `null` = PXP décidé → aucune étiquette (comportement PXP inchangé).
-    if (pinOverride !== undefined) {
-      if (pinOverride == null || pinOverride === '__all__') return row;
-      return (row && row.societe == null) ? { ...row, societe: pinOverride } : row;
-    }
-    // ⚠️ ISOLATION IMPORT — si un import est EN COURS (FP.importScope a figé une société de destination),
-    // on étiquette avec CETTE société figée, même si l'utilisateur a basculé sur une autre entre-temps
-    // (autre onglet, localStorage partagé). Hors import, comportement inchangé = société active.
-    // Pendant un import on étiquette AUSSI pour PXP (pin explicite) → immunité totale au changement de
-    // société ; filterSociete traite `null` et `'PXP'` à l'identique, donc aucune régression d'affichage.
-    let pin = null;
-    try { if (window.FP && FP.importScope && FP.importScope.current()) pin = FP.importScope.current(); } catch (e) {}
-    if (pin) {
-      if (row && row.societe == null && pin !== '__all__') return { ...row, societe: pin };
-      return row;
-    }
-    const s = activeSociete();
-    if (row && row.societe == null && s && s !== 'PXP' && s !== '__all__') return { ...row, societe: s };
-    return row;
-  }
+  // ===== Multi-sociétés (étiquette « societe » par ligne) =====
+  // Lignes d'avant le multi-sociétés : sans étiquette = PXP, la seule société d'alors (même règle que la base :
+  // COALESCE(societe, 'PXP')). Ce n'est PAS une société de secours : on n'enregistre plus jamais de ligne sans étiquette.
+  FP.societeDe = (ligne) => (ligne && ligne.societe) || 'PXP';
+  // Lignes de la société de la page. Le filtre est posé DANS LA REQUÊTE : le CEO a le droit de lire (et d'écrire) dans
+  // toutes les sociétés, la base seule ne l'arrêterait pas. Vaut aussi pour les modifications et les suppressions.
+  FP.deLaSociete = (q) => SOC === 'PXP' ? q.or('societe.is.null,societe.eq.PXP') : q.eq('societe', SOC);
+  const surLaSociete = (table, q) => table === 'app_settings' ? q : FP.deLaSociete(q);
+  // Deuxième barrière, à la réception.
+  function filterSociete(rows) { return SOC ? (rows || []).filter((r) => FP.societeDe(r) === SOC) : []; }
+  // Identifiants FABRIQUÉS à partir du contenu (clé « prénom-nom » d'un conducteur, n° de facture ou de relevé) : deux
+  // sociétés peuvent fabriquer le même, or un identifiant est unique dans TOUTE la base. Pour une société autre que PXP
+  // (la première : ses lignes existent déjà), la base reçoit « identifiant@société ». L'application ne voit jamais ce
+  // suffixe : il est posé et retiré ICI, nulle part ailleurs.
+  const ID_FABRIQUE = new Set(['conducteurs', 'factures', 'total_conso', 'total_conso_tx', 'ulys_conso']);
+  const suffixe = (table, soc) => (ID_FABRIQUE.has(table) && soc && soc !== 'PXP') ? '@' + soc : '';
+  const idBase = (table, id, soc) => { const x = suffixe(table, soc || SOC); return (x && id != null && !String(id).endsWith(x)) ? id + x : id; };
+  const pourAppli = (table, ligne) => {
+    const x = suffixe(table, SOC), cle = pkColumn(table);
+    if (x && ligne && typeof ligne[cle] === 'string' && ligne[cle].endsWith(x)) ligne[cle] = ligne[cle].slice(0, -x.length);
+    return ligne;
+  };
+  // Ligne prête à enregistrer : étiquetée (société explicite de la ligne > société décidée à la saisie > société de la page).
+  const pourBase = (table, row, pin) => {
+    const snake = toDb(row), cle = pkColumn(table);
+    if (table === 'app_settings') return snake;
+    if (snake.societe == null) snake.societe = pin || SOC;
+    if (snake[cle] != null) snake[cle] = idBase(table, snake[cle], snake.societe);
+    return snake;
+  };
+  const SANS_SOCIETE = { message: 'Société inconnue : enregistrement refusé. Recharge la page.', code: 'PP001' };
 
   // ⚠️ ANTI-PERTE — écriture RÉSILIENTE à une colonne inconnue (schéma en retard sur le code).
   // Bug vécu : le code enregistrait `immatriculation` dans `amendes`, mais la colonne n'existait pas
@@ -302,42 +310,23 @@
   const PK_BY_TABLE = { conducteurs: 'key', edl_signatures: 'token' };
   function pkColumn(table) { return PK_BY_TABLE[table] || 'id'; }
 
-  // Récupère TOUTES les lignes d'une table en PAGINANT. PostgREST/Supabase plafonne une réponse à
-  // ~1000 lignes : sans pagination, au-delà de 1000 factures/amendes les totaux (coûts, TVA, TCO)
-  // seraient SILENCIEUSEMENT tronqués. On boucle par pages de 1000 via .range() jusqu'à la dernière
-  // page (renvoie < 1000). Comportement identique tant qu'une table tient sous 1000 lignes.
-  async function fetchAllRows(table, orderCol) {
-    const PAGE = 1000;
+  // LECTURE d'une table, société de la page seulement, TOUTES les lignes : la base plafonne une réponse à 1000 lignes, on
+  // boucle par pages, toujours triées (sans tri, une ligne peut manquer ou revenir deux fois d'une page à l'autre).
+  // `applyFilters(q)` ajoute des filtres, `orderCol` change le tri, `cols` limite les colonnes. Renvoie { data, error }.
+  // À utiliser partout plutôt qu'un `FP.supabase.from(t).select()` direct. opts.toutes : toutes les sociétés, lignes
+  // brutes (sauvegarde complète du CEO, et rien d'autre).
+  FP.selectAllPaged = async function (table, applyFilters, orderCol, cols, opts) {
+    const PAGE = 1000, toutes = !!(opts && opts.toutes);
     let from = 0, out = [];
-    for (;;) {
-      let q = client.from(table).select('*');
-      if (orderCol) q = q.order(orderCol, { ascending: true });
-      const res = await q.range(from, from + PAGE - 1);
-      if (res.error) return { data: null, error: res.error };
-      const rows = res.data || [];
-      out = out.concat(rows);
-      if (rows.length < PAGE) break; // dernière page atteinte
-      from += PAGE;
-    }
-    return { data: out, error: null };
-  }
-
-  // ⚠️ HELPER CANONIQUE — lecture PAGINÉE d'une table AVEC filtres (évite le cap SILENCIEUX de 1000
-  // lignes de Supabase). `applyFilters(qb)` reçoit le query-builder (après .select('*')) pour poser des
-  // .gte/.eq/etc. `orderCol` (obligatoire pour une pagination fiable) trie de façon stable.
-  // À utiliser PARTOUT à la place d'un `FP.supabase.from(t).select('*')…` brut sur une grosse table
-  // (total_conso_tx, factures…), sinon les lignes au-delà de 1000 sont perdues en silence.
-  FP.selectAllPaged = async function (table, applyFilters, orderCol, cols) {
-    const PAGE = 1000;
-    let from = 0, out = [];
+    if (!SOC && !toutes) return { data: [], error: null };
     for (;;) {
       let q = client.from(table).select(cols || '*');
-      if (typeof applyFilters === 'function') { const q2 = applyFilters(q); if (q2) q = q2; }
-      if (orderCol) q = q.order(orderCol, { ascending: true });
-      const res = await q.range(from, from + PAGE - 1);
+      if (!toutes) q = surLaSociete(table, q);
+      if (typeof applyFilters === 'function') q = applyFilters(q) || q;
+      const res = await q.order(orderCol || pkColumn(table), { ascending: true }).range(from, from + PAGE - 1);
       if (res.error) return { data: out, error: res.error };
       const rows = res.data || [];
-      out = out.concat(rows);
+      out = out.concat(toutes ? rows : rows.map((r) => pourAppli(table, r)));
       if (rows.length < PAGE) break;
       from += PAGE;
     }
@@ -351,11 +340,11 @@
       // Tri explicite par id : sans ça, PostgreSQL renvoie les lignes dans l'ordre
       // du tas (heap), et toute ligne modifiée passe en dernier → ordre instable.
       const [v, a, f, c, iv] = await Promise.all([
-        fetchAllRows('vehicules', 'id'),
-        fetchAllRows('amendes', 'id'),
-        fetchAllRows('factures', 'id'),
-        fetchAllRows('conducteurs', null),
-        fetchAllRows('interventions', 'id'),   // entretien SANS facture ; NON bloquant (table récente : absente en prod avant migration → [])
+        FP.selectAllPaged('vehicules'),
+        FP.selectAllPaged('amendes'),
+        FP.selectAllPaged('factures'),
+        FP.selectAllPaged('conducteurs'),
+        FP.selectAllPaged('interventions'),    // entretien SANS facture ; NON bloquant
       ]);
       const errors = [v.error, a.error, f.error].filter(Boolean); // conducteurs/interventions non bloquants
       if (errors.length) {
@@ -368,57 +357,62 @@
         factures:  filterSociete((f.data || []).map(toClient)),
         // ⚠️ conducteurs = requête NON bloquante : en cas d'erreur (blip réseau sur CETTE table seule), on
         // renvoie null (PAS []) → l'appelant ne doit PAS écraser les conducteurs déjà chargés par un tableau
-        // vide (sinon disparition en mémoire + cache, bug « 46 → 0 »). Les gardes Array.isArray + _writeDataCache
+        // vide (sinon disparition en mémoire + cache, bug « 46 → 0 »). Les gardes Array.isArray + ecrireCopie
         // (repli sur window.FP_DATA) préservent l'existant.
         conducteurs: c.error ? null : filterSociete((c.data || []).map(toClient)),
-        // interventions (entretien inclus leasing, sans facture) : non bloquant ; table absente / erreur → [].
-        interventions: iv.error ? [] : filterSociete((iv.data || []).map(toClient)),
+        // interventions (entretien inclus leasing, sans facture) : non bloquant, même règle (erreur → null, on garde l'existant).
+        interventions: iv.error ? null : filterSociete((iv.data || []).map(toClient)),
       };
     },
 
-    /** Met à jour partiellement une ligne. Renvoie { error } si échec. */
+    /** Met à jour partiellement une ligne de la société de la page. Renvoie { error } si échec. */
     async update(table, id, fields) {
-      const snake = toDb(fields);
-      const res = await writeResilient(table, snake, p => client.from(table).update(p).eq(pkColumn(table), id));
+      if (!SOC) return { data: null, error: SANS_SOCIETE };
+      const res = await writeResilient(table, toDb(fields), p => surLaSociete(table, client.from(table).update(p)).eq(pkColumn(table), idBase(table, id)));
       if (res.error) console.error(`[FP.db.update ${table}#${id}]`, res.error);
       return res;
     },
 
-    /** Insère une nouvelle ligne. */
+    /** Insère une nouvelle ligne (la base refuse si l'identifiant existe déjà : jamais d'écrasement). */
     async insert(table, row, pinOverride) {
-      const snake = toDb(table === 'app_settings' ? row : stampSociete(row, pinOverride));
+      const snake = pourBase(table, row, pinOverride);
+      if (table !== 'app_settings' && !snake.societe) return { data: null, error: SANS_SOCIETE };
       const res = await writeResilient(table, snake, p => client.from(table).insert(p));
       if (res.error) console.error(`[FP.db.insert ${table}]`, res.error);
       return res;
     },
 
-    /** Lit toutes les lignes d'une table (converties en camelCase). */
+    /** Lit toutes les lignes d'une table pour la société de la page (converties en camelCase). */
     async select(table) {
-      // Trier par la VRAIE clé primaire (conducteurs → "key", sinon "id") : sinon un ORDER BY id
-      // sur une table sans colonne "id" renvoyait un 400 (visible dans la console) avant le repli.
-      let res = await fetchAllRows(table, pkColumn(table)); // paginé (évite la troncature > 1000 lignes)
-      // Filet de sécurité : si malgré tout le tri échoue (colonne absente), on réessaie sans tri.
-      if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
-        res = await fetchAllRows(table, null);
-      }
+      const res = await FP.selectAllPaged(table);
       if (res.error) { console.error(`[FP.db.select ${table}]`, res.error); return { data: [], error: res.error }; }
       return { data: filterSociete((res.data || []).map(toClient)), error: null };
     },
 
     /** Insère ou met à jour (upsert) une ligne par sa clé primaire. */
     async upsert(table, row, pinOverride) {
-      const snake = toDb(table === 'app_settings' ? row : stampSociete(row, pinOverride));
+      const snake = pourBase(table, row, pinOverride);
+      if (table !== 'app_settings' && !snake.societe) return { data: null, error: SANS_SOCIETE };
       // Conflit sur la VRAIE clé primaire (ex. conducteurs → 'key', sinon 'id')
       const res = await writeResilient(table, snake, p => client.from(table).upsert(p, { onConflict: pkColumn(table) }));
       if (res.error) console.error(`[FP.db.upsert ${table}]`, res.error);
       return res;
     },
 
-    /** Supprime une ligne par sa clé primaire (id, ou `key` pour conducteurs). */
+    /** Supprime une ligne de la société de la page par sa clé primaire (id, ou `key` pour conducteurs). */
     async delete(table, id) {
-      const res = await client.from(table).delete().eq(pkColumn(table), id);
+      if (!SOC) return { data: null, error: SANS_SOCIETE };
+      const res = await surLaSociete(table, client.from(table).delete()).eq(pkColumn(table), idBase(table, id));
       if (res.error) console.error(`[FP.db.delete ${table}#${id}]`, res.error);
       return res;
+    },
+
+    /** La ligne de la base qui porte déjà l'identifiant de `row` (data null si aucune), quelle que soit sa société. */
+    async ligne(table, row) {
+      const snake = pourBase(table, row || {}), cle = pkColumn(table);
+      if (snake[cle] == null) return { data: null, error: null };
+      const r = await client.from(table).select('*').eq(cle, snake[cle]).maybeSingle();
+      return { data: r.data ? pourAppli(table, toClient(r.data)) : null, error: r.error || null };
     },
   };
   FP._clientLoaded = true; // marqueur : supabase-client.js a bien fini de s'initialiser
@@ -449,224 +443,161 @@
          + '#' + f(d.interventions, ['id','immat','date','km','garage','travaux','revision','pneus','typeEntretien','source','docUrl']);
   }
 
-  // Écrit le cache local des dernières données live (affichage initial de la prochaine page → zéro « flash »).
-  // Repli progressif si le quota est dépassé (véhicules+amendes+conducteurs, puis amendes+conducteurs).
-  function _writeDataCache(data) {
-    const CK = window.FP_CACHE_KEY || 'fp_data_cache_v4';
-    // ⚠️ Une table en échec (ex. conducteurs null) ne doit JAMAIS vider le cache : on retombe sur les
-    // données déjà en mémoire (window.FP_DATA) pour cette table — jamais un tableau vide issu d'une erreur.
-    const D = window.FP_DATA || {};
-    const pick = (k) => Array.isArray(data && data[k]) ? data[k] : (Array.isArray(D[k]) ? D[k] : []);
-    const veh = pick('vehicules'), amd = pick('amendes'), fac = pick('factures'), cond = pick('conducteurs'), itv = pick('interventions');
-    try { localStorage.removeItem('fp_data_cache'); } catch (e0) {}
+  // ===== Copie locale des listes (premier affichage de chaque page) — SOURCE UNIQUE =====
+  // Rangée PAR SOCIÉTÉ. La marque « ::ok » (= le compte) n'est posée que si TOUTES les listes ont été écrites : sans
+  // elle, la page suivante passe par chargement.html au lieu de démarrer sur des listes incomplètes.
+  const LISTES = ['vehicules', 'amendes', 'factures', 'conducteurs', 'interventions'];
+  window.FP_CACHE_KEY = 'fp_data_cache_v4_' + SOC;
+  window.FP_DATA = (function depart() {
+    const c = SOC ? lireJson(window.FP_CACHE_KEY) : null, d = {};
+    FP._listesAbsentes = LISTES.filter((k) => !(c && Array.isArray(c[k])));   // listes pas encore connues de cette page
+    LISTES.forEach((k) => { d[k] = filterSociete(c && Array.isArray(c[k]) ? c[k] : []); });
+    return d;
+  })();
+  // Mémoire du navigateur pleine : on libère d'abord ce qui existe ailleurs — anciennes versions locales des réglages
+  // (doublées par l'historique du serveur) et copies d'autres sociétés. Jamais la file des saisies en attente.
+  FP.allegerMemoire = function () {
     try {
-      // ⚠️ Audit 14/12 : inclure `interventions` (entretien inclus leasing) dans le cache, sinon les
-      // valeurs dérivées (dernière révision/km/pneus) démarraient vides puis « sautaient » à chaque
-      // navigation. Reste non bloquant : table absente/erreur → [] (ne vide jamais les 4 principales).
-      localStorage.setItem(CK, JSON.stringify({ vehicules: veh, amendes: amd, factures: fac, conducteurs: cond, interventions: itv }));
-    } catch (e) {
-      try { localStorage.setItem(CK, JSON.stringify({ vehicules: veh, amendes: amd, conducteurs: cond })); }
-      catch (e2) { try { localStorage.setItem(CK, JSON.stringify({ amendes: amd, conducteurs: cond })); } catch (e3) {} }
-    }
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i) || '';
+        if (k.indexOf('fp_bak_') === 0) { const l = lireJson(k); if (Array.isArray(l) && l.length > 2) localStorage.setItem(k, JSON.stringify(l.slice(0, 2))); }
+        else if (/^(fp_data_cache_v4_|fp_ctrl_|fp_docs_cache|fp_cond_cache)/.test(k) && k.indexOf('_' + SOC) < 0) localStorage.removeItem(k);
+      }
+    } catch (e) {}
+  };
+  // Une copie n'a pas pu être rangée : la page suivante démarre quand même (elle lira la base), sans repasser en boucle
+  // par la page de chargement.
+  const sansCopie = () => { try { sessionStorage.setItem('fp_sans_cache', UID + '|' + SOC); } catch (e) {} };
+  function ecrireCopie(data) {
+    if (!SOC || FP._sortie || FP._perimee) return;
+    // Une liste jamais reçue n'écrase JAMAIS la copie existante par du vide (page quittée avant l'arrivée des données).
+    if (FP._listesAbsentes.length) return;
+    const CK = window.FP_CACHE_KEY, D = window.FP_DATA || {}, copie = {};
+    LISTES.forEach((k) => { copie[k] = Array.isArray(data && data[k]) ? data[k] : (D[k] || []); });
+    const poser = (o, complet) => { localStorage.removeItem(CK + '::ok'); localStorage.setItem(CK, JSON.stringify(o)); if (complet) localStorage.setItem(CK + '::ok', UID); };
+    try { poser(copie, true); return; } catch (e) { FP.allegerMemoire(); }
+    try { poser(copie, true); return; } catch (e) {}
+    // Toujours trop gros : on garde l'essentiel (sans les factures) et la page suivante démarre quand même.
+    sansCopie();
+    try { const { factures, ...reste } = copie; poser(reste, false); } catch (e) { try { localStorage.removeItem(CK); } catch (e2) {} }
+  }
+  FP.refreshDataCache = () => { try { ecrireCopie(window.FP_DATA); } catch (e) {} };
+
+  // ===== Lecture de la base, puis mise à jour de la page =====
+  // La page est « construite » quand tous ses scripts ont tourné ET que ses écouteurs DOMContentLoaded sont passés.
+  // Rien de ce qui arrive de la base n'est appliqué avant : sinon app.js (plus gros) n'est pas encore là — les
+  // réglages étaient alors rangés au mauvais endroit et l'enregistrement suivant écrasait ceux de la société —, et la
+  // page manquait l'événement « fp:data-ready » (elle restait figée sur ses valeurs de départ).
+  const pageConstruite = new Promise((res) => {
+    const fin = () => setTimeout(res, 0);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fin, { once: true }); else fin();
+  });
+  // `bubbles` : l'événement est émis sur document ; sans ça, les écouteurs posés sur window n'étaient jamais appelés.
+  const annoncer = (detail) => { try { document.dispatchEvent(new CustomEvent('fp:data-ready', { detail, bubbles: true })); } catch (e) {} };
+  // Une re-synchro ne redessine pas la page sous les doigts de quelqu'un qui est en train de saisir : on attend.
+  const saisieEnCours = () => {
+    const a = document.activeElement;
+    if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !/^(checkbox|radio|button|submit|search)$/.test(a.type || '')) return true;
+    return [...document.querySelectorAll('.modal-backdrop, .drawer-backdrop, .fp-dlg-backdrop, .drawer.open, [role="dialog"]')].some((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0');
+  };
+  const annoncerQuandLibre = (detail, essais) => { if ((essais || 0) < 150 && saisieEnCours()) setTimeout(() => annoncerQuandLibre(detail, (essais || 0) + 1), 2000); else annoncer(detail); };
+
+  // La base a-t-elle été LUE dans cette page (listes ET réglages de la société) ? Feu vert obligatoire de tout
+  // traitement AUTOMATIQUE qui enregistre (reprise « une seule fois », semis, tâches auto, synchro…) : avant, il
+  // travaillerait sur une copie périmée et enregistrerait — ou effacerait — à tort.
+  FP.baseLue = () => !!(FP.depart && FP.depart.donnees && FP.depart.reglages && !FP._perimee && !window.__fpChargement);
+  FP.quandBaseLue = (fn) => { FP.dbReady.then(() => { if (FP.baseLue()) fn(); else document.addEventListener('fp:data-ready', function f() { if (FP.baseLue()) { document.removeEventListener('fp:data-ready', f); fn(); } }); }); };
+
+  const lireTables = () => pageConstruite.then(() => (FP.projections ? FP.projections.charger(client, SOC).catch(() => null) : null));
+  // { lu: true, data } (data null = société sans réglages) ; { lu: false } = lecture en échec → on garde l'existant.
+  async function lireReglages() {
+    try {
+      const r = await client.from('app_settings').select('data').eq('id', SOC).maybeSingle();
+      if (!r || r.error) return { lu: false };
+      return { lu: true, data: (r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null };
+    } catch (e) { return { lu: false }; }
+  }
+  // Range les réglages reçus (chargement ET re-synchro — source unique) : écritures en attente ré-appliquées, tables
+  // dédiées projetées, copie locale marquée société + compte, repère de fusion. Renvoie true si quelque chose a changé.
+  function rangerReglages(data, tables) {
+    const avant = FP.settings._readLocal();
+    let r = _reconcileServerSettings(data, avant, SOC);
+    try { if (FP.projections) r = FP.projections.projeter(r, tables, SOC); } catch (e) {}
+    const apres = JSON.stringify(r), canon = (o) => FP.elementsReglages.canon(o);
+    // La base renvoie les champs dans un autre ordre que celui d'ici : ce n'est pas un changement.
+    let change = avant !== apres; if (change) { try { change = canon(JSON.parse(avant)) !== canon(r); } catch (e) {} }
+    FP.settings._ecrireLocal(apres);
+    if (FP.settings._mem !== null) sansCopie();
+    if (!change) return false;
+    if (FP.history) FP.history.oublier();                         // « Annuler » ne doit jamais défaire ce qu'un autre appareil a saisi
+    try { FP.settings.applyTheme(); FP.applyCustomNavLabels(); FP.applyNavOrder(); FP.applyNavVisibility(); FP.applyCustomTexts(); } catch (e) {}
+    return true;
+  }
+  function rangerDonnees(data) {
+    // Écritures locales encore EN FILE ré-appliquées sur les données fraîches (sinon un élément supprimé « revient »).
+    try { if (FP.persist && FP.persist.applyTo) FP.persist.applyTo(data); } catch (e) {}
+    if (FP.normalizeVehicleNames) FP.normalizeVehicleNames(data.vehicules);
+    const change = _fpDataSig(window.FP_DATA) !== _fpDataSig(data);
+    LISTES.forEach((k) => { if (Array.isArray(data[k])) { replaceArrayInPlace(window.FP_DATA[k], data[k]); FP._listesAbsentes = FP._listesAbsentes.filter((x) => x !== k); } });
+    if (change && FP.history) FP.history.oublier();
+    ecrireCopie(data);
+    return change;
   }
 
-  // ===== Loader async qui remplace les données dans window.FP_DATA =====
-  FP.dbReady = (async function loadDataFromSupabase() {
-    // S'assurer que window.FP_DATA existe avec les bonnes propriétés (sinon créer)
-    window.FP_DATA = window.FP_DATA || { vehicules: [], amendes: [], factures: [], conducteurs: [] };
-    if (!Array.isArray(window.FP_DATA.vehicules)) window.FP_DATA.vehicules = [];
-    if (!Array.isArray(window.FP_DATA.amendes))   window.FP_DATA.amendes   = [];
-    if (!Array.isArray(window.FP_DATA.factures))  window.FP_DATA.factures  = [];
-    if (!Array.isArray(window.FP_DATA.conducteurs)) window.FP_DATA.conducteurs = [];
-    if (!Array.isArray(window.FP_DATA.interventions)) window.FP_DATA.interventions = [];
+  // Le compte et SA société, confirmés par le serveur. Renvoie false si la page doit repartir (rien n'est alors appliqué).
+  async function confirmerIdentite(pageOuverte) {
+    let u = null;
+    try { const { data: { session } } = await client.auth.getSession(); u = session && session.user; } catch (e) {}
+    if (!u) return true;                                          // hors ligne, ou requireAuth() s'en occupe
+    if (u.id !== UID) { FP.pagePerimee('compte'); return false; }
+    try { const em = String(u.email || '').toLowerCase(); localStorage.setItem('fp_email', em); FP.userEmail = em; } catch (e) {}
+    let pr = null; try { pr = await client.from('profiles').select('societe,is_admin,role').eq('id', u.id).maybeSingle(); } catch (e) {}
+    if (!pr || pr.error || !pr.data) return true;                 // profil illisible (réseau) → on garde celui déjà connu
+    const avant = lireJson('fp_profile'), p = { uid: UID, societe: pr.data.societe || null, is_admin: pr.data.is_admin === true, role: pr.data.role || null };
+    try { localStorage.setItem('fp_profile', JSON.stringify(p)); } catch (e) {}
+    FP.profile = p;
+    // La page n'a pas été ouverte dans la bonne société (compte déplacé, 1re page après connexion) → on repart, sans
+    // rien appliquer. Anti-boucle : au 3e essai en 20 s, on s'arrête (la page de chargement l'explique).
+    let choisie = ''; try { choisie = sessionStorage.getItem('fp_societe') || localStorage.getItem('fp_societe') || ''; } catch (e) {}
+    const neutre = /mes-societes\.html$/.test(location.pathname);  // page du CEO, sans société ouverte
+    const attendue = estCeo(p) ? (SOC || (neutre ? '' : choisie)) : (p.societe || '');
+    if (attendue === SOC && (!avant || estCeo(avant) === estCeo(p))) return true;
+    if (pageOuverte) { FP.pagePerimee('societe'); return false; }  // quelqu'un s'en sert : on le dit avant de recharger
+    let L = []; try { L = (JSON.parse(sessionStorage.getItem('fp_relances') || '[]')).filter((x) => Date.now() - x < 20000); } catch (e) {}
+    if (L.length >= 3) return true;
+    try { sessionStorage.setItem('fp_relances', JSON.stringify(L.concat(Date.now()))); } catch (e) {}
+    FP._sortie = true;
+    window.location.reload();
+    return false;
+  }
 
-    // Profil multi-société : récupère la société de l'utilisateur + s'il est super-admin.
-    // Un CLIENT (non-admin) est verrouillé sur SA société (le filtre + l'étiquetage suivent),
-    // AVANT de charger les données. (La base, via la RLS, ne renvoie de toute façon que SA société.)
-    try {
-      const { data: { session } } = await client.auth.getSession();
-      const u = session && session.user;
-      if (u) {
-        // 🔒 FILET MULTI-SOCIÉTÉS : si l'utilisateur connecté a CHANGÉ depuis la dernière fois sur ce
-        // navigateur (autre compte / autre société), on PURGE tout cache tenant AVANT de continuer —
-        // évite qu'un client hérite des données du précédent (le login purge déjà, ceci couvre les
-        // reconnexions auto « se souvenir de moi » et tout changement de session hors login.html).
-        try {
-          const prevUid = localStorage.getItem('fp_last_uid');
-          if (prevUid && prevUid !== u.id) {
-            if (FP.purgeTenantCache) FP.purgeTenantCache();
-            // 🔒 SÉCURITÉ : changement de compte sur ce navigateur → on PURGE le profil de droits en cache
-            // (fp_profile) AVANT de lire celui du nouveau compte. Sinon le profil (rôle / is_admin) du compte
-            // précédent survivait → un Gestionnaire pouvait hériter des droits CEO du compte utilisé juste
-            // avant (outils propriétaire, sélecteur multi-sociétés, config). Fail-closed : sans profil
-            // confirmé, l'UI sensible reste masquée jusqu'à la lecture du bon profil.
-            try { localStorage.removeItem('fp_profile'); } catch (e2) {}
-            FP.profile = null;
-          }
-          localStorage.setItem('fp_last_uid', u.id);
-        } catch (e) {}
-        // Mémorise l'e-mail de connexion (sert au gating de l'onglet privé « JIS », CEO only).
-        try { const em = String(u.email || '').toLowerCase(); localStorage.setItem('fp_email', em); FP.userEmail = em; } catch (e) {}
-        const pr = await client.from('profiles').select('societe,is_admin,role').eq('id', u.id).maybeSingle();
-        if (pr && pr.data) {
-          FP.profile = pr.data;
-          try { localStorage.setItem('fp_profile', JSON.stringify(pr.data)); } catch (e) {}
-          // ⚠️ Verrou société : tout compte qui n'est PAS un CEO confirmé (is_admin !== true) est
-          // verrouillé sur SA société (avant : `=== false` strict → un is_admin NULL restait délié et
-          // pouvait afficher une autre société). Seul le CEO (is_admin === true) peut basculer / voir __all__.
-          if (pr.data.is_admin !== true && pr.data.societe) {
-            try { localStorage.setItem('fp_societe', pr.data.societe); } catch (e) {}
-          }
-          // Recalcule la CLÉ DE CACHE avec la vraie société résolue : sinon les données live seraient
-          // écrites sous la clé figée au chargement (défaut PXP) → contamination croisée entre sociétés.
-          try {
-            const soc = (pr.data.is_admin !== true && pr.data.societe) ? pr.data.societe : (localStorage.getItem('fp_societe') || 'PXP');
-            window.FP_CACHE_KEY = 'fp_data_cache_v4_' + soc;
-          } catch (e) {}
-        }
-      }
-    } catch (e) { /* table profiles absente / hors-ligne : on garde le comportement admin */ }
-
-    // ⚡ PERF : la requête app_settings (réglages société) ne dépend QUE du profil (déjà résolu
-    // ci-dessus), pas des données. On la lance EN PARALLÈLE de loadAll au lieu d'attendre après —
-    // économise un aller-retour réseau séquentiel (latence mobile) avant d'appliquer thème/réglages.
-    let _settingsPromise = null, _tablesPromise = null, _sid = 'PXP';
-    try {
-      _sid = (FP.settings && FP.settings._dbId) ? FP.settings._dbId() : 'PXP';
-      // Données de travail en TABLES DÉDIÉES (congés, affectations… cf. FP.projections) : lues en parallèle,
-      // puis projetées dans les réglages ci-dessous. Une table illisible → sa copie de transition est gardée.
-      // ⚠️ Sur plusieurs pages, ce fichier est chargé AVANT app.js (qui définit FP.projections) : dans ce cas la
-      // lecture est (re)lancée au moment d'appliquer les réglages — sinon la page restait sur la copie de transition.
-      _tablesPromise = (FP.projections && FP.projections.charger) ? FP.projections.charger(client, _sid).catch(() => null) : null;
-      _settingsPromise = client.from('app_settings').select('data').eq('id', _sid).maybeSingle()
-        .then((sres) => {
-          // ⚠️⚠️ UNE SEULE LIGNE PAR SOCIÉTÉ (correctif « deux tiroirs », 16/10/2026) : les réglages d'une
-          // société vivent dans la ligne app_settings id = <société> — et NULLE PART AILLEURS. L'ancien repli
-          // sur la ligne historique 'global' (PXP) se déclenchait aussi quand la lecture ÉCHOUAIT (coupure
-          // réseau) → toute la session lisait ET écrivait dans 'global' pendant que les autres appareils
-          // écrivaient dans 'PXP' : deux copies divergentes, et des données qui « reviennent ». La ligne
-          // 'global' est désormais une archive gelée (supabase/migrations/…_geler_ligne_global.sql).
-          // Lecture en échec → on ne fixe PAS la ligne effective : les écritures visent _dbId() (= la société)
-          // et repartent en mode additif sûr (cf. FP.settings._pushSettings), la re-synchro réessaiera.
-          if (sres && sres.error) return null;
-          const shared = sres && sres.data && sres.data.data;
-          try { if (FP.settings) FP.settings._effectiveId = _sid; } catch (e) {}
-          // ⚠️⚠️ ISOLATION : la lecture a RÉUSSI (pas d'erreur réseau) mais il n'y a AUCUNE ligne pour cette
-          // société (société neuve, ou dont la ligne clonée a été retirée) → le serveur la dit VIERGE. On
-          // PURGE alors le cache local de CETTE société (clé + ::soc) : sinon un cache HÉRITÉ (ancien clone,
-          // écrit avant l'estampillage) resterait lu comme ses réglages et pourrait se ré-écrire (re-clone).
-          // On ne purge JAMAIS sur une erreur réseau (sres.error, traité au-dessus) → aucun risque hors-ligne.
-          if (!shared) {
-            try { const k = 'auto_flotte_settings_' + _sid; localStorage.removeItem(k); localStorage.removeItem(k + '::soc'); localStorage.removeItem(k + '::uid'); } catch (e) {}
-          }
-          return shared;
-        }).catch(() => null);
-    } catch (e) { _settingsPromise = null; }
-
-    try {
-      const data = await FP.db.loadAll();
-      // Signature LÉGÈRE des champs affichés : si les données live sont IDENTIQUES à ce qui est
-      // déjà affiché (cache du navigateur), on évite le re-rendu inutile (« grisaille » /
-      // page qui se remet). On ne ré-émet 'fp:data-ready' que si quelque chose a réellement changé.
-      // ⚠️ La signature doit couvrir TOUS les champs AFFICHÉS quelque part, sinon modifier un
-      // champe hors-liste (ex. valeurAchat, marque, fournisseur, montantHT/TVA…) ne déclenche
-      // pas 'fp:data-ready' et l'écran reste sur l'ancienne valeur. On liste large.
-      // ⚠️ Anti « revenant » (M1) : avant de comparer/afficher/cacher, on applique à ces données
-      // FRAÎCHES du serveur les écritures locales encore EN FILE (suppressions/ajouts/éditions pas
-      // encore synchronisées). Sinon une suppression suivie d'une navigation immédiate reviendrait.
-      try { if (window.FP && FP.persist && FP.persist.applyTo) FP.persist.applyTo(data); } catch (e) {}
-      const sigBefore = _fpDataSig(window.FP_DATA);
-      const sigAfter  = _fpDataSig(data);
-      // Remplace les contenus in-place
-      replaceArrayInPlace(window.FP_DATA.vehicules, data.vehicules);
-      replaceArrayInPlace(window.FP_DATA.amendes,   data.amendes);
-      replaceArrayInPlace(window.FP_DATA.factures,  data.factures);
-      if (Array.isArray(data.conducteurs)) replaceArrayInPlace(window.FP_DATA.conducteurs, data.conducteurs);
-      if (Array.isArray(data.interventions)) replaceArrayInPlace(window.FP_DATA.interventions, data.interventions);
-      const dataChanged = (sigBefore !== sigAfter);
-      // Cache local des dernières données live → sert d'affichage initial à la prochaine ouverture
-      // (évite le "flash" anciens chiffres → vraies données). On cache TOUT (source unique _writeDataCache).
-      _writeDataCache(data);
-      console.log(`[FP.db] Chargé depuis Supabase : ${data.vehicules.length} véhicules, ${data.amendes.length} amendes, ${data.factures.length} factures`);
-      // Re-appliquer les overrides locaux (cases cochées par l'utilisateur, etc.)
-      if (FP.loadVehicleOverrides) FP.loadVehicleOverrides();
-      // Charger les réglages PAR SOCIÉTÉ (apparence). Ligne app_settings = la société.
-      // Une seule ligne par société (plus de repli sur l'ancienne ligne 'global', gelée le 16/10/2026).
-      // ⚠️ On mémorise si les réglages serveur DIFFÈRENT du cache local affiché : les données
-      // « réglages » (congés `condConges`, badges/cartes `condBadgeUlys`/`condCarteTotal`,
-      // km majorés, immobilisations, loueurs, assureurs, montants payés d'amendes…) vivent dans
-      // app_settings — PAS dans les tables véhicules/amendes/factures. Si SEULS les réglages ont
-      // changé (ex. on a saisi congés+badges sur le PC, puis on ouvre le tél dont le cache est
-      // périmé), la signature de DONNÉES ne bouge pas → sans ça, `fp:data-ready` ne partait jamais
-      // et le tél gardait les anciens réglages (congés/badges absents) jusqu'à un rechargement
-      // manuel. On déclenche donc aussi le re-rendu quand les réglages serveur ≠ cache local.
-      let settingsChanged = false, settingsLoaded = false;
-      try {
-        // Réglages société : déjà en vol (lancés en parallèle de loadAll ci-dessus).
-        let shared = _settingsPromise ? await _settingsPromise : null;   // ⚠️ let : réassigné ligne ~517 (réconciliation). Un const levait un TypeError avalé → pull des réglages jeté à chaque chargement (désync multi-appareils).
-        if (shared && typeof shared === 'object') {
-          settingsLoaded = true;   // pull initial OK → pas besoin de la retry 3 s (évite un 2ᵉ SELECT app_settings)
-          const key = (FP.settings && FP.settings._key) ? FP.settings._key() : 'auto_flotte_settings';
-          let _prevSettingsRaw = null; try { _prevSettingsRaw = localStorage.getItem(key); } catch (_) {}
-          // ⚠️ SOURCE UNIQUE de réconciliation (voir _reconcileServerSettings) : on préserve les accusés
-          //   d'alerte « ✓ Vu » saisis localement ET on ré-applique les réglages ENCORE EN ATTENTE d'envoi
-          //   (file durable) AVANT d'écraser le cache — sinon un pull serveur fait « revenir » une alerte
-          //   cochée ou « repartir » un réglage saisi (mails, rappels km…).
-          shared = _reconcileServerSettings(shared, _prevSettingsRaw, FP.settings && FP.settings._effectiveId);
-          try {
-            let lus = _tablesPromise ? await _tablesPromise : null;
-            // app.js pas encore exécuté (réseau très rapide) : on attend la fin de l'analyse de la page.
-            if (!lus && !(FP.projections && FP.projections.charger) && document.readyState === 'loading') {
-              await new Promise(res => document.addEventListener('DOMContentLoaded', res, { once: true }));
-            }
-            if (!lus && FP.projections && FP.projections.charger) lus = await FP.projections.charger(client, _sid).catch(() => null);
-            if (FP.projections) shared = FP.projections.projeter(shared, lus, _sid);
-          } catch (_) {}
-          const _freshSettingsRaw = JSON.stringify(shared);
-          settingsChanged = (_prevSettingsRaw !== _freshSettingsRaw);
-          localStorage.setItem(key, _freshSettingsRaw);
-          // ⚠️ ISOLATION : estampille SÉPARÉE de la société propriétaire du cache (clé `<key>::soc`) → get()
-          // ignore un cache hérité d'une AUTRE société (coupe la perpétuation d'un ancien clone). Séparée du
-          // contenu pour ne pas fausser la comparaison `settingsChanged`.
-          try { localStorage.setItem(key + '::soc', _sid); localStorage.setItem(key + '::uid', localStorage.getItem('fp_last_uid') || ''); } catch (_) {}
-          // Point de référence pour la fusion « delta » anti-écrasement des réglages (cf. FP.settings._pushSettings).
-          try { if (FP.settings) { FP.settings._serverSnap = JSON.parse(JSON.stringify(shared)); FP.settings._serverSnapSoc = _sid; } } catch (_) {}
-          // Migration unique PXP : BPCE devient un loueur normal (settings.loueurs), plus codé en dur.
-          // Placée ICI = juste après le chargement des réglages serveur (⇒ pas d'écrasement, base fraîche).
-          try { if (FP.normaliserLoueursPXP) FP.normaliserLoueursPXP(); } catch (_) {}
-          try { if (FP.migrerModelesAmendeObsoletes) FP.migrerModelesAmendeObsoletes(); } catch (_) {}
-          if (FP.settings && FP.settings.applyTheme) FP.settings.applyTheme();
-          if (FP.applyCustomNavLabels) FP.applyCustomNavLabels();
-          if (FP.applyNavOrder) FP.applyNavOrder();
-          if (FP.applyNavVisibility) FP.applyNavVisibility();
-          if (FP.applyCustomTexts) FP.applyCustomTexts();
-        }
-      } catch (e) { /* table absente ou hors-ligne : on garde les réglages locaux */ }
-      // On ne déclenche le re-rendu des pages QUE si les données OU les réglages ont réellement
-      // changé (sinon le 1er affichage depuis le cache est déjà bon → pas de clignotement).
-      // `settingsChanged` couvre les données stockées dans app_settings (congés, badges/cartes,
-      // km majorés, immobilisations, loueurs/assureurs…) → un appareil au cache périmé rafraîchit
-      // ces éléments dès l'arrivée des réglages serveur, sans rechargement manuel.
-      if (dataChanged || settingsChanged) {
-        document.dispatchEvent(new CustomEvent('fp:data-ready', { detail: { source: 'supabase', settingsChanged, counts: { vehicules: data.vehicules.length, amendes: data.amendes.length, factures: data.factures.length } } }));
-      }
-      // ⚠️ FILET ANTI « CACHE PÉRIMÉ » (mobile) : congés / leasing / loueurs… vivent dans app_settings.
-      // Si le pull des réglages a échoué en silence (réseau mobile capricieux → `_settingsPromise` = null),
-      // l'écran garderait les anciens réglages jusqu'à un vidage manuel du cache (inacceptable pour un
-      // client). On RETENTE en tâche de fond ~3 s après le chargement : FP.refreshSettings re-lit le
-      // serveur et ne rafraîchit QUE si ça diffère (aucune écriture). Les retours au 1er plan / réseau
-      // relancent aussi cette re-synchro (voir wireSettingsAutoRefresh plus bas).
-      // Retry SEULEMENT si le pull initial des réglages a échoué (réseau) → pas de 2ᵉ SELECT inutile
-      // quand tout s'est bien chargé. Les triggers focus/online/pageshow assurent la re-synchro ensuite.
-      if (!settingsLoaded) { try { setTimeout(function () { try { if (FP.refreshSettings) FP.refreshSettings(); } catch (e) {} }, 3000); } catch (e) {} }
-      return data;
-    } catch (e) {
-      console.warn('[FP.db] Supabase indisponible, on reste sur les données en mémoire (cache du navigateur) :', e);
-      // Appliquer quand même les modifs locales (overrides) pour qu'elles s'affichent partout
-      if (FP.loadVehicleOverrides) FP.loadVehicleOverrides();
-      document.dispatchEvent(new CustomEvent('fp:data-ready', { detail: { source: 'local', error: e.message } }));
+  FP.dbReady = (async function chargerDepuisLaBase() {
+    if (!UID) return null;
+    // Tout part en même temps (un aller-retour de moins) ; rien n'est appliqué tant que l'identité n'est pas confirmée.
+    const listes = SOC ? FP.db.loadAll().catch((e) => ({ erreur: e })) : null, reglages = SOC ? lireReglages() : null, tables = SOC ? lireTables() : null;
+    const etape = (n) => { if (window.__fpChargement) document.dispatchEvent(new CustomEvent('fp:etape', { detail: n })); };   // avancement affiché par chargement.html
+    if (!(await confirmerIdentite())) return new Promise(() => {});   // la page repart : plus rien ne doit s'exécuter ici
+    await pageConstruite; etape(1);
+    if (!SOC) return null;                                         // CEO sans société ouverte (« Mes sociétés »), compte non rattaché
+    reglages.then(() => etape(2));
+    const [data, r, lus] = await Promise.all([listes, reglages, tables]);
+    if (FP._perimee) return null;
+    etape(3);
+    let reglagesChanges = false, donneesChangees = false;
+    if (r.lu) reglagesChanges = rangerReglages(r.data, lus);
+    if (!data.erreur) donneesChangees = rangerDonnees(data);
+    FP.depart = { donnees: !data.erreur, reglages: r.lu };
+    // Réglages non lus (réseau capricieux) → on retente 3 s après ; les retours au 1er plan / du réseau relancent aussi.
+    if (!r.lu) setTimeout(() => { FP.refreshSettings(); }, 3000);
+    if (data.erreur) {
+      console.warn('[FP.db] Supabase indisponible, on reste sur les données en mémoire (copie du navigateur) :', data.erreur);
+      annoncer({ source: 'local', error: String(data.erreur.message || data.erreur) });
       return null;
     }
+    console.log(`[FP.db] Chargé depuis Supabase : ${data.vehicules.length} véhicules, ${data.amendes.length} amendes, ${data.factures.length} factures`);
+    // Rien n'a changé (listes et réglages identiques à la copie affichée) → pas d'événement, donc pas de clignotement.
+    if (donneesChangees || reglagesChanges) annoncer({ source: 'supabase', settingsChanged: reglagesChanges, counts: { vehicules: data.vehicules.length, amendes: data.amendes.length, factures: data.factures.length } });
+    return data;
   })();
 
   // ⚠️⚠️ SOURCE UNIQUE — réconcilie les réglages SERVEUR avec le local NON ENCORE CONFIRMÉ, AVANT
@@ -714,75 +645,36 @@
   // dans app_settings, pas dans les tables véhicules/amendes/factures). RE-LIT le serveur et rafraîchit
   // l'affichage UNIQUEMENT si ça diffère. ⚠️ NE FAIT AUCUNE ÉCRITURE (lecture seule) → aucun risque
   // d'écraser le serveur. But : un client n'a JAMAIS besoin de vider son cache pour retrouver ses données.
-  FP.refreshSettings = function () {
+  FP.refreshSettings = async function () {
+    if (!SOC || FP._perimee || FP._refreshingSettings || !FP.settings || !FP.depart) return false;   // avant la 1re lecture : rien à re-synchroniser
+    FP._refreshingSettings = true;
     try {
-      if (!(FP.supabase && FP.supabase.from && FP.settings)) return Promise.resolve(false);
-      if (FP._refreshingSettings) return Promise.resolve(false);
-      FP._refreshingSettings = true;
-      const release = (v) => { FP._refreshingSettings = false; return v; };
-      // Toujours la ligne de LA société (plus de repli 'global' : cf. correctif « deux tiroirs » au chargement).
-      let sid = 'PXP';
-      try { sid = FP.settings._dbId ? FP.settings._dbId() : 'PXP'; } catch (e) {}
-      const tablesP = FP.projections ? FP.projections.charger(FP.supabase, sid).catch(() => null) : Promise.resolve(null);
-      return Promise.all([FP.supabase.from('app_settings').select('data').eq('id', sid).maybeSingle(), tablesP]).then(([r, tablesLues]) => {
-        if (r && r.error) throw r.error;
-        const shared = r && r.data && r.data.data;
-        if (!shared || typeof shared !== 'object') return release(false);   // rien de fiable → on garde l'existant
-        try { FP.settings._effectiveId = sid; } catch (e) {}
-        const key = FP.settings._key ? FP.settings._key() : 'auto_flotte_settings';
-        let prev = null; try { prev = localStorage.getItem(key); } catch (e) {}
-        // ⚠️ MÊME réconciliation qu'au chargement : ce refresh (focus / online / 3 s après load) écrasait
-        //   le cache SANS préserver ni les accusés « ✓ Vu » (→ alertes qui reviennent) ni les réglages
-        //   encore en attente d'envoi (→ mails / rappels km qui « repartent »). On réconcilie AVANT d'écraser.
-        shared = _reconcileServerSettings(shared, prev, sid);
-        try { if (FP.projections) shared = FP.projections.projeter(shared, tablesLues, sid); } catch (e) {}   // congés, affectations… : source = tables
-        const fresh = JSON.stringify(shared);
-        const changed = (prev !== fresh);
-        try { localStorage.setItem(key, fresh); localStorage.setItem(key + '::soc', sid); localStorage.setItem(key + '::uid', localStorage.getItem('fp_last_uid') || ''); } catch (e) {}
-        try { FP.settings._serverSnap = JSON.parse(fresh); FP.settings._serverSnapSoc = sid; } catch (e) {}   // base de fusion delta = serveur frais
-        if (changed) {
-          try { if (FP.normaliserLoueursPXP) FP.normaliserLoueursPXP(); } catch (e) {}
-          try { if (FP.migrerModelesAmendeObsoletes) FP.migrerModelesAmendeObsoletes(); } catch (e) {}
-          try { if (FP.settings.applyTheme) FP.settings.applyTheme(); } catch (e) {}
-          try { if (FP.applyCustomNavLabels) FP.applyCustomNavLabels(); } catch (e) {}
-          try { if (FP.applyNavOrder) FP.applyNavOrder(); } catch (e) {}
-          try { if (FP.applyNavVisibility) FP.applyNavVisibility(); } catch (e) {}
-          try { if (FP.applyCustomTexts) FP.applyCustomTexts(); } catch (e) {}
-          try { document.dispatchEvent(new CustomEvent('fp:data-ready', { detail: { source: 'settings-refresh', settingsChanged: true } })); } catch (e) {}
-        }
-        return release(changed);
-      }).catch(() => release(false));
-    } catch (e) { FP._refreshingSettings = false; return Promise.resolve(false); }
+      const [ok, r, lus] = await Promise.all([confirmerIdentite(true), lireReglages(), lireTables()]);
+      if (!ok || !r.lu || !r.data || FP._perimee) return false;    // rien de fiable → on garde l'existant
+      const change = rangerReglages(r.data, lus), rattrapage = !FP.depart.reglages;
+      FP.depart.reglages = true;
+      if (change || rattrapage) annoncerQuandLibre({ source: 'settings-refresh', settingsChanged: change });
+      return change;
+    } catch (e) { console.warn('[FP.refreshSettings]', e); return false; }
+    finally { FP._refreshingSettings = false; }
   };
 
-  // ⚠️ RE-SYNCHRO DES DONNÉES (tables véhicules/amendes/factures/conducteurs) au retour au 1er plan.
-  // Avant, seuls les RÉGLAGES (app_settings) étaient re-lus au focus/bfcache (FP.refreshSettings) : une
-  // action faite ailleurs qui vit dans une TABLE (statut d'amende, pièce jointe, EDL sur la fiche, facture…)
-  // restait PÉRIMÉE sur l'écran tant qu'on n'avait pas rechargé la page À LA MAIN (ex. alertes « déjà
-  // traitées » qui restaient au tableau de bord jusqu'à un F5). On re-télécharge donc aussi les données,
-  // et on ne ré-émet 'fp:data-ready' QUE si la signature change (aucun clignotement si rien n'a bougé).
-  // Lecture seule (aucune écriture) ; les écritures locales en file sont ré-appliquées avant comparaison
-  // (anti « revenant »). Anti-concurrence via FP._refreshingData.
-  FP.refreshData = function () {
+  // ⚠️ RE-SYNCHRO DES DONNÉES (tables véhicules/amendes/factures/conducteurs) au retour du réseau ou d'une page
+  // ressortie de la mémoire du navigateur : une action faite ailleurs qui vit dans une TABLE (statut d'amende, pièce
+  // jointe, facture…) restait périmée à l'écran jusqu'à un rechargement à la main. Lecture seule ; l'événement ne part
+  // que si quelque chose a changé (ou si la première lecture avait échoué). Anti-concurrence via FP._refreshingData.
+  FP.refreshData = async function () {
+    if (!SOC || FP._perimee || FP._refreshingData || !FP.depart) return false;
+    FP._refreshingData = true;
     try {
-      if (!(FP.db && FP.db.loadAll)) return Promise.resolve(false);
-      if (FP._refreshingData) return Promise.resolve(false);
-      FP._refreshingData = true;
-      const release = (v) => { FP._refreshingData = false; return v; };
-      return FP.db.loadAll().then((data) => {
-        if (!data || !window.FP_DATA) return release(false);
-        try { if (window.FP && FP.persist && FP.persist.applyTo) FP.persist.applyTo(data); } catch (e) {}
-        const changed = (_fpDataSig(window.FP_DATA) !== _fpDataSig(data));
-        replaceArrayInPlace(window.FP_DATA.vehicules, data.vehicules);
-        replaceArrayInPlace(window.FP_DATA.amendes,   data.amendes);
-        replaceArrayInPlace(window.FP_DATA.factures,  data.factures);
-        if (Array.isArray(data.conducteurs)) replaceArrayInPlace(window.FP_DATA.conducteurs, data.conducteurs);
-        if (FP.loadVehicleOverrides) try { FP.loadVehicleOverrides(); } catch (e) {}
-        _writeDataCache(data);
-        if (changed) { try { document.dispatchEvent(new CustomEvent('fp:data-ready', { detail: { source: 'data-refresh', settingsChanged: false } })); } catch (e) {} }
-        return release(changed);
-      }).catch(() => release(false));
-    } catch (e) { FP._refreshingData = false; return Promise.resolve(false); }
+      const [ok, data] = await Promise.all([confirmerIdentite(true), FP.db.loadAll()]);
+      if (!ok || FP._perimee) return false;                        // société du compte changée ailleurs : ses listes seraient vides ici
+      const change = rangerDonnees(data), rattrapage = !FP.depart.donnees;
+      FP.depart.donnees = true;
+      if (change || rattrapage) annoncerQuandLibre({ source: 'data-refresh', settingsChanged: false });
+      return change;
+    } catch (e) { return false; }
+    finally { FP._refreshingData = false; }
   };
 
   // Déclencheurs de re-synchro : retour de l'appli au 1er plan (crucial sur mobile/PWA ET sur PC via le
