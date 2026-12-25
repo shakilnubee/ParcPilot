@@ -3,22 +3,16 @@
 // se remplit pour les 3 formats, et que le bouton « Rapport complet » (classeur 7 feuilles) est conservé.
 // LECTURE SEULE : page chargée en local, aucun appel de prod.
 import { test, expect } from '@playwright/test';
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-    // Un peu de données en cache pour que la table TCO ait des lignes.
-    const veh = [];
-    for (let i = 0; i < 6; i++) veh.push({ id: 'v' + i, immat: 'AA' + i + 'BB', marque: 'Peugeot', modele: '208', km: 1000, societe: 'PXP', carburant: 'Essence', chauffeur: 'Jean ' + i, dateImmat: '2022-01-01', prixAchat: 20000 });
-    localStorage.setItem('fp_data_cache_v4_PXP', JSON.stringify({ vehicules: veh, amendes: [], factures: [{ id: 'f', montantTTC: 100, societe: 'PXP', vehiculeImmat: 'AA1BB', type: 'entretien' }], conducteurs: [{ key: 'jean-0', societe: 'PXP' }] }));
-  } catch (e) {}
+// Quelques véhicules pour que la table TCO ait des lignes.
+const TABLES = {
+  vehicules: [0, 1, 2, 3, 4, 5].map((i) => ({ id: 'v' + i, immat: 'ZZ-90' + i + '-ZZ', marque: 'Peugeot', modele: '208', km: 1000, carburant: 'Essence', chauffeur: 'Conducteur ' + i, dateImmat: '2022-01-01', prixAchat: 20000 })),
+  factures: [{ id: 'f', montantTTC: 100, vehiculeImmat: 'ZZ901ZZ', type: 'entretien' }],
 };
 
 test('Fiscalité : « Exporter » ouvre le centre d\'export (PDF/Excel/CSV + aperçu) et « Rapport complet » existe', async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP', tables: TABLES });
   await page.goto('/pages/fiscalite.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForTimeout(2800); // laisse FP + la page s'initialiser (cadence des tests de fumée)
 

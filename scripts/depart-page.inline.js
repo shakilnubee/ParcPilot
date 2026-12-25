@@ -20,7 +20,7 @@
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */

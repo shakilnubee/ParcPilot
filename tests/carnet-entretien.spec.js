@@ -2,27 +2,21 @@
 // Bug : le bloc disparaissait quand il n'y avait aucune facture d'entretien (véhicules en leasing dont
 // l'entretien est inclus au loyer) → la fiche semblait ne pas avoir de carnet. Désormais : état vide
 // « Aucun entretien enregistré », et les interventions enregistrées (même à 0 €) s'affichent.
-// On SEED le cache local (données fictives) → aucune donnée de prod.
+// Données fictives (fausse base) → aucune donnée de prod.
 import { test, expect } from '@playwright/test';
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
-const seed = () => {
-  try {
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } }));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-    const vehicules = [
-      { id: 'VA', immat: 'AA-100-AA', marque: 'Renault', modele: 'Clio', km: 50000, societe: 'PXP' },   // acheté, AVEC entretien
-      { id: 'VL', immat: 'BB-200-BB', marque: 'Peugeot', modele: '208', km: 30000, societe: 'PXP' },     // loué, SANS facture d'entretien
-    ];
-    const factures = [
-      { id: 'FE1', vehiculeImmat: 'AA100AA', date: '2026-11-01', type: 'entretien', description: 'Révision + vidange', fournisseur: 'EUROMASTER', km: 49000, montantTTC: 345, societe: 'PXP' },
-      { id: 'FE2', vehiculeImmat: 'AA100AA', date: '2026-05-01', type: 'reparation', description: 'Réparation train avant', fournisseur: 'CWCF', km: 42000, montantTTC: 629, societe: 'PXP' },
-      // intervention prise en charge par le loueur sur le véhicule LOUÉ (montant 0 à notre société) :
-      { id: 'FE3', vehiculeImmat: 'BB200BB', date: '2026-10-10', type: 'entretien', description: 'Entretien pris en charge loueur', fournisseur: 'Ayvens', km: 28000, montantTTC: 0, societe: 'PXP' },
-    ];
-    const cache = { vehicules, factures, amendes: [{ id: 'AM1', societe: 'PXP' }], conducteurs: [{ id: 'C1', key: 'x', societe: 'PXP' }] };
-    localStorage.setItem('fp_data_cache_v4_PXP', JSON.stringify(cache));
-  } catch (e) {}
+const TABLES = {
+  vehicules: [
+    { id: 'VA', immat: 'ZA-100-ZA', marque: 'Renault', modele: 'Clio', km: 50000 },   // acheté, AVEC entretien
+    { id: 'VL', immat: 'ZB-200-ZB', marque: 'Peugeot', modele: '208', km: 30000 },     // loué, SANS facture d'entretien
+  ],
+  factures: [
+    { id: 'FE1', vehiculeImmat: 'ZA100ZA', date: '2026-11-01', type: 'entretien', description: 'Révision + vidange', fournisseur: 'Garage A', km: 49000, montantTTC: 345 },
+    { id: 'FE2', vehiculeImmat: 'ZA100ZA', date: '2026-05-01', type: 'reparation', description: 'Réparation train avant', fournisseur: 'Garage B', km: 42000, montantTTC: 629 },
+    // intervention prise en charge par le loueur sur le véhicule LOUÉ (montant 0 à la société) :
+    { id: 'FE3', vehiculeImmat: 'ZB200ZB', date: '2026-10-10', type: 'entretien', description: 'Entretien pris en charge loueur', fournisseur: 'Loueur A', km: 28000, montantTTC: 0 },
+  ],
 };
 
 async function openFiche(page, vehId) {
@@ -33,7 +27,7 @@ async function openFiche(page, vehId) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(seed);
+  await installerFausseBase(page.context(), { active: 'PXP', tables: TABLES });
   await page.goto('/pages/vehicules.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForFunction(() => window.FP && window.FP_DATA && Array.isArray(FP_DATA.vehicules) && FP_DATA.vehicules.length >= 2, { timeout: 15000 });
 });

@@ -6,18 +6,10 @@
 //   • 'mismatch' → le reçu porte un AUTRE n° d'avis → corriger le rattachement avant de continuer.
 // LECTURE SEULE : page chargée en local (jeton factice), aucune donnée de prod touchée.
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/amendes.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForFunction(() => window.FP && typeof FP._amJustifVerdict === 'function', { timeout: 15000 });
 });

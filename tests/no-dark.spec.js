@@ -2,16 +2,7 @@
 // Garde de non-régression : même avec un ANCIEN choix sombre (fp_dark_mode='1') ET un système en mode
 // sombre, aucune page d'app ne doit partir en sombre, et la bascule 🌙 ne doit plus exister.
 import { test, expect } from '@playwright/test';
-
-const PRESET = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-    localStorage.setItem('fp_dark_mode', '1');   // l'utilisateur AVAIT choisi le sombre
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 const PAGES = ['/dashboard.html', '/pages/parametres.html', '/pages/vehicules.html', '/pages/amendes.html', '/mes-societes.html', '/pages/espace-salarie.html'];
 
@@ -19,7 +10,7 @@ for (const path of PAGES) {
   test(`clair forcé : ${path} (ancien choix sombre + système sombre)`, async ({ browser }) => {
     const ctx = await browser.newContext({ colorScheme: 'dark' });   // SYSTÈME en sombre
     const page = await ctx.newPage();
-    await page.addInitScript(PRESET);
+    await installerFausseBase(ctx, { active: 'PXP', local: { fp_dark_mode: '1' } });   // l'utilisateur AVAIT choisi le sombre
     await page.goto(path, { waitUntil: 'commit', timeout: 20000 });
     await page.waitForTimeout(1500);
     const r = await page.evaluate(() => ({

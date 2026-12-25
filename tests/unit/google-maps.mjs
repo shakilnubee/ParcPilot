@@ -49,7 +49,7 @@ test('tolérant si la table de quota est absente en prod', () => {
 console.log('\nClient FP.geo + autocomplétion dormante');
 test('FP.geo (ping/geocode/autocomplete) via la passerelle google-maps', () => {
   assert.match(app, /FP\.geo = \{/);
-  assert.match(app, /invoke\('google-maps', \{ body \}\)/);
+  assert.match(app, /invoke\('google-maps', \{ body: \{ \.\.\.body, societe: FP\.activeSociete\(\) \} \}\)/);
   assert.match(app, /async geocode\(q\)/);
   assert.match(app, /async autocomplete\(q, pays\)/);
 });

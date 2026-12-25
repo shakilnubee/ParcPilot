@@ -6,19 +6,11 @@
 //   3) la cohérence HT + TVA = TTC sur les factures.
 // Objectif : qu'un bug de calcul (NaN affiché, majoré pris par défaut…) casse le build AUTOMATIQUEMENT.
 import { test, expect } from '@playwright/test';
+import { installerFausseBase } from './fixtures/fausse-base.js';
 import { GOLDEN } from './fixtures/golden-dataset.js';
 
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
-
 test('KPI golden — invariants + zéro NaN sur tous les helpers', async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/dashboard.html', { waitUntil: 'commit', timeout: 25000 });
   // Attendre que app.js ait défini les helpers.
   await page.waitForFunction(() => window.FP && typeof FP.montantDu === 'function' && typeof FP.tvsDetail === 'function', { timeout: 20000 });

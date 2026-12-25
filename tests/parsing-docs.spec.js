@@ -5,23 +5,15 @@
 //     n'est PAS un avis de majoration ; plaque lue.
 //   - facture : triplet auto-vérifiant HT + TVA = TTC.
 import { test, expect } from '@playwright/test';
+import { installerFausseBase } from './fixtures/fausse-base.js';
 import fs from 'fs';
 
 // Playwright lance depuis la racine du dépôt → chemin relatif direct vers les fixtures.
 const fixture = (name) => fs.readFileSync('tests/fixtures/' + name, 'utf8');
 
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
-
 test('avis ANTAI — montant minoré (jamais le majoré), pas de fausse majoration, plaque lue', async ({ page }) => {
   const txt = fixture('avis-antai.txt');
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/amendes.html', { waitUntil: 'commit', timeout: 25000 });
   await page.waitForFunction(() => window.__fpTest && typeof window.__fpTest.parseAvis === 'function', { timeout: 20000 });
   const out = await page.evaluate((t) => window.__fpTest.parseAvis(t), txt);
@@ -36,7 +28,7 @@ test('avis ANTAI — montant minoré (jamais le majoré), pas de fausse majorati
 
 test('facture entretien — triplet HT + TVA = TTC auto-vérifié', async ({ page }) => {
   const txt = fixture('facture-entretien.txt');
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/factures.html', { waitUntil: 'commit', timeout: 25000 });
   await page.waitForFunction(() => window.__fpTest && typeof window.__fpTest.deriveTotals === 'function', { timeout: 20000 });
   const t = await page.evaluate((x) => window.__fpTest.deriveTotals(x), txt);

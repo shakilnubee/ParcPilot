@@ -6,25 +6,17 @@
 // SILENCIEUSE (on reste sur la page) pour Modifier et Suppression ; les GESTES (croix, backdrop, Échap)
 // gardent le retour-origine. On SEED des données fictives → aucune donnée de prod.
 import { test, expect } from '@playwright/test';
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
-const seed = () => {
-  try {
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } }));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-    const vehicules = [
-      { id: 'VA', immat: 'AA-100-AA', marque: 'Renault', modele: 'Clio', km: 50000, statut: 'actif', societe: 'PXP' },
-      { id: 'VB', immat: 'BB-200-BB', marque: 'Peugeot', modele: '208', km: 30000, statut: 'actif', societe: 'PXP' },
-    ];
-    const cache = { vehicules, factures: [], amendes: [{ id: 'AM1', societe: 'PXP' }], conducteurs: [{ id: 'C1', key: 'x', societe: 'PXP' }] };
-    localStorage.setItem('fp_data_cache_v4_PXP', JSON.stringify(cache));
-  } catch (e) {}
-};
+const TABLES = { vehicules: [
+  { id: 'VA', immat: 'ZA-100-ZA', marque: 'Renault', modele: 'Clio', km: 50000, statut: 'actif' },
+  { id: 'VB', immat: 'ZB-200-ZB', marque: 'Peugeot', modele: '208', km: 30000, statut: 'actif' },
+] };
 
 // Arrive sur vehicules.html?veh=VA DEPUIS une autre page same-origin → document.referrer renseigné
 // (sameApp = true) → _vehOpenedViaUrl = true (le cas qui déclenchait le bug).
 async function openFicheViaUrl(page) {
-  await page.addInitScript(seed);
+  await installerFausseBase(page.context(), { active: 'PXP', tables: TABLES });
   await page.goto('/pages/amendes.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForFunction(() => window.FP && window.FP_DATA, { timeout: 15000 });
   await page.evaluate(() => { location.href = 'vehicules.html?veh=VA'; });  // navigation interne → referrer = amendes.html
@@ -49,7 +41,7 @@ test('« Modifier » sur une fiche ouverte via URL ouvre le formulaire et NE red
   // ✅ Le formulaire de modification est bien ouvert et renseigné
   await expect(page.locator('#modal-backdrop')).toHaveClass(/open/);
   expect(await page.evaluate(() => document.getElementById('modal-title').textContent)).toContain('Modifier');
-  expect(await page.evaluate(() => document.getElementById('f-immat').value)).toBe('AA-100-AA');
+  expect(await page.evaluate(() => document.getElementById('f-immat').value)).toBe('ZA-100-ZA');
   // ✅ Aucune erreur JS pendant le parcours
   expect(errs, 'erreurs console: ' + errs.join(' | ')).toEqual([]);
 });

@@ -123,7 +123,7 @@ document.addEventListener('keydown', (e) => {
   // ÉCHAP doit fermer la fenêtre (comportement standard d'un dialogue) → sinon le centre d'export ou une
   // fiche ne se fermait pas quand un champ à l'intérieur avait le focus (bug réel). Les menus/calendriers
   // déroulants gardent leur propre ÉCHAP (ils se ferment en premier via leurs écouteurs).
-  if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)
+  if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && !/^(checkbox|radio|button|submit)$/.test(ae.type)
       && !(ae.closest && ae.closest('#fp-xc-ov, #fp-fiche-ov, .modal-backdrop, .fiche-ov, .sc-ov, .fp-dlg-backdrop, [role="dialog"], [aria-modal="true"]'))) return;
   // ⚠️ ÉCHAP ferme UNE SEULE couche à la fois — la PLUS HAUTE — « une étape en arrière ».
   // Avant, ÉCHAP fermait TOUT d'un coup (ex. le QR par-dessus une fiche fermait aussi la fiche).
@@ -312,10 +312,13 @@ const FP = {
     if (!isFinite(target) || target <= 0) { el.dataset.counted = '1'; return; }
     el.dataset.counted = '1';
     const pre = m[1], suf = m[3], dur = durationMs || 800, t0 = performance.now();
+    let pose = el.textContent;
     const step = (t) => {
+      if (el.textContent !== pose) return;               // une valeur plus récente vient d'être affichée : on la laisse
       const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      el.textContent = pre + _fpFmt('num', () => new Intl.NumberFormat('fr-FR')).format(Math.round(target * e)) + suf;
-      if (p < 1) requestAnimationFrame(step); else el.textContent = txt;
+      el.textContent = p < 1 ? pre + _fpFmt('num', () => new Intl.NumberFormat('fr-FR')).format(Math.round(target * e)) + suf : txt;
+      pose = el.textContent;
+      if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   },
@@ -11072,30 +11075,15 @@ FP.lastTab = {
   },
 };
 
-// ⚠️ RÈGLE 0-sync — PRÉFÉRENCE UTILISATEUR SYNCHRONISÉE (tous les appareils) : stockée dans les réglages
-// (FP.settings → app_settings, par société) sous s.prefs[<clé>], avec localStorage comme simple cache
-// rapide. À utiliser pour TOUT réglage/choix d'affichage (favoris, filtres, ordres, cases, styles…).
+// PRÉFÉRENCE D'AFFICHAGE (favoris, filtres, ordres, cases, styles…), synchronisée sur tous les appareils : dans les
+// réglages de la société (s.prefs[<clé>]), qui ont déjà leur copie locale.
 FP.pref = {
-  get(key, dflt) {
-    try { const p = (FP.settings.get().prefs) || {}; if (Object.prototype.hasOwnProperty.call(p, key)) return p[key]; } catch (e) {}
-    try { const v = localStorage.getItem(key); if (v != null) { try { return JSON.parse(v); } catch (e) { return v; } } } catch (e) {}
-    return dflt;
-  },
+  get(key, dflt) { const p = FP.settings.get().prefs || {}; return Object.prototype.hasOwnProperty.call(p, key) ? p[key] : dflt; },
   set(key, val) {
-    // ⚡ PERF : valeur IDENTIQUE à celle déjà enregistrée → aucune écriture (comme FP.lastTab.set). Sans ce
-    // garde-fou, une page qui mémorise ses filtres à CHAQUE rendu (Amendes : saveFilters dans renderTable)
-    // réenregistrait toute la ligne de réglages (Supabase + journal d'audit + sauvegarde locale) à chaque
-    // ouverture d'onglet et à chaque frappe dans la recherche.
-    try {
-      const s = FP.settings.get(); s.prefs = s.prefs || {};
-      const same = Object.prototype.hasOwnProperty.call(s.prefs, key) && JSON.stringify(s.prefs[key]) === JSON.stringify(val);
-      if (!same) { s.prefs[key] = val; FP.settings.save(s); }
-    } catch (e) {}
-    try { localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val)); } catch (e) {}
-  },
-  remove(key) {
-    try { const s = FP.settings.get(); if (s.prefs) { delete s.prefs[key]; FP.settings.save(s); } } catch (e) {}
-    try { localStorage.removeItem(key); } catch (e) {}
+    // Valeur IDENTIQUE → aucune écriture (une page qui mémorise ses filtres à chaque frappe réenregistrait tout).
+    const s = FP.settings.get(); s.prefs = s.prefs || {};
+    if (Object.prototype.hasOwnProperty.call(s.prefs, key) && JSON.stringify(s.prefs[key]) === JSON.stringify(val)) return;
+    s.prefs[key] = val; FP.settings.save(s);
   },
 };
 
@@ -21111,7 +21099,7 @@ FP.datePicker = (function () {
 // (FP.settings → app_settings) + cache local rapide (relu par l'IIFE applyDensity au 1er paint).
 FP.getDensity = () => { try { return FP.pref.get('fp_density', 'confort') === 'compact' ? 'compact' : 'confort'; } catch (e) { return 'confort'; } };
 FP.setDensity = (compact) => {
-  try { FP.pref.set('fp_density', compact ? 'compact' : 'confort'); } catch (e) {}
+  const d = compact ? 'compact' : 'confort'; FP.pref.set('fp_density', d); try { localStorage.setItem('fp_density', d); } catch (e) {}
   document.documentElement.classList.toggle('fp-compact', !!compact);
 };
 // Ré-applique la densité quand les réglages arrivent d'un autre appareil (fp:data-ready / fp:settings-synced).
@@ -21389,8 +21377,10 @@ FP.persist = {
     if (q.some(x => !x.failed && !this._pompes.has(this._ligne(x)))) this.flush();   // le réseau répond : le reste part aussi
     return true;
   },
-  async insert(table, row) { FP._syncDataCacheSoon(table); return this._write({ op: 'insert', table, row }); },
-  async upsert(table, row) { FP._syncDataCacheSoon(table); return this._write({ op: 'upsert', table, row }); },
+  // La ligne porte sa société AUSSI en mémoire : sans étiquette, la copie locale la prendrait pour une ligne de PXP.
+  _etiqueter(table, row) { if (row && row.societe == null && table !== 'app_settings' && FP.activeSociete()) row.societe = FP.activeSociete(); return row; },
+  async insert(table, row) { this._etiqueter(table, row); FP._syncDataCacheSoon(table); return this._write({ op: 'insert', table, row }); },
+  async upsert(table, row) { this._etiqueter(table, row); FP._syncDataCacheSoon(table); return this._write({ op: 'upsert', table, row }); },
   async update(table, id, fields) { FP._syncDataCacheSoon(table); return this._write({ op: 'update', table, id, fields }); },
   // record (optionnel) = copie complète de l'élément supprimé → Corbeille (Paramètres), pour pouvoir le restaurer.
   async delete(table, id, record) {
@@ -25707,23 +25697,13 @@ FP.vehGroupes = (v) => {
 FP.makeColumnEditor = (config) => {
   const { pageKey, columns, tableEl, hiddenBtnContainer, onChange } = config;
   const editable = (window.FP && FP.canPersonnaliser) ? FP.canPersonnaliser() : true; // perso. colonnes (admin + gestionnaire)
-  const storageKey = `fp_table_${pageKey}`;
   const allKeys = columns.map(c => c.key);
   const defaultOrder = config.defaultOrder || allKeys.slice();
 
   // Config stockée dans les réglages PARTAGÉS (app_settings) -> identique sur tous les PC.
   function getCfg() {
     try {
-      let stored = null;
-      if (window.FP && FP.settings) {
-        const all = FP.settings.get().tableConfigs || {};
-        stored = all[pageKey] || null;
-      }
-      // Migration depuis l'ancien stockage local (une seule fois)
-      if (!stored) {
-        try { const legacy = JSON.parse(localStorage.getItem(storageKey) || 'null'); if (legacy) { stored = legacy; saveCfg(legacy); localStorage.removeItem(storageKey); } } catch (e) {}
-      }
-      stored = stored || {};
+      const stored = (FP.settings.get().tableConfigs || {})[pageKey] || {};
       const order = Array.isArray(stored.order) ? stored.order.filter(k => allKeys.includes(k)) : null;
       return {
         order: (order && order.length) ? order : defaultOrder.slice(),
@@ -25733,12 +25713,10 @@ FP.makeColumnEditor = (config) => {
     } catch { return { order: defaultOrder.slice(), hidden: [], labels: {} }; }
   }
   function saveCfg(cfg) {
-    if (window.FP && FP.settings) {
-      const s = FP.settings.get();
-      s.tableConfigs = (s.tableConfigs && typeof s.tableConfigs === 'object') ? s.tableConfigs : {};
-      s.tableConfigs[pageKey] = cfg;
-      FP.settings.save(s); // localStorage + app_settings (partagé)
-    } else { try { localStorage.setItem(storageKey, JSON.stringify(cfg)); } catch (e) {} }
+    const s = FP.settings.get();
+    s.tableConfigs = (s.tableConfigs && typeof s.tableConfigs === 'object') ? s.tableConfigs : {};
+    s.tableConfigs[pageKey] = cfg;
+    FP.settings.save(s);
   }
   function getLabel(key) {
     const cfg = getCfg();
@@ -31129,7 +31107,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!stale) return;
       sessionStorage.setItem('fp_backup_reminded', '1');
       setTimeout(() => {
-        if (!FP.toast) return;
+        if (!FP.toast || !(FP_DATA.vehicules || []).length) return;      // rien à sauvegarder pour l'instant
         FP.toast('💾 Pense à télécharger une sauvegarde de tes données', {
           actionLabel: 'Sauvegarder', onAction: () => { location.href = (FP._pagePrefix ? FP._pagePrefix() : '') + 'parametres.html'; }
         });

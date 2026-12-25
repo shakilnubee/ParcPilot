@@ -13,7 +13,6 @@
 // Données : toujours FICTIVES (dépôt public). `tables` = { nom_de_table: [lignes] }, colonnes comme dans l'application
 // (camelCase) ou comme en base (snake_case). null au lieu d'une liste = cette table n'existe pas en base.
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 const PROJET = 'tzjuptlzoywjeigmyfuj';
 const COLONNES = { montantHT: 'montant_ht', montantTVA: 'montant_tva', montantTTC: 'montant_ttc', changerCG: 'changer_cg',
@@ -27,7 +26,7 @@ export const CEO = { is_admin: true, societe: null, role: 'admin' };
 export const compte = (societe, role = 'gestionnaire') => ({ is_admin: false, societe, role });
 
 const PRECIEUSES = (() => {
-  const sql = readFileSync(fileURLToPath(new URL('../../supabase/migrations/20261017120000_app_settings_anti_vidage.sql', import.meta.url)), 'utf8');
+  const sql = readFileSync('supabase/migrations/20261017120000_app_settings_anti_vidage.sql', 'utf8')      /* (tests lancés depuis la racine du projet) */;
   return [...sql.match(/precieuses text\[\] := array\[([\s\S]*?)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
 })();
 const taille = (v) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0);

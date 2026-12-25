@@ -84,7 +84,7 @@ console.log('\nClient + écran Paramètres');
 test('FP.googleQuota (status/consume) + seuils', () => {
   assert.match(app, /FP\.GOOGLE_QUOTA_SEUILS = \{ alerte: 0\.80, coupure: 0\.90 \}/);
   assert.match(app, /FP\.googleQuota = \{/);
-  assert.match(app, /invoke\('google-quota', \{ body: \{ action: 'status' \}/);
+  assert.match(app, /invoke\('google-quota', \{ body: \{ action: 'status', societe: FP\.activeSociete\(\) \}/);
   assert.match(app, /invoke\('google-quota', \{ body: \{ action: 'consume'/);
 });
 test('onglet + section + rendu « Intégrations Google »', () => {

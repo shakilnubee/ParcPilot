@@ -1,10 +1,8 @@
-// Garde de non-régression — ISOLATION MULTI-SOCIÉTÉS de l'import facture depuis « À vérifier (mails) ».
+// Garde de non-régression — ISOLATION MULTI-SOCIÉTÉS de ce qui vient de « À vérifier (mails) », surtout l'import de facture.
 //
-// Contexte (audit 15/12/2026) : un CEO voit, dans « À vérifier », les mails de TOUTES les sociétés (RLS).
-// La facture créée + son PDF DOIVENT être rattachés à la société DU MAIL (av.societe), jamais à la société
-// ACTIVE. Avant correctif, l'écriture retombait sur la société active (stampSociete / storageDossierSociete)
-// → mauvais rattachement + fuite inter-sociétés. Ce test verrouille le CÂBLAGE qui garantit l'isolation,
-// pour qu'une refonte future ne le retire pas en silence (même esprit que le garde `pp-build` de check-bugs).
+// Un mail « À vérifier » appartient à UNE société. Depuis « une page = une société », un écran ne le reprend que si c'est la
+// société ouverte (FP.mailTransmis) : sinon rien n'est importé et l'écran dit laquelle ouvrir. La facture et son PDF vont
+// donc forcément chez la bonne. Ce test vérifie ce refus, puis le câblage anti-doublon et la clôture non silencieuse.
 //
 // LECTURE SEULE : analyse statique de fichiers, aucune donnée de prod.
 import fs from 'node:fs';
@@ -21,29 +19,20 @@ function check(label, cond) {
   else { ko++; console.error('  ✗ ' + label); }
 }
 
-// 1) La société de destination est déduite du MAIL (_faGmailAv.societe), pas de la société active.
-check('factures.html : _destSoc déduit de _faGmailAv.societe',
-  /const\s+_destSoc\s*=\s*\(\s*_faGmailAv\s*&&\s*_faGmailAv\.societe/.test(fac));
-
-// 2) Le PDF est téléversé dans le dossier storage de CETTE société (opts.societe passé à uploadScan).
-check('factures.html : uploadScan reçoit { societe: _destSoc }',
-  /FP\.uploadScan\(\s*_faFile\s*,\s*'factures'\s*,\s*_destSoc\s*\?\s*\{\s*societe:\s*_destSoc\s*\}/.test(fac));
-
-// 3) La ligne facture est explicitement tamponnée avec la société du mail (sinon stampSociete → active).
-check('factures.html : newF.societe = _destSoc',
-  /if\s*\(\s*_destSoc\s*\)\s*newF\.societe\s*=\s*_destSoc\s*;/.test(fac));
-
-// 4) L'anti-doublon est scopé à la société du mail (requête .eq('societe', _destSoc)), pas au cache actif.
-check("factures.html : anti-doublon scopé .eq('societe', _destSoc)",
-  /\.eq\(\s*'societe'\s*,\s*_destSoc\s*\)/.test(fac));
-
-// 5) Une facture d'une AUTRE société ne pollue pas les listes visibles de la page (société active).
-check('factures.html : push vue page gardé par _belongsActive',
-  /_belongsActive/.test(fac) && /if\s*\(\s*_belongsActive\s*\)\s*\{[\s\S]*data\.factures\.push\(newF\)/.test(fac));
-
-// 6) uploadScan honore opts.societe côté app.js (range dans le bon dossier société).
-check('app.js : uploadScan → storageDossierSociete(opts.societe)',
-  /FP\.storageDossierSociete\(\s*opts\.societe\s*\)/.test(app));
+// 1) FP.mailTransmis : le vrai code, avec une mémoire d'onglet simulée.
+const debut = app.indexOf('FP.mailTransmis = (cle) => {'), code = app.slice(debut, app.indexOf('\n};', debut) + 3);
+const lire = (mail, active) => {
+  const mem = new Map(mail ? [['fp_gmailfac', JSON.stringify(mail)]] : []), dits = [];
+  const sessionStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), removeItem: (k) => mem.delete(k) }, FP = { activeSociete: () => active, notifyError: (m) => dits.push(m) };
+  new Function('FP', 'sessionStorage', code)(FP, sessionStorage);
+  return { info: FP.mailTransmis('fp_gmailfac'), reste: mem.has('fp_gmailfac'), dits };
+};
+const r1 = lire({ societe: 'SOC-B', messageId: 'm1' }, 'SOC-B'), r2 = lire({ societe: 'SOC-B', messageId: 'm1' }, 'PXP');
+check('mail de la société ouverte → repris', !!r1.info && r1.info.messageId === 'm1' && !r1.dits.length);
+check('mail d\'une AUTRE société → rien n\'est repris, l\'écran dit laquelle ouvrir', r2.info === null && !r2.reste && /SOC-B/.test(r2.dits[0] || ''));
+check('aucun mail transmis → rien', lire(null, 'PXP').info === null);
+for (const [page, cles] of Object.entries({ factures: ['fp_gmailfac'], conducteurs: ['fp_gmailconddoc'], contrats: ['fp_gmaillease'], controle: ['fp_gmailpresta'], entretiens: ['fp_gmailrdv'], sinistres: ['fp_gmailsin'], vehicules: ['fp_gmailct', 'fp_gmailassur', 'fp_gmailvehdoc'] })) for (const c of cles)
+  check(page + '.html lit « ' + c + ' » par FP.mailTransmis', new RegExp("FP\\.mailTransmis\\('" + c + "'\\)").test(fs.readFileSync(path.join(ROOT, 'pages', page + '.html'), 'utf8')));
 
 // 7) ÉCHEC NON SILENCIEUX — le marquage « mail traité » qui rate ne doit plus être avalé (A3).
 check('factures.html : clôture lot non silencieuse (_markFailed)',

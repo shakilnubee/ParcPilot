@@ -4,21 +4,11 @@
 //   2) « [object Object] », « NaN » ou « undefined » VISIBLE dans le texte de la page (KPI cassé),
 //   3) (mobile) débordement horizontal du body (scroll latéral involontaire).
 //   4) l'élément clé de la page est absent (page blanche / JS mort).
-// LECTURE SEULE : pages servies en local avec la flotte FICTIVE (tests/fixtures/flotte-fictive.js, servie à la
-// place du data.js vide), aucune donnée de prod touchée ni même contactée (cf. playwright.config.js).
+// LECTURE SEULE : pages servies en local avec la flotte FICTIVE (tests/fixtures/flotte-fictive.js) et la fausse base,
+// aucune donnée de prod touchée ni même contactée (cf. playwright.config.js).
 import { test, expect } from '@playwright/test';
-import { servirFlotteFictive } from './fixtures/flotte-fictive.js';
-
-// Contournement du garde d'authentification (jeton factice : la page REND depuis la flotte fictive/cache ;
-// les appels Supabase échouent en silence, ce qui n'empêche pas de tester la santé du JS).
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
+import { flotteFictive } from './fixtures/flotte-fictive.js';
 
 // page → un sélecteur qui DOIT exister (présent dans le DOM, même replié) si la page est saine.
 // 'body' = on vérifie juste que la page se charge sans erreur (pour les écrans sans ancre évidente).
@@ -43,6 +33,9 @@ const PAGES = [
   ['/pages/renouvellements.html', 'body'],
   ['/pages/facturation.html', 'body'],
   ['/pages/scanner.html', 'body'],
+  ['/pages/rapport.html', 'body'],
+  ['/pages/espace-salarie.html', 'body'],
+  ['/mes-societes.html', '#ms-list'],
   ['/pages/parametres.html', 'body'],
   ['/pages/aide.html', 'body'],
   ['/pages/manuel.html', 'body'],
@@ -82,8 +75,7 @@ for (const vp of VIEWPORTS) {
         page.on('pageerror', (e) => { if (!IGNORE.test(e.message)) jsErr.push('pageerror: ' + e.message); });
         page.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) jsErr.push('console.error: ' + m.text()); });
 
-        await page.addInitScript(AUTH);
-        await servirFlotteFictive(page);
+        await installerFausseBase(page.context(), { active: 'PXP', tables: { ...flotteFictive('PXP'), app_settings: [{ id: 'PXP', data: { societe: { nom: 'PXP' }, onboardingDone: true } }] } });
         await page.goto(path, { waitUntil: 'commit', timeout: 25000 });
         await page.waitForTimeout(2800);
 

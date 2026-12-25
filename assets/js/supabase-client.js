@@ -369,7 +369,9 @@
     /** Met à jour partiellement une ligne de la société de la page. Renvoie { error } si échec. */
     async update(table, id, fields) {
       if (!SOC) return { data: null, error: SANS_SOCIETE };
-      const res = await writeResilient(table, toDb(fields), p => surLaSociete(table, client.from(table).update(p)).eq(pkColumn(table), idBase(table, id)));
+      const res = await writeResilient(table, toDb(fields), p => surLaSociete(table, client.from(table).update(p)).eq(pkColumn(table), idBase(table, id)).select(pkColumn(table)));
+      // Aucune ligne touchée = rien d'enregistré : c'est un échec, à signaler comme tel.
+      if (!res.error && res.data && !res.data.length) res.error = { code: 'PP005', message: 'élément introuvable (supprimé entre-temps, ou accès refusé)' };
       if (res.error) console.error(`[FP.db.update ${table}#${id}]`, res.error);
       return res;
     },

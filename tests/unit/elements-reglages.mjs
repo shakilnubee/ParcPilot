@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 const src = fs.readFileSync(new URL('../../assets/js/app.js', import.meta.url), 'utf8');
 const m = src.match(/\/\*<elements-reglages>\*\/([\s\S]*?)\/\*<\/elements-reglages>\*\//);
 if (!m) { console.error('❌ Bloc <elements-reglages> introuvable dans app.js'); process.exit(1); }
-const FP = {};
+const FP = { activeSociete: () => 'PXP' };
 new Function('FP', m[1])(FP);
 const E = FP.elementsReglages;
 
@@ -123,9 +123,8 @@ test('écriture d\'une autre société ou d\'une autre collection ignorée', () 
 console.log('\nBranchement sur l\'enregistrement des réglages');
 const envoyes = [];
 FP.persist = { rpc: (fn, args) => envoyes.push([fn, args.p_collection, args.p_cle]) };
-FP._condSocForDb = () => 'PXP';
 test('enregistrement avant la lecture de la table → la version d\'avant sert de référence', () => {
-  envoyes.length = 0; E._ref = {};
+  envoyes.length = 0;
   E.apresSauvegarde({ assurancePrimes: { ...copie(PRIMES), NEW1: { ttc: 1 } } }, { assurancePrimes: copie(PRIMES) });
   assert.deepEqual(envoyes, [[E.FN_ENREGISTRER, 'assurancePrimes', 'NEW1']]);
 });
@@ -134,12 +133,18 @@ test('collection absente de l\'enregistrement → rien archivé', () => {
   E.apresSauvegarde({ autreReglage: 1 }, null);
   assert.deepEqual(envoyes, []);
 });
-test('ni lecture ni version d\'avant → aucune écriture (pas de référence), référence posée pour la suite', () => {
-  envoyes.length = 0; E._ref = {};
-  E.apresSauvegarde({ assureurs: copie(ASSUREURS) }, null);
-  assert.deepEqual(envoyes, []);
+test('sans l\'état d\'origine, on ne sait pas ce qui a changé → aucune écriture', () => {
+  envoyes.length = 0;
   E.apresSauvegarde({ assureurs: [ASSUREURS[0]] }, null);
+  assert.deepEqual(envoyes, []);
+});
+test('élément retiré → lui seul est archivé ; aucune société ouverte → rien ne part', () => {
+  envoyes.length = 0;
+  E.apresSauvegarde({ assureurs: [ASSUREURS[0]] }, { assureurs: copie(ASSUREURS) });
   assert.deepEqual(envoyes, [[E.FN_ARCHIVER, 'assureurs', 'a2']]);
+  const ouverte = FP.activeSociete; envoyes.length = 0; FP.activeSociete = () => '';
+  E.apresSauvegarde({ assureurs: [ASSUREURS[0]] }, { assureurs: copie(ASSUREURS) }); FP.activeSociete = ouverte;
+  assert.deepEqual(envoyes, []);
 });
 
 console.log(`\n${ok} réussi(s), ${ko} échoué(s)`);

@@ -11,15 +11,7 @@
 //  l'aperçu ne s'ouvrait jamais (Total Fleet, Ulys, Amendes, Entretiens, Véhicules, Contrats…).
 // ============================================================================
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 // Config d'export réaliste (colonnes Total Fleet, dont un getter stressé par une valeur manquante).
 const FICHE_CFG = {
@@ -38,7 +30,7 @@ const FICHE_CFG = {
 };
 
 async function bootstrap(page) {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   const errs = [];
   page.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
   await page.goto('/pages/controle.html?tab=total', { waitUntil: 'commit', timeout: 25000 });

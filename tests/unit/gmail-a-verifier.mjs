@@ -150,7 +150,9 @@ const ROWS = [
 globalThis.window.FP.supabase = { from: () => ({ select: () => ({ or: () => ({ order: () => ({ limit: () => ({
   then: (onF) => { try { onF({ data: ROWS, error: null }); } catch (e) {} return { catch: () => {} }; }
 }) }) }) }) }) };
+let _filtres = 0; globalThis.window.FP.deLaSociete = (q) => { _filtres++; return q; };
 let _lp = null; A.loadPending((res) => { _lp = res; });
+t('loadPending : ne demande que les mails de la société de la page', _filtres === 1);
 t('loadPending : compteur = file en attente (3), exclut traités/ignorés', _lp && _lp.count === 3, _lp && _lp.count);
 t('loadPending : items ne contiennent que les « en attente »', _lp && _lp.items.every(A._estPending) && !_lp.items.some(x => x.id === 'b' || x.id === 'e'));
 t('loadPending : tri du plus récent au plus ancien (c=27 > d=25 > a=20)', _lp && _lp.items.map(x => x.id).join('') === 'cda', _lp && _lp.items.map(x => x.id).join(''));

@@ -27,7 +27,7 @@
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -793,19 +793,16 @@
 
   function getYear(date) { return (date || '').slice(0,4); }
 
-  // Populate dynamic filters
-  const vehicules = [...new Set(factures.map(f => f.vehiculeImmat).filter(Boolean))].sort();
-  vehicules.forEach(v => {
-    const opt = document.createElement('option');
-    opt.value = v; opt.textContent = v;
-    $('filter-vehicule').appendChild(opt);
-  });
-  const fournisseurs = [...new Set(factures.map(f => f.fournisseur).filter(Boolean))].sort();
-  fournisseurs.forEach(f => {
-    const opt = document.createElement('option');
-    opt.value = f; opt.textContent = f;
-    $('filter-fournisseur').appendChild(opt);
-  });
+  // Listes des filtres véhicule et fournisseur (refaites, comme les années, quand la base a répondu).
+  function rebuildListesFiltres() {
+    for (const [cle, champ] of [['vehicule', 'vehiculeImmat'], ['fournisseur', 'fournisseur']]) {
+      const sel = $('filter-' + cle), cur = sel.value, liste = [...new Set(factures.map(f => f[champ]).filter(Boolean))].sort();
+      sel.length = 1;                                        // garde « Tous … »
+      liste.forEach(v => sel.appendChild(new Option(v, v)));
+      sel.value = state[cle] = liste.includes(cur) ? cur : 'all';
+    }
+  }
+  rebuildListesFiltres();
   // Sélecteur d'année dynamique (2026, 2027, … + Toutes années) — comme Amendes / Entretiens.
   function rebuildAnneeFilter() {
     const sel = $('filter-annee'); if (!sel) return; const cur = sel.value || 'all';
@@ -2945,7 +2942,7 @@
   { const c = $('cp-clear'); if (c) c.addEventListener('click', () => setTimeout(renderTvaRecap, 0)); }
   document.addEventListener('fp:data-ready', () => { coutPeriode.render(); renderTvaRecap(); });
   // Données Supabase arrivées (ou import) → on reconstruit la liste et on rafraîchit le tableau
-  document.addEventListener('fp:data-ready', () => { rebuildFactures(); rebuildAnneeFilter(); renderKPIs(); renderTable(); renderCharts(); if (window._facturesTab === 'rappro') renderRappro(); });
+  document.addEventListener('fp:data-ready', () => { rebuildFactures(); rebuildListesFiltres(); rebuildAnneeFilter(); renderKPIs(); renderTable(); renderCharts(); if (window._facturesTab === 'rappro') renderRappro(); });
   // Revenir à sa place (défilement de la LISTE) en fermant une fiche — helper commun FP.viewState.
   (function(){ if (!(window.FP && FP.viewState)) return; let _vsY = 0, _vsR = false;
     try { window.addEventListener('scroll', function(){ _vsY = (window.scrollY || window.pageYOffset || 0); }, { passive: true }); } catch(e){}

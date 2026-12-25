@@ -4,18 +4,10 @@
 // 2) La modale s'ouvre CENTRÉE (overlay rattaché au <body>, flex center) — plus de fenêtre en haut à gauche.
 // LECTURE SEULE : jeton factice, aucune donnée de prod touchée (mêmes conventions que smoke.spec.js).
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 test('?pp=nouvelle-societe est retiré de l\'URL et ne rouvre pas la modale au rechargement', async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/parametres.html?pp=nouvelle-societe', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
   // Le paramètre doit avoir été retiré de l'URL (history.replaceState) → une seule action.
@@ -30,7 +22,7 @@ test('?pp=nouvelle-societe est retiré de l\'URL et ne rouvre pas la modale au r
 });
 
 test('la modale « Nouveau client » s\'ouvre centrée et rattachée au <body>', async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/parametres.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(600);
   const res = await page.evaluate(() => {
