@@ -56,6 +56,12 @@ test('société neuve : zéro partout, et aucune alerte sur des véhicules qui n
   expect(chiffres.length).toBeGreaterThan(2); expect(chiffres.filter((c) => /[1-9]/.test(c.split('=')[1])), 'chiffres non nuls').toEqual([]);
 });
 
+test('société neuve : ouvrir une page n\'enregistre rien', async ({ context }) => {
+  const base = await installer(context, { profil: compte('SOC-C', 'admin') });
+  await Promise.all(['dashboard.html', 'pages/taches.html', 'pages/vehicules.html', 'pages/conducteurs.html', 'pages/controle.html', 'pages/sinistres.html'].map(async (u) => { const p = await context.newPage(); await p.goto('/' + u); await attendre(p); await p.waitForTimeout(2600); }));   // reprises et semis partent jusqu'à 2 s après
+  expect(base.journal().filter((e) => /ecriture|suppression|fonction/.test(e.op)).map((e) => e.page + ' ' + (e.table || e.nom))).toEqual([]); expect(base.reglages('SOC-C')).toEqual({ societe: { nom: 'SOC-C' } });
+});
+
 test('compte refusé pendant la création : expliqué, puis corrigé sans créer la société deux fois', async ({ page, context }) => {
   const base = await installer(context, { serveur: serveur(1) }); await page.goto('/mes-societes.html'); await page.waitForSelector('.ms-soc [data-open]');
   await page.click('#ms-add'); await page.fill('#fp-ns-nom', 'Soc D'); await page.fill('#fp-ns-email', 'pris@exemple.test'); await page.fill('#fp-ns-mdp', 'motdepasse1'); await page.click('#fp-ns-ok');

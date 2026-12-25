@@ -1335,15 +1335,18 @@
   }
   async function _loadServerFindings(){
     const r = await FP.supabase.from('controle_findings').select('sig,probe_sig,findings,updated_at').eq('societe', FP.activeSociete()).maybeSingle();
+    if (r.data) _rangees = (r.data.findings || []).length > 0;
     return r.error ? null : r.data;
   }
-  let _saveT = null;
+  let _saveT = null, _rangees = false;                     // des trouvailles sont-elles rangées sur le serveur ?
   function _saveServerFindings(){
     // Différé (comme la copie du navigateur) : on ne réécrit pas à chaque micro-changement de statut.
     if (_saveT) clearTimeout(_saveT);
     _saveT = setTimeout(() => {
       _saveT = null;
       if (!FP.baseLue()) return;                           // calculé sur une copie locale (congés, conducteurs) : pas pour les autres appareils
+      if (!_findings.length && !_rangees) return;          // rien trouvé, rien de rangé : rien à enregistrer
+      _rangees = _findings.length > 0;
       const row = { societe: FP.activeSociete(), sig: _lastBuildSig, probe_sig: _probeSigFrom(_rawTxCount, _rawTxMaxDate, _rawUlysCount), findings: _findings.slice(0, 4000), updated_at: new Date().toISOString() };
       FP.supabase.from('controle_findings').upsert(row, { onConflict: 'societe' }).then(r => { if (r.error) console.warn('[controle_findings] upsert', r.error.message); });
     }, 900);

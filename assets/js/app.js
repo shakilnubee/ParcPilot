@@ -3883,7 +3883,7 @@ FP.auditRevisions = function (opts) {
 // Idempotente et sans risque de perte → même relancée, elle ne casse rien.
 FP._fixRevisionsUneFois = function () {
   try {
-    if (!FP.baseLue()) return;                               // base injoignable → on repassera au prochain chargement
+    if (!FP.baseLue() || !(FP_DATA.vehicules || []).length) return;   // base injoignable, ou rien à reprendre → au prochain chargement
     const s = FP.settings.get();
     if (s.revisionFix1) return;                              // déjà fait → on ne repasse plus
     const done = FP.auditRevisions({ apply: true });
@@ -3900,7 +3900,7 @@ FP.quandBaseLue(() => { setTimeout(FP._fixRevisionsUneFois, 1200); });
 // une seule fois (drapeau revisionKmRefInit), n'écrase JAMAIS une réf déjà présente (saisie manuelle).
 FP._initRevisionKmRef = function () {
   try {
-    if (!FP.baseLue()) return;                               // idem : jamais « fait » sans avoir lu la base
+    if (!FP.baseLue() || !(FP_DATA.vehicules || []).length) return;   // idem : jamais « fait » sans avoir lu la base, ni sur une flotte vide
     const s = FP.settings.get();
     if (s.revisionKmRefInit) return;
     const vehs = (typeof window !== 'undefined' && window.FP_DATA && window.FP_DATA.vehicules) || [];
@@ -30945,7 +30945,7 @@ FP.saveNavSnapshot = () => {
 
 FP.injectBackButton = () => {
   try {
-    if (!document.body || document.getElementById('fp-back')) return;
+    if (!document.body || document.getElementById('fp-back') || window.__fpChargement) return;
     // Pas de « Retour » sur les pages « racine »/accueil (le tableau de bord notamment) ni sur les
     // pages publiques : le retour n'y mène nulle part d'utile.
     if (/dashboard|index|login|brochure|prix|logos|carte|avis|ecran|demo/i.test(location.pathname)) return;

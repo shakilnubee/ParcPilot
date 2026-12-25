@@ -76,6 +76,7 @@
   .ch-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 20px; }
   .ch-actions[hidden], .ch-actions [hidden] { display: none; }
   .ch-actions .btn { min-height: 44px; }
+  body > :not(.ch):not(.fp-dlg-backdrop) { display: none !important; }   /* ni bulles ni boutons flottants de l'application ici */
   @media (prefers-reduced-motion: reduce) { .ch-trait { transition: none; } }
 </style>
 </head>

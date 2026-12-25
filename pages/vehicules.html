@@ -2779,7 +2779,8 @@
     ? '<span class="text-emerald-600 font-bold">✓</span>'
     : '<span class="text-slate-300">—</span>';
 
-  const sanefUtilise = () => data.vehicules.some(v => v.sanef);   // case montrée seulement aux sociétés qui s'en servent déjà
+  // case montrée aux sociétés qui se servent de Sanef : un véhicule coché, ou un passage importé (Contrôle → Sanef)
+  const sanefUtilise = () => data.vehicules.some(v => v.sanef) || data.factures.some(f => f.source === 'sanef' || /^sanef$/i.test(f.fournisseur || ''));
   // === Définition des colonnes du tableau ===
   // key (id stable), label (titre), defaultWidth (px), render(v), cellCls (classes optionnelles)
   const DATA_COLUMNS = [
