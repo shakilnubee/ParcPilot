@@ -36,6 +36,15 @@
     try { if (sessionStorage.getItem('fp_societe') !== null && sessionStorage.getItem('fp_societe') !== SOC) return; if (localStorage.getItem('fp_societe') !== SOC) localStorage.setItem('fp_societe', SOC); } catch (e) {}
   }, { capture: true, passive: true }));
 
+  // Saisies confirmées par la base, d'ici (FP.persist._noter) ou d'un autre onglet (sorties de la file commune) : une lecture commencée avant elles
+  // ne les contient pas encore, il faut les remettre dessus (FP.persist.aRejouer).
+  FP._faites = [];
+  window.addEventListener('storage', (e) => {
+    if (!SOC || e.key !== 'fp_pending_writes_' + SOC.toLowerCase()) return;
+    const lire = (v) => { try { return (JSON.parse(v || '[]') || []).filter(Boolean); } catch (x) { return []; } }, reste = new Set(lire(e.newValue).map((it) => it._uid)), le = Date.now();
+    FP._faites = FP._faites.slice(-5000).concat(lire(e.oldValue).filter((it) => !it.failed && !reste.has(it._uid)).map((it) => ({ ...it, _le: le })));
+  });
+
   // Efface tout ce que ce navigateur garde des données du compte (déconnexion, changement de compte). Source unique :
   // window.__fpPurger (pp-depart), qui le fait aussi AVANT tout affichage quand un autre compte ouvre une page.
   // Jamais effacé : la file des saisies pas encore envoyées (rangée par société, renvoyée à la prochaine ouverture).
@@ -43,12 +52,13 @@
     try { if (window.__fpPurger) window.__fpPurger(); } catch (e) {}
   };
 
+  const masquer = () => { document.documentElement.style.display = 'none'; };
   // PAGE PÉRIMÉE : le compte — ou sa société — a changé dans un autre onglet. Cette page n'a plus le droit d'enregistrer
   // (FP.persist et FP.settings s'arrêtent, les saisies en attente restent dans leur file) : on le dit, puis on repart.
   FP.pagePerimee = function (raison) {
     if (FP._perimee) return;
     FP._perimee = raison;
-    if (raison === 'deconnecte') { document.documentElement.style.display = 'none'; window.location.replace(loginPath); return; }
+    if (raison === 'deconnecte') { masquer(); window.location.replace(loginPath); return; }
     const msg = raison === 'compte' ? 'Un autre compte s\'est connecté dans un autre onglet.' : 'La société ouverte a changé dans un autre onglet.';
     const repartir = () => window.location.reload();
     try { FP.alert(msg + '\n\nCette page va se recharger pour n\'afficher que ses données.', { okText: 'Recharger' }).then(repartir, repartir); } catch (e) { repartir(); }
@@ -62,10 +72,15 @@
     if (p && p.uid === UID && SOC && !estCeo(p) && (p.societe || '') !== SOC) FP.pagePerimee('societe');
   }
   window.addEventListener('storage', (e) => { if (e.key === TOKEN || e.key === 'fp_profile' || e.key === null) verifierIdentite(); });
+  // Session fermée par le serveur (compte supprimé, « déconnecter partout »…) : plus rien ne pourrait être lu ni enregistré ici, on repart de la connexion.
+  // (Simple panne de réseau : la bibliothèque garde le jeton et n'émet pas cet événement.)
+  try { client.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT' && UID && !FP._sortie) FP.pagePerimee('deconnecte'); }); } catch (e) {}
   // Page ressortie telle quelle de la mémoire du navigateur (bouton Précédent) : même contrôle, et si l'onglet est
-  // passé à une autre société entre-temps, on recharge — un onglet n'affiche qu'une société à la fois.
+  // passé à une autre société entre-temps, on recharge — un onglet n'affiche qu'une société à la fois. Déconnecté entre-temps :
+  // rien ne doit réapparaître à l'écran.
   window.addEventListener('pageshow', (e) => {
     if (!e.persisted) return;
+    if (UID && (FP._sortie || uidStocke() !== UID)) { masquer(); window.location.reload(); return; }
     verifierIdentite();
     try { const s = sessionStorage.getItem('fp_societe'); if (!FP._perimee && SOC && s && s !== SOC && estCeo(lireJson('fp_profile'))) window.location.reload(); } catch (err) {}
   });
@@ -164,8 +179,11 @@
       try { if (FP.persist && FP.persist.pendingCount() > 0) await Promise.race([FP.persist.flush(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
       FP._sortie = true;
       try { FP.purgeTenantCache(); } catch (e) {}
-      try { await client.auth.signOut(); } catch (e) {}
-      setTimeout(function () { window.location.href = loginPath; }, 120);
+      // La session de CE navigateur est effacée quoi qu'il arrive : réseau coupé ou muet, on n'attend pas le serveur plus de 2 s.
+      try { await Promise.race([client.auth.signOut(), new Promise((r) => setTimeout(r, 2000))]); } catch (e) {}
+      try { localStorage.removeItem(TOKEN); } catch (e) {}
+      masquer();                                                   // « Précédent » ne doit pas ressortir les données de la société
+      window.location.href = loginPath;
     },
     /** Photo d'avatar de l'utilisateur (cosmétique) — stockée dans user_metadata.avatar_url.
      *  (Pas un champ de sécurité → OK dans user_metadata, contrairement au rôle/société.) */
@@ -174,10 +192,12 @@
       if (error) throw error;
       return data && data.user;
     },
-    /** Force la présence d'une session, sinon redirige vers /login.html */
+    /** La session est-elle encore rangée dans ce navigateur (même si elle n'a pas pu être renouvelée : hors ligne, panne) ? */
+    enMemoire: () => uidStocke() === UID,
+    /** Force la présence d'une session, sinon redirige vers /login.html. Hors ligne ou service de connexion en panne : on reste, avec la copie locale. */
     async requireAuth() {
       const user = await this.getUser();
-      if (!user) {
+      if (!user && !this.enMemoire()) {
         window.location.href = loginPath;
         return null;
       }
@@ -260,6 +280,12 @@
   // Ligne visée par une modification ou une suppression : une fiche créée avant ce rangement n'a pas le suffixe, on la
   // reconnaît aussi (la requête est déjà limitée à la société de la page).
   const surLaLigne = (q, table, id) => { const x = idBase(table, id); return x === id ? q.eq(pkColumn(table), id) : q.in(pkColumn(table), [id, x]); };
+  // Identifiant sous lequel la société de la page a DÉJÀ enregistré cette ligne (avec ou sans suffixe), ou null.
+  const idConnu = async (table, id) => {
+    if (!suffixe(table, SOC) || id == null) return { id: null };
+    const cle = pkColumn(table), r = await surLaLigne(FP.deLaSociete(client.from(table).select(cle)), table, id).limit(1);
+    return r.error ? { error: r.error } : { id: (r.data && r.data[0]) ? r.data[0][cle] : null };
+  };
   const pourAppli = (table, ligne) => {
     const x = suffixe(table, SOC), cle = pkColumn(table);
     if (x && ligne && typeof ligne[cle] === 'string' && ligne[cle].endsWith(x)) ligne[cle] = ligne[cle].slice(0, -x.length);
@@ -383,6 +409,8 @@
     async insert(table, row, pinOverride) {
       const snake = pourBase(table, row, pinOverride);
       if (table !== 'app_settings' && !snake.societe) return { data: null, error: SANS_SOCIETE };
+      const la = await idConnu(table, row[pkColumn(table)]);
+      if (la.error || la.id) return { data: null, error: la.error || { code: '23505', message: 'duplicate key : cette ligne existe déjà' } };
       const res = await writeResilient(table, snake, p => client.from(table).insert(p));
       if (res.error) console.error(`[FP.db.insert ${table}]`, res.error);
       return res;
@@ -399,6 +427,9 @@
     async upsert(table, row, pinOverride) {
       const snake = pourBase(table, row, pinOverride);
       if (table !== 'app_settings' && !snake.societe) return { data: null, error: SANS_SOCIETE };
+      const la = await idConnu(table, row[pkColumn(table)]);
+      if (la.error) return { data: null, error: la.error };
+      if (la.id) snake[pkColumn(table)] = la.id;                    // ligne d'avant les suffixes : on met à jour CELLE-LÀ, jamais une 2e à côté
       // Conflit sur la VRAIE clé primaire (ex. conducteurs → 'key', sinon 'id')
       const res = await writeResilient(table, snake, p => client.from(table).upsert(p, { onConflict: pkColumn(table) }));
       if (res.error) console.error(`[FP.db.upsert ${table}]`, res.error);
@@ -417,7 +448,9 @@
     async ligne(table, row) {
       const snake = pourBase(table, row || {}), cle = pkColumn(table);
       if (snake[cle] == null) return { data: null, error: null };
-      const r = await client.from(table).select('*').eq(cle, snake[cle]).maybeSingle();
+      const la = await idConnu(table, row[cle]);
+      if (la.error) return { data: null, error: la.error };
+      const r = await client.from(table).select('*').eq(cle, la.id || snake[cle]).maybeSingle();
       return { data: r.data ? pourAppli(table, toClient(r.data)) : null, error: r.error || null };
     },
   };
@@ -462,8 +495,10 @@
   })();
   // Mémoire du navigateur pleine : on libère d'abord ce qui existe ailleurs — anciennes versions locales des réglages
   // (doublées par l'historique du serveur) et copies d'autres sociétés. Jamais la file des saisies en attente.
-  FP.allegerMemoire = function () {
+  // `tout` (dernier recours, pour ne pas perdre une saisie) : la copie des listes de CETTE société aussi, elle se relit dans la base.
+  FP.allegerMemoire = function (tout) {
     try {
+      if (tout) { sansCopie(); [window.FP_CACHE_KEY, window.FP_CACHE_KEY + '::ok'].forEach((k) => localStorage.removeItem(k)); }
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i) || '';
         if (k.indexOf('fp_bak_') === 0) { const l = lireJson(k); if (Array.isArray(l) && l.length > 2) localStorage.setItem(k, JSON.stringify(l.slice(0, 2))); }
@@ -474,16 +509,18 @@
   // Une copie n'a pas pu être rangée : la page suivante démarre quand même (elle lira la base), sans repasser en boucle
   // par la page de chargement.
   const sansCopie = () => { try { sessionStorage.setItem('fp_sans_cache', UID + '|' + SOC); } catch (e) {} };
-  function ecrireCopie(data) {
+  function ecrireCopie(data, lue) {
     if (!SOC || FP._sortie || FP._perimee) return;
-    // Une liste jamais reçue n'écrase JAMAIS la copie existante par du vide (page quittée avant l'arrivée des données).
-    if (FP._listesAbsentes.length) return;
+    // Une liste jamais reçue n'écrase JAMAIS la copie existante par du vide (page quittée avant l'arrivée des données). Base lue (`lue`) mais une
+    // liste illisible : on range les autres, et la page suivante démarre sans elle au lieu de repasser sans fin par l'écran de chargement.
+    const absentes = FP._listesAbsentes; if (absentes.length && !lue) return;
+    if (absentes.length) sansCopie();
     const CK = window.FP_CACHE_KEY, D = window.FP_DATA || {}, copie = {};
     // Une ligne ajoutée à l'instant n'a pas encore son étiquette : sans elle, la page suivante la prendrait pour une ligne de PXP.
-    LISTES.forEach((k) => { copie[k] = (Array.isArray(data && data[k]) ? data[k] : (D[k] || [])).map((l) => (l && !l.societe ? { ...l, societe: SOC } : l)); });
+    LISTES.filter((k) => !absentes.includes(k)).forEach((k) => { copie[k] = (Array.isArray(data && data[k]) ? data[k] : (D[k] || [])).map((l) => (l && !l.societe ? { ...l, societe: SOC } : l)); });
     const poser = (o, complet) => { localStorage.removeItem(CK + '::ok'); localStorage.setItem(CK, JSON.stringify(o)); if (complet) localStorage.setItem(CK + '::ok', UID); };
-    try { poser(copie, true); return; } catch (e) { FP.allegerMemoire(); }
-    try { poser(copie, true); return; } catch (e) {}
+    try { poser(copie, !absentes.length); return; } catch (e) { FP.allegerMemoire(); }
+    try { poser(copie, !absentes.length); return; } catch (e) {}
     // Toujours trop gros : on garde l'essentiel (sans les factures) et la page suivante démarre quand même.
     sansCopie();
     try { const { factures, ...reste } = copie; poser(reste, false); } catch (e) { try { localStorage.removeItem(CK); } catch (e2) {} }
@@ -501,13 +538,19 @@
   });
   // `bubbles` : l'événement est émis sur document ; sans ça, les écouteurs posés sur window n'étaient jamais appelés.
   const annoncer = (detail) => { try { document.dispatchEvent(new CustomEvent('fp:data-ready', { detail, bubbles: true })); } catch (e) {} };
-  // Une re-synchro ne redessine pas la page sous les doigts de quelqu'un qui est en train de saisir : on attend.
   const saisieEnCours = () => {
     const a = document.activeElement;
     if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !/^(checkbox|radio|button|submit|search)$/.test(a.type || '')) return true;
     return [...document.querySelectorAll('.modal-backdrop, .drawer-backdrop, .fp-dlg-backdrop, .drawer.open, [role="dialog"]')].some((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).opacity !== '0');
   };
-  const annoncerQuandLibre = (detail, essais) => { if ((essais || 0) < 150 && saisieEnCours()) setTimeout(() => annoncerQuandLibre(detail, (essais || 0) + 1), 2000); else annoncer(detail); };
+  // Relit la base quand personne n'est en train de saisir (sinon on attend, 5 min au plus), pour ne changer ni les données ni l'écran d'une fiche ouverte.
+  const lireQuandLibre = async (lire) => {
+    for (let n = 0; ;) {
+      while (saisieEnCours() && n < 150) { n++; await new Promise((r) => setTimeout(r, 2000)); }
+      const lu = await lire();
+      if (n >= 150 || !saisieEnCours()) return lu;
+    }
+  };
 
   // La base a-t-elle été LUE dans cette page (listes ET réglages de la société) ? Feu vert obligatoire de tout
   // traitement AUTOMATIQUE qui enregistre (reprise « une seule fois », semis, tâches auto, synchro…) : avant, il
@@ -524,39 +567,46 @@
       return { lu: true, data: (r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null };
     } catch (e) { return { lu: false }; }
   }
+  // Lecture en échec (réseau capricieux), ou liste illisible : on retente, de plus en plus espacé ; un retour au 1er plan relance aussi.
+  let listesARelire = [], essaisRates = 0;
+  const donneesARelire = () => !FP.depart.donnees || listesARelire.length > 0;
+  const retenter = () => {
+    if (FP._perimee || FP._sortie || (FP.depart.reglages && !donneesARelire())) return;
+    setTimeout(async () => { if (!FP.depart.reglages) await FP.refreshSettings(); if (donneesARelire()) await FP.refreshData(); retenter(); }, Math.min(3000 * 2 ** essaisRates++, 60000));
+  };
   // Range les réglages reçus (chargement ET re-synchro — source unique) : écritures en attente ré-appliquées, tables
   // dédiées projetées, copie locale marquée société + compte, repère de fusion. Renvoie true si quelque chose a changé.
-  function rangerReglages(data, tables) {
-    const avant = FP.settings._readLocal();
-    let r = _reconcileServerSettings(data, avant, SOC);
-    try { if (FP.projections) r = FP.projections.projeter(r, tables, SOC); } catch (e) {}
+  function rangerReglages(data, tables, debut) {
+    const avant = FP.settings._readLocal(), saisies = FP.persist.aRejouer(debut);
+    let r = _reconcileServerSettings(data, avant, SOC, saisies);
+    try { if (FP.projections) r = FP.projections.projeter(r, tables, SOC, saisies); } catch (e) {}
     const apres = JSON.stringify(r), canon = (o) => FP.elementsReglages.canon(o);
     // La base renvoie les champs dans un autre ordre que celui d'ici : ce n'est pas un changement.
     let change = avant !== apres; if (change) { try { change = canon(JSON.parse(avant)) !== canon(r); } catch (e) {} }
-    FP.settings._ecrireLocal(apres);
+    FP.history.horsAction(() => FP.settings._ecrireLocal(apres));   // « Annuler » ne défait jamais ce qu'un autre appareil a saisi
     if (FP.settings._mem !== null) sansCopie();
     if (!change) return false;
-    if (FP.history) FP.history.oublier();                         // « Annuler » ne doit jamais défaire ce qu'un autre appareil a saisi
     try { FP.settings.applyTheme(); FP.applyCustomNavLabels(); FP.applyNavOrder(); FP.applyNavVisibility(); FP.applyCustomTexts(); } catch (e) {}
     return true;
   }
   function rangerDonnees(data, debut) {
-    // Saisies faites ici et absentes de cette lecture, ré-appliquées dessus : confirmées depuis qu'elle a commencé (`debut`),
-    // ou encore en file. Sinon un élément supprimé « revient », et un ajout disparaît de l'écran.
-    try { FP.persist.applyTo(data, FP.persist.faitesDepuis(debut).concat(FP.persist._loadQ())); } catch (e) {}
+    // Saisies absentes de cette lecture, remises dessus : confirmées depuis qu'elle a commencé (`debut`), ou encore en file.
+    // Sinon un élément supprimé « revient », et un ajout disparaît de l'écran.
+    try { FP.persist.applyTo(data, FP.persist.aRejouer(debut)); } catch (e) {}
     if (FP.normalizeVehicleNames) FP.normalizeVehicleNames(data.vehicules);
     const change = _fpDataSig(window.FP_DATA) !== _fpDataSig(data);
-    LISTES.forEach((k) => { if (Array.isArray(data[k])) { replaceArrayInPlace(window.FP_DATA[k], data[k]); FP._listesAbsentes = FP._listesAbsentes.filter((x) => x !== k); } });
-    if (change && FP.history) FP.history.oublier();
-    ecrireCopie(data);
+    FP.history.horsAction(() => LISTES.forEach((k) => { if (Array.isArray(data[k])) { replaceArrayInPlace(window.FP_DATA[k], data[k]); FP._listesAbsentes = FP._listesAbsentes.filter((x) => x !== k); } }));
+    listesARelire = LISTES.filter((k) => !Array.isArray(data[k]));
+    ecrireCopie(data, true);
     return change;
   }
 
-  // Le compte et SA société, confirmés par le serveur. Renvoie false si la page doit repartir (rien n'est alors appliqué).
+  // Le compte et SA société, confirmés par le serveur. false : la page doit repartir ; null : pas de session, rien de ce qui est lu n'est vrai (rien n'est
+  // appliqué dans les deux cas).
   async function confirmerIdentite(pageOuverte) {
     let u = null;
     try { const { data: { session } } = await client.auth.getSession(); u = session && session.user; } catch (e) {}
-    if (!u) return true;                                          // hors ligne, ou requireAuth() s'en occupe
+    if (!u) return null;                                          // session absente ou pas renouvelée (réseau) : la base répond comme à un inconnu, des listes VIDES
     if (u.id !== UID) { FP.pagePerimee('compte'); return false; }
     try { const em = String(u.email || '').toLowerCase(); localStorage.setItem('fp_email', em); FP.userEmail = em; } catch (e) {}
     let pr = null; try { pr = await client.from('profiles').select('societe,is_admin,role').eq('id', u.id).maybeSingle(); } catch (e) {}
@@ -584,19 +634,20 @@
     // Tout part en même temps (un aller-retour de moins) ; rien n'est appliqué tant que l'identité n'est pas confirmée.
     const debut = Date.now(), listes = SOC ? FP.db.loadAll().catch((e) => ({ erreur: e })) : null, reglages = SOC ? lireReglages() : null, tables = SOC ? lireTables() : null;
     const etape = (n) => { if (window.__fpChargement) document.dispatchEvent(new CustomEvent('fp:etape', { detail: n })); };   // avancement affiché par chargement.html
-    if (!(await confirmerIdentite())) return new Promise(() => {});   // la page repart : plus rien ne doit s'exécuter ici
+    const identite = await confirmerIdentite();
+    if (identite === false) return new Promise(() => {});          // la page repart : plus rien ne doit s'exécuter ici
     await pageConstruite; etape(1);
     if (!SOC) return null;                                         // CEO sans société ouverte (« Mes sociétés »), compte non rattaché
     reglages.then(() => etape(2));
-    const [data, r, lus] = await Promise.all([listes, reglages, tables]);
+    let [data, r, lus] = await Promise.all([listes, reglages, tables]);
+    if (!identite) { data = { erreur: new Error('session non renouvelée') }; r = { lu: false }; }
     if (FP._perimee) return null;
     etape(3);
     let reglagesChanges = false, donneesChangees = false;
-    if (r.lu) reglagesChanges = rangerReglages(r.data, lus);
+    if (r.lu) reglagesChanges = rangerReglages(r.data, lus, debut);
     if (!data.erreur) donneesChangees = rangerDonnees(data, debut);
     FP.depart = { donnees: !data.erreur, reglages: r.lu };
-    // Réglages non lus (réseau capricieux) → on retente 3 s après ; les retours au 1er plan / du réseau relancent aussi.
-    if (!r.lu) setTimeout(() => { FP.refreshSettings(); }, 3000);
+    retenter();
     if (data.erreur) {
       console.warn('[FP.db] Supabase indisponible, on reste sur les données en mémoire (copie du navigateur) :', data.erreur);
       annoncer({ source: 'local', error: String(data.erreur.message || data.erreur) });
@@ -621,7 +672,7 @@
   // `rowId` = ligne app_settings qu'on vient de lire : seules les écritures en attente visant CETTE ligne
   // sont ré-appliquées (une écriture restée en file pour une AUTRE ligne — ex. l'ancienne 'global' — ne doit
   // JAMAIS être recopiée par-dessus les réglages de la société : ce serait réinjecter une vieille copie).
-  function _reconcileServerSettings(shared, prevRaw, rowId) {
+  function _reconcileServerSettings(shared, prevRaw, rowId, saisies) {
     shared = (shared && typeof shared === 'object') ? shared : {};
     try {
       const lp = prevRaw ? JSON.parse(prevRaw) : null;
@@ -632,14 +683,13 @@
       }
     } catch (_) {}
     try {
-      const q = (window.FP && FP.persist && FP.persist._loadQ) ? FP.persist._loadQ() : [];
-      // Écritures app_settings EN ATTENTE pour cette ligne, rejouées dans l'ordre sur la version serveur fraîche
+      // Écritures app_settings absentes de cette lecture (`saisies`) pour cette ligne, rejouées dans l'ordre sur la version serveur fraîche
       // avec la MÊME règle que leur renvoi (FP._fusion.rejouer) : seules les clés réellement modifiées par ce poste
       // sont appliquées ; une copie sans repère ne fait que combler des trous. ⚠️ Avant, la copie en attente était
       // recopiée clé par clé PAR-DESSUS le serveur : une copie de réglages par défaut (cache vide à la connexion)
       // remplaçait alors les vrais réglages à l'affichage, puis au prochain enregistrement.
       if (window.FP && FP._fusion && FP._fusion.rejouer) {
-        q.forEach(it => {
+        (saisies || []).forEach(it => {
           if (it && it.op === 'upsert' && it.table === 'app_settings' && it.row && it.row.data && typeof it.row.data === 'object'
               && (!rowId || it.row.id === rowId)) shared = FP._fusion.rejouer(shared, it);
         });
@@ -657,11 +707,11 @@
     if (!SOC || FP._perimee || FP._refreshingSettings || !FP.settings || !FP.depart) return false;   // avant la 1re lecture : rien à re-synchroniser
     FP._refreshingSettings = true;
     try {
-      const [ok, r, lus] = await Promise.all([confirmerIdentite(true), lireReglages(), lireTables()]);
-      if (!ok || !r.lu || !r.data || FP._perimee) return false;    // rien de fiable → on garde l'existant
-      const change = rangerReglages(r.data, lus), rattrapage = !FP.depart.reglages;
+      const [debut, ok, r, lus] = await lireQuandLibre(() => Promise.all([Date.now(), confirmerIdentite(true), lireReglages(), lireTables()]));
+      if (!ok || !r.lu || !r.data || FP._perimee || FP._sortie) return false;    // rien de fiable → on garde l'existant
+      const change = rangerReglages(r.data, lus, debut), rattrapage = !FP.depart.reglages;
       FP.depart.reglages = true;
-      if (change || rattrapage) annoncerQuandLibre({ source: 'settings-refresh', settingsChanged: change });
+      if (change || rattrapage) annoncer({ source: 'settings-refresh', settingsChanged: change });
       return change;
     } catch (e) { console.warn('[FP.refreshSettings]', e); return false; }
     finally { FP._refreshingSettings = false; }
@@ -675,11 +725,11 @@
     if (!SOC || FP._perimee || FP._refreshingData || !FP.depart) return false;
     FP._refreshingData = true;
     try {
-      const debut = Date.now(), [ok, data] = await Promise.all([confirmerIdentite(true), FP.db.loadAll()]);
-      if (!ok || FP._perimee) return false;                        // société du compte changée ailleurs : ses listes seraient vides ici
+      const [debut, ok, data] = await lireQuandLibre(() => Promise.all([Date.now(), confirmerIdentite(true), FP.db.loadAll()]));
+      if (!ok || FP._perimee || FP._sortie) return false;          // société du compte changée ailleurs : ses listes seraient vides ici
       const change = rangerDonnees(data, debut), rattrapage = !FP.depart.donnees;
       FP.depart.donnees = true;
-      if (change || rattrapage) annoncerQuandLibre({ source: 'data-refresh', settingsChanged: false });
+      if (change || rattrapage) annoncer({ source: 'data-refresh', settingsChanged: false });
       return change;
     } catch (e) { return false; }
     finally { FP._refreshingData = false; }
@@ -696,7 +746,7 @@
     // rechargement complet des DONNÉES reste déclenché par les vrais signaux « on a pu rater des écritures
     // ailleurs » : retour du réseau (online) et restauration via bfcache (pageshow persisted).
     let lastS = 0, lastD = 0;
-    const settingsOnly = () => { const now = Date.now(); if (now - lastS < 8000) return; lastS = now; try { FP.refreshSettings(); } catch (e) {} };
+    const settingsOnly = () => { const now = Date.now(); if (now - lastS < 8000) return; lastS = now; try { FP.refreshSettings(); if (FP.depart && donneesARelire()) FP.refreshData(); } catch (e) {} };
     const full = () => { settingsOnly(); const now = Date.now(); if (now - lastD < 8000) return; lastD = now; try { FP.refreshData(); } catch (e) {} };
     try { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') settingsOnly(); }); } catch (e) {}
     try { window.addEventListener('focus', settingsOnly); } catch (e) {}

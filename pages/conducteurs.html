@@ -30,9 +30,12 @@
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
-  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
-  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'){try{localStorage.removeItem(TOK);}catch(e){}}
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
   onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
   var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
@@ -44,11 +47,14 @@
   var ceo=!!p&&p.is_admin===true&&!p.societe;
   var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
   if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
   figer('__fpSoc',soc);
-  /* 4) Ses données sont-elles là ? (jeton expiré → on passe aussi par chargement.html, qui le renouvelle) */
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     jeton (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
   var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
   var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
-  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&onglet('fp_passe')!==String(t.expires_at);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String((json(lire(TOK))||{}).expires_at));});
   if(page==='chargement.html'||page==='mes-societes.html')return;
   if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
 })(window,document,location);</script>
@@ -1485,6 +1491,7 @@
   }
 
   let currentDriverKey = null;
+  let _congesAffiches = [];   // congés tels qu'affichés dans la fiche ouverte (FP.rangActuel)
   // États des lieux (table `documents`) — chargés UNE fois, en cache, pour la carte « États des lieux »
   // de la fiche conducteur. Rattachés à ses périodes d'affectation via FP.edlHisto (jointure par date).
   let _edlDocs = null, _edlDocsLoading = false;
@@ -1606,6 +1613,7 @@
     // câblée par FP.wireBadgeChips($('drawer-body')) plus bas.
     // Congés / absences du conducteur → détection d'une conso pendant un congé (interdit).
     const _conges = (FP.getConges ? FP.getConges(d.key) : []);
+    _congesAffiches = JSON.parse(JSON.stringify(_conges));
     const _inpD = 'border:1px solid var(--fp-border);border-radius:6px;padding:3px 7px;font-size:.85rem';
     const _congeLines = _conges.length
       ? _conges.map((c, i) => `<div class="flex justify-between items-center gap-2 py-1"><span>📅 ${FP.date(c.debut)} → ${FP.date(c.fin)}${c.motif ? ' · <span class="text-slate-500">' + escapeHtml(c.motif) + '</span>' : ''}</span><button type="button" class="text-red-500 hover:text-red-700 font-bold px-1" data-conge-del="${i}" data-key="${escapeHtml(d.key)}" title="Retirer ce congé">✕</button></div>`).join('')
@@ -2025,15 +2033,14 @@
       const debut = b.getAttribute('data-debut') || '';
       const fin = b.getAttribute('data-fin') || '';
       const cond = b.getAttribute('data-cond') || '';
-      const list = FP.affectations.forVeh(vehId);   // ordre stocké = index de removeEntry
-      const idx = list.findIndex(a => String(a.debut || '') === debut && String(a.fin || '') === fin && String(a.conducteur || '') === cond);
-      if (idx < 0) { if (FP.toast) FP.toast('Ligne déjà supprimée.'); return; }
+      const rang = () => FP.affectations.forVeh(vehId).findIndex(a => String(a.debut || '') === debut && String(a.fin || '') === fin && String(a.conducteur || '') === cond);   // ordre stocké = index de removeEntry
+      if (rang() < 0) { if (FP.toast) FP.toast('Ligne déjà supprimée.'); return; }
       const v = ((window.FP_DATA && FP_DATA.vehicules) || []).find(x => x.id === vehId);
       const lbl = v ? v.immat : vehId;
       const per = (FP.dateNum ? FP.dateNum(debut) : debut) + ' → ' + (fin ? (FP.dateNum ? FP.dateNum(fin) : fin) : 'en cours');
       const ok = await FP.confirm(`Supprimer cette ligne de l'historique d'affectation ?\n\n${lbl} · ${per}\n\nLa période est retirée de l'historique. L'état des lieux et les photos du véhicule ne sont pas supprimés.`);
       if (!ok) return;
-      FP.affectations.removeEntry(vehId, idx);
+      FP.affectations.removeEntry(vehId, rang());   // relu : la liste a pu changer pendant la question
       if (FP.toast) FP.toast('🗑 Ligne d’historique supprimée');
       if (currentDriverKey) openDrawer(currentDriverKey);   // re-render de la fiche
     } catch (err) { console.warn('[cond-aff-del]', err); if (FP.notifyError) FP.notifyError('Suppression impossible — réessaie.'); }
@@ -2807,7 +2814,7 @@
   });
   $('drawer-body').addEventListener('click', (e) => {
     const del = e.target.closest('[data-conge-del]');
-    if (del) { const key = del.dataset.key, idx = parseInt(del.dataset.congeDel, 10); if (key && FP.removeConge) { FP.removeConge(key, idx); if (currentDriverKey) openDrawer(currentDriverKey); } return; }
+    if (del) { const key = del.dataset.key, i = FP.rangActuel(_congesAffiches, +del.dataset.congeDel, FP.getConges(key)); if (i >= 0) FP.removeConge(key, i); if (currentDriverKey) openDrawer(currentDriverKey); return; }
     // Boutons rapides : aujourd'hui / demain (1 jour) ; cette semaine (lun→dim de la semaine en cours)
     const q = e.target.closest('[data-conge-quick]');
     if (q) {

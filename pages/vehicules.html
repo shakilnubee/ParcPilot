@@ -30,9 +30,12 @@
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
-  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
-  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'){try{localStorage.removeItem(TOK);}catch(e){}}
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
   onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
   var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
@@ -44,11 +47,14 @@
   var ceo=!!p&&p.is_admin===true&&!p.societe;
   var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
   if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
   figer('__fpSoc',soc);
-  /* 4) Ses données sont-elles là ? (jeton expiré → on passe aussi par chargement.html, qui le renouvelle) */
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     jeton (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
   var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
   var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
-  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&onglet('fp_passe')!==String(t.expires_at);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String((json(lire(TOK))||{}).expires_at));});
   if(page==='chargement.html'||page==='mes-societes.html')return;
   if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
 })(window,document,location);</script>
@@ -2284,11 +2290,13 @@
   // lieux de CETTE période — remise/restitution — avec import / restitution signée / suppression). AFFICHAGE
   // SEUL : aucune donnée n'est modifiée ni supprimée. Le mode ÉDITION (crayon) et toutes les actions sont
   // inchangés (mêmes attributs data-affect-* / data-edl-* / data-doc-del → mêmes gestionnaires délégués).
+  let _periodesAffichees = [], _notesAffichees = [];   // telles qu'affichées dans la fiche ouverte (FP.rangActuel)
   function affectRowsHTML(vehId, editIdx) {
     // On garde l'INDEX d'origine (position dans le tableau stocké) pour l'édition,
     // puis on trie une copie par date décroissante pour l'affichage.
     const _vAff = (data.vehicules || []).find(x => x.id === vehId) || null;
     const raw = (FP.affectations ? FP.affectations.forVeh(vehId) : []);
+    _periodesAffichees = JSON.parse(JSON.stringify(raw));
     const items = raw.map((a, i) => ({ a, i }))
       .sort((x, y) => String(y.a.debut || y.a.fin || '').localeCompare(String(x.a.debut || x.a.fin || '')));
     if (!items.length && editIdx == null) {
@@ -2580,13 +2588,16 @@
       }
       const body = document.getElementById('veh-affect-body');
       const vehId = body ? body.dataset.vehId : null;
+      const affichees = _periodesAffichees, rang = (i) => FP.rangActuel(affichees, i, FP.affectations.forVeh(vehId));
       // Nettoyer les doublons d'une période (action EXPLICITE) : garde l'enregistrement le plus complet,
       // y recopie les km manquants des autres, puis SUPPRIME les enregistrements redondants. Rien d'autre.
       const mrg = e.target.closest('[data-cc-merge]');
       if (mrg && vehId) {
-        const idxs = (mrg.getAttribute('data-cc-dup') || '').split(',').map(x => parseInt(x, 10)).filter(x => !isNaN(x));
+        let idxs = (mrg.getAttribute('data-cc-dup') || '').split(',').map(x => parseInt(x, 10)).filter(x => !isNaN(x));
         if (idxs.length < 2) return;
         if (!await FP.confirm('Regrouper ces ' + idxs.length + ' enregistrements identiques en UNE seule ligne ?\n\nOn garde la ligne la plus complète (ses km/dates sont conservés) et on retire les copies redondantes. Les états des lieux et documents restent inchangés.')) return;
+        idxs = idxs.map(rang);
+        if (idxs.some(i => i < 0)) { refreshAffect(vehId, null); return; }
         const all = (FP.affectations.all()[vehId] || []);
         let keep = idxs[0];
         idxs.forEach(k => { const a = all[k] || {}, kp = all[keep] || {}; const sc = (a.kmDebut != null ? 2 : 0) + (a.kmFin != null ? 1 : 0); const ps = (kp.kmDebut != null ? 2 : 0) + (kp.kmFin != null ? 1 : 0); if (sc > ps) keep = k; });
@@ -2617,7 +2628,7 @@
         return;
       }
       const edit = e.target.closest('[data-affect-edit]');
-      if (edit && vehId) { refreshAffect(vehId, +edit.dataset.affectEdit); return; }
+      if (edit && vehId) { const i = rang(+edit.dataset.affectEdit); refreshAffect(vehId, i < 0 ? null : i); return; }
       const clot = e.target.closest('[data-affect-cloturer]');
       if (clot && vehId) {
         const vv = (data.vehicules || []).find(x => String(x.id) === String(vehId)); if (!vv) return;
@@ -2644,7 +2655,8 @@
         if (debut && fin && fin < debut) { FP.alert('La date de fin ne peut pas être avant la date de début.'); return; }
         if (kmDebut != null && kmFin != null && +kmFin < +kmDebut) { FP.alert('Le km à la fin ne peut pas être inférieur au km au début.'); return; }
         // État AVANT édition de la ligne (pour détecter la TRANSITION ouvert↔fermé de CETTE période).
-        const _idx = +save.dataset.affectSave;
+        const _idx = rang(+save.dataset.affectSave);
+        if (_idx < 0) { refreshAffect(vehId, null); return; }
         const _before = (FP.affectations.forVeh(vehId) || [])[_idx] || null;
         const _etaitOuverte = !!(_before && !_before.fin);
         const _condAvant = (_before && _before.conducteur) ? String(_before.conducteur).trim() : '';
@@ -2704,9 +2716,10 @@
       const del = e.target.closest('[data-affect-del]');
       if (del && vehId) {
         if (!await FP.confirm('Supprimer cette période de l’historique ?')) return;
-        FP.affectations.removeEntry(vehId, +del.dataset.affectDel);
+        const i = rang(+del.dataset.affectDel);
+        if (i >= 0) FP.affectations.removeEntry(vehId, i);
         refreshAffect(vehId, null);
-        if (FP.toast) FP.toast('🗑 Période supprimée');
+        if (i >= 0 && FP.toast) FP.toast('🗑 Période supprimée');
         return;
       }
       const addbtn = e.target.closest('[data-affect-addbtn]');
@@ -4099,6 +4112,7 @@
     const _cce = (_st.vehCarteCarbExp || {})[v.id] || '', _bte = (_st.vehBadgeExp || {})[v.id] || '';
     const _condLie = FP.condKeyDuVehicule && FP.condKeyDuVehicule(v);
     const _notes = ((_st.vehNotes || {})[v.id]) || [];
+    _notesAffichees = JSON.parse(JSON.stringify(_notes));
     // ⚠️ PAS de text-align:right sur un <input type="date"> : le texte « jj/mm/aaaa » se chevauche avec
     //    l'icône calendrier native (bug d'affichage). On garde l'alignement à gauche + largeur confortable.
     const _inp = 'width:170px;text-align:left;border:1px solid var(--fp-border);border-radius:6px;padding:3px 8px;font-size:.85rem';
@@ -7000,9 +7014,10 @@
     if (add) { addVehNote(add.dataset.id); return; }
     const del = e.target.closest('[data-note-del]');
     if (del && drawerVehId) {
-      const idx = parseInt(del.dataset.noteDel, 10);
       const s = FP.settings.get(); const arr = (s.vehNotes && s.vehNotes[drawerVehId]) || [];
-      if (idx >= 0 && idx < arr.length) { arr.splice(idx, 1); s.vehNotes[drawerVehId] = arr; FP.settings.save(s); openDrawer(drawerVehId); }
+      const idx = FP.rangActuel(_notesAffichees, +del.dataset.noteDel, arr);
+      if (idx >= 0) { arr.splice(idx, 1); s.vehNotes[drawerVehId] = arr; FP.settings.save(s); }
+      openDrawer(drawerVehId);
     }
   });
 

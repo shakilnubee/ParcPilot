@@ -31,9 +31,12 @@
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
-  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
-  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'){try{localStorage.removeItem(TOK);}catch(e){}}
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
   onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
   var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
@@ -45,11 +48,14 @@
   var ceo=!!p&&p.is_admin===true&&!p.societe;
   var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
   if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
   figer('__fpSoc',soc);
-  /* 4) Ses données sont-elles là ? (jeton expiré → on passe aussi par chargement.html, qui le renouvelle) */
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     jeton (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
   var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
   var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
-  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&onglet('fp_passe')!==String(t.expires_at);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String((json(lire(TOK))||{}).expires_at));});
   if(page==='chargement.html'||page==='mes-societes.html')return;
   if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
 })(window,document,location);</script>
@@ -93,6 +99,7 @@
   </div>
   <div class="ch-actions" id="ch-actions" hidden>
     <button type="button" class="btn btn-dark" id="ch-retry">Réessayer</button>
+    <button type="button" class="btn btn-outline" id="ch-autre" hidden></button>
     <button type="button" class="btn btn-outline" id="ch-sortir">Se déconnecter</button>
   </div>
 </main>
@@ -120,15 +127,31 @@
   const traits = document.querySelectorAll('.ch-trait');
   document.addEventListener('fp:etape', (e) => { traits.forEach((t, i) => { t.classList.toggle('fait', i < e.detail); t.classList.toggle('encours', i === e.detail); }); });
   $('ch-retry').addEventListener('click', () => location.reload());
+  // CEO : la société qu'il quitte est encore sur cet appareil → il peut y revenir même si la base ne répond pas.
+  try {
+    const p = JSON.parse(localStorage.getItem('fp_profile') || 'null'), autre = Object.keys(localStorage).map((k) => (k.match(/^fp_data_cache_v4_(.+)::ok$/) || [])[1]).find((s) => s && s !== SOC && localStorage.getItem('fp_data_cache_v4_' + s + '::ok') === window.__fpUid);
+    if (p && p.is_admin === true && !p.societe) {
+      $('ch-autre').hidden = false; $('ch-autre').textContent = autre ? 'Revenir à ' + autre : 'Mes sociétés';
+      $('ch-autre').addEventListener('click', () => { if (autre) FP.setActiveSociete(autre); location.replace(autre ? 'dashboard.html' : 'mes-societes.html'); });
+    }
+  } catch (e) {}
   $('ch-sortir').addEventListener('click', () => FP.auth.signOut());
+  const partir = () => { window.__fpPasse(); FP._sortie = true; location.replace(destination); return true; };   // tout est rangé : plus rien à réécrire en quittant
+  // Ses données sont déjà sur cet appareil (on est passé ici pour renouveler la session) et la réponse tarde : la page s'ouvre avec, et relira la base d'elle-même.
+  const avecCopie = () => window.__fpPret && FP.auth.enMemoire() && partir();
   // Réseau très lent ou requête qui ne revient jamais : on le dit et on propose de relancer.
-  const lent = setTimeout(() => dire($('ch-titre').textContent, 'C\'est plus long que d\'habitude. Tu peux patienter ou relancer la lecture.', true), 12000);
+  const lent = setTimeout(() => { if (!avecCopie()) dire($('ch-titre').textContent, 'C\'est plus long que d\'habitude. Tu peux patienter ou relancer la lecture.', true); }, window.__fpPret ? 6000 : 12000);
 
   const echec = () => {
+    if (avecCopie()) return;
     if (navigator.onLine === false) dire('Tu es hors ligne', 'Cet appareil n\'a pas encore de données en mémoire. Connecte-le à internet, puis réessaie.', true);
     else dire('Tes données n\'ont pas pu être lues', 'La base ne répond pas. Vérifie ta connexion, puis réessaie. Rien n\'est perdu.', true);
   };
-  FP.dbReady.then((data) => {
+  const ouvrir = () => {
+    if (!SOC || FP._perimee || !FP.depart || !FP.depart.reglages || !FP.depart.donnees) return false;
+    return partir();
+  };
+  FP.dbReady.then(() => {
     clearTimeout(lent);
     if (FP._perimee) return;
     if (!SOC) {
@@ -140,10 +163,10 @@
       }
       echec(); return;
     }
-    if (!data || !FP.depart || !FP.depart.reglages) { echec(); return; }
-    FP._sortie = true;                                             // tout est rangé : plus rien à réécrire en quittant
-    location.replace(destination);
+    if (!ouvrir()) echec();
   }, () => { clearTimeout(lent); echec(); });
+  // La base répond de nouveau (la lecture est retentée toute seule) : on ouvre la page sans attendre de clic.
+  document.addEventListener('fp:data-ready', ouvrir);
 })();
 </script>
 </body>

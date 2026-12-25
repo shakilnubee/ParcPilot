@@ -128,13 +128,15 @@ class Base {
     this.notes.push({ page, uid, op: 'fonction', nom, cible: soc, collection: a.p_collection, cle: a.p_cle ?? a.p_cond_key ?? a.p_veh_id ?? a.p_id, ...(refuse ? { refuse: 'droits' } : {}) });
     if (refuse) return { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } };
     const table = (t) => (this.tables[t] = this.tables[t] || []), sans = (t, f) => { this.tables[t] = table(t).filter((l) => !(l.societe === soc && f(l))); }, id = () => this.n++;
+    // Ordre null = celui de la base ne change pas (coalesce(p_ordre, ordre)).
+    const poser = (t, cle, v) => { const l = table(t).find((x) => x.societe === soc && Object.keys(cle).every((k) => x[k] === cle[k])); if (l) Object.assign(l, v, a.p_ordre == null ? {} : { ordre: a.p_ordre }); else table(t).push({ id: id(), societe: soc, ...cle, ...v, ordre: a.p_ordre ?? 0, deleted_at: null }); };
     const actes = {
-      fp_element_enregistrer: () => { sans('settings_items', (l) => l.collection === a.p_collection && l.cle === a.p_cle); table('settings_items').push({ id: id(), societe: soc, collection: a.p_collection, cle: a.p_cle, valeur: a.p_valeur, ordre: a.p_ordre, deleted_at: null }); },
+      fp_element_enregistrer: () => poser('settings_items', { collection: a.p_collection, cle: a.p_cle }, { valeur: a.p_valeur }),
       fp_element_archiver: () => sans('settings_items', (l) => l.collection === a.p_collection && l.cle === a.p_cle),
       fp_conges_remplacer: () => { sans('driver_absences', (l) => l.cond_key === a.p_cond_key); a.p_conges.forEach((c) => table('driver_absences').push({ id: id(), societe: soc, cond_key: a.p_cond_key, ...c, deleted_at: null })); },
       fp_conges_renommer: () => table('driver_absences').forEach((l) => { if (l.societe === soc && l.cond_key === a.p_ancienne) l.cond_key = a.p_nouvelle; }),
       fp_affectations_remplacer: () => { sans('vehicle_assignments', (l) => l.veh_id === a.p_veh_id); a.p_periodes.forEach((p, ordre) => { const { conducteur, debut, fin, kmDebut, kmFin, kmDebutManuel, kmFinManuel, debutManuel, ...extra } = p; table('vehicle_assignments').push({ id: id(), societe: soc, veh_id: a.p_veh_id, ordre, conducteur, debut, fin, km_debut: kmDebut ?? null, km_fin: kmFin ?? null, km_debut_manuel: !!kmDebutManuel, km_fin_manuel: !!kmFinManuel, debut_manuel: !!debutManuel, extra, deleted_at: null }); }); },
-      fp_contrat_lld_enregistrer: () => { sans('lease_contracts', (l) => l.contrat_id === a.p_id); table('lease_contracts').push({ id: id(), societe: soc, contrat_id: a.p_id, ordre: a.p_ordre, contrat: a.p_contrat, deleted_at: null }); },
+      fp_contrat_lld_enregistrer: () => poser('lease_contracts', { contrat_id: a.p_id }, { contrat: a.p_contrat }),
       fp_contrat_lld_archiver: () => sans('lease_contracts', (l) => l.contrat_id === a.p_id),
       fp_forfait_leasing_enregistrer: () => { sans('lease_overrides', (l) => l.cle === a.p_cle); table('lease_overrides').push({ id: id(), societe: soc, cle: a.p_cle, forfait: a.p_forfait, deleted_at: null }); },
       fp_forfait_leasing_archiver: () => sans('lease_overrides', (l) => l.cle === a.p_cle),

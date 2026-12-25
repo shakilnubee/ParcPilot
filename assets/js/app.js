@@ -6299,12 +6299,12 @@ FP.projections = {
   charger(client, soc) {
     return Promise.all(this.liste.map(p => Promise.resolve().then(() => p.charger(client, soc)).then(rows => ({ p, rows }), () => ({ p, rows: null }))));
   },
-  // Chaque module est appelé, même si la lecture a échoué (rows null : il garde alors la copie des réglages).
-  projeter(shared, lus, soc) {
+  // Chaque module est appelé, même si la lecture a échoué (rows null : il garde alors la copie des réglages). `saisies` : FP.persist.aRejouer(debut).
+  projeter(shared, lus, soc, saisies) {
     const parP = new Map((Array.isArray(lus) ? lus : []).filter(x => x && x.p).map(x => [x.p, x.rows]));
     this.liste.forEach(p => {
       const rows = parP.has(p) ? parP.get(p) : null;
-      try { shared = p.projeter(shared, rows, soc); if (Array.isArray(rows)) p._charge = true; } catch (e) {}
+      try { shared = p.projeter(shared, rows, soc, saisies || FP.persist._loadQ()); if (Array.isArray(rows)) p._charge = true; } catch (e) {}
     });
     return shared;
   },
@@ -6358,38 +6358,35 @@ FP.elementsReglages = {
   valeur(forme, els) {
     const ks = Object.keys(els || {});
     if (forme === 'map') { const m = {}; ks.forEach(k => { m[k] = els[k].v; }); return m; }
-    const tri = ks.slice().sort((a, b) => ((els[a].o || 0) - (els[b].o || 0)) || ((els[a].id || 0) - (els[b].id || 0)) || (a < b ? -1 : a > b ? 1 : 0));
+    const tri = ks.slice().sort((a, b) => ((els[a].o || 0) - (els[b].o || 0)) || ((els[a].id || 0) === (els[b].id || 0) ? 0 : (els[a].id || 0) - (els[b].id || 0)) || (a < b ? -1 : a > b ? 1 : 0));
     if (forme === 'liste-id') return tri.map(k => els[k].v);
     return tri;   // ensemble
   },
-  // Lignes de la table d'UNE collection → valeur des réglages.
-  depuisLignes(forme, rows) {
+  // Lignes de la table d'UNE collection → { clé: { v, o: rang en base } }.
+  depuisLignes(rows) {
     const els = {};
     (Array.isArray(rows) ? rows : []).forEach(r => { if (r && r.cle != null && r.valeur !== undefined && r.valeur !== null) els[r.cle] = { v: r.valeur, o: +r.ordre || 0, id: +r.id || 0 }; });
-    return this.valeur(forme, els);
+    return els;
   },
-  empreintes(forme, val) {
-    const els = this.elements(forme, val), m = {};
-    Object.keys(els).forEach(k => { m[k] = els[k].o + '|' + this.canon(els[k].v); });
-    return m;
-  },
-  // Différence entre la valeur affichée avant (ref) et la valeur enregistrée → écritures à envoyer.
-  ecarts(forme, ref, val) {
-    ref = ref || {};
-    const els = this.elements(forme, val), out = [];
-    Object.keys(els).forEach(k => { const e = els[k]; if (ref[k] !== e.o + '|' + this.canon(e.v)) out.push({ op: 'enregistrer', cle: k, valeur: e.v, ordre: e.o }); });
-    Object.keys(ref).forEach(k => { if (!(k in els)) out.push({ op: 'archiver', cle: k }); });
+  _rangs: {},   // rangs connus de la base, par collection (posés à la lecture, tenus à jour à chaque envoi)
+  // Différence entre la valeur affichée avant (ref) et la valeur enregistrée → écritures à envoyer. Un élément dont seule la position a glissé
+  // n'est PAS renvoyé (il repartirait avec le contenu affiché ici, peut-être dépassé) ; ordre null = la base garde le sien.
+  ecarts(forme, ref, val, rangs) {
+    const A = this.elements(forme, ref), B = this.elements(forme, val), out = [], ks = Object.keys(B).sort((a, b) => B[a].o - B[b].o);
+    const places = forme === 'map' ? {} : FP._fusion.rangs(ks, k => (A[k] ? (rangs && rangs[k] != null ? rangs[k] : A[k].o) : null));
+    ks.forEach(k => { if (!A[k] || k in places || this.canon(A[k].v) !== this.canon(B[k].v)) out.push({ op: 'enregistrer', cle: k, valeur: B[k].v, ordre: k in places ? places[k] : (A[k] ? null : 0) }); });
+    Object.keys(A).forEach(k => { if (!(k in B)) out.push({ op: 'archiver', cle: k }); });
     return out;
   },
-  // Écritures encore EN FILE (pas encore confirmées) ré-appliquées dans l'ordre, pour une collection et une société.
-  appliquerFile(collection, forme, val, q, soc) {
-    const els = this.elements(forme, val);
+  // Saisies pas encore dans ce qu'on vient de lire (en file, ou confirmées depuis) ré-appliquées dans l'ordre, pour une collection et une société.
+  appliquerFile(collection, els, q, soc) {
     (Array.isArray(q) ? q : []).forEach(it => {
       if (!it || it.op !== 'rpc' || !it.args || it.args.p_societe !== soc || it.args.p_collection !== collection || it.args.p_cle == null) return;
-      if (it.fn === this.FN_ENREGISTRER) els[it.args.p_cle] = { v: JSON.parse(JSON.stringify(it.args.p_valeur)), o: +it.args.p_ordre || 0 };
-      else if (it.fn === this.FN_ARCHIVER) delete els[it.args.p_cle];
+      const k = it.args.p_cle;
+      if (it.fn === this.FN_ENREGISTRER) els[k] = { v: JSON.parse(JSON.stringify(it.args.p_valeur)), o: it.args.p_ordre != null ? +it.args.p_ordre : (els[k] ? els[k].o : 0), id: els[k] ? els[k].id : Infinity };
+      else if (it.fn === this.FN_ARCHIVER) delete els[k];
     });
-    return this.valeur(forme, els);
+    return els;
   },
 };
 // Appelé par FP.settings.save : envoie à la table les éléments que CET enregistrement change. `obj` = réglages modifiés,
@@ -6400,8 +6397,10 @@ FP.elementsReglages.apresSauvegarde = (obj, origine) => {
   Object.keys(E.COLLECTIONS).forEach(c => {
     const forme = E.COLLECTIONS[c];
     if (!(c in obj)) return;   // clé absente de l'enregistrement ≠ vidage volontaire : on ne touche à rien
-    E.ecarts(forme, E.empreintes(forme, origine[c]), obj[c]).forEach(e => {
+    const rangs = E._rangs[c] = E._rangs[c] || {};
+    E.ecarts(forme, origine[c], obj[c], rangs).forEach(e => {
       const meta = { table: 'settings_items', remplace: 'elem:' + soc + ':' + c + ':' + e.cle };
+      if (e.op === 'archiver') delete rangs[e.cle]; else if (e.ordre != null) rangs[e.cle] = e.ordre;
       if (e.op === 'enregistrer') FP.persist.rpc(E.FN_ENREGISTRER, { p_societe: soc, p_collection: c, p_cle: e.cle, p_valeur: JSON.parse(JSON.stringify(e.valeur)), p_ordre: e.ordre }, meta);
       else FP.persist.rpc(E.FN_ARCHIVER, { p_societe: soc, p_collection: c, p_cle: e.cle }, meta);
     });
@@ -6421,13 +6420,13 @@ FP.elementsReglages.charger = async (client, soc) => {
   return rows;
 };
 // Projection : remplace chaque collection par la table (+ file). Lecture échouée (rows null) → réglages inchangés.
-FP.elementsReglages.projeter = (shared, rows, soc) => {
+FP.elementsReglages.projeter = (shared, rows, soc, q) => {
   const E = FP.elementsReglages;
   if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
-  const q = FP.persist._loadQ();
   Object.keys(E.COLLECTIONS).forEach(c => {
-    const forme = E.COLLECTIONS[c];
-    shared[c] = E.appliquerFile(c, forme, E.depuisLignes(forme, rows.filter(r => r && r.collection === c)), q, soc);
+    const forme = E.COLLECTIONS[c], els = E.appliquerFile(c, E.depuisLignes(rows.filter(r => r && r.collection === c)), q, soc);
+    E._rangs[c] = Object.fromEntries(Object.keys(els).map(k => [k, els[k].o]));
+    shared[c] = E.valeur(forme, els);
   });
   return shared;
 };
@@ -6460,8 +6459,8 @@ FP.congesTable = {
     Object.keys(m).forEach(k => { m[k] = this.nettoyer(m[k]); if (!m[k].length) delete m[k]; });
     return m;
   },
-  // Liste préparée SANS avoir lu la table (hors ligne, toute première seconde) : un autre appareil a pu la compléter
-  // entre-temps → sur la liste fraîche, on n'applique que ce qui a été changé ici (`avant` → `apres`).
+  // Un autre appareil a pu compléter la liste depuis qu'elle est affichée ici → sur la liste fraîche, on n'applique que ce qui a été
+  // changé ici (`avant` → `apres`).
   fusionner3(frais, avant, apres) { return this.nettoyer(FP._fusion.mergeArr(this.nettoyer(frais), this.nettoyer(apres), this.nettoyer(avant))); },
   async relire(client, args) {
     const r = await client.from('driver_absences').select('debut,fin,motif').eq('societe', args.p_societe).eq('cond_key', args.p_cond_key).is('deleted_at', null);
@@ -6503,11 +6502,17 @@ FP.congesTable.charger = async (client, soc) => {
   return rows;
 };
 // Projection : remplace shared.condConges par la table (+ file). `rows` null (lecture échouée) → inchangé.
-FP.congesTable.projeter = (shared, rows, soc) => {
+FP.congesTable.projeter = (shared, rows, soc, q) => {
   if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
-  let q = []; try { q = (FP.persist && FP.persist._loadQ) ? FP.persist._loadQ() : []; } catch (e) {}
   shared.condConges = FP.congesTable.appliquerFile(FP.congesTable.versMap(rows), q, soc);
   return shared;
+};
+// Envoie les congés d'UN conducteur à la table (SOURCE), via la file durable. `avant` = la liste affichée avant le changement.
+FP.congesTable.enregistrer = (condKey, liste, avant) => {
+  const soc = FP._condSocForDb(), T = FP.congesTable;
+  if (!condKey || !soc || !(FP.persist && FP.persist.rpc)) return;
+  FP.persist.rpc(T.FN_REMPLACER, { p_societe: soc, p_cond_key: condKey, p_conges: T.nettoyer(liste) },
+    { table: 'driver_absences', remplace: 'conges:' + soc + ':' + condKey, avant: T.nettoyer(avant) });
 };
 FP.projections.ajouter(FP.congesTable);
 FP.getAllConges = () => { try { const m = FP.settings.get().condConges; return (m && typeof m === 'object') ? m : {}; } catch (e) { return {}; } };
@@ -6518,12 +6523,7 @@ FP.setConges = (condKey, arr) => {
   const clean = FP.congesTable.nettoyer(arr), avant = FP.congesTable.nettoyer((FP.settings.origine(s).condConges || {})[condKey]);
   if (clean.length) m[condKey] = clean; else delete m[condKey];
   s.condConges = m; FP.settings.save(s);            // affichage immédiat + copie de transition (app_settings)
-  // SOURCE : table driver_absences, via la file durable (rejouée si la page est quittée / hors-ligne).
-  if (FP.persist && FP.persist.rpc) {
-    const soc = FP._condSocForDb();
-    FP.persist.rpc(FP.congesTable.FN_REMPLACER, { p_societe: soc, p_cond_key: condKey, p_conges: clean },
-      { table: 'driver_absences', remplace: 'conges:' + soc + ':' + condKey, avant: FP.congesTable._charge ? null : avant });
-  }
+  FP.congesTable.enregistrer(condKey, clean, avant);
 };
 // Jeton SECRET non devinable (pour liens publics : signature EDL, etc.). ⚠️ TOUJOURS un CSPRNG
 // (crypto), JAMAIS Date.now()+Math.random() (prévisible/forgeable → un tiers pourrait tomber sur le
@@ -6542,6 +6542,15 @@ FP.nouvelId = (prefixe) => prefixe + '-' + Date.now().toString(36) + Math.random
 FP._condSocForDb = () => FP.activeSociete();
 FP.addConge = (condKey, conge) => { if (!conge || !conge.debut || !conge.fin) return; const a = FP.getConges(condKey).slice(); a.push({ debut: conge.debut, fin: conge.fin, motif: conge.motif || '' }); FP.setConges(condKey, a); };
 FP.removeConge = (condKey, idx) => { const a = FP.getConges(condKey).slice(); if (idx >= 0 && idx < a.length) { a.splice(idx, 1); FP.setConges(condKey, a); } };
+// « La ligne n° 2 » affichée n'est plus forcément la n° 2 : la liste a pu changer depuis (autre onglet, autre appareil). Renvoie le rang ACTUEL de
+// l'élément affiché au rang `i` (`affichee` = copie de la liste au moment de l'affichage ; entre éléments identiques, le n-ième reste le n-ième).
+// -1 s'il a été modifié ou retiré ailleurs : c'est dit à l'écran, l'appelant réaffiche.
+FP.rangActuel = (affichee, i, actuelle) => {
+  const c = l => (l || []).map(x => FP.elementsReglages.canon(x)), A = c(affichee), n = A.slice(0, i).filter(x => x === A[i]).length;
+  let vus = 0; const r = c(actuelle).findIndex(x => x === A[i] && vus++ === n);
+  if (r < 0 && FP.toast) FP.toast('Cette ligne vient d\'être modifiée ailleurs : la fiche est à jour, recommence.');
+  return r;
+};
 // ── Migration / purge de TOUS les réglages keyés par clé conducteur ──────────────────────────
 // La clé conducteur = FP.normPrenom(nom) : elle CHANGE dès qu'on modifie le prénom. Sans migration,
 // congés, n° de cartes carburant/badges péage, date de sortie et documents deviennent ORPHELINS
@@ -10592,7 +10601,20 @@ FP._fusion = (function () {
     });
     return out;
   };
-  return { isPlain, collSize, mergeMap, mergeArr, mergeCollection, gapFill, rejouer };
+  // Rang à enregistrer pour les éléments d'une liste (`ids`, dans l'ordre voulu) : on garde celui que la base connaît (`connu(id)`) tant que cet
+  // ordre le permet → supprimer le premier ne renvoie plus tous les suivants, avec leur ancien contenu. Renvoie { id: rang } des seuls éléments
+  // nouveaux ou déplacés.
+  const rangs = (ids, connu) => {
+    const r = {}; let dernier = null, strict = false;
+    ids.forEach((id, i) => {
+      const k = connu(id);
+      if (k != null && (dernier === null || k > dernier || (k === dernier && !strict))) { dernier = k; strict = false; return; }
+      const suivant = ids.slice(i + 1).map(connu).find(x => x != null && (dernier === null || x > dernier));
+      dernier = dernier === null ? (suivant == null ? 0 : suivant - 1) : dernier + 1; strict = true; r[id] = dernier;
+    });
+    return r;
+  };
+  return { isPlain, collSize, mergeMap, mergeArr, mergeCollection, gapFill, rejouer, rangs };
 })();
 /*</fusion-reglages>*/
 
@@ -10601,11 +10623,13 @@ FP._fusion = (function () {
 // de DONNÉES doit être ici, sinon elle est réécrite en bloc → perte quand le cache est en retard
 // (bug vécu : loueurs, assurances, puis CONGÉS `condConges`). Règle permanente : une nouvelle donnée
 // keyée par conducteur / véhicule / sinistre / prestataire s'AJOUTE à cette liste. (Les objets de
-// CONFIG qui se remplacent en bloc — profil, societe, groupes, navOrder, sidebarLabels… — n'y sont PAS.)
+// CONFIG qui se remplacent en bloc — navOrder, sidebarLabels, tableConfigs… — n'y sont PAS.)
 const COLLECTION_KEYS = new Set([
   // — Fiche de la société : fusion champ par champ (deux personnes peuvent la compléter en même temps, et un logo
   //   absent d'une copie n'efface jamais celui du serveur) :
   'profil', 'societe',
+  // — Groupes de véhicules : deux postes qui en créent un chacun gardent les deux.
+  'groupes',
   'importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'amendeDemarche', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
   // — Favoris d'export NOMMÉS par l'utilisateur (map keyée par module : factures/sinistres/amendes/… →
   //   fusion fine par module, sinon un favori créé sur un appareil efface ceux d'un autre module) :
@@ -10885,7 +10909,7 @@ FP.settings = {
   // a enregistré entre-temps est conservé. `obj` peut ne contenir que les clés à changer : save({ cle: valeur }).
   save(obj) {
     const soc = this._soc();
-    if (!soc || FP._perimee) { this._gcVal = null; if (!soc && FP.notifyError) FP.notifyError('Aucune société n\'est ouverte : réglage non enregistré.'); return; }
+    if (!soc || FP._perimee || FP._sortie) { this._gcVal = null; if (!soc && FP.notifyError) FP.notifyError('Aucune société n\'est ouverte : réglage non enregistré.'); return; }
     if (!FP._fusion.isPlain(obj)) return;
     const actuel = this._lire(), suivi = typeof obj[ORIGINE] === 'string', origine = this.origine(obj);
     const c = this._changements(this._sansVidage(obj, origine), origine, suivi);
@@ -10918,11 +10942,14 @@ FP.settings = {
   // Si la base REFUSE le lot (garde-fou), chaque changement est renvoyé seul : un refus ne bloque pas les autres.
   _envoyer() {
     const soc = this._soc();
-    return this._serialize(async () => {
-      if (!soc || FP._perimee || !(FP.supabase && FP.supabase.from)) return;
+    return this._serialize(() => FP.persist._verrou('reglages', async () => {
+      if (!soc || FP._perimee || FP._sortie || !(FP.supabase && FP.supabase.from)) return;
       const attente = FP.persist._loadQ().filter(it => this._enAttente(it, soc) && !it.failed);
       const envoyer = async (lot) => {
         for (let essai = 0; essai < 6; essai++) {
+          // Cet envoi a pu rester bloqué longtemps : ce qui est parti entre-temps par un autre chemin ne repart pas (il écraserait plus récent que lui).
+          const file = new Set(FP.persist._loadQ().map(it => it._uid)); lot = lot.filter(it => file.has(it._uid)); if (!lot.length) return;
+          await FP.persist._session();
           const r = await FP.supabase.from('app_settings').select('data,rev').eq('id', soc).maybeSingle();
           if (r.error) throw r.error;
           const data = lot.reduce((acc, it) => FP._fusion.rejouer(acc, it), r.data ? (r.data.data || {}) : null);
@@ -10931,7 +10958,7 @@ FP.settings = {
             : await FP.supabase.from('app_settings').insert({ id: soc, data: { societe: { nom: soc }, ...data } }).select('id');
           if (w.error && String(w.error.code) === '23505') continue;         // ligne créée entre-temps par un autre appareil
           if (w.error) throw w.error;
-          if (w.data && w.data.length) { FP.persist._sortir(lot); return; }
+          if (w.data && w.data.length) { FP.persist._noter(lot); FP.persist._sortir(lot); return; }
         }
         throw new Error('Réglages modifiés ailleurs au même moment');
       };
@@ -10941,7 +10968,7 @@ FP.settings = {
         try { await envoyer(lot); }
         catch (e) { if (lot.length > 1 && FP.persist._estPermanente(e)) lot.forEach(it => lots.push([it])); else FP.persist._echec(lot, e); }
       }
-    });
+    }));
   },
   // Éclaircit / assombrit une couleur hex (amt négatif = plus foncé)
   _shade(hex, amt) {
@@ -15726,9 +15753,8 @@ FP.forfaitsLeasingTable.charger = async (client, soc) => {
   return rows;
 };
 // Projection : remplace shared.leasingContrats par la table (+ file). `rows` null (lecture échouée) → inchangé.
-FP.forfaitsLeasingTable.projeter = (shared, rows, soc) => {
+FP.forfaitsLeasingTable.projeter = (shared, rows, soc, q) => {
   if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
-  let q = []; try { q = (FP.persist && FP.persist._loadQ) ? FP.persist._loadQ() : []; } catch (e) {}
   shared.leasingContrats = FP.forfaitsLeasingTable.appliquerFile(FP.forfaitsLeasingTable.versMap(rows), q, FP.forfaitsLeasingTable._soc(soc));
   return shared;
 };
@@ -16156,7 +16182,7 @@ FP.affectationsTable = {
     const tri = {}; Object.keys(extra).sort().forEach(k => { if (extra[k] !== undefined) tri[k] = extra[k]; });
     return this.versPeriode({ conducteur, debut, fin, km_debut: kmDebut, km_fin: kmFin, km_debut_manuel: kmDebutManuel, km_fin_manuel: kmFinManuel, debut_manuel: debutManuel, extra: tri });
   },
-  // Même règle que les congés : liste préparée sans avoir lu la table → on n'applique que ce qui a été changé ici.
+  // Même règle que les congés : on n'applique que ce qui a été changé ici.
   fusionner3(frais, avant, apres) {
     const n = l => (Array.isArray(l) ? l : []).filter(a => a && a.conducteur).map(a => this.normaliser(a));
     const F = n(frais), A = n(avant), P = n(apres);
@@ -16194,9 +16220,8 @@ FP.affectationsTable.charger = async (client, soc) => {
   }
   return rows;
 };
-FP.affectationsTable.projeter = (shared, rows, soc) => {
+FP.affectationsTable.projeter = (shared, rows, soc, q) => {
   if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
-  let q = []; try { q = (FP.persist && FP.persist._loadQ) ? FP.persist._loadQ() : []; } catch (e) {}
   shared.affectations = FP.affectationsTable.appliquerFile(FP.affectationsTable.versMap(rows), q, soc);
   return shared;
 };
@@ -16206,7 +16231,7 @@ FP.affectationsTable.enregistrer = (vehId, liste, avant) => {
   if (vehId == null || !soc || !(FP.persist && FP.persist.rpc)) return;
   const periodes = JSON.parse(JSON.stringify((Array.isArray(liste) ? liste : []).filter(a => a && a.conducteur)));
   FP.persist.rpc(FP.affectationsTable.FN_REMPLACER, { p_societe: soc, p_veh_id: String(vehId), p_periodes: periodes },
-    { table: 'vehicle_assignments', remplace: 'affect:' + soc + ':' + vehId, avant: FP.affectationsTable._charge ? null : (Array.isArray(avant) ? avant : []) });
+    { table: 'vehicle_assignments', remplace: 'affect:' + soc + ':' + vehId, avant: Array.isArray(avant) ? avant : [] });
 };
 FP.projections.ajouter(FP.affectationsTable);
 // ================= CONTRATS LLD (page Contrats → « Leasing (LLD) ») =========
@@ -16238,25 +16263,21 @@ FP.contratsLLDTable = {
       if (it.fn === this.FN_ENREGISTRER && it.args.p_contrat && typeof it.args.p_contrat === 'object') {
         const c = JSON.parse(JSON.stringify(it.args.p_contrat));
         const i = l.findIndex(x => x && x.id === id);
-        if (i >= 0) l[i] = c; else l.splice(Math.min(Math.max(+it.args.p_ordre || 0, 0), l.length), 0, c);
+        if (i >= 0) l[i] = c; else l.splice(it.args.p_ordre == null ? l.length : Math.min(Math.max(+it.args.p_ordre, 0), l.length), 0, c);
       } else if (it.fn === this.FN_ARCHIVER) {
         l = l.filter(x => !(x && x.id === id));
       }
     });
     return l;
   },
-  // Empreinte de chaque contrat (position + contenu) : sert à repérer ce qui a changé.
-  empreintes(liste) {
-    const m = {};
-    (Array.isArray(liste) ? liste : []).forEach((c, i) => { if (c && c.id) m[c.id] = i + '|' + JSON.stringify(c); });
-    return m;
-  },
-  // Différence entre la liste affichée avant (ref) et la liste à enregistrer → écritures à envoyer.
-  ecarts(ref, liste) {
-    ref = ref || {};
-    const now = this.empreintes(liste), out = [];
-    (Array.isArray(liste) ? liste : []).forEach((c, i) => { if (c && c.id && ref[c.id] !== now[c.id] && now[c.id] === i + '|' + JSON.stringify(c)) out.push({ op: 'enregistrer', id: c.id, ordre: i, contrat: c }); });
-    Object.keys(ref).forEach(id => { if (!(id in now)) out.push({ op: 'archiver', id }); });
+  _rangs: {},   // rangs connus de la base
+  // Différence entre la liste affichée avant (ref) et la liste à enregistrer → écritures à envoyer. Un contrat dont seule la position a glissé
+  // n'est pas renvoyé (même règle que FP.elementsReglages.ecarts) ; ordre null = la base garde le sien.
+  ecarts(ref, liste, rangs) {
+    const parId = l => new Map((Array.isArray(l) ? l : []).map((c, i) => [c && c.id, { i, c }]).filter(([id]) => id));
+    const A = parId(ref), B = parId(liste), out = [], places = FP._fusion.rangs([...B.keys()], id => (A.has(id) ? (rangs && rangs[id] != null ? rangs[id] : A.get(id).i) : null));
+    B.forEach(({ c }, id) => { const a = A.get(id); if (!a || id in places || JSON.stringify(a.c) !== JSON.stringify(c)) out.push({ op: 'enregistrer', id, ordre: id in places ? places[id] : null, contrat: c }); });
+    A.forEach((_, id) => { if (!B.has(id)) out.push({ op: 'archiver', id }); });
     return out;
   },
 };
@@ -16273,10 +16294,11 @@ FP.contratsLLDTable.charger = async (client, soc) => {
   return rows;
 };
 // Projection : remplace shared.localeaseContrats par la table (+ file). Lecture échouée (rows null) → liste inchangée.
-FP.contratsLLDTable.projeter = (shared, rows, soc) => {
+FP.contratsLLDTable.projeter = (shared, rows, soc, q) => {
   const T = FP.contratsLLDTable;
   if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
-  shared.localeaseContrats = T.appliquerFile(T.versListe(rows), FP.persist._loadQ(), soc);
+  T._rangs = Object.fromEntries(rows.map(r => [r.contrat_id, +r.ordre || 0]));
+  shared.localeaseContrats = T.appliquerFile(T.versListe(rows), q, soc);
   return shared;
 };
 FP.projections.ajouter(FP.contratsLLDTable);
@@ -16290,10 +16312,11 @@ FP.contratsLLD = {
     const liste = Array.isArray(s.localeaseContrats) ? s.localeaseContrats : [];
     liste.forEach(c => { if (c && typeof c === 'object' && !c.id) c.id = this._nouvelId(); });
     s.localeaseContrats = liste;
-    const soc = FP.activeSociete(), avant = T.empreintes(FP.settings.origine(s).localeaseContrats);
+    const soc = FP.activeSociete(), avant = FP.settings.origine(s).localeaseContrats;
     FP.settings.save(s);
     if (!soc) return;
-    T.ecarts(avant, liste).forEach(e => {
+    T.ecarts(avant, liste, T._rangs).forEach(e => {
+      if (e.op === 'archiver') delete T._rangs[e.id]; else if (e.ordre != null) T._rangs[e.id] = e.ordre;
       const meta = { table: 'lease_contracts', remplace: 'lld:' + soc + ':' + e.id };
       if (e.op === 'enregistrer') FP.persist.rpc(T.FN_ENREGISTRER, { p_societe: soc, p_id: e.id, p_ordre: e.ordre, p_contrat: JSON.parse(JSON.stringify(e.contrat)) }, meta);
       else FP.persist.rpc(T.FN_ARCHIVER, { p_societe: soc, p_id: e.id }, meta);
@@ -16351,6 +16374,14 @@ FP.restauration = {
     return { valeur: out, changes, ignores };
   },
   // Ensemble de textes (plaques ignorées…) : les éléments de la version sont rajoutés, aucun n'est retiré.
+  // Toute autre liste de données : la version reprend la main sur ce qu'elle contient, ce qui a été ajouté depuis est conservé (à tous les niveaux).
+  union(actuel, version) {
+    if (version === undefined || version === null) return actuel;
+    if (this._plain(actuel) && this._plain(version)) { const o = Object.assign({}, version); Object.keys(actuel).forEach(k => { o[k] = this.union(actuel[k], version[k]); }); return o; }
+    if (!Array.isArray(actuel) || !Array.isArray(version)) return version;
+    const v = version, cle = x => (x && typeof x === 'object' && x.id != null ? 'id:' + x.id : JSON.stringify(x)), la = new Set(v.map(cle));
+    return v.concat(actuel.filter(x => !la.has(cle(x))));
+  },
   ensemble(actuel, version) {
     const out = Array.isArray(actuel) ? actuel.slice() : [];
     const vus = new Set(out.map(String)), changes = [];
@@ -16382,14 +16413,13 @@ FP.restaurerReglages = (data) => {
     const r = (forme === 'map') ? R.parCle(avant[col], data[col]) : (forme === 'liste-id') ? R.parId(avant[col], data[col]) : R.ensemble(avant[col], data[col]);
     data[col] = r.valeur; nElements += r.changes.length;
   });
+  const faites = new Set(['condConges', 'affectations', 'localeaseContrats', 'leasingContrats', 'proprietaires'].concat(Object.keys(FP.elementsReglages.COLLECTIONS)));
+  Object.keys(avant).filter(k => estCollection(k) && !faites.has(k) && FP._fusion.collSize(avant[k])).forEach(k => { data[k] = R.union(avant[k], data[k]); });
   // Réglages + contrats LLD (n'envoie que les contrats changés depuis l'affichage ; aucun archivage : liste ⊇ actuelle).
+  const conges = R._copie(avant.condConges || {}), affectations = R._copie(avant.affectations || {});
   if (FP.contratsLLD) FP.contratsLLD.sauver(data); else FP.settings.save(data);
-  const soc = FP.activeSociete();
-  if (FP.persist && FP.persist.rpc) {
-    c.changes.forEach(k => FP.persist.rpc(FP.congesTable.FN_REMPLACER, { p_societe: soc, p_cond_key: k, p_conges: data.condConges[k] },
-      { table: 'driver_absences', remplace: 'conges:' + soc + ':' + k }));
-  }
-  a.changes.forEach(v => FP.affectationsTable.enregistrer(v, data.affectations[v]));
+  c.changes.forEach(k => FP.congesTable.enregistrer(k, data.condConges[k], conges[k]));
+  a.changes.forEach(v => FP.affectationsTable.enregistrer(v, data.affectations[v], affectations[v]));
   f.changes.forEach(k => FP.forfaitsLeasingTable.enregistrer(k, data.leasingContrats[k]));
   bilan.conges = c.changes.length; bilan.affectations = a.changes.length;
   bilan.contrats = l.changes.length; bilan.contratsIgnores = l.ignores; bilan.forfaits = f.changes.length; bilan.assurances = nElements;
@@ -21214,7 +21244,7 @@ FP.quandBaseLue(() => {
 FP.persist = {
   _qkey() { return 'fp_pending_writes_' + FP.activeSociete().toLowerCase(); },
   _memQ: null,   // mémoire du navigateur pleine : la file vit dans la page (l'envoi part quand même)
-  available() { return !!(FP.db && FP.supabase && FP.activeSociete()) && !FP._perimee; },
+  available() { return !!(FP.db && FP.supabase && FP.activeSociete()) && !FP._perimee && !FP._sortie; },
   _loadQ() {
     if (!FP.activeSociete()) return [];
     try { const q = JSON.parse((this._memQ !== null ? this._memQ : localStorage.getItem(this._qkey())) || '[]'); return Array.isArray(q) ? q.filter(Boolean) : []; } catch (e) { return []; }
@@ -21222,7 +21252,8 @@ FP.persist = {
   _saveQ(q) {
     if (!FP.activeSociete()) return;
     const brut = JSON.stringify(q), poser = () => { localStorage.setItem(this._qkey(), brut); this._memQ = null; };
-    try { poser(); } catch (e) { try { FP.allegerMemoire(); poser(); } catch (e2) { this._memQ = brut; } }
+    // Mémoire pleine : on libère d'abord les copies d'autres sociétés, puis celle des listes de celle-ci (elles se relisent) — une saisie, elle, n'existe nulle part ailleurs.
+    try { poser(); } catch (e) { try { FP.allegerMemoire(); poser(); } catch (e2) { try { FP.allegerMemoire(true); poser(); } catch (e3) { this._memQ = brut; } } }
     if (FP._syncBadge) FP._syncBadge();
   },
   pendingCount() { return this._loadQ().length; },
@@ -21232,10 +21263,28 @@ FP.persist = {
   stuckCount() { const now = Date.now(); return this._loadQ().filter(it => it.failed || (it.tries || 0) > 0 || (now - (it.ts || 0)) > 8000).length; },
   failedCount() { return this._loadQ().filter(it => it.failed).length; },   // refusées par la base (pas un souci de réseau)
   _uid() { return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
-  _enqueue(item) { Object.assign(item, { _uid: this._uid(), ts: Date.now(), tries: 0, _soc: FP.activeSociete() }); this._saveQ(this._loadQ().concat(item)); return item._uid; },
-  // Saisies confirmées par la base depuis `t` : une lecture commencée avant ne les contient pas (cf. rangerDonnees).
-  _faites: [],
-  faitesDepuis(t) { return this._faites.filter(it => it._le >= (t || 0)); },
+  saisies: 0,   // nombre d'enregistrements demandés par cette page
+  _enqueue(item) { this.saisies++; Object.assign(item, { _uid: this._uid(), ts: Date.now(), tries: 0, _soc: FP.activeSociete() }); this._saveQ(this._loadQ().concat(item)); return item._uid; },
+  // Saisies CONFIRMÉES par la base, d'ici ou d'un autre onglet (FP._faites, tenu par supabase-client) : une lecture commencée avant ne les
+  // contient pas. aRejouer(debut) = ce qu'il faut remettre sur une lecture commencée à `debut` : le confirmé depuis, puis ce qui attend encore.
+  _noter(lot) { const le = Date.now(); FP._faites = (FP._faites || []).slice(-5000).concat(lot.map(it => ({ ...it, _le: le }))); },
+  aRejouer(debut) { return (FP._faites || []).filter(it => it._le >= (debut || 0)).concat(this._loadQ()); },
+  // Un seul onglet à la fois envoie une même ligne (ils partagent la file) : sinon une valeur plus ancienne, partie de l'autre onglet, peut
+  // arriver la dernière. Onglet figé qui garde le verrou : on n'attend pas plus de 15 s.
+  async _verrou(nom, fn) {
+    const L = typeof navigator !== 'undefined' && navigator.locks; if (!L || !L.request) return fn();
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 15000); let pris = false;
+    try { return await L.request('pp:' + FP.activeSociete() + ':' + nom, { signal: c.signal }, () => { pris = true; clearTimeout(t); return fn(); }); }
+    catch (e) { if (!pris) return fn(); throw e; }
+  },
+  // Une modification plus récente vient d'être acceptée : ce qu'une plus ancienne, REFUSÉE, voulait mettre dans les mêmes champs est dépassé.
+  // Sans ça l'ancienne valeur revenait à l'écran, et « Réessayer » la remettait dans la base.
+  _depasser(it) {
+    if (it.op !== 'update' && it.op !== 'upsert') return;
+    const l = this._ligne(it), neufs = it.fields || it.row || {}, q = this._loadQ();
+    const vieille = x => x.failed && this._ligne(x) === l && (x.ts || 0) <= (it.ts || 0) && (x.op === 'update' || x.op === it.op); if (!q.some(vieille)) return;
+    this._saveQ(q.filter(x => { if (!vieille(x)) return true; if (x.op === 'upsert') return false; Object.keys(neufs).forEach(k => { delete x.fields[k]; }); return Object.keys(x.fields).length > 0; }));
+  },
   _sortir(lot) { const u = new Set(lot.map(it => it._uid)); this._saveQ(this._loadQ().filter(it => !u.has(it._uid))); },
   // L'envoi a échoué : la saisie RESTE dans la file (pastille visible, cliquable). Refusée par la base → signalée, plus
   // renvoyée toute seule ; souci de réseau ou de session → elle repartira d'elle-même.
@@ -21285,7 +21334,7 @@ FP.persist = {
       const cle = it.table === 'conducteurs' ? 'key' : 'id', nouvelle = it.op === 'insert' || it.op === 'upsert', id = nouvelle ? (it.row || {})[cle] : it.id;
       const i = arr.findIndex(r => r && r[cle] === id);
       if (it.op === 'delete') { if (i >= 0) arr.splice(i, 1); }
-      else if (it.op === 'update') { if (i >= 0) Object.assign(arr[i], it.fields || {}); }
+      else if (it.op === 'update') { if (i >= 0) Object.assign(arr[i], this._listes(it.fields || {}, it.avant, arr[i])); }
       else if (nouvelle && it.row) { if (i < 0) arr.push(it.row); else if (it.op === 'upsert') Object.assign(arr[i], it.row); }
     });
     return data;
@@ -21297,7 +21346,7 @@ FP.persist = {
   _pompes: new Map(),
   // Envoie, dans l'ordre, tout ce qui attend pour UNE ligne. S'arrête au premier échec : la suite attend son tour.
   _pomper(ligne) {
-    if (!this._pompes.has(ligne)) this._pompes.set(ligne, (async () => {
+    if (!this._pompes.has(ligne)) this._pompes.set(ligne, this._verrou(ligne, async () => {
       await null;                                                         // la ligne est d'abord notée « en cours »
       try {
         for (;;) {
@@ -21307,18 +21356,20 @@ FP.persist = {
           // (jamais toucher à la ligne de quelqu'un d'autre qui porterait le même identifiant).
           if (file.some(x => x.op === 'insert' && x.failed)) { if (file.some(x => x.op === 'delete')) this._sortir(file); return; }
           const it = file.find(x => !x.failed); if (!it) return;
-          try { const r = await this._executer(it); if (r && r.error) throw r.error; this._faites = this._faites.slice(-300).concat({ ...it, _le: Date.now() }); this._sortir([it]); }
+          try { await this._session(); const r = await this._executer(it); if (r && r.error) throw r.error; this._noter([it]); this._sortir([it]); this._depasser(it); }
           catch (e) { this._echec([it], e); if (!this._estPermanente(e)) return; }
         }
       } finally { this._pompes.delete(ligne); }
-    })());
+    }));
     return this._pompes.get(ligne);
   },
+  // Sans session valable (jeton pas encore renouvelé), la base répond comme à un inconnu : « introuvable ». Ce n'est pas un refus : la saisie attend.
+  async _session() { if (FP.auth && !(await FP.auth.getUser())) throw { message: 'auth session missing' }; },
   async _executer(it) {
     if (it.table === 'app_settings') return this._reglagesPlateforme(it);
     if (it.op === 'insert') return this._ajouter(it);
     if (it.op === 'upsert') return FP.db.upsert(it.table, it.row, it._soc);
-    if (it.op === 'update') return FP.db.update(it.table, it.id, it.fields);
+    if (it.op === 'update') return this._modifier(it);
     if (it.op === 'delete') return FP.db.delete(it.table, it.id);
     if (it.op === 'rpc') return this._rpc(it);
     return { error: { code: 'PP004', message: 'écriture inconnue (' + it.op + ')' } };
@@ -21339,6 +21390,12 @@ FP.persist = {
     if (table === 'factures') return n(a.numeroFacture) === n(b.numeroFacture) && Math.abs((+a.montantTTC || 0) - (+b.montantTTC || 0)) < 0.01;
     return true;
   },
+  // Liste rangée dans un champ : on n'applique que le changement fait ici à la liste ACTUELLE de la base, pour garder ce qu'un autre appareil y a ajouté.
+  _listes(champs, avant, ligne) { return avant && ligne ? { ...champs, ...Object.fromEntries(Object.keys(avant).map(k => [k, FP._fusion.mergeArr(ligne[k], champs[k], avant[k])])) } : champs; },
+  async _modifier(it) {
+    const l = it.avant ? await FP.db.ligne(it.table, { [it.table === 'conducteurs' ? 'key' : 'id']: it.id }) : {};
+    return l.error ? l : FP.db.update(it.table, it.id, this._listes(it.fields, it.avant, l.data));
+  },
   // Lignes de réglages AUTRES que celle de la société de la page (la sienne passe par FP.settings) : seules celles de la
   // plateforme (« jis_… », CEO). L'ancienne ligne commune « global » est gelée : on l'oublie.
   _reglagesPlateforme(it) {
@@ -21346,8 +21403,8 @@ FP.persist = {
     if (id === 'global') return { error: null };
     return /^jis_/.test(id) ? FP.db.upsert('app_settings', it.row) : { error: { code: 'PP002', message: 'réglages d\'une autre société' } };
   },
-  // Fonction du serveur. Liste « remplace tout » préparée SANS avoir lu la table (it.avant = ce qui était affiché) : on
-  // n'applique que le changement fait ici à la liste ACTUELLE de la base, pour garder ce qu'un autre appareil a saisi.
+  // Fonction du serveur. Liste « remplace tout » (it.avant = ce qui était affiché) : on n'applique que le changement fait ici à la
+  // liste ACTUELLE de la base, pour garder ce qu'un autre appareil a saisi.
   async _rpc(it) {
     const args = { ...it.args };
     if (it.avant) {
@@ -21371,7 +21428,8 @@ FP.persist = {
   },
   async insert(table, row) { FP._syncDataCacheSoon(table); return this._write({ op: 'insert', table, row }); },
   async upsert(table, row) { FP._syncDataCacheSoon(table); return this._write({ op: 'upsert', table, row }); },
-  async update(table, id, fields) { FP._syncDataCacheSoon(table); return this._write({ op: 'update', table, id, fields }); },
+  // `avant` (facultatif) : { champ: liste affichée avant } pour un champ qui est une liste (documents d'une amende) — voir _modifier.
+  async update(table, id, fields, avant) { FP._syncDataCacheSoon(table); return this._write({ op: 'update', table, id, fields, ...(avant ? { avant } : {}) }); },
   // record (optionnel) = copie complète de l'élément supprimé → Corbeille (Paramètres), pour pouvoir le restaurer.
   async delete(table, id, record) {
     try { if (record && FP.trash) FP.trash.add(table, record); } catch (e) {}
@@ -25585,70 +25643,120 @@ FP.quandBaseLue(() => {
 });
 
 // === Annuler / Rétablir (Ctrl+Z, Ctrl+Y) ===
-// Chaque action d'une page photographie l'état AVANT elle (réglages + véhicules + amendes). Annuler = remettre ce que
-// l'action a changé, et seulement ça, par les mêmes chemins que les saisies : champ par champ, tables dédiées comprises.
+// Une photo est prise AVANT chaque action (commit) ; l'action est finie au geste suivant, et on n'en garde que ce qu'ELLE a changé (réglages,
+// véhicules, amendes), avant et après. Annuler = remettre ces valeurs-là, et seulement si elles n'ont pas changé depuis : une note, un congé ou un
+// contrat saisi ensuite — ici, dans un autre onglet, sur un autre appareil — n'est jamais défait. Couvert par tests/annuler.spec.js.
 FP.history = {
   past: [],
   future: [],
   capacity: 30,
+  _action: null,       // photo d'avant l'action en cours
   renderAll: () => {}, // callback à définir par chaque page utilisant l'historique
 
-  snapshot() {
-    const D = window.FP_DATA || {}, copie = (l) => JSON.parse(JSON.stringify(l || []));
-    return { reglages: FP.settings._readLocal(), vehicules: copie(D.vehicules), amendes: copie(D.amendes) };
-  },
   // À appeler AVANT chaque mutation utilisateur
-  commit() {
-    this.past.push(this.snapshot());
+  commit() { this._finir(); this._action = this._photo(); this.future.length = 0; this.updateUI(); },
+  undo() { return this._aller(this.past, this.future, 'apres', 'avant'); },
+  redo() { return this._aller(this.future, this.past, 'avant', 'apres'); },
+  // Des données plus fraîches arrivent (base, autre onglet) : elles ne font pas partie de l'action en cours.
+  horsAction(ranger) { this._finir(); const r = ranger(); if (this._action) this._action = this._photo(); return r; },
+
+  _photo(reglages) {
+    const D = window.FP_DATA || {}, lignes = l => new Map((l || []).map((x, rang) => [x.id, { rang, brut: JSON.stringify(x) }]));
+    return { n: FP.persist.saisies, reglages: reglages || FP.settings._readLocal(), vehicules: lignes(D.vehicules), amendes: lignes(D.amendes) };
+  },
+  // Rien d'enregistré depuis la photo : l'action est peut-être encore en route (import, envoi de fichier), on attend.
+  _finir(reglages) {
+    const a = this._action; if (!a || a.n === FP.persist.saisies) return;
+    const e = this._ecarts(a, this._photo(reglages));
+    this._action = null;
+    if (e.reglages.length + e.lignes.length) this.past.push(e);
     if (this.past.length > this.capacity) this.past.shift();
-    this.future.length = 0;
     this.updateUI();
   },
-  // Des données plus fraîches viennent d'arriver de la base : les photos d'avant ne valent plus rien (y revenir effacerait
-  // ce qu'un autre appareil a saisi).
-  oublier() { this.past.length = 0; this.future.length = 0; this.updateUI(); },
-  undo() { return this._aller(this.past, this.future); },
-  redo() { return this._aller(this.future, this.past); },
-  async _aller(de, vers) {
-    const cible = de[de.length - 1]; if (!cible) return;
-    const D = window.FP_DATA || {}, partis = (t) => { const ids = new Set(cible[t].map(x => x.id)); return (D[t] || []).filter(x => x && !ids.has(x.id)); };
-    const n = partis('vehicules').length + partis('amendes').length;
+  // La base renvoie null là où l'écran avait mis « rien », un nombre là où il avait mis du texte, et range les champs dans un autre ordre.
+  _egal(a, b) { const n = v => v == null || v === '' ? '' : typeof v === 'object' ? FP.elementsReglages.canon(v) : String(v); return n(a) === n(b); },
+  _ecarts(a, b) {
+    const lignes = [];
+    ['vehicules', 'amendes'].forEach(table => new Set([...a[table].keys(), ...b[table].keys()]).forEach(id => {
+      const x = a[table].get(id), y = b[table].get(id); if (x && y && x.brut === y.brut) return;
+      const e = { table, id, rang: (x || y).rang }, avant = x && JSON.parse(x.brut), apres = y && JSON.parse(y.brut);
+      if (!avant || !apres) { lignes.push({ ...e, avant, apres }); return; }                           // ligne ajoutée ou supprimée
+      const champs = [...new Set([...Object.keys(avant), ...Object.keys(apres)])].filter(k => k[0] !== '_' && !this._egal(avant[k], apres[k]));
+      if (champs.length) lignes.push({ ...e, champs: champs.map(k => ({ k, avant: avant[k], apres: apres[k] })) });
+    }));
+    return { lignes, reglages: a.reglages === b.reglages ? [] : this._differences(JSON.parse(a.reglages), JSON.parse(b.reglages)) };
+  },
+  // Réglages : objets comparés champ par champ, listes élément par élément (par identifiant). `chemin` : noms de champs, ou { id } dans une liste.
+  _differences(avant, apres) {
+    const out = [], plain = FP._fusion.isPlain, liste = l => Array.isArray(l) && l.every(x => plain(x) && x.id != null);
+    const voir = (a, b, chemin, rang) => {
+      if (this._egal(a, b)) return;
+      if (plain(a) && plain(b)) { new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => voir(a[k], b[k], chemin.concat(k))); return; }
+      if (liste(a) && liste(b)) { new Set(a.concat(b).map(x => x.id)).forEach(id => { const i = a.findIndex(x => x.id === id), j = b.findIndex(x => x.id === id); voir(a[i], b[j], chemin.concat({ id }), i < 0 ? j : i); }); return; }
+      out.push({ chemin, avant: a, apres: b, rang });
+    };
+    new Set([...Object.keys(avant), ...Object.keys(apres)]).forEach(k => {
+      if (k === 'corbeille') return;                                                                   // jamais défaite : c'est le filet
+      const vide = v => (estCollection(k) ? (Array.isArray(v) ? [] : plain(v) ? {} : undefined) : undefined);
+      voir(avant[k] === undefined ? vide(apres[k]) : avant[k], apres[k] === undefined ? vide(avant[k]) : apres[k], [k]);
+    });
+    return out;
+  },
+  async _aller(pile, autre, de, vers) {
+    this._finir(); this._action = null;
+    const e = pile[pile.length - 1]; if (!e) { this.updateUI(); return; }
+    const D = window.FP_DATA || {}, n = e.lignes.filter(l => !l.champs && !l[vers] && (D[l.table] || []).some(x => x && x.id === l.id)).length;
     if (n > 3 && !(await FP.confirm('Cette annulation va retirer ' + n + ' lignes (elles iront dans la Corbeille). Continuer ?', { okText: 'Retirer', cancelText: 'Garder' }))) return;
-    if (de[de.length - 1] !== cible) return;                              // la base a été relue pendant la question
-    vers.push(this.snapshot());
-    if (vers.length > this.capacity) vers.shift();
-    de.pop();
-    ['vehicules', 'amendes'].forEach(t => this._lignes(t, cible[t], partis(t)));
-    this._reglages(cible.reglages);
+    const i = pile.indexOf(e); if (i < 0) return;
+    pile.splice(i, 1); autre.push(e);
+    const gardees = this._lignes(e.lignes, de, vers) + this._reglages(e.reglages, de, vers);
+    if (gardees && FP.toast) FP.toast(gardees > 1 ? gardees + ' valeurs ont été modifiées depuis : elles sont gardées.' : 'Une valeur a été modifiée depuis : elle est gardée.');
     this.renderAll();
     this.updateUI();
   },
-  _lignes(table, cible, partis) {
-    const D = window.FP_DATA; if (!D || !Array.isArray(D[table])) return;
-    const la = new Map(D[table].map(x => [x.id, x])), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    cible.forEach(ligne => {
-      const l = la.get(ligne.id); if (!l) { FP.persist.insert(table, ligne); return; }                // supprimée → remise
-      const champs = {};
-      new Set([...Object.keys(l), ...Object.keys(ligne)]).forEach(k => { if (k[0] !== '_' && !same(l[k], ligne[k])) champs[k] = ligne[k] === undefined ? null : ligne[k]; });
-      if (Object.keys(champs).length) FP.persist.update(table, ligne.id, champs);
+  // Remet les valeurs `vers` là où l'on trouve encore les valeurs `de`, par les mêmes chemins que les saisies. Renvoie le nombre de valeurs laissées telles quelles.
+  _lignes(lignes, de, vers) {
+    const D = window.FP_DATA || {}, copie = x => (x === undefined ? null : JSON.parse(JSON.stringify(x)));
+    let gardees = 0;
+    lignes.forEach(l => {
+      const T = D[l.table]; if (!Array.isArray(T)) return;
+      const i = T.findIndex(x => x && x.id === l.id), la = T[i];
+      if (l.champs) {
+        const ok = la ? l.champs.filter(c => this._egal(la[c.k], c[de])) : [], champs = Object.fromEntries(ok.map(c => [c.k, copie(c[vers])]));
+        const listes = ok.filter(c => Array.isArray(la[c.k]) || Array.isArray(c[vers])).map(c => [c.k, la[c.k] || []]);
+        gardees += l.champs.length - ok.length;
+        if (ok.length) { Object.assign(la, champs); FP.persist.update(l.table, l.id, champs, listes.length ? Object.fromEntries(listes) : null); }
+      } else if (!l[vers]) { if (la) { T.splice(i, 1); FP.persist.delete(l.table, l.id, la); } }        // ajoutée par l'action → Corbeille
+      else if (la) gardees++;
+      else { const x = copie(l[vers]); T.splice(Math.min(l.rang, T.length), 0, x); FP.persist.insert(l.table, x); }   // supprimée → remise
     });
-    partis.forEach(l => FP.persist.delete(table, l.id, l));                                            // ajoutée → Corbeille
-    D[table].length = 0; cible.forEach(x => D[table].push(JSON.parse(JSON.stringify(x))));            // même tableau : les pages l'ont gardé
+    return gardees;
   },
-  _reglages(brut) {
-    const cible = JSON.parse(brut), actuel = FP.settings._lire();
-    const ecarts = (k) => { const a = actuel[k] || {}, b = cible[k] || {}; return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(x => JSON.stringify(a[x]) !== JSON.stringify(b[x])); };
-    const conges = ecarts('condConges'), affect = ecarts('affectations'), forfaits = ecarts('leasingContrats');
-    Object.keys(actuel).forEach(k => { if (cible[k] === undefined && estCollection(k) && FP._fusion.collSize(actuel[k])) cible[k] = Array.isArray(actuel[k]) ? [] : {}; });   // liste née de l'action
-    cible.corbeille = actuel.corbeille;                                                                // jamais défaite : c'est le filet
-    cible[ORIGINE] = FP.settings._readLocal();
-    FP.contratsLLD.sauver(cible);                                                                      // réglages + contrats LLD
-    conges.forEach(k => FP.setConges(k, (cible.condConges || {})[k]));
-    affect.forEach(v => FP.affectationsTable.enregistrer(v, (cible.affectations || {})[v], (actuel.affectations || {})[v]));
-    forfaits.forEach(k => { const f = (cible.leasingContrats || {})[k]; if (f) FP.forfaitsLeasingTable.enregistrer(k, f); else FP.forfaitsLeasingTable.archiver(k); });
+  _reglages(ecarts, de, vers) {
+    if (!ecarts.length) return 0;
+    const brut = FP.settings._readLocal(), actuel = JSON.parse(brut), R = JSON.parse(brut);
+    const dans = (o, c) => (o == null ? undefined : typeof c === 'object' ? (Array.isArray(o) ? o.find(x => x && x.id === c.id) : undefined) : o[c]);
+    let gardees = 0;
+    ecarts.forEach(e => {
+      const c = e.chemin[e.chemin.length - 1], v = e[vers] === undefined ? undefined : JSON.parse(JSON.stringify(e[vers]));
+      let o = e.chemin.slice(0, -1).reduce(dans, R);
+      if (o == null && e.chemin.length === 2) o = R[e.chemin[0]] = typeof c === 'object' ? [] : {};     // liste disparue une fois vidée
+      if (o == null || !this._egal(dans(o, c), e[de])) { gardees++; return; }
+      if (typeof c !== 'object') { if (v === undefined) delete o[c]; else o[c] = v; return; }
+      const i = o.findIndex(x => x && x.id === c.id);
+      if (v === undefined) o.splice(i, 1); else if (i >= 0) o[i] = v; else o.splice(Math.min(e.rang, o.length), 0, v);
+    });
+    if (gardees === ecarts.length) return gardees;
+    const change = k => { const a = actuel[k] || {}, b = R[k] || {}; return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(x => JSON.stringify(a[x]) !== JSON.stringify(b[x])); };
+    R[ORIGINE] = brut;
+    if (JSON.stringify(actuel.localeaseContrats) !== JSON.stringify(R.localeaseContrats)) FP.contratsLLD.sauver(R); else FP.settings.save(R);
+    change('condConges').forEach(k => FP.congesTable.enregistrer(k, (R.condConges || {})[k], (actuel.condConges || {})[k]));
+    change('affectations').forEach(v => FP.affectationsTable.enregistrer(v, (R.affectations || {})[v], (actuel.affectations || {})[v]));
+    change('leasingContrats').forEach(k => { const x = (R.leasingContrats || {})[k]; if (x) FP.forfaitsLeasingTable.enregistrer(k, x); else FP.forfaitsLeasingTable.archiver(k); });
+    return gardees;
   },
 
-  canUndo() { return this.past.length > 0; },
+  canUndo() { return this.past.length > 0 || !!this._action; },
   canRedo() { return this.future.length > 0; },
 
   updateUI() {
@@ -25664,6 +25772,9 @@ FP.history = {
     });
   },
 };
+['pointerdown', 'keydown', 'click'].forEach(ev => window.addEventListener(ev, () => FP.history._finir(), { capture: true, passive: true }));   // click : lecteurs d'écran
+// Réglages enregistrés dans un autre onglet (la copie du navigateur est commune) : `oldValue` = l'état juste après notre dernière action.
+window.addEventListener('storage', e => { if (e.key !== FP.settings._key()) return; FP.history._finir(e.oldValue || '{}'); FP.history.horsAction(() => {}); });
 // Retourne TOUJOURS un array de clés de groupes pour un véhicule, peu importe le format stocké
 FP.vehGroupes = (v) => {
   if (!v) return ['non-classe'];
