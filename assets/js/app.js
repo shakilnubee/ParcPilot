@@ -397,6 +397,13 @@ const FP = {
     return (d.applicable && d.totalAnnee != null) ? d.totalAnnee : 0;
   },
 };
+// UN SEUL objet FP pour toute la page. supabase-client.js (chargé avant) a déjà posé supabase, db, auth, dbReady,
+// quandBaseLue… sur window.FP : on les récupère TOUT DE SUITE. Plus bas, le code qui suit s'exécutait sans eux et ses
+// « if (FP.quandBaseLue) » étaient faux en silence (deux reprises automatiques ne partaient jamais).
+if (window.FP) Object.assign(FP, window.FP);
+window.FP = FP;
+if (!FP.quandBaseLue) { FP.baseLue = () => false; FP.quandBaseLue = () => {}; }   // page sans connexion à la base : jamais « lue »
+
 FP._fpAdHocOverlays = _fpAdHocOverlays;   // les pages s'en servent : flèches ← → sans effet sur la fiche quand une fenêtre est ouverte dessus
 
 // =====================================================================
@@ -3885,7 +3892,7 @@ FP._fixRevisionsUneFois = function () {
     if (done.length) { try { console.warn('[révisions] corrigées :', done.map(c => c.immat + ' ' + c.ancienne + '→' + (c.nouvelle || '∅')).join(', ')); } catch (e) {} }
   } catch (e) {}
 };
-if (FP.quandBaseLue) FP.quandBaseLue(() => { setTimeout(FP._fixRevisionsUneFois, 1200); });
+FP.quandBaseLue(() => { setTimeout(FP._fixRevisionsUneFois, 1200); });
 // ⚠️ BACKFILL UNIQUE — peuple settings.revisionKmRef (km À LA RÉVISION, base stable du seuil) depuis la
 // FACTURE de révision de chaque véhicule. Indispensable pour le PORTAIL conducteur (Edge km-collect) qui
 // n'a pas accès aux factures : il lit uniquement revisionKmRef dans app_settings. Côté app, FP.kmRevision
@@ -3914,7 +3921,7 @@ FP._initRevisionKmRef = function () {
     if (n) { try { console.warn('[révisions] km de référence posé pour ' + n + ' véhicule(s)'); } catch (e) {} }
   } catch (e) {}
 };
-if (FP.quandBaseLue) FP.quandBaseLue(() => { setTimeout(FP._initRevisionKmRef, 1600); });
+FP.quandBaseLue(() => { setTimeout(FP._initRevisionKmRef, 1600); });
 // ⚠️ SOURCE UNIQUE — « Dépensé {année} » d'un véhicule = entretien/réparation (factures DÉDOUBLONNÉES)
 // + sinistres à charge (FP.coutSinistre). Utilisé par la fiche véhicule À L'ÉCRAN et dans son PDF pour
 // afficher EXACTEMENT le même montant (sinon le PDF sur-comptait les doublons et ignorait les sinistres).
@@ -4670,16 +4677,6 @@ FP.masseCG = (v) => { try { const m = FP._mapGetImmat(FP.MASSE_CG, v && v.immat)
 // Accès TOLÉRANT au format de plaque pour les maps de RÉFÉRENCE keyées par immat (MASSE_CG…) :
 // on tente la clé exacte puis un rapprochement NORMALISÉ (min/maj, tirets, espaces = pareil).
 FP._mapGetImmat = (map, immat) => { if (!map) return undefined; if (map[immat] != null) return map[immat]; const k = FP.normImmat(immat); if (!k) return undefined; for (const key in map) { if (FP.normImmat(key) === k) return map[key]; } return undefined; };
-
-// IMPORTANT — partage d'un SEUL objet FP.
-// supabase-client.js (chargé AVANT app.js) a déjà posé FP.supabase / FP.db / FP.auth
-// sur window.FP. Sans cette fusion, le `const FP` ci-dessus serait un objet DIFFÉRENT
-// (avec les helpers mais SANS supabase/db) → les écritures en base échoueraient
-// silencieusement alors que les données s'affichent quand même. On fusionne donc les deux.
-if (typeof window !== 'undefined') {
-  if (window.FP) Object.assign(FP, window.FP); // récupère supabase, db, auth, dbReady, _clientLoaded…
-  window.FP = FP;                              // une référence unique, partagée par toutes les pages
-}
 
 // ⚠️ VERSION D'ASSET (lue depuis le ?v= de app.js) = « version de LOGIQUE » AUTOMATIQUE pour tout cache
 // de RÉSULTAT CALCULÉ. On bump ce ?v= à CHAQUE modif d'app.js (donc de toute règle métier qui y vit) :
@@ -13614,7 +13611,7 @@ FP.automations = {
   },
 };
 // Exécution AUTOMATIQUE au chargement (tâches seulement, jamais d'e-mail) — 1×/jour max, après chargement des données.
-if (FP.quandBaseLue) FP.quandBaseLue(() => {
+FP.quandBaseLue(() => {
   setTimeout(async () => {
     try {
       const cle = 'fp_autorun_' + FP.activeSociete(), jour = new Date().toISOString().slice(0, 10);
@@ -20424,7 +20421,7 @@ FP.ulysRenderPanel = function (el) {
   // À l'ouverture de l'onglet, si la dernière synchro date de + de 18 h, on rafraîchit badges +
   // factures TOUT SEUL, une seule fois par session (respecte le quota d'appels journalier Ulys).
   // Silencieux : toute erreur (secrets manquants, quota, hors-ligne) est ignorée — aucun message.
-  if (!FP._ulysAutoDone && FP.quandBaseLue) FP.quandBaseLue(() => {
+  if (!FP._ulysAutoDone) FP.quandBaseLue(() => {
     try {
       const at = (FP.ulysApi.cache() || {}).at;
       if (FP._ulysAutoDone || (at && Date.now() - new Date(at).getTime() <= 18 * 3600 * 1000)) return;
@@ -21198,7 +21195,7 @@ FP.trash = {
   },
 };
 // Ancienne copie locale de la corbeille (d'avant la file durable) : ce qui n'avait pas pu être partagé est repris une fois.
-if (FP.quandBaseLue) FP.quandBaseLue(() => {
+FP.quandBaseLue(() => {
   const k = 'fp_trash_' + FP.activeSociete().toLowerCase();
   try {
     const vus = new Set(FP.trash.list().map(e => e.id)), l = (JSON.parse(localStorage.getItem(k) || '[]') || []).filter(e => e && e.id && !vus.has(e.id) && FP.trash._aNous(e) && Date.now() - (e.ts || 0) < 30 * 864e5);
@@ -21549,7 +21546,7 @@ FP._syncBadge = function (justSynced) {
   FP.dbReady.then((d) => fini(!d), () => fini(true));             // rien n'a changé (société vierge) → pas d'événement
 })();
 // Renvoi automatique : une fois la base lue, au retour en ligne, et régulièrement.
-if (FP.quandBaseLue) FP.quandBaseLue(() => { FP.persist.flush(); });
+FP.quandBaseLue(() => { FP.persist.flush(); });
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => { FP.persist.flush(); if (FP._syncBadge) FP._syncBadge(); });
   window.addEventListener('offline', () => { if (FP._syncBadge) FP._syncBadge(); });
@@ -25577,7 +25574,7 @@ FP.startNavEdit = (aEl) => {
 
 // Anciennes corrections de véhicules gardées dans le navigateur en attendant la base (avant la file durable
 // FP.persist, qui fait aujourd'hui ce travail pour tout) : renvoyées une fois, puis oubliées. PXP était la seule société.
-if (FP.quandBaseLue) FP.quandBaseLue(() => {
+FP.quandBaseLue(() => {
   const k = 'auto_flotte_vehicle_overrides';
   try {
     if (FP.activeSociete() !== 'PXP' || !localStorage.getItem(k)) return;

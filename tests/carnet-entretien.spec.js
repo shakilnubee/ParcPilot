@@ -26,13 +26,15 @@ async function openFiche(page, vehId) {
   await page.waitForFunction(() => /Carnet d'entretien/.test(document.body.innerText), { timeout: 10000 });
 }
 
-test.beforeEach(async ({ page }) => {
-  await installerFausseBase(page.context(), { active: 'PXP', tables: TABLES });
+/** Ouvre Véhicules avec ces factures (toutes par défaut). */
+async function ouvrir(page, factures = TABLES.factures) {
+  await installerFausseBase(page.context(), { active: 'PXP', tables: { ...TABLES, factures } });
   await page.goto('/pages/vehicules.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForFunction(() => window.FP && window.FP_DATA && Array.isArray(FP_DATA.vehicules) && FP_DATA.vehicules.length >= 2, { timeout: 15000 });
-});
+}
 
 test('① véhicule avec historique → le carnet liste ses entretiens (date, km, montant)', async ({ page }) => {
+  await ouvrir(page);
   await openFiche(page, 'VA');
   const txt = await page.evaluate(() => document.body.innerText);
   expect(txt).toContain('Carnet d\'entretien');
@@ -42,8 +44,7 @@ test('① véhicule avec historique → le carnet liste ses entretiens (date, km
 });
 
 test('② véhicule loué SANS facture d\'entretien → « Aucun entretien enregistré » (le bloc reste visible)', async ({ page }) => {
-  // On retire l'intervention du véhicule loué pour tester l'état VIDE.
-  await page.evaluate(() => { try { FP_DATA.factures = FP_DATA.factures.filter(f => f.id !== 'FE3'); } catch (e) {} });
+  await ouvrir(page, TABLES.factures.filter((f) => f.id !== 'FE3'));
   await openFiche(page, 'VL');
   const txt = await page.evaluate(() => document.body.innerText);
   expect(txt).toContain('Carnet d\'entretien');
@@ -51,6 +52,7 @@ test('② véhicule loué SANS facture d\'entretien → « Aucun entretien enreg
 });
 
 test('③ intervention prise en charge par le loueur (0 €) → elle APPARAÎT dans le carnet du véhicule loué', async ({ page }) => {
+  await ouvrir(page);
   await openFiche(page, 'VL');
   const txt = await page.evaluate(() => document.body.innerText);
   expect(txt).toContain('Entretien pris en charge loueur');

@@ -26,10 +26,12 @@ test('migration douce : n° véhicule-only recopié vers le conducteur, additif 
       list: () => ([{ key: 'ahmed', name: 'Ahmed' }, { key: 'karim', name: 'Karim' }]),
       find: (nom) => { const map = { 'Ahmed': 'ahmed', 'Karim': 'karim' }; const k = map[nom]; return k ? { key: k } : null; }
     });
+    window.FP.baseLue = () => false; const avantLecture = window.FP.migrerCartesVehVersCond();   // base pas encore lue : rien n'est recopié
+    window.FP.baseLue = () => true;
     window.FP.carteCondMap = () => ({ vehCarteCarb: 'condCarteTotal', vehBadge: 'condBadgeUlys' });
     let ls = {}; try { window.localStorage.clear(); } catch (e) {}
 
-    const r = {};
+    const r = { avantLecture };
     r.n1 = window.FP.migrerCartesVehVersCond();           // 1re passe
     r.ahmedCarte = store.condCarteTotal.ahmed;            // '9572' recopié sur Ahmed
     r.karimCarte = store.condCarteTotal.karim;            // 'KARIMCARD' inchangé
@@ -38,6 +40,7 @@ test('migration douce : n° véhicule-only recopié vers le conducteur, additif 
     r.n2 = window.FP.migrerCartesVehVersCond();           // 2e passe → idempotent (flag) → 0
     return r;
   });
+  expect(out.avantLecture).toBe(0);
   expect(out.n1).toBeGreaterThanOrEqual(2);     // au moins 2 n° migrés
   expect(out.ahmedCarte).toBe('9572');          // carte véhicule-only → sur le conducteur
   expect(out.karimCarte).toBe('KARIMCARD');     // existant NON écrasé

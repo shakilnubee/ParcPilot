@@ -41,12 +41,9 @@ const PAGES = [
   ['/pages/manuel.html', 'body'],
 ];
 
-// Bruits d'environnement à ignorer (hors-ligne / bac à sable), PAS de vrais bugs applicatifs.
-// Le harness tourne HORS-LIGNE avec un jeton factice → la couche Supabase échoue forcément
-// (JWT invalide, PGRST301, FP.db/FP.persist, loadAll…). Ces erreurs sont ATTENDUES ici et ne sont
-// PAS des bugs applicatifs : on les ignore, tout comme le bruit navigateur (vibrate, fonts, CORS…).
-// Un vrai bug JS se manifeste par un pageerror non filtré, ou un console.error hors de cette famille.
-const IGNORE = /Chart is not defined|localStorage|Failed to load resource|net::ERR|supabase|Failed to fetch|lucide|google|maps|jspdf|jsPDF|ResizeObserver|Permission|clipboard|AbortError|The play\(\) request|NotAllowedError|downloadable font|preload|CORS|Service ?Worker|sw\.js|manifest|JWT|PGRST|FP\.db|FP\.persist|enregistrement différé|loadAll|navigator\.vibrate|vibrate|chromestatus|user hasn't tapped/i;
+// Bruits du bac à sable à ignorer (internet coupé : polices, cartes ; mode hors ligne désactivé). Tout le reste est un bug :
+// la fausse base répond comme la vraie, une erreur de lecture ou d'enregistrement ici serait réelle.
+const IGNORE = /Failed to load resource|net::ERR_|ResizeObserver loop/;
 
 // Détection de valeurs cassées VISIBLES (jamais légitimes dans l'UI FR).
 // [object Object] = TOUJOURS un bug. NaN / undefined = token isolé seulement (évite les faux positifs).
@@ -75,7 +72,7 @@ for (const vp of VIEWPORTS) {
         page.on('pageerror', (e) => { if (!IGNORE.test(e.message)) jsErr.push('pageerror: ' + e.message); });
         page.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) jsErr.push('console.error: ' + m.text()); });
 
-        await installerFausseBase(page.context(), { active: 'PXP', tables: { ...flotteFictive('PXP'), app_settings: [{ id: 'PXP', data: { societe: { nom: 'PXP' }, onboardingDone: true } }] } });
+        await installerFausseBase(page.context(), { active: 'PXP', tables: { ...flotteFictive('PXP'), app_settings: [{ id: 'PXP', data: { societe: { nom: 'PXP' } } }] } });
         await page.goto(path, { waitUntil: 'commit', timeout: 25000 });
         await page.waitForTimeout(2800);
 

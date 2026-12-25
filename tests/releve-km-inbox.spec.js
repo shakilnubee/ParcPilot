@@ -1,51 +1,23 @@
-// Relevés KM déplacés de Sinistres → « Contrôle des consommations → Suivi des relevés » (14/12).
-// FP.releveKmInbox (app.js) lit declarations_conducteur type='km' et les rend dans Contrôle, avec
-// statut (traité / à traiter) et « Voir le véhicule ». LECTURE SEULE : page locale, Supabase stubé.
+// Relevés KM reçus des conducteurs, affichés dans « Contrôle → Relevé KM » (FP.releveKmInbox, table declarations_conducteur) :
+// ceux de la société ouverte, « à traiter » d'abord, avec le véhicule et l'action « Marquer traité ».
 import { test, expect } from '@playwright/test';
 import { installerFausseBase } from './fixtures/fausse-base.js';
 
-test.beforeEach(async ({ page }) => {
-  await installerFausseBase(page.context(), { active: 'PXP' });
-  await page.goto('/pages/controle.html', { waitUntil: 'commit', timeout: 20000 });
-  await page.waitForFunction(() => window.FP && FP.releveKmInbox && typeof FP.releveKmInbox.mount === 'function', { timeout: 15000 });
+const releve = (o) => ({ type: 'km', societe: 'PXP', plaque: 'ZA901ZA', statut: 'nouveau', photos: [], created_at: '2026-12-10T08:00:00Z', ...o });
+async function encart(page, lignes) {
+  const base = await installerFausseBase(page.context(), { active: 'PXP', tables: { vehicules: [{ id: 'V1', immat: 'ZA-901-ZA', marque: 'Fiat', modele: 'Panda', chauffeur: 'Bob', groupes: ['non-classe'] }], declarations_conducteur: lignes } });
+  await page.goto('/pages/controle.html'); await page.waitForFunction(() => window.FP && FP.depart, null, { timeout: 15000 });
+  const html = await page.evaluate(async () => { const box = document.createElement('div'); box.id = 'essai'; document.querySelector('main').prepend(box); await FP.releveKmInbox.mount(box); await new Promise((r) => setTimeout(r, 60)); return box.innerHTML; });
+  return { base, html, box: page.locator('#essai') };
+}
+
+test('les relevés reçus : plaque, « à traiter » d\'abord, et « Marquer traité » est enregistré', async ({ page }) => {
+  const { base, html, box } = await encart(page, [releve({ id: 'K1', description: '128 400 km' }), releve({ id: 'K2', statut: 'traite', description: '120 000 km', created_at: '2026-11-01T08:00:00Z' }), releve({ id: 'K3', societe: 'SOC-B', plaque: 'ZB902ZB', description: '55 555 km' }), releve({ id: 'S1', type: 'sinistre', description: 'accrochage' })]);
+  for (const t of ['Relevés KM reçus', 'ZA-901-ZA', '📸 Relevé KM', '128 400 km', 'Marquer traité', 'Voir le véhicule', 'Voir les traités (1)']) expect(html).toContain(t);
+  expect(html).not.toContain('120 000 km');                              // déjà traité : replié
+  expect(html, 'relevé d\'une autre société').not.toMatch(/55 555 km|ZB-?902-?ZB/); expect(html).not.toContain('accrochage');
+  await box.getByText('Marquer traité').first().click(); await expect.poll(() => base.table('declarations_conducteur').find((l) => l.id === 'K1').statut).toBe('traite');
+  expect(base.table('declarations_conducteur').find((l) => l.id === 'K3').statut).toBe('nouveau');
 });
 
-test('① l\'inbox KM rend les relevés reçus (plaque, tag « Relevé KM », action traité)', async ({ page }) => {
-  const html = await page.evaluate(async () => {
-    window.FP_DATA = window.FP_DATA || {};
-    FP_DATA.vehicules = [{ id: 'V1', immat: 'HL-724-CD', marque: 'Hyundai', modele: 'Tucson', chauffeur: 'Ahmed' }];
-    // Stub de la chaîne Supabase utilisée par mount() : from().select().eq().order() → {data,error}.
-    const rows = [
-      { id: 'K1', type: 'km', societe: 'PXP', plaque: 'HL724CD', statut: 'nouveau', description: '128 400 km', date_incident: '2026-12-10', created_at: '2026-12-10T08:00:00Z', photos: [] },
-      { id: 'K2', type: 'km', societe: 'PXP', plaque: 'HL724CD', statut: 'traite', description: '120 000 km', created_at: '2026-11-01T08:00:00Z', photos: [] }
-    ];
-    const res = { data: rows, error: null };
-    const chain = { select() { return this; }, eq() { return this; }, order() { return Promise.resolve(res); } };
-    FP.supabase = FP.supabase || {}; FP.supabase.from = () => chain;
-    const box = document.createElement('div'); document.body.appendChild(box);
-    await FP.releveKmInbox.mount(box);
-    await new Promise(r => setTimeout(r, 50));
-    return box.innerHTML;
-  });
-  expect(html).toContain('Relevés KM reçus');
-  expect(html).toContain('HL-724-CD');              // plaque formatée (ou brute) présente
-  expect(html).toContain('📸 Relevé KM');
-  expect(html).toContain('128 400 km');             // le relevé non traité
-  expect(html).toContain('Marquer traité');         // action sur le non-traité
-  expect(html).toContain('Voir le véhicule');
-  // Par défaut seuls les « à traiter » sont affichés → le traité K2 (120 000) n'apparaît pas tant qu'on ne déplie pas.
-  expect(html).not.toContain('120 000 km');
-  expect(html).toContain('Voir les traités (1)');
-});
-
-test('② aucun relevé KM → pas d\'encart (le Suivi des relevés reste seul en dessous)', async ({ page }) => {
-  const html = await page.evaluate(async () => {
-    const chain = { select() { return this; }, eq() { return this; }, order() { return Promise.resolve({ data: [], error: null }); } };
-    FP.supabase = FP.supabase || {}; FP.supabase.from = () => chain;
-    const box = document.createElement('div'); document.body.appendChild(box);
-    await FP.releveKmInbox.mount(box);
-    await new Promise(r => setTimeout(r, 40));
-    return box.innerHTML;
-  });
-  expect(html.trim()).toBe('');   // vide : pas d'encart parasite
-});
+test('aucun relevé reçu → aucun encart', async ({ page }) => { expect((await encart(page, [])).html.trim()).toBe(''); });

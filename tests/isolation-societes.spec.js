@@ -14,7 +14,7 @@ import { flotteFictive } from './fixtures/flotte-fictive.js';
 const PLEINE = 'PXP', B = 'SOC-B', M = 'DE-PXP';
 const element = (collection, cle, valeur, i) => ({ id: collection + i, societe: PLEINE, collection, cle, valeur, ordre: i, deleted_at: null });
 const REGLAGES = {
-  [PLEINE]: { societe: { nom: PLEINE, siret: '111 ' + M }, profil: { mailExpediteur: 'envoi@de-pxp.test', logoUrl: '' }, onboardingDone: true, loueurs: [{ id: 'l1', nom: 'LOUEUR ' + M }, { id: 'l2', nom: 'LOUEUR 2 ' + M }],
+  [PLEINE]: { societe: { nom: PLEINE, siret: '111 ' + M }, profil: { mailExpediteur: 'envoi@de-pxp.test', logoUrl: '' }, loueurs: [{ id: 'l1', nom: 'LOUEUR ' + M }, { id: 'l2', nom: 'LOUEUR 2 ' + M }],
     contratsCadre: [{ id: 'c1', nom: 'CADRE ' + M }], archiveDocs: [{ id: 'd1', nom: 'ARCHIVE ' + M }], groupes: { siege: { label: 'SIÈGE ' + M, color: '#112233' } }, prestatairesPerso: [{ id: 'p_x', nom: 'CARTE ' + M, type: 'carburant', statut: 'actif' }],
     prestataireCarte: 'CARTE 1 ' + M, prestataireBadge: 'BADGE ' + M, condCarteTotal: { 'alpha-test01': '9999' + M }, proprietaires: [{ id: 'e1', nom: 'ENTITÉ ' + M }], budget: { 2026: 123456 }, ignores: { x1: 1, x2: 1 } },
   [B]: { societe: { nom: B } },
