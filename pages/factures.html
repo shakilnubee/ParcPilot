@@ -216,7 +216,7 @@
 }catch(e){}})();</script>
     <div class="mt-10 pt-6 border-t border-white/10 text-xs text-slate-300 px-2">
       <div class="font-semibold text-white mb-1">Données réelles</div>
-      <p>Import depuis Google Drive (factures PDF 2025+).</p>
+      <p>Importées depuis votre fichier / vos scans.</p>
     </div>
   </aside>
 
@@ -414,7 +414,7 @@
           <select id="doc-filter-type" class="text-sm border border-slate-200 rounded-lg px-3 py-2"><option value="all">Tous types</option></select>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#475569;cursor:pointer"><input type="checkbox" id="doc-hide-arch"> Masquer les archivés</label>
           <button id="doc-view-toggle" type="button" class="btn btn-outline text-sm" style="margin-left:auto"><i data-lucide="list" class="w-4 h-4"></i> <span id="doc-view-label">Vue liste</span></button>
-          <button id="doc-clean-drive" type="button" class="btn btn-outline text-sm" style="color:#b45309;border-color:#fcd34d" title="Supprimer toutes les entrées Documents qui pointent vers un lien Google Drive (pour tout passer en PDF). Aperçu avant suppression."><i data-lucide="link-2-off" class="w-4 h-4"></i> Nettoyer les liens Drive</button>
+          <button id="doc-clean-drive" type="button" class="btn btn-outline text-sm" style="display:none;color:#b45309;border-color:#fcd34d" title="Supprimer toutes les entrées Documents qui pointent vers un lien Google Drive (pour tout passer en PDF). Aperçu avant suppression."><i data-lucide="link-2-off" class="w-4 h-4"></i> Nettoyer les liens Drive</button>
           <button id="doc-import-lot" type="button" class="btn btn-outline text-sm" title="Déposer plusieurs documents d'un coup : l'IA reconnaît le véhicule et le type de chaque fichier et les range automatiquement."><i data-lucide="files" class="w-4 h-4"></i> Importer en masse (tri auto)</button>
           <input type="file" id="doc-lot-file" accept="image/*,application/pdf" multiple class="hidden" />
           <button id="doc-import-btn" type="button" class="btn btn-dark text-sm"><i data-lucide="upload" class="w-4 h-4"></i> Importer un document</button>
@@ -507,7 +507,7 @@
         <div id="fn-empty" class="hidden p-10 text-center"><p class="text-slate-500 text-sm">Aucun fournisseur.</p></div>
       </div>
       <div id="fn-cards" class="tf-cards mt-3 hidden"></div>
-      <p class="text-xs text-slate-500 mt-3"><b>Renommer / fusionner</b> : corrige un doublon (ex. « CAR WORLD » → « CAR WORLD CONSULTING FRANCE ») — toutes les factures sont mises à jour. <b>Supprimer le nom</b> : retire le fournisseur des factures concernées (les factures restent).</p>
+      <p class="text-xs text-slate-500 mt-3"><b>Renommer / fusionner</b> : corrige un doublon (ex. « GARAGE EXEMPLE » → « GARAGE EXEMPLE SAS ») — toutes les factures sont mises à jour. <b>Supprimer le nom</b> : retire le fournisseur des factures concernées (les factures restent).</p>
     </div>
 
     <!-- ===== Vue NOTES DE FRAIS : dépenses réglées par un collaborateur (essence, péage, lavage,
@@ -666,7 +666,7 @@
       </div>
 
       <div class="grid grid-cols-2 gap-4">
-        <div><div class="field-label">Fournisseur</div><input class="field-input" id="fa-fournisseur" placeholder="ex. Car World" autocomplete="off" /></div>
+        <div><div class="field-label">Fournisseur</div><input class="field-input" id="fa-fournisseur" placeholder="ex. Garage Exemple" autocomplete="off" /></div>
         <div><div class="field-label">Date</div><input class="field-input" type="date" id="fa-date" /></div>
       </div>
       <div class="grid grid-cols-2 gap-4">
@@ -696,7 +696,7 @@
         <input type="checkbox" id="fa-avoir" style="flex-shrink:0;margin-top:2px"> <span>C'est un <b>avoir</b> (remboursement du fournisseur) — saisis les montants en positif, ils seront <b>déduits</b> des coûts.</span>
       </label>
       <div class="grid grid-cols-2 gap-4">
-        <div><div class="field-label">Véhicule (plaque)</div><input class="field-input" id="fa-immat" placeholder="ex. GC-885-LB" autocomplete="off" /></div>
+        <div><div class="field-label">Véhicule (plaque)</div><input class="field-input" id="fa-immat" placeholder="ex. ZX-123-YZ" autocomplete="off" /></div>
         <div><div class="field-label">Kilométrage</div><input class="field-input" type="text" inputmode="numeric" id="fa-km" placeholder="" /></div>
       </div>
       <div><div class="field-label">Description</div><input class="field-input" id="fa-desc" placeholder="ex. Révision, pneus…" /></div>
@@ -1459,7 +1459,7 @@
     const out = {};
     // Le triplet arithmétique HT + TVA = TTC est LE plus fiable (il s'auto-vérifie) :
     // on le prend en PRIORITÉ. Sinon seulement, on retombe sur la détection par étiquettes
-    // (qui peut se tromper sur les mises en page type Pennylane / CAR WORLD où les libellés
+    // (qui peut se tromper sur les mises en page type Pennylane où les libellés
     // sont loin des chiffres — ex. attraper le « 1 » de « 1 unité »).
     const trip = deriveTotals(text);
     if (trip) {
@@ -1520,7 +1520,7 @@
   const rapN2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
   const rapEuro = (v) => (window.FP && FP.euro) ? FP.euro(v) : (rapN2(v).toFixed(2) + ' €');
   function rapPrestaLabel(f) {
-    try { if (window.FP) { if (FP.estUlys && FP.estUlys(f)) return 'Ulys'; if (FP.estTotalFleet && FP.estTotalFleet(f)) return 'TotalEnergies'; } } catch (e) {}
+    try { if (window.FP) { if (FP.estUlys && FP.estUlys(f)) return 'Ulys'; if (FP.estTotalFleet && FP.estTotalFleet(f)) return FP.prestataireCarte(); } } catch (e) {}
     const src = String((f && f.source) || '').toLowerCase();
     if (/^presta-/.test(src)) return (String((f && f.fournisseur) || '').trim() || src.replace(/^presta-/, '').toUpperCase());
     return String((f && f.fournisseur) || '').trim() || 'Autre';
@@ -1532,16 +1532,12 @@
   //   Chargé en différé (à l'ouverture de l'onglet). Dédoublonnage par (n°, carte, date, montant) pour ne
   //   JAMAIS gonfler le total détail avec des transactions importées en double (cf. incidents Ulys/DKV passés).
   async function rapLoadTx() {
-    if (rapState.txLoaded) return; rapState.txLoaded = true;
     try {
-      if (!(window.FP && FP.selectAllPaged)) return;
-      const soc = FP.activeSociete ? FP.activeSociete() : null;
-      const inSoc = x => !soc || soc === '__all__' || (x && (x.societe ? String(x.societe) === soc : soc === 'PXP'));
-      const r = await FP.selectAllPaged('total_conso_tx', null, 'id', 'facnum,carte,date_tx,montant_ttc,societe');
-      const rows = ((r && r.data) || []).filter(inSoc);
+      const r = await FP.selectAllPaged('total_conso_tx', null, 'id', 'facnum,carte,date_tx,montant_ttc');
+      if (r.error) return;                                   // détail incomplet → pas de faux écarts
       const num = (FP.dupe && FP.dupe._n) ? FP.dupe._n : (v => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, ''));
       const seen = {}, byNum = {};
-      rows.forEach(t => {
+      r.data.forEach(t => {
         const k = num(t.facnum); if (!k) return;
         const ttc = Number(t.montantTtc != null ? t.montantTtc : t.montant_ttc) || 0;
         const d = String(t.dateTx != null ? t.dateTx : t.date_tx || '').slice(0, 10);
@@ -1646,6 +1642,11 @@
     }
     const box = document.getElementById('rap-results'); if (!box) return;
     const shown = rapFiltered();
+    if (!facts.length) {
+      box.innerHTML = '<div class="card">' + FP.emptyHTML({ icon: 'receipt', title: 'Aucune facture à contrôler', text: 'Les contrôles s’afficheront dès la première facture enregistrée.' }) + '</div>';
+      if (window.lucide) try { lucide.createIcons(); } catch (e) {}
+      return;
+    }
     if (!shown.length) {
       box.innerHTML = `<div class="card p-6 text-center" style="color:var(--fp-muted)"><div style="font-size:40px">✅</div><div style="font-weight:700;color:#047857;margin-top:6px">Aucun écart sur ce filtre</div><div class="text-sm" style="margin-top:4px">Les montants enregistrés sont cohérents. Lance « Re-lire les PDF » pour comparer aux pièces originales.</div></div>`;
       if (window.lucide) try { lucide.createIcons(); } catch (e) {}
@@ -1891,12 +1892,6 @@
     else faStatusRetry(file); // échec : retire le chargement + bouton « Réessayer »
   }
 
-  function nextFactId(){
-    // ⚠️ `id` = clé primaire GLOBALE (toutes sociétés). Un compteur séquentiel filtré par société entrait
-    // en collision avec les id d'une autre société (ex. FA-0001 de PXP) → insertion refusée / écrasement.
-    // On génère un id GLOBALEMENT unique (même principe que l'import par lot FA-IMP-…).
-    return 'FA-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  }
   let _faFileName = '';
   let _faFile = null; // le fichier importé, conservé pour le stocker en ligne à l'enregistrement
   // ===== Lot 2 — interventions détaillées (types) d'une facture d'entretien/réparation =====
@@ -1971,7 +1966,7 @@
     };
   }
 
-  let _faGmailAv = null; // { avId, societe } quand le formulaire est ouvert depuis un mail Gmail « À vérifier »
+  let _faGmailAv = null; // { avId, messageId, attachmentId… } quand le formulaire est ouvert depuis un mail Gmail « À vérifier »
   function openFactureModal(opts){
     ['fa-fournisseur','fa-num','fa-ht','fa-tva','fa-ttc','fa-immat','fa-km','fa-desc'].forEach(id => $(id).value = '');
     $('fa-date').value = new Date().toISOString().slice(0,10);
@@ -2010,14 +2005,15 @@
   function hideFacQueueBanner(){ try { const b = document.getElementById('fp-facq-banner'); if (b) b.style.display = 'none'; } catch (e) {} }
   // Persiste la progression d'un lot de factures (payload.facProgress) pour la REPRISE après navigation/échec.
   async function persistFacProgress(avId, facProgress){
-    const sel = await FP.supabase.from('gmail_a_verifier').select('payload').eq('id', avId).limit(1);
+    const sel = await FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('payload')).eq('id', avId).limit(1);
     if (sel && sel.error) throw new Error(sel.error.message || 'lecture refusée');
     const row = sel && sel.data && sel.data[0];
     const payload = (row && row.payload) || {};
     payload.facProgress = facProgress;
-    const up = await FP.supabase.from('gmail_a_verifier').update({ payload: payload }).eq('id', avId);
-    if (up && up.error) throw new Error(up.error.message || 'MAJ refusée');
+    return FP.persist.update('gmail_a_verifier', avId, { payload: payload });
   }
+  // Mail « À vérifier » entièrement traité (false = refusé par la base, déjà signalé).
+  const marquerMailTraite = (avId) => FP.persist.update('gmail_a_verifier', avId, { statut: 'applique', traite_le: new Date().toISOString() });
   // État de clôture d'un LOT de factures sélectionnées (source unique, testable). La clôture du mail suit
   // UNIQUEMENT les pièces COCHÉES (`queue`), jamais toutes les factures du mail : `allDone` est vrai dès que
   // chaque pièce cochée est dans `done`. `next` = prochaine pièce cochée à traiter ; `n`/`total` = compteur
@@ -2049,14 +2045,14 @@
     }
     if (!(window.FP && FP.supabase && typeof window.FP_importFactureDepuisFichier === 'function')) return false;
     try {
-      const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: piece.attachmentId, societe: info.societe } });
+      const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: piece.attachmentId, societe: FP.activeSociete() } });
       const d = r && r.data;
       if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
       const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const file = new File([bytes], piece.filename || 'facture.pdf', { type: d.mimeType || 'application/pdf' });
       const pre = info.prefill || {};
-      const gav = { avId: info.avId, societe: info.societe, messageId: info.messageId, attachmentId: piece.attachmentId };
+      const gav = { avId: info.avId, messageId: info.messageId, attachmentId: piece.attachmentId };
       if (isQueue) { gav.queue = info.queue; gav.done = facDone; gav.total = facTotal; }
       if (isQueue) showFacQueueBanner(counter.n, counter.total); else hideFacQueueBanner();
       window.FP_importFactureDepuisFichier(file, { immat: (isQueue ? '' : (pre.immat || '')), _gmailAv: gav });
@@ -2125,7 +2121,7 @@
       if (FP.dupe && FP.dupe.find && FP.dupe.find('factures', rec, data.factures)) { dupes++; continue; }
       let fileId = 'IMP-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fileName = file.name;
       try { if (FP.uploadScan){ const url = await FP.uploadScan(file, 'factures'); if (url) fileId = url; else upFail++; } } catch (e) { upFail++; console.warn('[import facture upload]', e); } // justificatif non stocké → compté (anti « ✓ menteur »)
-      const row = { id: nextFactId(), ...rec, fileId, fileName };
+      const row = { id: FP.nouvelId('FA'), ...rec, fileId, fileName };
       try {
         await FP.persist.insert('factures', row);
         data.factures.push(row); if (row.type !== 'leasing') factures.push(row);
@@ -2221,13 +2217,6 @@
     ev.preventDefault();
     // ⚠️ Pas d'enregistrement PENDANT l'analyse (champs encore incomplets / en cours de lecture).
     if (_faReading) { faStatus('<span class="inline-flex items-center gap-2"><span class="fa-spin"></span> Analyse en cours — patientez avant d\'enregistrer.</span>', 'working'); return; }
-    // Garde-fou multi-sociétés : en vue « Toutes les sociétés », exiger de choisir LA société d'abord
-    // (sinon la facture serait rattachée à PXP par défaut, en silence).
-    if (FP.exigeSocieteChoisie && !FP.exigeSocieteChoisie("d'ajouter une facture")) return;
-    // ⚠️ ISOLATION MULTI-SOCIÉTÉS — si on enregistre depuis un mail « À vérifier » (Gmail), la facture
-    // ET son PDF doivent être rattachés à la société DU MAIL (av.societe), jamais à la société ACTIVE
-    // (un CEO voit les mails de toutes les sociétés via la RLS → la société active peut être différente).
-    const _destSoc = (_faGmailAv && _faGmailAv.societe && _faGmailAv.societe !== '__all__') ? _faGmailAv.societe : null;
     // ⚠️ ANTI-DOUBLON PAR PIÈCE — identifiant stable de la pièce jointe d'origine (mail + PJ). Réimporter
     // la MÊME pièce (relance du traitement, mail reçu 2×) ne doit pas recréer de facture, même si l'OCR n'a
     // pas relu le n°. Stocké dans factures.mail_piece (migration 20261215130000, tolérant si absent).
@@ -2253,7 +2242,7 @@
     if (_faFile && FP.uploadScan) {
       try {
         faWorking('Enregistrement du document en ligne…');
-        const url = await FP.uploadScan(_faFile, 'factures', _destSoc ? { societe: _destSoc } : undefined);
+        const url = await FP.uploadScan(_faFile, 'factures');
         if (url) { fileId = url; fileName = _faFile.name; }
         else fileUploadFailed = true;   // upload non abouti → facture gardée mais document non joint
       } catch (e) { console.warn('[facture upload]', e); fileUploadFailed = true; }
@@ -2267,7 +2256,7 @@
     let desc = $('fa-desc').value.trim();
     if (isAvoir) desc = /^avoir/i.test(desc) ? desc : ('Avoir – ' + (desc || 'remboursement fournisseur'));
     const newF = {
-      id: nextFactId(), date,
+      id: FP.nouvelId('FA'), date,
       vehiculeImmat: $('fa-immat').value.trim() ? (FP.normImmat ? FP.normImmat($('fa-immat').value) : $('fa-immat').value.trim().toUpperCase()) : null,
       fournisseur: $('fa-fournisseur').value.trim() || null,
       numeroFacture: $('fa-num').value.trim() || null,
@@ -2279,30 +2268,13 @@
       fileId,
       fileName,
     };
-    // ⚠️ ISOLATION — rattache explicitement la facture à la société du mail (sinon stampSociete
-    // retomberait sur la société ACTIVE, cf. _destSoc plus haut).
-    if (_destSoc) newF.societe = _destSoc;
     if (_mailPiece) newF.mailPiece = _mailPiece;   // trace la pièce d'origine (anti-doublon par pièce)
     // Anti-doublon : ne pas ajouter deux fois la même facture (n° + montant, ou fournisseur+TTC+date).
     // ⚠️ Même si la facture existe déjà, on RELANCE l'extraction des transactions (idempotente) → une facture
     //    de relevé importée sans détail (ex. DKV via Gmail) voit ses transactions complétées sans doublon.
-    // ⚠️ ANTI-DOUBLON scopé à la société DU MAIL (Gmail) : sinon on comparerait la nouvelle facture à la
-    // liste de la société ACTIVE (cache local) → un vrai doublon dans la société du mail passerait inaperçu,
-    // et une facture d'une AUTRE société au même n°+TTC donnerait un faux doublon. On interroge donc la
-    // table pour la société de destination.
-    let _dupeList = data.factures;
-    if (_destSoc && FP.supabase) {
-      try {
-        const _dq = await FP.supabase.from('factures')
-          .select('id,numero_facture,fournisseur,montant_ttc,date,file_id,vehicule_immat,mail_piece').eq('societe', _destSoc);
-        if (_dq && !_dq.error && Array.isArray(_dq.data)) {
-          _dupeList = _dq.data.map(function (r) { return { id: r.id, numeroFacture: r.numero_facture, fournisseur: r.fournisseur, montantTTC: r.montant_ttc, date: r.date, fileId: r.file_id, vehiculeImmat: r.vehicule_immat, mailPiece: r.mail_piece }; });
-        }
-      } catch (e) { console.warn('[gmail fac dedup scope]', e); }
-    }
     // Doublon « sûr » par PIÈCE (même mail + même PJ déjà importée) → on n'embête pas l'user, on enchaîne.
-    const _dupByPiece = _mailPiece ? (_dupeList.find(function (f) { return f.mailPiece && f.mailPiece === _mailPiece; }) || null) : null;
-    if (_dupByPiece || (FP.dupe && !(await FP.dupe.confirmAdd('factures', newF, _dupeList)))) {
+    const _dupByPiece = _mailPiece ? data.factures.find(f => f.mailPiece === _mailPiece) : null;
+    if (_dupByPiece || (FP.dupe && !(await FP.dupe.confirmAdd('factures', newF, data.factures)))) {
       try { _factureExtrairePrestaTx(newF.numeroFacture, newF.fournisseur || '', _faFile); } catch (e) {}
       // ⚠️ Audit 14/12 : refuser un doublon au milieu d'un lot multi-factures Gmail ne doit pas BLOQUER la
       // file (avant : return sec → pièces suivantes jamais proposées, mail jamais clôturé). La pièce refusée
@@ -2315,15 +2287,12 @@
         const st = facQueueState(av.queue, done);
         let _markFailedD = false;
         try {
-          if (FP.supabase) {
-            if (st.allDone) { const up = await FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', av.avId); if (up && up.error) throw new Error(up.error.message || 'MAJ refusée'); }
-            else { await persistFacProgress(av.avId, { total: st.total, done: done }); }
-          }
+          if ((await (st.allDone ? marquerMailTraite(av.avId) : persistFacProgress(av.avId, { total: st.total, done: done }))) === false) _markFailedD = true;
         } catch (e) { console.warn('[gmail fac queue dup]', e); _markFailedD = true; }
         if (st.allDone) { hideFacQueueBanner(); gmailFactureNote(_markFailedD ? '⚠️ Doublon ignoré (déjà enregistrée), mais le mail n’a pas pu être marqué « traité » — il reste dans « À vérifier ». Réessaie.' : '✓ Doublon ignoré (déjà enregistrée) — toutes les pièces sélectionnées sont traitées, mail traité.', _markFailedD ? '#B45309' : '#047857', null); }
         else {
           gmailFactureNote('Doublon ignoré (déjà enregistrée) — passage à la pièce suivante…', '#B45309', null);
-          const nextInfo = { avId: av.avId, societe: av.societe, messageId: av.messageId, queue: av.queue, facProgress: { total: st.total, done: done }, prefill: {} };
+          const nextInfo = { avId: av.avId, societe: FP.activeSociete(), messageId: av.messageId, queue: av.queue, facProgress: { total: st.total, done: done }, prefill: {} };
           try { sessionStorage.setItem('fp_gmailfac', JSON.stringify(nextInfo)); } catch (e) {}
           setTimeout(function () { openGmailFacture(nextInfo); }, 700);
         }
@@ -2331,16 +2300,9 @@
       return;
     }
     if (FP.history && FP.history.commit) FP.history.commit();
-    // ⚠️ ISOLATION — ne pousser dans les listes VISIBLES de la page (société active) que si la facture
-    // appartient bien à la société active ; une facture d'un mail d'une AUTRE société est enregistrée
-    // (ci-dessous) mais ne doit pas apparaître dans le tableau courant tant qu'on n'ouvre pas sa société.
-    const _activeSoc = FP.activeSociete();
-    const _belongsActive = !_destSoc || _destSoc === _activeSoc || _activeSoc === '__all__';
-    if (_belongsActive) {
-      data.factures.push(newF);
-      if (newF.type !== 'leasing') factures.push(newF); // `factures` = vue de cette page (hors leasing)
-    }
-    FP.persist.insert('factures', newF);
+    data.factures.push(newF);
+    if (newF.type !== 'leasing') factures.push(newF); // `factures` = vue de cette page (hors leasing)
+    const envoi = FP.persist.insert('factures', newF);   // false = refusée par la base (déjà signalé)
     try { rapCheckNew([newF]); } catch (e) {}   // contrôle auto (rapprochement) sur l'import unitaire
     // Entretien / réparation liée à un véhicule → met à jour sa fiche : dernière révision (date)
     // + km. « Prochaine révision » se recalcule alors toute seule dans la fiche véhicule.
@@ -2390,7 +2352,9 @@
     if (_faGmailAv && _faGmailAv.avId) {
       const av = _faGmailAv; _faGmailAv = null;
       try { sessionStorage.removeItem('fp_gmailfac'); } catch (e) {}
-      if (fileUploadFailed) {
+      if ((await envoi) === false) {
+        gmailFactureNote('⚠️ La facture n’a pas été acceptée par la base — le mail reste dans « À vérifier ».', '#B45309', null);
+      } else if (fileUploadFailed) {
         gmailFactureNote('⚠️ Facture enregistrée, mais le PDF n’a pas pu être joint — le mail reste dans « À vérifier » (réessaie quand la connexion sera meilleure).', '#B45309', null);
       } else if (av.queue && av.attachmentId) {
         // ===== MULTI-factures : marquer CETTE facture faite, puis enchaîner la suivante OU terminer le lot. =====
@@ -2408,14 +2372,8 @@
         // afficher « mail traité » si la MAJ a raté (sinon le statut réel diverge de ce qu'on dit à l'user).
         let _markFailed = false;
         try {
-          if (FP.supabase) {
-            if (allMailDone) {
-              const up = await FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', av.avId);
-              if (up && up.error) throw new Error(up.error.message || 'MAJ refusée');
-            } else {
-              await persistFacProgress(av.avId, { total: total, done: done });   // reprise possible même après navigation
-            }
-          }
+          // progression enregistrée → reprise possible même après navigation
+          if ((await (allMailDone ? marquerMailTraite(av.avId) : persistFacProgress(av.avId, { total: total, done: done }))) === false) _markFailed = true;
         } catch (e) { console.warn('[gmail fac queue]', e); _markFailed = true; }
         if (allMailDone) {
           hideFacQueueBanner();
@@ -2431,24 +2389,15 @@
             ? ('⚠️ Facture ' + doneInQueue + ' sur ' + total + ' enregistrée, mais la progression n’a pas pu être sauvegardée — recharge si le lot ne reprend pas.')
             : ('✓ Facture ' + doneInQueue + ' sur ' + total + ' enregistrée — passage à la suivante…'),
             _markFailed ? '#B45309' : '#047857', newF.fileId);
-          const nextInfo = { avId: av.avId, societe: av.societe, messageId: av.messageId, queue: av.queue, facProgress: { total: total, done: done }, prefill: {} };
+          const nextInfo = { avId: av.avId, societe: FP.activeSociete(), messageId: av.messageId, queue: av.queue, facProgress: { total: total, done: done }, prefill: {} };
           try { sessionStorage.setItem('fp_gmailfac', JSON.stringify(nextInfo)); } catch (e) {}
           setTimeout(function () { openGmailFacture(nextInfo); }, 700);   // ouvre la suivante sans repasser par la liste
         }
       } else {
         // ===== Facture UNIQUE (parcours existant) =====
-        try {
-          if (FP.supabase) {
-            const up = await FP.supabase.from('gmail_a_verifier')
-              .update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', av.avId);
-            if (up && up.error) throw new Error(up.error.message || 'MAJ refusée');
-          }
-          gmailFactureNote('✓ Facture enregistrée, PDF joint et mail marqué traité.', '#047857', newF.fileId);
-        } catch (e) {
-          // La facture est bien enregistrée ; seul le marquage du mail a échoué → on le signale (pas d'échec muet).
-          console.warn('[gmail av applique]', e);
-          gmailFactureNote('✓ Facture enregistrée. ⚠️ Le mail n’a pas pu être marqué « traité » : ' + (e.message || e), '#B45309', newF.fileId);
-        }
+        // La facture est bien enregistrée ; seul le marquage du mail peut échouer → on le signale (pas d'échec muet).
+        if ((await marquerMailTraite(av.avId)) === false) gmailFactureNote('✓ Facture enregistrée. ⚠️ Le mail n’a pas pu être marqué « traité ».', '#B45309', newF.fileId);
+        else gmailFactureNote('✓ Facture enregistrée, PDF joint et mail marqué traité.', '#047857', newF.fileId);
       }
     }
   }
@@ -3017,7 +2966,9 @@
     const fid = new URLSearchParams(location.search).get('facture');
     if (!fid) return;
     const tryOpen = () => { if (factures.some(f => f.fileId === fid)) { openDrawer(fid); return true; } return false; };
-    if (!tryOpen()) document.addEventListener('fp:data-ready', tryOpen, { once: true });
+    if (!tryOpen()) FP.quandBaseLue(() => {
+      if (!tryOpen() && !data.factures.some(f => f.fileId === fid)) FP.notifyError('Cette facture est introuvable dans « ' + FP.activeSociete() + ' ».');
+    });
   })();
 
   // Ouverture du FORMULAIRE de scan facture depuis « À vérifier » (Gmail) : ?gmailfac=<avId>.
@@ -3028,7 +2979,7 @@
   (function openFactureFromGmail() {
     const avId = new URLSearchParams(location.search).get('gmailfac');
     if (!avId) return;
-    let info = FP.mailTransmis('fp_gmailfac');
+    const info = FP.mailTransmis('fp_gmailfac');
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailfac'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     const isQueue = info && Array.isArray(info.queue) && info.queue.length > 0;
     if (!info || info.avId !== avId || !info.messageId || (!isQueue && !info.attachmentId)) {
@@ -3036,10 +2987,8 @@
       try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {}
       return;
     }
-    const run = async () => { await openGmailFacture(info); cleanUrl(); };
-    // On attend que les données flotte soient prêtes (autocomplete véhicule, km connu) avant d'ouvrir.
-    if (window.FP && FP.supabase && data && Array.isArray(data.vehicules) && data.vehicules.length) run();
-    else document.addEventListener('fp:data-ready', run, { once: true });
+    // On attend que la base soit lue : l'anti-doublon doit comparer à la liste à jour.
+    FP.quandBaseLue(async () => { await openGmailFacture(info); cleanUrl(); });
   })();
 
   // ===== Onglet DOCUMENTS (archives & suivi) =====
@@ -3393,7 +3342,7 @@
             ${_ndoc ? `<span role="button" tabindex="0" data-folder-del="${escapeHtml(e.vid)}" data-folder-name="${escapeHtml(e.immat)}" data-folder-n="${_ndoc}" title="Supprimer ce dossier (met ses ${_ndoc} document(s) à la corbeille)" style="position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#b91c1c;background:#fff;border:1px solid #fecaca;cursor:pointer;opacity:.85"><i data-lucide="trash-2" style="width:13px;height:13px"></i></span>` : ''}
             <i data-lucide="${e.vid === '__noplate__' ? 'folder-search' : (e.vid === '__global__' ? 'building-2' : 'folder')}" style="width:40px;height:40px;color:${e.vid === '__noplate__' ? '#94a3b8' : (e.vid === '__global__' ? '#0e7490' : '#F59E0B')}"></i>
             <div style="font-family:monospace;font-weight:800;color:#0f1e3d">${escapeHtml(e.immat)}</div>
-            <div style="font-size:11px;color:#64748b">${e.vid === '__noplate__' ? 'À classer (non rattachées)' : (e.vid === '__global__' ? 'TotalEnergies, Ulys… (multi-véhicules)' : (e.veh ? escapeHtml(e.veh.marque + ' ' + e.veh.modele) : '—'))}</div>
+            <div style="font-size:11px;color:#64748b">${e.vid === '__noplate__' ? 'À classer (non rattachées)' : (e.vid === '__global__' ? escapeHtml(FP.prestataireCarte() + ', ' + FP.prestataireBadge()) + '… (multi-véhicules)' : (e.veh ? escapeHtml(e.veh.marque + ' ' + e.veh.modele) : '—'))}</div>
             ${e.ch ? `<div style="font-size:11px;color:#F97316;font-weight:600">${escapeHtml(e.ch)}</div>` : ''}
             <div style="font-size:11px;color:#94a3b8">${e.n} doc${e.n > 1 ? 's' : ''}</div>
           </button>`;
@@ -3428,6 +3377,7 @@
       if (window.lucide) lucide.createIcons();
     }
     function renderDocuments() {
+      $('doc-clean-drive').style.display = (docs || []).some(isDriveDoc) ? '' : 'none';
       if (docView === 'list') { $('doc-list-card').classList.remove('hidden'); $('doc-drive').classList.add('hidden'); renderDocs(); }
       else { $('doc-list-card').classList.add('hidden'); $('doc-drive').classList.remove('hidden'); renderDrive(); }
     }
@@ -3547,7 +3497,7 @@
           let url = null;
           try { url = await FP.uploadScan(rows[i].file, 'documents'); } catch (e) {}
           if (!url) { fail++; continue; }
-          const doc = { id: 'D' + Date.now().toString(36) + i, vehiculeId: vehId, type, label: rows[i].file.name, url, driveId: null };
+          const doc = { id: FP.nouvelId('D'), vehiculeId: vehId, type, label: rows[i].file.name, url, driveId: null };
           try { await FP.persist.insert('documents', doc); doc.createdAt = new Date().toISOString(); docs.push(doc); ok++; }
           catch (e) { fail++; }
         }
@@ -3573,7 +3523,7 @@
         // Corbeille 7 jours AVANT suppression (même mécanisme que la fiche véhicule : FP.docTrash → restaurable).
         for (const d of toDel) {
           try { if (FP.docTrash) FP.docTrash.add(d); } catch (err) {}
-          try { if (FP.persist && FP.persist.available()) FP.persist.delete('documents', d.id); } catch (err) { ko++; }
+          try { FP.persist.delete('documents', d.id); } catch (err) { ko++; }
         }
         const ids = new Set(toDel.map(d => d.id)); docs = (docs || []).filter(d => !ids.has(d.id));
         try { if (FP.toast) FP.toast(ko ? ('Dossier supprimé — ' + ko + ' en erreur (réessaie).') : ('Dossier « ' + nom + ' » mis à la corbeille (' + toDel.length + ' document(s)).')); } catch (err) {}
@@ -3708,7 +3658,7 @@
           // ⚠️ SÉPARATION STRICTE : un document importé depuis « Factures - Documents » est un document
           // d'ARCHIVE (meta.origine='archive') → il reste ICI et n'apparaît JAMAIS dans la bulle « Documents »
           // de la fiche véhicule (réservée aux documents essentiels importés depuis la fiche elle-même).
-          const doc = { id:'D'+Date.now().toString(36)+i, vehiculeId:vehId, type, label:_lbl, url, driveId:null, meta:{ origine:'archive' } };
+          const doc = { id:FP.nouvelId('D'), vehiculeId:vehId, type, label:_lbl, url, driveId:null, meta:{ origine:'archive' } };
           await FP.persist.insert('documents', doc);
           doc.createdAt = new Date().toISOString();
           docs.push(doc);
@@ -3946,7 +3896,7 @@
       const ttc = num(o.ttc);
       if (ht != null && tva != null && Math.abs((ht + tva) - ttc) > 0.02) { ht = null; tva = null; }
       const rec = {
-        id: nextFactId(), date: o.date,
+        id: FP.nouvelId('FA'), date: o.date,
         vehiculeImmat: o.plaque ? (FP.normImmat ? FP.normImmat(o.plaque) : String(o.plaque).toUpperCase().replace(/\s/g, '')) : null,
         conducteur: o.cond ? String(o.cond).slice(0, 80) : null,
         fournisseur: o.fournisseur ? String(o.fournisseur).slice(0, 80) : 'Note de frais',
@@ -3957,7 +3907,7 @@
       };
       if (FP.dupe && FP.dupe.find && FP.dupe.find('factures', rec, data.factures)) return 'dup';
       data.factures.push(rec);
-      try { if (FP.persistFacture) await FP.persistFacture(rec); else FP.persist.insert('factures', rec); } catch (err) { console.error('[nf import save]', err); }
+      await FP.persist.insert('factures', rec);
       return 'ok';
     }
     // Un fichier est-il un tableur (Excel/CSV) ? (par extension ou type MIME)
@@ -4067,7 +4017,7 @@
       // Contrôle HT + TVA = TTC (tolérance 2 cts) — on alerte mais on n'empêche pas (montants saisis).
       if (ht != null && tva != null && Math.abs((ht + tva) - ttc) > 0.02) { setStatus('⚠️ HT + TVA ≠ TTC — vérifie les montants (enregistré quand même).', false); }
       const rec = {
-        id: nextFactId(), date: iso,
+        id: FP.nouvelId('FA'), date: iso,
         vehiculeImmat: ($('nf-veh').value || '').trim() ? (FP.normImmat ? FP.normImmat($('nf-veh').value) : ($('nf-veh').value || '').trim().toUpperCase()) : null,
         conducteur: $('nf-cond').value.trim() || null,
         fournisseur: 'Note de frais',
@@ -4083,7 +4033,7 @@
       if (FP.dupe && !(await FP.dupe.confirmAdd('factures', rec, data.factures))) { saveBtn.disabled = false; setStatus('', true); return; }
       if (FP.history && FP.history.commit) FP.history.commit();
       data.factures.push(rec);
-      try { if (FP.persistFacture) await FP.persistFacture(rec); else FP.persist.insert('factures', rec); } catch (e) { console.error('[nf save]', e); }
+      await FP.persist.insert('factures', rec);
       // Rattache le km au véhicule si fourni (source unique = FP.applyFactureToVehicule).
       let majVeh = null; try { const r = FP.applyFactureToVehicule ? FP.applyFactureToVehicule(rec, data.vehicules) : null; majVeh = r ? r.label : null; } catch (e) {}
       rebuildFactures(); render(); renderKPIs(); renderTable();
@@ -4228,7 +4178,6 @@
   function $(id){ return document.getElementById(id); }
   var modal = $('gmail-box-modal'), bodyEl = $('gmail-box-body'), btn = $('btn-gmail-box');
   if (!modal || !bodyEl || !btn) return;
-  function soc(){ try { return (window.FP && FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch(e){ return 'PXP'; } }
   function esc(s){ return (window.FP && FP.esc) ? FP.esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
   function icons(){ try { window.lucide && lucide.createIcons && lucide.createIcons(); } catch(e){} }
 
@@ -4238,7 +4187,7 @@
   document.addEventListener('fp:data-ready', gateButton);
 
   function invoke(action, extra){
-    var b = { action: action, societe: soc() };
+    var b = { action: action, societe: FP.activeSociete() };
     if (extra) for (var k in extra) b[k] = extra[k];
     return FP.supabase.functions.invoke('gmail-read', { body: b })
       .then(function(r){ if (r.error) throw new Error((r.error && r.error.message) || 'Erreur serveur'); return r.data || {}; });

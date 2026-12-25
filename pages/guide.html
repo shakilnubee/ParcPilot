@@ -104,7 +104,10 @@
   .callout-warn { background: #FEF3C7; color: #78350F; }
   .callout-info { background: #DBEAFE; color: #1E3A8A; }
   .callout-ok { background: #DCFCE7; color: #14532D; }
+  /* Propre à PXP (documents internes, règles de l'entreprise) : masqué d'office, montré à PXP seulement. */
+  html:not(.soc-pxp) [data-pxp] { display: none; }
 </style>
+<script>if(window.__fpSoc==='PXP')document.documentElement.classList.add('soc-pxp');</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -205,8 +208,8 @@
       <button class="quick-tile" data-goto="acc-elec"><span class="quick-ico" style="background:#CCFBF1"><i data-lucide="zap" class="w-5 h-5" style="color:#0F766E"></i></span><div><div class="font-bold text-slate-900 text-sm">Véhicule électrique</div><div class="text-xs text-slate-500">Recharge en confiance</div></div></button>
     </div>
 
-    <!-- Documents officiels (lien Notion PXP — masqué pour les autres sociétés) -->
-    <div id="guide-docs-pxp" class="card p-5 mb-8 flex flex-wrap items-center gap-4" style="border-left:4px solid var(--fp-accent)">
+    <!-- Documents officiels -->
+    <div data-pxp class="card p-5 mb-8 flex flex-wrap items-center gap-4" style="border-left:4px solid var(--fp-accent)">
       <i data-lucide="folder-open" class="w-6 h-6" style="color:var(--fp-accent)"></i>
       <div class="flex-1 min-w-[200px]">
         <div class="font-bold text-slate-900">Documents officiels (PDF)</div>
@@ -222,7 +225,7 @@
       <summary><i data-lucide="clipboard-check" class="w-5 h-5"></i> À la prise du véhicule : l'état des lieux <i data-lucide="chevron-down" class="w-5 h-5 chev"></i></summary>
       <div class="acc-body">
         <div class="callout callout-warn"><i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i><div><strong>Important :</strong> remplis l'état des lieux dès que tu récupères ton véhicule de fonction. Ça protège tout le monde (toi comme l'entreprise) en cas de litige sur l'état du véhicule.</div></div>
-        <p>Le document à compléter est disponible dans les <strong>Documents officiels</strong> ci-dessus. Prends quelques photos du véhicule (carrosserie, intérieur, pneus, compteur) et conserve-les.</p>
+        <p><span data-pxp>Le document à compléter est disponible dans les <strong>Documents officiels</strong> ci-dessus. </span>Prends quelques photos du véhicule (carrosserie, intérieur, pneus, compteur) et conserve-les.</p>
       </div>
     </details>
 
@@ -238,7 +241,7 @@
         </ul>
         <p><strong>2. Propreté & entretien</strong></p>
         <ul>
-          <li><strong>Nettoyage</strong> régulier attendu (des frais peuvent être pris en charge dans certaines limites).</li>
+          <li><strong>Nettoyage</strong> régulier attendu<span data-pxp> (des frais peuvent être pris en charge dans certaines limites)</span>.</li>
           <li><strong>Avant un long trajet</strong> : vérifie les niveaux (huile, liquide de refroidissement, lave-glace).</li>
         </ul>
         <p><strong>3. Stationnement & sécurité</strong></p>
@@ -249,8 +252,8 @@
         <p><strong>4. Usage du véhicule</strong></p>
         <ul>
           <li>Usage <strong>professionnel</strong> avant tout. L'usage privé peut être autorisé selon ton contrat / la politique entreprise.</li>
-          <li>Aucun frais n'est remboursé pendant les congés.</li>
-          <li>Les infractions (excès de vitesse, stationnement interdit…) restent <strong>à la charge du conducteur</strong>.</li>
+          <li data-pxp>Aucun frais n'est remboursé pendant les congés.</li>
+          <li data-pxp>Les infractions (excès de vitesse, stationnement interdit…) restent <strong>à la charge du conducteur</strong>.</li>
         </ul>
         <p><strong>5. Suivi & maintenance</strong></p>
         <ul>
@@ -267,7 +270,7 @@
         <div class="step"><span class="step-num">1</span><div><strong>Appelle directement l'assistance</strong> aux numéros indiqués dans la notice (accessible 24h/24 et 7j/7).</div></div>
         <div class="step"><span class="step-num">2</span><div><strong>Obtiens l'accord préalable</strong> de l'assurance avant toute intervention — c'est indispensable pour la prise en charge et le remboursement.</div></div>
         <div class="step"><span class="step-num">3</span><div><strong>Signale-nous tout sinistre ou dommage, même mineur</strong> (une simple rayure compte) : envoie-nous un mail décrivant les faits, avec le constat rempli et des photos.</div></div>
-        <div class="callout callout-warn"><i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i><div>La notice <strong>« Assistance »</strong> détaillée (numéros + démarches) est dans les <strong>Documents officiels</strong> ci-dessus. Garde-la à portée de main.</div></div>
+        <div data-pxp class="callout callout-warn"><i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i><div>La notice <strong>« Assistance »</strong> détaillée (numéros + démarches) est dans les <strong>Documents officiels</strong> ci-dessus. Garde-la à portée de main.</div></div>
         <div class="callout callout-info"><i data-lucide="info" class="w-5 h-5 flex-shrink-0"></i><div>Une fois déclaré, le sinistre est suivi dans l'app, page <a href="sinistres.html" class="underline font-semibold">Sinistres</a>.</div></div>
       </div>
     </details>
@@ -279,7 +282,7 @@
           <li><strong>Imprime-le</strong> et garde-le en permanence dans la <strong>boîte à gants</strong> du véhicule.</li>
           <li>En cas d'accident, remplis-le sur place avec l'autre conducteur, puis transmets-le nous rapidement.</li>
         </ul>
-        <div class="callout callout-ok"><i data-lucide="download" class="w-5 h-5 flex-shrink-0"></i><div>Le modèle de constat est téléchargeable dans les <strong>Documents officiels</strong>.</div></div>
+        <div data-pxp class="callout callout-ok"><i data-lucide="download" class="w-5 h-5 flex-shrink-0"></i><div>Le modèle de constat est téléchargeable dans les <strong>Documents officiels</strong>.</div></div>
       </div>
     </details>
 
@@ -295,7 +298,7 @@
       <summary><i data-lucide="zap" class="w-5 h-5"></i> Véhicules électriques — la recharge <i data-lucide="chevron-down" class="w-5 h-5 chev"></i></summary>
       <div class="acc-body">
         <p>La recharge, simplifiée ! Branche, attends le bip/voyant, et laisse charger. En cas de doute, rapproche-toi de ton gestionnaire de flotte.</p>
-        <a id="guide-elec-pxp" href="https://www.notion.so/31a421dbe34480d7b545d3d6740ae63c" target="_blank" rel="noopener" class="btn btn-outline text-sm mt-2"><i data-lucide="external-link" class="w-4 h-4"></i> Guide recharge électrique</a>
+        <a data-pxp href="https://www.notion.so/31a421dbe34480d7b545d3d6740ae63c" target="_blank" rel="noopener" class="btn btn-outline text-sm mt-2"><i data-lucide="external-link" class="w-4 h-4"></i> Guide recharge électrique</a>
       </div>
     </details>
 
@@ -324,7 +327,7 @@
         <p><strong>Ajouter un véhicule</strong> (page <a href="vehicules.html" class="underline font-semibold">Véhicules</a>) :</p>
         <div class="step"><span class="step-num">1</span><div>Clique sur <strong>« Nouveau véhicule »</strong> (en haut à droite).</div></div>
         <div class="step"><span class="step-num">2</span><div>Clique sur <strong>« Importer une ou plusieurs cartes grises »</strong> et choisis la photo/PDF → l'immatriculation, la marque, le modèle, la date de 1ère immat., le VIN, le CO₂, la puissance fiscale et le carburant <strong>se remplissent tout seuls</strong>. Vérifie les valeurs.</div></div>
-        <div class="step"><span class="step-num">3</span><div>Complète le <strong>kilométrage</strong>, le <strong>chauffeur</strong>, les <strong>groupes</strong> (Siège, Commerciaux…) et le <strong>statut</strong>.</div></div>
+        <div class="step"><span class="step-num">3</span><div>Complète le <strong>kilométrage</strong>, le <strong>chauffeur</strong>, les <strong>groupes</strong> et le <strong>statut</strong>.</div></div>
         <div class="step"><span class="step-num">4</span><div><strong>Enregistrer</strong>. Le véhicule apparaît immédiatement dans la liste.</div></div>
         <div class="callout callout-info"><i data-lucide="layers" class="w-5 h-5 flex-shrink-0"></i><div><strong>Plusieurs d'un coup ?</strong> Sélectionne plusieurs cartes grises en une fois : un tableau s'ouvre, corrige si besoin, puis <strong>« Créer les X véhicules »</strong>.</div></div>
         <div class="callout callout-ok"><i data-lucide="mouse-pointer-click" class="w-5 h-5 flex-shrink-0"></i><div><strong>Modifier après coup :</strong> ouvre la fiche du véhicule et <strong>double-clique</strong> sur n'importe quelle valeur (version, autonomie, pneus, dates de révision/CT, valeur d'achat…). C'est sauvegardé aussitôt.</div></div>
@@ -476,13 +479,6 @@
 <script src="../assets/js/app.min.js?v=20261224a"></script>
 <script>
   lucide.createIcons();
-  // Documents Notion internes = SPÉCIFIQUES À PXP → masqués pour les autres sociétés.
-  (function(){
-    try {
-      var soc = FP.activeSociete(); if (soc === '__all__') soc = 'PXP';
-      if (soc !== 'PXP') { ['guide-docs-pxp','guide-elec-pxp'].forEach(function(id){ var el = document.getElementById(id); if (el) el.style.display = 'none'; }); }
-    } catch (e) {}
-  })();
   // Accès rapide : ouvre la section et défile jusqu'à elle
   document.querySelectorAll('[data-goto]').forEach(b => {
     b.addEventListener('click', () => {

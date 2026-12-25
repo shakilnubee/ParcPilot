@@ -659,8 +659,8 @@
         <input class="field-input" id="am-avis" placeholder="ex. 0012345678" required />
       </div>
       <div class="grid grid-cols-2 gap-3">
-        <div><div class="field-label">N° de télépaiement</div><input class="field-input" id="am-telepaiement" placeholder="ex. 6024329152" autocomplete="off" /></div>
-        <div><div class="field-label">Clé</div><input class="field-input" id="am-cle" placeholder="ex. 46" autocomplete="off" /></div>
+        <div><div class="field-label">N° de télépaiement</div><input class="field-input" id="am-telepaiement" placeholder="ex. 0123456789" autocomplete="off" /></div>
+        <div><div class="field-label">Clé</div><input class="field-input" id="am-cle" placeholder="ex. 12" autocomplete="off" /></div>
       </div>
       <div id="am-majoration-box" class="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
         <label class="flex items-center gap-2 text-sm font-semibold text-amber-800 cursor-pointer">
@@ -840,15 +840,20 @@
   const TABLE_LIMIT = 10; // nb d'amendes affichées avant "Cliquez pour tout voir"
   const $ = (id) => document.getElementById(id);
 
-  // #8 — Mémorise le dernier filtre/tri (par société) et le restaure à la prochaine visite.
+  // #8 — Mémorise le dernier filtre/tri (par société, sur tous les appareils) et le restaure à la prochaine visite.
+  // Appelé à chaque affichage : n'enregistre que si quelqu'un a changé un filtre depuis l'ouverture de la page.
   const AM_FILTERS_KEY = 'fp_amendes_filters_' + FP.activeSociete();
-  // Filtres/tri SYNCHRONISÉS tous appareils (règle 0-sync) via FP.pref (app_settings) + cache local.
+  const filtresActuels = () => ({ statut: state.statut, motif: state.motif, motifCat: state.motifCat, dateFrom: state.dateFrom, dateTo: state.dateTo, sortKey: state.sortKey, sortDir: state.sortDir, voirTout: state.voirTout });
+  let filtresConnus = '';
   function saveFilters() {
-    const v = { statut: state.statut, motif: state.motif, motifCat: state.motifCat, dateFrom: state.dateFrom, dateTo: state.dateTo, sortKey: state.sortKey, sortDir: state.sortDir, voirTout: state.voirTout };
-    try { if (window.FP && FP.pref) FP.pref.set(AM_FILTERS_KEY, v); else localStorage.setItem(AM_FILTERS_KEY, JSON.stringify(v)); } catch (e) {}
+    const v = filtresActuels();
+    if (JSON.stringify(v) === filtresConnus) return;
+    filtresConnus = JSON.stringify(v);
+    FP.quandBaseLue(() => FP.pref.set(AM_FILTERS_KEY, v));
   }
   function restoreFilters() {
-    try { const s = (window.FP && FP.pref) ? FP.pref.get(AM_FILTERS_KEY, null) : JSON.parse(localStorage.getItem(AM_FILTERS_KEY) || 'null'); if (s && typeof s === 'object') Object.assign(state, s); } catch (e) {}
+    const s = FP.pref.get(AM_FILTERS_KEY, null);
+    if (s && typeof s === 'object') Object.assign(state, s);
   }
   function syncFiltersUI() {
     document.querySelectorAll('#filters-statut .filter-chip').forEach(c => c.classList.toggle('active', c.dataset.value === state.statut));
@@ -1139,7 +1144,7 @@
     { const d = $('kpi-designees'); if (d) d.textContent = designees.length; }
     { const ds = $('kpi-designees-sub'); if (ds) ds.textContent = designees.length ? FP.euro(designees.reduce((s, a) => s + montantDu(a), 0)) + ' (non dus)' : 'conducteur désigné'; }
     { const t = $('kpi-atraiter'); if (t) t.textContent = atraiter.length; }
-    { const ts = $('kpi-atraiter-sub'); if (ts) ts.textContent = atraiter.length ? 'à classer (payer / désigner)' : 'tout est classé ✓'; }
+    { const ts = $('kpi-atraiter-sub'); if (ts) ts.textContent = atraiter.length ? 'à classer (payer / désigner)' : (all.length ? 'tout est classé ✓' : 'aucune amende'); }
     $('kpi-points').textContent = points;
   }
 
@@ -1149,7 +1154,7 @@
     { key: 'prenom',       label: 'Conducteur',  defaultWidth: 160, cellCls: 'font-semibold', render: a => {
         if (!a.prenom) return '<span class="text-slate-400">—</span>';
         // Affiche prénom + NOM (nom complet de la fiche) et ouvre la BONNE fiche même entre homonymes
-        // (« Daniel DIKOUME » ≠ « Daniel CALVO ») : on résout la clé via FP.condKeyParNom (source unique).
+        // (« Paul MARTIN » ≠ « Paul DURAND ») : on résout la clé via FP.condKeyParNom (source unique).
         let key = null; try { key = (FP.condKeyParNom && FP.condKeyParNom(a.prenom)) || null; } catch (e) {}
         const full = (FP.conducteurNomUnifie ? FP.conducteurNomUnifie(a.prenom, key) : a.prenom) || a.prenom;
         return FP.lienConducteur(a.prenom, full, key);
@@ -1281,11 +1286,10 @@
         const yrSel = (state.annee && state.annee !== 'all') ? String(state.annee) : null;
         const enAnnee = yrSel ? (data.amendes || []).filter(a => anneeOf(a) === yrSel).length : total;
         if (total === 0) {
-          const soc = FP.activeSociete();
-          msg.innerHTML = `Aucune amende chargée (société active : <b>${soc}</b>).`;
+          msg.textContent = 'Aucune amende enregistrée pour « ' + FP.activeSociete() + ' ».';
         } else if (yrSel && enAnnee === 0) {
           const annees = [...new Set((data.amendes || []).map(a => anneeOf(a)).filter(Boolean))].sort().join(', ');
-          msg.innerHTML = `ℹ️ <b>${total} amende(s) chargée(s)</b> mais aucune en ${yrSel}. Années présentes : <b>${annees || '—'}</b>. (Clique « Tout voir » pour les afficher.)`;
+          msg.innerHTML = `ℹ️ <b>${total} amende(s) chargée(s)</b> mais aucune en ${yrSel}. Années présentes : <b>${FP.esc(annees) || '—'}</b>. (Clique « Tout voir » pour les afficher.)`;
         } else {
           msg.textContent = 'Aucune amende ne correspond aux filtres.';
         }
@@ -1374,9 +1378,7 @@
     renderTable(); renderCharts(); scrollToTable();
   }
 
-  // Emails conducteurs (pour la relance) — chargés depuis Supabase si dispo
-  const condEmails = {};        // clé EXACTE (key ou nom complet normalisé) → e-mail
-  const condEmailByFirst = {};  // prénom seul → e-mail, MAIS neutralisé si 2 personnes différentes le partagent
+  // E-mails des conducteurs (pour la relance)
   const AMBIGU = '__AMBIGU__';
   // ⚠️ Normalisation VIA les helpers canoniques (mêmes que la table conducteurs) : nom complet
   // désaccentué (FP.normNomComplet) pour l'exact, prénom désaccentué (FP.normPrenom) pour le repli —
@@ -1384,6 +1386,17 @@
   const _nnc = s => (FP.normNomComplet ? FP.normNomComplet(s) : (s || '').toString().toLowerCase().trim());
   const _npr = s => (FP.normPrenom ? FP.normPrenom(s) : (s || '').toString().toLowerCase().trim().split(/\s+/)[0]);
   function lookupEmail(prenom) {
+    const condEmails = {};        // clé EXACTE (key ou nom complet normalisé) → e-mail
+    const condEmailByFirst = {};  // prénom seul → e-mail, MAIS neutralisé si 2 personnes différentes le partagent
+    (data.conducteurs || []).forEach(c => {
+      if (!c.email) return;
+      [c.key, c.name].filter(Boolean).forEach(n => {
+        condEmails[_nnc(n)] = c.email;
+        const f = _npr(n);
+        if (condEmailByFirst[f] === undefined) condEmailByFirst[f] = c.email;
+        else if (condEmailByFirst[f] !== c.email) condEmailByFirst[f] = AMBIGU; // homonyme de prénom, e-mail différent
+      });
+    });
     const p = _nnc(prenom);
     if (condEmails[p]) return condEmails[p];               // 1) correspondance exacte (jamais ambiguë)
     // 1 bis) NOM COMPLET (contient un nom de famille) → résolution exacte de la FICHE via le resolver
@@ -1396,20 +1409,6 @@
     // ⚠️ Ne JAMAIS deviner sur un prénom partagé par 2 conducteurs (envoi de l'avis + PII au MAUVAIS
     // destinataire). En cas d'ambiguïté on renvoie '' → le flux d'envoi bloque au lieu de se tromper.
     return (fb && fb !== AMBIGU) ? fb : '';
-  }
-  if (FP.persist && FP.persist.available && FP.persist.available()) {
-    FP.db.select('conducteurs').then(r => {
-      (r.data || []).forEach(c => {
-        if (!c.email) return;
-        [c.key, c.name].filter(Boolean).forEach(n => {
-          const k = _nnc(n);
-          condEmails[k] = c.email;
-          const f = _npr(n);
-          if (condEmailByFirst[f] === undefined) condEmailByFirst[f] = c.email;
-          else if (condEmailByFirst[f] !== c.email) condEmailByFirst[f] = AMBIGU; // homonyme de prénom, e-mail différent
-        });
-      });
-    }).catch(() => {});
   }
   // ⚠️ Bloc PAIEMENT (demande/relance de PAIEMENT uniquement — JAMAIS une désignation) : bouton
   //    « Payer sur le site officiel » + consigne, placés SOUS le texte et AVANT la signature. Le portail
@@ -2328,10 +2327,10 @@
         // Nom COMPLET (prénom + nom de famille) — displayName d'abord, sinon repli. Avant, on prenait
         // cond.name en premier (souvent le prénom seul d'un import Ulys) → le nom de famille était perdu.
         let nm = (FP.conducteurs.displayName ? FP.conducteurs.displayName(cond) : '') || (cond && (cond.name || cond.prenom)) || '';
-        // ⚠️ HOMONYMES (bug réel « Daniel » qui disait « pas de mail ») : displayName ne renvoie le nom de
-        //    famille QUE si un AUTRE homonyme ACTIF a lui-même un nom rempli. Si l'autre « Daniel » n'a pas
-        //    de nom, on retombait sur le prénom SEUL → l'amende restait AMBIGUË et la relance ne trouvait
-        //    pas l'e-mail. On force donc le nom de famille de la fiche choisie dès qu'il existe (identité
+        // ⚠️ HOMONYMES (deux « Paul » → « pas de mail ») : displayName ne renvoie le nom de famille QUE si
+        //    un AUTRE homonyme ACTIF a lui-même un nom rempli. Si l'autre « Paul » n'a pas de nom, il ne
+        //    donne que le prénom SEUL → l'amende resterait AMBIGUË et la relance ne trouverait pas
+        //    l'e-mail. On force donc le nom de famille de la fiche choisie dès qu'il existe (identité
         //    complète = résolution e-mail fiable). Le mail au conducteur n'utilise que {prenom} (1er mot).
         try { const _nom = String((cond && cond.nom) || '').trim(); if (_nom && !nm.toLowerCase().includes(_nom.toLowerCase())) nm = (nm + ' ' + _nom).trim(); } catch (e) {}
         if (!nm) return;
@@ -2501,13 +2500,6 @@
     focusBack(); try { requestAnimationFrame(focusBack); } catch (e) {}
   }
 
-  function nextAmendeId() {
-    // ⚠️ `id` = clé primaire GLOBALE (toutes sociétés). Un compteur séquentiel filtré par société entrait
-    // en collision avec les id d'une autre société (ex. AM-0001 de PXP) → insertion refusée / écrasement.
-    // On génère un id GLOBALEMENT unique (même principe que l'import par lot AM-IMP-…).
-    return 'AM-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  }
-
   function markPaid() {
     if (!state.currentId) return;
     const a = data.amendes.find(x => x.id === state.currentId);
@@ -2584,7 +2576,7 @@
     openDrawer(a.id);
     if (FP.toast) FP.toast(val == null ? '↺ Montant remis au barème' : '💶 Montant payé : ' + FP.euroPrecis(val));
   }
-  // Justificatif de paiement : joindre un fichier => payée + archivée
+  // Justificatif de paiement : joindre un fichier => payée + archivée. Renvoie false si la base a refusé.
   async function attachJustif(file) {
     if (!file || !state.currentId) return;
     const a = data.amendes.find(x => x.id === state.currentId);
@@ -2664,9 +2656,10 @@
     const id = a.id;
     setJustifWatch(id, false); // justificatif présent → plus d'alerte
     renderKPIs(); renderTable(); renderCharts();
-    FP.persist.update('amendes', id, patch);
+    const enregistre = FP.persist.update('amendes', id, patch);
     if (mpayeOk != null && FP.toast) FP.toast('💶 Montant ajusté à ' + FP.euroPrecis(mpayeOk));
     openDrawer(id); // rouvre la fiche à jour (lien + commentaire « Payée le … »)
+    return enregistre;
   }
   // Lit le justificatif (PDF/image) et tente d'en extraire la date de paiement
   async function extractDatePaiement(file) {
@@ -2731,8 +2724,8 @@
   //  • 'full'     : règlement INTÉGRAL prouvé (preuve de paiement + montant ≥ dû) → passer « payée » ;
   //  • 'review'   : partiel / illisible / pas une preuve → « Paiement à vérifier » (reste « à payer »).
   // ⚠️ RAPPROCHEMENT DU N° D'AVIS — TOLÉRANT (consigne FPS 13/12) : un reçu FPS (stationnement.gouv.fr)
-  // porte « préfixe de paiement + n° d'avis » (ex. 2193005140011 261330666036) et la CLÉ de télépaiement
-  // SÉPARÉMENT (ex. 90), alors que PP enregistre souvent l'avis AVEC sa clé collée (ex. 26 1 330 666 036 90).
+  // porte « préfixe de paiement + n° d'avis » (ex. 2100000000001 261000000002) et la CLÉ de télépaiement
+  // SÉPARÉMENT (ex. 12), alors que PP enregistre souvent l'avis AVEC sa clé collée (ex. 26 1 000 000 002 12).
   // On reconnaît un rapprochement quand le CŒUR du n° d'avis (≥ 10 chiffres, distinctif) est COMMUN aux deux
   // (l'un contient l'autre), jamais sur une simple fin de numéro ni un montant identique. La clé lue (si
   // présente) sert de confirmation. amCore = n° d'avis sans ses 2 derniers chiffres (= sa clé).
@@ -2993,29 +2986,24 @@
 
   // ---------- Nouvelle amende (prompt simple, pas de modal complète) ----------
   let _avisFile = null; // scan de l'avis sélectionné, envoyé au stockage à l'enregistrement
-  let _gmailAmendeApplique = null; // hook « À vérifier » (Gmail) : marque le mail « appliqué » après un enregistrement RÉEL
   let _scanBreakdown = null; // détail des 3 montants + dates limites lus par l'IA (persisté après insert)
   // #4 — Import MULTIPLE : file d'attente d'avis. On enchaîne le formulaire avis par avis.
   let _avisQueue = [];
   let _avisQueueTotal = 0;
-  // Multi-avis venant de « À vérifier » (Gmail) : identité des pièces (attachmentId) pour conserver
+  // Avis venant de « À vérifier » (Gmail) : identité des pièces (attachmentId) pour conserver
   // l'AVANCEMENT par pièce (« 1 avis traité sur 2 ») même si on ferme le formulaire en cours de lot.
   let _avisQueueAtt = [];   // attachmentId parallèle à _avisQueue (vide pour un import local de fichiers)
   let _avisCurAtt = null;   // attachmentId de l'avis actuellement affiché
-  let _gmailProgress = null; // { avId, total, done:Set<attachmentId>, payload } — persiste l'avancement
-  // Enregistre une pièce comme traitée (enregistrée OU explicitement passée) et persiste l'avancement dans
-  // la ligne gmail_a_verifier (payload.avisProgress) → au rechargement, « Reprendre » ouvre les avis RESTANTS.
-  function recordAvisDone(att) {
-    try {
-      if (!_gmailProgress || !att || !window.FP || !FP.supabase) return;
-      if (_gmailProgress.done.has(att)) return;
-      _gmailProgress.done.add(att);
-      const payload = Object.assign({}, _gmailProgress.payload || {}, {
-        avisProgress: { total: _gmailProgress.total, done: Array.from(_gmailProgress.done) }
-      });
-      _gmailProgress.payload = payload;
-      FP.supabase.from('gmail_a_verifier').update({ payload: payload }).eq('id', _gmailProgress.avId).then(function () {}, function () {});
-    } catch (e) {}
+  let _mailAvis = null;     // mail que traite le formulaire ouvert : { avId, total, done:Set<attachmentId>, payload }
+  // Un avis du mail est traité (enregistré OU explicitement passé) : l'avancement est noté dans « À vérifier », où
+  // « Reprendre » n'ouvre que les avis RESTANTS. Le mail n'y est clos que lorsque TOUS le sont : un avis refusé par
+  // la base ou impossible à télécharger reste à traiter.
+  function avisTraite(mail, att) {
+    if (!mail || (mail.total > 1 && !att)) return;
+    mail.done.add(att);
+    const champs = mail.done.size >= mail.total ? { statut: 'applique', traite_le: new Date().toISOString() } : {};
+    if (mail.total > 1) champs.payload = mail.payload = Object.assign({}, mail.payload, { avisProgress: { total: mail.total, done: Array.from(mail.done) } });
+    FP.persist.update('gmail_a_verifier', mail.avId, champs);
   }
   function resetAmendeFormFields() {
     $('am-prenom').value = ''; $('am-motif').value = ''; $('am-montant').value = '';
@@ -3077,7 +3065,7 @@
     const courant = _avisQueueTotal - _avisQueue.length; // avis affiché (1-based)
     b.classList.remove('hidden');
     b.innerHTML = `📥 Import multiple : avis <b>${courant}</b> / <b>${_avisQueueTotal}</b> — vérifie puis <b>Enregistre</b>. <button type="button" id="av-queue-skip" class="underline ml-1">Passer celui-ci</button>`;
-    const sk = $('av-queue-skip'); if (sk) sk.onclick = () => { recordAvisDone(_avisCurAtt); if (!loadNextQueued()) { _avisQueueTotal = 0; updateQueueBanner(); } };
+    const sk = $('av-queue-skip'); if (sk) sk.onclick = () => { avisTraite(_mailAvis, _avisCurAtt); loadNextQueued(); };
   }
   function startAvisQueue(files, atts) {
     _avisQueue = Array.from(files);
@@ -3086,13 +3074,7 @@
     loadNextQueued();
   }
   function loadNextQueued() {
-    if (!_avisQueue.length) {
-      _avisQueueTotal = 0; updateQueueBanner();
-      // File vidée (y compris par « Passer celui-ci » sur le dernier) → toutes les pièces sont traitées
-      // ou explicitement ignorées : on marque le mail « appliqué » (Gmail « À vérifier »).
-      if (_gmailAmendeApplique) { try { _gmailAmendeApplique(); } catch (e) {} _gmailAmendeApplique = null; }
-      return false;
-    }
+    if (!_avisQueue.length) { _avisQueueTotal = 0; updateQueueBanner(); return false; }
     const file = _avisQueue.shift();
     _avisCurAtt = _avisQueueAtt.length ? (_avisQueueAtt.shift() || null) : null;
     resetAmendeFormFields();
@@ -3138,16 +3120,10 @@
     box.innerHTML = '';
   }
   function openAmendeModal() {
-    // Suggestions conducteurs : chauffeurs des véhicules + prénoms d'amendes existantes
-    const nonPersonnes = (window.FP && FP.NON_CHAUFFEURS) || ['Siège', 'Navette', 'VENDU', 'x', 'X', 'Fenwick'];
-    const fromVeh = (data.vehicules || []).map(v => (v.chauffeur || '').trim()).filter(n => n && n !== '—' && !nonPersonnes.includes(n));
-    const fromAmendes = data.amendes.map(a => a.prenom).filter(Boolean);
-    const prenoms = [...new Set([...fromVeh, ...fromAmendes])].sort((a, b) => a.localeCompare(b, 'fr'));
+    _mailAvis = null; _avisCurAtt = null;   // un formulaire rouvert à la main ne traite plus le mail d'avant
     const motifsList = [...new Set(data.amendes.map(a => a.motif).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
-    // Conducteur : choisir dans la liste OU créer en tapant (règle projet). Repli sur l'ancien
-    // autocomplete si le helper global n'est pas encore chargé.
-    if (window.FP && FP.conducteurPicker) FP.conducteurPicker($('am-prenom'), { onPick: () => { try { if ($('am-cond-hint')) $('am-cond-hint').textContent = ''; majAmVehChoix(); } catch (e) {} } });
-    else attachAutocomplete($('am-prenom'), prenoms);
+    // Conducteur : choisir dans la liste OU créer en tapant (règle projet).
+    FP.conducteurPicker($('am-prenom'), { onPick: () => { try { if ($('am-cond-hint')) $('am-cond-hint').textContent = ''; majAmVehChoix(); } catch (e) {} } });
     attachAutocomplete($('am-motif'), motifsList);
     if ($('am-cond-hint')) $('am-cond-hint').textContent = '';
     $('am-prenom').value = ''; $('am-motif').value = ''; $('am-montant').value = '';
@@ -3174,21 +3150,23 @@
     lucide.createIcons();
   }
   function closeAmendeModal() { _avisQueue = []; _avisQueueTotal = 0; const b = $('av-queue-banner'); if (b) { b.classList.add('hidden'); b.innerHTML = ''; } const ma = $('am-multiact'); if (ma) ma.classList.add('hidden'); $('amende-modal').classList.remove('open'); }
-  // Rattache une majoration à l'amende d'origine (met à jour, ne crée pas de doublon)
-  // Import multi-avis Gmail : marque l'avis courant comme traité et, s'il RESTE des avis dans le lot, passe
-  // au suivant (modale maintenue ouverte). Renvoie true si on a avancé, false s'il n'y avait plus d'avis.
+  // Import multi-avis Gmail : s'il RESTE des avis dans le lot, passe au suivant (modale maintenue ouverte).
+  // Renvoie true si on a avancé, false s'il n'y avait plus d'avis.
   // ⚠️ Ne JAMAIS vider _avisQueue (closeAmendeModal) au milieu d'un lot → sinon les avis suivants sont perdus.
   function avancerFileAvisSiReste(toastMsg) {
-    recordAvisDone(_avisCurAtt);
-    if (_avisQueue.length > 0) {
-      $('am-multiact').classList.add('hidden');
-      $('amende-form').classList.remove('hidden');
-      loadNextQueued();
-      if (toastMsg && FP.toast) FP.toast(toastMsg);
-      return true;
-    }
-    return false;
+    if (!_mailAvis || !_avisQueue.length) return false;
+    $('am-multiact').classList.add('hidden');
+    $('amende-form').classList.remove('hidden');
+    loadNextQueued();
+    if (FP.toast) FP.toast(toastMsg);
+    return true;
   }
+  // Doublon refusé au milieu d'un lot : avis suivant. (Le dernier reste à vérifier, pour décision ultérieure.)
+  function doublonRefuse() {
+    const att = _avisCurAtt;
+    if (avancerFileAvisSiReste('Doublon ignoré — avis suivant')) avisTraite(_mailAvis, att);
+  }
+  // Rattache une majoration à l'amende d'origine (met à jour, ne crée pas de doublon)
   function lierMajoration(parent, montantMaj, dateMaj, numAvisMaj) {
     FP.history.commit();
     parent.majoree = true;
@@ -3199,25 +3177,16 @@
     _avisFile = null;
     renderKPIs(); renderTable(); renderCharts();
     const dateOrNull = d => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) ? d : null;
+    const mail = _mailAvis, att = _avisCurAtt;   // l'écran passe à l'avis suivant sans attendre la réponse de la base
     FP.persist.update('amendes', parent.id, {
       majoree: true, montantMajore: montantMaj, dateMajoration: dateOrNull(dateMaj),
       numeroAvisMajore: numAvisMaj || null, statut: parent.statut
-    });
-    // ⚠️ Audit 14/12 : une majoration rattachée DEPUIS un import « À vérifier » (Gmail) compte comme pièce
-    // traitée. Avant, closeAmendeModal() vidait _avisQueue → les avis suivants du mail étaient PERDUS et le
-    // mail n'était jamais clôturé (_gmailAmendeApplique jamais appelé). On enchaîne désormais la file.
-    if (_gmailAmendeApplique) {
-      if (avancerFileAvisSiReste('✓ Majoration rattachée — avis suivant')) return;   // reste des avis → suivant
-      try { _gmailAmendeApplique(); } catch (e) {} _gmailAmendeApplique = null;       // dernier/unique → clôt le mail
-    }
-    closeAmendeModal();
+    }).then(ok => { if (ok !== false) avisTraite(mail, att); });
+    if (!avancerFileAvisSiReste('✓ Majoration rattachée — avis suivant')) closeAmendeModal();
   }
 
   async function saveAmende(ev) {
     ev.preventDefault();
-    // Garde-fou multi-sociétés : en vue « Toutes les sociétés », exiger de choisir LA société d'abord
-    // (sinon l'amende serait rattachée à PXP par défaut, en silence). Même helper que les autres écrans.
-    if (FP.exigeSocieteChoisie && !FP.exigeSocieteChoisie("d'ajouter une amende")) return;
     const prenom = $('am-prenom').value.trim();
     if (!prenom) { $('am-prenom').focus(); return; }
     const date = $('am-date').value || new Date().toISOString().slice(0, 10);
@@ -3262,12 +3231,7 @@
         + `• ${doublon.motif || '—'} — ${doublon.montant ? FP.euroPrecis(doublon.montant) : '—'}\n`
         + (doublon.numeroAvis ? `• N° d'avis : ${doublon.numeroAvis}\n` : '')
         + `\nL'ajouter quand même ?`);
-      if (!ok) {
-        // ⚠️ Audit 14/12 : refuser un doublon ne doit pas BLOQUER un lot multi-avis Gmail → on passe à
-        // l'avis suivant (le mail reste à vérifier s'il s'agissait du dernier, pour décision ultérieure).
-        if (_gmailAmendeApplique && _avisQueue.length > 0) avancerFileAvisSiReste('Doublon ignoré — avis suivant');
-        return;
-      }
+      if (!ok) { doublonRefuse(); return; }
     }
 
     // Envoi du scan de l'avis dans le stockage (pour le revoir plus tard)
@@ -3284,7 +3248,7 @@
     }
 
     const newA = {
-      id: nextAmendeId(), date, annee: (date || '').slice(0, 4),
+      id: FP.nouvelId('AM'), date, annee: (date || '').slice(0, 4),
       prenom, numeroAvis: numAvis, motif: $('am-motif').value.trim(),
       montant, points, retraitPoints: points > 0,
       // Plaque de la voiture verbalisée (lue sur l'avis ou choisie) → source directe pour FP.amendePlaque :
@@ -3294,24 +3258,16 @@
       statut: $('am-statut').value || 'à payer', commentaire: etrangere ? 'Amende étrangère' : '', avisUrl
     };
     // Anti-doublon : même n° d'avis (+ montant), ou même prénom + date + montant.
-    if (FP.dupe && !(await FP.dupe.confirmAdd('amendes', newA, data.amendes))) {
-      // Même règle que ci-dessus : un doublon refusé n'abandonne pas les avis restants d'un lot Gmail.
-      if (_gmailAmendeApplique && _avisQueue.length > 0) avancerFileAvisSiReste('Doublon ignoré — avis suivant');
-      return;
-    }
+    if (FP.dupe && !(await FP.dupe.confirmAdd('amendes', newA, data.amendes))) { doublonRefuse(); return; }
     FP.history.commit();
     data.amendes.push(newA);
     if (window.FP && FP.estPayee ? FP.estPayee(newA) : newA.statut === 'payée') setJustifWatch(newA.id, true); // payée sans justificatif dès la création → à surveiller (source unique FP.estPayee)
     _avisFile = null;
     renderKPIs(); renderTable(); renderCharts();
     const dateOrNull = d => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) ? d : null;
-    FP.persist.insert('amendes', { ...newA, date: dateOrNull(newA.date), annee: newA.annee || null, numeroAvis: newA.numeroAvis || null, commentaire: newA.commentaire || null, avisUrl: avisUrl || null });
-    // Avancement par pièce (multi-avis Gmail) : marque CET avis comme traité → persiste « X sur N » pour
-    // pouvoir reprendre les avis restants après une fermeture. (Sans effet pour un import local / avis unique.)
-    recordAvisDone(_avisCurAtt);
-    // Vient de « À vérifier » (Gmail) : on marque le mail « appliqué » seulement quand TOUTES les pièces
-    // sont traitées — ici, uniquement s'il ne reste plus d'avis dans la file (avis unique, ou dernier d'un lot).
-    if (_gmailAmendeApplique && _avisQueue.length === 0) { try { _gmailAmendeApplique(); } catch (e) {} _gmailAmendeApplique = null; }
+    const mail = _mailAvis, att = _avisCurAtt;   // l'écran continue sans attendre la réponse de la base
+    FP.persist.insert('amendes', { ...newA, date: dateOrNull(newA.date), annee: newA.annee || null, numeroAvis: newA.numeroAvis || null, commentaire: newA.commentaire || null, avisUrl: avisUrl || null })
+      .then(ok => { if (ok !== false) avisTraite(mail, att); });   // amende refusée → le mail reste à vérifier
     // Persiste la ventilation des 3 montants + dates limites lue par l'IA (réglages société, pas de colonne DB).
     if (_scanBreakdown && FP.setAmendeMontants) { FP.setAmendeMontants(newA.id, _scanBreakdown); _scanBreakdown = null; }
     // #4 : import multiple en cours -> écran d'actions (demander paiement / désignation / avis suivant),
@@ -3447,8 +3403,8 @@
 
   // Analyse le texte d'un avis de contravention français
   // Formate le numéro d'avis selon le type :
-  //  - FPS / avis de paiement (14 chiffres) -> "26 2 129 090 123 46"
-  //  - Avis de contravention (ex. 6024329152) -> tout attaché
+  //  - FPS / avis de paiement (14 chiffres) -> "26 1 000 000 002 12"
+  //  - Avis de contravention (ex. 0123456789) -> tout attaché
   function fmtNumeroAvis(raw) {
     const d = (raw || '').replace(/\D/g, '');
     if (!d) return (raw || '').trim();
@@ -3554,7 +3510,7 @@
   }
   try { window.__fpTest = Object.assign(window.__fpTest || {}, { parseAvis }); } catch (e) {}  // exposé pour les tests (parsing avis ANTAI)
 
-  // Formate un n° de télépaiement par groupes de 4 chiffres (comme sur l'avis : 3333 8593 2214 71)
+  // Formate un n° de télépaiement par groupes de 4 chiffres (comme sur l'avis : 3331 2345 6789 01)
   function fmtTel(s){ return String(s || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 '); }
   // ⚠️ FIABILITÉ du n° de télépaiement AFFICHÉ (LIRE, JAMAIS DEVINER) : on n'affirme un numéro comme
   // « le » n° de télépaiement que si sa forme est COHÉRENTE avec ce qui est imprimé sur l'avis — sinon
@@ -3601,7 +3557,7 @@
   // chiffre, et on ne garde que si on obtient bien 14 chiffres. On NE DEVINE RIEN : si illisible, on laisse.
   const TEL_PROMPT = [
     "Regarde cet AVIS DE CONTRAVENTION / PV (ANTAI). Lis UNIQUEMENT le « N° de telepaiement » (celui pour payer par carte bancaire).",
-    "Ce numero fait EXACTEMENT 14 chiffres, presentes en groupes 4-4-4-2 (ex 3336 6005 2814 91), et commence tres souvent par 333.",
+    "Ce numero fait EXACTEMENT 14 chiffres, presentes en groupes 4-4-4-2 (ex 3331 2345 6789 01), et commence tres souvent par 333.",
     "Il apparait DEUX FOIS a l'IDENTIQUE sur l'avis : (1) dans le bloc 'Paiement par carte bancaire avec le n° de telepaiement suivant' (chiffres case par case) ; (2) sur le coupon 'CARTE DE PAIEMENT' en bas, sous 'N° de Telepaiement'.",
     "LIS LES DEUX occurrences separement, chiffre par chiffre. COMPTE bien 14 chiffres, n'en saute AUCUN (surtout au milieu / a la fin). Lis aussi la 'Cle' (2 chiffres) presente a cote.",
     "Ne confonds PAS avec le numero d'avis (en haut a gauche, ~10 chiffres) ni avec la longue reference code-barres.",
@@ -3706,7 +3662,7 @@
           if (ia.numeroTelepaiement) parsed.numeroTelepaiement = String(ia.numeroTelepaiement).replace(/\D/g, '');
           if (ia.cle) parsed.cle = String(ia.cle).replace(/\D/g, '');
           // FPS : le numero d'avis groupe fait 12 chiffres, la cle 2 -> on les combine (14 chiffres)
-          // pour que fmtNumeroAvis l'affiche "26 1 163 072 245 37" (cle incluse, espaces conserves).
+          // pour que fmtNumeroAvis l'affiche "26 1 000 000 002 12" (cle incluse, espaces conserves).
           if (parsed.numeroAvis && parsed.cle) {
             const _cd = String(parsed.cle).replace(/\D/g, '');
             const _full = String(parsed.numeroAvis).replace(/\D/g, '');
@@ -3718,7 +3674,7 @@
               // l'IA ne capte souvent que le prefixe -> on recompose le numero entier.
               const _tp = String(parsed.numeroTelepaiement || '').replace(/\D/g, '');
               if (_tp && !_tp.includes(_ad)) parsed.numeroTelepaiement = _tp + _ad;
-              parsed.numeroAvis = fmtNumeroAvis(_ad + _cd);        // "26 1 163 072 245 37"
+              parsed.numeroAvis = fmtNumeroAvis(_ad + _cd);        // "26 1 000 000 002 12"
             }
           }
         }
@@ -3765,7 +3721,7 @@
       // Si le n° de télépaiement est TROP COURT (un chiffre sauté → < 14) → relecture CIBLÉE de ce seul
       // numéro. ⚠️ On ne déclenche QUE si c'est trop court : un FPS a un n° de télépaiement LONG
       // (préfixe 14 ch. + n° d'avis 12 ch. = 26 ch., recomposé plus haut) — il ne faut PAS l'écraser par
-      // une relecture 14 chiffres (bug vécu : « 21890024900010 26 1 273 026 023 » tronqué à 14).
+      // une relecture 14 chiffres (il serait tronqué).
       try {
         const _tpCur = String($('am-telepaiement').value || '').replace(/\D/g, '');
         if (window.FP && FP.scanIA && _avisFile && _tpCur.length < 14 && !parsed.isMajoration) {
@@ -4341,28 +4297,22 @@
     }
   })();
 
+  // Paramètre d'adresse qui déclenche une action : lu puis retiré, pour qu'un rechargement ne la rejoue pas.
+  function prendreDansLAdresse(nom) {
+    const u = new URL(location.href), v = u.searchParams.get(nom);
+    if (v) { u.searchParams.delete(nom); history.replaceState(null, '', u.pathname + u.search); }
+    return v;
+  }
   // Ouverture directe du formulaire « Nouvelle amende » via ?new=1 (bouton du tableau de bord)
-  (function openNewFromQuery() {
-    if (new URLSearchParams(location.search).get('new')) {
-      const b = document.getElementById('btn-new');
-      if (b) setTimeout(() => b.click(), 60);
-    }
-  })();
+  if (prendreDansLAdresse('new')) setTimeout(() => $('btn-new').click(), 60);
 
-  // Ouverture directe d'une amende via l'URL (?amende=ID) — depuis la recherche globale
+  // Ouverture directe d'une amende : ?amende=ID (recherche globale) ou ?avis=N° (file « À vérifier » de Gmail).
   (function openAmendeFromQuery() {
-    const id = new URLSearchParams(location.search).get('amende');
-    if (!id) return;
-    const tryOpen = () => { if ((data.amendes || []).some(a => a.id === id)) { openDrawer(id); return true; } return false; };
-    if (!tryOpen()) document.addEventListener('fp:data-ready', tryOpen, { once: true });
-  })();
-  // Ouverture directe par N° D'AVIS (?avis=…) — depuis la file « À vérifier » de l'automatisation Gmail.
-  (function openAmendeByAvis() {
-    const raw = new URLSearchParams(location.search).get('avis');
-    if (!raw) return;
-    const n = String(raw).toLowerCase().replace(/[^a-z0-9]/g, '');
-    const tryOpen = () => { const a = (data.amendes || []).find(x => String(x.numeroAvis || '').toLowerCase().replace(/[^a-z0-9]/g, '') === n); if (a) { openDrawer(a.id); return true; } return false; };
-    if (!tryOpen()) document.addEventListener('fp:data-ready', tryOpen, { once: true });
+    const p = new URLSearchParams(location.search), id = p.get('amende');
+    const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''), avis = norm(p.get('avis'));
+    if (!id && !avis) return;
+    const tryOpen = () => { const a = data.amendes.find(x => id ? x.id === id : norm(x.numeroAvis) === avis); if (a) openDrawer(a.id); return !!a; };
+    if (!tryOpen()) FP.quandBaseLue(() => { if (!tryOpen()) FP.notifyError('Amende introuvable dans « ' + FP.activeSociete() + ' » : elle a été supprimée ou appartient à une autre société.'); });
   })();
 
   // ===== REVENIR À SA PLACE (défilement + amende ouverte) en fermant une fiche — helper FP.viewState =====
@@ -4387,6 +4337,7 @@
   // Init
   restoreFilters();   // #8 : recharge le dernier filtre/tri mémorisé…
   syncFiltersUI();    // …et remet les contrôles (puces statut, motif, dates, tri) dans cet état
+  filtresConnus = JSON.stringify(filtresActuels());
   // ⚡ PERF « coquille d'abord » : rendus lourds (KPIs, tableau, graphiques) juste après le 1er affichage.
   (window.FP && FP.afterPaint ? FP.afterPaint : function(f){f();})(function(){ try{renderKPIs();}catch(e){} try{renderTable();}catch(e){} try{renderCharts();}catch(e){} _amRestoreView(); });
   // Filtre direct par conducteur via l'URL (?conducteur=Nom) — ex. clic sur le podium du
@@ -4400,8 +4351,25 @@
   // Graphiques (Chart.js chargé en différé) dessinés dès qu'il est prêt, sans bloquer l'affichage
   if (typeof Chart === 'undefined') window.addEventListener('DOMContentLoaded', () => { try { renderCharts(); } catch (e) {} });
 
-  // Rafraîchit quand les données Supabase arrivent (ajouts/suppressions d'autres appareils)
-  document.addEventListener('fp:data-ready', () => { fillAnneeFilter(); rebuildMotifFilter(); renderKPIs(); renderTable(); renderCharts(); _amRestoreView(); });
+  // Rafraîchit quand les données Supabase arrivent (ajouts/suppressions d'autres appareils). La fiche ouverte aussi, sauf
+  // si quelqu'un est en train d'y écrire : elle montrait peut-être la copie du navigateur, plus ancienne que la base.
+  document.addEventListener('fp:data-ready', () => {
+    fillAnneeFilter(); rebuildMotifFilter(); renderKPIs(); renderTable(); renderCharts();
+    const dr = $('drawer'), intention = justifIntent;
+    if (dr.classList.contains('open') && !dr.querySelector('input:focus, textarea:focus, select:focus')) { openDrawer(state.currentId); justifIntent = intention; }
+    _amRestoreView();
+  });
+
+  // Mail envoyé ici par « À vérifier » (Gmail) : son contenu, ou null (avec un message) s'il n'est plus disponible.
+  function mailAVerifier(param) {
+    const avId = prendreDansLAdresse(param), cle = 'fp_' + param;
+    if (!avId) return null;
+    const absent = !sessionStorage.getItem(cle), info = FP.mailTransmis(cle);   // mail d'une autre société : FP.mailTransmis l'a déjà dit
+    sessionStorage.removeItem(cle);
+    if (info && info.avId === avId) return info;
+    if (info || absent) FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».');
+    return null;
+  }
 
   // ===== Dépôt AUTOMATIQUE d'un justificatif de paiement depuis « À vérifier » (Gmail) : ?gmailjustif=<avId> =====
   // On récupère le PDF via gmail-read, on ouvre la bonne amende (par n° d'avis si connu, sinon on fait CHOISIR
@@ -4409,17 +4377,11 @@
   // que le dépôt manuel (attachJustif → « payée », confirmation du montant si écart). Le mail n'est marqué
   // « traité » qu'APRÈS que l'amende passe réellement « payée » (annuler/échec = reste à vérifier).
   (function openJustifFromGmail() {
-    const avId = new URLSearchParams(location.search).get('gmailjustif');
-    if (!avId) return;
-    let info = FP.mailTransmis('fp_gmailjustif');
-    const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailjustif'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
-    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { cleanUrl(); try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {} return; }
-    try { sessionStorage.removeItem('fp_gmailjustif'); } catch (e) {}
-    const markApplique = () => {
-      try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {}
-    };
+    const info = mailAVerifier('gmailjustif');
+    if (!info) return;
+    const markApplique = () => FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() });
     // Avis cochés dans « À vérifier » (multi-sélection commune) → joints à l'amende CIBLE si elle n'a pas déjà
-    // d'avis (best-effort, non bloquant ; société FIGÉE = celle du mail, cf. isolation). On conserve un avis existant.
+    // d'avis (best-effort, non bloquant). On conserve un avis existant.
     const attachAvisPieces = async (a) => {
       try {
         const list = Array.isArray(info.avisPieces) ? info.avisPieces : [];
@@ -4429,7 +4391,7 @@
         const d = r && r.data; if (!d || !d.ok || !d.dataB64) return;
         const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         const avFile = new File([bytes], p.filename || 'avis.pdf', { type: d.mimeType || 'application/pdf' });
-        const url = await FP.uploadScan(avFile, 'avis', { name: a.numeroAvis ? ('avis-' + a.numeroAvis) : '', societe: info.societe });
+        const url = await FP.uploadScan(avFile, 'avis', { name: a.numeroAvis ? ('avis-' + a.numeroAvis) : '' });
         if (url) { if (FP.history) FP.history.commit(); a.avisUrl = url; FP.persist.update('amendes', a.id, { avisUrl: url }); try { renderTable(); } catch (e) {} try { openDrawer(a.id); } catch (e) {} if (FP.toast) FP.toast('Avis joint à l\'amende.'); }
       } catch (e) { console.warn('[gmail justif avis]', e); }
     };
@@ -4520,9 +4482,8 @@
       if (verdict.kind === 'full') {
         if (bz) bz.done('');
         openDrawer(a.id); justifIntent = 'pay';
-        await attachJustif(file);   // → « payée » (confirmation si le montant lu diffère) ; relances de paiement arrêtées (payée)
-        const now = String((data.amendes.find(x => x.id === a.id) || {}).statut || '');
-        if (/pay[eé]e?/i.test(now)) markApplique();
+        const ok = await attachJustif(file);   // → « payée » (confirmation si le montant lu diffère) ; relances de paiement arrêtées (payée)
+        if (ok !== false && FP.estPayee(data.amendes.find(x => x.id === a.id))) markApplique();
         return;
       }
       // PARTIEL / ILLISIBLE / AMBIGU → joindre le reçu, GARDER « à payer », marquer « Paiement à vérifier ».
@@ -4540,7 +4501,7 @@
       try { if (verdict.paye != null && FP.setAmendeMontantPaye) FP.setAmendeMontantPaye(a.id, verdict.paye); } catch (e) {}
       try { setJustifWatch(a.id, false); } catch (e) {}
       renderKPIs(); renderTable(); renderCharts();
-      FP.persist.update('amendes', a.id, { justifUrl: url, commentaire: newComment });
+      const joint = FP.persist.update('amendes', a.id, { justifUrl: url, commentaire: newComment });
       openDrawer(a.id);
       // Reçu prouvant un montant PAYÉ < dû (ex. FPS minoré 24 € vs 34 €) → DEMANDER si on solde l'amende à ce
       // montant (jamais imposé). « Oui » → « payée » (montant = celui du reçu) + relances arrêtées ;
@@ -4565,7 +4526,7 @@
       // Le reçu est DÉPOSÉ → le mail quitte « À vérifier » (sauf si le document n'est PAS une preuve de paiement,
       // ex. un avis à régler joint par erreur → il reste à vérifier). La mention « Montant à vérifier » reste
       // visible sur la FICHE de l'amende, c'est là qu'on la traite — pas dans la file des mails.
-      if (info.estPaiement !== false) markApplique();
+      if (info.estPaiement !== false && (await joint) !== false) markApplique();
     };
     // Dépose le justificatif sur une amende précise → passe par le panneau de rattachement (aperçu + vérif).
     // picked = l'utilisateur a choisi cette amende lui-même (via justifPicker) → pas de boucle de correction.
@@ -4577,8 +4538,7 @@
         const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
         const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         file = new File([bytes], info.filename || 'justificatif.pdf', { type: d.mimeType || 'application/pdf' });
-      } catch (e) { try { FP.notifyError('Impossible de charger le justificatif : ' + (e.message || e)); } catch (_) {} cleanUrl(); return; }
-      cleanUrl();
+      } catch (e) { FP.notifyError('Impossible de charger le justificatif : ' + (e.message || e)); return; }
       // Amende cible par n° d'avis (si connu) — sinon on fait choisir.
       let target = null;
       if (info.numeroAvis) { const n = normA(info.numeroAvis); target = (data.amendes || []).find(x => normA(x.numeroAvis) === n) || null; }
@@ -4610,8 +4570,7 @@
       ov.querySelector('.jp-cancel').addEventListener('click', close);
       ov.querySelectorAll('.jp-row').forEach(b => b.addEventListener('click', () => { const a = aPayer[+b.dataset.i]; close(); if (a) applyTo(a, file, true); }));
     }
-    if (window.FP && FP.supabase && data && Array.isArray(data.amendes)) run();
-    else document.addEventListener('fp:data-ready', run, { once: true });
+    FP.quandBaseLue(run);   // l'amende se cherche dans la liste À JOUR, pas dans la copie du navigateur
   })();
 
   // ===== SCAN d'une amende NOUVELLE depuis « À vérifier » (Gmail) : ?gmailamende=<avId> =====
@@ -4619,15 +4578,8 @@
   // le MÊME scan que le dépôt manuel (handleAvis : montant minoré/forfaitaire, date, motif, plaque, n° d'avis
   // + anti-doublon/majoration). Le mail n'est marqué « appliqué » qu'APRÈS un enregistrement RÉEL (saveAmende).
   (function openAmendeFromGmail() {
-    const avId = new URLSearchParams(location.search).get('gmailamende');
-    if (!avId) return;
-    let info = FP.mailTransmis('fp_gmailamende');
-    const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailamende'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
-    if (!info || info.avId !== avId) { cleanUrl(); try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {} return; }
-    try { sessionStorage.removeItem('fp_gmailamende'); } catch (e) {}
-    const markApplique = () => {
-      try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {}
-    };
+    const info = mailAVerifier('gmailamende');
+    if (!info) return;
     // Télécharge UN avis (PDF) via gmail-read (jeton serveur) → File.
     const fetchAvis = async (att) => {
       const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: att.attachmentId, societe: info.societe } });
@@ -4636,19 +4588,17 @@
       return new File([bytes], att.filename || 'avis.pdf', { type: d.mimeType || 'application/pdf' });
     };
     const run = async () => {
-      cleanUrl();
       openAmendeModal();                          // même formulaire que le dépôt manuel
-      _gmailAmendeApplique = markApplique;        // marquage « appliqué » — déclenché quand TOUS les avis sont traités
       // Liste des avis du mail : plusieurs (CONTRAVENTIONS) → file d'attente « Avis X sur N » ; sinon 1 seul.
       const liste = (Array.isArray(info.pieces) && info.pieces.length) ? info.pieces
         : (info.attachmentId ? [{ attachmentId: info.attachmentId, filename: info.filename }] : []);
+      // Avancement persistant : `info.avisProgress` (total + pièces déjà faites) permet de REPRENDRE un lot
+      // entamé — `liste` ne contient alors que les avis RESTANTS, mais le compteur affiche bien « sur N ».
+      const prog = info.avisProgress || {}, total = prog.total || liste.length;
+      _mailAvis = { avId: info.avId, total: total, done: new Set(prog.done || []), payload: info.payload };
       if (!liste.length || !info.messageId) return;
       // ⚠️ On NE préremplit PAS le n° d'avis avec celui de l'e-mail : le scan ne remplit le champ que
       // s'il est VIDE (handleAvis). Le numéro IMPRIMÉ sur le PDF (avis officiel) doit primer.
-      // Avancement persistant : `info.avisProgress` (total + pièces déjà faites) permet de REPRENDRE un lot
-      // entamé — `liste` ne contient alors que les avis RESTANTS, mais le compteur affiche bien « sur N ».
-      const prog = info.avisProgress || null;
-      const total = prog && prog.total ? prog.total : liste.length;
       if (total <= 1) {
         try { const file = await fetchAvis(liste[0]); _avisFile = file; handleAvis(file); } // SCAN (même moteur IA que le dépôt manuel)
         catch (e) { try { FP.notifyError('Impossible de charger l’avis automatiquement : ' + (e.message || e) + '\nTu peux saisir l’amende à la main dans le formulaire ouvert.'); } catch (_) {} }
@@ -4656,7 +4606,6 @@
       }
       // PLUSIEURS avis : on télécharge les PDF restants, puis on lance la file d'attente (Avis X sur N →
       // « Enregistrer » enchaîne sur le suivant ; « Passer celui-ci » saute un avis illisible ; anti-doublon à chacun).
-      _gmailProgress = { avId: info.avId, total: total, done: new Set((prog && Array.isArray(prog.done)) ? prog.done : []), payload: info.payload || {} };
       const busy = FP.busy ? FP.busy('Chargement des ' + liste.length + ' avis…') : null;
       const files = [], atts = []; let ko = 0;
       for (let i = 0; i < liste.length; i++) {
@@ -4670,8 +4619,7 @@
       startAvisQueue(files, atts);
       try { _avisQueueTotal = total; _avisQueue.length && updateQueueBanner(); } catch (e) {}
     };
-    if (window.FP && FP.supabase && data && Array.isArray(data.amendes)) run();
-    else document.addEventListener('fp:data-ready', run, { once: true });
+    FP.quandBaseLue(run);   // doublons et majorations se cherchent dans la liste À JOUR
   })();
 </script>
 </body>

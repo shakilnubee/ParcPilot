@@ -470,9 +470,9 @@
 
   // QR de l'annonce de vente (lien portail + « &vue=vente ») : photo sur chaque carte ;
   // au survol → ouvrir l'annonce ou copier le lien. Même source QR que la fiche véhicule (FP.qr).
-  const _qrvCache = {}; // id → venteLink (évite de rappeler dataFor à chaque re-render)
+  const _qrvCache = {}; // id → lien de l'annonce (promesse) : un seul jeton demandé par véhicule, même si la page se redessine pendant
   async function renderVenteQRs() {
-    if (!(window.FP && FP.qr)) return;
+    if (!FP.baseLue()) return;   // le jeton du QR est créé au besoin : jamais depuis une copie locale
     const slots = document.querySelectorAll('.qr-vente[data-qrv]:not([data-done])');
     if (!slots.length) return;
     let okLib = !!window.qrcode;
@@ -482,11 +482,8 @@
       if (slot.dataset.done) continue;
       const v = data.vehicules.find(x => x.id === slot.dataset.qrv);
       if (!v) continue;
-      let venteLink = _qrvCache[v.id] || '';
-      if (!venteLink) {
-        try { const qd = await FP.qr.dataFor(v); if (qd && qd.url) venteLink = qd.url + '&vue=vente'; } catch (e) {}
-        if (venteLink) _qrvCache[v.id] = venteLink;
-      }
+      const venteLink = await (_qrvCache[v.id] = _qrvCache[v.id] || FP.qr.dataFor(v).then(qd => (qd && qd.url) ? qd.url + '&vue=vente' : '', () => ''));
+      if (!venteLink) delete _qrvCache[v.id];
       if (slot.dataset.done) continue; // re-render pendant l'await → ce slot est périmé
       if (!venteLink) { slot.style.display = 'none'; continue; }
       slot.dataset.done = '1';
@@ -580,6 +577,7 @@
   // ⚡ PERF « coquille d'abord » : rendus lourds (KPIs, pipeline) après le 1er affichage.
   (window.FP && FP.afterPaint ? FP.afterPaint : function(f){f();})(function(){ try{renderKPIs();}catch(e){} try{renderPipeline();}catch(e){} });
   document.addEventListener('fp:data-ready', () => { renderKPIs(); renderPipeline(); });
+  FP.quandBaseLue(renderVenteQRs);
 
   // Demandes d'achat reçues (formulaire acheteur rempli) → accès DIRECT depuis la carte du véhicule.
   // On charge les soumissions (table offres_achat) et on re-rend : chaque carte dont un véhicule a reçu
@@ -687,7 +685,7 @@
   // Aucune catégorie « une seule » : une ou plusieurs factures définitives, plusieurs virements/acomptes possibles.
   const ACHAT_DOC_SINGLE = new Set();
   const FIN_LABEL = { comptant: 'Comptant', credit: 'Crédit', loa: 'LOA', lld: 'LLD' };
-  let _achats = [], _achatsArchived = [], _achatLoaded = false, _achatEditId = null, _achatTableMissing = false, _achatArchOpen = false;
+  let _achats = [], _achatsArchived = [], _achatLoaded = false, _achatEditId = null, _achatAvant = null, _achatTableMissing = false, _achatArchOpen = false;
 
   const achEsc = (s) => (FP.esc ? FP.esc(s) : String(s == null ? '' : s));
   const achStatutOf = (d) => { const k = String(d.statut || 'projet'); return ACHAT_LABEL[k] ? k : 'projet'; };
@@ -1222,6 +1220,7 @@
     _achatEditId = d ? d.id : null;
     $('achat-modal-title').textContent = d ? 'Modifier le dossier d\'achat' : 'Nouveau dossier d\'achat';
     Object.entries(ACH_FIELDS).forEach(([k, id]) => { const el = $(id); if (el) el.value = d && d[k] != null ? d[k] : ''; });
+    _achatAvant = lireAchat();
     const err = $('achat-modal-err'); if (err) { err.style.display = 'none'; err.hidden = true; }
     try { if (_achScan && _achScan.setStatus) _achScan.setStatus(''); } catch (e) {}
     $('achat-modal').style.display = 'flex';
@@ -1286,34 +1285,31 @@
     });
   }
 
-  $('achat-save').addEventListener('click', async () => {
-    if (!(window.FP && FP.db && FP.db.insert)) return;
+  function lireAchat() {
     const val = (id) => { const el = $(id); return el ? el.value.trim() : ''; };
     const num = (id) => { const v = val(id); return v === '' ? null : (Number(v.replace(',', '.')) || null); };
-    const rec = {
+    return {
       marque: val('ach-marque'), modele: val('ach-modele'), version: val('ach-version'), motorisation: val('ach-motorisation'),
       fournisseur: val('ach-fournisseur'), modeFinancement: val('ach-financement'),
       prixHt: num('ach-prixht'), prixTtc: num('ach-prixttc'), acomptePrevu: num('ach-acompteprevu'), acomptePaye: num('ach-acomptepaye'),
       dateCommande: val('ach-datecommande') || null, dateLivraisonPrevue: val('ach-datelivprevue') || null,
       immat: val('ach-immat'), notes: val('ach-notes'),
     };
+  }
+  $('achat-save').addEventListener('click', async () => {
+    const rec = lireAchat();
     if (!rec.marque && !rec.modele && !rec.fournisseur) { const err = $('achat-modal-err'); if (err) { err.hidden = false; err.style.display = 'block'; err.textContent = 'Renseigne au moins la marque, le modèle ou le fournisseur.'; } return; }
-    // Société de rattachement (colonne NOT NULL de dossiers_achat) — MÊME source que le filtre d'affichage
-    // et la policy RLS : FP.activeSociete(). stampSociete() de FP.db n'étiquette PAS quand on est sur « PXP »
-    // → il faut l'ajouter explicitement ici (sinon insert sans société → viole la contrainte NOT NULL).
-    let _soc = ''; try { _soc = (FP.activeSociete && FP.activeSociete()) || ''; } catch (e) {}
-    if (_soc === '__all__') { const err = $('achat-modal-err'); if (err) { err.hidden = false; err.style.display = 'block'; err.textContent = 'Sélectionne d\'abord une société précise (menu société en haut) — impossible d\'enregistrer en vue « Toutes sociétés ».'; } return; }
-    if (!_soc) { const err = $('achat-modal-err'); if (err) { err.hidden = false; err.style.display = 'block'; err.textContent = 'Société introuvable — reconnecte-toi puis réessaie.'; } return; }
     // Anti-doublon centralisé (règle : tout nouveau point d'ajout passe par FP.dupe). Uniquement à la CRÉATION.
     if (!_achatEditId && FP.dupe && FP.dupe.confirmAdd) { const okDup = await FP.dupe.confirmAdd('dossiers_achat', rec, _achats); if (!okDup) return; }
     const btn = $('achat-save'); btn.disabled = true;
     try {
       if (_achatEditId) {
-        const res = await FP.db.update('dossiers_achat', _achatEditId, rec); if (res && res.error) throw res.error;
-        const d = _achats.find(x => x.id === _achatEditId); if (d) Object.assign(d, rec);
+        // Seuls les champs changés ici partent : un autre appareil a pu modifier le reste depuis l'ouverture.
+        const champs = Object.fromEntries(Object.entries(rec).filter(([k, v]) => v !== _achatAvant[k]));
+        if (Object.keys(champs).length) { const res = await FP.db.update('dossiers_achat', _achatEditId, champs); if (res && res.error) throw res.error; }
+        const d = _achats.find(x => x.id === _achatEditId); if (d) Object.assign(d, champs);
       } else {
-        const id = 'ACH-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const row = Object.assign({ id: id, statut: 'projet', societe: _soc }, rec);
+        const row = Object.assign({ id: FP.nouvelId('ACH'), statut: 'projet' }, rec);
         const res = await FP.db.insert('dossiers_achat', row); if (res && res.error) throw res.error;
         _achats.push(row);
       }
@@ -1379,7 +1375,7 @@
       }
       const ok = FP.confirm ? await FP.confirm('Créer le véhicule dans la flotte à partir de ce dossier d\'achat ?\n(Tu pourras compléter sa fiche ensuite.)') : confirm('Créer le véhicule dans la flotte ?');
       if (!ok) return;
-      const id = 'V-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const id = FP.nouvelId('V');
       const newV = { id: id, immat: immat, marque: d.marque || '', modele: d.modele || '', version: d.version || '', carburant: d.motorisation || '', vin: d.vin || '', valeurAchat: (d.prixTtc != null ? d.prixTtc : d.prixHt) || null, statut: 'actif', km: 0, groupes: ['non-classe'] };
       try {
         const res = await FP.db.insert('vehicules', newV); if (res && res.error) throw res.error;

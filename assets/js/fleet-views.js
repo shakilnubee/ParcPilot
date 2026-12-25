@@ -11,6 +11,37 @@
   function loadScript(s){ return FP.ocr.loadScript(s); }
   async function loadPdf(file){ await FP.ocr.loadScript(FP.ocr.PDFJS_CDN); window.pdfjsLib.GlobalWorkerOptions.workerSrc=FP.ocr.PDFJS_WORKER; var buf=await file.arrayBuffer(); return window.pdfjsLib.getDocument({data:buf}).promise; }
   function parseEuro(s){ if(!s) return null; s=s.replace(/[^\d.,]/g,''); if(s.includes(',')&&s.includes('.')) s=s.replace(/\./g,'').replace(',','.'); else if(s.includes(',')) s=s.replace(',','.'); var v=parseFloat(s); return isNaN(v)?null:v; }
+  // ===== ENREGISTREMENT D'UN RELEVÉ (commun à Total et Ulys) =====
+  // Écritures par groupes de 100 : chaque groupe est noté dans la file durable AVANT l'envoi, sans figer l'écran sur un
+  // gros relevé. Renvoie le nombre d'écritures refusées par la base (déjà signalées à l'utilisateur).
+  async function parGroupes(liste, ecrire){
+    let refus = 0;
+    for (let i = 0; i < liste.length; i += 100) refus += (await Promise.all(liste.slice(i, i + 100).map(ecrire))).filter(r => r === false).length;
+    return refus;
+  }
+  // Facture du relevé : ajoutée, ou complétée si elle existe déjà (son véhicule et son PDF sont gardés).
+  async function enregistrerFacture(f){
+    const L = window.FP_DATA.factures, deja = L.find(x => x.id === f.id);
+    if (deja) Object.assign(deja, f); else L.push(f);
+    return (await FP.persist.upsert('factures', f)) !== false;
+  }
+  // Relevé supprimé : ses achats et passages datés partent avec lui, sinon « conso pendant un congé » continue de les
+  // signaler. On supprime ligne par ligne, et seulement celles de la société : un n° de facture n'est pas unique entre sociétés.
+  async function supprimerTransactions(num){
+    if (!num) return;
+    const r = await FP.selectAllPaged('total_conso_tx', q => q.eq('facnum', num), null, 'id');
+    await parGroupes(r.data, t => FP.persist.delete('total_conso_tx', t.id));
+  }
+  // Passages Ulys datés → lignes de total_conso_tx. L'identifiant vient du contenu : mêmes lignes quel que soit le canal.
+  function lignesUlys(passages, numero){
+    const occ = {};
+    return passages.filter(c => c.date && c.conducteur).map(c => {
+      const tr = { facnum: numero || c.numero, carte: 'ULYS-' + (c.badge || ''), conducteur: c.conducteur, plaque: c.plaque || null, dateTx: c.date, mois: c.date.slice(0, 7),
+        produit: c.produit || 'Péage Ulys', categorie: c.categorie || 'peage', montantTtc: c.montant != null ? c.montant : 0 };
+      tr.id = FP.consoTxIdSeq(tr, occ);
+      return tr;
+    });
+  }
   var FL_CSS="  .fa-spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: fa-spin .7s linear infinite; }\n  @keyframes fa-spin { to { transform: rotate(360deg); } }\n        .tfview-toggle{display:inline-flex;border:1px solid var(--fp-border);border-radius:9px;overflow:hidden}\n        .tfview-toggle button{padding:6px 11px;font-size:.8rem;font-weight:700;background:#fff;border:none;color:var(--fp-muted);cursor:pointer;display:inline-flex;align-items:center;gap:6px}\n        .tfview-toggle button.active{background:var(--fp-primary);color:#fff}\n        .tf-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:14px}\n        .tf-cards.hidden{display:none}  /* sinon .tf-cards (chargé après Tailwind) écrase .hidden → cartes + tableau visibles ensemble */\n        .tf-ccard{background:#fff;border:1px solid var(--fp-border);border-radius:14px;box-shadow:0 1px 2px rgba(15,30,61,.05),0 8px 24px -18px rgba(15,30,61,.25);padding:15px 16px;display:flex;flex-direction:column;gap:11px}\n        .tf-ccard .top{display:flex;align-items:center;justify-content:space-between;gap:10px}\n        .tf-ccard .nm{font-weight:800;color:var(--fp-primary)}\n        .tf-ccard .tot{font-size:1.28rem;font-weight:800;color:var(--fp-primary);white-space:nowrap}\n        .tf-splbar{display:flex;height:8px;border-radius:5px;overflow:hidden;background:var(--fp-border)}\n        .tf-splbar i{display:block;height:100%}\n        .tf-brk{display:flex;flex-direction:column;gap:5px;font-size:.8rem}\n        .tf-brk .r{display:flex;align-items:center;justify-content:space-between;gap:8px}\n        .tf-brk .r .k{display:inline-flex;align-items:center;gap:6px;color:var(--fp-muted)}\n        .tf-brk .r .k::before{content:\"\";width:9px;height:9px;border-radius:2px;background:var(--d,#64748B)}\n        .tf-ccard .foot{display:flex;gap:14px;border-top:1px solid var(--fp-border);padding-top:9px;font-size:.72rem;color:var(--fp-muted)}\n        .tf-ccard .foot b{display:block;font-size:.92rem;color:var(--fp-primary);font-weight:800}\n\n.chart-wrap-sm{position:relative;height:240px}\n.tf-anom-hidden{display:none}\n/* Mode sombre (module rendu nativement sur Contrôle) */\nbody.fp-dark .tf-ccard{background:#1e293b;border-color:#334155}\nbody.fp-dark .tf-ccard .nm,body.fp-dark .tf-ccard .tot,body.fp-dark .tf-ccard .foot b{color:#e6edf6}\nbody.fp-dark .tfview-toggle button{background:#1e293b;color:#cbd5e1}\nbody.fp-dark .tfview-toggle button.active{background:var(--fp-primary);color:#fff}";
   function injectCss(){if(document.getElementById('fleet-views-css'))return;try{var st=document.createElement('style');st.id='fleet-views-css';st.textContent=FL_CSS;(document.head||document.documentElement).appendChild(st);}catch(e){}}
   var ULYS_MARKUP="    <div id=\"view-ulys\">\n      <!-- Import (visible partout, y compris intégré dans Contrôle) — accepte un OU plusieurs PDF -->\n      <div class=\"flex flex-wrap items-center gap-2 mb-4\">\n        <button type=\"button\" id=\"uls-import-btn\" class=\"btn btn-dark text-sm\"><i data-lucide=\"file-up\" class=\"w-4 h-4\"></i> Importer un relevé Ulys <span class=\"text-xs font-normal opacity-80\">(PDF ou CSV — un ou plusieurs)</span></button>\n      </div>\n      <!-- KPIs -->\n      <div class=\"grid grid-cols-2 md:grid-cols-4 gap-4 mb-6\">\n        <div class=\"kpi\"><div class=\"kpi-label\">Total péages (TTC)</div><div class=\"kpi-value\" id=\"uls-kpi-ttc\">—</div><div class=\"kpi-delta\" id=\"uls-kpi-sub\">—</div></div>\n        <div class=\"kpi\"><div class=\"kpi-label\">Total HT</div><div class=\"kpi-value\" id=\"uls-kpi-ht\">—</div><div class=\"kpi-delta\">hors taxe</div></div>\n        <div class=\"kpi\"><div class=\"kpi-label\">TVA</div><div class=\"kpi-value\" id=\"uls-kpi-tva\">—</div><div class=\"kpi-delta\">récupérable</div></div>\n        <div class=\"kpi\"><div class=\"kpi-label\">Nb factures</div><div class=\"kpi-value\" id=\"uls-kpi-count\">—</div><div class=\"kpi-delta\">filtre actif</div></div>\n      </div>\n\n      <!-- Consommation par conducteur (péages par badge) — filtres + exports CÔTE À CÔTE -->\n      <div class=\"flex flex-wrap items-center justify-between gap-3 mt-2 mb-3\">\n        <h3 class=\"text-lg font-extrabold\" style=\"color: var(--fp-primary)\">Consommation par conducteur</h3>\n        <div class=\"flex flex-wrap items-center gap-2\">\n          <select id=\"uls-conso-mois\" class=\"text-sm border border-slate-200 rounded-lg px-3 py-2\"></select>\n          <span class=\"text-xs text-slate-400\">ou période :</span>\n          <input type=\"date\" id=\"uls-conso-from\" class=\"text-sm border border-slate-200 rounded-lg px-2 py-2\" title=\"Du\" />\n          <span class=\"text-xs text-slate-400\">→</span>\n          <input type=\"date\" id=\"uls-conso-to\" class=\"text-sm border border-slate-200 rounded-lg px-2 py-2\" title=\"Au\" />\n          <button id=\"uls-conso-clear\" type=\"button\" class=\"hidden text-xs text-slate-500 underline\">effacer</button>\n          <span class=\"w-px h-6 bg-slate-200 mx-1\"></span>\n          <span class=\"tfview-toggle\" id=\"uls-conso-view\" title=\"Changer l'affichage\">\n            <button type=\"button\" data-v=\"table\"><i data-lucide=\"table\" class=\"w-4 h-4\"></i> Tableau</button>\n            <button type=\"button\" data-v=\"cards\"><i data-lucide=\"layout-grid\" class=\"w-4 h-4\"></i> Cartes</button>\n          </span>\n          <span class=\"w-px h-6 bg-slate-200 mx-1\"></span>\n          <button id=\"uls-an-csv\" type=\"button\" class=\"btn btn-outline text-xs\" title=\"Exporter la conso de la période choisie en CSV\"><i data-lucide=\"file-down\" class=\"w-3.5 h-3.5\"></i> Export CSV</button>\n          <button id=\"uls-an-pdf\" type=\"button\" class=\"btn btn-dark text-xs\" title=\"Relevé PDF de la période choisie\"><i data-lucide=\"file-text\" class=\"w-3.5 h-3.5\"></i> Relevé PDF</button>\n        </div>\n      </div>\n      <div class=\"card overflow-hidden mb-2\">\n        <div class=\"scrollable\">\n          <table class=\"fp-table\" id=\"uls-conso-table\">\n            <thead><tr><th>Conducteur</th><th style=\"text-align:right\">Trajets</th><th style=\"text-align:right\">Km</th><th style=\"text-align:right\">Total TTC</th></tr></thead>\n            <tbody id=\"uls-conso-tbody\"></tbody>\n            <tfoot id=\"uls-conso-tfoot\"></tfoot>\n          </table>\n        </div>\n        <div id=\"uls-conso-empty\" class=\"hidden p-10 text-center\"><p class=\"text-slate-500 text-sm\" id=\"uls-conso-empty-msg\">Aucun détail de consommation pour ce mois.</p></div>\n      </div>\n      <div id=\"uls-conso-cards\" class=\"tf-cards mb-6 hidden\"></div>\n      <p class=\"text-xs text-slate-500 mb-6\">Détail des péages par conducteur (reconstitué depuis les factures Ulys, par badge).</p>\n\n      <!-- Filtres -->\n      <div class=\"card p-4 mb-6\">\n        <div class=\"flex flex-wrap items-center gap-3\">\n          <div class=\"relative flex-1 min-w-[220px]\">\n            <i data-lucide=\"search\" class=\"w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400\"></i>\n            <input id=\"uls-search\" type=\"text\" placeholder=\"N° facture, description…\" class=\"w-full pl-10 pr-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-teal-500\" />\n          </div>\n          <select id=\"uls-filter-annee\" class=\"text-sm border border-slate-200 rounded-lg px-3 py-2\"><option value=\"all\">Toutes les années</option></select>\n        </div>\n      </div>\n\n      <!-- Import facture Ulys : déclenché par le bouton « Importer un relevé Ulys » du HAUT de page\n           (plus de bouton en double ici). Le champ fichier + le statut/aperçu restent pour l'import. -->\n      <input type=\"file\" id=\"uls-import-file\" accept=\"application/pdf,.csv,text/csv\" multiple class=\"hidden\" />\n      <div id=\"uls-import-status\" class=\"hidden mb-3 text-xs leading-relaxed rounded-lg px-3 py-2\"></div>\n      <div id=\"uls-import-preview\" class=\"hidden mb-3\"></div>\n\n      <!-- Table -->\n      <div class=\"card overflow-hidden\">\n        <div class=\"scrollable\">\n          <table class=\"fp-table\" id=\"uls-table\">\n            <thead><tr><th>Date</th><th>N° facture</th><th>Désignation</th><th>Fournisseur</th><th style=\"text-align:right\">HT</th><th style=\"text-align:right\">TVA</th><th style=\"text-align:right\">TTC</th><th></th></tr></thead>\n            <tbody id=\"uls-tbody\"></tbody>\n          </table>\n        </div>\n        <div id=\"uls-empty\" class=\"hidden p-12 text-center\">\n          <i data-lucide=\"route\" class=\"w-12 h-12 mx-auto text-slate-300 mb-3\"></i>\n          <p class=\"text-slate-500 text-sm\">Aucune facture Ulys pour le moment.</p>\n          <p class=\"text-slate-400 text-xs mt-1\">Importe tes factures de péage Ulys — elles s'afficheront ici.</p>\n        </div>\n      </div>\n      <div id=\"uls-more\" class=\"mt-3 text-center\"></div>\n      <p class=\"text-xs text-slate-500 mt-4\">Factures <b>Ulys</b> (péages VINCI Autoroutes). Même présentation que Total Fleet.</p>\n    </div>\n";
@@ -253,41 +284,37 @@
       const fac = Object.values(facM).map(f => ({ numero: f.numero, mois: f.mois, date: (f._dates.filter(Boolean).sort()[0] || null), ht: Math.round(f.ht * 100) / 100, tva: Math.round((f.ttc - f.ht) * 100) / 100, ttc: Math.round(f.ttc * 100) / 100 }));
       return { fac, rows, tx };
     }
-    // ── Import SILENCIEUX de la conso depuis un CSV de transactions (fourni par l'API Ulys). ──
-    // Réutilise le MÊME parseur que l'import manuel (parseUlysCsv) et écrit ulys_conso + total_conso_tx
-    // avec les MÊMES ids/champs que commitUlys → upsert IDEMPOTENT (ré-import sans doublon). Ne crée PAS
-    // de facture (l'en-tête vient déjà de l'API importInvoices). Renvoie {conducteurs, tx} ou {error}.
-    // Appelé par FP.ulysApi.importInvoices (app.js) au moment de la synchro.
+    // Conso d'un relevé Ulys : un total par conducteur et par mois (ulys_conso) + chaque passage daté (total_conso_tx, pour
+    // « conso pendant un congé » au jour près). Un conducteur peut porter PLUSIEURS badges : ses lignes sont additionnées,
+    // car elles ont le même identifiant (mois + conducteur) et la dernière effacerait les autres.
+    async function enregistrerConso(rows, passages){
+      const totaux = new Map();
+      rows.filter(c => c.ttc != null).forEach(c => {
+        const id = 'ULYSC-' + c.mois + '-' + ulsSlug(c.conducteur);
+        const g = totaux.get(id) || { id, mois: c.mois, conducteur: c.conducteur, nbTrajets: 0, km: 0, totalTtc: 0, numeroFacture: c.numero };
+        g.nbTrajets += Number(c.nb) || 0; g.km += Number(c.km) || 0; g.totalTtc += Number(c.ttc) || 0;
+        if (String(c.conducteur || '').length > String(g.conducteur || '').length) g.conducteur = c.conducteur;   // le libellé le plus complet
+        g.numeroFacture = g.numeroFacture || c.numero;
+        totaux.set(id, g);
+      });
+      const tx = lignesUlys(passages);
+      const koC = await parGroupes([...totaux.values()], l => FP.persist.upsert('ulys_conso', l));
+      const koTx = await parGroupes(tx, l => FP.persist.upsert('total_conso_tx', l));
+      return { conducteurs: totaux.size - koC, tx: tx.length - koTx, echecs: koC + koTx };
+    }
+    // Conso reçue de l'API Ulys (CSV de transactions), appelée par FP.ulysApi.importInvoices à chaque synchro. La facture,
+    // elle, vient déjà de l'API. Renvoie { conducteurs, tx, echecs } ou { error }.
     window.__ulysImportConsoCsv = async function (csvText) {
       const pc = parseUlysCsv(String(csvText || ''));
       if (pc.error) return { error: pc.error };
-      let soc = FP.activeSociete() || 'PXP';
-      if (soc === '__all__') soc = 'PXP';   // vue CEO « toutes sociétés » → rattacher à PXP (règle canonique), jamais écrire '__all__'
-      let okC = 0, okTx = 0, koTx = 0;
-      for (const c of (pc.rows || [])) {
-        if (c.ttc == null) continue;
-        const row = { id: 'ULYSC-' + c.mois + '-' + ulsSlug(c.conducteur), mois: c.mois, conducteur: c.conducteur, nbTrajets: c.nb, km: c.km, totalTtc: c.ttc, numeroFacture: c.numero, societe: soc };
-        try { await FP.persist.upsert('ulys_conso', row); okC++; } catch (e) { console.error('[uls conso api]', e); }
-      }
-      const _occ = {};
-      for (const c of (pc.tx || [])) {
-        if (!c.date || !c.conducteur) continue;
-        const tr = { id: null, facnum: c.numero, carte: 'ULYS-' + (c.badge || ''), conducteur: c.conducteur, plaque: (c.plaque || null), dateTx: c.date, mois: (c.date || '').slice(0, 7), produit: (c.produit || 'Péage Ulys'), categorie: (c.categorie || 'peage'), montantTtc: (c.montant != null ? c.montant : 0) };
-        tr.id = FP.consoTxIdSeq ? FP.consoTxIdSeq(tr, _occ) : ('ULYSTX-' + c.numero + '-' + (c.badge || '') + '-' + (c.seq != null ? c.seq : '')); // id canonique inter-canaux
-        // DURABLE : FP.persist.upsert (file + retente + pastille). On N'ABANDONNE PLUS tout l'import sur une seule
-        // erreur (plus de `break` qui jetait silencieusement toutes les transactions suivantes) — chacune est enfilée.
-        try {
-          if (FP.persist && FP.persist.upsert) { FP.persist.upsert('total_conso_tx', tr); okTx++; }
-          else if (FP.db && FP.db.upsert) { const res = await FP.db.upsert('total_conso_tx', tr); if (res && res.error) koTx++; else okTx++; }
-          else koTx++;
-        } catch (e) { console.error('[uls tx api]', e); koTx++; }
-      }
-      try { consoLoaded = false; loadConso(); } catch (e) {}
-      return { conducteurs: okC, tx: okTx, echecs: koTx };
+      const r = await enregistrerConso(pc.rows, pc.tx);
+      loadConso();
+      return r;
     };
     async function handleUlysImport(files){
       if (!files || !files.length) return;
-      if (!(window.FP && FP.ocr)){ ulsImpStatus('Lecteur PDF indisponible.', 'err'); return; }
+      // Un CSV n'ajoute que les factures ABSENTES : on compare à celles de la base, pas à la copie d'une visite précédente.
+      if (!FP.baseLue()){ ulsImpStatus('Tes factures ne sont pas encore chargées. Réessaie dans un instant.', 'err'); return; }
       ulsImpStatus('<span class="inline-flex items-center gap-2"><span class="fa-spin"></span> Lecture de '+files.length+' fichier(s)…</span>', 'working');
       const fac=[], rows=[], tx=[]; let skipped=0;
       for (const f of files){
@@ -360,70 +387,24 @@
       const _nF = _ulsPending.fac.length, _nC = (_ulsPending.rows || []).filter(r => r.ttc != null).length, _nTx = (_ulsPending.tx || []).filter(c => c.date && c.conducteur).length;
       const _busy = (window.FP && FP.busy) ? FP.busy('Relevé Ulys : ' + _nF + ' facture(s) · ' + _nC + ' détail(s) conducteur · ' + _nTx + ' conso datée(s)…') : null;
       ulsImpStatus('<span class="inline-flex items-center gap-2"><span class="fa-spin"></span> Enregistrement…</span>', 'working');
-      let okF=0, okC=0, _iF=0;
+      let okF=0, _iF=0;
       for (const p of _ulsPending.fac){
         if (_busy) _busy.update('Facture ' + (++_iF) + '/' + _nF + ' · ' + p.numero + ' (' + FP.euro(p.ttc) + ')…');
+        const f = { id:'ULYS-'+p.numero, societe:FP.activeSociete(), date:p.date||null, fournisseur:'Ulys', numeroFacture:p.numero, description:FP.prestaFactureDesc({ prestaNom:'Ulys', categorie:'peage', mois:p.mois }), type:'peage', montantHT:p.ht, montantTVA:p.tva, montantTTC:p.ttc };
         // Stocke le PDF d'origine (MÊME système que TotalEnergies) → bouton « Voir » = aperçu intégré.
-        const prev = (window.FP_DATA.factures||[]).find(x => x.id === ('ULYS-'+p.numero));
-        let fileUrl = null;
-        if (p._file && FP.uploadScan) { try { fileUrl = await FP.uploadScan(p._file, 'factures-total', { name:'ULYS-'+p.numero }); } catch(e){ console.warn('[uls upload PDF]', e); } }
-        const newF = { id:'ULYS-'+p.numero, date:p.date||null, vehiculeImmat:(prev && prev.vehiculeImmat) || null, fournisseur:'Ulys', numeroFacture:p.numero, description:(FP.prestaFactureDesc ? FP.prestaFactureDesc({ prestaNom:'Ulys', categorie:'peage', mois:p.mois }) : ('Péages Ulys — '+moisLabel(p.mois))), type:'peage', montantHT:p.ht, montantTVA:p.tva, montantTTC:p.ttc,
-          fileId: fileUrl || (prev && prev.fileId) || null, fileName: (p._file ? p._file.name : (prev && prev.fileName)) || null };
-        const i = (window.FP_DATA.factures||[]).findIndex(x => x.id === newF.id);
-        if (i>=0) window.FP_DATA.factures[i]=newF; else window.FP_DATA.factures.push(newF);
-        try { await FP.persist.upsert('factures', newF); okF++; } catch(e){ console.error('[uls facture]', e); }
+        if (p._file) { try { const url = await FP.uploadScan(p._file, 'factures-total', { name:'ULYS-'+p.numero }); if (url) Object.assign(f, { fileId:url, fileName:p._file.name }); } catch(e){ console.warn('[uls upload PDF]', e); } }
+        if (await enregistrerFacture(f)) okF++;
       }
-      // Détail par collaborateur : on n'enregistre QUE si un montant fiable a pu être lu (sinon on
-      // n'écrit pas de faux « 0 € » — cf. note d'import). Sur le format Ulys entremêlé, c.ttc est null.
-      if (_busy && _nC) _busy.update('Détail par conducteur : ' + _nC + ' à enregistrer…');
-      // ⚠️ Société = la société ACTIVE (jamais 'PXP' en dur) sinon le détail Ulys d'une autre
-      // société atterrit chez PXP (fuite inter-sociétés + attribution conso faussée).
-      let _soc = (FP.activeSociete?FP.activeSociete():'PXP') || 'PXP'; if (_soc === '__all__') _soc = 'PXP';   // '__all__' n'est pas une vraie société → rattacher à PXP, jamais l'écrire brut
-      // ⚠️ MULTI-BADGES : un conducteur peut porter PLUSIEURS badges Ulys (ex. « Dépôt » = GA-313-PK +
-      // Opel Vivaro). L'id ulys_conso est keyé par conducteur+mois → si on écrivait une ligne par badge,
-      // la 2e ÉCRASAIT la 1re (trajets d'un badge perdus — bug vécu : octobre « Dépôt » n'affichait qu'un
-      // badge). On AGRÈGE donc par id (mois+conducteur) en SOMMANT nb/km/ttc → un conducteur à 2 badges
-      // voit ses badges additionnés dans sa ligne, sans écrasement et sans doublon (upsert idempotent).
-      const _aggr = new Map();
-      for (const c of _ulsPending.rows){
-        if (c.ttc == null) continue;
-        const id = 'ULYSC-' + c.mois + '-' + ulsSlug(c.conducteur);
-        let g = _aggr.get(id);
-        if (!g){ g = { id, mois:c.mois, conducteur:c.conducteur, nb:0, km:0, ttc:0, numero:c.numero }; _aggr.set(id, g); }
-        g.nb += Number(c.nb) || 0; g.km += Number(c.km) || 0; g.ttc += Number(c.ttc) || 0;
-        if (String(c.conducteur||'').length > String(g.conducteur||'').length) g.conducteur = c.conducteur; // garde le libellé le plus complet
-        if (!g.numero && c.numero) g.numero = c.numero;
-      }
-      for (const g of _aggr.values()){
-        const row = { id:g.id, mois:g.mois, conducteur:g.conducteur, nbTrajets:g.nb, km:g.km, totalTtc:g.ttc, numeroFacture:g.numero, societe:_soc };
-        try { await FP.persist.upsert('ulys_conso', row); okC++; } catch(e){ console.error('[uls conso]', e); }
-      }
-      // Détail DATÉ (colonne date des consommations) → total_conso_tx (péage) pour la détection
-      // « conso pendant un congé » à la bonne date. Best-effort : table absente = silencieux (repli mensuel).
-      let okTx = 0, koTx = 0;
-      if (_busy && _nTx) _busy.update('Conso datées (pour le suivi des congés) : ' + _nTx + '…');
-      const _occ = {};
-      for (const c of (_ulsPending.tx || [])){
-        if (!c.date || !c.conducteur) continue;
-        const tr = { id:null, facnum:c.numero, carte:'ULYS-'+(c.badge||''),
-          conducteur:c.conducteur, plaque:(c.plaque||null), dateTx:c.date, mois:(c.date||'').slice(0,7), produit:(c.produit||'Péage Ulys'),
-          categorie:(c.categorie||'peage'), montantTtc:(c.montant!=null?c.montant:0) };
-        tr.id = FP.consoTxIdSeq ? FP.consoTxIdSeq(tr, _occ) : ('ULYSTX-'+c.numero+'-'+(c.badge||'')+'-'+(c.seq!=null?c.seq:''));
-        // DURABLE : FP.persist.upsert (file + retente + pastille) → une conso en échec est ré-essayée, jamais perdue.
-        try {
-          if (FP.persist && FP.persist.upsert) { FP.persist.upsert('total_conso_tx', tr); okTx++; }
-          else if (FP.db && FP.db.upsert) { const res = await FP.db.upsert('total_conso_tx', tr); if (res && res.error) throw res.error; okTx++; }
-          else koTx++;
-        }
-        catch (e){ const msg = String((e && (e.message || e)) || e); if (/relation|exist|schema|column/i.test(msg)) break; /* table absente → on arrête (repli mensuel) ; sinon on COMPTE la ligne KO et on continue */ koTx++; }
-      }
+      // Détail par collaborateur : seulement si un montant fiable a pu être lu (jamais de faux « 0 € »).
+      if (_busy && (_nC || _nTx)) _busy.update('Détail : ' + _nC + ' conducteur(s), ' + _nTx + ' conso datée(s)…');
+      const { conducteurs: okC, tx: okTx, echecs: koTx } = await enregistrerConso(_ulsPending.rows, _ulsPending.tx);
       const nbCollab = new Set(_ulsPending.rows.map(r => r.conducteur).filter(Boolean)).size;
       const _skip = _ulsPending.skipped || 0;
       const _wTx = koTx ? ' <span style="color:#B45309">'+koTx+' conso(s) non enregistrée(s).</span>' : '';
       ulsImpStatus('<b>Enregistré</b> : '+okF+' facture(s) Ulys.' + (okC ? ' Détail de '+okC+' conducteur(s).' : (nbCollab ? ' '+nbCollab+' collaborateur(s) détecté(s) (montant par personne non lu automatiquement sur ce format).' : '')) + (okTx ? ' '+okTx+' conso(s) datée(s) pour le suivi des congés.' : '') + _wTx + (_skip ? ' <span style="color:#B45309">'+_skip+' fichier(s) non reconnus.</span>' : '') + ' Visible sur tous les postes.', (koTx ? 'err' : 'ok'));
       if (_busy) _busy.done('✓ Relevé Ulys enregistré — '+okF+' facture(s)' + (okTx ? ', '+okTx+' conso datées' : '') + (koTx ? ' · ⚠️ '+koTx+' conso non enregistrées' : '') + (_skip ? ' · '+_skip+' non reconnu(s)' : ''));
       $('uls-import-preview').classList.add('hidden'); _ulsPending=null;
-      render(); consoLoaded=false; loadConso();
+      render(); loadConso();
     }
     // (Le bouton de dropzone Ulys a été retiré : l'import se lance via le bouton « Importer un relevé Ulys » du haut.)
     $('uls-import-file').addEventListener('change', (e) => { handleUlysImport(e.target.files); e.target.value=''; });
@@ -462,11 +443,7 @@
           if (orphans.length) conso = conso.filter(c => !orphans.includes(c));
         }
       } catch (_){}
-      // Purge aussi le DÉTAIL transaction total_conso_tx (péage Ulys daté) rattaché à ce n° de facture —
-      // sinon la détection conso-pendant-congé continue de signaler des lignes d'une facture supprimée.
-      try { const num = String(f.numeroFacture || '').trim();
-        if (num){ const r = await FP.supabase.from('total_conso_tx').select('id').eq('facnum', num);
-          if (r && !r.error && Array.isArray(r.data)) for (const row of r.data){ try { await FP.persist.delete('total_conso_tx', row.id); } catch (e) {} } } } catch (e) { console.warn('[uls-del tx]', e); }
+      await supprimerTransactions(String(f.numeroFacture || '').trim());
       render();
       if (consoLoaded) renderConso();
     }
@@ -482,7 +459,7 @@
     // --- Consommation par conducteur (table ulys_conso) ---
     let conso = null, consoLoaded = false, consoTxU = null;   // consoTxU = détail daté Ulys (total_conso_tx, cartes ULYS)
     const moisLabel = (m) => { const [y, mo] = (m || '').split('-'); const N = ['','Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre']; return mo ? `${N[+mo]} ${y}` : m; };
-    // Clé canonique par PERSONNE (dédoublonne « Charles » ⇄ « Charles LENNON », sépare 2 homonymes).
+    // Clé canonique par PERSONNE (dédoublonne « Prénom » ⇄ « Prénom NOM », sépare 2 homonymes).
     const _np = (s) => (FP.condGroupKey ? FP.condGroupKey(s) : (FP.normPrenom ? FP.normPrenom(s) : String(s || '').trim().toLowerCase()));
     const _nomUnif = (raw) => (FP.prenomAffiche ? (FP.prenomAffiche(raw) || raw) : raw);   // AFFICHAGE = prénom seul (règle globale) ; le regroupement reste par clé canonique (_np)
     // ⚠️ SOURCE UNIQUE du regroupement conso (table ET exports CSV/PDF) : dédoublonne une même personne
@@ -507,14 +484,12 @@
     }
     async function loadConso(){
       consoLoaded = true;
-      try { const r = FP.selectAllPaged ? await FP.selectAllPaged('ulys_conso', null, 'id') : await FP.supabase.from('ulys_conso').select('*'); if (r.error) throw r.error; conso = r.data || []; const _soc = FP.activeSociete ? FP.activeSociete() : null; if (_soc && _soc !== '__all__') conso = conso.filter(x => x.societe ? String(x.societe) === _soc : _soc === 'PXP'); }   // NULL société → PXP (règle canonique, cf. lignes plus bas)
-      catch (e) { console.warn('[ulys_conso] indisponible :', e && (e.message || e)); conso = null; }
+      const r = await FP.selectAllPaged('ulys_conso');
+      conso = r.error ? null : r.data;
       // Détail DATÉ des passages Ulys (total_conso_tx, cartes « ULYS… ») → permet le filtre « Du → Au » au JOUR.
-      try {
-        const rt = FP.selectAllPaged ? await FP.selectAllPaged('total_conso_tx', q => q.ilike('carte', 'ULYS%'), 'id') : await FP.supabase.from('total_conso_tx').select('*').ilike('carte', 'ULYS%');
-        if (rt && !rt.error) { consoTxU = rt.data || []; const _soc = FP.activeSociete ? FP.activeSociete() : null; if (_soc && _soc !== '__all__') consoTxU = consoTxU.filter(x => x.societe ? String(x.societe) === _soc : _soc === 'PXP'); }
-        else consoTxU = null;
-      } catch (e) { consoTxU = null; }
+      const rt = await FP.selectAllPaged('total_conso_tx', q => q.ilike('carte', 'ULYS%'));
+      consoTxU = rt.error ? null : rt.data;
+      if (r.error || rt.error) consoLoaded = false;   // base injoignable → relu à la prochaine ouverture de l'onglet
       renderConso();
       try { window.showConsoRapproch && window.showConsoRapproch(); } catch (e) {}
     }
@@ -816,14 +791,11 @@
       // 1) la facture
       const idx = (window.FP_DATA.factures || []).findIndex(x => x.id === f.id);
       if (idx >= 0) window.FP_DATA.factures.splice(idx, 1);
-      try { await FP.persist.delete('factures', f.id); } catch (e) { console.error('[tf-del facture]', e); }
-      // 2) la conso liée (décompte du cumul)
-      for (const c of liees){ try { await FP.persist.delete('total_conso', c.id); } catch (e) { console.error('[tf-del conso]', e); } }
+      await FP.persist.delete('factures', f.id);
+      // 2) la conso liée (décompte du cumul), puis les achats datés de ce relevé
+      for (const c of liees) await FP.persist.delete('total_conso', c.id);
       if (conso) conso = conso.filter(c => String(c.id).split('-').pop() !== num);
-      // 3) le DÉTAIL transaction (total_conso_tx) rattaché à ce n° de facture — sinon la détection
-      //    conso-pendant-congé / les anomalies continuent de signaler les lignes d'une facture supprimée.
-      if (num) { try { const r = await FP.supabase.from('total_conso_tx').select('id').eq('facnum', num);
-        if (r && !r.error && Array.isArray(r.data)) for (const row of r.data){ try { await FP.persist.delete('total_conso_tx', row.id); } catch (e) {} } } catch (e) { console.warn('[tf-del tx]', e); } }
+      await supprimerTransactions(num);
       render(); renderConso();
     }
 
@@ -837,18 +809,11 @@
     // à AUCUNE fiche → propose de lier à un conducteur existant OU d'en créer un (FP.rapprochementPanel).
     // Lecture seule ; s'affiche sous le détail conso, et se vide au fur et à mesure des rattachements.
     window.showConsoRapproch = async function () {
-      const mount = document.getElementById('conso-rapproch');
-      if (!mount || !(window.FP && FP.rapprochementPanel && FP.supabase)) return;
-      const soc = FP.activeSociete ? FP.activeSociete() : null;
-      const inSoc = x => !soc || soc === '__all__' || (x.societe ? String(x.societe) === soc : soc === 'PXP');   // NULL société → PXP (règle canonique)
-      const items = [];
-      const _pg = (t, c) => FP.selectAllPaged ? FP.selectAllPaged(t, null, 'id', c) : FP.supabase.from(t).select(c); // PAGINÉ (cap 1000)
-      try { const r = await _pg('total_conso_tx', 'conducteur,carte,societe');
-        (r.data || []).filter(inSoc).forEach(x => { const c = String(x.carte || ''); items.push({ name: x.conducteur, num: c, numKey: /^ULYS/i.test(c) ? 'condBadgeUlys' : 'condCarteTotal' }); }); } catch (e) {}
-      try { const r = await _pg('total_conso', 'conducteur,carte,societe');
-        (r.data || []).filter(inSoc).forEach(x => { if (x.conducteur) items.push({ name: x.conducteur, num: String(x.carte || ''), numKey: 'condCarteTotal' }); }); } catch (e) {}
-      try { const r = await _pg('ulys_conso', 'conducteur,badge,societe');
-        (r.data || []).filter(inSoc).forEach(x => { if (x.conducteur) items.push({ name: x.conducteur, num: String(x.badge || ''), numKey: 'condBadgeUlys' }); }); } catch (e) {}
+      const mount = document.getElementById('conso-rapproch'); if (!mount) return;
+      const items = [], lire = async (table, cols, ajouter) => (await FP.selectAllPaged(table, null, null, cols)).data.forEach(ajouter);
+      await lire('total_conso_tx', 'conducteur,carte', x => { const c = String(x.carte || ''); items.push({ name: x.conducteur, num: c, numKey: /^ULYS/i.test(c) ? 'condBadgeUlys' : 'condCarteTotal' }); });
+      await lire('total_conso', 'conducteur,carte', x => { if (x.conducteur) items.push({ name: x.conducteur, num: String(x.carte || ''), numKey: 'condCarteTotal' }); });
+      await lire('ulys_conso', 'conducteur,badge', x => { if (x.conducteur) items.push({ name: x.conducteur, num: String(x.badge || ''), numKey: 'condBadgeUlys' }); });
       try { FP.rapprochementPanel(mount, items, function () { try { if (window.renderTotalFleet) window.renderTotalFleet(); } catch (e) {} }); } catch (e) {}
       try { renderConsoBuckets(items); } catch (e) {}
     };
@@ -908,25 +873,14 @@
     }
     async function loadConso(){
       consoLoaded = true;
-      try {
-        const r = FP.selectAllPaged ? await FP.selectAllPaged('total_conso', null, 'id') : await FP.supabase.from('total_conso').select('*'); // PAGINÉ (cap 1000)
-        if (r.error) throw r.error;
-        conso = r.data || [];
-        // Aligne la vue CEO scopée : ne montrer que la société active (RLS isole déjà les clients).
-        const _soc = FP.activeSociete ? FP.activeSociete() : null;
-        if (_soc && _soc !== '__all__') conso = conso.filter(x => x.societe ? String(x.societe) === _soc : _soc === 'PXP');   // NULL société → PXP
-      } catch (e) {
-        console.warn('[total_conso] indisponible :', e && (e.message || e));
-        conso = null; // table absente → on affiche un message d'aide
-      }
-      // Détail transaction par transaction (best-effort : table absente = null → repli mensuel).
-      try {
-        const rt = FP.selectAllPaged ? await FP.selectAllPaged('total_conso_tx', null, 'id') : await FP.supabase.from('total_conso_tx').select('*'); // PAGINÉ (cap 1000)
-        if (rt.error) throw rt.error;
+      const r = await FP.selectAllPaged('total_conso');
+      conso = r.error ? null : r.data;                 // null = indisponible → message d'aide à la place du tableau
+      const rt = await FP.selectAllPaged('total_conso_tx');
+      if (r.error || rt.error) consoLoaded = false;    // base injoignable → relu à la prochaine ouverture de l'onglet
+      if (rt.error) consoTx = null;
+      else {
         // Dédoublonnage « badge par personne » (même passage listé sous plusieurs plaques) — source unique.
-        consoTx = (FP.dedupeConsoTx ? FP.dedupeConsoTx(rt.data || []) : (rt.data || []));
-        const _soc = FP.activeSociete ? FP.activeSociete() : null;
-        if (_soc && _soc !== '__all__') consoTx = consoTx.filter(x => x.societe ? String(x.societe) === _soc : _soc === 'PXP');   // NULL société → PXP
+        consoTx = FP.dedupeConsoTx(rt.data);
         // total_conso_tx est une table PARTAGÉE (Total + Ulys + DKV/autres prestataires, pour le suivi des
         // congés et les anomalies). La vue « Total Fleet » ne doit garder QUE les transactions des factures
         // TotalEnergies : (1) on exclut les Ulys (péage, repérés par la carte « ULYS… ») ; (2) on exclut les
@@ -941,7 +895,7 @@
           });
         } catch (e) {}
         consoTx = consoTx.filter(x => !String(x.carte || '').toUpperCase().startsWith('ULYS') && !_facAutrePresta.has(String(x.facnum || '').trim()));
-      } catch (e) { consoTx = null; }
+      }
       renderConso();
       renderAnalyse();
       try { window.showConsoRapproch && window.showConsoRapproch(); } catch (e) {}
@@ -1039,7 +993,7 @@
       const { src, label, cond } = tfPeriodSrc();
 
       // Index des véhicules par plaque (normalisée) → pour retrouver le conducteur
-      // quand la ligne de conso n'a qu'une plaque (ex. « GP-333-QJ ») au lieu d'un prénom.
+      // quand la ligne de conso n'a qu'une plaque au lieu d'un prénom.
       const normPlaque = (s) => FP.normImmat(s); // source unique : helper canonique
       const vehByPlaque = {};
       (window.FP_DATA.vehicules || []).forEach(v => { if (v.immat) vehByPlaque[normPlaque(v.immat)] = v; });
@@ -1605,7 +1559,7 @@
     // Validé sur une vraie facture Total. Ancre les produits sur leurs libellés connus, prend le
     // TTC = dernier montant à 2 décimales non suivi d'un chiffre (exclut les PU à 4 décimales).
     const TX_PROD = /(Gazole(?: Premier| Excellium)?|Super \d+(?: Sans PL)?|SP\d{2}(?: E\d+)?|Euro ?\d{2}(?: Loodvrij| Ongelood)?|Loodvrij|Ongelood|Benzine|Diesel|Gasolio|Bouteille Gaz|Boissons(?: T[A-Z]{1,2})?|Alimentation(?: T[A-Z]{1,2})?|Produit [Ff]rais|Sandwich|Lavage(?: Progr\.? ?\d)?|Parking|AdBlue|GNR|GPL|E85|Lubrifiant|Lave[- ]?glace|Accessoires?|Huile|Ampoule|Balai)/;
-    // Préfixe de STATION à retirer d'un libellé « <n° site/pompe> NOM STATION » (ex. « 79 PAMPRO »)
+    // Préfixe de STATION à retirer d'un libellé « <n° site/pompe> NOM STATION » (ex. « 12 STATION NORD »)
     // quand le produit exact n'est pas reconnu → sinon le nom de la station pollue le libellé.
     const TX_STATION = /^\s*\d{1,4}\s+[A-ZÉÈÀÂÊÎÔÛÇ][A-Z0-9ÉÈÀÂÊÎÔÛÇ'.\-]+(?:\s+[A-Z0-9ÉÈÀÂÊÎÔÛÇ'.\-]{2,})*\s+/;
     const TX_TTC = /\d[\d ]*[.,]\d{2}(?!\d)/g;
@@ -1642,7 +1596,7 @@
           const ttc = parseFloat(nums[nums.length - 1].replace(/ /g, '').replace(',', '.')); if (!isFinite(ttc)) continue;
           const pm = tail.match(TX_PROD);
           // Produit reconnu → on prend le libellé propre. Sinon repli : on retire d'abord le préfixe
-          // de station (« 79 PAMPRO ») puis on garde le début du texte avant le 1er chiffre.
+          // de station (« 12 STATION NORD ») puis on garde le début du texte avant le 1er chiffre.
           const produit = pm ? pm[1].replace(/\s+/g, ' ').trim()
             : ((tail.replace(TX_STATION, '').trim().split(/\s+\d/)[0] || '').trim().slice(0, 30) || 'Achat');
           const cat = txCat(produit);
@@ -1800,7 +1754,7 @@
       const _nF = freshF.length, _nC = conso.length, _nTx = (_pendingTx || []).length, _nA = toAttach.length;
       const _busy = (window.FP && FP.busy) ? FP.busy('Relevé TotalEnergies : ' + _nF + ' facture(s) · ' + _nC + ' carte(s) · ' + _nTx + ' conso datée(s)' + (_nA ? ' · ' + _nA + ' PDF à rattacher' : '') + '…') : null;
       tfImpStatus('<span class="inline-flex items-center gap-2"><span class="fa-spin"></span> Enregistrement...</span>', 'working');
-      let okF = 0, okC = 0, okA = 0, attachErr = null, _iF = 0;
+      let okF = 0, okA = 0, attachErr = null, _iF = 0;
       // Rattache le PDF aux factures déjà enregistrées qui n'en avaient pas.
       if (_busy && _nA) _busy.update('Rattachement de ' + _nA + ' PDF…');
       for (const r of toAttach){
@@ -1819,44 +1773,24 @@
         if (r._file && FP.uploadScan) {
           try { fileUrl = await FP.uploadScan(r._file, 'factures-total', { name: 'TF-' + r.numero }); } catch (e) { console.warn('[tf-import upload PDF]', e); }
         }
-        // Ré-import d'un relevé déjà en base (même id TF-numero) : on PRÉSERVE l'affectation manuelle
-        // du véhicule et le PDF déjà stocké (sinon l'upsert les écrasait par null).
-        const prev = (window.FP_DATA.factures||[]).find(x => x.id === ('TF-' + r.numero));
-        const newF = { id:'TF-' + r.numero, date:r.date, vehiculeImmat:(prev && prev.vehiculeImmat) || null, fournisseur:'TotalEnergies',
+        const f = { id:'TF-' + r.numero, societe:FP.activeSociete(), date:r.date, fournisseur:'TotalEnergies',
           numeroFacture:r.numero, description:('Carburant & services flotte — ' + r.paysLabel + ' — releve ' + (r.dmy||'')).trim(),
-          type:'carburant', montantHT:r.ht, montantTVA:r.tva, montantTTC:r.ttc,
-          fileId: fileUrl || (prev && prev.fileId) || null, fileName: (r._file ? r._file.name : (prev && prev.fileName)) || null };
-        const _iTF = (window.FP_DATA.factures||[]).findIndex(x => x.id === newF.id);
-        if (_iTF>=0) window.FP_DATA.factures[_iTF]=newF; else window.FP_DATA.factures.push(newF);
-        try { await FP.persist.upsert('factures', newF); okF++; } catch (e) { console.error('[tf-import facture]', e); }
+          type:'carburant', montantHT:r.ht, montantTVA:r.tva, montantTTC:r.ttc };
+        if (fileUrl) Object.assign(f, { fileId:fileUrl, fileName:r._file.name });
+        if (await enregistrerFacture(f)) okF++;
       }
-      let consoErr = null;
       if (_busy && _nC) _busy.update('Conso par carte : ' + _nC + ' à enregistrer…');
-      for (const c of conso){
-        const row = { id:(c.mois + '-' + c.carte + '-' + c.facNum), mois:c.mois, carte:c.carte, conducteur:c.conducteur || null,
-          plaque:c.plaque || null, typeVehicule:c.type_vehicule || null, carburantTtc:c.carburant_ttc,
-          litres:c.litres, boutiqueTtc:c.boutique_ttc, lavageTtc:c.lavage_ttc, peageTtc:c.peage_ttc,
-          totalHt:c.total_ht, totalTva:c.total_tva, totalTtc:c.total_ttc };
-        try {
-          // Écriture DIRECTE (on récupère le VRAI résultat de la base au lieu d'un « OK » de file d'attente).
-          let res = null;
-          if (FP.db && FP.db.upsert) res = await FP.db.upsert('total_conso', row);
-          if (res && res.error) throw res.error;
-          if (!res && FP.persist) await FP.persist.upsert('total_conso', row); // repli hors-ligne
-          okC++;
-        } catch (e) { console.error('[tf-import conso]', e); if (!consoErr) consoErr = (e && (e.message || e.details || e.hint)) || String(e); }
-      }
-      // Détail transaction par transaction (table total_conso_tx). Best-effort : si la table n'existe
-      // pas encore (SQL non lancé), on ignore silencieusement (les alertes retombent sur le mensuel).
-      let okTx = 0;
+      const koC = await parGroupes(conso, c => FP.persist.upsert('total_conso', { id:(c.mois + '-' + c.carte + '-' + c.facNum), mois:c.mois, carte:c.carte, conducteur:c.conducteur || null,
+        plaque:c.plaque || null, typeVehicule:c.type_vehicule || null, carburantTtc:c.carburant_ttc,
+        litres:c.litres, boutiqueTtc:c.boutique_ttc, lavageTtc:c.lavage_ttc, peageTtc:c.peage_ttc,
+        totalHt:c.total_ht, totalTva:c.total_tva, totalTtc:c.total_ttc }));
+      const okC = conso.length - koC;
+      // Détail transaction par transaction (table total_conso_tx).
       if (_busy && _nTx) _busy.update('Conso datées (suivi des congés) : ' + _nTx + '…');
-      for (const tr of _pendingTx) {
-        try { const res = (FP.db && FP.db.upsert) ? await FP.db.upsert('total_conso_tx', tr) : null; if (res && res.error) throw res.error; okTx++; }
-        catch (e) { /* table absente ou RLS → silencieux */ break; }
-      }
+      const koTx = await parGroupes(_pendingTx, t => FP.persist.upsert('total_conso_tx', t));
       $('tf-import-preview').classList.add('hidden');
-      if (consoErr) {
-        tfImpStatus('⚠️ ' + okF + ' facture(s) enregistrée(s), mais la CONSO par conducteur n\'a PAS pu être sauvegardée : <b>' + esc(consoErr) + '</b><br>Copie-moi ce message.', 'error');
+      if (koC + koTx) {
+        tfImpStatus('⚠️ ' + okF + ' facture(s) enregistrée(s), mais <b>' + (koC + koTx) + ' ligne(s) de consommation</b> ont été refusées par la base. Appuie sur la pastille rouge en bas de l\'écran pour voir pourquoi et réessayer.', 'error');
         if (_busy) _busy.fail('⚠️ Conso non sauvegardée — voir le détail à l\'écran');
       } else if (attachErr && !okA) {
         // Le stockage du PDF a échoué (bucket Supabase) → message dédié bien visible + cause probable.
@@ -1869,10 +1803,10 @@
       }
       _pending = null;
       render();
-      consoLoaded = false; loadConso(); // recharge le detail conso depuis la base
+      loadConso(); // recharge le detail conso depuis la base
     }
 
-    // Résout le NOM du conducteur écrit sur la facture (souvent partiel : « BRAM », « THOMAS H »)
+    // Résout le NOM du conducteur écrit sur la facture (souvent partiel : « PRÉNOM », « PRÉNOM N »)
     // en le rapprochant des conducteurs DÉJÀ enregistrés (table conducteurs + chauffeurs des
     // véhicules). Renvoie le nom complet trouvé, sinon le nom du PDF tel quel.
     function resolveConducteurName(pdfNom){
@@ -1893,14 +1827,14 @@
       // 1) correspondance exacte (accents/casse ignorés)
       let hit = uniq.find(x => norm(x) === nRaw);
       if (hit) return hit;
-      // 2) « PRÉNOM + initiale(s) du nom » : ex. « THOMAS H » → Thomas Hocquet
+      // 2) « PRÉNOM + initiale(s) du nom »
       const toks = nRaw.split(' ');
       if (toks.length >= 2) {
         const first = toks[0], rest = toks.slice(1).join('');
         hit = uniq.find(x => { const nt = norm(x).split(' '); return nt[0] === first && nt.slice(1).join('').startsWith(rest); });
         if (hit) return hit;
       }
-      // 3) prénom seul : « BRAM » → conducteur dont le 1er mot correspond
+      // 3) prénom seul → conducteur dont le 1er mot correspond
       hit = uniq.find(x => norm(x).split(' ')[0] === nRaw);
       if (hit) return hit;
       // 4) rapprochement souple (l'un commence par l'autre)
@@ -1925,7 +1859,28 @@
       } catch (e) { return undefined; }
     }
 
+    // Carte → sa ligne de conso déjà connue (conducteur, plaque, type).
+    const cartesConnues = () => { const m = {}; (conso || []).forEach(c => { if (c.carte) m[String(c.carte)] = c; }); return m; };
+    // Conducteur d'un achat : carte connue → son conducteur ; sinon nom/plaque du PDF.
+    // ⚠️ ATTRIBUTION DATÉE (périodes de validité) : si l'utilisateur a saisi des PÉRIODES pour cette carte
+    //    (changement de titulaire), la transaction est attribuée au titulaire À SA DATE — l'historique ne
+    //    bascule PAS sur le titulaire actuel.
+    function conducteurAchat(cardMap, nom, carte, dateISO){
+      const dated = _txTitulaireDate('condCarteTotal', carte, dateISO, nom);
+      if (dated !== undefined) return dated;
+      // Priorité absolue : n° de carte enregistré sur une fiche CONDUCTEUR (sinon carte du véhicule).
+      const att = FP.attributionCarteTotal(carte);
+      if (att && att.conducteur) return att.conducteur;
+      const ref = cardMap[String(carte)] || {};
+      if (ref.conducteur) return ref.conducteur;
+      if (nom && !isPlaque(nom)) { const rn = resolveConducteurName(nom); if (rn) return rn; }
+      if (nom && isPlaque(nom)) { const v = FP.vehByImmat(nom); if (v && v.chauffeur && v.chauffeur !== '—') return v.chauffeur; }
+      return nom || null;
+    }
+
     async function handleReleves(fileList){
+      // L'anti-doublon compare aux factures de la base, pas à la copie d'une visite précédente.
+      if (!FP.baseLue()){ tfImpStatus('Tes factures ne sont pas encore chargées. Réessaie dans un instant.', 'error'); return; }
       // ZIP accepté : on le décompresse en mémoire et on ne garde que les FACTURES (FAC*),
       // en IGNORANT le relevé global (RLP*) → anti double-comptage (cf. règle projet + consigne).
       let src = Array.from(fileList || []);
@@ -1955,28 +1910,11 @@
       tfImpStatus('<span class="inline-flex items-center gap-2"><span class="fa-spin"></span> Lecture des PDF…</span>', 'working');
       // Correspondance carte -> conducteur (ne DOIT PAS bloquer l'import si la base tarde/échoue)
       try { if (!consoLoaded) await loadConso(); } catch (e) { console.warn('[loadConso]', e); }
-      const cardMap = {};
-      (conso || []).forEach(c => { if (c.carte) cardMap[String(c.carte)] = c; });
+      const cardMap = cartesConnues();
 
       const facBySig = new Map();   // numero -> facture (dedup)
       const consoByKey = new Map(); // mois|carte -> conso agregee
       const txOut = [];             // détail transaction par transaction (achats)
-      // Résolveur de conducteur pour le détail : carte connue → son conducteur ; sinon nom/plaque du PDF.
-      // ⚠️ ATTRIBUTION DATÉE (périodes de validité) : si l'utilisateur a saisi des PÉRIODES pour cette carte
-      //    (changement de titulaire), la transaction est attribuée au titulaire À SA DATE — l'historique ne
-      //    bascule PAS sur le titulaire actuel. SANS période saisie, comportement STRICTEMENT inchangé.
-      const resolveTxNom = (nom, carte, dateISO) => {
-        const dated = _txTitulaireDate('condCarteTotal', carte, dateISO, nom);
-        if (dated !== undefined) return dated;
-        // Priorité absolue : n° de carte enregistré sur une fiche CONDUCTEUR (sinon carte du véhicule).
-        const att = (window.FP && FP.attributionCarteTotal) ? FP.attributionCarteTotal(carte) : null;
-        if (att && att.conducteur) return att.conducteur;
-        const ref = cardMap[String(carte)] || {};
-        if (ref.conducteur) return ref.conducteur;
-        if (nom && !isPlaque(nom)) { const rn = resolveConducteurName(nom); if (rn) return rn; }
-        if (nom && isPlaque(nom)) { const np = String(nom).toUpperCase().replace(/[^A-Z0-9]/g, ''); const v = (window.FP_DATA.vehicules || []).find(x => String(x.immat || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === np); if (v && v.chauffeur && v.chauffeur !== '—') return v.chauffeur; }
-        return nom || null;
-      };
       const failed = []; let read = 0;
       for (const file of files){
         tfImpStatus('<span class="inline-flex items-center gap-2"><span class="fa-spin"></span> Lecture ' + (read + 1) + '/' + files.length + ' : ' + esc(file.name) + '...</span>', 'working');
@@ -2004,7 +1942,7 @@
               consoByKey.set(key, a);
             }
             // Détail transaction par transaction (une ligne = un achat) → pour la détection au jour/article.
-            try { for (const tr of parseTx(text, facNum, resolveTxNom)) { tr.mois = mois || tr.mois; txOut.push(tr); } } catch (e) { console.warn('[parseTx]', e); }
+            try { for (const tr of parseTx(text, facNum, (nom, carte, dateISO) => conducteurAchat(cardMap, nom, carte, dateISO))) { tr.mois = mois || tr.mois; txOut.push(tr); } } catch (e) { console.warn('[parseTx]', e); }
           }
           if (!used) failed.push(file.name);
         } catch (err) { console.error(err); failed.push(file.name); }
@@ -2045,10 +1983,8 @@
     }
 
     // ============================================================
-    //  RECONSTRUIRE LE DÉTAIL (transaction par transaction) SANS RÉIMPORT
-    //  Les relevés Total déjà importés sont stockés (PDF) dans Supabase Storage → on les RELIT
-    //  automatiquement (fetch → pdf.js → parseTx) et on (re)remplit total_conso_tx. Idempotent
-    //  (id de tx stable = n°facture-index → aucun doublon). Aucune manip Supabase pour l'utilisateur.
+    //  DÉTAIL DATÉ (total_conso_tx) COMPLÉTÉ EN ARRIÈRE-PLAN, SANS RÉIMPORT : on relit les PDF des relevés Total et Ulys
+    //  déjà enregistrés. Aucun doublon (l'identifiant d'une ligne vient du relevé).
     // ============================================================
     async function fetchPdfBlob(url){
       // Si c'est une URL Supabase Storage → on télécharge via le SDK (fonctionne même si le bucket
@@ -2064,181 +2000,45 @@
       const resp = await fetch(url); if (!resp.ok) throw new Error('HTTP ' + resp.status);
       return resp.blob();
     }
-    async function loadPdfFromUrl(url){
-      const blob = await fetchPdfBlob(url); return loadPdf(blob); // loadPdf accepte tout Blob (arrayBuffer())
-    }
-    async function backfillTx(btn, opts){
-      opts = opts || {};
-      const silent = !!opts.silent;   // pas de toast/alert/pop-up (exécution auto en arrière-plan)
-      const force = !!opts.force;      // re-parser TOUT (sinon INCRÉMENTAL : on saute les relevés déjà traités)
-      if (!(FP.db && FP.db.upsert)) { if (!silent && FP.toast) FP.toast('Base indisponible.'); return; }
-      // INCRÉMENTAL : on récupère la liste des n° de facture DÉJÀ présents dans total_conso_tx pour
-      // ne PAS re-télécharger/re-lire les relevés déjà reconstruits (sinon on revérifie tout à chaque
-      // fois → insupportable avec 100+ relevés). `force` permet un rebuild complet si besoin.
-      const doneFac = new Set();
-      let doneOk = false;
-      if (!force) {
+    async function completerDetail(){
+      const N = x => String(x || '').trim().toUpperCase();
+      const r = await FP.selectAllPaged('total_conso_tx', null, null, 'facnum');
+      if (r.error) return;                                                  // sans savoir ce qui est fait, on ne relit pas tout l'historique
+      const enBase = new Set(r.data.map(x => N(x.facnum)));
+      // Anciens relevés déjà lus sur ce navigateur (même sans aucun achat dedans). Vaut pour CETTE version de la lecture :
+      // un correctif du lecteur les fait tous relire une fois.
+      const cle = 'fp_ctrl_releves_lus_' + FP.activeSociete();
+      let lus = {}; try { const m = JSON.parse(localStorage.getItem(cle)); if (m.v === FP.ASSET_VERSION) lus = m.lus; } catch (e) {}
+      // Un relevé RÉCENT (≤ 120 j) est toujours relu : un import partiel (badge oublié…) finit ainsi par se compléter.
+      const recent = (f) => { const t = Date.parse(String(f.date || '').slice(0, 10)); return isNaN(t) || Date.now() - t <= 120 * 864e5; };
+      const vus = new Set(), aLire = window.FP_DATA.factures.filter(f => (isTotalFleet(f) || isUlys(f)) && /^https?:\/\//.test(f.fileId || '')
+        && !vus.has(f.fileId) && vus.add(f.fileId) && (recent(f) || !(enBase.has(N(f.numeroFacture)) || lus[f.fileId])));
+      if (!aLire.length) return;
+      if (!consoLoaded) await loadConso();
+      const cardMap = cartesConnues();
+      for (const f of aLire) {
         try {
-          const r = FP.selectAllPaged ? await FP.selectAllPaged('total_conso_tx', null, 'id', 'facnum,societe') : await FP.supabase.from('total_conso_tx').select('facnum,societe'); // PAGINÉ (cap 1000)
-          // Isolation : re-filtrer par société active (le CEO reçoit tout via la RLS) → un facnum d'une
-          // AUTRE société ne doit pas faire sauter une réimportation légitime de la société consultée.
-          const _soc = (FP.activeSociete && FP.activeSociete()) || null; const _s = (_soc && _soc !== '__all__') ? String(_soc).toLowerCase() : null;
-          if (r && !r.error) { (r.data || []).forEach(x => { if (!x.facnum) return; if (_s && (x.societe ? String(x.societe).toLowerCase() : 'pxp') !== _s) return; doneFac.add(String(x.facnum).trim().toUpperCase()); }); doneOk = true; }
-        } catch (e) { /* lecture impossible */ }
-        // En mode AUTO (silencieux), on NE lance PAS un rebuild complet à l'aveugle si on ne sait pas ce
-        // qui est déjà fait (sinon on re-télécharge tout l'historique en tâche de fond). On abandonne.
-        if (silent && !doneOk) return;
-      }
-      const dejaFait = (num) => doneFac.has(String(num || '').trim().toUpperCase());
-      // ⚠️ Un relevé RÉCENT (≤ 120 j) est TOUJOURS reconstruit (autoritatif depuis son PDF), même s'il
-      // est déjà « fait » : sinon un import PARTIEL (ex. l'import API n'a écrit qu'une partie des badges,
-      // ou un badge oublié) reste incomplet pour toujours → une conso pendant congé récente n'apparaît
-      // jamais. On ne saute (pour la vitesse) que les relevés ANCIENS déjà reconstruits.
-      const RECENT_MS = 120 * 24 * 3600 * 1000;
-      const estRecent = (f) => { const d = String((f && f.date) || '').slice(0, 10); const t = d ? Date.parse(d) : NaN; return isNaN(t) ? true : (Date.now() - t) <= RECENT_MS; };
-      const peutSauter = (f) => !force && f && f.numeroFacture && dejaFait(f.numeroFacture) && !estRecent(f);
-      // En mode AUTO (silencieux), on mémorise aussi les relevés ANCIENS DÉJÀ TENTÉS (même sans ligne
-      // datée : PDF illisible/sans détail) pour ne pas les re-télécharger à chaque session. Les récents
-      // ne sont JAMAIS mis en cache « tenté » → ils se re-vérifient tant qu'ils sont dans la fenêtre.
-      // ⚠️ Cache « déjà tenté » VERSIONNÉ par FP.ASSET_VERSION (règle CLAUDE.md : un cache de RÉSULTAT CALCULÉ
-      // doit porter la version de logique). À chaque mise à jour du parseur (nouveau ?v=), les relevés anciens
-      // tentés AVANT sans détail (ex. factures belges/allemandes avant ce correctif NL/DE) sont RE-TENTÉS une
-      // fois → le correctif se propage à TOUTES les périodes (passées), pas seulement aux relevés récents.
-      const TRIED_KEY = 'fp_conso_backfill_tried_' + ((window.FP && FP.ASSET_VERSION) || '');
-      let tried = {};
-      if (silent && !force) { try { tried = JSON.parse(localStorage.getItem(TRIED_KEY) || '{}') || {}; } catch (e) {} }
-      const dejaTente = (f) => silent && !force && f && f.fileId && tried[f.fileId] && !estRecent(f);
-      // Correspondance carte → conducteur (comme à l'import) pour bien nommer les achats.
-      try { if (!consoLoaded) await loadConso(); } catch (e) {}
-      const cardMap = {}; (conso || []).forEach(c => { if (c.carte) cardMap[String(c.carte)] = c; });
-      const resolveTxNom = (nom, carte, dateISO) => {
-        const dated = _txTitulaireDate('condCarteTotal', carte, dateISO, nom);   // attribution datée si périodes saisies
-        if (dated !== undefined) return dated;
-        // Priorité absolue : n° de carte enregistré sur une fiche CONDUCTEUR (sinon carte du véhicule).
-        const att = (window.FP && FP.attributionCarteTotal) ? FP.attributionCarteTotal(carte) : null;
-        if (att && att.conducteur) return att.conducteur;
-        const ref = cardMap[String(carte)] || {};
-        if (ref.conducteur) return ref.conducteur;
-        if (nom && !isPlaque(nom)) { const rn = resolveConducteurName(nom); if (rn) return rn; }
-        if (nom && isPlaque(nom)) { const np = String(nom).toUpperCase().replace(/[^A-Z0-9]/g, ''); const v = (window.FP_DATA.vehicules || []).find(x => String(x.immat || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === np); if (v && v.chauffeur && v.chauffeur !== '—') return v.chauffeur; }
-        return nom || null;
-      };
-      // Relevés Total avec un PDF re-téléchargeable (URL http = Supabase Storage) ; on dédoublonne par URL.
-      const rele = (window.FP_DATA.factures || []).filter(f => isTotalFleet(f) && f.fileId && /^https?:\/\//.test(f.fileId));
-      const byUrl = new Map(); rele.forEach(f => { if (!byUrl.has(f.fileId)) byUrl.set(f.fileId, f); });
-      const list = [...byUrl.values()];
-      // ⚠️ NE PAS s'arrêter ici s'il n'y a pas de relevé Total : la reconstruction Ulys (plus bas) DOIT
-      // quand même tourner. (Bug corrigé : un « return » ici empêchait toute reconstruction Ulys quand
-      // la flotte n'avait pas de relevés Total avec PDF stocké → péages toujours en « total du mois ».)
-      const old = btn ? btn.innerHTML : ''; if (btn) { btn.disabled = true; }
-      let okTx = 0, failed = 0, tableMissing = false, done = 0, skippedDone = 0;
-      for (const f of list) {
-        // INCRÉMENTAL : relevé déjà reconstruit (son n° de facture est déjà dans total_conso_tx) → on saute
-        // SANS re-télécharger le PDF (gain de temps énorme sur un gros historique).
-        if (peutSauter(f)) { skippedDone++; done++; continue; }
-        if (dejaTente(f)) { done++; continue; }
-        if (silent && f.fileId && !estRecent(f)) tried[f.fileId] = 1;
-        if (btn) btn.innerHTML = 'Lecture ' + (done + 1) + '/' + list.length + '…';
-        try {
-          const pdf = await loadPdfFromUrl(f.fileId);
-          const text = await pdfTextAll(pdf);
-          const fromFac = parseFac(text, f.fileName || '');
-          const facNum = (fromFac && fromFac.numero) || f.numeroFacture || String(f.fileId).replace(/\W+/g, '').slice(-10);
-          const mois = (f.date || '').slice(0, 7) || (fromFac && fromFac.date ? fromFac.date.slice(0, 7) : null);
-          for (const tr of parseTx(text, facNum, resolveTxNom)) {
-            tr.mois = mois || tr.mois;
-            const res = await FP.db.upsert('total_conso_tx', tr);
-            if (res && res.error) { const msg = String((res.error && res.error.message) || res.error); if (/total_conso_tx|relation|exist|schema/i.test(msg)) { tableMissing = true; throw res.error; } throw res.error; }
-            okTx++;
+          const pdf = await fetchPdfBlob(f.fileId);
+          let lignes;
+          if (isUlys(f)) {
+            const text = await FP.ulys.pdfToText(pdf); if (!text) throw new Error('PDF non lu');
+            const p = FP.ulys.parse(text); lignes = lignesUlys(p.txConso, p.numero || f.numeroFacture);
           }
-        } catch (e) { console.warn('[backfillTx]', f.id, e); if (tableMissing) break; failed++; }
-        done++;
-      }
-      if (btn) { btn.innerHTML = old; btn.disabled = false; }
-      if (tableMissing) {
-        console.warn('[fleet-views] total_conso_tx absente — infra one-shot : lancer le script SQL « total-conso-tx ».');
-        if (!silent) { const m = 'Le détail daté n\'est pas encore disponible (configuration en cours côté plateforme). Réessaie un peu plus tard.'; if (FP.alert) FP.alert(m); else alert(m); }
-        return;
-      }
-      // + Reconstruit AUSSI le détail Ulys DATÉ (péages par jour) depuis les PDF Ulys stockés → même
-      // table total_conso_tx (carte « ULYS-… ») pour le suivi des congés. Un seul bouton fait les deux.
-      let okUlys = 0, ulSansPdf = 0, ulReleves = 0, ulTxFound = 0, ulErr = '';
-      try {
-        if (window.FP && FP.ulys && FP.ulys.parse && FP.ulys.pdfToText) {
-          const ulAll = (window.FP_DATA.factures || []).filter(f => isUlys(f));
-          const ul = ulAll.filter(f => f.fileId && /^https?:\/\//.test(f.fileId));
-          ulSansPdf = ulAll.length - ul.length; // relevés Ulys dont le PDF n'est pas stocké (pas relisibles)
-          const byU = new Map(); ul.forEach(f => { if (!byU.has(f.fileId)) byU.set(f.fileId, f); });
-          for (const f of byU.values()) {
-            if (tableMissing) break;
-            // INCRÉMENTAL : relevé Ulys déjà reconstruit → on saute (pas de re-téléchargement du PDF).
-            if (peutSauter(f)) { continue; }
-            if (dejaTente(f)) { continue; }
-            if (silent && f.fileId && !estRecent(f)) tried[f.fileId] = 1;
-            if (btn) btn.innerHTML = 'Ulys ' + (++ulReleves) + '/' + byU.size + '…';
-            try {
-              const blob = await fetchPdfBlob(f.fileId);
-              const text = await FP.ulys.pdfToText(blob);
-              const p = FP.ulys.parse(text); const num = p.numero || f.numeroFacture || '';
-              const txs = (p.txConso || []); ulTxFound += txs.length;
-              let i = 0; const _occ = {};
-              for (const c of txs) {
-                const seq = i++; if (!c.date || !c.conducteur) continue;
-                const tr = { id: null, facnum: num, carte: 'ULYS-' + (c.badge || ''),
-                  conducteur: c.conducteur, plaque: null, dateTx: c.date, mois: (c.date || '').slice(0, 7), produit: 'Péage Ulys',
-                  categorie: 'peage', montantTtc: (c.montant != null ? c.montant : 0) };
-                tr.id = FP.consoTxIdSeq ? FP.consoTxIdSeq(tr, _occ) : ('ULYSTX-' + num + '-' + (c.badge || '') + '-' + seq);
-                const res = await FP.db.upsert('total_conso_tx', tr);
-                if (res && res.error) { const msg = String((res.error && res.error.message) || res.error); ulErr = msg; if (/total_conso_tx|relation|exist|schema|column|permission|policy|row-level/i.test(msg)) { tableMissing = /relation|exist|schema|column/i.test(msg); throw res.error; } throw res.error; }
-                okUlys++;
-              }
-            } catch (e) { if (!ulErr) ulErr = String((e && (e.message || e)) || e); console.warn('[backfillTx ulys]', f.id, e); if (tableMissing) break; }
+          else {
+            const text = await pdfTextAll(await loadPdf(pdf)), fac = parseFac(text, f.fileName || '');
+            const mois = (f.date || (fac && fac.date) || '').slice(0, 7);
+            lignes = parseTx(text, (fac && fac.numero) || f.numeroFacture || String(f.fileId).replace(/\W+/g, '').slice(-10), (nom, carte, dateISO) => conducteurAchat(cardMap, nom, carte, dateISO));
+            if (mois) lignes.forEach(t => { t.mois = mois; });
           }
-        }
-      } catch (e) { if (!ulErr) ulErr = String((e && (e.message || e)) || e); console.warn('[backfillTx ulys]', e); }
-      if (btn) { btn.innerHTML = old; btn.disabled = false; }
-      if (silent && !force) { try { localStorage.setItem(TRIED_KEY, JSON.stringify(tried)); } catch (e) {} }
-      consoLoaded = false; try { await loadConso(); } catch (e) {}
-      try { renderConso(); renderAnalyse(); } catch (e) {}
-      // Prévient les autres écrans (ex. Suivi & alertes → conso pendant congé) qu'il y a du neuf.
-      if (okTx || okUlys) { try { document.dispatchEvent(new CustomEvent('fp:conso-tx-updated')); } catch (e) {} }
-      if (silent) return; // exécution auto en arrière-plan : rien à afficher
-      const parts = [];
-      parts.push(okTx + ' achat(s) Total' + (list.length ? ' sur ' + list.length + ' relevé(s)' : ''));
-      if (okUlys) parts.push(okUlys + ' conso Ulys datées');
-      if (failed) parts.push(failed + ' illisible(s)');
-      const msg = (okTx || okUlys) ? ('✓ Détail reconstruit : ' + parts.join(' · ')) : 'Détail déjà à jour (rien de nouveau).';
-      if (FP.toast) FP.toast(msg);
-      // DIAGNOSTIC Ulys clair (une pop-up) — pour comprendre EXACTEMENT ce qui s'est passé côté péages :
-      //  - table absente / erreur base → message technique à corriger côté infra ;
-      //  - PDF non stockés → réimporter ; conso lues mais non enregistrées → erreur base affichée.
-      let diag = '';
-      if (tableMissing || (ulErr && /relation|exist|schema|column/i.test(ulErr))) {
-        diag = '⚠️ La table « total_conso_tx » semble absente ou incomplète côté base : le détail daté (Total ET Ulys) ne peut pas être enregistré.\n\nErreur : ' + (ulErr || 'table manquante') + '\n\n(C\'est une opération d\'infra à faire une seule fois — dis-le à ton développeur / à Claude pour lancer le script SQL « total-conso-tx ».)';
-      } else if (okUlys > 0) {
-        diag = '✓ ' + okUlys + ' consommation(s) Ulys datées enregistrées sur ' + ulReleves + ' relevé(s). Rouvre l\'onglet Contrôle : les péages pendant congé s\'affichent aux dates exactes.';
-      } else if (ulSansPdf > 0 && ulReleves === 0) {
-        diag = 'Aucun relevé Ulys avec PDF stocké (' + ulSansPdf + ' sans PDF) : impossible de relire les dates. Réimporte tes relevés Ulys une fois (le PDF sera alors enregistré).';
-      } else if (ulReleves > 0 && ulTxFound === 0) {
-        diag = 'Les ' + ulReleves + ' relevé(s) Ulys ont été relus mais AUCUNE ligne datée n\'a été trouvée dedans (structure du PDF non reconnue). Envoie-moi un de ces relevés pour que j\'adapte la lecture.';
-      } else if (ulReleves > 0 && ulTxFound > 0 && okUlys === 0) {
-        diag = ulTxFound + ' ligne(s) datée(s) lues mais AUCUNE enregistrée — erreur base : ' + (ulErr || 'inconnue') + '.';
+          // Écriture directe, hors file durable : ce n'est pas une saisie, un échec est rattrapé à la prochaine lecture.
+          for (const t of lignes) { const w = await FP.db.upsert('total_conso_tx', t); if (w.error) throw w.error; }
+          if (!recent(f) && !FP._sortie) { lus[f.fileId] = 1; localStorage.setItem(cle, JSON.stringify({ v: FP.ASSET_VERSION, lus })); }   // noté seulement une fois enregistré
+        } catch (e) { console.warn('[détail des relevés]', f.id, e); }
       }
-      if (diag) { if (FP.alert) FP.alert(diag); else alert(diag); }
+      await loadConso();
     }
-    // Bouton manuel « Reconstruire le détail » RETIRÉ (consigne : tout est automatisé). La
-    // reconstruction se fait toute seule (auto au chargement ci-dessous + après chaque import).
-    // Exposé pour un déclenchement AUTOMATIQUE depuis ailleurs (après une synchro/import Ulys, cf. app.js).
-    // Incrémental par défaut → ne relit QUE les relevés pas encore reconstruits (ne revérifie pas tout).
-    window.__reconstruireDetailConso = (opts) => backfillTx(null, Object.assign({ silent: true }, opts || {}));
-    // AUTO au chargement : reconstruit tout seul, en arrière-plan, le détail des relevés (Total + Ulys)
-    // pas encore traités → plus besoin de cliquer « Reconstruire le détail », et la détection « conso
-    // pendant congé » se met à jour d'elle-même. Une seule fois par session, différé pour ne pas gêner
-    // le 1er affichage. Incrémental → quasi instantané quand tout est déjà à jour.
-    if (!FP._consoBackfillAuto) {
-      FP._consoBackfillAuto = true;
-      setTimeout(() => { try { backfillTx(null, { silent: true }).catch(() => {}); } catch (e) {} }, 2500);
-    }
+    // Une fois par page, quand la base a été lue, et en différé pour ne pas gêner le premier affichage.
+    if (!FP._consoBackfillAuto) { FP._consoBackfillAuto = true; FP.quandBaseLue(() => setTimeout(completerDetail, 2500)); }
 
     // Import Total : bouton dans le panneau (visible aussi dans Contrôle) OU bouton du haut.
     if ($('tf-import-btn')) $('tf-import-btn').addEventListener('click', () => $('tf-import-file').click());

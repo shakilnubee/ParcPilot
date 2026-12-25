@@ -420,6 +420,12 @@
       if (FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)) return false;   // exclut le parc sorti (vendu/cédé/restitué/HS) — MÊME règle que TVS/TCO/km de cette page
       return true;
     });
+    const set = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+    if (!vs.length) {   // aucun véhicule concerné → « — », pas un bilan à zéro
+      ['kpi-co2-total', 'kpi-co2-moy', 'kpi-co2-elec', 'kpi-co2-elec-sub', 'kpi-co2-missing'].forEach(id => set(id, '—'));
+      ['co2-methode-note', 'co2-donut', 'co2-missing-list'].forEach(id => set(id, ''));
+      return;
+    }
     const IG = (window.FP && FP.ignore) ? FP.ignore : { has: () => false, countPrefix: () => 0 };
     let totalG = 0, sumCo2 = 0, nCo2 = 0, elec = 0; const missingVehs = [];
     vs.forEach(v => {
@@ -445,8 +451,7 @@
     const missing = missingVehs.length;
     const tonnes = totalG / 1e6;
     const moy = nCo2 ? Math.round(sumCo2 / nCo2) : 0;
-    const pctElec = vs.length ? Math.round(elec / vs.length * 100) : 0;
-    const set = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+    const pctElec = Math.round(elec / vs.length * 100);
     set('kpi-co2-total', (Math.round(tonnes * 10) / 10).toLocaleString('fr-FR') + ' t');
     set('kpi-co2-moy', moy + ' g');
     set('kpi-co2-elec', pctElec + ' %');
@@ -597,7 +602,6 @@
 
   // === Rendu réactif selon l'année choisie ===
   // === Sinistres : regroupement des factures en accidents + conducteurs concernés ===
-  const NON_CH = (window.FP && FP.NON_CHAUFFEURS) || ['Siège', 'Navette', 'VENDU', 'x', 'X', 'Fenwick'];
   const immatChauffeur = {};
   (data.vehicules || []).forEach(v => { if (v.immat) immatChauffeur[FP.normImmat(v.immat)] = (v.chauffeur || '').trim(); }); // clé plaque NORMALISÉE (source unique)
   const escSin = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -636,7 +640,7 @@
       let ch = '';
       try { const h = (FP.conducteurHistoriqueVeh && date) ? FP.conducteurHistoriqueVeh(immat, date) : null; if (h && h.statut === 'certain' && h.nom) ch = h.nom.trim(); } catch (e) {}
       if (!ch) ch = immatChauffeur[immat] || '';
-      if (!ch || ch === '—' || NON_CH.includes(ch)) ch = '(non attribué)';
+      if (!ch || ch === '—' || FP.NON_CHAUFFEURS.includes(ch)) ch = '(non attribué)';
       condCount[ch] = (condCount[ch] || 0) + 1;
     });
     const conducteurs = Object.keys(condCount).filter(c => c !== '(non attribué)');
@@ -1042,10 +1046,11 @@
   document.addEventListener('fp:data-ready', () => coutPeriode.render());
   // Graphiques (Chart.js en différé) dessinés dès qu'il est prêt, sans bloquer l'affichage
   if (typeof Chart === 'undefined') window.addEventListener('DOMContentLoaded', () => { try { const a = $('filter-annee'); render(a ? (a.value || 'all') : 'all'); } catch (e) {} });
-  // Rafraîchit quand les données Supabase arrivent (sinon on reste sur le cache data.js)
+  // Km de départ des conducteurs actuels des véhicules non-leasing (état des lieux de remise) : ce traitement
+  // enregistre, donc jamais depuis la copie locale du navigateur.
+  FP.quandBaseLue(() => { if (FP.affectations.initDebutsNonLeasing(data)) renderKmConducteur(); });
+  // Nouvel affichage quand la base a été relue (le premier vient de la copie de ce navigateur).
   document.addEventListener('fp:data-ready', () => {
-    // Initialise UNE fois le km de départ des conducteurs actuels des véhicules non-leasing (dernier relevé).
-    try { if (FP.affectations && FP.affectations.initDebutsNonLeasing) FP.affectations.initDebutsNonLeasing(data); } catch (e) {}
     rebuildAnneeFilter(); updateTvsKpi(); renderCO2(); renderConformite(); loadConfDocs(); const a = $('filter-annee'); render(a ? (a.value || 'all') : 'all');
   });
 

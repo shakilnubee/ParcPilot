@@ -8714,9 +8714,14 @@ FP.societes = {
   _meme: (a, b) => FP.storageSlug(a) === FP.storageSlug(b),           // même nom, ou même dossier de fichiers
   // Toutes les lignes de sociétés, archivées comprises (CEO : la base ne renvoie que la sienne à un client).
   async _lignes() {
-    const r = await FP.supabase.from('app_settings').select('id,identite:data->societe,archivee:data->archivee,supprimees:data->societesDeleted').order('id');
+    const [r, p] = await Promise.all([
+      FP.supabase.from('app_settings').select('id,identite:data->societe,archivee:data->archivee,supprimees:data->societesDeleted').order('id'),
+      FP.supabase.from('profiles').select('societe'),
+    ]);
     if (r.error) throw r.error;
     const L = (r.data || []).filter((x) => x && x.id !== 'global' && x.identite);
+    // Une société qui a déjà un compte mais pas encore de réglages enregistrés existe aussi.
+    [...new Set((p.data || []).map((x) => x.societe).filter(Boolean))].forEach((s) => { if (!L.some((x) => x.id === s)) L.push({ id: s }); });
     // Suppressions faites avant l'archivage dans la ligne (liste recopiée dans les réglages d'une autre société).
     const anciennes = new Set(); L.forEach((x) => (Array.isArray(x.supprimees) ? x.supprimees : []).forEach((s) => anciennes.add(this._nom(s).toLowerCase())));
     return L.map((x) => ({ nom: x.id, archivee: !!x.archivee || (x.archivee === undefined || x.archivee === null) && anciennes.has(x.id.toLowerCase()) }));
@@ -8733,8 +8738,10 @@ FP.societes = {
     for (let i = 0; i < 4; i++) {
       const r = await FP.supabase.from('app_settings').select('data,rev').eq('id', nom).maybeSingle();
       if (r.error) throw r.error;
-      if (!r.data) throw new Error('Société introuvable : ' + nom);
-      const w = await FP.supabase.from('app_settings').update({ data: { ...(r.data.data || {}), [champ]: valeur } }).eq('id', nom).eq('rev', r.data.rev).select('id');
+      const w = r.data
+        ? await FP.supabase.from('app_settings').update({ data: { ...(r.data.data || {}), [champ]: valeur } }).eq('id', nom).eq('rev', r.data.rev).select('id')
+        : await FP.supabase.from('app_settings').insert({ id: nom, data: { societe: { nom }, [champ]: valeur } }).select('id');
+      if (w.error && String(w.error.code) === '23505') continue;
       if (w.error) throw w.error;
       if (w.data && w.data.length) return;
     }
@@ -8758,15 +8765,89 @@ FP.societes = {
   async archiver(nom) { await this._noter(nom, 'archivee', { le: new Date().toISOString(), par: FP.userEmail || '' }); return this.charger(); },
   async reactiver(nom) { await this._noter(nom, 'archivee', false); return this.charger(); },
 };
-// CEO : liste rafraîchie à chaque ouverture de page. Société ouverte mais supprimée ailleurs → on le dit et on sort.
+// Comptes et accès (fonction serveur manage-users). Renvoie sa réponse, avec `error` en clair si elle a refusé.
+FP.gestionComptes = async (demande) => {
+  try {
+    const { data, error } = await FP.supabase.functions.invoke('manage-users', { body: demande });
+    return error ? { error: await FP._aiErrText(error) } : (data || {});
+  } catch (e) { return { error: (e && e.message) || 'Le serveur ne répond pas.' }; }
+};
+// ── « Nouveau client » : la société, puis le compte de son administrateur ─────────────────────────────
+// Fenêtre COMMUNE (Mes sociétés, tableau de bord, Paramètres). Elle ne s'ouvre QUE sur un clic, jamais toute seule ni
+// depuis une adresse. La société est créée NEUVE par FP.societes.creer ; si son compte est refusé, on corrige sur place
+// sans la recréer. Résout le nom de la société créée, ou null.
+FP.nouveauClient = () => new Promise((fini) => {
+  if (!FP.isSuperAdmin()) { FP.notifyError('Réservé au propriétaire de Parc Pilot.'); fini(null); return; }
+  const ancien = document.getElementById('fp-nouveau-client-modal'); if (ancien) ancien.remove();
+  const ov = document.createElement('div');
+  ov.id = 'fp-nouveau-client-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'fp-nc-titre');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);display:flex;align-items:center;justify-content:center;z-index:10001;padding:1rem';
+  ov.innerHTML = '<div style="background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e2e8f0);border-radius:1rem;max-width:460px;width:100%;max-height:90vh;overflow:auto;padding:1.5rem;box-shadow:0 20px 60px -15px rgba(15,30,61,.45)">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem"><h2 id="fp-nc-titre" style="font-size:1.15rem;font-weight:800;color:var(--fp-primary)">Nouveau client</h2>'
+    + '<button type="button" id="fp-nc-x" aria-label="Fermer" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1;min-width:32px;min-height:32px">✕</button></div>'
+    + '<p style="font-size:.88rem;color:var(--fp-muted);margin:.35rem 0 1.1rem;line-height:1.5">Son espace démarre vide : aucun véhicule, aucun document, aucun réglage repris d\'une autre société.</p>'
+    + '<label class="field-label" for="fp-nc-nom">Nom de la société</label><input class="field-input" id="fp-nc-nom" maxlength="80" autocomplete="off" placeholder="ex. Transports Martin">'
+    + '<label class="field-label" for="fp-nc-email" style="margin-top:.9rem">E-mail de son administrateur</label><input class="field-input" id="fp-nc-email" type="email" autocomplete="off" placeholder="ex. admin@client.fr">'
+    + '<label class="field-label" for="fp-nc-mdp" style="margin-top:.9rem">Mot de passe temporaire</label><input class="field-input" id="fp-nc-mdp" type="text" autocomplete="new-password" placeholder="8 caractères minimum">'
+    + '<div id="fp-nc-err" role="alert" style="display:none;color:#B91C1C;font-size:.84rem;line-height:1.5;margin-top:.9rem"></div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.3rem"><button type="button" class="btn btn-outline" id="fp-nc-annuler" style="flex:1 1 130px;justify-content:center;min-height:44px">Annuler</button>'
+    + '<button type="button" class="btn btn-dark" id="fp-nc-ok" style="flex:1 1 180px;justify-content:center;min-height:44px">Créer la société</button></div></div>';
+  document.body.appendChild(ov);
+  const g = (id) => ov.querySelector('#fp-nc-' + id), avant = document.activeElement;
+  let creee = null, occupe = false;
+  const dire = (m, champ) => { g('err').textContent = m || ''; g('err').style.display = m ? 'block' : 'none'; if (champ) g(champ).focus(); };
+  const travailler = (v) => { occupe = v; ['nom', 'email', 'mdp', 'ok', 'annuler', 'x'].forEach((k) => { g(k).disabled = v || (k === 'nom' && !!creee); }); g('ok').textContent = v ? 'Création…' : (creee ? 'Créer le compte' : 'Créer la société'); };
+  const fermer = () => { if (occupe) return; document.removeEventListener('keydown', clavier, true); ov.remove(); try { avant && avant.focus(); } catch (e) {} fini(creee); };
+  const ouvrir = () => {
+    FP.setActiveSociete(creee);
+    try { sessionStorage.setItem('fp_onboard_new', creee); } catch (e) {}
+    location.href = (location.pathname.includes('/pages/') ? '' : 'pages/') + 'parametres.html';
+  };
+  const valider = async () => {
+    if (occupe) return;
+    const nom = FP.societes._nom(g('nom').value), email = g('email').value.trim(), mdp = g('mdp').value.trim();
+    if (!nom) return dire('Indique le nom de la société.', 'nom');
+    if (!/^\S+@\S+\.\S+$/.test(email)) return dire('Indique l\'adresse e-mail de son administrateur.', 'email');
+    if (mdp.length < 8) return dire('Le mot de passe doit faire au moins 8 caractères.', 'mdp');
+    dire(''); travailler(true);
+    try {
+      if (!creee) {
+        const r = await FP.societes.creer(nom);
+        if (r.existe && !r.archivee) { travailler(false); return dire('« ' + r.existe + ' » existe déjà : choisis un autre nom.', 'nom'); }
+        if (r.existe) {
+          if (!(await FP.confirm('« ' + r.existe + ' » existait déjà et a été supprimée.\n\nLa rouvrir avec ses données et ses réglages d\'avant ?', { okText: 'Rouvrir', danger: false }))) { travailler(false); return; }
+          await FP.societes.reactiver(r.existe);
+        }
+        creee = r.nom || r.existe; g('nom').value = creee;
+      }
+      const c = await FP.gestionComptes({ action: 'create', email, password: mdp, acces: 'admin', societe: creee });
+      if (c.error) {
+        travailler(false); g('annuler').textContent = 'Ouvrir sans ce compte';
+        return dire('« ' + creee + ' » est créée, mais pas le compte : ' + c.error, 'email');
+      }
+      ouvrir();
+    } catch (e) { travailler(false); dire((e && e.message) || 'La création n\'a pas abouti. Réessaie.'); }
+  };
+  const clavier = (e) => {
+    if (document.querySelector('.fp-dlg-backdrop')) return;            // une confirmation est ouverte par-dessus
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fermer(); }
+    else if (e.key === 'Enter' && e.target.matches && e.target.matches('#fp-nouveau-client-modal input')) { e.preventDefault(); valider(); }
+  };
+  document.addEventListener('keydown', clavier, true);
+  g('ok').onclick = valider; g('x').onclick = fermer;
+  g('annuler').onclick = () => (creee ? ouvrir() : fermer());
+  setTimeout(() => { try { g('nom').focus(); } catch (e) {} }, 50);
+});
+// CEO : liste rafraîchie à chaque ouverture de page (« Mes sociétés » s'en charge elle-même). Société ouverte mais
+// supprimée ailleurs → on le dit et on sort.
 document.addEventListener('DOMContentLoaded', () => {
-  if (!FP.supabase || !FP.dbReady || window.__fpChargement) return;
+  if (!FP.supabase || !FP.dbReady || window.__fpChargement || /mes-societes\.html$/.test(location.pathname)) return;
   FP.dbReady.then(async () => {
     if (!FP.isSuperAdmin()) return;
     try {
       const L = await FP.societes.charger(), s = FP.activeSociete();
       document.dispatchEvent(new CustomEvent('fp:societes', { detail: L }));
-      if (s && !L.includes(s) && !/mes-societes\.html$/.test(location.pathname)) {
+      if (s && !L.includes(s)) {
         await FP.alert('« ' + s + ' » a été supprimée.\n\nChoisis une autre société.', { okText: 'Mes sociétés' });
         FP.setActiveSociete(''); location.href = (location.pathname.includes('/pages/') ? '../' : '') + 'mes-societes.html';
       }

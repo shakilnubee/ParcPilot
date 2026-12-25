@@ -470,24 +470,8 @@
         return;
       }
 
-      // 🔒 MULTI-SOCIÉTÉS : purge des caches liés au tenant/identité du compte PRÉCÉDENT sur ce
-      // navigateur, pour qu'un NOUVEAU CLIENT ne voie jamais (même en flash) les données d'un autre.
-      // (Miroir de FP.purgeTenantCache ; login.html n'inclut pas supabase-client.js → inline.)
-      // ⚠️ UNIQUEMENT si l'identité CHANGE réellement (compte différent de la dernière fois sur CE
-      // navigateur). Sinon (MÊME utilisateur qui se reconnecte) on NE purge PAS : purger à chaque
-      // connexion vidait le cache de réglages (sidebar, logo, libellés…) et pouvait les faire perdre.
-      try {
-        var newUid = (data && data.user && data.user.id) ? data.user.id : '';
-        var prevUid = ''; try { prevUid = localStorage.getItem('fp_last_uid') || ''; } catch (e) {}
-        if (newUid && prevUid && newUid !== prevUid) {
-          var KILL = /^(fp_data_cache|fp_cond_cache|fp_docs_cache|fp_emprunts|fp_ctrl_|auto_flotte_settings|auto_flotte_vehicle_overrides|auto_flotte_leasing_contrats|fp_ulys_conso_done)/;
-          var drop = [];
-          for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && KILL.test(k)) drop.push(k); }
-          drop.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
-          ['fp_profile', 'fp_societe', 'fp_email', 'fp_data_cache'].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
-        }
-        if (newUid) localStorage.setItem('fp_last_uid', newUid);
-      } catch (e) {}
+      // Rien à purger ici : la 1re page ouverte s'en charge AVANT tout affichage si le compte a changé (pp-depart,
+      // window.__fpPurger), quel que soit le chemin d'arrivée — connexion, invitation, mot de passe oublié.
 
       // Enregistre les préférences de mémorisation
       if (rememberMe) {

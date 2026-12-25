@@ -186,8 +186,7 @@
 <script>
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let soc = 'PXP'; try { soc = localStorage.getItem('fp_societe') || 'PXP'; if (soc === '__all__') soc = 'Toutes sociétés'; } catch (e) {}
-  $('ec-soc').textContent = soc;
+  $('ec-soc').textContent = FP.activeSociete();
 
   function metrics() {
     const D = window.FP_DATA || {};
@@ -286,7 +285,8 @@
   clock();
   document.addEventListener('fp:data-ready', render);
   setInterval(clock, 30000);                                // horloge
-  setInterval(() => { if (window.FP && FP.db && FP.supabase) FP.db.loadAll().then(d => { Object.assign(window.FP_DATA, d); render(); }).catch(() => {}); }, 300000); // rafraîchit les données (5 min)
+  // Relit la base toutes les 5 min. Rien de nouveau (pas d'événement) → on redessine quand même : les échéances avancent avec la date.
+  setInterval(() => FP.refreshData().then(change => { if (!change) render(); }), 300000);
 </script>
 <script>
 /* Ambiance particules (constellation) derrière l'affichage TV */

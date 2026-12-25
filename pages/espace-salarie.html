@@ -173,7 +173,6 @@
 
   async function doUpload(fileList) {
     const files = Array.from(fileList || []); if (!files.length || !uploadImmat) return;
-    if (!(window.FP && FP.supabase && FP.uploadScan)) { alert("L'envoi nécessite une connexion internet."); return; }
     let ok = 0;
     for (const f of files) {
       try {
@@ -185,7 +184,7 @@
       } catch (e) { console.error('[espace-salarie upload]', e); }
     }
     render();
-    if (FP.toast) FP.toast(`${ok}/${files.length} fichier(s) transmis`); else alert(`${ok} fichier(s) transmis`);
+    FP.toast(`${ok}/${files.length} fichier(s) transmis`);
   }
 
   $('es-content').addEventListener('click', (e) => {
@@ -193,14 +192,7 @@
     if (up) { uploadImmat = up.dataset.up; const inp = $('es-file'); if (inp) { inp.value = ''; inp.click(); } }
   });
   $('es-file').addEventListener('change', (e) => doUpload(e.target.files));
-  $('es-logout').addEventListener('click', () => {
-    try {
-      if (window.FP && FP.auth && FP.auth.signOut) { FP.auth.signOut(); }
-      localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token');
-      localStorage.removeItem('fp_remember_me'); sessionStorage.removeItem('fp_session_alive');
-    } catch (e) {}
-    location.replace('../login.html');
-  });
+  $('es-logout').addEventListener('click', () => FP.auth.signOut());   // envoie ce qui attend, efface les données du compte, puis va à la connexion
 
   render();
   loadDocs();

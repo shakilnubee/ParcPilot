@@ -485,13 +485,10 @@
   const state = { search: '', voirTout: false, statut: 'all', sortKey: 'date', sortDir: 'desc', du: '', au: '' };
   const EMP_LIMIT = 15;
 
-  // ---- Stockage : Supabase si dispo, sinon localStorage ----
-  // Cache local PAR SOCIÉTÉ (sinon les emprunts d'une société s'afficheraient sur une autre)
+  // ---- Emprunts : copie locale PAR SOCIÉTÉ (affichage immédiat), rafraîchie depuis la base ----
   const LS = 'fp_emprunts_' + FP.activeSociete();
   let cache = [];
-  const dbOn = () => !!(window.FP && FP.db && FP.supabase);
-  const lsGet = () => { try { return JSON.parse(localStorage.getItem(LS) || '[]'); } catch { return []; } };
-  const lsSet = () => localStorage.setItem(LS, JSON.stringify(cache));
+  const lsSet = () => { try { localStorage.setItem(LS, JSON.stringify(cache)); } catch (e) {} };
   function escapeHtml(s){ return (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
   // Tri utilisateur de la liste des emprunts (contrôlé par le select #emp-sort-key + le bouton de sens).
@@ -510,17 +507,12 @@
     cache.sort((a, b) => `${b.dateEmprunt||''} ${b.heureEmprunt||''}`.localeCompare(`${a.dateEmprunt||''} ${a.heureEmprunt||''}`));
   }
   function load() {
-    // 1) Affichage INSTANTANÉ depuis le cache local (évite la page vide pendant la requête réseau)
-    const local = lsGet();
-    if (local.length) { cache = local; sortCache(); render(); }
-    // 2) Rafraîchit depuis Supabase, puis met le cache local à jour (pour le prochain affichage instantané)
-    if (dbOn()) {
-      FP.db.select('emprunts').then(r => {
-        if (!r.error) { cache = r.data || []; lsSet(); }
-        else if (!cache.length) { cache = local; }
-        sortCache(); render();
-      });
-    } else if (!cache.length) { cache = local; sortCache(); render(); }
+    try { cache = JSON.parse(localStorage.getItem(LS)) || cache; } catch (e) {}
+    if (cache.length) { sortCache(); render(); }
+    FP.db.select('emprunts').then(r => {
+      if (!r.error) { cache = FP.persist.applyTo({ emprunts: r.data }).emprunts; lsSet(); }   // + les saisies pas encore envoyées
+      sortCache(); render();
+    });
   }
 
   function vehLabel(immat) {
@@ -537,7 +529,7 @@
   // Renvoie les véhicules prêtables : ceux cochés OU appartenant à un groupe coché. Rien coché = tous.
   function empDispoVehs() {
     // ⚠️ Un véhicule SORTI de flotte (vendu/cédé/restitué/HS/archivé → FP.horsFlotte) n'est JAMAIS prêtable,
-    // même s'il est encore rangé dans le groupe « À vendre » (bug vécu : GP-232-WF, vendu, proposé à l'emprunt).
+    // même s'il est encore rangé dans le groupe « À vendre ».
     // ⚠️ FP.horsFlotte ≠ « à vendre » : un véhicule « à vendre » est encore possédé → il reste prêtable.
     const all = (data.vehicules || []).filter(v => !(window.FP && FP.horsFlotte && FP.horsFlotte(v)));
     if (!empHasConfig()) return all;
@@ -552,7 +544,7 @@
     return all.filter(v => c.v.has(v.id) || grps(v).some(g => c.g.has(g)) || (wantAvendre && estAvendre(v)));
   }
 
-  let _vehOpts = [], _empOpts = [];
+  let _vehOpts = [];
   function fillVehSelect() {
     // Véhicules ACTUELLEMENT EN USAGE (emprunt en cours, non rendu) → on ne les propose PAS
     // (ni à la réservation, ni à un nouvel emprunt : ils ne sont pas disponibles).
@@ -562,13 +554,6 @@
     _vehOpts = empDispoVehs().filter(v => !enUsage.has(nrm(v.immat))).slice()
       .sort((a, b) => (a.immat || '').localeCompare(b.immat || ''))
       .map(v => `${v.immat} · ${v.marque} ${v.modele}`);
-    const names = new Set();
-    cache.forEach(e => { if (e.emprunteur) names.add(e.emprunteur.trim()); });
-    (data.vehicules || []).forEach(v => { if (v.chauffeur && v.chauffeur !== '—') names.add(v.chauffeur.trim()); });
-    // ⚠️ FP.DRIVE_CONDUCTEURS = liste de prénoms de salariés PXP (fichier Drive) → NE l'ajouter à
-    // l'autocomplétion QUE pour PXP, sinon une autre société verrait des prénoms PXP suggérés (fuite).
-    if (window.FP && FP.DRIVE_CONDUCTEURS && FP.activeSociete && FP.activeSociete() === 'PXP') FP.DRIVE_CONDUCTEURS.forEach(n => names.add(n.charAt(0).toUpperCase() + n.slice(1)));
-    _empOpts = [...names].filter(Boolean).sort((a, b) => a.localeCompare(b, 'fr'));
   }
   // Menu déroulant personnalisé (aux couleurs de la plateforme) sur un input
   function setupAutocomplete(input, getOptions) {
@@ -745,10 +730,11 @@
   }
 
   // ---- Ajout / Édition ----
-  let editingId = null;
+  let editing = null;   // { id, avant } : emprunt modifié + formulaire tel qu'affiché à l'ouverture
   const frDate = (iso) => { const m = (iso || '').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+  const lireForm = () => ({ vehicule: resolveImmat($('f-vehicule').value), emprunteur: $('f-emprunteur').value.trim(), dateEmprunt: parseFrDate($('f-date').value), heureEmprunt: $('f-heure').value || '' });
   function openNew() {
-    editingId = null;
+    editing = null;
     $('new-title').textContent = 'Nouvel emprunt';
     $('form-new').reset();
     fillVehSelect();
@@ -760,7 +746,6 @@
   }
   function openEdit(id) {
     const e = cache.find(x => x.id === id); if (!e) return;
-    editingId = id;
     $('new-title').textContent = "Modifier l'emprunt";
     $('form-new').reset();
     fillVehSelect();
@@ -769,37 +754,27 @@
     $('f-date').value = (e.dateEmprunt || '').slice(0, 10); // ISO pour <input type="date">
 
     $('f-heure').value = e.heureEmprunt || '';
+    editing = { id, avant: lireForm() };
     $('modal-new').classList.add('open');
   }
   async function addEmprunt(e) {
     e.preventDefault();
-    // Garde-fou multi-sociétés : en vue « Toutes les sociétés », exiger de choisir LA société d'abord
-    // (sinon l'emprunt serait rattaché à PXP par défaut, en silence).
-    if (FP.exigeSocieteChoisie && !FP.exigeSocieteChoisie("d'ajouter un emprunt")) return;
-    const immat = resolveImmat($('f-vehicule').value);
-    const emprunteur = $('f-emprunteur').value.trim();
-    const dateIso = parseFrDate($('f-date').value);
-    if (!immat || !emprunteur || !dateIso) { FP.notifyError('Véhicule, emprunteur et date d\'emprunt sont obligatoires.'); return; }
-    if (editingId) {
-      const obj = cache.find(x => x.id === editingId); if (!obj) { editingId = null; return; }
-      obj.vehicule = immat;
-      obj.emprunteur = emprunteur;
-      obj.dateEmprunt = dateIso;
-      obj.heureEmprunt = $('f-heure').value || '';
-      editingId = null;
+    const saisie = lireForm(), immat = saisie.vehicule;
+    if (!immat || !saisie.emprunteur || !saisie.dateEmprunt) { FP.notifyError('Véhicule, emprunteur et date d\'emprunt sont obligatoires.'); return; }
+    if (editing) {
+      const { id, avant } = editing, obj = cache.find(x => x.id === id);
+      editing = null;
+      if (!obj) return;
       $('modal-new').classList.remove('open');
+      // Seuls les champs changés ici partent : un autre appareil a pu corriger le reste depuis l'ouverture.
+      const champs = Object.fromEntries(Object.entries(saisie).filter(([k, v]) => v !== avant[k]));
+      if (!Object.keys(champs).length) return;
+      Object.assign(obj, champs);
       sortCache(); render();
-      if (dbOn()) FP.persist.upsert('emprunts', obj); lsSet();
+      FP.persist.update('emprunts', id, champs); lsSet();
       return;
     }
-    const obj = {
-      id: 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-      vehicule: immat,
-      emprunteur: emprunteur,
-      dateEmprunt: dateIso,
-      heureEmprunt: $('f-heure').value || '',
-      dateRetour: null, heureRetour: '', renduPar: '',
-    };
+    const obj = { id: FP.nouvelId('E'), ...saisie, dateRetour: null, heureRetour: '', renduPar: '' };
     // Conflit : le véhicule est-il DÉJÀ emprunté (non rendu) ? On avertit (non bloquant).
     const enCours = cache.find(x => FP.immatEq(x.vehicule, immat) && FP.empEnCours && FP.empEnCours(x));
     if (enCours) {
@@ -811,7 +786,7 @@
     cache.unshift(obj);
     $('modal-new').classList.remove('open');
     render();
-    if (dbOn()) FP.persist.insert('emprunts', obj); lsSet();
+    FP.persist.insert('emprunts', obj); lsSet();
   }
 
   // ---- Retour (saisie ou correction) ----
@@ -860,7 +835,7 @@
     e.renduPar = $('ret-par-inconnu').checked ? 'Inconnu' : ($('ret-par').value.trim() || e.emprunteur);
     $('modal-ret').classList.remove('open');
     render();
-    if (dbOn()) FP.persist.upsert('emprunts', e); lsSet();
+    FP.persist.update('emprunts', e.id, { dateRetour: e.dateRetour, heureRetour: e.heureRetour, renduPar: e.renduPar }); lsSet();
   }
 
   async function delEmprunt(id) {
@@ -868,7 +843,7 @@
     const rec = cache.find(x => x.id === id) || null; // capture pour la Corbeille (restaurable)
     cache = cache.filter(x => x.id !== id);
     render();
-    if (dbOn()) FP.persist.delete('emprunts', id, rec || undefined); lsSet();
+    FP.persist.delete('emprunts', id, rec); lsSet();
   }
 
   // ============================================================
@@ -989,7 +964,7 @@
     const r = getResas().find(x => x.id === id); if (!r) return;
     const now = new Date();
     const obj = {
-      id: 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      id: FP.nouvelId('E'),
       vehicule: r.vehicule, emprunteur: r.personne,
       dateEmprunt: todayIso(), heureEmprunt: now.toTimeString().slice(0, 5),
       dateRetour: null, heureRetour: '', renduPar: '',
@@ -997,7 +972,7 @@
     // Anti-doublon : même véhicule + même emprunteur + même date d'emprunt (cf. ajout manuel).
     if (FP.dupe && !(await FP.dupe.confirmAdd('emprunts', obj, cache))) return;
     cache.unshift(obj);
-    if (dbOn()) FP.persist.insert('emprunts', obj); lsSet();
+    FP.persist.insert('emprunts', obj); lsSet();
     saveResas(getResas().filter(x => x.id !== id));
     renderResas(); render();
     if (FP.toast) FP.toast(`Emprunt démarré pour ${r.personne}`);
@@ -1071,11 +1046,11 @@
   if (FP.filterResetButton) FP.filterResetButton($('emp-filters'), { onReset: resetEmpFilters });
   $('btn-new').addEventListener('click', openNew);
   // Ouverture auto du formulaire via ?new=1 (bouton « Ajouter un emprunt » du tableau de bord)
-  if (new URLSearchParams(location.search).get('new')) setTimeout(openNew, 60);
+  if (new URLSearchParams(location.search).get('new')) { history.replaceState(null, '', location.pathname); setTimeout(openNew, 60); }   // une seule fois : pas à chaque rechargement
   $('btn-reserve').addEventListener('click', openResa);
   $('btn-reserve2').addEventListener('click', openResa);
   setupAutocomplete($('r-vehicule'), () => _vehOpts);
-  if (window.FP && FP.conducteurPicker) FP.conducteurPicker($('r-personne')); else setupAutocomplete($('r-personne'), () => _empOpts);
+  FP.conducteurPicker($('r-personne'));
   const closeResa = () => { editingResaId = null; $('modal-resa').classList.remove('open'); };
   $('resa-close').addEventListener('click', closeResa);
   $('resa-cancel').addEventListener('click', closeResa);
@@ -1090,9 +1065,8 @@
   $('emprunt-more').addEventListener('click', e => { if (e.target.closest('#emp-toggle')) { state.voirTout = !state.voirTout; render(); } });
   setupAutocomplete($('f-vehicule'), () => _vehOpts);
   // Emprunteur / rendu par : choisir dans la liste des conducteurs OU créer en tapant (règle projet).
-  if (window.FP && FP.conducteurPicker) { FP.conducteurPicker($('f-emprunteur')); FP.conducteurPicker($('ret-par')); }
-  else { setupAutocomplete($('f-emprunteur'), () => _empOpts); setupAutocomplete($('ret-par'), () => _empOpts); }
-  const closeNew = () => { editingId = null; $('modal-new').classList.remove('open'); };
+  FP.conducteurPicker($('f-emprunteur')); FP.conducteurPicker($('ret-par'));
+  const closeNew = () => { editing = null; $('modal-new').classList.remove('open'); };
   $('new-close').addEventListener('click', closeNew);
   $('new-cancel').addEventListener('click', closeNew);
   // Fermer au clic sur le fond UNIQUEMENT si le clic a commencé ET fini sur le fond
@@ -1293,23 +1267,23 @@
     getRows: () => filteredEmprunts(),   // ⚠️ exporter la LISTE FILTRÉE (recherche + statut + période), pas tout le cache
     onImport: (records) => {
       let added = 0, updated = 0;
-      records.forEach(rec => {
-        if (!rec.id) rec.id = 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-        const i = cache.findIndex(x => x.id === rec.id);
-        if (i >= 0) {
+      records.forEach(({ __line, ...rec }) => {
+        const deja = rec.id && cache.find(x => x.id === rec.id);
+        if (deja) {
           // Mise à jour NON destructive : une case VIDE ne doit pas écraser une valeur existante.
-          Object.keys(rec).forEach(k => { if (k !== 'id' && (rec[k] === '' || rec[k] == null)) delete rec[k]; });
-          cache[i] = { ...cache[i], ...rec }; updated++;
-          if (dbOn()) FP.persist.upsert('emprunts', cache[i]);
+          const champs = Object.fromEntries(Object.entries(rec).filter(([k, v]) => k !== 'id' && v !== '' && v != null));
+          if (!Object.keys(champs).length) return;
+          Object.assign(deja, champs); updated++;
+          FP.persist.update('emprunts', deja.id, champs);
         } else {
+          if (!rec.id) rec.id = FP.nouvelId('E');
           if (!rec.dateEmprunt) rec.dateEmprunt = null;
           if (!rec.dateRetour) rec.dateRetour = null;
           cache.unshift(rec); added++;
-          if (dbOn()) FP.persist.upsert('emprunts', rec);
+          FP.persist.insert('emprunts', rec);   // jamais « upsert » : l'identifiant du fichier peut être celui d'une autre société
         }
-        lsSet();
       });
-      sortCache(); render();
+      lsSet(); sortCache(); render();
       FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour.`);
     },
   });

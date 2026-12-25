@@ -7,12 +7,7 @@
    ============================================================ */
 (function () {
   const FP2 = {};
-  // ⚠️ `data` = le magasin de données LIVE de l'app (mêmes tableaux que window.FP_DATA, mutés en place
-  // par supabase-client). Contrairement aux pages de l'app, pages/scanner.html ne définit PAS de global
-  // `data` → les références `data.factures`/`data.amendes` de l'enregistrement lançaient « data is not
-  // defined » et bloquaient la validation d'une facture/amende. On l'alias donc sur FP_DATA (repli vide).
-  const data = (typeof window !== 'undefined' && window.FP_DATA) ? window.FP_DATA : { vehicules: [], amendes: [], factures: [], conducteurs: [] };
-  try { if (typeof window !== 'undefined' && !window.data) window.data = data; } catch (e) {} // les gardes « window.data && … » passent aussi → cache mémoire synchronisé
+  const data = window.FP_DATA;   // listes de la société de la page (les tableaux partagés par toute l'app)
   const J = a => a.join('\n');
   const esc = s => (window.FP && FP.esc) ? FP.esc(s) : String(s == null ? '' : s);
 
@@ -93,7 +88,7 @@
       ["vin", "N° de serie / chassis (VIN, 17 car. : si present, permet de retrouver le vehicule meme sans la plaque)"],
       ["description", "Nature de l'achat (court)"], ["montantHT", "Total HT"], ["montantTVA", "TVA"], ["montantTTC", "Total TTC"]
     ]},
-    facture_carburant: { label: "Carburant / péages TotalEnergies", cible: "factures", factureType: "carburant", fournisseurDefaut: "TotalEnergies", champs: [
+    facture_carburant: { label: "Carburant / péages", cible: "factures", factureType: "carburant", champs: [
       ["numero", "N° de facture"], ["date", "Date d'emission"], ["fournisseur", "Fournisseur"], ["immat", "Immatriculation / n° de carte (si indique)"],
       ["montantHT", "Total HT"], ["montantTVA", "TVA"], ["montantTTC", "Total TTC (net a payer)"], ["litres", "Litres (si indique)"], ["km", "Kilometrage (si indique)"]
     ]},
@@ -195,7 +190,7 @@
     if (t === 'avis_contravention') { const mi = num(val(model, 'montantMinore')), fo = num(val(model, 'montantForfaitaire')), ma = num(val(model, 'montantMajore')); if (mi == null && fo == null) add('montant_amende_absent', 'moyenne', "Aucun montant minoré/forfaitaire lu — à saisir à la main."); if (ma != null && mi == null && fo == null) add('montant_majore_seul', 'moyenne', "Seul le montant majoré a été lu : ne jamais l'appliquer par défaut, vérifie les dates limites."); }
     // Immatriculation présente dans la flotte ? (info, pas bloquant)
     const immat = val(model, 'immat');
-    if (immat && window.data && Array.isArray(data.vehicules)) { const up = (window.FP && FP.normImmat) ? FP.normImmat(immat) : String(immat).toUpperCase().replace(/[^A-Z0-9]/g, ''); const known = data.vehicules.some(v => ((window.FP && FP.normImmat) ? FP.normImmat(v.immat) : String(v.immat || '').toUpperCase().replace(/[^A-Z0-9]/g, '')) === up);
+    if (immat) { const up = (window.FP && FP.normImmat) ? FP.normImmat(immat) : String(immat).toUpperCase().replace(/[^A-Z0-9]/g, ''); const known = data.vehicules.some(v => ((window.FP && FP.normImmat) ? FP.normImmat(v.immat) : String(v.immat || '').toUpperCase().replace(/[^A-Z0-9]/g, '')) === up);
       if (!known && t !== 'certificat_immatriculation') add('vehicule_inconnu', 'basse', `Le véhicule ${immat} n'est pas (encore) dans la flotte.`);
       if (known && t === 'certificat_immatriculation') add('vehicule_existant', 'basse', `⚠️ Le véhicule ${immat} EXISTE DÉJÀ : on ne fera que compléter ses cases vides — aucune donnée déjà saisie ne sera écrasée. Vérifie bien que la plaque est correcte avant d'enregistrer.`); }
     // Dates : fin < début
@@ -257,17 +252,13 @@
   //  ENREGISTREMENT (après validation humaine) — route vers la bonne table
   // ============================================================
   function societe() { return FP.activeSociete(); }
-  function nextVehId() { let m = 0; try { (data.vehicules || []).forEach(v => { const x = String(v.id || '').match(/(\d+)/); if (x) m = Math.max(m, +x[1]); }); } catch (e) {} return 'V-' + String(m + 1).padStart(3, '0'); }
   function normI(s) { return (window.FP && FP.normImmat) ? FP.normImmat(s) : String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   // Rattachement par immat → helper CANONIQUE (source unique). Repli local si app.js pas encore prêt.
   function findVeh(immat) { try { if (window.FP && FP.vehByImmat) return FP.vehByImmat(immat, data.vehicules || []); if (!immat) return null; const up = normI(immat); return (data.vehicules || []).find(v => normI(v.immat) === up) || null; } catch (e) { return null; } }
   function uid(p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
-  // Garde-fou multi-sociétés (défense en profondeur) : jamais d'enregistrement en vue « Toutes les sociétés ».
-  function bloqueSiToutesSocietes() { if (window.FP && FP.estVueToutesSocietes && FP.estVueToutesSocietes()) throw new Error("Choisis d'abord la société du client (tu es sur « Toutes les sociétés ») avant d'enregistrer."); }
   // Lit les valeurs éditées depuis l'UI (map champ->valeur) fusionnées avec le modèle.
   FP2.save = async function (model, edited) {
-    bloqueSiToutesSocietes();
     const g = k => (edited && Object.prototype.hasOwnProperty.call(edited, k)) ? edited[k] : val(model, k);
     const t = normType(model.type_document);
     const cible = (schemaFor(t) || {}).cible;
@@ -277,7 +268,7 @@
       const immat = (g('immat') || '').toUpperCase().trim();
       if (!immat) throw new Error("Immatriculation manquante.");
       const existing = findVeh(immat);
-      const rec = existing ? { ...existing } : { id: nextVehId(), immat, statut: 'actif', groupes: ['non-classe'], societe: societe() };
+      const rec = existing ? { ...existing } : { id: FP.nouvelId('V'), immat, statut: 'actif', groupes: ['non-classe'], societe: societe() };
       // ⚠️ RÈGLE : sur un véhicule DÉJÀ existant, on ne fait QUE COMPLÉTER les cases vides — on
       // n'écrase JAMAIS une valeur déjà saisie (sinon un mauvais scan corrompt une fiche existante).
       // Sur un véhicule NEUF, tout est vide → tout est rempli.
@@ -297,15 +288,14 @@
         const kmLu = intv(g('km')); if (kmLu != null && (!(Number(rec.km) > 0) || kmLu >= Number(rec.km))) rec.km = kmLu;
       }
       if (existing) {
-        // ⚠️ SÉCURITÉ DONNÉES : n'envoyer QUE les champs que le scan a réellement changés (diff avec
-        // la copie en mémoire), pas toute la fiche. Sinon, si `existing` venait du snapshot data.js
-        // (chauffeur vidé pour le RGPD), on réécrivait chauffeur='' et on effaçait le conducteur réel.
-        const patch = { id: rec.id };
-        Object.keys(rec).forEach(k => { if (k !== 'id' && rec[k] !== existing[k]) patch[k] = rec[k]; });
-        try { await FP.persist.update('vehicules', rec.id, patch); } catch (e) { try { await FP.persist.upsert('vehicules', patch); } catch (e2) {} }
-        try { if (window.data && Array.isArray(data.vehicules)) { const i = data.vehicules.findIndex(v => v.id === rec.id); if (i >= 0) data.vehicules[i] = rec; } } catch (e) {}
+        // ⚠️ SÉCURITÉ DONNÉES : n'envoyer QUE les champs que le scan a réellement changés, pas toute la fiche :
+        // le reste a pu être modifié entre-temps sur un autre appareil.
+        const patch = {};
+        Object.keys(rec).forEach(k => { if (rec[k] !== existing[k]) patch[k] = rec[k]; });
+        Object.assign(existing, patch);
+        if (Object.keys(patch).length) await FP.persist.update('vehicules', rec.id, patch);
       }
-      else { try { await FP.persist.insert('vehicules', rec); } catch (e) {} try { if (window.data && Array.isArray(data.vehicules)) data.vehicules.push(rec); } catch (e) {} }
+      else { data.vehicules.push(rec); await FP.persist.insert('vehicules', rec); }
       target = { table: 'vehicules', id: rec.id, existing: !!existing };
       // ⚠️ RÈGLE (CLAUDE.md) : un CONTRÔLE TECHNIQUE met à jour les dates du véhicule (ci-dessus) ET doit
       // AUSSI apparaître dans la fiche → section « Documents » (table documents, type controle-technique),
@@ -320,13 +310,12 @@
           const drec = { id: uid('D'), societe: societe(), vehiculeId: rec.id, type: 'controle-technique',
             label: 'Contrôle technique', url: url, driveId: driveId };
           await FP.persist.insert('documents', drec);
-          try { if (window.data && Array.isArray(data.documents)) data.documents.push(drec); } catch (e) {}
         } catch (e) { console.warn('[scan2 CT→document]', e); }
       }
     }
     else if (cible === 'factures') {
       const sc = schemaFor(t) || {};
-      // Sous-type de facture : 'entretien' pour un devis/facture garage, 'carburant' pour TotalEnergies, sinon libre (null).
+      // Sous-type de facture : 'entretien' pour un devis/facture garage, 'carburant' pour une carte carburant, sinon libre (null).
       const factureType = (t === 'facture_entretien') ? 'entretien' : (Object.prototype.hasOwnProperty.call(sc, 'factureType') ? sc.factureType : null);
       // ⚠️ La colonne DB s'appelle `numeroFacture` (→ numero_facture), PAS `numero` : écrire
       // `numero` faisait rejeter tout l'INSERT (facture jamais enregistrée). Plaque normalisée
@@ -335,13 +324,15 @@
       // véhicule même quand la plaque n'a pas été lue mais que le VIN correspond à un véhicule enregistré.
       let _vehImmat = FP.normImmat ? FP.normImmat(g('immat')) : (g('immat') || '').toUpperCase();
       try { if (FP.vehiculeDepuisScan) { const _m = FP.vehiculeDepuisScan({ immat: g('immat'), vin: g('vin'), marque: g('marque'), modele: g('modele') }, data.vehicules || []); if (_m && _m.veh) _vehImmat = FP.normImmat ? FP.normImmat(_m.veh.immat) : (_m.veh.immat || '').toUpperCase(); } } catch (e) {}
-      const rec = { id: uid('F'), societe: societe(), date: g('date') || '', fournisseur: g('fournisseur') || sc.fournisseurDefaut || '', numeroFacture: g('numero') || '',
+      // Fournisseur non lu → vide, à compléter (chez PXP, une carte carburant est toujours TotalEnergies).
+      const fournisseur = g('fournisseur') || (factureType === 'carburant' && societe() === 'PXP' ? 'TotalEnergies' : '');
+      const rec = { id: uid('F'), societe: societe(), date: g('date') || '', fournisseur, numeroFacture: g('numero') || '',
         montantHT: num(g('montantHT')), montantTVA: num(g('montantTVA')), montantTTC: num(g('montantTTC')),
         vehiculeImmat: _vehImmat, km: intv(g('km')), description: g('description') || '', type: factureType,
         fileId: model._fileUrl || null };  // PDF scanné rattaché → bouton « Voir » sur la fiche facture
       // Anti-doublon central (règle plateforme) : n° + TTC, sinon fournisseur+TTC+date.
       if (FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('factures', rec, data.factures || []))) return { table: 'factures', id: null, annule: true };
-      await FP.persist.insert('factures', rec); try { if (window.data && Array.isArray(data.factures)) data.factures.push(rec); } catch (e) {}
+      data.factures.push(rec); await FP.persist.insert('factures', rec);
       // Propager le km (et dernière révision / pneus) à la fiche véhicule — MÊME helper canonique que
       // la page Factures (km à la hausse uniquement, persiste tout seul). Sans ça, un km lu sur la
       // facture n'arrivait jamais dans la fiche véhicule.
@@ -358,12 +349,12 @@
       // Anti-doublon (règle plateforme) : un sinistre n'a ni n° ni fournisseur, donc la règle
       // générique « factures » ne le rattrape pas → contrôle dédié : même véhicule + même date +
       // (même TTC ou même description). Évite de recréer le même constat à chaque re-scan.
-      const _dupSin = (window.data && Array.isArray(data.factures) ? data.factures : []).find(f => f && (f.type || '').toLowerCase() === 'sinistre'
+      const _dupSin = data.factures.find(f => f && (f.type || '').toLowerCase() === 'sinistre'
         && (FP.normImmat ? FP.normImmat(f.vehiculeImmat) : f.vehiculeImmat) === rec.vehiculeImmat
         && (f.date || '') === (rec.date || '')
         && ((rec.montantTTC != null && f.montantTTC != null && Math.abs((+f.montantTTC) - (+rec.montantTTC)) <= 0.02) || String(f.description || '') === String(rec.description || '')));
       if (_dupSin && FP.confirm && !(await FP.confirm('Un sinistre identique semble déjà exister (même véhicule, même date). L\'ajouter quand même ?'))) return { table: 'factures', id: null, annule: true };
-      await FP.persist.insert('factures', rec); try { if (window.data && Array.isArray(data.factures)) data.factures.push(rec); } catch (e) {}
+      data.factures.push(rec); await FP.persist.insert('factures', rec);
       // Statut de remboursement par défaut = « en attente » (comme l'import sinistre de la page Sinistres)
       // → l'incident est compté dans le suivi « en attente de remboursement » dès sa création.
       try { const s = FP.settings.get(); s.sinistreStatut = (s.sinistreStatut && typeof s.sinistreStatut === 'object') ? s.sinistreStatut : {}; if (!s.sinistreStatut[rec.id]) { s.sinistreStatut[rec.id] = 'attente'; FP.settings.save(s); } } catch (e) {}
@@ -409,7 +400,7 @@
           if (dj) { const okDup = FP.confirm ? await FP.confirm('Une amende identique (même conducteur, date et montant) existe déjà. L\'ajouter quand même ?') : true; if (!okDup) return { table: 'amendes', id: null, annule: true }; }
         } catch (e) {}
       }
-      await FP.persist.insert('amendes', rec); try { if (window.data && Array.isArray(data.amendes)) data.amendes.push(rec); } catch (e) {}
+      data.amendes.push(rec); await FP.persist.insert('amendes', rec);
       // Ventilation lue par l'IA → réglages société (pas de colonne DB), pour ne rien perdre.
       try { if (FP.setAmendeMontants) FP.setAmendeMontants(rec.id, { montantMinore: mi, montantForfaitaire: fo, montantMajore: num(g('montantMajore')), dateLimiteMinore: g('dateLimiteMinore') || g('dateLimite') || '', dateLimiteForfaitaire: g('dateLimiteForfaitaire') || '' }); } catch (e) {}
       target = { table: 'amendes', id: rec.id };
@@ -422,18 +413,11 @@
       const prenom = g('prenom') || '', nom = g('nom') || '';
       const name = [prenom, nom].filter(Boolean).join(' ').trim() || nom || prenom;
       if (!name) throw new Error("Nom du conducteur manquant.");
-      let cond = null;
-      try { cond = (FP.conducteurs && FP.conducteurs.find) ? FP.conducteurs.find(name) : null; } catch (e) {}
-      if (!cond) {
-        const info = { name, prenom, nom };
-        if (t === 'permis_conduire') { info.permisNumero = g('numeroPermis') || null; info.permisType = Array.isArray(g('categories')) ? g('categories').join(', ') : (g('categories') || null); }
-        try { cond = await FP.conducteurs.create(info); } catch (e) {}
-      }
-      const key = cond ? cond.key : (FP.normPrenom ? FP.normPrenom(name) : name.toLowerCase().replace(/\s+/g, '-'));
+      const cond = FP.conducteurs.find(name) || await FP.conducteurs.create({ name, prenom, nom });
       // Champs additionnels du permis / de la pièce d'identité — ne remplir que les cases vides
       // (colonnes réelles : permisNumero, permisType, permisObtention, permisExpiration, dateNaissance).
       const patch = {};
-      const setIfEmpty = (k, v) => { if (v == null || v === '') return; if (!cond || cond[k] == null || cond[k] === '') patch[k] = v; };
+      const setIfEmpty = (k, v) => { if (v == null || v === '') return; if (cond[k] == null || cond[k] === '') patch[k] = v; };
       if (t === 'permis_conduire') {
         setIfEmpty('permisNumero', g('numeroPermis')); setIfEmpty('permisObtention', g('dateDelivrance'));
         setIfEmpty('permisExpiration', g('dateExpirationTitre'));
@@ -445,8 +429,8 @@
         const cni = [g('numeroPiece') && ('CNI/titre n° ' + g('numeroPiece')), g('dateExpirationTitre') && ('exp. ' + g('dateExpirationTitre'))].filter(Boolean).join(' · ');
         if (cni) setIfEmpty('note', cni);
       }
-      if (Object.keys(patch).length) { try { await FP.persist.upsert('conducteurs', { key, ...patch }); if (cond) Object.assign(cond, patch); } catch (e) {} }
-      target = { table: 'conducteurs', id: key };
+      if (Object.keys(patch).length) { Object.assign(cond, patch); await FP.persist.update('conducteurs', cond.key, patch); }
+      target = { table: 'conducteurs', id: cond.key };
     }
     else if (cible === 'leasing') {
       const rec = { conducteur: '', immat: (g('immat') || '').toUpperCase(), marque: g('marque') || '', modele: g('modele') || '',
@@ -505,20 +489,19 @@
   // Enregistrement d'un relevé Ulys lu précisément (facture type 'peage' + détail ulys_conso) —
   // MÊME logique/format que l'import de la page Factures (via FP.ulys.*).
   FP2.saveUlys = async function (model) {
-    bloqueSiToutesSocietes();
     if (!(model && model._ulys && window.FP && FP.ulys)) throw new Error("Aucun relevé Ulys à enregistrer.");
     const soc = societe(); let okF = 0, okC = 0, firstId = null;
     for (const p of (model._ulys.fac || [])) {
       const _prevU = (data.factures || []).find(x => x.id === ('ULYS-' + p.numero));
       const rec = FP.ulys.factureRecord(p, _prevU); // ré-import : préserve l'affectation manuelle du véhicule
-      try { const i = (data.factures || []).findIndex(x => x.id === rec.id); if (i >= 0) data.factures[i] = rec; else if (window.data && Array.isArray(data.factures)) data.factures.push(rec); } catch (e) {}
-      try { await FP.persist.upsert('factures', rec); okF++; } catch (e) { console.error('[scan2 ulys facture]', e); }
+      const i = data.factures.findIndex(x => x.id === rec.id); if (i >= 0) data.factures[i] = rec; else data.factures.push(rec);
+      if (await FP.persist.upsert('factures', rec) !== false) okF++;
       if (!firstId) firstId = rec.id;
     }
     for (const c of (model._ulys.rows || [])) {
       if (c.ttc == null) continue;
       const row = FP.ulys.consoRecord(c, soc);
-      try { await FP.persist.upsert('ulys_conso', row); okC++; } catch (e) { console.error('[scan2 ulys conso]', e); }
+      if (await FP.persist.upsert('ulys_conso', row) !== false) okC++;
     }
     const target = { table: 'factures', id: firstId };
     try {

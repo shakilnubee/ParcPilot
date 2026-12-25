@@ -284,7 +284,7 @@
       const GARAGE_PROMPT = [
         "Lis ce document : c'est la FICHE / le PAPIER A EN-TETE / le BON DE RENDEZ-VOUS d'un GARAGE ou CONCESSIONNAIRE automobile. Redresse mentalement l'image si elle est de travers.",
         "Renvoie UNIQUEMENT un objet JSON valide, sans texte autour (null si absent) :",
-        "nom : la RAISON SOCIALE ou l'ENSEIGNE du garage/concession (ex. 'BYD Enghien-les-Bains', 'Garage Dupont', 'Renault Nation').",
+        "nom : la RAISON SOCIALE ou l'ENSEIGNE du garage/concession (ex. 'Garage Dupont', 'Concession Exemple').",
         "adresse : l'adresse postale complète du garage (rue, code postal, ville).",
         "email : l'adresse e-mail de contact du garage.",
         "tel : le numero de telephone du garage (format tel quel).",
@@ -324,37 +324,39 @@
         });
         if(pdfFile) pdfFile.addEventListener('change', async (e)=>{
           const f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f||!_pdfTarget) return;
-          const g=FP.getPrestataires().find(x=>x&&x.id===_pdfTarget); if(!g) return;
-          // Le garage était-il VIDE avant l'upload ? (sert à l'anti-doublon : un garage vide rempli par l'IA
-          // avec le nom d'un garage DÉJÀ enregistré ne doit pas créer un doublon.)
-          const wasEmpty = !((g.nom||'').trim() || (g.email||'').trim() || (g.tel||'').trim() || (g.adresse||'').trim());
+          // Relu après chaque attente : pendant l'envoi ou la lecture, le garage a pu être modifié ou supprimé.
+          const id=_pdfTarget, garage=()=>FP.getPrestataires().find(x=>x&&x.id===id);
+          if(!garage()) return;
           status('⏳ Envoi du document…');   // retour immédiat (un PDF/photo met quelques secondes)
           let url=null, upErr='';
-          try{ url=await FP.uploadScan(f,'garages',{name:(g.nom||'garage')+'-'+(f.name||'doc').replace(/\.[^.]+$/,'')}); }catch(err){ upErr=(err&&(err.message||err))||''; }
+          try{ url=await FP.uploadScan(f,'garages',{name:(garage().nom||'garage')+'-'+(f.name||'doc').replace(/\.[^.]+$/,'')}); }catch(err){ upErr=(err&&(err.message||err))||''; }
           if(!url){ const msg='❌ Le document n\'a pas pu être envoyé'+(upErr?(' ('+upErr+')'):'')+' — réessaie.'; if(FP.notifyError) FP.notifyError(msg); try{ const s=document.getElementById('garages-status'); if(s){ s.textContent=msg; s.style.color='#dc2626'; } }catch(_){ } return; }
-          g.pdfUrl=url; g.pdfName=f.name||'garage.pdf'; FP.savePrestataire(g); renderRows(); status('✓ PDF joint');
+          if(!garage()) return;
+          const pdf={ pdfUrl:url, pdfName:f.name||'garage.pdf' };
+          FP.savePrestataire({ id, ...pdf }); renderRows(); status('✓ PDF joint');
           // 🤖 Lecture IA du PDF → remplit les champs VIDES (nom/adresse/email/tel).
           try{
             if(FP.scanIA){
               status('🔎 Lecture du PDF par l\'IA…');
               const fields=await FP.scanIA(f,'garage',GARAGE_PROMPT,{maxTokens:700});
+              const g=garage(); if(!g) return;
               if(fields){
+                const champs=['nom','adresse','email','tel'], vide=k=>!String(g[k]||'').trim();
                 // 🚫 ANTI-DOUBLON : si l'IA lit le nom d'un garage DÉJÀ enregistré (autre fiche) et que CE garage
-                // était vide (fiche créée à blanc) → on rattache le document au garage EXISTANT et on supprime la
+                // est vide (fiche créée à blanc) → on rattache le document au garage EXISTANT et on supprime la
                 // fiche vide, au lieu de créer un deuxième garage identique.
                 const norm=s=>String(s||'').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
                 const readNom=(fields.nom||'').trim();
-                const exist=readNom?FP.getPrestataires().find(p=>p&&p.id!==g.id&&norm(p.nom)===norm(readNom)):null;
-                if(exist && wasEmpty){
-                  exist.pdfUrl=url; exist.pdfName=g.pdfName; FP.savePrestataire(exist);
-                  FP.deletePrestataire(g.id);
+                const exist=readNom?FP.getPrestataires().find(p=>p&&p.id!==id&&norm(p.nom)===norm(readNom)):null;
+                if(exist && champs.every(vide)){
+                  FP.savePrestataire({ id:exist.id, ...pdf });
+                  FP.deletePrestataire(id);
                   renderRows(); renderMarques(); renderVehicules();
                   status('✓ Ce garage était déjà enregistré — document joint au garage existant (doublon évité).');
                   return;
                 }
-                let n=0; const fill=(k,val)=>{ if(val&&String(val).trim()&&(!g[k]||!String(g[k]).trim())){ g[k]=String(val).trim(); n++; } };
-                fill('nom',fields.nom); fill('adresse',fields.adresse); fill('email',fields.email); fill('tel',fields.tel);
-                if(n){ FP.savePrestataire(g); renderRows(); renderMarques(); renderVehicules(); status('✓ PDF lu par l\'IA — '+n+' champ(s) rempli(s)'); }
+                const lus=champs.filter(k=>vide(k)&&fields[k]&&String(fields[k]).trim()), n=lus.length;
+                if(n){ FP.savePrestataire({ id, ...Object.fromEntries(lus.map(k=>[k,String(fields[k]).trim()])) }); renderRows(); renderMarques(); renderVehicules(); status('✓ PDF lu par l\'IA — '+n+' champ(s) rempli(s)'); }
                 else status('✓ PDF joint (rien à remplir — champs déjà saisis).');
               } else status('✓ PDF joint (lecture IA indisponible).');
             }
@@ -814,7 +816,7 @@
     const late = items.filter(x => (x.ri.kmRestant != null && x.ri.kmRestant <= 0) || (x.ri.joursRestant != null && x.ri.joursRestant <= 0)).length;
     { const a = $('kpi-rev'); if (a) a.textContent = Math.max(0, items.length - late); const b = $('kpi-rev-retard'); if (b) b.textContent = late; }
     { const btn = $('rev-prevenir-all'); if (btn) btn.style.display = late > 0 ? '' : 'none'; }
-    if (!items.length) { box.innerHTML = '<div class="text-sm text-slate-400" style="grid-column:1/-1">Aucune révision à prévoir pour le moment. ✅</div>'; $('rev-summary').textContent = ''; return; }
+    if (!items.length) { box.innerHTML = '<div class="text-sm text-slate-400" style="grid-column:1/-1">' + ((data.vehicules || []).length ? 'Aucune révision à prévoir pour le moment. ✅' : 'Aucun véhicule enregistré pour le moment.') + '</div>'; $('rev-summary').textContent = ''; return; }
     box.innerHTML = items.slice(0, 9).map(({ v, ri }) => {
       const overdue = (ri.kmRestant != null && ri.kmRestant <= 0) || (ri.joursRestant != null && ri.joursRestant <= 0);
       const cls = overdue ? 'danger' : 'warn';
@@ -1446,7 +1448,7 @@
   { const sel = $('podium-year'); if (sel) sel.addEventListener('change', renderPodium); }
   // Graphiques (Chart.js en différé) dessinés dès qu'il est prêt, sans bloquer l'affichage
   if (typeof Chart === 'undefined') window.addEventListener('DOMContentLoaded', () => { try { renderCharts(); } catch (e) {} });
-  // Rafraîchit quand Supabase a chargé (sinon on reste sur le cache data.js)
+  // Rafraîchit quand la base a répondu (d'ici là, l'écran montre la copie locale)
   document.addEventListener('fp:data-ready', () => {
     interventions = allInterventions();
     rebuildVehFilter(); rebuildAnneeFilter();
@@ -1461,27 +1463,23 @@
   (function openRdvFromGmail() {
     const avId = new URLSearchParams(location.search).get('gmailrdv');
     if (!avId) return;
-    let info = FP.mailTransmis('fp_gmailrdv');
+    const info = FP.mailTransmis('fp_gmailrdv');
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailrdv'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     if (!info || info.avId !== avId || !info.plaque) { cleanUrl(); return; }
     try { sessionStorage.removeItem('fp_gmailrdv'); } catch (e) {}
-    const markApplique = () => {
-      try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {}
-      if (FP.toast) FP.toast('✓ RDV enregistré — mail marqué traité.');
+    const markApplique = async () => {
+      const ok = await FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() });
+      if (ok !== false) FP.toast('✓ RDV enregistré — mail marqué traité.');
     };
-    const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const run = () => {
-      const v = (window.FP && FP.vehByImmat) ? FP.vehByImmat(info.plaque)
-        : (data.vehicules || []).find(x => x && norm(x.immat) === norm(info.plaque));
+    FP.quandBaseLue(() => {
+      const v = FP.vehByImmat(info.plaque);
       cleanUrl();
       if (!v) { try { FP.notifyError('Véhicule ' + info.plaque + ' introuvable dans cette société — impossible d’ouvrir le RDV.'); } catch (e) {} return; }
       // Ouvre le formulaire « Enregistrer le RDV » prérempli (parcours manuel). Annulation : l'utilisateur
       // clique « Annuler le RDV ». Dans les deux cas, le mail n'est marqué traité qu'après l'action (onDone).
       try { enregistrerRdvRevision(v.id, { date: info.date || '', heure: info.heure || '', garage: info.garage || '', onDone: markApplique }); }
       catch (e) { try { FP.notifyError('Impossible d’ouvrir le formulaire de RDV.'); } catch (_) {} }
-    };
-    if (window.FP && data && Array.isArray(data.vehicules) && data.vehicules.length) run();
-    else document.addEventListener('fp:data-ready', run, { once: true });
+    });
   })();
 </script>
 </body>

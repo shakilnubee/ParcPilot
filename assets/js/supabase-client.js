@@ -242,10 +242,11 @@
   // ===== Multi-sociétés (étiquette « societe » par ligne) =====
   // Lignes d'avant le multi-sociétés : sans étiquette = PXP, la seule société d'alors (même règle que la base :
   // COALESCE(societe, 'PXP')). Ce n'est PAS une société de secours : on n'enregistre plus jamais de ligne sans étiquette.
-  FP.societeDe = (ligne) => (ligne && ligne.societe) || 'PXP';
+  const HISTORIQUE = 'PXP';
+  FP.societeDe = (ligne) => (ligne && ligne.societe) || HISTORIQUE;
   // Lignes de la société de la page. Le filtre est posé DANS LA REQUÊTE : le CEO a le droit de lire (et d'écrire) dans
   // toutes les sociétés, la base seule ne l'arrêterait pas. Vaut aussi pour les modifications et les suppressions.
-  FP.deLaSociete = (q) => SOC === 'PXP' ? q.or('societe.is.null,societe.eq.PXP') : q.eq('societe', SOC);
+  FP.deLaSociete = (q) => SOC === HISTORIQUE ? q.or('societe.is.null,societe.eq.' + SOC) : q.eq('societe', SOC);
   const surLaSociete = (table, q) => table === 'app_settings' ? q : FP.deLaSociete(q);
   // Deuxième barrière, à la réception.
   function filterSociete(rows) { return SOC ? (rows || []).filter((r) => FP.societeDe(r) === SOC) : []; }
@@ -254,7 +255,7 @@
   // (la première : ses lignes existent déjà), la base reçoit « identifiant@société ». L'application ne voit jamais ce
   // suffixe : il est posé et retiré ICI, nulle part ailleurs.
   const ID_FABRIQUE = new Set(['conducteurs', 'factures', 'total_conso', 'total_conso_tx', 'ulys_conso']);
-  const suffixe = (table, soc) => (ID_FABRIQUE.has(table) && soc && soc !== 'PXP') ? '@' + soc : '';
+  const suffixe = (table, soc) => (ID_FABRIQUE.has(table) && soc && soc !== HISTORIQUE) ? '@' + soc : '';
   const idBase = (table, id, soc) => { const x = suffixe(table, soc || SOC); return (x && id != null && !String(id).endsWith(x)) ? id + x : id; };
   const pourAppli = (table, ligne) => {
     const x = suffixe(table, SOC), cle = pkColumn(table);

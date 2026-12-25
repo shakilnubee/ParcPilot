@@ -341,7 +341,7 @@
         <summary>Comment ça marche — rattacher la conso au bon conducteur</summary>
         <div class="help-body">
           Chaque n° <b>rattache automatiquement</b> la conso au bon conducteur (par numéro, pas par nom). C'est la <b>même donnée</b> que la fiche conducteur / la fiche véhicule : la modifier ici la change <b>partout</b>. Vider un champ enlève le lien mais ne supprime pas la conso déjà enregistrée.<br>
-          <span class="text-slate-500">Une colonne par <b>prestataire</b>. Un autre fournisseur de carte carburant ou de badge péage que Total / Ulys ? Clique <b>« ➕ Prestataire »</b> : ça crée son <b>sous-onglet</b> ci-dessus <b>et</b> une colonne ici (donc une zone à remplir sur chaque fiche conducteur).</span><br>
+          <span class="text-slate-500">Une colonne par <b>prestataire</b>. Il manque un fournisseur de carte carburant ou de badge péage ? Clique <b>« ➕ Prestataire »</b> : ça crée son <b>sous-onglet</b> ci-dessus <b>et</b> une colonne ici (donc une zone à remplir sur chaque fiche conducteur).</span><br>
           <span class="text-slate-500">🔒 Les champs sont <b>verrouillés</b> pour éviter les modifications par erreur : <b>double-clique</b> dessus (ou clique le crayon <b>✏️</b>) pour modifier. Ils se re-verrouillent tout seuls dès que tu quittes le champ.</span>
         </div>
       </details>
@@ -378,7 +378,7 @@
   lucide.createIcons();
   const data = window.FP_DATA;
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+  const esc = FP.esc;
   // ⚠️ Contrôle = suivi financier → montants EXACTS (2 décimales), jamais arrondis à l'euro entier
   // (FP.euro arrondit ; on utilise FP.euroPrecis). Sinon 95,48 € s'affiche « 96 € » → chiffres faux.
   const euro = (n) => (n == null ? '—' : (FP.euroPrecis ? FP.euroPrecis(n) : (FP.euro ? FP.euro(n) : Number(n).toFixed(2).replace('.', ',') + ' €')));
@@ -431,10 +431,12 @@
   }
   // Repli iframe paresseux (identique à _lazyFrame de switchTab, mais accessible hors de sa portée).
   function _flLazyFrame(id, url){ const f = $(id); if (!f || f.src) return; const go = () => { if (!f.src) f.src = url; }; (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1200 }) : setTimeout(go, 250)); }
-  function switchTab(name){
+  // `choisi` = demandé par l'utilisateur (clic, lien ?tab=) → la page rouvrira dessus. Une réouverture automatique, elle,
+  // n'enregistre rien : elle remettrait un ancien choix à la place de celui fait entre-temps sur un autre appareil.
+  function switchTab(name, choisi){
     const names = tabNames(); if (names.indexOf(name) < 0) name = 'controle';
     _tab = name;
-    if (FP.lastTab) FP.lastTab.set('controle', name); // rouvre sur ce sous-onglet la prochaine fois
+    if (choisi) FP.lastTab.set('controle', name);
     names.forEach(k => { const pane = $('pane-' + k); if (pane) pane.classList.toggle('hidden', k !== name); });
     names.forEach(k => { const b = $('tab-' + k); if (b) { b.classList.toggle('active', k === name); b.setAttribute('aria-selected', k === name ? 'true' : 'false'); } });
     // Total Fleet / Ulys : NATIFS via le module partagé (fleet-views.js), chargé À LA DEMANDE
@@ -465,7 +467,7 @@
       const b = document.createElement('button');
       b.type = 'button'; b.id = 'tab-' + p.id; b.className = 'ctrl-tab'; b.setAttribute('data-presta-tab', p.id);
       b.innerHTML = '<i data-lucide="' + (p.type === 'peage' ? 'route' : 'fuel') + '"></i> ' + esc(p.nom) + ' <span class="sub">' + (p.type === 'peage' ? 'péages' : 'carburant') + '</span>';
-      b.addEventListener('click', () => switchTab(p.id));
+      b.addEventListener('click', () => switchTab(p.id, true));
       bar.insertBefore(b, before);
       const pane = document.createElement('div'); pane.id = 'pane-' + p.id; pane.className = 'hidden'; pane.setAttribute('data-presta-pane', p.id);
       host.appendChild(pane);
@@ -487,30 +489,22 @@
     return (window.FP_DATA.factures || []).filter(f => f.source === 'presta-' + p.id || (() => { const fo = _prestaNorm(f.fournisseur); return pn && fo && (fo.includes(pn) || pn.includes(fo)); })())
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   }
-  async function _loadPrestaTx(p, facnums) {
-    // ⚠️ select('*') (et non une liste figée) : résilient à la migration litres/montant_ht/montant_tva —
-    // fonctionne AVANT (colonnes absentes → undefined → null) ET APRÈS son application en prod.
-    let rows = [];
-    try {
-      if (FP.selectAllPaged) { const r = await FP.selectAllPaged('total_conso_tx', null, 'id', '*'); rows = (r && r.data) || []; }
-      else if (FP.supabase) { const r = await FP.supabase.from('total_conso_tx').select('*'); rows = (r && r.data) || []; }
-    } catch (e) {}
-    const soc = (FP.activeSociete && FP.activeSociete() !== '__all__') ? FP.activeSociete() : null;
+  async function _loadPrestaTx(facnums) {
     const n = (x) => (x != null && isFinite(Number(x))) ? Number(x) : null;
-    rows = rows.filter(r => !soc || !r.societe || r.societe === soc).map(r => ({
+    const { data } = await FP.selectAllPaged('total_conso_tx');
+    return FP.dedupeConsoTx(data.map(r => ({
       id: r.id, facnum: String(r.facnum || ''), carte: r.carte || '', conducteur: r.conducteur || '', plaque: r.plaque || null,
       dateTx: r.date_tx || '', mois: r.mois || String(r.date_tx || '').slice(0, 7), produit: r.produit || '', categorie: r.categorie || '',
       montantTtc: (r.montant_ttc != null ? Number(r.montant_ttc) : 0),
       litres: n(r.litres), montantHt: n(r.montant_ht), montantTva: n(r.montant_tva)
-    })).filter(t => facnums.has(t.facnum));
-    return FP.dedupeConsoTx ? FP.dedupeConsoTx(rows) : rows;
+    })).filter(t => facnums.has(t.facnum)));
   }
   // Conducteur d'une transaction : par N° DE CARTE d'abord (distingue les homonymes), puis repli canonique
   // par NOM (FP.condGroupKey via FP.consoCondId) pour que les VARIANTES de n° de carte d'une même personne
   // (court↔complet, suffixe parasite « 0030 2 », casse) ne l'éclatent pas sur plusieurs lignes.
   function _prestaResolve(p, t) {
     // Rattachement UNIVERSEL par carte/badge (source unique FP.consoResolve) : la carte fait foi via
-    // « Cartes & badges », le tableau affiche le NOM DE LA FICHE PP (le nom du relevé, ex. « CONU », n'est
+    // « Cartes & badges », le tableau affiche le NOM DE LA FICHE PP (le nom du relevé n'est
     // gardé qu'en info). Repli sur l'ancienne logique si le helper n'est pas chargé.
     try { if (window.FP && FP.consoResolve) { const r = FP.consoResolve(t, p.numKey); return { key: r.key, nom: r.nom, nomReleve: r.nomReleve }; } } catch (e) {}
     let nm = (t.conducteur || '').trim(), key = null;
@@ -583,7 +577,7 @@
     if (window.lucide) lucide.createIcons();
     // Données transactions : cache sinon chargement (puis repeint).
     if (_prestaTx[id]) _paintPresta(p, pane);
-    else { _paintPresta(p, pane, true); _loadPrestaTx(p, facnums).then(tx => { _prestaTx[id] = tx; _paintPresta(p, pane); }).catch(() => { _prestaTx[id] = []; _paintPresta(p, pane); }); }
+    else { _paintPresta(p, pane, true); _loadPrestaTx(facnums).then(tx => { _prestaTx[id] = tx; _paintPresta(p, pane); }).catch(() => { _prestaTx[id] = []; _paintPresta(p, pane); }); }
   }
   // Applique la période choisie (Du→Au prioritaire, sinon mois, sinon tout) à une liste datée.
   function _prestaPeriod(st, list, dateKey) {
@@ -922,7 +916,7 @@
           fournisseur: 'Sanef', numeroFacture: id,
           description: 'Péage Sanef' + (p.gare ? ' — ' + String(p.gare).slice(0, 60) : ''),
           type: 'peage', source: 'sanef', categorie: 'peage', conducteur: null,
-          montantHT: ht, montantTVA: tva, montantTTC: ttc, km: null, fileId, fileName,
+          montantHT: ht, montantTVA: tva, montantTTC: ttc, km: null, fileId, fileName, societe: FP.activeSociete(),
         };
         // Anti-doublon : intra-lot (même id déterministe) ET déjà enregistré en base (FP.dupe sur n°+TTC).
         if (_seen.has(id)) { dup++; continue; }
@@ -930,8 +924,8 @@
         if (_deja) { dup++; _seen.add(id); continue; }
         _seen.add(id);
         window.FP_DATA.factures.push(rec);
-        try { if (FP.persistFacture) await FP.persistFacture(rec); else if (FP.persist) FP.persist.insert('factures', rec); } catch (e) { console.error('[sanef save]', e); }
-        ok++; anyOk = true;
+        if ((await FP.persist.insert('factures', rec)) !== false) ok++;   // refusé par la base : déjà signalé, pas compté
+        anyOk = true;
       }
       if (!anyOk) fail++;
     }
@@ -964,12 +958,12 @@
   }
   function renderSanef(){ _snRender(); }
 
-  window.__fpSetTab = switchTab; // aiguilleur pour le menu déroulant sidebar (bascule en place, sans rechargement)
-  $('tab-total').addEventListener('click', () => switchTab('total'));
-  $('tab-ulys').addEventListener('click', () => switchTab('ulys'));
-  $('tab-sanef').addEventListener('click', () => switchTab('sanef'));
-  $('tab-controle').addEventListener('click', () => switchTab('controle'));
-  $('tab-cartes').addEventListener('click', () => switchTab('cartes'));
+  window.__fpSetTab = (name) => switchTab(name, true); // aiguilleur pour le menu déroulant sidebar (bascule en place, sans rechargement)
+  $('tab-total').addEventListener('click', () => switchTab('total', true));
+  $('tab-ulys').addEventListener('click', () => switchTab('ulys', true));
+  $('tab-sanef').addEventListener('click', () => switchTab('sanef', true));
+  $('tab-controle').addEventListener('click', () => switchTab('controle', true));
+  $('tab-cartes').addEventListener('click', () => switchTab('cartes', true));
   renderPrestaTabs();
   // Ouverture : 1) ?tab=… (lien direct) ; 2) sinon le DERNIER sous-onglet consulté ; 3) sinon « Contrôle ».
   // ⚠️ DIFFÉRÉ (setTimeout 0) : l'ouverture d'un onglet appelle des rendus (renderCartes…) qui utilisent
@@ -977,9 +971,8 @@
   // synchrone = temporal dead zone = ReferenceError = page bloquée sur « Chargement… ». En différant,
   // tout est déjà défini quand l'onglet s'ouvre. + repli sur « Contrôle » en cas d'erreur.
   { const t = new URLSearchParams(location.search).get('tab');
-    const last = FP.lastTab ? FP.lastTab.get('controle', 'controle') : 'controle';
-    const _target = tabNames().includes(t) ? t : (tabNames().includes(last) ? last : 'controle');
-    setTimeout(function(){ try { switchTab(_target); } catch (e) { console.error('[controle init]', e); try { switchTab('controle'); } catch (_) {} } }, 0); }
+    const choisi = tabNames().includes(t), _target = choisi ? t : FP.lastTab.get('controle', 'controle');
+    setTimeout(function(){ try { switchTab(_target, choisi); } catch (e) { console.error('[controle init]', e); try { switchTab('controle'); } catch (_) {} } }, 0); }
 
   // ===== Depuis « Suivi & alertes → À vérifier (mails) » : « Vérifier dans <prestataire> » =====
   // On rejoue EXACTEMENT l'import manuel du prestataire (même aperçu du relevé, mêmes détails par badge /
@@ -987,13 +980,14 @@
   // (pièce jointe du mail au lieu d'un fichier choisi). Le PDF est récupéré via gmail-read (jeton serveur),
   // transformé en File, et passé à importPrestaReleve(file, pid). Le mail ne passe « traité » qu'APRÈS un
   // enregistrement/rattachement réussi (événement pp:presta-import-done) ; annulation/échec → reste à vérifier.
-  (function openPrestaFromGmail(){
+  // On attend que la base soit lue : l'anti-doublon doit comparer aux factures à jour.
+  FP.quandBaseLue(function openPrestaFromGmail(){
     var avId = ''; try { avId = new URLSearchParams(location.search).get('gmailpresta') || ''; } catch (e) {}
     if (!avId) return;
-    var info = FP.mailTransmis('fp_gmailpresta');
+    var absent = !sessionStorage.getItem('fp_gmailpresta'), info = FP.mailTransmis('fp_gmailpresta');   // mail d'une autre société : FP.mailTransmis l'a déjà dit
     var clean = function(){ try { var u = new URL(location.href); u.searchParams.delete('gmailpresta'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     var hasPiece = !!(info && (info.attachmentId || (info.queue && info.queue.length)));
-    if (!info || info.avId !== avId || !info.messageId || !info.pid || !hasPiece) { clean(); try { FP.notifyError && FP.notifyError('La pièce du mail n’est plus disponible — rouvre-la depuis « À vérifier ».'); } catch (e) {} return; }
+    if (!info || info.avId !== avId || !info.messageId || !info.pid || !hasPiece) { clean(); if (info || absent) FP.notifyError('La pièce du mail n’est plus disponible — rouvre-la depuis « À vérifier ».'); return; }
     try { sessionStorage.removeItem('fp_gmailpresta'); } catch (e) {}
     clean();
     // File des pièces cochées (multi), ou pièce unique (compat). On vérifie À LA SUITE : chaque PDF passe par
@@ -1005,8 +999,12 @@
     // Pièces de CE lot restant à traiter (non déjà enregistrées).
     var pending = queue.filter(function(q){ return q && q.attachmentId && done.indexOf(q.attachmentId) === -1; });
     // Persiste la progression (payload.facProgress) pour reprendre sans doublon après actualisation / interruption.
-    var persistProg = function(){ try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').select('payload').eq('id', info.avId).limit(1).then(function(sel){ var row = sel && sel.data && sel.data[0]; var pl = (row && row.payload) || {}; pl.facProgress = { total: total, done: done }; FP.supabase.from('gmail_a_verifier').update({ payload: pl }).eq('id', info.avId).then(function(){}, function(){}); }, function(){}); } catch (e) {} };
-    var markTraite = function(){ try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function(){}, function(){}); } catch (e) {} };
+    var persistProg = async function(){
+      var r = await FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('payload')).eq('id', info.avId).maybeSingle();
+      if (r.error || !r.data) return;                      // sans l'avoir relu, on effacerait le reste de l'analyse du mail
+      FP.persist.update('gmail_a_verifier', info.avId, { payload: Object.assign({}, r.data.payload, { facProgress: { total: total, done: done } }) });
+    };
+    var markTraite = function(){ FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() }); };
     if (!pending.length) { markTraite(); return; }     // tout déjà enregistré → mail traité
     // Bannière de progression fixe « Facture X / N » + Interrompre.
     var bar = document.createElement('div'); bar.id = 'presta-queue-bar';
@@ -1040,7 +1038,7 @@
       onStop: function(){ removeBar(); persistProg(); try { FP.toast && FP.toast('Traitement interrompu — le mail reste à vérifier, tu peux reprendre.'); } catch (e) {} },
       process: function(p, ctrl, st){
         if (!(window.FP && FP.supabase && FP.supabase.functions)) { ctrl.error('Session indisponible — reprends depuis « À vérifier ».'); return; }
-        FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: p.attachmentId, societe: info.societe } })
+        FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: p.attachmentId, societe: FP.activeSociete() } })
           .then(function(r){ var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
             var bin = atob(d.dataB64), by = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) by[i] = bin.charCodeAt(i);
             var file = new File([by], p.filename || 'releve.pdf', { type: d.mimeType || 'application/pdf' });
@@ -1056,7 +1054,7 @@
       }
     });
     bar.addEventListener('click', function(e){ if (e.target.closest && e.target.closest('[data-qstop]')) serie.stop(); });
-  })();
+  });
 
   // Clics dans les panneaux prestataire : ouvrir une facture (la gestion du prestataire — statut,
   // suppression — est centralisée dans « Cartes & badges », gardée par les droits).
@@ -1125,6 +1123,8 @@
   });
   async function importPrestaReleve(file, pid, queueCtx) {
     const p = FP.prestataireById ? FP.prestataireById(pid) : null; if (!p || !file) return;
+    // L'anti-doublon compare aux factures de la base, pas à la copie d'une visite précédente.
+    if (!FP.baseLue()) { FP.notifyError('Tes factures ne sont pas encore chargées. Réessaie dans un instant.'); return; }
     const busy = FP.scanBusy ? FP.scanBusy('du relevé', 'Lecture des transactions') : (FP.busy ? FP.busy('Lecture du relevé…') : null);
     // Échec de LECTURE : en mode file (mail multi), on NE laisse PAS la chaîne morte → on propose Réessayer /
     // Passer / Interrompre via queueCtx.onScanError ; en import manuel, message d'erreur classique.
@@ -1204,63 +1204,42 @@
     ov.querySelector('[data-commit]').addEventListener('click', async () => {
       if (settled) return; settled = true;
       ov.querySelector('[data-commit]').disabled = true;
-      await commitPrestaImport(file, p, parsed);
+      const enregistree = await commitPrestaImport(file, p, parsed);
       close();
-      // Avance DÉTERMINISTE de la file : on ne dépend plus du seul événement window (supprimable).
-      if (queueCtx && queueCtx.onCommitted) queueCtx.onCommitted();
+      // Pièces d'un mail : on n'avance (et le mail n'est classé « traité ») que si la facture est enregistrée.
+      if (queueCtx) (enregistree ? queueCtx.onCommitted : queueCtx.onCancelled)();
     });
   }
+  // Enregistre la facture du relevé (anti-doublon) puis ses transactions. Renvoie false si la facture n'a pas pu l'être.
   async function commitPrestaImport(file, p, parsed) {
     const f = parsed.facture || {}; const num = String(f.numero || '').trim();
     const busy = FP.busy ? FP.busy('Import en cours…') : null;
     try {
       // Anti-doublon facture (même n° + même TTC) — ne ré-insère pas, mais met à jour la conso.
       // ⚠️ SOURCE UNIQUE `FP.dupe` : n° NORMALISÉ (accents/ponctuation retirés) + même TTC → attrape aussi
-      // « FA-2026/01 » vs « FA 2026 01 » qu'une comparaison brute ratait (sur-comptage). Repli = ancienne règle.
-      const already = (num && FP.dupe && FP.dupe.find)
-        ? FP.dupe.find('factures', { numeroFacture: num, montantTTC: f.montantTTC }, window.FP_DATA.factures || [])
-        : (window.FP_DATA.factures || []).find(x => num && String(x.numeroFacture || x.numero_facture || '') === num && Math.abs((Number(x.montantTTC || x.montant_ttc) || 0) - (Number(f.montantTTC) || 0)) < 0.02);
+      // « FA-2026/01 » vs « FA 2026 01 » qu'une comparaison brute ratait (sur-comptage).
+      const already = num ? FP.dupe.find('factures', { numeroFacture: num, montantTTC: f.montantTTC }, window.FP_DATA.factures) : null;
       let url = '', upFail = false; try { if (FP.uploadScan) url = await FP.uploadScan(file, 'factures'); } catch (e) { upFail = true; }
       if (FP.uploadScan && file && !url) upFail = true;   // échec d'upload du justificatif → on le SIGNALE (pas de « ✓ » menteur)
-      const soc = (FP.activeSociete && FP.activeSociete && FP.activeSociete() !== '__all__') ? FP.activeSociete() : null;
       // Id facture GÉNÉRIQUE (déterministe sur le n° → ré-import = même id → anti-doublon) ; type selon le prestataire.
       const slug = String(p.id || 'presta').replace(/[^0-9A-Za-z]/g, '').toUpperCase() || 'PRESTA';
       const facType = p.type === 'peage' ? 'peage' : 'carburant';
       const facId = already ? already.id : (slug + '-' + (num.replace(/[^0-9A-Za-z]/g, '') || Date.now().toString(36)));
       if (!already) {
         // Désignation lisible (comme les anciens relevés) : sans elle la colonne « Désignation » restait vide
-        // pour toute facture ré-importée via ce parcours (bug visible sur G6Q02795 / K6186444).
+        // pour toute facture ré-importée via ce parcours.
         // Désignation CANONIQUE (source unique FP.prestaFactureDesc) → même libellé que l'import natif
         // (« Péages Ulys — Novembre 2026 »), fini « Péages — Ulys — relevé 30/11 ». `dateFacture` = vraie date.
         const _pMois = String(f.date || '').slice(0, 7);
         const _descPresta = (FP.prestaFactureDesc && _pMois)
           ? FP.prestaFactureDesc({ prestaNom: p.nom, categorie: facType, mois: _pMois })
           : ((facType === 'peage' ? 'Péages' : 'Carburant & services flotte') + ' — ' + p.nom + (f.date ? ' — relevé ' + dfr(f.date) : ''));
-        const facRec = { id: facId, date: f.date || '', dateFacture: f.date || null, fournisseur: p.nom, numeroFacture: num, description: _descPresta, type: facType, montantHT: f.montantHT, montantTVA: f.montantTVA, montantTTC: f.montantTTC, fileId: url || null, source: 'presta-' + p.id, societe: soc };
-        try { if (FP.persist) await FP.persist.insert('factures', facRec); else if (FP.db) await FP.db.insert('factures', facRec); } catch (e) {}
-        (window.FP_DATA.factures = window.FP_DATA.factures || []).push(facRec);
-      } else if (url && !already.fileId) { try { if (FP.persist) FP.persist.update('factures', already.id, { fileId: url }); already.fileId = url; } catch (e) {} }
-      // Détail transaction → total_conso_tx (ids déterministes = ré-import sans doublon). Conducteur résolu par n°.
-      let i = 0, okTx = 0, koTx = 0; const _occ = {};
-      for (const t of parsed.tx) {
-        let nm = t.conducteur || '';
-        try { const c = FP._condParNumero && FP._condParNumero(p.numKey, t.carte); if (c) nm = (FP.conducteurNomUnifie ? FP.conducteurNomUnifie(c.key) : (c.name || nm)) || nm; } catch (e) {}
-        const tr = { id: null, facnum: num, carte: t.carte || '', conducteur: nm || '—', plaque: null, dateTx: t.dateTx, mois: (t.dateTx || '').slice(0, 7), produit: t.produit || (facType === 'peage' ? 'Péage' : 'Carburant'), categorie: t.categorie || facType, montantTtc: (t.montantTtc != null ? t.montantTtc : 0) };
-        tr.id = FP.consoTxIdSeq ? FP.consoTxIdSeq(tr, _occ) : ('PTX-' + facId + '-' + (i++)); // id canonique (ré-import sans doublon inter-canaux)
-        // Détail PAR TRANSACTION (colonnes ajoutées par la migration total_conso_tx) : volume + ventilation
-        // HT/TVA QUAND le relevé les fournit (ex. litres DKV) → alimente litres / prix-L / CO₂ / HT / TVA.
-        if (t.litres != null && isFinite(Number(t.litres))) tr.litres = Number(t.litres);
-        if (t.montantHt != null && isFinite(Number(t.montantHt))) tr.montantHt = Number(t.montantHt);
-        if (t.montantTva != null && isFinite(Number(t.montantTva))) tr.montantTva = Number(t.montantTva);
-        // DURABLE : FP.persist.upsert enfile l'écriture AVANT le réseau (file + retente + pastille #fp-sync-badge)
-        // → une transaction qui échoue est ré-essayée automatiquement, jamais perdue en silence (règle 0-perte ③/⑥).
-        try {
-          if (FP.persist && FP.persist.upsert) { FP.persist.upsert('total_conso_tx', tr); okTx++; }
-          else if (FP.db && FP.db.upsert) { const r = await FP.db.upsert('total_conso_tx', tr); if (r && r.error) koTx++; else okTx++; }
-          else koTx++;
-        } catch (e) { koTx++; }
-      }
-      if (FP.refreshDataCache) { try { FP.refreshDataCache(); } catch (e) {} }
+        const facRec = { id: facId, date: f.date || '', dateFacture: f.date || null, fournisseur: p.nom, numeroFacture: num, description: _descPresta, type: facType, montantHT: f.montantHT, montantTVA: f.montantTVA, montantTTC: f.montantTTC, fileId: url || null, source: 'presta-' + p.id, societe: FP.activeSociete() };
+        window.FP_DATA.factures.push(facRec);
+        if ((await FP.persist.insert('factures', facRec)) === false) { if (busy) busy.fail('Facture refusée par la base'); return false; }
+      } else if (url && !already.fileId) { already.fileId = url; FP.persist.update('factures', already.id, { fileId: url }); }
+      // Détail transaction → total_conso_tx : écriture COMMUNE à tous les canaux (conducteur résolu par n°, ré-import sans doublon).
+      const { ok: okTx, ko: koTx } = await FP.presta.ecrireTx(num || facId, parsed.tx, { prestaId: p.id, type: facType });
       try { delete _prestaTx[p.id]; } catch (e) {}   // invalide le cache transactions → rechargé au rendu
       try { renderPresta(p.id); } catch (e) {}
       const warnTx = koTx ? (' · ⚠️ ' + koTx + ' transaction(s) non enregistrée(s)') : '';
@@ -1276,7 +1255,8 @@
       // étant bien enregistrée, on émet TOUJOURS (les avertissements voyagent dans le detail), pour que la pièce
       // suivante s'ouvre. Un échec RÉEL (exception → catch ci-dessous) n'émet pas : la file proposera Réessayer.
       try { window.dispatchEvent(new CustomEvent('pp:presta-import-done', { detail: { pid: p.id, numeroFacture: num || '', attached: !!(already && url), warnUpload: !!upFail, warnTx: !!koTx } })); } catch (e) {}
-    } catch (e) { console.warn('[presta commit]', e); if (busy) busy.fail('Import incomplet'); }
+      return true;
+    } catch (e) { console.warn('[presta commit]', e); if (busy) busy.fail('Import incomplet'); return false; }
   }
 
   // ➕ Créer un prestataire (nom + type) → crée le sous-onglet + la colonne + la zone fiche conducteur.
@@ -1284,17 +1264,15 @@
   try { if (FP.canManageSociete && !FP.canManageSociete()) { const ab = $('cb-add-presta'); if (ab) ab.style.display = 'none'; } } catch (e) {}
   $('cb-add-presta').addEventListener('click', async () => {
     if (FP.canManageSociete && !FP.canManageSociete()) { if (FP.notifyError) FP.notifyError('Réservé à l\'administrateur.'); return; }
-    const ask = (FP.prompt ? FP.prompt : (m, d) => Promise.resolve(prompt(m, d)));
-    const tell = (FP.alert ? FP.alert : (m) => { alert(m); return Promise.resolve(); });
-    const nom = ((await ask('Nom du nouveau prestataire (ex. Shell, DKV, Eurotoll, AS24)…')) || '').trim();
+    const nom = ((await FP.prompt('Nom du nouveau prestataire (ex. Shell, DKV, Eurotoll, AS24)…')) || '').trim();
     if (!nom) return;
-    let type = ((await ask('Type ? Tape « carburant » (carte essence) ou « peage » (badge télépéage) :', 'carburant')) || '').trim().toLowerCase();
+    let type = ((await FP.prompt('Type ? Tape « carburant » (carte essence) ou « peage » (badge télépéage) :', 'carburant')) || '').trim().toLowerCase();
     type = /peage|péage|badge|autoroute|toll/.test(type) ? 'peage' : 'carburant';
     const rec = FP.addPrestataire(nom, type); if (!rec) { if (FP.toast) FP.toast('Nom invalide'); return; }
-    renderPrestaTabs(); renderCartes(); switchTab(rec.id);
+    renderPrestaTabs(); renderCartes(); switchTab(rec.id, true);
     try { if (FP.applyNavSubmenus) FP.applyNavSubmenus(); } catch (_) {} // maj live du sous-menu sidebar
-    if (rec._reuse) { tell('ℹ️ Le prestataire « ' + rec.nom + ' » existe déjà — son onglet est affiché (aucun doublon créé).'); return; }
-    tell('✅ Prestataire « ' + rec.nom + ' » créé.\n\n• Un sous-onglet vient d\'apparaître ici (Contrôle).\n• Une colonne « ' + (type === 'peage' ? 'Badge ' : 'Carte ') + rec.nom + ' » est ajoutée dans « Cartes & badges ».\n• Une zone à remplir apparaît aussi sur CHAQUE fiche conducteur.\n\nRenseigne le n° de carte/badge de chaque conducteur pour que ses consos se rattachent automatiquement.');
+    if (rec._reuse) { FP.alert('ℹ️ Le prestataire « ' + rec.nom + ' » existe déjà — son onglet est affiché (aucun doublon créé).'); return; }
+    FP.alert('✅ Prestataire « ' + rec.nom + ' » créé.\n\n• Un sous-onglet vient d\'apparaître ici (Contrôle).\n• Une colonne « ' + (type === 'peage' ? 'Badge ' : 'Carte ') + rec.nom + ' » est ajoutée dans « Cartes & badges ».\n• Une zone à remplir apparaît aussi sur CHAQUE fiche conducteur.\n\nRenseigne le n° de carte/badge de chaque conducteur pour que ses consos se rattachent automatiquement.');
   });
   // La vue intégrée (Total Fleet / Ulys) nous envoie sa hauteur → on adapte l'iframe (aucun scroll imbriqué).
   window.addEventListener('message', (e) => {
@@ -1306,59 +1284,35 @@
   // ===== Données =====
   let _tx = [], _ulys = [], _findings = [], _loaded = false;
   let _ncExpanded = false;   // encart « transactions non contrôlables » : replié par défaut
-  // _txReady = les consos sont RÉELLEMENT chargées cette session (cache local OU réseau). Sert de garde :
-  // sans elles (cas « résultat serveur frais » de l'Option C), un recalcul partirait de _tx VIDE et
-  // EFFACERAIT les trouvailles → on ne recalcule jamais tant que _txReady est faux (on garde le serveur).
+  // _txReady = les consos ont été lues dans cette page. Sert de garde : sans elles (affichage venu d'un résultat déjà
+  // prêt), un recalcul partirait de _tx VIDE et EFFACERAIT les trouvailles.
   let _txReady = false;
-  // Les congés vivent dans les réglages (app_settings) chargés APRÈS le 1er rendu (depuis le cache local).
-  // Tant que la synchro serveur n'a pas confirmé les données (fp:data-ready), on n'AFFIRME pas « aucun
-  // congé saisi » — sinon un poste dont le cache local n'a pas encore les congés d'un autre appareil
-  // afficherait à tort « aucun congé » avant de se corriger. (Corrige le faux « congés effacés ».)
-  let _dataReady = false;
-  // Cache local du détail conso (par société) → 1er affichage INSTANTANÉ (évite d'attendre le gros
-  // total_conso_tx à chaque ouverture de Contrôle). Rafraîchi en arrière-plan à chaque chargement.
-  const _ctrlCK = () => { try { return 'fp_ctrl_conso_' + FP.activeSociete(); } catch (e) { return 'fp_ctrl_conso_PXP'; } };
-  function _seedCtrlCache(){ try { const c = JSON.parse(localStorage.getItem(_ctrlCK()) || 'null'); if (c && Array.isArray(c.tx)) { _tx = c.tx; _ulys = Array.isArray(c.ulys) ? c.ulys : []; _txReady = true; return true; } } catch (e) {} return false; }
-  function _writeCtrlCache(){ try {
-    // On ne cache QUE les champs utilisés par buildFindings/consoPendantConge/consoApresDepart →
-    // cache léger qui tient dans le quota localStorage (sinon écriture qui échoue = pas d'affichage
-    // instantané). La lecture live (rows complètes) reste la source ; le cache = 1er rendu rapide.
-    const KEEP = ['id','conducteur','carte','plaque','date_tx','mois','categorie','montant_ttc','produit','facnum','societe'];
-    const slim = a => (a || []).map(r => { const o = {}; for (const k of KEEP) if (r[k] != null) o[k] = r[k]; return o; });
-    localStorage.setItem(_ctrlCK(), JSON.stringify({ tx: slim(_tx), ulys: _ulys }));
-  } catch (e) { /* quota : tant pis, pas de cache */ } }
-  // ⚡⚡ Cache des TROUVAILLES DÉJÀ CALCULÉES (par société). Sur les gros comptes, recalculer
-  // buildFindings() (détecteurs qui balaient TOUTES les consos) prend un temps sensible SURTOUT sur
-  // mobile → gel « au clic sur l'onglet ». On mémorise le résultat : à la visite suivante, on l'affiche
-  // INSTANTANÉMENT (zéro calcul), et on recalcule EN TÂCHE DE FOND (temps mort) sans bloquer.
-  const _findCK = () => { try { return 'fp_ctrl_findings_' + FP.activeSociete(); } catch (e) { return 'fp_ctrl_findings_PXP'; } };
-  // On stocke la SIGNATURE des données AVEC les trouvailles : à la visite suivante, si les données
-  // fraîches ont la MÊME signature (rien n'a bougé), on NE RECALCULE PAS du tout (pas de gel de fond) —
-  // on garde l'affichage instantané du cache. On ne recalcule que si une conso/un congé/un statut a changé.
-  function _seedFindingsCache(){ try { const c = JSON.parse(localStorage.getItem(_findCK()) || 'null'); if (c && Array.isArray(c.findings)) { _findings = c.findings; _lastBuildSig = c.sig || null; return true; } } catch (e) {} return false; }
-  function _writeFindingsCache(){ try { localStorage.setItem(_findCK(), JSON.stringify({ sig: _lastBuildSig, findings: (_findings || []).slice(0, 4000) })); } catch (e) { /* quota : tant pis */ } }
-  // Écriture du cache DIFFÉRÉE : sérialiser jusqu'à 4000 trouvailles à CHAQUE changement de statut
-  // ralentissait le clic. On l'écrit une fois, après une petite pause (le cache n'est qu'un accélérateur
-  // d'affichage au prochain chargement — pas besoin qu'il soit synchrone avec le clic).
-  let _cacheT = null;
-  function _writeFindingsCacheSoon(){ if (_cacheT) clearTimeout(_cacheT); _cacheT = setTimeout(() => { _cacheT = null; _writeFindingsCache(); }, 800); }
+  const DEPUIS = (() => { const d = new Date(); d.setMonth(d.getMonth() - 24); return d.toISOString().slice(0, 10); })();   // le contrôle porte sur 24 mois
+  // ⚠️ VERSION DE LOGIQUE — deux niveaux, pour qu'un correctif ne soit JAMAIS masqué par un résultat déjà rangé :
+  //  • FP.ASSET_VERSION = version d'app.js (change à chaque modif) → couvre consoApresDepart, consoPendantConge, anomalies carte… ;
+  //  • CALCUL = à augmenter à la main quand on change la logique PROPRE à cette page (buildFindings). Réflexe : au moindre doute.
+  const CALCUL = 'd5', DETECT_VERSION = (FP.ASSET_VERSION || 'dev') + '.' + CALCUL;
 
   // ═══════════════════════════════════════════════════════════════════════════════════════
-  // OPTION C — RÉSULTAT DES TROUVAILLES STOCKÉ CÔTÉ SERVEUR (table controle_findings)
-  // But : afficher INSTANTANÉMENT le résultat déjà prêt (partagé sur tous les appareils) et,
-  // quand rien n'a changé, NE PAS re-télécharger toutes les dépenses ni recalculer. La logique
-  // de détection reste UNIQUE (buildFindings) : on ne fait que ranger/partager son résultat.
-  // ⚠️ C'est un CACHE recalculable — une écriture ratée = simple recalcul à la prochaine visite.
-  const _cfSociete = () => { return FP.activeSociete(); };
-  // Filtre société identique à `flt()` de loadData (une ligne sans societe = PXP).
-  function _cfConsoFilter(q){
-    const soc = _cfSociete();
-    if (!soc || soc === '__all__') return q;                 // vue CEO globale : RLS/admin renvoie tout
-    if (String(soc).toUpperCase() === 'PXP') return q.or('societe.is.null,societe.eq.PXP');
-    return q.eq('societe', soc);
+  // RÉSULTAT DÉJÀ PRÊT — les trouvailles calculées sont rangées par société : dans ce navigateur (affichage immédiat, zéro
+  // calcul) et sur le serveur (table controle_findings, partagée entre appareils). Tant que rien n'a changé, on ne
+  // retélécharge pas les dépenses et on ne recalcule pas. La détection reste UNIQUE (buildFindings), on ne range que son
+  // résultat : une écriture ratée = simple recalcul à la prochaine visite.
+  const CLE_TROUVAILLES = 'fp_ctrl_findings_' + FP.activeSociete();   // même clé que le préchargement du tableau de bord
+  try { localStorage.removeItem('fp_ctrl_conso_' + FP.activeSociete()); } catch (e) {}   // ancienne copie des consos, volumineuse et plus utilisée
+  // Affiche un résultat déjà prêt. Vide → on lit plutôt les consos, pour dire s'il n'y a rien à signaler ou rien du tout. D'un
+  // calcul plus ancien (autre CALCUL) → jamais affiché : il a pu être enregistré avec les noms d'une autre société.
+  function _afficherPret(r){
+    if (!r || !(r.findings || []).length || !String(r.sig).split('|')[0].endsWith('.' + CALCUL)) return false;
+    _findings = r.findings; _lastBuildSig = r.sig; _loaded = true;
+    fillConducteurs(); fillMois(); render(); return true;
   }
+  function _writeFindingsCache(){ if (FP._sortie) return; try { localStorage.setItem(CLE_TROUVAILLES, JSON.stringify({ sig: _lastBuildSig, findings: _findings.slice(0, 4000) })); } catch (e) { /* mémoire pleine : tant pis */ } }
+  // Écriture DIFFÉRÉE : sérialiser jusqu'à 4000 trouvailles à CHAQUE changement de statut ralentissait le clic.
+  let _cacheT = null;
+  function _writeFindingsCacheSoon(){ if (_cacheT) clearTimeout(_cacheT); _cacheT = setTimeout(() => { _cacheT = null; _writeFindingsCache(); }, 800); }
   // Aggrégats bruts capturés au dernier téléchargement (loadData) → base de la signature LÉGÈRE.
-  let _rawTxCount = null, _rawTxMaxDate = '', _rawUlysCount = null, _haveRaw = false;
+  let _rawTxCount = null, _rawTxMaxDate = '', _rawUlysCount = null;
   // Signature LÉGÈRE : dit « les entrées ont-elles bougé ? » SANS tout retélécharger. Reprend les
   // mêmes ingrédients que _buildSig (hors somme des montants, remplacée par count + dernière date +
   // n° max, cheap côté serveur ; un vrai recalcul de sûreté a lieu si le cache dépasse ~20 h).
@@ -1368,97 +1322,53 @@
     let okLen = 0; try { okLen = JSON.stringify(tfOk()).length; } catch (e) {}
     const cnd = (FP.conducteursTous ? FP.conducteursTous() : ((FP.conducteurs && FP.conducteurs.list) ? FP.conducteurs.list() : [])).length;
     let affLen = 0; try { affLen = JSON.stringify((FP.affectations && FP.affectations.all && FP.affectations.all()) || {}).length; } catch (e) {}
-    const DV = (FP.ASSET_VERSION || 'dev') + '.d4';
-    return { DV, cong, smLen: smLen + okLen, cnd, affLen };
+    return { cong, smLen: smLen + okLen, cnd, affLen };
   }
   function _probeSigFrom(txCount, txMaxDate, ulysCount){
     const p = _probeParts();
-    return [p.DV, txCount, txMaxDate || '', ulysCount, p.cnd, p.cong, p.smLen, p.affLen].join('|');
+    return [DETECT_VERSION, txCount, txMaxDate || '', ulysCount, p.cnd, p.cong, p.smLen, p.affLen].join('|');
   }
-  // Signature LÉGÈRE lue DIRECTEMENT du serveur (comptes agrégés) — 3 petites requêtes, aucun gros download.
-  async function _probeDataSigLive(){
-    try {
-      const _d = new Date(); _d.setMonth(_d.getMonth() - 24); const cutoff = _d.toISOString().slice(0, 10);
-      // ⚡ Les 3 lectures sont INDÉPENDANTES → EN PARALLÈLE (Promise.all) : 1 seul aller-retour réseau
-      //    au lieu de 3 en série → sonde « rien n'a changé » nettement plus rapide (surtout sur mobile).
-      const [cRes, dRes, uRes] = await Promise.all([
-        _cfConsoFilter(FP.supabase.from('total_conso_tx').select('id', { count: 'exact', head: true }).gte('date_tx', cutoff)),
-        _cfConsoFilter(FP.supabase.from('total_conso_tx').select('date_tx').gte('date_tx', cutoff).order('date_tx', { ascending: false }).limit(1)),
-        _cfConsoFilter(FP.supabase.from('ulys_conso').select('id', { count: 'exact', head: true }))
-      ]);
-      if (!cRes || cRes.error) return null;
-      const txCount = cRes.count || 0;
-      if (!dRes || dRes.error) return null;
-      const txMaxDate = (dRes.data && dRes.data[0] && dRes.data[0].date_tx) || '';
-      const ulysCount = (uRes && !uRes.error) ? (uRes.count || 0) : 0;
-      return _probeSigFrom(txCount, txMaxDate, ulysCount);
-    } catch (e) { return null; }
+  // Comptes de la base pour cette signature : [transactions, dernière date, lignes Ulys] — 3 petites requêtes en parallèle,
+  // aucun gros téléchargement. null si la base ne répond pas.
+  async function _sonder(){
+    const [n, d, u] = await Promise.all([
+      FP.deLaSociete(FP.supabase.from('total_conso_tx').select('id', { count: 'exact', head: true })).gte('date_tx', DEPUIS),
+      FP.deLaSociete(FP.supabase.from('total_conso_tx').select('date_tx')).gte('date_tx', DEPUIS).order('date_tx', { ascending: false }).limit(1),
+      FP.deLaSociete(FP.supabase.from('ulys_conso').select('id', { count: 'exact', head: true }))
+    ]);
+    return (n.error || d.error || u.error) ? null : [n.count || 0, (d.data[0] || {}).date_tx, u.count || 0];
   }
   async function _loadServerFindings(){
-    try {
-      const r = await FP.supabase.from('controle_findings').select('sig,probe_sig,findings,updated_at').eq('societe', _cfSociete()).maybeSingle();
-      if (r && !r.error && r.data) return r.data;
-    } catch (e) {}
-    return null;
+    const r = await FP.supabase.from('controle_findings').select('sig,probe_sig,findings,updated_at').eq('societe', FP.activeSociete()).maybeSingle();
+    return r.error ? null : r.data;
   }
   let _saveT = null;
-  function _saveServerFindings(sig){
-    // Différé (comme le cache local) : on ne réécrit pas à chaque micro-changement de statut.
+  function _saveServerFindings(){
+    // Différé (comme la copie du navigateur) : on ne réécrit pas à chaque micro-changement de statut.
     if (_saveT) clearTimeout(_saveT);
     _saveT = setTimeout(() => {
       _saveT = null;
-      try {
-        // probe_sig calculable seulement si on a téléchargé les consos cette session (sinon on le laisse
-        // vide → la prochaine visite refera un vrai contrôle de fraîcheur, ce qui est sûr).
-        const probe = _haveRaw ? _probeSigFrom(_rawTxCount, _rawTxMaxDate, _rawUlysCount) : null;
-        const row = { societe: _cfSociete(), sig: sig || _lastBuildSig || null, probe_sig: probe, findings: (_findings || []).slice(0, 4000), updated_at: new Date().toISOString() };
-        FP.supabase.from('controle_findings').upsert(row, { onConflict: 'societe' }).then(r => { if (r && r.error) console.warn('[controle_findings] upsert', r.error.message); }, () => {});
-      } catch (e) {}
+      if (!FP.baseLue()) return;                           // calculé sur une copie locale (congés, conducteurs) : pas pour les autres appareils
+      const row = { societe: FP.activeSociete(), sig: _lastBuildSig, probe_sig: _probeSigFrom(_rawTxCount, _rawTxMaxDate, _rawUlysCount), findings: _findings.slice(0, 4000), updated_at: new Date().toISOString() };
+      FP.supabase.from('controle_findings').upsert(row, { onConflict: 'societe' }).then(r => { if (r.error) console.warn('[controle_findings] upsert', r.error.message); });
     }, 900);
   }
-  async function loadConducteurs(){
-    try { const r = await FP.supabase.from('conducteurs').select('*'); if (r && r.data) { const soc = FP.activeSociete ? FP.activeSociete() : null; const s = String(soc || '').toLowerCase(); window.FP_DATA.conducteurs = (soc && soc !== '__all__') ? r.data.filter(c => (c.societe ? String(c.societe).toLowerCase() : 'pxp') === s) : r.data; } } catch (e) {} // isolation : NULL société = PXP (comme flt), et PXP n'est PAS un fourre-tout des autres sociétés
-  }
+  // Lit les consos de la société (24 derniers mois, colonnes utiles seulement). Renvoie false si la base n'a pas répondu : un
+  // calcul sur des listes vides effacerait les trouvailles, ici et sur le serveur.
   async function loadData(){
-    const soc = FP.activeSociete ? FP.activeSociete() : null;
-    // ⚠️ Isolation multi-sociétés (MÊME règle que notifications.html) : une ligne conso héritée SANS
-    // `societe` (données historiques) appartient à PXP — ne JAMAIS la traiter comme « appartient à tout
-    // le monde », sinon elle fuite dans le Contrôle de CHAQUE société (noms de conducteurs d'une autre boîte).
-    const flt = rows => {
-      if (!(soc && soc !== '__all__')) return rows || [];
-      const s = String(soc).toLowerCase();
-      return (rows || []).filter(x => x.societe ? String(x.societe).toLowerCase() === s : s === 'pxp');
-    };
-    // ⚡ On ne charge que les ~24 DERNIERS MOIS de transactions (largement assez pour le contrôle
-    // des congés / anomalies) → divise fortement le volume à télécharger ET à analyser. Repli
-    // AUTOMATIQUE sur tout l'historique si la requête filtrée échoue (colonne absente…) → jamais de
-    // trouvailles vides par erreur. Lectures EN PARALLÈLE (total_conso_tx + ulys_conso).
-    const _d = new Date(); _d.setMonth(_d.getMonth() - 24); const cutoff = _d.toISOString().slice(0, 10);
-    // On ne demande QUE les colonnes utiles (payload ~5× plus léger que select('*')) + les 24 derniers
-    // mois. Repli en cascade si la requête échoue → jamais de trouvailles vides par erreur.
-    const COLS = 'id,conducteur,carte,plaque,date_tx,mois,categorie,montant_ttc,produit,facnum,societe';
-    // ⚠️ PAGINÉ (FP.selectAllPaged) : sinon Supabase plafonne à 1000 lignes → les conso au-delà (dont
-    // des récentes) sont perdues et « conso pendant congé » les rate. On garde les colonnes utiles (COLS).
-    let [rt, ru] = await Promise.all([
-      (FP.selectAllPaged ? FP.selectAllPaged('total_conso_tx', q => q.gte('date_tx', cutoff), 'id', COLS) : FP.supabase.from('total_conso_tx').select(COLS).gte('date_tx', cutoff)).then(r => (r && !r.error ? r : null), () => null),
-      (FP.selectAllPaged ? FP.selectAllPaged('ulys_conso', null, 'id') : FP.supabase.from('ulys_conso').select('*')).then(r => r, () => ({ data: [] }))
+    const [rt, ru] = await Promise.all([
+      FP.selectAllPaged('total_conso_tx', q => q.gte('date_tx', DEPUIS), null, 'id,conducteur,carte,plaque,date_tx,mois,categorie,montant_ttc,produit,facnum'),
+      FP.selectAllPaged('ulys_conso')
     ]);
-    if (!rt) { rt = await FP.supabase.from('total_conso_tx').select('*').gte('date_tx', cutoff).then(r => (r && !r.error ? r : null), () => null); }
-    if (!rt) { rt = await FP.supabase.from('total_conso_tx').select('*').then(r => r, () => ({ data: [] })); }
+    if (rt.error || ru.error) return false;
     // ⚠️ Dédoublonnage « badge par personne » : un même passage listé par Ulys sous plusieurs plaques
     //    est compté UNE fois (source unique FP.dedupeConsoTx) → totaux et anomalies non gonflés.
-    const _rawTx = flt(rt && rt.data);
-    _tx = (FP.dedupeConsoTx ? FP.dedupeConsoTx(_rawTx) : _rawTx); _ulys = flt(ru && ru.data);
-    // Aggrégats BRUTS (avant dédoublonnage) → base de la signature légère du cache serveur (Option C).
-    // Doivent correspondre à ce que lit _probeDataSigLive (count/date max sur les mêmes lignes).
-    try {
-      _rawTxCount = _rawTx.length;
-      _rawTxMaxDate = _rawTx.reduce((m, r) => { const d = r && r.date_tx; return (d && d > m) ? d : m; }, '');
-      _rawUlysCount = _ulys.length;
-      _haveRaw = true;
-    } catch (e) { _haveRaw = false; }
-    _loaded = true; _txReady = true;
-    _writeCtrlCache();
+    _tx = FP.dedupeConsoTx(rt.data); _ulys = ru.data;
+    // Aggrégats BRUTS (avant dédoublonnage) : ils doivent correspondre à ce que lit _sonder.
+    _rawTxCount = rt.data.length; _rawUlysCount = _ulys.length;
+    _rawTxMaxDate = rt.data.reduce((m, r) => r.date_tx > m ? r.date_tx : m, '');
+    _loaded = _txReady = true;
+    return true;
   }
 
   // Statut par trouvaille (synchronisé) : settings.controleStatuts[fid] ∈ a-verifier|justifie|fraude|classe.
@@ -1502,13 +1412,12 @@
     const presBadge = FP.prestataireBadge ? FP.prestataireBadge() : 'Ulys';
     const catLbl = (cat, carte) => { if (String(cat||'').toLowerCase()==='peage' && /^ULYS/i.test(String(carte||''))) return 'péage ' + presBadge; return FP.consoCatLabel ? FP.consoCatLabel(cat) : (cat||'achat'); };
     const out = [];
-    // Identité canonique du conducteur (FUSIONNE « ROMUALD » et « Romuald LAMARQUE-BRUNET » → 1 personne).
-    // Clé de fusion = PRÉNOM normalisé (insensible casse/accents) → « ROMUALD », « Romuald LAMARQUE-BRUNET »
-    // et « Romuald » = UNE seule personne. Nom affiché = le nom complet enregistré (ou le plus long vu).
+    // Identité canonique du conducteur : clé de fusion = PRÉNOM normalisé (insensible casse/accents) → « PRÉNOM »,
+    // « Prénom » et « Prénom NOM » = UNE seule personne. Nom affiché = le nom complet enregistré (ou le plus long vu).
     // Nom AFFICHÉ = toujours le NOM COMPLET enregistré (Prénom NOM), jamais juste un prénom, dès
     // qu'un conducteur correspond. On résout par clé (fiable, ex. congé) puis par nom, puis par
     // prénom (si le relevé ne porte que le prénom → on retrouve le nom complet du conducteur).
-    // Inclut les conducteurs MASQUÉS (FP.conducteursTous) — sinon un « Eugénie » masqué ne serait pas
+    // Inclut les conducteurs MASQUÉS (FP.conducteursTous) — sinon un conducteur masqué ne serait pas
     // rapproché et s'afficherait en prénom brut du relevé (incohérent avec conducteurNomUnifie).
     const cndList = (FP.conducteursTous ? FP.conducteursTous() : ((FP.conducteurs && FP.conducteurs.list) ? FP.conducteurs.list() : []));
     const cndByKey = {}; cndList.forEach(c => { cndByKey[c.key] = c; });
@@ -1568,7 +1477,6 @@
       const brk = (Array.isArray(a.items) && a.items.length)
         ? a.items.map(i => (i.d ? dfr(i.d) + ' ' : '') + (i.p || '') + ' ' + euro(i.m)).join(' · ')
         : '';
-      const isDiesel = String(a.key || '').indexOf('diesel|') === 0;
       let type, detail;
       if (a.carbIncompat) {
         // ⛽ Carburant incompatible avec le véhicule (règle partagée Total/DKV/prestataires) : produit acheté,
@@ -1584,7 +1492,6 @@
       }
       else if (a.categorie === 'repas') { type = 'Repas / boissons'; detail = (brk ? brk + ' — ' : '') + 'total ' + euro(a.montant) + ' sur la journée'; }
       else if (a.categorie === 'autre') { type = prod || 'Achat'; detail = 'payé avec la carte carburant — à vérifier'; }
-      else if (isDiesel) { type = 'Gazole (diesel)'; detail = (brk ? brk + ' — ' : '') + 'total ' + euro(a.montant) + ' de gazole (flotte à l\'essence)'; }
       else if (/pleins/.test(a.motif || '')) { type = 'Carburant (pleins multiples)'; detail = (brk ? brk + ' — ' : '') + a.motif; }
       else { type = prod || catLbl(a.categorie); detail = a.motif || a.txt || 'anomalie carte'; }
       out.push({ fid: fidN, _oldfid: fid, genre:'carte', conducteur:cn.n, gkey:cn.k, categorie:a.categorie||'autre', type,
@@ -1785,11 +1692,11 @@
     const nConges = Object.keys((FP.getAllConges && FP.getAllConges()) || {}).length;
     if (_txReady) {
       if (!_tx.length && !_ulys.length) {
-        diag = '<div class="card p-3 mb-4" style="border-left:4px solid var(--fp-warn);background:#FFFBEB;font-size:.86rem;line-height:1.55">⚠️ <b>Aucune conso datée en base.</b> La détection « conso pendant un congé » au <b>jour</b> près a besoin du <b>détail transaction par transaction</b>. Il se reconstruit <b>automatiquement</b> à l\'ouverture de cette page (relevés Total &amp; Ulys avec PDF stocké) — <b>patiente quelques secondes puis recharge</b>. S\'il reste vide, réimporte le relevé <b>détaillé</b> (PDF ou CSV). ' + (nConges ? '' : 'Et saisis les <b>congés</b> sur les fiches conducteurs.') + '</div>';
-      } else if (!nConges && _dataReady) {
+        diag = '<div class="card p-3 mb-4" style="border-left:4px solid var(--fp-warn);background:#FFFBEB;font-size:.86rem;line-height:1.55">⚠️ <b>Aucune conso datée en base.</b> La détection « conso pendant un congé » au <b>jour</b> près a besoin du <b>détail transaction par transaction</b>. Il se reconstruit <b>automatiquement</b> à partir des relevés dont le PDF est stocké — <b>patiente quelques secondes puis recharge</b>. S\'il reste vide, réimporte le relevé <b>détaillé</b> (PDF ou CSV). ' + (nConges ? '' : 'Et saisis les <b>congés</b> sur les fiches conducteurs.') + '</div>';
+      } else if (!nConges && FP.baseLue()) {
         diag = '<div class="card p-3 mb-4" style="border-left:4px solid #3B82F6;background:#EFF6FF;font-size:.86rem;line-height:1.55">ℹ️ <b>' + _tx.length + '</b> conso datée(s) chargée(s), mais <b>aucun congé saisi</b> sur les fiches conducteurs. Renseigne les congés (fiche conducteur → « Congés / absences ») pour détecter les conso faites pendant un congé.</div>';
       } else if (!_findings.length) {
-        diag = '<div class="card p-3 mb-4" style="border-left:4px solid #3B82F6;background:#EFF6FF;font-size:.86rem;line-height:1.55">🔎 <b>' + _tx.length + '</b> conso datée(s) et <b>' + nConges + '</b> conducteur(s) avec congé analysés — aucune conso ne tombe dans une période de congé. Si tu en attends (ex. Romuald en juillet), vérifie que <b>ses dates de congé</b> couvrent bien ces jours et que le relevé <b>détaillé</b> de ce mois est importé.</div>';
+        diag = '<div class="card p-3 mb-4" style="border-left:4px solid #3B82F6;background:#EFF6FF;font-size:.86rem;line-height:1.55">🔎 <b>' + _tx.length + '</b> conso datée(s) et <b>' + nConges + '</b> conducteur(s) avec congé analysés — aucune conso ne tombe dans une période de congé. Si tu en attends, vérifie que les <b>dates de congé</b> couvrent bien ces jours et que le relevé <b>détaillé</b> de ce mois est importé.</div>';
       }
       diag += congeDiag(); // détail conducteur par conducteur (utilise _tx → seulement quand les consos sont chargées)
       // ⚠️ TRANSACTIONS NON CONTRÔLABLES (date / carte / conducteur manquant) — rendre VISIBLE la donnée à
@@ -1822,7 +1729,8 @@
       } catch (e) {}
     }
 
-    if (!all.length) { box.innerHTML = diag + '<div class="card p-6 text-center text-slate-500">Aucune trouvaille pour ce filtre. 👍</div>'; if(window.lucide)lucide.createIcons(); return; }
+    // Sans aucune conso, « aucune trouvaille 👍 » serait une félicitation sur du vide : le message ci-dessus suffit.
+    if (!all.length) { box.innerHTML = diag + ((_txReady && !_tx.length && !_ulys.length) ? '' : '<div class="card p-6 text-center text-slate-500">Aucune trouvaille pour ce filtre. 👍</div>'); if(window.lucide)lucide.createIcons(); return; }
 
     if (state.grouped){
       const byC = {}; all.forEach(f => { const gk = f.gkey || f.conducteur; (byC[gk] = byC[gk] || []).push(f); });
@@ -1893,14 +1801,7 @@
   let _cbTxRows = null, _cbTxLoading = false, _cbHistOpen = {}, _cbInvOpen = false;
   async function loadCbTx(){
     if (_cbTxLoading) return; _cbTxLoading = true;
-    try {
-      const soc = FP.activeSociete ? FP.activeSociete() : null;
-      const inSoc = x => !soc || soc === '__all__' || (x.societe ? String(x.societe) === soc : soc === 'PXP'); // NULL société → PXP
-      let rows = [];
-      if (FP.selectAllPaged) { const r = await FP.selectAllPaged('total_conso_tx', null, 'id', 'carte,date_tx,montant_ttc,facnum,societe'); rows = (r && r.data) || []; }
-      else if (FP.supabase) { const r = await FP.supabase.from('total_conso_tx').select('carte,date_tx,montant_ttc,facnum,societe'); rows = (r && r.data) || []; }
-      _cbTxRows = (rows || []).filter(inSoc);
-    } catch (e) { console.warn('[cb-parcarte] conso indisponible', e); _cbTxRows = []; }
+    _cbTxRows = (await FP.selectAllPaged('total_conso_tx', null, null, 'carte,date_tx,montant_ttc,facnum')).data;
     _cbTxLoading = false;
     if (_cbView === 'parcarte') renderCartes();
   }
@@ -1924,7 +1825,7 @@
     if (q) regs = regs.filter(c => (String(c.numAffiche).toLowerCase().includes(q) || String(c.titulaireName || '').toLowerCase().includes(q) || String(c.provider || '').toLowerCase().includes(q) || (c.historique || []).some(h => String(h.name || '').toLowerCase().includes(q))));
     if (_cbOnlyNum) regs = regs.filter(c => c.statut === 'reliee');
     $('cb-count').textContent = regs.length + ' carte(s)' + (_cbOnlyNum ? ' reliée(s)' : '');
-    if (!regs.length) { box.innerHTML = '<p class="text-sm text-slate-400 p-3">Aucune carte détectée (importe un relevé TotalEnergies/Ulys, ou renseigne un n° sur une fiche).</p>'; return; }
+    if (!regs.length) { box.innerHTML = '<p class="text-sm text-slate-400 p-3">Aucune carte détectée (importe un relevé, ou renseigne un n° sur une fiche).</p>'; return; }
     const euro = (n) => FP.euro ? FP.euro(n) : (Math.round((Number(n) || 0) * 100) / 100) + ' €';
     const dFR = (iso) => { const s = String(iso || '').slice(0, 10); if (!s) return '—'; try { return FP.date ? FP.date(s) : s; } catch (e) { return s; } };
     const ico = (t) => t === 'peage' ? '🛣️' : (t === 'carburant' ? '⛽' : '💳');
@@ -2043,7 +1944,7 @@
     box.innerHTML = '<div class="card p-3 mb-3"><div class="text-sm font-extrabold mb-2" style="color:var(--fp-primary)">Prestataires'
       + (canManage ? '' : ' <span style="font-weight:500;color:var(--fp-muted)">(réservé à l\'administrateur)</span>')
       + '</div><div style="display:flex;flex-direction:column;gap:8px">' + rows + '</div>'
-      + '<div class="text-xs text-slate-400 mt-2">Les prestataires <b>intégrés</b> (TotalEnergies, Ulys) sont permanents. Un prestataire qui a des <b>données rattachées</b> (factures, cartes, conducteurs) devient <b>permanent de fait</b> : « Supprimer » est masqué pour ne rien perdre — utilise <b>Désactiver</b> (archiver : onglet &amp; colonne masqués, données conservées, réactivable). « Supprimer » ne reste proposé que pour un prestataire <b>sans aucune donnée</b> (et n\'efface jamais de factures/transactions/n°).</div></div>';
+      + '<div class="text-xs text-slate-400 mt-2">Les prestataires <b>intégrés</b> (' + all.filter(p => p.builtin).map(p => esc(p.nom)).join(', ') + ') sont permanents. Un prestataire qui a des <b>données rattachées</b> (factures, cartes, conducteurs) devient <b>permanent de fait</b> : « Supprimer » est masqué pour ne rien perdre — utilise <b>Désactiver</b> (archiver : onglet &amp; colonne masqués, données conservées, réactivable). « Supprimer » ne reste proposé que pour un prestataire <b>sans aucune donnée</b> (et n\'efface jamais de factures/transactions/n°).</div></div>';
     if (window.lucide) lucide.createIcons();
   }
   // Clics de gestion (statut / suppression) — gardés par les droits, non destructifs.
@@ -2056,7 +1957,7 @@
       renderPrestaManage(); renderPrestaTabs(); renderCartes();
       try { if (FP.applyNavSubmenus) FP.applyNavSubmenus(); } catch (_) {}
       const cur = (new URLSearchParams(location.search).get('tab')) || '';
-      if (to === 'desactive' && cur === id) switchTab('cartes');   // on quittait un onglet qu'on vient de masquer
+      if (to === 'desactive' && cur === id) switchTab('cartes', true);   // on quittait un onglet qu'on vient de masquer
       if (FP.toast) FP.toast(to === 'desactive' ? 'Prestataire désactivé (archivé)' : 'Prestataire réactivé');
       return;
     }
@@ -2074,7 +1975,7 @@
       renderPrestaManage(); renderPrestaTabs(); renderCartes();
       try { if (FP.applyNavSubmenus) FP.applyNavSubmenus(); } catch (_) {}
       const cur = (new URLSearchParams(location.search).get('tab')) || '';
-      if (cur === id) switchTab('cartes');
+      if (cur === id) switchTab('cartes', true);
       if (FP.toast) FP.toast('Prestataire supprimé (données conservées)');
       return;
     }
@@ -2140,7 +2041,7 @@
     if (e.target.closest('[data-grpcheck]')) return;
     // Encart « transactions non contrôlables » : déplier/replier, ou aller rattacher dans « Cartes & badges ».
     if (e.target.closest('[data-nc-toggle]')) { _ncExpanded = !_ncExpanded; render(); return; }
-    if (e.target.closest('[data-nc-cartes]')) { switchTab('cartes'); return; }
+    if (e.target.closest('[data-nc-cartes]')) { switchTab('cartes', true); return; }
     const gh = e.target.closest('[data-grp]');
     if (gh) { const i = gh.getAttribute('data-grp'); const key = gh.getAttribute('data-grpkey'); const b = document.querySelector('[data-grpbody="'+i+'"]'); const ch = document.querySelector('[data-chev="'+i+'"]');
       if (b){
@@ -2271,7 +2172,6 @@
     if (!(window.jspdf && window.jspdf.jsPDF)) { if (FP.ensureJsPDF) FP.ensureJsPDF().then(exportPDF); return; }
     const doc = new window.jspdf.jsPDF({ orientation:'landscape' });
     const W = doc.internal.pageSize.getWidth();
-    const soc = (FP.activeSociete && FP.activeSociete()) || '';
     const tot = rows.reduce((s,f)=>s+(Number(f.montant)||0),0);
     // Bandeau « sauce Parc Pilot » : bloc bleu marine + liseré orange + logo texte.
     doc.setFillColor(15,30,61); doc.rect(0,0,W,26,'F');
@@ -2283,7 +2183,7 @@
     const condSel = state.cond !== 'all' ? (rows[0] && rows[0].conducteur ? rows[0].conducteur : state.cond) : '';
     doc.setTextColor(255,255,255); doc.setFont(undefined,'normal'); doc.setFontSize(11); doc.text('Contrôle des consommations' + (condSel ? ' — ' + condSel : ' — trouvailles'), 14, 21);
     doc.setTextColor(200,210,225); doc.setFontSize(8.5);
-    doc.text((soc && soc !== '__all__' ? soc + '     ' : '') + rows.length + ' trouvaille(s)     Total : ' + euro(tot), W - 14, 13, { align:'right' });
+    doc.text(FP.activeSociete() + '     ' + rows.length + ' trouvaille(s)     Total : ' + euro(tot), W - 14, 13, { align:'right' });
     const body = rows.map(f => [f.conducteur, f.type+(f.genre==='congé'?' (congé)':''), euro(f.montant), (f.date?dfr(f.date):(f.mois?mfr(f.mois):'—')), exDetail(f), f.facnum||'—', (ST_LABEL[f.statut]||f.statut)]);
     doc.autoTable({ startY:33, head:[['Conducteur','Conso','Montant','Date','Détail','N° facture','Statut']], body,
       styles:{ fontSize:8, cellPadding:2.5, lineColor:[226,232,240], lineWidth:.1, textColor:[30,41,59] },
@@ -2333,25 +2233,18 @@
     // + AFFECTATIONS (qui conduit quel véhicule et quand) : la détection « après départ » en dépend →
     // corriger une date d'affectation DOIT recalculer (sinon la fausse anomalie reste figée en cache).
     let affLen = 0; try { affLen = JSON.stringify((FP.affectations && FP.affectations.all && FP.affectations.all()) || {}).length; } catch (e) {}
-    // ⚠️ VERSION DE LOGIQUE — deux niveaux, pour qu'un correctif ne soit JAMAIS masqué par le cache :
-    //  • FP.ASSET_VERSION = version d'app.js (bumpée à chaque modif) → invalide TOUT SEUL le cache dès
-    //    qu'une règle métier d'app.js change (consoApresDepart, consoPendantConge, anomalies carte…).
-    //  • DETECT_VERSION local = à bumper à la main quand on change la logique PROPRE à cette page
-    //    (buildFindings ici). Réflexe : bumper au moindre doute.
-    const DETECT_VERSION = (FP.ASSET_VERSION || 'dev') + '.d4';
     return DETECT_VERSION + '|' + _tx.length + '|' + _ulys.length + '|' + cnd + '|' + cong + '|' + smLen + '|' + affLen + '|' + Math.round(sum * 100);
   }
   function rebuild(force){
-    // Garde Option C : sans les consos chargées (affichage venu du résultat SERVEUR frais), recalculer
-    // partirait de _tx VIDE et effacerait les trouvailles. On ne recalcule pas ; si un recalcul est
-    // explicitement demandé (force, ex. archivage d'anomalie), on télécharge d'abord PUIS on recalcule.
-    if (!_txReady) { if (force) { loadData().then(() => { try { rebuild(true); } catch (e) {} }); } else { render(); } return; }
+    // Sans les consos (affichage venu d'un résultat déjà prêt), recalculer partirait de _tx VIDE et effacerait les trouvailles :
+    // si un recalcul est explicitement demandé (force, ex. archivage d'anomalie), on les lit d'abord.
+    if (!_txReady) { if (force) loadData().then(ok => { if (ok) rebuild(true); }); else render(); return; }
     const sig = _buildSig();
     if (!force && sig === _lastBuildSig) { render(); return; } // entrées inchangées → simple re-render (léger)
     _lastBuildSig = sig;
     _findings = buildFindings(); fillConducteurs(); fillMois(); render();
     _writeFindingsCache(); // mémorise le résultat pour un affichage instantané la prochaine fois (local)
-    _saveServerFindings(sig); // ⚡ Option C : partage le résultat prêt sur tous les appareils (serveur)
+    _saveServerFindings(); // ⚡ partage le résultat prêt sur tous les appareils (serveur)
   }
   function boot(){
     // ⚡ On laisse la COQUILLE (onglets + KPIs) PEINDRE d'abord, PUIS on calcule/charge. Sinon
@@ -2359,41 +2252,22 @@
     // de vue, la page semble « bloquée un instant après le clic ». En différant, Contrôle apparaît
     // tout de suite et les trouvailles se remplissent juste après.
     const run = async () => {
-      // 0) ⚡ TROUVAILLES EN CACHE LOCAL → affichage INSTANTANÉ, ZÉRO calcul (1er rendu sub-100 ms).
-      let shownFromCache = false;
-      if (_seedFindingsCache()) { try { _loaded = true; fillConducteurs(); fillMois(); render(); shownFromCache = true; } catch (e) {} }
-      // 0b) ⚡ OPTION C — RÉSULTAT SERVEUR (partagé entre appareils) : source d'affichage prioritaire.
-      //     Sur un appareil neuf / après vidage du cache, ça donne le résultat prêt SANS aucun calcul.
-      //     ⚡ La SONDE de fraîcheur est INDÉPENDANTE du résultat serveur → on la lance EN MÊME TEMPS
-      //     (Promise.all) : les deux allers-retours réseau se chevauchent au lieu de s'enchaîner.
-      const [serverRow, liveProbe] = await Promise.all([_loadServerFindings(), _probeDataSigLive()]);
-      if (serverRow && Array.isArray(serverRow.findings)) {
-        try {
-          _findings = serverRow.findings; if (serverRow.sig) _lastBuildSig = serverRow.sig;
-          _loaded = true; fillConducteurs(); fillMois(); render(); shownFromCache = true;
-          _writeFindingsCacheSoon(); // garde le cache local aligné pour le prochain 1er rendu
-        } catch (e) {}
-      }
-      // 1) ⚡ CONTRÔLE DE FRAÎCHEUR LÉGER (aucun gros download) : si les entrées n'ont pas bougé depuis
-      //    le calcul stocké (et cache < ~20 h), on GARDE le résultat serveur → 0 téléchargement, 0 calcul.
-      if (serverRow && serverRow.probe_sig) {
-        try {
-          const ageMs = serverRow.updated_at ? (Date.now() - new Date(serverRow.updated_at).getTime()) : Infinity;
-          if (liveProbe && liveProbe === serverRow.probe_sig && ageMs < 20 * 3600 * 1000) return; // à jour → rien à faire
-        } catch (e) {}
-      }
-      // 2) Quelque chose a (peut-être) changé → on télécharge les données fraîches et on recalcule.
-      const hadConsoCache = _seedCtrlCache();
-      if (!shownFromCache && hadConsoCache) { try { rebuild(true); } catch (e) {} }
-      const jobs = [loadData()];
-      const condsOK = !!(window.FP_DATA && Array.isArray(window.FP_DATA.conducteurs) && window.FP_DATA.conducteurs.length);
-      if (!condsOK) jobs.push(loadConducteurs());
-      await Promise.all(jobs);
-      // 3) Recalcul avec les données fraîches — rebuild(false) NE RECALCULE QUE SI la signature a changé
-      //    (sinon simple render). Différé en temps mort si on a déjà affiché (pas de gel visible).
-      const recompute = () => { try { rebuild(false); } catch (e) {} };
-      if (shownFromCache) { (window.requestIdleCallback ? requestIdleCallback(recompute, { timeout: 2000 }) : setTimeout(recompute, 60)); }
-      else { rebuild(false); }
+      // 1) ⚡ RÉSULTAT DÉJÀ PRÊT, zéro calcul : celui de ce navigateur (affichage immédiat), puis celui du serveur (partagé entre
+      //    appareils). La sonde de fraîcheur part EN MÊME TEMPS : les allers-retours se chevauchent.
+      let pret = false; try { pret = _afficherPret(JSON.parse(localStorage.getItem(CLE_TROUVAILLES))); } catch (e) {}
+      const [ligne, sonde] = await Promise.all([_loadServerFindings(), _sonder()]);
+      const duServeur = _afficherPret(ligne);
+      if (duServeur) { pret = true; _writeFindingsCacheSoon(); }   // garde la copie du navigateur alignée
+      // 2) Le reste attend que la base soit lue : un calcul fait avec des congés ou des conducteurs périmés serait enregistré pour tous.
+      FP.quandBaseLue(async () => {
+        // Rien n'a bougé depuis ce résultat (et il a moins de ~20 h) → on le garde : 0 téléchargement, 0 calcul.
+        if (duServeur && sonde && _probeSigFrom(...sonde) === ligne.probe_sig && Date.now() - new Date(ligne.updated_at).getTime() < 20 * 3600 * 1000) return;
+        if (!(await loadData())) { if (!_loaded) $('ctrl-body').innerHTML = '<p class="text-sm text-slate-500">Les consommations n\'ont pas pu être lues. Recharge la page dans un instant.</p>'; return; }
+        // rebuild(false) NE RECALCULE QUE SI la signature a changé. En temps mort si un résultat est déjà affiché (pas de gel visible).
+        const recompute = () => { try { rebuild(false); } catch (e) {} };
+        if (pret) { (window.requestIdleCallback ? requestIdleCallback(recompute, { timeout: 2000 }) : setTimeout(recompute, 60)); }
+        else recompute();
+      });
     };
     if (window.requestAnimationFrame) requestAnimationFrame(() => setTimeout(run, 0)); else setTimeout(run, 0);
   }
@@ -2405,7 +2279,6 @@
   // sous-onglets prestataires (au cas où un prestataire a été créé sur un autre appareil) en gardant
   // l'onglet courant si possible.
   document.addEventListener('fp:data-ready', () => {
-    _dataReady = true; // les congés (réglages) sont désormais confirmés côté serveur → on peut conclure
     const cur = _tab; renderPrestaTabs();
     if (!tabNames().includes(cur)) switchTab('controle'); else switchTab(cur);
     if (_loaded) { rebuild(false); } // ne reconstruit que si conducteurs/congés/statuts ont changé

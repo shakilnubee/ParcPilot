@@ -412,8 +412,7 @@
   document.getElementById('notif-cols').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-edl-cancel]'); if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    const ok = FP.confirm ? await FP.confirm('Annuler cette demande de signature ? Elle ne réapparaîtra plus dans les alertes.') : confirm('Annuler cette demande de signature ?');
-    if (!ok) return;
+    if (!(await FP.confirm('Annuler cette demande de signature ? Elle ne réapparaîtra plus dans les alertes.'))) return;
     b.disabled = true;
     const res = await FP.edlSign.cancel(b.dataset.edlCancel);
     if (res && res.error) { FP.notifyError('Impossible d\'annuler : ' + res.error); b.disabled = false; return; }
@@ -608,7 +607,7 @@
       try { renderComplet(); } catch (e) {}
       // ⚠️ Les documents (EDL, carte grise…) arrivent en ASYNC : il faut aussi rafraîchir la grille
       // « Suivi flotte » sinon elle reste sur son 1er rendu (docs vides) → une case EDL réellement faite
-      // s'affichait à tort « non fait » (bug vu sur le véhicule de Nawelle). Source unique = même docs que la fiche.
+      // s'affichait à tort « non fait ». Source unique = même docs que la fiche.
       try { if (typeof renderSuiviFlotte === 'function') renderSuiviFlotte(); } catch (e) {}
     });
   }
@@ -656,8 +655,8 @@
   // loueur unique du profil (sinon un véhicule d'un 2ᵉ loueur, visible dans Contrats, n'était jamais
   // réclamé ici : ni son forfait ni son PDF de contrat). Repli sur le profil si le helper est absent.
   function estLeasing(v) {
-    // SOURCE UNIQUE : détection « par propriétaire » canonicalisée (gère les alias, ex. « PXPR GE » ↔
-    // « PXPR GE GmbH ») via FP.estProprioLeasing ; repli forfait leasing local. (Avant : comparaison brute.)
+    // SOURCE UNIQUE : détection « par propriétaire » canonicalisée (gère les alias, ex. « Loueur X » ↔
+    // « Loueur X GmbH ») via FP.estProprioLeasing ; repli forfait leasing local. (Avant : comparaison brute.)
     try { if (FP.estProprioLeasing && FP.estProprioLeasing(v && v.proprietaire)) return true; } catch (e) {}
     try {
       if (!FP.estProprioLeasing) {
@@ -833,7 +832,7 @@
     </div>`;
   }
   // === PDF manquants (contrats de leasing + primes d'assurance) ============================
-  // Même sources que la page Contrats : Ayvens = settings.localeaseContrats[].docs ; BPCE =
+  // Même sources que la page Contrats : contrats LLD = settings.localeaseContrats[].docs ; forfaits par plaque =
   // settings.leasingDocs[IMMAT] ; primes d'assurance = settings.assurancePrimes[immat].docUrl.
   // But : signaler dans « À compléter » les véhicules leasing sans PDF de contrat et les primes
   // d'assurance saisies sans PDF joint (chaque ligne mène à contrats.html pour déposer le fichier).
@@ -878,7 +877,7 @@
       const k = FP.normImmat(v.immat);
       const locC = k ? locByImmat[k] : null;
       // ⚠️ Plaque tolérante (règle 0-plaques) : leasingDocs est keyé par plaque en FORMATS MIXTES
-      // (« HL-724-CD » sur les fiches, « HL724CD » sur les imports) → lecture via FP._mapGetImmat (ne
+      // (« ZA-123-BC » sur les fiches, « ZA123BC » sur les imports) → lecture via FP._mapGetImmat (ne
       // réécrit PAS la clé), sinon un PDF de contrat déjà joint était vu comme « manquant » selon le format.
       const ldoc = FP._mapGetImmat ? FP._mapGetImmat(leasingDocs, v.immat) : leasingDocs[String(v.immat || '').toUpperCase()];
       const hasDoc = locC ? (Array.isArray(locC.docs) && locC.docs.length > 0)
@@ -916,7 +915,7 @@
   // === Contrats de leasing INCOMPLETS (champs manquants) ===================================
   // Un véhicule en leasing dont le contrat n'a pas ses infos clés (date de début, forfait km, durée,
   // loyer) → la ligne reste vide dans le tableau (FP.leasingContrat exige début + forfait km). La DATE
-  // DE DÉBUT n'est presque jamais dans l'offre PDF, d'où ce rappel. Sources : override BPCE + contrat LLD.
+  // DE DÉBUT n'est presque jamais dans l'offre PDF, d'où ce rappel. Sources : forfait par plaque + contrat LLD.
   function leasingChampsManquants(actifs) {
     const items = [];
     let s = {}; try { s = (FP.settings && FP.settings.get) ? (FP.settings.get() || {}) : {}; } catch (e) {}
@@ -932,7 +931,7 @@
     (actifs || []).forEach(v => {
       if (!estLeasing(v)) return;
       const K = String(v.immat || '').toUpperCase();
-      // Lecture TOLÉRANTE au format de plaque (un loyer saisi « HG763VP » est bien lu pour « HG-763-VP »).
+      // Lecture TOLÉRANTE au format de plaque (un loyer saisi « ZA123BC » est bien lu pour « ZA-123-BC »).
       const ov = (FP.leasingOverride ? FP.leasingOverride(v.immat) : (overrides[K] || {}));
       const lld = locByImmat[FP.normImmat(v.immat)] || null;
       // ⚠️ SOURCE UNIQUE : inclure la BASE PXP en dur (FP.LEASING_CONTRATS), comme FP.leasingContrat
@@ -947,7 +946,7 @@
       // (vehicules.html) → d'abord FP.leasingCoutContrat (forfait/offre/avenants/LLD), PUIS repli
       // FP.leasingInfo(v).loyer. ⚠️ leasingCoutContrat renvoie null pour un contrat TERMINÉ (échéance
       // passée) alors que la fiche affiche encore le loyer via leasingInfo → sans ce repli on flaguait
-      // à tort « Loyer manquant » sur un contrat dont le loyer est bien saisi (cas HG-763-VP / BYD ATTO 3).
+      // à tort « Loyer manquant » sur un contrat dont le loyer est bien saisi.
       let loyer = null;
       try { const _lc = FP.leasingCoutContrat ? FP.leasingCoutContrat(v.immat) : null; if (_lc && _lc.loyerMois != null) loyer = _lc.loyerMois; } catch (e) {}
       if (loyer == null) { try { const _lz = FP.leasingInfo ? FP.leasingInfo(v) : null; if (_lz && _lz.loyer != null) loyer = _lz.loyer; } catch (e) {} }
@@ -1018,7 +1017,7 @@
       const _loueurs = (function(){ try { const l = FP.settings.get().loueurs; return Array.isArray(l) ? l : []; } catch (e) { return []; } })();
       if (!_loueurs.length && isEmptyV(prof.proprietaireLeasing) && isEmptyV(prof.loueurNom) && actifs.some(estLeasing)) cfg.push({ label: 'Loueur de leasing non configuré', target: 'contrats.html' });
       if (isEmptyV(prof.mailExpediteur)) cfg.push({ label: "E-mail d'envoi des amendes non renseigné", target: 'parametres.html' });
-      if (isEmptyV(prof.mailDomaineEnvoi)) cfg.push({ label: "Domaine d'envoi Resend non configuré (sinon l'envoi d'e-mails d'amende échoue)", target: 'parametres.html' });
+      else if (isEmptyV(prof.mailDomaineEnvoi)) cfg.push({ label: "Domaine d'envoi non configuré (sans lui, les e-mails automatiques ne partent pas)", target: 'parametres.html' });
       if (isEmptyV(soc.nom)) cfg.push({ label: 'Nom de la société manquant', target: 'parametres.html' });
       if (isEmptyV(soc.siret)) cfg.push({ label: 'SIRET de la société manquant', target: 'parametres.html' });
       if (isEmptyV(soc.adresse)) cfg.push({ label: 'Adresse de la société manquante', target: 'parametres.html' });
@@ -2337,10 +2336,10 @@
     if (dDel) {
       e.preventDefault(); e.stopPropagation();
       const id = dDel.dataset.dupdocDel;
-      if (!(window.FP && FP.confirm ? await FP.confirm('Supprimer ce document ? (Restaurable 7 jours depuis la corbeille de la fiche véhicule.)') : confirm('Supprimer ce document ?'))) return;
+      if (!(await FP.confirm('Supprimer ce document ? (Restaurable 7 jours depuis la corbeille de la fiche véhicule.)'))) return;
       // Corbeille 7 jours (restaurable) : on range le doc avant de le retirer.
       try { let _d = null; Object.keys(_docsMap).forEach(k => { const f = (_docsMap[k] || []).find(x => x && x.id === id); if (f) _d = f; }); if (_d && FP.docTrash) FP.docTrash.add(_d); } catch (e2) {}
-      try { if (FP.persist && FP.persist.delete) FP.persist.delete('documents', id); else if (FP.db && FP.db.delete) FP.db.delete('documents', id); } catch (e2) {}
+      FP.persist.delete('documents', id);
       // Retire du cache mémoire + du cache local partagé avec la fiche véhicule (fp_docs_cache_v1_<soc>).
       Object.keys(_docsMap).forEach(k => { _docsMap[k] = (_docsMap[k] || []).filter(d => d && d.id !== id); });
       try { const ck = 'fp_docs_cache_v1_' + FP.activeSociete(); const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (Array.isArray(c)) localStorage.setItem(ck, JSON.stringify(c.filter(d => d && d.id !== id))); } catch (e2) {}
@@ -2436,13 +2435,6 @@
   // Le compteur « demandes conducteur » (déclarations QR) arrive en async → re-render à sa réception.
   window.addEventListener('fp:decl-count', () => { scheduleRender(); });
 
-  // Charge les conducteurs (table à part) → alertes "permis qui expire" + onglet « À compléter »
-  if (window.FP && FP.db && FP.db.select) {
-    FP.db.select('conducteurs').then(r => {
-      if (r && r.data) { data.conducteurs = r.data; scheduleRender(); if (isDecisionsVisible()) renderDecisions(); if (isCompletVisible()) renderComplet(); }
-    }).catch(() => {});
-  }
-
   // Charge les demandes de relevé km (table km_requests) → alerte « relances relevé km »
   // (demande envoyée par mail sans réponse). Sans ce chargement, l'alerte ne peut pas se calculer.
   if (window.FP && FP.kmCollecte && FP.kmCollecte.load) {
@@ -2462,7 +2454,7 @@
   // Migration : l'activité QR n'utilise plus un masquage définitif (« qr-activity ») mais le bouton
   // « ✓ Vu ». Si l'ancienne entrée traîne dans les alertes masquées, on la retire (une fois) pour que
   // l'activité QR réapparaisse proprement.
-  try { if (FP.alertes && FP.alertes.masquees && FP.alertes.masquees().includes('qr-activity')) { FP.alertes.reafficher('qr-activity'); } } catch (e) {}
+  FP.quandBaseLue(() => { if (FP.alertes.masquees().includes('qr-activity')) { FP.alertes.reafficher('qr-activity'); scheduleRender(); } });
   // Charge les scans de QR récents (24 h) → alerte « QR scanné ». On NE marque PLUS « vu » à l'ouverture :
   // l'alerte reste tant que l'utilisateur n'a pas cliqué « ✓ Vu » (sinon elle s'effaçait toute seule).
   if (window.FP && FP.qrScans && FP.qrScans.load) {
