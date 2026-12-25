@@ -3518,7 +3518,7 @@
   }
   try { window.__fpTest = Object.assign(window.__fpTest || {}, { parseAvis }); } catch (e) {}  // exposé pour les tests (parsing avis ANTAI)
 
-  // Formate un n° de télépaiement par groupes de 4 chiffres (comme sur l'avis : 3331 2345 6789 01)
+  // Formate un n° de télépaiement par groupes de 4 chiffres (comme sur l'avis : 3330 0000 0009 01)
   function fmtTel(s){ return String(s || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 '); }
   // ⚠️ FIABILITÉ du n° de télépaiement AFFICHÉ (LIRE, JAMAIS DEVINER) : on n'affirme un numéro comme
   // « le » n° de télépaiement que si sa forme est COHÉRENTE avec ce qui est imprimé sur l'avis — sinon
@@ -3565,7 +3565,7 @@
   // chiffre, et on ne garde que si on obtient bien 14 chiffres. On NE DEVINE RIEN : si illisible, on laisse.
   const TEL_PROMPT = [
     "Regarde cet AVIS DE CONTRAVENTION / PV (ANTAI). Lis UNIQUEMENT le « N° de telepaiement » (celui pour payer par carte bancaire).",
-    "Ce numero fait EXACTEMENT 14 chiffres, presentes en groupes 4-4-4-2 (ex 3331 2345 6789 01), et commence tres souvent par 333.",
+    "Ce numero fait EXACTEMENT 14 chiffres, presentes en groupes 4-4-4-2 (ex 3330 0000 0009 01), et commence tres souvent par 333.",
     "Il apparait DEUX FOIS a l'IDENTIQUE sur l'avis : (1) dans le bloc 'Paiement par carte bancaire avec le n° de telepaiement suivant' (chiffres case par case) ; (2) sur le coupon 'CARTE DE PAIEMENT' en bas, sous 'N° de Telepaiement'.",
     "LIS LES DEUX occurrences separement, chiffre par chiffre. COMPTE bien 14 chiffres, n'en saute AUCUN (surtout au milieu / a la fin). Lis aussi la 'Cle' (2 chiffres) presente a cote.",
     "Ne confonds PAS avec le numero d'avis (en haut a gauche, ~10 chiffres) ni avec la longue reference code-barres.",

@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 
 test('① portail : contravention FR → amendes.gouv.fr/fr/tai ; FPS non majoré → stationnement.gouv.fr/fps ; FPS majoré → tai', async ({ page }) => {
   const r = await page.evaluate(() => {
-    const contrav = FP.portailPaiement({ motif: 'Excès de vitesse', numeroTelepaiement: '33312345678901' });
+    const contrav = FP.portailPaiement({ motif: 'Excès de vitesse', numeroTelepaiement: '33300000000901' });
     const fps = FP.portailPaiement({ motif: 'Stationnement payant non réglé' });
     const fpsMaj = FP.portailPaiement({ motif: 'Forfait post-stationnement', majoree: true, montantMajore: 75 });
     const etr = FP.portailPaiement({ motif: 'Excès de vitesse', pays: 'Italie' });
@@ -31,7 +31,7 @@ test('① portail : contravention FR → amendes.gouv.fr/fr/tai ; FPS non major�
 
 test('② bloc e-mail : bouton CENTRÉ + réfs télépaiement (n° + clé) sélectionnables, hors URL', async ({ page }) => {
   const r = await page.evaluate(() => {
-    const blk = FP._amPayBlock({ motif: 'Excès de vitesse', numeroTelepaiement: '33312345678901', cle: '42' });
+    const blk = FP._amPayBlock({ motif: 'Excès de vitesse', numeroTelepaiement: '33300000000901', cle: '42' });
     return blk;
   });
   expect(r.html).toContain('Payer sur le site officiel');
@@ -41,10 +41,10 @@ test('② bloc e-mail : bouton CENTRÉ + réfs télépaiement (n° + clé) séle
   expect(r.html).toMatch(/text-align:center[^>]*>\s*<a [^>]*>Payer sur le site officiel/);
   // Réfs affichées (n° fiable, 14 chiffres) : n° FORMATÉ + clé, texte sélectionnable (user-select:all).
   expect(r.html).toContain('N° de télépaiement');
-  expect(r.html).toContain('3331 2345 6789 01');   // formaté par fmtTel
+  expect(r.html).toContain('3330 0000 0009 01');   // formaté par fmtTel
   expect(r.html).toContain('Clé de télépaiement');
   expect(r.html).toContain('user-select:all');
-  expect(r.text).toContain('N° de télépaiement : 3331 2345 6789 01');
+  expect(r.text).toContain('N° de télépaiement : 3330 0000 0009 01');
   expect(r.text).toContain('Clé de télépaiement : 42');
   // L'URL ne contient NI le n° (brut) NI la clé (aucun préremplissage).
   expect(r.html).not.toContain('tai?');

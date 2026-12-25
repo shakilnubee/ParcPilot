@@ -14,7 +14,7 @@ import { flotteFictive } from './fixtures/flotte-fictive.js';
 const PLEINE = 'PXP', B = 'SOC-B', M = 'DE-PXP';
 const element = (collection, cle, valeur, i) => ({ id: collection + i, societe: PLEINE, collection, cle, valeur, ordre: i, deleted_at: null });
 const REGLAGES = {
-  [PLEINE]: { societe: { nom: PLEINE, siret: '111 ' + M }, profil: { mailExpediteur: 'envoi@de-pxp.test', logoUrl: '' }, loueurs: [{ id: 'l1', nom: 'LOUEUR ' + M }, { id: 'l2', nom: 'LOUEUR 2 ' + M }],
+  [PLEINE]: { revisionFix1: true, revisionKmRefInit: true, societe: { nom: PLEINE, siret: '111 ' + M }, profil: { mailExpediteur: 'envoi@de-pxp.test', logoUrl: '' }, loueurs: [{ id: 'l1', nom: 'LOUEUR ' + M }, { id: 'l2', nom: 'LOUEUR 2 ' + M }],
     contratsCadre: [{ id: 'c1', nom: 'CADRE ' + M }], archiveDocs: [{ id: 'd1', nom: 'ARCHIVE ' + M }], groupes: { siege: { label: 'SIÈGE ' + M, color: '#112233' } }, prestatairesPerso: [{ id: 'p_x', nom: 'CARTE ' + M, type: 'carburant', statut: 'actif' }],
     prestataireCarte: 'CARTE 1 ' + M, prestataireBadge: 'BADGE ' + M, condCarteTotal: { 'alpha-test01': '9999' + M }, proprietaires: [{ id: 'e1', nom: 'ENTITÉ ' + M }], budget: { 2026: 123456 }, ignores: { x1: 1, x2: 1 } },
   [B]: { societe: { nom: B } },
@@ -80,7 +80,7 @@ const RESERVEES_CEO = ['mes-societes.html', 'pages/facturation.html'];   // elle
 for (const url of PAGES) {
   if (url !== 'mes-societes.html') test(`CEO dans SOC-B, après avoir travaillé dans PXP : ${url}`, async ({ page, context }) => {
     const base = await installerFausseBase(context, { active: B, tables: TABLES(), local: RESTES() }), avant = base.table('app_settings'), erreurs = [];
-    page.on('pageerror', (e) => erreurs.push(e.message));
+    page.on('pageerror', (e) => { if (!/Transition was skipped/.test(e.message)) erreurs.push(e.message); });   // animation du navigateur coupée par un changement de page
     await page.goto('/' + url); await prete(page); await page.waitForTimeout(700);
     if (!RESERVEES_CEO.includes(url)) {
       expect(await page.evaluate(() => window.__fpSoc)).toBe(B);
@@ -93,7 +93,7 @@ for (const url of PAGES) {
 
   test(`compte client de SOC-B, sur le navigateur d'un ancien compte PXP : ${url}`, async ({ page, context }) => {
     const base = await installerFausseBase(context, { profil: compte(B, 'admin'), tables: TABLES(), local: { ...RESTES(), fp_cache_uid: 'ancien-compte', fp_last_uid: 'ancien-compte', fp_societe: PLEINE } }), avant = base.table('app_settings'), erreurs = [];
-    page.on('pageerror', (e) => erreurs.push(e.message));
+    page.on('pageerror', (e) => { if (!/Transition was skipped/.test(e.message)) erreurs.push(e.message); });   // animation du navigateur coupée par un changement de page
     await page.goto('/' + url); await page.waitForFunction(() => window.FP && FP.depart && !window.__fpChargement, null, { timeout: 15000 }); await page.waitForTimeout(700);
     expect(await page.evaluate(() => window.__fpSoc)).toBe(B);
     expect(trace(await contenu(page)), 'affiché').toBe('');
@@ -109,7 +109,9 @@ const deuxSocietes = (o = {}) => ({ tables: TABLES(), ...o });
 const reglerCouleur = (page, c) => page.evaluate((coul) => { const s = FP.settings.get(); s.platformColor = coul; return FP.settings.save(s); }, c);   // un réglage anodin
 /** SOC-B n'a rien reçu de PXP : ni réglage, ni élément. (Ses pages rangent d'elles-mêmes SES données : rappels de départ, affectations…) */
 const rienChezB = (base) => { expect(base.reglages(B).societe).toEqual({ nom: B }); expect(trace(JSON.stringify([base.reglages(B), ...['settings_items', 'driver_absences', 'vehicle_assignments', 'lease_contracts', 'lease_overrides', 'conducteurs', 'vehicules'].map((t) => base.table(t).filter((l) => l.societe === B))]))).toBe(''); };
-const chezB = (base, sauf = {}) => { const d = { ...base.reglages(B) }; Object.keys(sauf).forEach((k) => { expect(d[k]).toEqual(sauf[k]); delete d[k]; }); expect(d, 'SOC-B ne contient que ses propres réglages').toEqual(REGLAGES[B]); };
+// Reprises « une seule fois » que la page fait sur SES données 1 à 2 s après l'ouverture : elles laissent ces marques.
+const REPRISES = ['revisionFix1', 'revisionKmRefInit', 'revisionKmRef'];
+const chezB = (base, sauf = {}) => { const d = { ...base.reglages(B) }; REPRISES.forEach((k) => { delete d[k]; }); Object.keys(sauf).forEach((k) => { expect(d[k]).toEqual(sauf[k]); delete d[k]; }); expect(d, 'SOC-B ne contient que ses propres réglages').toEqual(REGLAGES[B]); };
 const intacte = (base, avant) => ['vehicules', 'conducteurs', 'amendes', 'factures', 'settings_items', 'driver_absences', 'vehicle_assignments', 'lease_contracts'].forEach((t) => expect(base.table(t).filter((l) => l.societe === PLEINE), t + ' de PXP inchangés').toEqual(avant[t]));
 const photo = (base) => Object.fromEntries(['vehicules', 'conducteurs', 'amendes', 'factures', 'settings_items', 'driver_absences', 'vehicle_assignments', 'lease_contracts'].map((t) => [t, base.table(t).filter((l) => l.societe === PLEINE)]));
 

@@ -265,9 +265,9 @@ check('O6. réponse à une relance de révision (fil PP) → retenu maintenance'
 //  Un PDF (= l'avis) dans un fil PP amende ne doit PAS passer l'amende « payée ».
 // ========================================================================================
 // B3a) Fil PP amende + PDF + texte « à régler » → amende a_verifier (PAS amende_payee)
-r = T.classify({ id: 'b3a', from: 'contraventions@parc-pilot.fr', subject: 'CONTRAVENTION 13 2 334 760 657 57',
+r = T.classify({ id: 'b3a', from: 'contraventions@parc-pilot.fr', subject: 'CONTRAVENTION 13 2 000 000 007 57',
   snippet: 'Contravention a regler. Merci d en effectuer le reglement, puis de transmettre le justificatif.',
-  hasPdf: true, pdfs: [{ filename: 'avis-13 2 334 760 657 57.pdf', attachmentId: 'A' }],
+  hasPdf: true, pdfs: [{ filename: 'avis-13 2 000 000 007 57.pdf', attachmentId: 'A' }],
   headers: { references: '<pp-amende-AM-x1@parc-pilot.fr>' } }, ctx);
 check('B3a. avis à régler (fil PP + PDF) → amende a_verifier, PAS payee', r.domaine === 'amende' && r.action === 'a_verifier', r);
 

@@ -87,7 +87,7 @@ test('⑤ FP.entretienSeulModal écrit UNE intervention (pas de facture) et pré
     ov.querySelector('#es-travaux').value = 'Révision 80 000 km';
     ov.querySelector('#es-rev').checked = true;
     ov.querySelector('.es-ok').click();
-    await new Promise(r => setTimeout(r, 120));
+    for (let i = 0; i < 60 && document.getElementById('fp-entretien-modal'); i++) await new Promise(r => setTimeout(r, 50));
     return {
       vehPrefill: vehVal, nbInter: FP_DATA.interventions.length,
       nbFacturesApres: FP_DATA.factures.length, nbFacturesAvant,
