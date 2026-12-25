@@ -27,32 +27,32 @@ test('sanitizeFilename : retire les caractères interdits', () => {
   assert.equal(FP.sanitizeFilename(''), 'document');
 });
 test('carte grise → CARTE GRISE <immat>', () => {
-  assert.equal(FP.nomFichierDoc('carte-grise', { immat: 'HB-733-DE' }), 'CARTE GRISE HB-733-DE');
+  assert.equal(FP.nomFichierDoc('carte-grise', { immat: 'ZT-627-KF' }), 'CARTE GRISE ZT-627-KF');
 });
 test('contrôle technique → + date (JJ-MM-AAAA)', () => {
-  assert.equal(FP.nomFichierDoc('controle-technique', { immat: 'HB-733-DE', date: '2025-12-04' }), 'CONTROLE TECHNIQUE HB-733-DE - 04-12-2025');
+  assert.equal(FP.nomFichierDoc('controle-technique', { immat: 'ZT-627-KF', date: '2025-12-04' }), 'CONTROLE TECHNIQUE ZT-627-KF - 04-12-2025');
 });
 test('facture avec immat + numéro', () => {
-  assert.equal(FP.nomFichierDoc('facture', { immat: 'HB-733-DE', numero: 'F123' }), 'FACTURE HB-733-DE - F123');
+  assert.equal(FP.nomFichierDoc('facture', { immat: 'ZT-627-KF', numero: 'F123' }), 'FACTURE ZT-627-KF - F123');
 });
 test('devis → + fournisseur', () => {
-  assert.equal(FP.nomFichierDoc('devis', { immat: 'HB-733-DE', fournisseur: 'Garage Dupont' }), 'DEVIS HB-733-DE - Garage Dupont');
+  assert.equal(FP.nomFichierDoc('devis', { immat: 'ZT-627-KF', fournisseur: 'Garage Dupont' }), 'DEVIS ZT-627-KF - Garage Dupont');
 });
 test('contrat leasing', () => {
-  assert.equal(FP.nomFichierDoc('contrat', { immat: 'HB-733-DE' }), 'CONTRAT LEASING HB-733-DE');
+  assert.equal(FP.nomFichierDoc('contrat', { immat: 'ZT-627-KF' }), 'CONTRAT LEASING ZT-627-KF');
 });
 test('assurance', () => {
-  assert.equal(FP.nomFichierDoc('assurance', { immat: 'HB-733-DE' }), 'ATTESTATION ASSURANCE HB-733-DE');
+  assert.equal(FP.nomFichierDoc('assurance', { immat: 'ZT-627-KF' }), 'ATTESTATION ASSURANCE ZT-627-KF');
 });
 test('EDL entrée / sortie selon le sens', () => {
-  assert.equal(FP.nomFichierDoc('etat-des-lieux', { immat: 'HB-733-DE', date: '2025-12-04', sens: 'sortie' }), 'EDL SORTIE HB-733-DE - 04-12-2025');
-  assert.equal(FP.nomFichierDoc('etat-des-lieux', { immat: 'HB-733-DE', sens: 'remise' }), 'EDL ENTREE HB-733-DE');
+  assert.equal(FP.nomFichierDoc('etat-des-lieux', { immat: 'ZT-627-KF', date: '2025-12-04', sens: 'sortie' }), 'EDL SORTIE ZT-627-KF - 04-12-2025');
+  assert.equal(FP.nomFichierDoc('etat-des-lieux', { immat: 'ZT-627-KF', sens: 'remise' }), 'EDL ENTREE ZT-627-KF');
 });
 test('courrier assurance → + date', () => {
-  assert.equal(FP.nomFichierDoc('courrier', { immat: 'HB-733-DE', date: '2025-01-02' }), 'COURRIER ASSURANCE HB-733-DE - 02-01-2025');
+  assert.equal(FP.nomFichierDoc('courrier', { immat: 'ZT-627-KF', date: '2025-01-02' }), 'COURRIER ASSURANCE ZT-627-KF - 02-01-2025');
 });
 test('facture entretien (ctx.entretien)', () => {
-  assert.equal(FP.nomFichierDoc('facture', { immat: 'HB-733-DE', date: '2025-12-04', entretien: true }), 'FACTURE ENTRETIEN HB-733-DE - 04-12-2025');
+  assert.equal(FP.nomFichierDoc('facture', { immat: 'ZT-627-KF', date: '2025-12-04', entretien: true }), 'FACTURE ENTRETIEN ZT-627-KF - 04-12-2025');
 });
 test('facture SANS immat (multi-véhicules) → fournisseur + n° + date, jamais une immat inventée', () => {
   const n = FP.nomFichierDoc('facture', { fournisseur: 'Euromaster', numero: 'F9', date: '2025-01-02' });
@@ -60,7 +60,7 @@ test('facture SANS immat (multi-véhicules) → fournisseur + n° + date, jamais
   assert.ok(!/[A-Z]{2}-\d{3}-[A-Z]{2}/.test(n));
 });
 test('type inconnu → DOCUMENT + immat (nom générique sûr)', () => {
-  assert.equal(FP.nomFichierDoc('zzz', { immat: 'HB-733-DE' }), 'DOCUMENT HB-733-DE');
+  assert.equal(FP.nomFichierDoc('zzz', { immat: 'ZT-627-KF' }), 'DOCUMENT ZT-627-KF');
 });
 
 console.log(ko === 0 ? `\n✅ nom-fichier-doc : ${ok}/${ok} tests OK` : `\n❌ nom-fichier-doc : ${ko} échec(s) sur ${ok + ko}`);

@@ -22,7 +22,7 @@ test('avis ANTAI — montant minoré (jamais le majoré), pas de fausse majorati
   expect(out.isMajoration, '« amende forfaitaire majorée » de la grille ≠ avis de majoration').toBe(false);
   expect(out.immat, 'plaque lue et normalisée').toBe('AA-123-AA');
   // numéro de télépaiement lu (chiffres), clé lue
-  expect(String(out.numeroTelepaiement || '').replace(/\D/g, '')).toContain('3333859322');
+  expect(String(out.numeroTelepaiement || '').replace(/\D/g, '')).toContain('3000000004');
   expect(out.cle).toBe('42');
 });
 

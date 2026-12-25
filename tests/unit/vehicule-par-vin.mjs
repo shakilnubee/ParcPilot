@@ -17,9 +17,9 @@ const FP = {};
 new Function('FP', 'window', src.slice(a, c + 3))(FP, {});
 
 const VS = [
-  { id: 'V-001', immat: 'HL-724-CD', vin: 'VF1ABCDE123456789', marque: 'Renault', modele: 'Kadjar', chauffeur: 'Ahmed' },
-  { id: 'V-002', immat: 'GR-745-LR', vin: 'WDB9876543210ABCD', marque: 'BYD', modele: 'Seal' },
-  { id: 'V-003', immat: 'GP-333-QJ', vin: '', marque: 'Renault', modele: 'Clio' },
+  { id: 'V-001', immat: 'ZZ-124-PJ', vin: 'VF1ABCDE123456789', marque: 'Renault', modele: 'Kadjar', chauffeur: 'Ahmed' },
+  { id: 'V-002', immat: 'ZP-198-DE', vin: 'WDB9876543210ABCD', marque: 'BYD', modele: 'Seal' },
+  { id: 'V-003', immat: 'ZM-862-PY', vin: '', marque: 'Renault', modele: 'Clio' },
 ];
 
 let ok = 0, ko = 0;
@@ -37,7 +37,7 @@ test('vehByVin : exact, tolérant au format ; < 11 car. → null', () => {
 });
 
 test('(1) immat exacte prioritaire', () => {
-  const r = FP.vehiculeDepuisScan({ immat: 'hl724cd' }, VS);
+  const r = FP.vehiculeDepuisScan({ immat: 'zz124pj' }, VS);
   assert.strictEqual(r.veh.id, 'V-001'); assert.strictEqual(r.methode, 'immat'); assert.strictEqual(r.contradiction, false);
 });
 
@@ -47,17 +47,17 @@ test('(2) VIN exact quand la plaque manque (cas de la capture)', () => {
 });
 
 test('immat + VIN concordants → immat, pas de contradiction', () => {
-  const r = FP.vehiculeDepuisScan({ immat: 'HL-724-CD', vin: 'VF1ABCDE123456789' }, VS);
+  const r = FP.vehiculeDepuisScan({ immat: 'ZZ-124-PJ', vin: 'VF1ABCDE123456789' }, VS);
   assert.strictEqual(r.veh.id, 'V-001'); assert.strictEqual(r.contradiction, false);
 });
 
 test('contradiction : immat → A, VIN → B (véhicules différents)', () => {
-  const r = FP.vehiculeDepuisScan({ immat: 'HL-724-CD', vin: 'WDB9876543210ABCD' }, VS);
+  const r = FP.vehiculeDepuisScan({ immat: 'ZZ-124-PJ', vin: 'WDB9876543210ABCD' }, VS);
   assert.strictEqual(r.veh.id, 'V-001'); assert.strictEqual(r.methode, 'immat'); assert.strictEqual(r.contradiction, true);
 });
 
 test('contradiction : le véhicule trouvé par immat a un VIN qui diffère du VIN lu', () => {
-  const r = FP.vehiculeDepuisScan({ immat: 'HL-724-CD', vin: 'ZZZZZZZZZ99999999' }, VS);
+  const r = FP.vehiculeDepuisScan({ immat: 'ZZ-124-PJ', vin: 'ZZZZZZZZZ99999999' }, VS);
   assert.strictEqual(r.veh.id, 'V-001'); assert.strictEqual(r.contradiction, true);
 });
 

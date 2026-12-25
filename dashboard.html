@@ -753,9 +753,9 @@
   // Même logique que la page Conducteurs → les deux compteurs concordent.
   function condCount() {
     const keys = FP.driverKeysFromData(data);
-    // Le fichier Drive (prénoms PXP) ne filtre QUE PXP ; pour une autre société, toute amende compte comme un conducteur.
+    // PXP : une amende ne compte que si la personne a une fiche ; dans une autre société, toute amende compte comme un conducteur.
     const pxp = FP.activeSociete() === 'PXP';
-    (data.amendes || []).forEach(a => { const np = FP.normPrenom(a.prenom); if (np && (!pxp || FP.DRIVE_CONDUCTEURS.has(np))) keys.add(FP.condGroupKey ? FP.condGroupKey(a.prenom) : np); });
+    (data.amendes || []).forEach(a => { const np = FP.normPrenom(a.prenom); if (np && (!pxp || FP.prenomAFiche(np))) keys.add(FP.condGroupKey ? FP.condGroupKey(a.prenom) : np); });
     (data.conducteurs || []).forEach(r => {
       if (!r.key) return;
       if (r.masque) { keys.delete(r.key); return; }   // masqué → retiré du comptage

@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 
 test('① reçu VALIDE (paiement intégral) → « full » (→ amende payée, relances arrêtées)', async ({ page }) => {
   const r = await page.evaluate(() => {
-    const avis = '3872946360', base = 45;
+    const avis = '3000000001', base = 45;
     return {
       exact: FP._amJustifVerdict({ estPaiement: true, montantPaye: 45, numeroAvis: avis }, base, avis).kind,
       trop:  FP._amJustifVerdict({ estPaiement: true, montantPaye: 60, numeroAvis: avis }, base, avis).kind,   // payé ≥ dû
@@ -31,9 +31,9 @@ test('① reçu VALIDE (paiement intégral) → « full » (→ amende payée, r
 test('② PDF AMBIGU → « review » (reçu joint, « Paiement à vérifier », reste à payer)', async ({ page }) => {
   const r = await page.evaluate(() => {
     const base = 45;
-    const illisible = FP._amJustifVerdict({ estPaiement: true, montantPaye: null, numeroAvis: null }, base, '3872946360');
-    const partiel   = FP._amJustifVerdict({ estPaiement: true, montantPaye: 20, numeroAvis: null }, base, '3872946360');
-    const pasPreuve = FP._amJustifVerdict({ estPaiement: false, montantPaye: null, numeroAvis: null }, base, '3872946360');
+    const illisible = FP._amJustifVerdict({ estPaiement: true, montantPaye: null, numeroAvis: null }, base, '3000000001');
+    const partiel   = FP._amJustifVerdict({ estPaiement: true, montantPaye: 20, numeroAvis: null }, base, '3000000001');
+    const pasPreuve = FP._amJustifVerdict({ estPaiement: false, montantPaye: null, numeroAvis: null }, base, '3000000001');
     return { illisible, partiel, pasPreuve };
   });
   expect(r.illisible.kind).toBe('review');
@@ -46,15 +46,15 @@ test('② PDF AMBIGU → « review » (reçu joint, « Paiement à vérifier »,
 });
 
 test('⑤ FPS : reçu « préfixe + n° d\'avis » + clé séparée → RAPPROCHE le bon avis (pas de mismatch, pas de boucle)', async ({ page }) => {
-  // Cas réel Daniel DIKOUME : reçu stationnement.gouv.fr = « 2193005140011 261330666036 » + clé « 90 » ;
-  // l'amende PP porte « 26 1 330 666 036 90 ». Le CŒUR de l'avis (261330666036) est commun → rapprochement OK.
+  // Cas réel Daniel TOURAINE : reçu stationnement.gouv.fr = « 2193005140011 261000000036 » + clé « 90 » ;
+  // l'amende PP porte « 26 1 330 666 036 90 ». Le CŒUR de l'avis (261000000036) est commun → rapprochement OK.
   const r = await page.evaluate(() => {
     const avisAmende = '26 1 330 666 036 90', base = 34;
     return {
       // reçu : n° d'avis = préfixe de paiement + cœur d'avis, clé lue séparément
-      avecCle: FP._amJustifVerdict({ estPaiement: true, montantPaye: 24, numeroAvis: '2193005140011261330666036', cleTelepaiement: '90' }, base, avisAmende),
+      avecCle: FP._amJustifVerdict({ estPaiement: true, montantPaye: 24, numeroAvis: '2193005140011261000000036', cleTelepaiement: '90' }, base, avisAmende),
       // même cas mais la clé n'a pas été lue sur le reçu → le cœur d'avis (12 ch.) suffit
-      sansCle: FP._amJustifVerdict({ estPaiement: true, montantPaye: 24, numeroAvis: '2193005140011261330666036', cleTelepaiement: null }, base, avisAmende),
+      sansCle: FP._amJustifVerdict({ estPaiement: true, montantPaye: 24, numeroAvis: '2193005140011261000000036', cleTelepaiement: null }, base, avisAmende),
       // un VRAI autre avis (aucun cœur commun) → mismatch (on ne rattache pas à tort)
       autre: FP._amJustifVerdict({ estPaiement: true, montantPaye: 24, numeroAvis: '2193005140011999888777666', cleTelepaiement: '12' }, base, avisAmende),
     };
@@ -79,11 +79,11 @@ test('⑥ anti-boucle : finalizeJustif ne repropose PAS de corriger quand l\'ame
 test('③ AUTRE n° d\'avis → « mismatch » (corriger le rattachement) ; accents/espaces/casse tolérés', async ({ page }) => {
   const r = await page.evaluate(() => {
     const base = 45;
-    const autre = FP._amJustifVerdict({ estPaiement: true, montantPaye: 45, numeroAvis: '9999999999' }, base, '3872946360');
+    const autre = FP._amJustifVerdict({ estPaiement: true, montantPaye: 45, numeroAvis: '9999999999' }, base, '3000000001');
     // Même avis écrit avec des espaces → PAS un mismatch (normalisation).
-    const memeEspaces = FP._amJustifVerdict({ estPaiement: true, montantPaye: 45, numeroAvis: '387 294 6360' }, base, '3872946360');
+    const memeEspaces = FP._amJustifVerdict({ estPaiement: true, montantPaye: 45, numeroAvis: '387 294 6360' }, base, '3000000001');
     // Pas de n° lu sur le reçu → on NE bloque pas (on tranche sur le montant).
-    const sansAvis = FP._amJustifVerdict({ estPaiement: true, montantPaye: 45, numeroAvis: null }, base, '3872946360');
+    const sansAvis = FP._amJustifVerdict({ estPaiement: true, montantPaye: 45, numeroAvis: null }, base, '3000000001');
     return { autre, memeEspaces, sansAvis };
   });
   expect(r.autre.kind).toBe('mismatch');

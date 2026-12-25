@@ -11,7 +11,7 @@
 -- RÈGLE : dans une même société, deux conducteurs ne peuvent pas avoir la même IDENTITÉ
 -- normalisée = (prénom + nom), insensible aux accents / à la casse / aux espaces. Deux
 -- personnes peuvent partager le même PRÉNOM, mais doivent avoir un nom de famille (ou une
--- initiale) qui les distingue. Exemple : « Daniel CALVO » et « Daniel DIKOUME » = OK ;
+-- initiale) qui les distingue. Exemple : « Daniel BERNIER » et « Daniel TOURAINE » = OK ;
 -- deux « Daniel » sans nom = BLOQUÉ.
 --
 -- ⚠️ NON DESTRUCTIF — n'écrit, ne supprime ni ne modifie AUCUNE donnée existante.

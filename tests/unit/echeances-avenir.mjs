@@ -20,7 +20,7 @@ FP.num = (n) => String(n);
 FP.leasingContrat = (immat) => (FP.normImmat(immat) === 'OFPX101' ? { kmContrat: 60000, debut: '2024-01-01', dureeMois: 36 } : null);
 FP.leasingEcheance = (c) => (c ? '2026-12-20' : null);
 FP.revisionInfo = (v) => {
-  if (FP.normImmat(v.immat) === 'GR745LR') {
+  if (FP.normImmat(v.immat) === 'ZP198DE') {
     // seuil km atteint dans ~45 j au rythme (pace 40 km/j), date-intervalle plus lointaine → km gagne
     return { prochaineDate: new Date('2027-03-01T00:00:00'), joursRestant: 90, prochaineKm: 15000, kmRestant: 1800, pace: 40, niveau: 'warn', hasRev: true };
   }
@@ -37,14 +37,14 @@ FP.leasingInfo = (v) => {
 
 const DATA = {
   vehicules: [
-    { id: 'v1', immat: 'GR-745-LR', marque: 'Peugeot', modele: '208', statut: '', prochainCT: '2026-12-14' }, // CT exact + révision prédite
-    { id: 'v2', immat: 'HL-724-CD', marque: 'Renault', modele: 'Clio', statut: '' },                            // assurance exacte
+    { id: 'v1', immat: 'ZP-198-DE', marque: 'Peugeot', modele: '208', statut: '', prochainCT: '2026-12-14' }, // CT exact + révision prédite
+    { id: 'v2', immat: 'ZZ-124-PJ', marque: 'Renault', modele: 'Clio', statut: '' },                            // assurance exacte
     { id: 'v3', immat: 'OF-PX-101', marque: 'MG', modele: 'ZS', statut: '' },                                    // LLD exacte + forfait km
     { id: 'v4', immat: 'FA-999-ZZ', marque: 'Fiat', modele: '500', statut: '', prochainCT: '2027-11-01' },      // CT hors horizon (exclu)
     { id: 'v5', immat: 'VE-000-ND', marque: 'Opel', modele: 'Corsa', statut: 'vendu', prochainCT: '2026-12-10' }, // hors flotte (exclu)
   ],
 };
-const SETTINGS = { assuranceEcheance: { 'HL724CD': { fin: '2026-12-15' } } };
+const SETTINGS = { assuranceEcheance: { 'ZZ124PJ': { fin: '2026-12-15' } } };
 
 const R = FP.echeancesAVenir({ data: DATA, settings: SETTINGS, today: '2026-12-01', mois: 6 });
 

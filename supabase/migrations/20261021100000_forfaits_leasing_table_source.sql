@@ -10,7 +10,7 @@
 --  Ce fichier crée :
 --    • la table lease_overrides : 1 plaque = 1 ligne, isolée par société (RLS identique aux
 --      autres tables). La clé de plaque est gardée TELLE QU'ENREGISTRÉE (`cle`, formats mixtes
---      « HG-763-VP » / « HG763VP » : règle des plaques, ne jamais réécrire une clé) ; le forfait
+--      « ZV-742-QS » / « ZV742QS » : règle des plaques, ne jamais réécrire une clé) ; le forfait
 --      complet est gardé tel quel dans `forfait` ; la plaque normalisée (`immat_norm`, A-Z0-9) est
 --      calculée pour les recherches et automatisations ;
 --    • fp_forfait_leasing_enregistrer(société, clé, forfait) : crée ou remplace UN forfait ;

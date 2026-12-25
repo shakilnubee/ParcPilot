@@ -15,7 +15,7 @@ test('réattribution datée : anciens trajets figés à l\'ancien, nouveaux au n
   const out = await page.evaluate(() => {
     let store = {};
     window.FP.settings = { get: () => store, save: (s) => { store = s; return true; } };
-    let fiches = [{ key: 'samira', name: 'Samira BEOUCHE', prenom: 'Samira' }, { key: 'karim', name: 'Karim HADDAD', prenom: 'Karim' }];
+    let fiches = [{ key: 'samira', name: 'Samira NERVAL', prenom: 'Samira' }, { key: 'karim', name: 'Karim SALVAN', prenom: 'Karim' }];
     window.FP.conducteursTous = () => fiches.slice();
     window.FP.conducteurs = Object.assign({}, window.FP.conducteurs, { displayName: (c) => c.name || c.key, list: () => fiches.slice() });
 
@@ -46,6 +46,6 @@ test('réattribution datée : anciens trajets figés à l\'ancien, nouveaux au n
   expect(out.txAvant).toBe('samira');     // trajet d'avant → Samira
   expect(out.txApres).toBe('karim');      // trajet d'après → Karim
   expect(out.apresSuppr_key).toBe('samira');
-  expect(out.apresSuppr_nom).toBe('Samira BEOUCHE'); // nom conservé malgré la fiche supprimée
+  expect(out.apresSuppr_nom).toBe('Samira NERVAL'); // nom conservé malgré la fiche supprimée
   expect(out.txApresSuppr).toBe('samira'); // les anciens trajets restent à Samira
 });

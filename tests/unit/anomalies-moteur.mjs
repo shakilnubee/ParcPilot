@@ -34,11 +34,11 @@ const test = (n, fn) => { try { fn(); ok++; } catch (e) { ko++; console.error(' 
 
 test('detecteurFactures : ne flague QUE la facture très au-dessus de la médiane', () => {
   const fs2 = [
-    fac({ id: 'F1', vehiculeImmat: 'GE-529-RT', montantTTC: 400 }),
-    fac({ id: 'F2', vehiculeImmat: 'GE529RT', montantTTC: 410 }),
-    fac({ id: 'F3', vehiculeImmat: 'GE-529-RT', montantTTC: 420 }),
-    fac({ id: 'F4', vehiculeImmat: 'GE-529-RT', montantTTC: 390 }),
-    fac({ id: 'F5', vehiculeImmat: 'GE-529-RT', montantTTC: 1700 }),
+    fac({ id: 'F1', vehiculeImmat: 'ZK-614-BJ', montantTTC: 400 }),
+    fac({ id: 'F2', vehiculeImmat: 'ZK614BJ', montantTTC: 410 }),
+    fac({ id: 'F3', vehiculeImmat: 'ZK-614-BJ', montantTTC: 420 }),
+    fac({ id: 'F4', vehiculeImmat: 'ZK-614-BJ', montantTTC: 390 }),
+    fac({ id: 'F5', vehiculeImmat: 'ZK-614-BJ', montantTTC: 1700 }),
   ];
   const r = FP.anomalies.detecteurFactures(fs2);
   assert.strictEqual(r.length, 1);
@@ -68,9 +68,9 @@ test('detecteurFactures : ignore leasing/sinistre (hors exploit)', () => {
 
 test('detecteurDoublonsFactures : même n° + même TTC → 1 anomalie, nb=2', () => {
   const fs2 = [
-    fac({ id: 'D1', vehiculeImmat: 'HL-724-CD', montantTTC: 284.5, numeroFacture: 'FA-0461' }),
-    fac({ id: 'D2', vehiculeImmat: 'HL-724-CD', montantTTC: 284.5, numeroFacture: 'FA-0461' }),
-    fac({ id: 'D3', vehiculeImmat: 'HL-724-CD', montantTTC: 99, numeroFacture: 'FA-9999' }),
+    fac({ id: 'D1', vehiculeImmat: 'ZZ-124-PJ', montantTTC: 284.5, numeroFacture: 'FA-0461' }),
+    fac({ id: 'D2', vehiculeImmat: 'ZZ-124-PJ', montantTTC: 284.5, numeroFacture: 'FA-0461' }),
+    fac({ id: 'D3', vehiculeImmat: 'ZZ-124-PJ', montantTTC: 99, numeroFacture: 'FA-9999' }),
   ];
   const r = FP.anomalies.detecteurDoublonsFactures(fs2);
   assert.strictEqual(r.length, 1);

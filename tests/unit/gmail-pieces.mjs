@@ -15,7 +15,7 @@ const check = (label, cond, got) => {
 };
 
 // Société fictive : expéditeur interne connu (comme shakil.nubee@…), un véhicule.
-const ctx = { vehicules: [{ immat: 'GR-585-HP' }], amendes: [{ numeroAvis: '2612744314620' }], sinistres: [{ key: 'sin-01', plaque: 'GR-585-HP' }], knownSenders: ['interne@societe.fr'] };
+const ctx = { vehicules: [{ immat: 'ZP-192-HV' }], amendes: [{ numeroAvis: '2610000000001' }], sinistres: [{ key: 'sin-01', plaque: 'ZP-192-HV' }], knownSenders: ['interne@societe.fr'] };
 const img = (fn, id, extra) => Object.assign({ filename: fn, attachmentId: id || ('ATT-' + fn), size: 900000, mimeType: 'image/jpeg', kind: 'image', analysable: true }, extra || {});
 const pdf = (fn, id) => ({ filename: fn, attachmentId: id || ('ATT-' + fn), size: 500000, mimeType: 'application/pdf', kind: 'pdf', analysable: true });
 const base = (over) => Object.assign({ id: 'm', from: 'Interne <interne@societe.fr>', fromEmail: 'interne@societe.fr', subject: '', snippet: '', bodyText: '', labels: ['INBOX'], pdfs: [], hasPdf: false }, over || {});
@@ -68,7 +68,7 @@ const aBug = T.classify(base({ subject: 'FACTURES REVISIONS', pdfs: [], hasPdf: 
 check('(a-bug) sans pièces, retombe en maintenance (prouve la cause racine)', aBug.domaine === 'maintenance');
 
 // (b) Mail de PDF uniquement — facture garage classique
-const b = T.classify(base({ subject: 'Votre facture révision GR-585-HP', pdfs: [pdf('facture_123.pdf')], hasPdf: true }), ctx);
+const b = T.classify(base({ subject: 'Votre facture révision ZP-192-HV', pdfs: [pdf('facture_123.pdf')], hasPdf: true }), ctx);
 check('(b) mail PDF facture → facture', b.domaine === 'facture', b.domaine);
 
 // (c) Mail MIXTE PDF + image → facture, chaque pièce avec son kind
@@ -82,7 +82,7 @@ check('(d) plusieurs factures → facture', d.domaine === 'facture', d.domaine);
 check('(d) 2 pièces lisibles', d.pieces.length === 2);
 
 // (e) Facture photographiée (image) avec plaque reconnue dans le nom → véhicule proposé
-const e = T.classify(base({ subject: 'facture', bodyText: 'révision GR-585-HP', pdfs: [img('IMG_2201.jpg')], hasPdf: true }), ctx);
+const e = T.classify(base({ subject: 'facture', bodyText: 'révision ZP-192-HV', pdfs: [img('IMG_2201.jpg')], hasPdf: true }), ctx);
 check('(e) facture image + plaque connue → facture, véhicule proposé', e.domaine === 'facture' && e.refs && e.refs.plaque);
 
 // (f) Mail avec SIGNATURE + LOGO seulement (pas de vraie pièce) → aucune pièce, hors flotte générique
@@ -90,16 +90,16 @@ const f = T.classify(base({ subject: 'Bonjour', bodyText: 'Cordialement', pdfs: 
 check('(f) signature/logo seuls → pas retenu comme pièce', (f.pieces || []).length === 0);
 
 // (g) Document ILLISIBLE auto (Office/ZIP) joint à une facture → pièce présente mais non analysable
-const g = T.classify(base({ subject: 'facture GR-585-HP', pdfs: [{ filename: 'facture.docx', attachmentId: 'D1', size: 20000, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', kind: 'office', analysable: false }], hasPdf: true }), ctx);
+const g = T.classify(base({ subject: 'facture ZP-192-HV', pdfs: [{ filename: 'facture.docx', attachmentId: 'D1', size: 20000, mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', kind: 'office', analysable: false }], hasPdf: true }), ctx);
 check('(g) pièce Office présente', (g.pieces || []).length === 1);
 check('(g) pièce Office signalée non analysable', g.pieces[0].analysable === false);
 
 // (h) Avis d'amende en image (photo de l'avis) + n° d'avis connu → domaine amende
-const h = T.classify(base({ subject: 'avis de contravention', bodyText: 'avis 2612744314620', pdfs: [img('avis_antai.jpg')], hasPdf: true }), ctx);
+const h = T.classify(base({ subject: 'avis de contravention', bodyText: 'avis 2610000000001', pdfs: [img('avis_antai.jpg')], hasPdf: true }), ctx);
 check('(h) avis amende en image + n° connu → amende', h.domaine === 'amende', h.domaine);
 
 // (i) Pièce assureur en image → sinistre (plaque connue, dossier unique)
-const i = T.classify(base({ subject: 'prise en charge sinistre GR-585-HP', bodyText: 'prise en charge', pdfs: [img('expertise.jpg')], hasPdf: true }), ctx);
+const i = T.classify(base({ subject: 'prise en charge sinistre ZP-192-HV', bodyText: 'prise en charge', pdfs: [img('expertise.jpg')], hasPdf: true }), ctx);
 check('(i) pièce sinistre en image → sinistre', i.domaine === 'sinistre', i.domaine);
 
 // (j) Import répété : même pièce classée deux fois → même domaine (déterministe, pas de divergence)

@@ -193,8 +193,8 @@
       html:screen('vehicules',
         '<div class="c-title">Véhicules</div><div class="c-sub">Une fiche complète pour chaque véhicule</div>'+
         [['AA-123-BC','Berline électrique','actif','#DCFCE7','#166534'],
-         ['DE-456-FG','SUV hybride','actif','#DCFCE7','#166534'],
-         ['HJ-789-KL','Utilitaire diesel','à vendre','#FEF3C7','#92400E']].map(function(v){
+         ['ZA-354-WQ','SUV hybride','actif','#DCFCE7','#166534'],
+         ['ZY-790-RA','Utilitaire diesel','à vendre','#FEF3C7','#92400E']].map(function(v){
           return '<div class="row"><div style="display:flex;align-items:center;gap:12px"><span class="plate">'+v[0]+'</span><span class="muted">'+v[1]+'</span></div>'+chip(v[2],v[3],v[4])+'</div>';
         }).join('')),
       say:"Chaque véhicule a une fiche complète : carte grise, contrôle technique, entretiens, assurance, factures et fiscalité. Tout l'historique du véhicule au même endroit."

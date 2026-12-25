@@ -29,9 +29,9 @@ const viaBase = (forme, val) => {
   return Object.keys(els).map(k => ({ id: ++id, cle: k, valeur: reord(els[k].v), ordre: els[k].o }));
 };
 
-const PRIMES = { 'HG-763-VP': { ht: 400, ttc: 480, assureur: 'a1' }, HJ285FL: { ttc: 520 } };
+const PRIMES = { 'ZV-742-QS': { ht: 400, ttc: 480, assureur: 'a1' }, ZX739NR: { ttc: 520 } };
 const ASSUREURS = [{ id: 'a1', nom: 'AXA', docs: [{ url: 'u' }] }, { id: 'a2', nom: 'Allianz' }];
-const IGNORE = ['HH613KE', 'HF477XW'];
+const IGNORE = ['ZX217XF', 'ZV158XL'];
 
 console.log('\nAller-retour réglages → table → réglages');
 test('map (primes) : clés de plaque gardées telles quelles, valeurs complètes', () => {
@@ -66,8 +66,8 @@ test('tâche terminée (fait: false → true) → seule cette tâche est envoyé
 });
 
 test('ensemble : ordre conservé, doublons ignorés (dossiers de sinistres)', () => {
-  const D = ['GC-885-LB', 'AA-111-AA', 'GC-885-LB', 'ZZ-999-ZZ'];
-  assert.deepEqual(E.depuisLignes('ensemble', viaBase('ensemble', D)), ['GC-885-LB', 'AA-111-AA', 'ZZ-999-ZZ']);
+  const D = ['ZH-844-WL', 'AA-111-AA', 'ZH-844-WL', 'ZZ-999-ZZ'];
+  assert.deepEqual(E.depuisLignes('ensemble', viaBase('ensemble', D)), ['ZH-844-WL', 'AA-111-AA', 'ZZ-999-ZZ']);
 });
 test('collections des sinistres déclarées avec la bonne forme', () => {
   ['sinistreStatut', 'sinistreStage', 'sinistreGroupes', 'sinistreAssurance', 'sinistreSous', 'sinistreDocSub'].forEach(c => assert.equal(E.COLLECTIONS[c], 'map', c));
@@ -86,14 +86,14 @@ test('rien de changé → rien envoyé, même si la base a réordonné les champ
   assert.deepEqual(E.ecarts('liste-id', refA, copie(ASSUREURS)), []);
 });
 test('une prime modifiée → seule cette prime est envoyée', () => {
-  const ref = E.empreintes('map', PRIMES), v = copie(PRIMES); v.HJ285FL.ttc = 530;
+  const ref = E.empreintes('map', PRIMES), v = copie(PRIMES); v.ZX739NR.ttc = 530;
   const e = E.ecarts('map', ref, v);
-  assert.equal(e.length, 1); assert.equal(e[0].op, 'enregistrer'); assert.equal(e[0].cle, 'HJ285FL'); assert.equal(e[0].valeur.ttc, 530);
+  assert.equal(e.length, 1); assert.equal(e[0].op, 'enregistrer'); assert.equal(e[0].cle, 'ZX739NR'); assert.equal(e[0].valeur.ttc, 530);
 });
 test('rattachement déplacé d\'un format de plaque à l\'autre → ancien archivé, nouveau enregistré', () => {
-  const ref = E.empreintes('map', { HG763VP: 'a1' });
-  const e = E.ecarts('map', ref, { 'HG-763-VP': 'a1' });
-  assert.deepEqual(e.map(x => [x.op, x.cle]).sort(), [['archiver', 'HG763VP'], ['enregistrer', 'HG-763-VP']]);
+  const ref = E.empreintes('map', { ZV742QS: 'a1' });
+  const e = E.ecarts('map', ref, { 'ZV-742-QS': 'a1' });
+  assert.deepEqual(e.map(x => [x.op, x.cle]).sort(), [['archiver', 'ZV742QS'], ['enregistrer', 'ZV-742-QS']]);
 });
 test('un assureur retiré → archivé (jamais effacé)', () => {
   const e = E.ecarts('liste-id', E.empreintes('liste-id', ASSUREURS), copie([ASSUREURS[0]]));
@@ -108,15 +108,15 @@ console.log('\nÉcritures encore en file d\'attente');
 const rpcE = (soc, c, k, v, o) => ({ op: 'rpc', fn: E.FN_ENREGISTRER, args: { p_societe: soc, p_collection: c, p_cle: k, p_valeur: v, p_ordre: o || 0 } });
 const rpcA = (soc, c, k) => ({ op: 'rpc', fn: E.FN_ARCHIVER, args: { p_societe: soc, p_collection: c, p_cle: k } });
 test('prime modifiée pas encore envoyée → visible après rechargement', () => {
-  const v = E.appliquerFile('assurancePrimes', 'map', copie(PRIMES), [rpcE('PXP', 'assurancePrimes', 'HJ285FL', { ttc: 999 })], 'PXP');
-  assert.equal(v.HJ285FL.ttc, 999);
+  const v = E.appliquerFile('assurancePrimes', 'map', copie(PRIMES), [rpcE('PXP', 'assurancePrimes', 'ZX739NR', { ttc: 999 })], 'PXP');
+  assert.equal(v.ZX739NR.ttc, 999);
 });
 test('assureur retiré pas encore envoyé → ne revient pas', () => {
   const v = E.appliquerFile('assureurs', 'liste-id', copie(ASSUREURS), [rpcA('PXP', 'assureurs', 'a1')], 'PXP');
   assert.deepEqual(v.map(a => a.id), ['a2']);
 });
 test('écriture d\'une autre société ou d\'une autre collection ignorée', () => {
-  const q = [rpcA('AUTRE', 'assurancePrimes', 'HJ285FL'), rpcA('PXP', 'assureurVeh', 'HJ285FL')];
+  const q = [rpcA('AUTRE', 'assurancePrimes', 'ZX739NR'), rpcA('PXP', 'assureurVeh', 'ZX739NR')];
   assert.equal(Object.keys(E.appliquerFile('assurancePrimes', 'map', copie(PRIMES), q, 'PXP')).length, 2);
 });
 

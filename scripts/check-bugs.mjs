@@ -379,6 +379,19 @@ try {
   });
 }
 
+// 16) EXEMPLES INVENTÉS SEULEMENT (dépôt public) : une plaque écrite dans le code, un test ou une doc désigne un vrai véhicule,
+//     donc un vrai client. Exemples admis : série « Z… » (jamais attribuée) ou plaques d'exemple évidentes (AB-123-CD, AA-111-AA).
+{
+  const EXEMPLE = /^(?:Z.*|([A-Z])\1-\d{3}-([A-Z])\2|AB-123-CD|AA-123-BC|CD-456-EF|TA-001-AA|TB-001-BB|AA-000-ZZ|FA-999-ZZ|VE-000-ND)$/;
+  // Dette connue : trois tables techniques de PXP (masses, forfaits), à déplacer dans SES réglages — aucune autre ligne n'est admise.
+  const DETTE = (f, l) => /(assets\/js\/app\.js|functions\/km-collect\/index\.ts)$/.test(f) && /^\s*['"][A-Z]{2}-\d{3}-[A-Z]{2}['"]\s*:/.test(l);
+  const parcourir = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => /^(\.git|\.claude|node_modules|vendor|historique|test-results|playwright-report)$/.test(e.name) ? [] : e.isDirectory() ? parcourir(join(d, e.name)) : /\.(html|js|mjs|ts|sql|md|txt|json)$/.test(e.name) && !/\.min\.js$|package-lock/.test(e.name) ? [join(d, e.name)] : []);
+  for (const f of parcourir(ROOT)) readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
+    if (DETTE(f, l)) return;
+    for (const m of l.matchAll(/(?<![A-Za-z0-9_-])[A-HJ-NP-TV-Z]{2}-\d{3}-[A-HJ-NP-TV-Z]{2}(?![A-Za-z0-9])/g)) if (!EXEMPLE.test(m[0])) errors.push(`Plaque peut-être réelle dans ${f.replace(ROOT + '/', '')}:${i + 1} (${m[0]}) → utilise une plaque inventée « Z… » (ex. ZA-101-FB).`);
+  });
+}
+
 // -- rapport --
 if (warn.length) for (const w of warn) console.log(`⚠️  ${w}`);
 if (errors.length) {
@@ -387,4 +400,4 @@ if (errors.length) {
   console.error('\nCorrige avant de déployer.');
   process.exit(1);
 }
-console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, data.js vide, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro, isolation des sociétés, fonctions existantes).');
+console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, data.js vide, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro, isolation des sociétés, fonctions existantes, plaques inventées).');

@@ -2,7 +2,7 @@
 // Teste le VRAI code d'app.js chargé dans un navigateur, FP.settings stubbé en mémoire (aucune prod touchée) :
 //   1) RELIER un badge Ulys → le conducteur devient « relié » (résolveur direct) ;
 //   2) RENOMMER → migrateCondKey déplace TOUTES les données keyées (congés, cartes, badges, docs…)
-//      vers la nouvelle clé → plus d'orphelin (bug réel « Charles LENNON ») ;
+//      vers la nouvelle clé → plus d'orphelin (bug réel « Charles FAVREAU ») ;
 //   3) SUPPRIMER → purgeCondKey retire ces données → un homonyme recréé N'HÉRITE PAS d'elles
 //      (bug réel « doublon Eugénie / données fantômes »).
 import { test, expect } from '@playwright/test';
@@ -27,7 +27,7 @@ test('relier → renommer (migre les données keyées) → purger (ne laisse pas
     // Store initial : « alpha » a déjà des congés, une carte Total, des docs.
     let store = {
       condConges: { alpha: [{ from: '2026-07-01', to: '2026-07-15' }] },
-      condCarteTotal: { alpha: '704310.0115100001' },
+      condCarteTotal: { alpha: '704310.0100000001' },
       condDocs: { alpha: [{ type: 'permis', url: 'x' }] },
       condBadgeUlys: {},
     };
@@ -41,19 +41,19 @@ test('relier → renommer (migre les données keyées) → purger (ne laisse pas
     r.badgeStocke = store.condBadgeUlys.alpha;
     r.resoluAvant = !!window.FP.conducteurParBadgeUlysDirect('25004935550000123');
 
-    // 2) RENOMMER alpha → alpha-lennon : toutes les données keyées doivent suivre
-    window.FP.migrateCondKey('alpha', 'alpha-lennon');
-    r.congesMigres = !!(store.condConges['alpha-lennon'] && !store.condConges.alpha);
-    r.carteMigree = store.condCarteTotal['alpha-lennon'] === '704310.0115100001' && !store.condCarteTotal.alpha;
-    r.badgeMigre = store.condBadgeUlys['alpha-lennon'] && !store.condBadgeUlys.alpha;
-    r.docsMigres = !!(store.condDocs['alpha-lennon'] && !store.condDocs.alpha);
+    // 2) RENOMMER alpha → alpha-favreau : toutes les données keyées doivent suivre
+    window.FP.migrateCondKey('alpha', 'alpha-favreau');
+    r.congesMigres = !!(store.condConges['alpha-favreau'] && !store.condConges.alpha);
+    r.carteMigree = store.condCarteTotal['alpha-favreau'] === '704310.0100000001' && !store.condCarteTotal.alpha;
+    r.badgeMigre = store.condBadgeUlys['alpha-favreau'] && !store.condBadgeUlys.alpha;
+    r.docsMigres = !!(store.condDocs['alpha-favreau'] && !store.condDocs.alpha);
 
-    // 3) SUPPRIMER (purge) alpha-lennon : plus aucune donnée keyée ne subsiste
-    window.FP.purgeCondKey('alpha-lennon');
-    r.congesPurges = store.condConges['alpha-lennon'] === undefined;
-    r.cartePurgee = store.condCarteTotal['alpha-lennon'] === undefined;
-    r.badgePurge = store.condBadgeUlys['alpha-lennon'] === undefined;
-    r.docsPurges = store.condDocs['alpha-lennon'] === undefined;
+    // 3) SUPPRIMER (purge) alpha-favreau : plus aucune donnée keyée ne subsiste
+    window.FP.purgeCondKey('alpha-favreau');
+    r.congesPurges = store.condConges['alpha-favreau'] === undefined;
+    r.cartePurgee = store.condCarteTotal['alpha-favreau'] === undefined;
+    r.badgePurge = store.condBadgeUlys['alpha-favreau'] === undefined;
+    r.docsPurges = store.condDocs['alpha-favreau'] === undefined;
     return r;
   });
 

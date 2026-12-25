@@ -16,9 +16,9 @@ const src = fs.readFileSync(path.join(ROOT, 'assets', 'js', 'app.js'), 'utf8');
 const data = {
   vehicules: [
     // (A) RETARD PAR KM, date lointaine → doit être relancé (c'est le cas qui échouait avant le fix)
-    { id: 'A', immat: 'GR-745-LR', chauffeur: 'Bob', prochaineRevisionDate: '2027-07-10' },
+    { id: 'A', immat: 'ZP-198-DE', chauffeur: 'Bob', prochaineRevisionDate: '2027-07-10' },
     // (B) révision proche (warn) → relancé en 'proche'
-    { id: 'B', immat: 'HL-724-CD', chauffeur: 'Alice', prochaineRevisionDate: '2026-12-25' },
+    { id: 'B', immat: 'ZZ-124-PJ', chauffeur: 'Alice', prochaineRevisionDate: '2026-12-25' },
     // (C) rien à signaler → exclu
     { id: 'C', immat: 'AA-111-BB', chauffeur: 'Max' },
   ],
@@ -34,8 +34,8 @@ FP.rdvGarage = { _map: () => ({}) };       // aucun RDV garage programmé
 FP.conducteurContact = () => ({});
 FP.joursRestants = (d) => Math.ceil((new Date(d) - new Date('2026-12-22T00:00:00')) / 86400000);
 FP.revisionInfo = (v) => {
-  if (v.immat === 'GR-745-LR') return { niveau: 'danger', kmRestant: -2000, joursRestant: 200, prochaineDate: new Date('2027-07-10T00:00:00'), prochaineKm: 15000 };
-  if (v.immat === 'HL-724-CD') return { niveau: 'warn', kmRestant: 800, joursRestant: 3, prochaineDate: new Date('2026-12-25T00:00:00'), prochaineKm: 15000 };
+  if (v.immat === 'ZP-198-DE') return { niveau: 'danger', kmRestant: -2000, joursRestant: 200, prochaineDate: new Date('2027-07-10T00:00:00'), prochaineKm: 15000 };
+  if (v.immat === 'ZZ-124-PJ') return { niveau: 'warn', kmRestant: 800, joursRestant: 3, prochaineDate: new Date('2026-12-25T00:00:00'), prochaineKm: 15000 };
   return { niveau: null, kmRestant: null, joursRestant: null, prochaineDate: null, prochaineKm: null };
 };
 
@@ -50,12 +50,12 @@ const out = FP.relances.entretiens();
 const byImmat = Object.fromEntries(out.map(it => [it.immat, it]));
 
 // (A) RETARD PAR KM, date lointaine → PRÉSENT + urgence 'retard' (c'est le bug corrigé)
-assert.ok(byImmat['GR-745-LR'], 'Le véhicule en retard PAR KM doit être relancé même si la date est lointaine');
-assert.strictEqual(byImmat['GR-745-LR'].urgence, 'retard', 'km dépassé → urgence = retard');
+assert.ok(byImmat['ZP-198-DE'], 'Le véhicule en retard PAR KM doit être relancé même si la date est lointaine');
+assert.strictEqual(byImmat['ZP-198-DE'].urgence, 'retard', 'km dépassé → urgence = retard');
 
 // (B) révision proche (warn) → PRÉSENT + urgence 'proche'
-assert.ok(byImmat['HL-724-CD'], 'Le véhicule dont la révision approche doit être relancé');
-assert.strictEqual(byImmat['HL-724-CD'].urgence, 'proche', 'warn → urgence = proche');
+assert.ok(byImmat['ZZ-124-PJ'], 'Le véhicule dont la révision approche doit être relancé');
+assert.strictEqual(byImmat['ZZ-124-PJ'].urgence, 'proche', 'warn → urgence = proche');
 
 // (C) rien → ABSENT
 assert.ok(!byImmat['AA-111-BB'], 'Un véhicule sans échéance de révision ne doit PAS être relancé');

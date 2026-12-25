@@ -21,9 +21,9 @@ const test = (n, fn) => { try { fn(); ok++; console.log('  ✅ ' + n); } catch (
 
 // Un relevé Ulys/Total, tel que produit par le parseur.
 const releve = () => [
-  { facnum: 'K6186444', carte: '0041', dateTx: '2026-11-19', produit: 'Gazole Premier', montantTtc: 172.14 },
-  { facnum: 'K6186444', carte: '9573', dateTx: '2026-11-17', produit: 'SP95 E10', montantTtc: 99.54 },
-  { facnum: 'K6186444', carte: '0030', dateTx: '2026-11-26', produit: 'Super 98 Sans PL', montantTtc: 91.50 },
+  { facnum: 'K1000002', carte: '0041', dateTx: '2026-11-19', produit: 'Gazole Premier', montantTtc: 172.14 },
+  { facnum: 'K1000002', carte: '9573', dateTx: '2026-11-17', produit: 'SP95 E10', montantTtc: 99.54 },
+  { facnum: 'K1000002', carte: '0030', dateTx: '2026-11-26', produit: 'Super 98 Sans PL', montantTtc: 91.50 },
 ];
 
 console.log('\nID déterministe des transactions de conso');
@@ -32,13 +32,13 @@ test('idempotence : le même relevé via DEUX canaux → MÊMES id (→ upsert, 
   const a = FP.consoTxAssignIds(releve()).map(t => t.id);
   // 2e canal : mêmes données mais format différent (snake_case, espaces, casse) → doit donner les MÊMES id
   const canal2 = [
-    { facnum: 'K6186444', carte: ' 0041 ', date_tx: '2026-11-19', produit: 'GAZOLE PREMIER', montant_ttc: 172.14 },
-    { facnum: 'K6186444', carte: '9573', date_tx: '2026-11-17', produit: 'SP95 E10', montant_ttc: 99.54 },
-    { facnum: 'K6186444', carte: '0030', date_tx: '2026-11-26', produit: 'Super 98 Sans PL', montant_ttc: 91.50 },
+    { facnum: 'K1000002', carte: ' 0041 ', date_tx: '2026-11-19', produit: 'GAZOLE PREMIER', montant_ttc: 172.14 },
+    { facnum: 'K1000002', carte: '9573', date_tx: '2026-11-17', produit: 'SP95 E10', montant_ttc: 99.54 },
+    { facnum: 'K1000002', carte: '0030', date_tx: '2026-11-26', produit: 'Super 98 Sans PL', montant_ttc: 91.50 },
   ];
   const b = FP.consoTxAssignIds(canal2).map(t => t.id);
   assert.deepEqual(b, a, 'les id doivent être identiques entre canaux');
-  assert.ok(a.every(id => /^CTX-k6186444-/.test(id)), 'préfixe canonique CTX-<facture>');
+  assert.ok(a.every(id => /^CTX-k1000002-/.test(id)), 'préfixe canonique CTX-<facture>');
 });
 
 test('zéro perte : deux VRAIES transactions identiques → id DIFFÉRENTS (occurrence)', () => {

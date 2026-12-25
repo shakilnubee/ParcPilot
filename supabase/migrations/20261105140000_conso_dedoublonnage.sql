@@ -8,7 +8,7 @@
 --     (CSV vs reconstruction PDF) peut numéroter la séquence différemment → la MÊME
 --     transaction se retrouve sous deux id distincts.
 --   • ulys_conso : l'id est « ULYSC-<mois>-<slug conducteur> ». Quand le nom d'affichage
---     change (ex. après avoir relié un badge, « charles » → « charles-lennon »), le total
+--     change (ex. après avoir relié un badge, « charles » → « charles-favreau »), le total
 --     du MÊME mois existe sous deux id.
 -- Côté AFFICHAGE, c'est déjà neutralisé en lecture par FP.dedupeConsoTx (les totaux sont
 -- justes). Cette migration NETTOIE physiquement les lignes en double. La clé de

@@ -29,13 +29,13 @@ function filtreTotal(consoTx, factures) {
 }
 
 const factures = [
-  { numeroFacture:'G6Q02795', source:'presta-total', fournisseur:'TotalEnergies', type:'carburant' },
+  { numeroFacture:'G1Q00001', source:'presta-total', fournisseur:'TotalEnergies', type:'carburant' },
   { numeroFacture:'26/656641225/001', source:'presta-p_dkv', fournisseur:'DKV EURO SERVICE', type:'carburant' },
 ];
 const consoTx = [
-  { facnum:'G6Q02795', carte:'9571', conducteur:'Bram', montant_ttc:100 },
-  { facnum:'26/656641225/001', carte:'704310.0115104348', conducteur:'Guerric', montant_ttc:50 },
-  { facnum:'G6Q02795', carte:'ULYS-00004', conducteur:'X', montant_ttc:9 },
+  { facnum:'G1Q00001', carte:'9571', conducteur:'Joris', montant_ttc:100 },
+  { facnum:'26/656641225/001', carte:'704310.0100000048', conducteur:'Aurele', montant_ttc:50 },
+  { facnum:'G1Q00001', carte:'ULYS-00004', conducteur:'X', montant_ttc:9 },
   { facnum:'INCONNU', carte:'1234', conducteur:'Y', montant_ttc:7 },
 ];
 const out = filtreTotal(consoTx, factures);
@@ -43,7 +43,7 @@ const out = filtreTotal(consoTx, factures);
 let ok = 0, ko = 0;
 const t = (n, f) => { try { f(); ok++; console.log('  ✅ ' + n); } catch (e) { ko++; console.log('  ❌ ' + n + '\n     ' + (e.message || e)); } };
 t('tx DKV exclue de la vue Total Fleet', () => assert.ok(!out.some(x => x.facnum === '26/656641225/001')));
-t('tx TotalEnergies gardée', () => assert.ok(out.some(x => x.facnum === 'G6Q02795' && x.carte === '9571')));
+t('tx TotalEnergies gardée', () => assert.ok(out.some(x => x.facnum === 'G1Q00001' && x.carte === '9571')));
 t('tx Ulys (carte « ULYS… ») exclue', () => assert.ok(!out.some(x => String(x.carte).toUpperCase().startsWith('ULYS'))));
 t('tx à facnum inconnu gardée (aucune perte de Total légitime)', () => assert.ok(out.some(x => x.facnum === 'INCONNU')));
 t('2 transactions gardées sur 4', () => assert.equal(out.length, 2));

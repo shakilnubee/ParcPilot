@@ -60,7 +60,7 @@ T.RE_FACTURE_REELLE = /(facture\s*n[°o]|facture\s+(?:jointe|ci-?jointe|acquitt|
 // mot « sinistre ») PRIME sur « facture » → une prise en charge d'assurance ne part JAMAIS en saisie de facture.
 // (On exclut « assurance »/« franchise » seuls, trop faibles, qui peuvent apparaître sur une vraie facture.)
 T.RE_SINISTRE_FORT = /(sinistre|prise en charge|\bpec\b|expertise|\bexpert\b|\bconstat\b|indemnisation|indemnit[eé]|[eé]tat estimatif|r[eé]paration[s]? (?:à|a) pr[eé]voir)/i;
-// Référence de dossier type assureur (ex. « N°AGH 30703900 », « dossier 2026-00123 ») — 6 chiffres ou plus.
+// Référence de dossier type assureur (ex. « N°AGH 10000001 », « dossier 2026-00123 ») — 6 chiffres ou plus.
 T.RE_REF_DOSSIER = /\b(?:n[°o]\s*)?([A-Z]{2,4}\s?\d{6,}|\d{4}[-\/]?\d{4,})\b/i;
 // Mails CLAIREMENT hors flotte (bâtiment, commission de sécurité, informatique) : écartés si aucun
 // indice fiable ne les rattache à la flotte. Ces termes priment sur un mot générique (« intervention »…).
@@ -202,7 +202,7 @@ T.collectPieces = (payload, out) => {
 };
 
 // Dossiers sinistres dont la RÉFÉRENCE ASSUREUR (ou la clé) apparaît dans le texte du mail. Prioritaire sur la
-// plaque : « N°AGH 30703900 » identifie un dossier précis même si la plaque porte plusieurs sinistres.
+// plaque : « N°AGH 10000001 » identifie un dossier précis même si la plaque porte plusieurs sinistres.
 T.refSinistreTrouve = (texte, sinistres) => {
   const hay = T.normAvis(texte); // minuscule + alphanum (tolère espaces/tirets dans la réf)
   const out = [];
@@ -447,7 +447,7 @@ T.classify = (msg, ctx) => {
 
   // ⚠️ SINISTRE PRIORITAIRE sur FACTURE : un signal sinistre FORT (prise en charge, expertise, constat,
   // indemnisation, « sinistre ») route vers le DOSSIER SINISTRE, jamais vers la saisie de facture — même si
-  // le mail mentionne une « future facture ». On privilégie la RÉFÉRENCE ASSUREUR du dossier (ex. AGH 30703900)
+  // le mail mentionne une « future facture ». On privilégie la RÉFÉRENCE ASSUREUR du dossier (ex. AGH 10000001)
   // quand elle identifie un dossier de la société ; sinon la plaque ; sinon « à vérifier » (dossier à préciser).
   if (sinistreFort) {
     const byRef = T.refSinistreTrouve(texte, ctx.sinistres);

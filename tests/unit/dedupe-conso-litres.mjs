@@ -1,6 +1,6 @@
 // FP.dedupeConsoTx — quand un relevé est importé deux fois (ancien id sans litres + nouvel id CTX avec
 // litres), le dédoublonnage doit GARDER la ligne AVEC litres (sinon prix/L masqué). Non-régression de
-// l'audit V2027 (relevé K6354898 importé 2×). On extrait le vrai FP.dedupeConsoTx d'app.js.
+// l'audit V2027 (relevé K1000001 importé 2×). On extrait le vrai FP.dedupeConsoTx d'app.js.
 import fs from 'fs';
 import assert from 'assert';
 import path from 'path';
@@ -18,10 +18,10 @@ new Function('FP', src.slice(a, end + 3))(FP);
 
 // Même transaction importée 2× : ancien id (litres null) + CTX (litres 84.38). Ordre : ancien d'abord.
 const list = [
-  { id: 'K6354898-15', facnum: 'K6354898', carte: '9574', date_tx: '2026-12-12', montant_ttc: 172.98, produit: 'Gazole Excellium', litres: null, conducteur: 'Guangyue' },
-  { id: 'CTX-k6354898-1w8u5of', facnum: 'K6354898', carte: '9574', date_tx: '2026-12-12', montant_ttc: 172.98, produit: 'Gazole Excellium', litres: 84.38, conducteur: 'CONU' },
+  { id: 'K1000001-15', facnum: 'K1000001', carte: '9574', date_tx: '2026-12-12', montant_ttc: 172.98, produit: 'Gazole Excellium', litres: null, conducteur: 'Nolwenn' },
+  { id: 'CTX-k6354898-1w8u5of', facnum: 'K1000001', carte: '9574', date_tx: '2026-12-12', montant_ttc: 172.98, produit: 'Gazole Excellium', litres: 84.38, conducteur: 'DEPOT' },
   // une 2e transaction distincte (ne doit pas être fusionnée)
-  { id: 'CTX-abc', facnum: 'K6354898', carte: '0030', date_tx: '2026-12-11', montant_ttc: 71.62, produit: 'Super 98 Sans PL', litres: 35.99, conducteur: 'Guerric' },
+  { id: 'CTX-abc', facnum: 'K1000001', carte: '0030', date_tx: '2026-12-11', montant_ttc: 71.62, produit: 'Super 98 Sans PL', litres: 35.99, conducteur: 'Aurele' },
 ];
 
 const out = FP.dedupeConsoTx(list);

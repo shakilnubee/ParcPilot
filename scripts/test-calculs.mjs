@@ -86,7 +86,7 @@ function ok(cond, label) { eq(!!cond, true, label); }
   eq(FP.horsFlotte({ statut: 'restitué' }), true, 'horsFlotte(restitué) = true');
   eq(FP.horsFlotte({ statut: 'actif' }), false, 'horsFlotte(actif) = false');
   // normImmat : tirets, espaces, casse → identiques
-  eq(FP.normImmat('HL-724-CD'), FP.normImmat('hl 724 cd'), 'normImmat tolère tirets/espaces/casse');
+  eq(FP.normImmat('ZZ-124-PJ'), FP.normImmat('zz 124 pj'), 'normImmat tolère tirets/espaces/casse');
   eq(FP.normImmat('AB-123-CD'), 'AB123CD', 'normImmat(AB-123-CD) = AB123CD');
 }
 

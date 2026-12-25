@@ -4,7 +4,7 @@
 // ============================================================================
 //  Vérifie la fonction PURE buildRappelTargets (rappel-veille.mjs) — la MÊME que
 //  l'edge function utilise en production. On prouve :
-//   • le BUG CORRIGÉ (Johanna / GT-818-LC) : un véhicule dont vehRdvGarage garde un
+//   • le BUG CORRIGÉ (Johanna / ZQ-298-QA) : un véhicule dont vehRdvGarage garde un
 //     rdv PASSÉ (pneus fait) reçoit quand même le rappel de sa RÉVISION à venir,
 //     lue dans les tâches réelles ;
 //   • l'anti-DOUBLON : vehRdvGarage ET tâche « Révision » le même jour = 1 seul mail ;
@@ -19,7 +19,7 @@ const DEMAIN = '2026-11-30';
 let ok = 0, ko = 0;
 const test = (nom, fn) => { try { fn(); ok++; console.log('  ✅ ' + nom); } catch (e) { ko++; console.log('  ❌ ' + nom + '\n     ' + (e.message || e)); } };
 
-// ── BUG RÉEL (Johanna / GT-818-LC) : vehRdvGarage garde le PNEUS passé (24/11, fait),
+// ── BUG RÉEL (Johanna / ZQ-298-QA) : vehRdvGarage garde le PNEUS passé (24/11, fait),
 //    la révision du 30/11 n'existe QUE comme tâche réelle → doit quand même partir. ──
 test('Johanna : révision en tâche réelle malgré un vehRdvGarage passé → rappelée', () => {
   const veh = { id: 'V-026', prochain_ct: '2027-07-06' };
@@ -40,11 +40,11 @@ test('vehRdvGarage « Révision » + tâche « Révision » le même jour → un
   assert.deepEqual(buildRappelTargets(veh, data, DEMAIN), ['Révision']);
 });
 
-// ── BUG RÉEL (GY-719-JY, 09/12/2026) : le MÊME rdv saisi 2× avec des LIBELLÉS DIFFÉRENTS
+// ── BUG RÉEL (ZS-786-SD, 09/12/2026) : le MÊME rdv saisi 2× avec des LIBELLÉS DIFFÉRENTS
 //    (vehRdvGarage « Maintenance » + tâche « Révision » → EN « Scheduled maintenance ») partait
 //    en DEUX e-mails (la dédup par texte de motif ne les rapprochait pas). Désormais : UN SEUL
 //    rappel garage par véhicule et par jour (priorité au rdv explicite). ──
-test('GY-719-JY : même rdv, libellés différents (« Maintenance » + « Révision ») → UN SEUL rappel', () => {
+test('ZS-786-SD : même rdv, libellés différents (« Maintenance » + « Révision ») → UN SEUL rappel', () => {
   const veh = { id: 'V-719', prochain_ct: '' };
   const data = {
     vehRdvGarage: { 'V-719': { date: '2026-11-30', motif: 'Maintenance', fait: false } },

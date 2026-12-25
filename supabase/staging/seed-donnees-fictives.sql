@@ -41,11 +41,11 @@ delete from public.app_settings where id in ('TEST-A', 'TEST-B');
 -- Véhicules (plaques inventées)
 insert into public.vehicules (id, immat, marque, modele, statut, km, societe) values
   ('T-A-V1', 'TA-001-AA', 'Peugeot', '208',     'actif',    12000, 'TEST-A'),
-  ('T-A-V2', 'TA-002-AA', 'Renault', 'Clio',    'actif',    34000, 'TEST-A'),
-  ('T-A-V3', 'TA-003-AA', 'Tesla',   'Model 3', 'à vendre', 81000, 'TEST-A'),
+  ('T-A-V2', 'ZZ-301-WG', 'Renault', 'Clio',    'actif',    34000, 'TEST-A'),
+  ('T-A-V3', 'ZZ-405-EM', 'Tesla',   'Model 3', 'à vendre', 81000, 'TEST-A'),
   ('T-B-V1', 'TB-001-BB', 'Citroën', 'C3',      'actif',     5000, 'TEST-B'),
-  ('T-B-V2', 'TB-002-BB', 'Dacia',   'Sandero', 'actif',    22000, 'TEST-B'),
-  ('T-N-V1', 'TN-001-NN', 'Fiat',    '500',     'actif',     1000, null);   -- sans société (= « PXP » pour la RLS)
+  ('T-B-V2', 'ZZ-438-VK', 'Dacia',   'Sandero', 'actif',    22000, 'TEST-B'),
+  ('T-N-V1', 'ZZ-529-HN', 'Fiat',    '500',     'actif',     1000, null);   -- sans société (= « PXP » pour la RLS)
 
 -- Conducteurs (noms inventés)
 insert into public.conducteurs (key, name, prenom, nom, email, tel, societe) values

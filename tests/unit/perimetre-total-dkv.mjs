@@ -53,7 +53,7 @@ let ok = 0, ko = 0;
 const t = (n, f) => { try { f(); ok++; console.log('  ✅ ' + n); } catch (e) { ko++; console.log('  ❌ ' + n + '\n     ' + (e.message || e)); } };
 
 // ─── Factures représentatives (données réelles PXP) ───
-const totalPresta = { source: 'presta-total', fournisseur: 'TotalEnergies', type: 'carburant', montantTTC: 371.95 }; // G6Q02795
+const totalPresta = { source: 'presta-total', fournisseur: 'TotalEnergies', type: 'carburant', montantTTC: 371.95 }; // G1Q00001
 const totalNullSrc = { source: null, fournisseur: 'TotalEnergies Marketing France', type: 'carburant' };            // historique Total
 const totalPeage = { source: null, fournisseur: 'TotalEnergies', type: 'peage' };
 const dkvPresta = { source: 'presta-p_dkv', fournisseur: 'DKV EURO SERVICE GmbH + Co. KG', type: 'carburant', montantTTC: 1311.77 };

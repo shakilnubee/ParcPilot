@@ -971,9 +971,9 @@
       if (!key) return;
       if (!map.has(key)) {
         if (maskedKeys.has(key)) return;                            // conducteur masqué → pas de carte
-        // Propre à PXP : la personne absente de son fichier de référence (emprunteur ponctuel) reste dans Amendes, sans
-        // carte ici. Dans toute autre société, une amende suffit à faire connaître un conducteur.
-        if (FP.activeSociete() === 'PXP' && !FP.DRIVE_CONDUCTEURS.has(normPrenom(a.prenom))) return;
+        // Propre à PXP : une personne sans fiche (emprunteur ponctuel) reste dans Amendes, sans carte ici. Dans toute autre
+        // société, une amende suffit à faire connaître un conducteur.
+        if (FP.activeSociete() === 'PXP' && !FP.prenomAFiche(a.prenom)) return;
         map.set(key, { name: (a.prenom || '').trim(), key, vehicules: [], amendes: [] });
       }
       map.get(key).amendes.push(a);

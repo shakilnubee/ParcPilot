@@ -32,7 +32,7 @@ const test = (n, fn) => { try { fn(); ok++; console.log('  ✓ ' + n); } catch (
 
 const html = FP.mailAmende({
   lang: 'fr', title: 'Contravention à désigner', prenom: 'Pauline',
-  plaque: 'HE-739-WP', vehicule: 'TOYOTA C-HR', numeroAvis: '3852676582', nomSoc: 'PXP',
+  plaque: 'ZT-928-RQ', vehicule: 'TOYOTA C-HR', numeroAvis: '3000000002', nomSoc: 'PXP',
   bodyHtml: '<p>Bonjour Pauline,</p>',
 });
 
@@ -43,12 +43,12 @@ test('le document porte le meta format-detection (anti lien téléphone)', () =>
 test('le n° d\'avis est rendu en badge orange translucide (variante #4)', () => {
   assert.ok(/background:rgba\(249,115,22,\.13\)/.test(html), 'fond de pastille orange manquant');
   assert.ok(/border-radius:999px/.test(html), 'forme pilule manquante');
-  assert.ok(html.indexOf('3852676582') >= 0, 'le numéro doit être présent');
+  assert.ok(html.indexOf('3000000002') >= 0, 'le numéro doit être présent');
 });
 
 test('le n° d\'avis N\'est PAS rendu comme un lien hypertexte (<a href> bleu)', () => {
   // On vérifie qu'aucun <a href...> n'enveloppe directement le numéro (sinon = look lien classique).
-  assert.ok(!/<a[^>]+href[^>]*>\s*3852676582/.test(html), 'le numéro ne doit pas être un lien');
+  assert.ok(!/<a[^>]+href[^>]*>\s*3000000002/.test(html), 'le numéro ne doit pas être un lien');
 });
 
 console.log(`\nmail-avis-badge : ${ok} ok, ${ko} ko`);

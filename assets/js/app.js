@@ -1958,7 +1958,7 @@ FP.immatFmt = (s) => {
 FP.immatEq = (a, b) => { const x = FP.normImmat(a); return !!x && x === FP.normImmat(b); };
 // ⚠️ SOURCE UNIQUE — retrouve LE véhicule par sa plaque, tolérant à TOUS les formats. À utiliser
 // PARTOUT où on relie un enregistrement (facture, sinistre, amende, contrat…) à un véhicule, plutôt
-// qu'un `.find(v => v.immat === x)` brut qui rate « HL724CD » vs « HL-724-CD ».
+// qu'un `.find(v => v.immat === x)` brut qui rate « ZZ124PJ » vs « ZZ-124-PJ ».
 FP.vehByImmat = (immat, list) => {
   const k = FP.normImmat(immat); if (!k) return null;
   const vs = list || (window.FP_DATA && FP_DATA.vehicules) || (window.data && data.vehicules) || [];
@@ -2523,8 +2523,8 @@ FP.leasingMensuelFlotte = (data) => {
   data = data || {};
   const actifs = (data.vehicules || []).filter(v => !FP.horsFlotte(v));
   const norm = (x) => FP.normImmat ? FP.normImmat(x || '') : String(x || '').trim().toUpperCase();
-  // ⚠️ ANTI-DOUBLE-COMPTAGE (bug audit 14/12) : la plaque de FICHE (« HL-724-CD ») et la plaque de
-  // FACTURE (« HL724CD », normalisée) désignent le MÊME véhicule. Avant, un Set mélangeant les deux
+  // ⚠️ ANTI-DOUBLE-COMPTAGE (bug audit 14/12) : la plaque de FICHE (« ZZ-124-PJ ») et la plaque de
+  // FACTURE (« ZZ124PJ », normalisée) désignent le MÊME véhicule. Avant, un Set mélangeant les deux
   // formats bruts créait DEUX entrées → le loyer BPCE était compté 2× (Budget ≠ Contrats). On indexe
   // désormais TOUT par plaque NORMALISÉE, exactement comme contrats.html (rebuildLeasingData).
   const byVeh = {};
@@ -5722,7 +5722,7 @@ FP.kmCollecte = {
   // (relevé km, amendes, aperçu) ET pour les alertes « sans e-mail ». On se rattache d'abord par
   // IDENTIFIANT STABLE (clé d'affectation courante, sinon nom complet porté par l'affectation), fiable
   // même si `v.chauffeur` est resté un nom abrégé/périmé après un renommage (ex. V-023 : chauffeur
-  // « Daniel C » alors que l'affectation active pointe la fiche clé « daniel » = Daniel CALVO). Ce n'est
+  // « Daniel C » alors que l'affectation active pointe la fiche clé « daniel » = Daniel BERNIER). Ce n'est
   // qu'en DERNIER repli (aucune affectation) qu'on retombe sur le nom libre `v.chauffeur`.
   // Renvoie { fiche, viaKey } : viaKey=true quand la résolution vient de l'affectation (identifiant
   // stable) → on NE réapplique PAS le garde « prénom nu ambigu » (réservé au repli par nom libre).
@@ -6625,9 +6625,9 @@ FP.congeCouvrant = (condKey, dateISO) => {
 FP.estEnConge = (condKey, dateISO) => !!FP.congeCouvrant(condKey, dateISO);
 // ⚠️ HELPER CANONIQUE — PRÉNOM normalisé d'un conducteur À PARTIR DE SA CLÉ de fiche.
 // ❗ NE JAMAIS déduire le prénom en découpant la clé (`key.split(/[-\s]/)[0]`) : une clé peut être un
-// PRÉNOM simple (« charles »), un PRÉNOM-NOM (« charles-lennon »), une forme SANS séparateur
-// (« charleslennon ») ou un id — le découpage donne alors n'importe quoi et casse le rattachement
-// (bug réel : péages « Charles » jamais reliés au congé de la fiche « Charles LENNON »).
+// PRÉNOM simple (« charles »), un PRÉNOM-NOM (« charles-favreau »), une forme SANS séparateur
+// (« charlesfavreau ») ou un id — le découpage donne alors n'importe quoi et casse le rattachement
+// (bug réel : péages « Charles » jamais reliés au congé de la fiche « Charles FAVREAU »).
 // On résout donc TOUJOURS la clé → nom de fiche (FP.conducteurNomUnifie) → prénom (FP.normPrenom).
 // À utiliser PARTOUT où l'on doit comparer un prénom de conso/relevé à une fiche keyée (congés,
 // dates de sortie, cartes, badges…).
@@ -6738,8 +6738,8 @@ FP.condKeyDeConso = (t) => {
 };
 // Nom AFFICHÉ *unifié* d'un conducteur, à partir d'un nom brut lu sur un relevé (Total/Ulys/autre)
 // et/ou d'une clé déjà résolue. ⚠️ RÈGLE PROJET (consigne explicite) : une même personne = UN SEUL
-// nom affiché — celui de sa FICHE CONDUCTEUR — quel que soit le libellé du relevé (« ROMUALD » seul
-// vs « Romuald LAMARQUE-BRUNET », « THOMAS HOCQUET » vs « Thomas HOCQUET »). Tout écran qui affiche
+// nom affiché — celui de sa FICHE CONDUCTEUR — quel que soit le libellé du relevé (« FABIEN » seul
+// vs « Fabien BELLERIVE-DUMAS », « THOMAS MASSARD » vs « Thomas MASSARD »). Tout écran qui affiche
 // un nom venant d'une conso/facture DOIT passer par ce helper pour rester unifié partout.
 FP.conducteurNomUnifie = (name, key) => {
   try {
@@ -6829,7 +6829,7 @@ FP.condGroupKey = function (name, key) {
 };
 // ⚠️ CLÉ DE REGROUPEMENT d'une transaction de conso (Total / Ulys / prestataire) → « UN conducteur = UNE
 // clé », quelles que soient les VARIANTES de n° de carte/badge d'une même personne (court ↔ complet, suffixe
-// parasite « 0030 2 », casse) ou les variantes de NOM (« Guerric » / « GUERRIC » / « Guerric LENOIR »).
+// parasite « 0030 2 », casse) ou les variantes de NOM (« Aurele » / « AURELE » / « Aurele CLERVAL »).
 // Sans ça, le tableau « conso par conducteur » groupait par n° de carte BRUT → une même personne apparaissait
 // sur plusieurs lignes. Résolution : (1) par n° de carte/badge (distingue les homonymes de prénom), puis
 // (2) repli canonique par NOM via FP.condGroupKey (clé fiche, sinon prénom normalisé). numKey = clé de map
@@ -6852,7 +6852,7 @@ FP.consoCondId = function (t, numKey) {
 // (TotalEnergies, DKV, Ulys, Sanef, et tout futur prestataire). La CARTE / le BADGE fait foi via « Cartes &
 // badges » (registre daté : une réattribution de carte NE change PAS les dépenses historiques de l'ancien
 // titulaire — l'attribution se fait À LA DATE de la transaction). Le tableau doit afficher le NOM OFFICIEL de
-// la fiche résolue ; le nom écrit sur le relevé (ex. « CONU ») n'est gardé qu'à titre informatif (nomReleve).
+// la fiche résolue ; le nom écrit sur le relevé (ex. « DEPOT ») n'est gardé qu'à titre informatif (nomReleve).
 // Renvoie { key (clé de regroupement), nom (fiche si résolue, sinon nom du relevé), nomReleve, fiche:bool }.
 // `k` est-il une VRAIE clé de fiche conducteur (et pas un simple nom de relevé non reconnu) ?
 FP._estCleFiche = function (k) {
@@ -6884,13 +6884,13 @@ FP.consoResolve = function (t, numKey) {
 /*<cartesambigues>*/
 // ⚠️ DÉTECTION « carte non reliée portant PLUSIEURS noms » (source unique, testable).
 // Objectif : repérer une carte/badge qui, dans les relevés, porte DEUX noms de conducteur différents
-// (ex. « CONU » puis « Guangyue » sur la même carte Total 9574) ALORS qu'elle n'est reliée à AUCUNE fiche.
+// (ex. « DEPOT » puis « Nolwenn » sur la même carte Total 9574) ALORS qu'elle n'est reliée à AUCUNE fiche.
 // C'est quasi toujours une SEULE personne mal nommée par le prestataire → on le SIGNALE pour que
 // l'utilisateur relie la carte à la bonne fiche (= source de vérité). On ne fusionne JAMAIS en silence
 // (« lire, jamais deviner ») : une fois la carte reliée, le rattachement par n° devient automatique.
 //   tx          : transactions [{ carte|badge, conducteur, montantTtc }]
 //   isRegistree : (carteBrute) => vrai si la carte est déjà reliée à une fiche (ex. via _condParNumero)
-//   opts.normNom: (nom) => forme comparable (défaut : 1er mot, sans accents/casse) — « GUERRIC »≡« Guerric »
+//   opts.normNom: (nom) => forme comparable (défaut : 1er mot, sans accents/casse) — « AURELE »≡« Aurele »
 // Renvoie [{ carte, cartesBrutes:[…], noms:[…], nbTx, ttc }] trié par TTC décroissant. Carte sans n° ignorée.
 FP.cartesAmbigues = function (tx, isRegistree, opts) {
   opts = opts || {};
@@ -7110,7 +7110,7 @@ FP.dedupeConsoTx = (list) => {
   // ⚠️ Quand deux lignes partagent la MÊME clé (même relevé importé 2× : ancien id legacy SANS litres +
   //   nouvel id CTX AVEC litres), on NE garde plus bêtement la 1re rencontrée (qui pouvait être celle sans
   //   litres → prix/L masqué). On garde la MEILLEURE : litres présents d'abord, puis id déterministe CTX.
-  //   (Audit V2027 : le relevé K6354898 était importé deux fois, litres perdus si l'ancienne ligne gagnait.)
+  //   (Audit V2027 : le relevé K1000001 était importé deux fois, litres perdus si l'ancienne ligne gagnait.)
   const score = (t) => (Number(t && (t.litres != null ? t.litres : 0)) > 0 ? 2 : 0) + (/^CTX-/.test(String((t && t.id) || '')) ? 1 : 0);
   const byKey = new Map(); const order = [];
   for (const t of list) {
@@ -7133,7 +7133,7 @@ FP.dedupeConsoTx = (list) => {
 // ⚠️ ID DÉTERMINISTE & CANONIQUE d'une transaction de conso (total_conso_tx) — SOURCE UNIQUE.
 // But : le MÊME relevé importé par N'IMPORTE QUEL canal (manuel, Gmail, « À vérifier », lot/ZIP, API,
 // automatisation) produit EXACTEMENT les MÊMES id → `upsert` écrase au lieu de dupliquer → plus jamais de
-// doublon inter-canaux (cause des doublons K6186444 : deux canaux, deux schémas d'id « PTX-… » vs « …-NN »).
+// doublon inter-canaux (cause des doublons K1000002 : deux canaux, deux schémas d'id « PTX-… » vs « …-NN »).
 // Clé métier : facture + carte/badge + date + produit + montant. `occ` = occurrence (0,1,2…) qui distingue
 // d'éventuelles VRAIES transactions identiques dans le même relevé (même carte/jour/produit/montant) → AUCUNE
 // vraie transaction n'est fusionnée ni perdue. Normalisation tolérante (casse, accents, espaces).
@@ -7291,7 +7291,7 @@ FP.consoPendantConge = (txList, opts) => {
       try { const c = FP.conducteurs && FP.conducteurs.find ? FP.conducteurs.find(t.conducteur) : null; if (c && c.key && cand.indexOf(c.key) < 0) cand.push(c.key); } catch (e) {}
       const np = (FP.normPrenom && t.conducteur) ? FP.normPrenom(t.conducteur) : null;
       if (np && cand.indexOf(np) < 0) cand.push(np);
-      // + TOUTE clé de congé du MÊME prénom (ex. congé saisi sous la fiche de « Charles LENNON » alors que
+      // + TOUTE clé de congé du MÊME prénom (ex. congé saisi sous la fiche de « Charles FAVREAU » alors que
       //   la conso Ulys ne porte que le prénom « Charles ») — UNIQUEMENT quand la carte n'a pas identifié la personne.
       if (np) { (FP.congeKeysPourPrenom ? FP.congeKeysPourPrenom(np) : []).forEach(k => { if (cand.indexOf(k) < 0) cand.push(k); }); }
     }
@@ -7387,7 +7387,7 @@ FP.consoCatLabel = (cat) => ({ carburant: 'plein carburant', peage: 'péage', bo
 // du badge resté sur sa fiche conducteur. Renvoie la CLÉ du conducteur affecté au véhicule d'une PLAQUE
 // à la DATE `dtx` (ou null : aucune période ne couvre ce jour / plaque inconnue / pas d'affectation).
 // Sert à NE PAS accuser à tort un conducteur (après-départ / congé) quand un AUTRE conducteur conduisait
-// réellement le véhicule ce jour-là (bug réel : péages de GR-302-HP encore attribués à Ahmed après son
+// réellement le véhicule ce jour-là (bug réel : péages de ZN-434-SM encore attribués à Ahmed après son
 // changement de véhicule, car le badge Ulys du véhicule était resté sur sa fiche).
 FP.condDuVehALaDate = (plaque, dtx) => {
   if (!plaque || !dtx || !FP.affectations || !FP.affectations.forVeh) return null;
@@ -7496,7 +7496,7 @@ FP.consoApresDepart = (txList) => {
   //    dernier départ GLOBAL du conducteur (bug corrigé : un conducteur qui a quitté un AUTRE véhicule
   //    voyait ses consos sur son véhicule ACTUEL accusées à tort). Et on relie une période d'affectation
   //    à son conducteur PAR CLÉ unifiée (FP.condGroupKey), jamais par nom brut (fragile : « Ahmed » vs
-  //    « Ahmed SITOUAH »). Index affectations → clé conducteur, construit UNE fois.
+  //    « Ahmed TALBIN »). Index affectations → clé conducteur, construit UNE fois.
   const keyOf = (nm) => { try { return FP.condGroupKey ? FP.condGroupKey(nm) : null; } catch (e) { return null; } };
   const affByKey = {};
   try {
@@ -11188,7 +11188,7 @@ FP.contreVisiteInfo = (v) => {
 // purge de la page Tâches (autoTachesCT). Sert à AFFICHER LA MÊME LISTE partout : la page Tâches purge les
 // tâches auto obsolètes, mais le widget « Tâches à faire » du tableau de bord lisait la liste BRUTE → une
 // tâche périmée (CT dont la date a changé, véhicule sorti / CT ignoré, révision déjà faite) restait affichée
-// sur le TDB alors qu'elle n'était plus dans l'onglet Tâches (bug « la tâche GR-305-HP revient et part »).
+// sur le TDB alors qu'elle n'était plus dans l'onglet Tâches (bug « la tâche ZN-474-YQ revient et part »).
 // Caduque = true. Véhicule non chargé → false (on ne juge pas → anti-perte). Ne touche QUE les tâches auto.
 FP.tacheAutoObsolete = (t, vehs) => {
   try {
@@ -11246,10 +11246,10 @@ FP.archiveVehicleDocs = async (immats) => {
 // quand le focus n'est pas dans un champ éditable.
 // Normalisation pour la recherche : minuscules + SANS accents (taper « jeremy » trouve « Jérémy »).
 FP.norm = (s) => (s == null ? '' : s.toString()).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-// Version « collée » : sans accents NI espaces/tirets/ponctuation → « GA-313-PK » = « ga313pk ».
+// Version « collée » : sans accents NI espaces/tirets/ponctuation → « ZG-188-CB » = « zg188cb ».
 FP.normLoose = (s) => FP.norm(s).replace(/[^a-z0-9]/g, '');
-// Recherche TOLÉRANTE (accents, casse, espaces/tirets) : « depot » trouve « Dépôt », « GA313PK »
-// trouve « GA-313-PK ». À utiliser partout où on filtre une liste au clavier (une seule règle).
+// Recherche TOLÉRANTE (accents, casse, espaces/tirets) : « depot » trouve « Dépôt », « ZG188CB »
+// trouve « ZG-188-CB ». À utiliser partout où on filtre une liste au clavier (une seule règle).
 FP.searchMatch = (text, q) => {
   if (q == null || q === '') return true;
   const nt = FP.norm(text), nq = FP.norm(q);
@@ -13697,7 +13697,7 @@ FP.prenomAffiche = function (nameOrKey) {
     }
   } catch (e) {}
   // ⚠️ CORRECTIF (demande explicite : « prénom seul partout ») — beaucoup de fiches ont le NOM saisi DANS le
-  // champ prénom (« Jocelyn ROCHET », « Shakil NUBEE ») → le prénom affiché traînait le nom. On retire :
+  // champ prénom (« Regis CHASTEL », « Shakil NUBEE ») → le prénom affiché traînait le nom. On retire :
   //  1) le `nom` de la fiche s'il est présent à la fin du prénom ;
   //  2) à défaut, les mots de PATRONYME en MAJUSCULES à la fin (convention « Prénom NOM »).
   // On PRÉSERVE les prénoms composés normalement capitalisés (« Marie Claire », « Anne-Sophie »).
@@ -13716,8 +13716,8 @@ FP.prenomAffiche = function (nameOrKey) {
 // Sert à distinguer deux homonymes de prénom (« Jean Dupont » ≠ « Jean Martin ») SANS casser le
 // rapprochement historique par prénom seul (qui reste le repli quand la donnée n'a qu'un prénom).
 FP.normNomComplet = (s) => (s || '').toString().trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
-// Conducteurs connus (fichier Drive de référence) — partagé entre pages pour un comptage cohérent
-FP.DRIVE_CONDUCTEURS = new Set(["ahmed","akram","ambre","andrea","anna","bram","charles","conu","daniel","david","diana","enguerrand","eugénie","farah","frédéric","fx","gionata","guerric","halim","ilhem","jérémie","jérémy","jimmy","jocelyn","johanna","léopold","lucie","martin","maxime","mégane","mickaël","mona","monsieur","mr","nacim","nawelle","nicolas","pauline","raphaël","romuald","samira","sergio","shakil","shaohui","sofiane","thomas","xavi","yannis","youssouf"]);
+// Une fiche conducteur (même masquée) porte-t-elle ce prénom ?
+FP.prenomAFiche = (prenom) => { const np = FP.normPrenom(prenom); return !!np && FP.conducteursTous().some(c => FP.normPrenom(c.prenom || c.name) === np); };
 // Étiquettes de chauffeur qui ne sont PAS des personnes
 FP.NON_CHAUFFEURS = ['Siège', 'Navette', 'VENDU', 'x', 'X', 'Fenwick']; // « Dépôt » retiré : c'est un VRAI conducteur (vraie fiche) → compté comme une personne partout.
 // ⚠️ NOTION D'EMPLACEMENT RETIRÉE (décision utilisateur, 17/11/2026) — « Dépôt », « Siège », « Navette »
@@ -15355,7 +15355,7 @@ FP.totalFleetAnomaliesTx = function (tx, opts) {
     .sort((a, b) => (Number(b.montant_ttc) || 0) - (Number(a.montant_ttc) || 0))
     .forEach(t => { const p = String(t.produit || 'Achat').replace(/\s+/g, ' ').trim(); anom.push({ t: 'warn', mois: t.mois, facnum: t.facnum, key: 'autre|' + (t.conducteur || '—') + '|' + (t.date_tx || '') + '|' + (Number(t.montant_ttc) || 0) + '|' + (t.facnum || ''), conducteur: t.conducteur || '—', date: t.date_tx, montant: Number(t.montant_ttc) || 0, categorie: 'autre', produit: p, motif: p, txt: `${t.conducteur || '—'} · ${dnum(t.date_tx)} : ${p} à ${eur(t.montant_ttc)} (payé avec la carte carburant) → à vérifier` }); });
   // Clé ROBUSTE (keyN) : nom du conducteur normalisé (prénom) → une trouvaille classée reste classée
-  // même si le relevé est réimporté avec le nom écrit autrement (« Romuald » vs « Romuald LAMARQUE-
+  // même si le relevé est réimporté avec le nom écrit autrement (« Fabien » vs « Fabien BELLERIVE-
   // BRUNET »), cause n°1 des « alertes déjà traitées qui réapparaissent ». On EXCLUT 'diesel' (sa clé
   // ne porte QUE le nom, sans date/montant/facnum → normaliser risquerait de confondre 2 homonymes) ;
   // les autres (pleins/repas/autre) contiennent date+montant+facnum → aucune collision possible.
@@ -15673,7 +15673,7 @@ FP.LEASING_CONTRATS = {
   'HJ-181-RN': { kmContrat: 60000,  dureeMois: 36, debut: '2026-03-16', kmSupp: 0.0979 }, // Nissan X-Trail (contrat 62166024 : 9,79 x100)
   'HG-709-CH': { kmContrat: 60000,  dureeMois: 36, debut: '2025-10-15', kmSupp: 0.0814 }, // BYD Seal U Boost (62150450 : 8,14 x100)
   'HF-749-VD': { kmContrat: 75000,  dureeMois: 36, debut: '2025-09-26', kmSupp: 0.0707 }, // Toyota Yaris Cross (62148102 : 7,07 x100)
-  'HH-613-KE': { kmContrat: 60000,  dureeMois: 36, debut: '2025-12-24', kmSupp: 0.0814 }, // BYD Seal U (62182784 : 8,14 x100)
+  'HH-613-KE': { kmContrat: 60000,  dureeMois: 36, debut: '2025-12-24', kmSupp: 0.0814 }, // BYD Seal U (60000001 : 8,14 x100)
   'HH-464-LQ': { kmContrat: 60000,  dureeMois: 36, debut: '2025-12-29', kmSupp: 0.0814 }, // BYD Seal U (62184020 : 8,14 x100)
   'HH-458-LQ': { kmContrat: 120000, dureeMois: 36, debut: '2025-12-29', kmSupp: 0.0993 }, // BYD Seal U avenant 120000km (62184022 : 9,93 x100)
   'HF-477-XW': { kmContrat: 165000, dureeMois: 36, debut: '2025-10-01', kmSupp: 0.1157 }, // Hyundai Tucson
@@ -15748,8 +15748,8 @@ FP.forfaitsLeasingTable.archiver = (cle) => {
 FP.projections.ajouter(FP.forfaitsLeasingTable);
 FP.getLeasingOverrides = () => { const l = FP.settings.get().leasingContrats; return (l && typeof l === 'object') ? l : {}; };
 // ⚠️ CLÉ TOLÉRANTE pour les overrides de leasing (settings.leasingContrats, keyé par PLAQUE) : les
-// plaques ont été saisies en formats MIXTES (saisie manuelle « HG-763-VP » ; import de facture de
-// leasing « HG763VP » sans tirets). Lire/écrire en BRUT ratait l'override → faux « loyer manquant »
+// plaques ont été saisies en formats MIXTES (saisie manuelle « ZV-742-QS » ; import de facture de
+// leasing « ZV742QS » sans tirets). Lire/écrire en BRUT ratait l'override → faux « loyer manquant »
 // alors qu'il est bien saisi. Règle 0-plaques : on NE réécrit PAS les clés existantes (orphelinage),
 // mais on RÉUTILISE la clé déjà présente qui correspond à la plaque normalisée (sinon forme canonique MAJ).
 FP._leaseKey = (immat) => {
@@ -15992,8 +15992,8 @@ FP.leasingContrat = (immat) => {
   const key = (immat || '').trim().toUpperCase(); if (!key) return null;
   // Base PXP en dur → uniquement pour PXP. Les autres sociétés n'utilisent que leurs overrides.
   const base = FP.activeSociete() === 'PXP' ? (FP.LEASING_CONTRATS[key] || null) : null;
-  // Override lu TOLÉRANT au format de plaque (tiret/espace/casse) → un loyer saisi « HG763VP » est bien
-  // retrouvé pour « HG-763-VP » (sinon faux « loyer manquant » alors qu'il est saisi).
+  // Override lu TOLÉRANT au format de plaque (tiret/espace/casse) → un loyer saisi « ZV742QS » est bien
+  // retrouvé pour « ZV-742-QS » (sinon faux « loyer manquant » alors qu'il est saisi).
   const _ovObj = FP.leasingOverride ? FP.leasingOverride(immat) : (FP.getLeasingOverrides()[key] || {});
   const ov = (_ovObj && Object.keys(_ovObj).length) ? _ovObj : null;
   if (!base && !ov) return null;
@@ -16529,7 +16529,7 @@ FP.affectations = {
     if (!ch || ch === '—') return null;
     // ⚠️ NE JAMAIS auto-créer de période pour un EMPLACEMENT (Dépôt/Siège/Navette) : ce n'est pas un
     // conducteur mais un ÉTAT PAR DÉFAUT. Créer une période « Dépôt » à chaque AFFICHAGE empilait des
-    // doublons (bug vécu HJ-804-VM : 5 périodes « Dépôt » le même jour) et viole « une lecture ne crée
+    // doublons (bug vécu ZY-970-MG : 5 périodes « Dépôt » le même jour) et viole « une lecture ne crée
     // jamais de période » (consigne utilisateur). On renvoie la période ouverte si elle existe, sinon null —
     // l'emplacement reste affiché depuis la colonne chauffeur. Les vrais conducteurs (personnes) gardent,
     // eux, leur période de suivi auto créée ci-dessous.
@@ -18986,7 +18986,7 @@ FP.buildAlertes = (data) => {
       const dispOf = c => { try { return FP.conducteurs.displayName ? FP.conducteurs.displayName(c) : ([c.prenom, c.nom].filter(Boolean).join(' ') || c.name || c.key || ''); } catch (e) { return ([c.prenom, c.nom].filter(Boolean).join(' ') || c.name || ''); } };
       // Résolution, la MÊME que FP.condKeyParNom mais sur les données LIVE : (1) nom complet exact,
       // (2) recoupement fort de mots ≥2 → tolère l'ordre inversé « Nom Prénom » et un mot en trop
-      // (ex. « Jérémie DEPAUX » ⇄ fiche « Depaux Jérémie »), (3) repli prénom seul s'il est unique.
+      // (ex. « Jérémie RIVAULT » ⇄ fiche « Rivault Jérémie »), (3) repli prénom seul s'il est unique.
       const resolve = (name) => {
         try {
           const f = nfull(name);
@@ -19260,8 +19260,8 @@ FP.rapportDirection = (data) => {
   // 12 mois glissants = coût d'EXPLOITATION (même filtre que coutMois) — sinon gonflé par un achat de véhicule/sinistre.
   const cout12 = facts.filter(f => (f.date || '').slice(0, 7) >= y12 && FP.coutFactureExploit(f)).reduce((s, f) => s + (+f.montantTTC || 0), 0);
 
-  // Top coûts par véhicule : regroupement par plaque NORMALISÉE (FP.normImmat) — sinon « HL-724-CD » et
-  // « HL724CD » (formats mixtes en base) comptaient comme 2 véhicules (règle 0-plaques). Libellé = plaque
+  // Top coûts par véhicule : regroupement par plaque NORMALISÉE (FP.normImmat) — sinon « ZZ-124-PJ » et
+  // « ZZ124PJ » (formats mixtes en base) comptaient comme 2 véhicules (règle 0-plaques). Libellé = plaque
   // de la fiche (canonique) si trouvée, sinon le 1er format lisible rencontré.
   const byVeh = {};
   facts.filter(f => (f.date || '').slice(0, 7) >= y12 && FP.coutFactureExploit(f)).forEach(f => {
@@ -20657,7 +20657,7 @@ FP.lienConducteur = function (name, label, key) {
   if (excl.includes(raw)) return txt;
   // HOMONYMES : si l'appelant connaît la CLÉ unique du conducteur, on cible cette fiche précise. Sinon on
   // RÉSOUT le nom complet vers la bonne clé via FP.condKeyParNom (source unique « nom → clé », qui départage
-  // deux homonymes de prénom par le NOM de famille — ex. « Daniel DIKOUME » ≠ « Daniel CALVO »). On ne retombe
+  // deux homonymes de prénom par le NOM de famille — ex. « Daniel TOURAINE » ≠ « Daniel BERNIER »). On ne retombe
   // sur le 1er mot (prénom seul) QUE si la résolution échoue (nom inconnu / conducteurs pas encore chargés).
   let target = (key != null && String(key).trim()) ? String(key).trim() : '';
   if (!target) { try { target = (FP.condKeyParNom && FP.condKeyParNom(raw)) || ''; } catch (e) {} }
@@ -22594,7 +22594,7 @@ FP.openPdf = function (ref, emptyMsg) {
 };
 
 // ═══ NOMMAGE AUTOMATIQUE DES DOCUMENTS TÉLÉCHARGÉS — SOURCE UNIQUE ════════════════════════════════════
-// But : un document téléchargé depuis Parc Pilot reçoit un nom clair (ex. « CARTE GRISE HB-733-DE.pdf »),
+// But : un document téléchargé depuis Parc Pilot reçoit un nom clair (ex. « CARTE GRISE ZT-627-KF.pdf »),
 // construit à partir du TYPE + des métadonnées DÉJÀ connues (jamais inventées). On NE renomme PAS les
 // fichiers du stockage ni les URLs : on impose seulement le nom AU MOMENT du téléchargement (attribut
 // `download`). L'aperçu (openScan/openPdf) n'est pas modifié.
@@ -23953,7 +23953,7 @@ FP.edlSign = {
         })
         .filter(x => x.manque.length);   // il reste au moins un signataire à signer
       // ⚠️ DÉDOUBLONNAGE : un même état des lieux (même véhicule + sens + date) renvoyé plusieurs fois pour
-      // signature créait AUTANT de lignes → l'alerte affichait 9× « HB-733-DE ». On regroupe en UNE ligne,
+      // signature créait AUTANT de lignes → l'alerte affichait 9× « ZT-627-KF ». On regroupe en UNE ligne,
       // en gardant TOUS les tokens (`tokens`) pour pouvoir tout annuler d'un coup (cf. cancel).
       const _byEdl = {};
       _rawPending.forEach(p => {
@@ -26044,7 +26044,7 @@ FP.searchAll = (q) => {
   // texte de date « cherchable » : ISO + format FR (12/07/2026) → tape « 07/2026 » ou « 2026 »
   const dstr = (d) => d ? (d + ' ' + (FP.date ? FP.date(d) : '')) : '';
   const clip = (s, n) => (s && s.length > n) ? s.slice(0, n) + '…' : (s || '');
-  // Recherche insensible aux tirets/espaces : « ff777xk » trouve « FF-777-XK ».
+  // Recherche insensible aux tirets/espaces : « zc457vj » trouve « ZC-457-VJ ».
   const qc = q.replace(/[^a-z0-9]/g, '');
   const hit = (text) => text.includes(q) || (qc.length >= 2 && text.replace(/[^a-z0-9]/g, '').includes(qc));
 
@@ -29215,7 +29215,7 @@ FP.podiumTop5Chip = function (n) {
 // aux clients de NE PAS inverser → l'e-mail s'affiche avec NOS couleurs, IDENTIQUE en clair comme en
 // sombre. Tout e-mail passe par ce wrapper (mailBrand / mailShell le font déjà).
 // ⚠️ SOURCE UNIQUE — « une date / une plaque ne doit JAMAIS se couper en 2 lignes » (consigne
-// explicite). Dans un e-mail, « 07 oct 2026 » ou une plaque « HH-613-KE » pouvaient passer à la ligne
+// explicite). Dans un e-mail, « 07 oct 2026 » ou une plaque « ZX-217-XF » pouvaient passer à la ligne
 // (moche). On entoure ces valeurs d'un <span style="white-space:nowrap"> → elles restent d'un seul bloc.
 // On ne touche QUE le TEXTE hors balises (entre « > » et « < ») : jamais un attribut/URL/style.
 FP.mailNoWrap = function (html) {
@@ -30250,8 +30250,8 @@ FP.tachesLiees = function (filter) {
   const vehId = filter.vehId != null ? String(filter.vehId) : null;
   const cond = filter.conducteur ? nrm(filter.conducteur) : '';
   const condFirst = cond ? cond.split(' ')[0] : '';
-  // P2-3 : rattachement par CLÉ STABLE (FP.condGroupKey) → « Charles » et « Charles LENNON » se rejoignent,
-  // mais deux homonymes (Charles DUPONT ≠ Charles LENNON) ne se mélangent PLUS. Repli prénom uniquement si
+  // P2-3 : rattachement par CLÉ STABLE (FP.condGroupKey) → « Charles » et « Charles FAVREAU » se rejoignent,
+  // mais deux homonymes (Charles DUPONT ≠ Charles FAVREAU) ne se mélangent PLUS. Repli prénom uniquement si
   // le helper de clé est indisponible (compat), jamais quand on a pu résoudre une clé des deux côtés.
   const kCond = (cond && FP.condGroupKey) ? String(FP.condGroupKey(filter.conducteur) || '') : '';
   const out = list.filter(t => {
