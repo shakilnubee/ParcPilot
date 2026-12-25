@@ -118,6 +118,7 @@ test('deux onglets : chacun enregistre dans SA société', async ({ context }) =
   const un = await context.newPage(); await un.goto('/pages/aide.html'); await prete(un);
   const deux = await context.newPage(); await deux.goto('/pages/aide.html'); await prete(deux);
   await deux.evaluate((b) => { FP.setActiveSociete(b); location.reload(); }, B); await deux.waitForFunction((b) => window.__fpSoc === b && window.FP && FP.depart && !window.__fpChargement, B);
+  expect(await un.evaluate(() => [window.__fpSoc, FP.activeSociete()]), 'le 1er onglet garde sa société').toEqual([PLEINE, PLEINE]);
   await reglerCouleur(un, '#111111'); await reglerCouleur(deux, '#222222');
   await expect.poll(() => (base.reglages(B) || {}).platformColor).toBe('#222222');
   await expect.poll(() => base.reglages(PLEINE).platformColor).toBe('#111111');
@@ -150,6 +151,13 @@ test('mémoire de SOC-B déjà contaminée par une ancienne version : elle est r
   await expect.poll(async () => trace((await memoire(page)).reglages)).toBe('');
   await reglerCouleur(page, '#666666'); await expect.poll(() => base.reglages(B).platformColor).toBe('#666666');
   rienChezB(base); intacte(base, avant); expect(base.table('settings_items').filter((l) => l.societe === B)).toEqual([]);
+});
+
+test('listes de SOC-B déjà mélangées par une ancienne version, base muette : les lignes de PXP ne s\'affichent pas', async ({ page, context }) => {
+  const T = TABLES(), listes = Object.fromEntries(['vehicules', 'amendes', 'factures', 'conducteurs', 'interventions'].map((t) => [t, T[t]]));   // les deux sociétés ensemble
+  await installerFausseBase(context, deuxSocietes({ active: B, panne: true, local: { ['fp_data_cache_v4_' + B]: listes } }));
+  await page.goto('/pages/vehicules.html'); await page.waitForFunction(() => window.FP && window.FP_DATA && document.readyState === 'complete'); await page.waitForTimeout(700);
+  expect(await page.evaluate(() => FP_DATA.vehicules.map((v) => v.immat).sort())).toEqual(['ZZ-901-ZZ', 'ZZ-902-ZZ']); expect(trace(await contenu(page))).toBe('');
 });
 
 test('un autre compte se connecte dans un autre onglet : la page ouverte n\'enregistre plus et le dit', async ({ context }) => {
