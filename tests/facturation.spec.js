@@ -26,7 +26,7 @@ test('clients, montants et mois affichés ; une saisie ne touche que sa case', a
   await expect(liste).toContainText('SOC-B'); await expect(liste).toContainText('SOC-C'); await expect(liste).not.toContainText('PXP'); await expect(page.locator('#kpi-mrr')).toContainText('300');
   expect(await page.locator('#fa-pay-body .fa-payh').evaluateAll((l) => l.slice(0, 6).map((x) => x.dataset.m))).toEqual([5, 4, 3, 2, 1, 0].map(mois));
   await expect(page.locator('#kpi-enc')).toContainText('200'); await expect(page.locator('#kpi-enc-delta')).toContainText('1 impayé');
-  base.tables.app_settings.find((x) => x.id === 'jis_billing').data['SOC-C'].prix = 250;                    // un autre appareil vient de changer SOC-C
+  base.ailleurs('jis_billing', (d) => { d['SOC-C'].prix = 250; });                                     // un autre appareil vient de changer SOC-C
   const champ = page.locator('.fa-prix[data-soc="SOC-B"]'); await champ.fill(''); await champ.pressSequentially('155,50', { delay: 30 });
   await expect.poll(() => ligne(base)['SOC-B'].prix).toBe(155.5); expect(ligne(base)['SOC-C']).toMatchObject({ prix: 250, siren: '999' }); expect(ligne(base)['SOC-B'].pay[mois(1)]).toBe(true);
   expect(base.journal().filter((x) => x.op === 'ecriture' && x.cible === 'jis_billing'), 'une seule écriture pour six touches').toHaveLength(1);

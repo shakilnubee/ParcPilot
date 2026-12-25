@@ -78,7 +78,7 @@ test('un compte client n\'a pas accès à « Mes sociétés » ; un profil incon
 
 test('Paramètres : seul le champ modifié est enregistré, ce qu\'un collègue vient de changer est gardé', async ({ page, context }) => {
   const base = await installer(context, { active: 'PXP' }); await page.goto('/pages/parametres.html'); await attendre(page);
-  await onglet(page, 'societe'); await page.fill('#f-societe-siret', '222'); base.tables.app_settings[0].data.societe.adresse = '9 rue Neuve, 69000 Lyon';
+  await onglet(page, 'societe'); await page.fill('#f-societe-siret', '222'); base.ailleurs('PXP', (d) => { d.societe.adresse = '9 rue Neuve, 69000 Lyon'; });
   await page.click('#btn-save-societe'); await expect.poll(() => base.reglages('PXP').societe.siret).toBe('222');
   expect(base.reglages('PXP').societe.adresse).toContain('Lyon'); expect(Object.keys(base.reglages('PXP').profil), 'aucun modèle d\'e-mail figé au passage').toEqual(['mailExpediteur']);
   expect((await page.locator('#soc-switch option').allInnerTexts())).toEqual(['PXP', 'SOC-B', 'SOC-C']);

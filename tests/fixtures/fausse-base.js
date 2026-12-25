@@ -39,6 +39,8 @@ class Base {
   table(nom) { return copie(this.tables[nom] || []); }
   reglages(societe) { return (this.table('app_settings').find((l) => l.id === societe) || {}).data || null; }
   journal() { return copie(this.notes); }
+  /** Un autre appareil change les réglages (la version avance, comme en base : un enregistrement parti d'avant est refait). */
+  ailleurs(societe, fn) { const l = this.tables.app_settings.find((x) => x.id === societe); fn(l.data); l.rev = (l.rev || 0) + 1; }
   panne(oui) { this.enPanne = !!oui; }
 
   // ----- droits -----
