@@ -3718,7 +3718,7 @@
           + (dd.description ? '<br>' + esc(declCatDisplay(dd.description)).replace(/\n/g, '<br>') + '<br>' : '')
           + '<br><a href="' + esc(lien) + '" style="color:#F97316;font-weight:700">Ouvrir le dossier dans Parc Pilot</a>'
           + (pdf ? '<br><br><i>Le rapport PDF du sinistre est joint à cet e-mail.</i>' : '<br><br><i>(Le rapport PDF n\'a pas pu être généré — tu peux le régénérer via « Rapport PDF » sur le dossier.)</i>');
-        let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+        let soc = FP.nomSociete();
         const html = FP.mailBrand ? FP.mailBrand({ lang: 'fr', title: 'Dossier sinistre créé', plaque: plaque, vehicule: vehTxt, numeroAvis: ref, nomSoc: soc, bodyHtml: body }) : body;
         const msg = { to: to.join(', '), subject: 'Dossier sinistre créé — ' + plaqueFmt + ' (' + ref + ')', html: html, text: 'Dossier sinistre ' + ref + ' créé pour ' + plaque + '. Ouvrir : ' + lien };
         if (pdf && pdf.base64) msg.attachments = [{ filename: pdf.filename || (ref + '.pdf'), content: pdf.base64 }];

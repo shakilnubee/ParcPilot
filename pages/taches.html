@@ -1081,7 +1081,7 @@
       // Version traduite de la tâche (pour l'agenda .ics joint : résumé/lieu dans la langue du conducteur).
       const tT = Object.assign({}, t, { titre: titreT, note: noteT, lieu: lieuT });
       let logo = ''; try { const lu = (FP.settings.get().profil || {}).logoUrl; if (/^https?:\/\//.test(String(lu || ''))) logo = String(lu); } catch (_) {}
-      let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (_) {}
+      let soc = FP.nomSociete();
       // Tâche datée → on joint un fichier agenda (.ics) : le client mail propose « Ajouter au calendrier ».
       const emailOpts = {};
       let noteAgenda = '';

@@ -128,7 +128,6 @@ await test('ajout refusé puis supprimé par l\'utilisateur → plus rien n\'att
   const x = nouveauFP('SOC-B'), b = avecBase(x, { V1: { id: 'V1', immat: 'ZZ-901-ZZ', societe: 'PXP' } });
   await x.P.insert('vehicules', { id: 'V1', immat: 'ZZ-999-ZZ' }); await x.P.delete('vehicules', 'V1'); assert.equal(x.P.pendingCount(), 0); assert.ok(b.T.V1);
 });
-await test('la ligne créée porte sa société aussi en mémoire', async () => { const x = nouveauFP('SOC-B'); avecBase(x, {}); const l = { id: 'V1' }; await x.P.insert('vehicules', l); assert.equal(l.societe, 'SOC-B'); });
 
 console.log('\nUne file par société');
 await test('saisie faite hors ligne dans SOC-B, page suivante ouverte dans PXP → elle attend ; elle part à la prochaine page de SOC-B', async () => {

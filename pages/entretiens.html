@@ -961,7 +961,7 @@
     const prenom = chauffeur.split(/\s+/)[0] || '';
     const plaque = v.immat || '';
     const lang = (FP.langueChauffeurVeh ? (FP.langueChauffeurVeh(v) === 'en') : (FP.condLangue && FP.condLangue(chauffeur) === 'en')) ? 'en' : 'fr';
-    let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+    let soc = FP.nomSociete();
     let logo = ''; try { const p = FP.societeProfil ? FP.societeProfil() : {}; logo = p.logoUrl || p.logoDataUrl || ''; } catch (e) {}
     const gAtt = (FP.garages && FP.garages.pdfAttachmentDe) ? FP.garages.pdfAttachmentDe(v) : null;
     // ⚠️ MESSAGE SANS DATE NI KM (consigne) : on utilise des modèles DÉDIÉS que l'on contrôle —
@@ -1004,7 +1004,7 @@
     const prenom = chauffeur.split(/\s+/)[0] || '';
     const plaque = v.immat || '';
     const lang = (FP.langueChauffeurVeh ? (FP.langueChauffeurVeh(v) === 'en') : (FP.condLangue && FP.condLangue(chauffeur) === 'en')) ? 'en' : 'fr';
-    let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+    let soc = FP.nomSociete();
     let logo = ''; try { const p = FP.societeProfil ? FP.societeProfil() : {}; logo = p.logoUrl || p.logoDataUrl || ''; } catch (e) {}
     const gAtt = (FP.garages && FP.garages.pdfAttachmentDe) ? FP.garages.pdfAttachmentDe(v) : null;
     const dateTxt = (FP.date ? FP.date(info.date) : info.date) + (info.heure ? ((lang === 'en' ? ' at ' : ' à ') + info.heure) : '');

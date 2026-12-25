@@ -2561,7 +2561,7 @@
               const dateFr = FP.date ? FP.date(dt) : dt;
               const msg = FP.fillTags(FP.mailModeleProfilL('mailModeleRdvGarage', 'rdvgarage', lang), { prenom, immat: veh.immat, motif, date: dateFr });
               let logo = ''; try { const lu = (FP.settings.get().profil || {}).logoUrl; if (/^https?:\/\//.test(String(lu || ''))) logo = String(lu); } catch (_) {}
-              let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (_) {}
+              let soc = FP.nomSociete();
               // Fichier agenda (.ics) joint → le client mail propose « Ajouter au calendrier ».
               const emailOpts = {};
               let noteAgenda = '';
@@ -4579,7 +4579,7 @@
     // fermer RAMÈNE à cette page d'origine (restaurée à sa place via FP.viewState) au lieu de révéler la liste.
     if (goOrigin && _vehOpenedViaUrl) {
       // (La page de chargement, par où passe un navigateur neuf, n'est pas une page d'origine.)
-      let sameApp = false; try { const r = document.referrer ? new URL(document.referrer) : null; sameApp = !!r && r.host === location.host && !/\/chargement\.html$/.test(r.pathname); } catch (e) {}
+      let sameApp = false; try { const r = document.referrer ? new URL(document.referrer) : null; sameApp = !!r && r.host === location.host; } catch (e) {}
       if (sameApp || history.length > 1) {
         let left = false; const mark = () => { left = true; };
         window.addEventListener('pagehide', mark, { once: true });
@@ -5676,14 +5676,14 @@
         const condConflits = [];
         for (const p of seen.values()) {
           try {
-            const ex = FP.conducteurs.find ? FP.conducteurs.find(p.name) : null;
+            const ex = FP.conducteurs.memePersonne(p.name);
             if (ex) {
               const ov = String(ex.email || '').trim();
               if (!ov) { FP.persist.update('conducteurs', ex.key, { email: p.email }); ex.email = p.email; condMaj++; }
               else if (ov.toLowerCase() !== p.email.toLowerCase()) condConflits.push({ key: ex.key, name: p.name, ancien: ov, nouveau: p.email });
             } else {
               const parts = String(p.name).split(/\s+/); const prenom = parts[0] || p.name; const nom = parts.slice(1).join(' ');
-              const r = FP.conducteurs.create ? await FP.conducteurs.create({ prenom, nom, email: p.email }) : null;
+              const r = await FP.conducteurs.create({ prenom, nom, email: p.email });
               if (r) condCree++;
             }
           } catch (e) { console.warn('[import email conducteur]', e); }
@@ -7813,7 +7813,7 @@
       const prenom = chauffeur ? chauffeur.split(/\s+/)[0] : '';
       const plaque = v.immat || '';
       // Société (nom + logo) pour un e-mail brandé propre (même rendu que les autres e-mails).
-      let _soc = ''; try { _soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+      let _soc = FP.nomSociete();
       if (!_soc || /^parc\s*pilot$/i.test(_soc)) { try { _soc = (FP.activeSociete && FP.activeSociete()) || ''; } catch (e) {} }
       let _logo = ''; try { const _p = FP.societeProfil ? FP.societeProfil() : {}; _logo = _p.logoUrl || _p.logoDataUrl || ''; } catch (e) {}
       let portail = '', kmLink = '', venteLink = '', edlLink = '';
@@ -8006,7 +8006,7 @@
     if (!targets.length) { FP.notifyError('Coche au moins un conducteur (avec e-mail enregistré).'); return; }
     if (FP.confirm && !(await FP.confirm('Envoyer ce message à ' + targets.length + ' conducteur(s) ?'))) return;
     let logoUrl = ''; try { if (FP.hostSocieteLogo) logoUrl = await FP.hostSocieteLogo(); } catch (e) {}
-    let nomSoc = ''; try { nomSoc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+    let nomSoc = FP.nomSociete();
     // Pièces jointes : signées (bucket privé scans) AVANT envoi. Si la préparation échoue, on ARRÊTE (pas d'envoi incomplet).
     let attachments = [];
     try { attachments = (FP.prepareMailAttachments && msgVehAtts.length) ? await FP.prepareMailAttachments(msgVehAtts) : []; }

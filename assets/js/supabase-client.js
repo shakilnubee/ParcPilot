@@ -257,6 +257,9 @@
   const ID_FABRIQUE = new Set(['conducteurs', 'factures', 'total_conso', 'total_conso_tx', 'ulys_conso']);
   const suffixe = (table, soc) => (ID_FABRIQUE.has(table) && soc && soc !== HISTORIQUE) ? '@' + soc : '';
   const idBase = (table, id, soc) => { const x = suffixe(table, soc || SOC); return (x && id != null && !String(id).endsWith(x)) ? id + x : id; };
+  // Ligne visée par une modification ou une suppression : une fiche créée avant ce rangement n'a pas le suffixe, on la
+  // reconnaît aussi (la requête est déjà limitée à la société de la page).
+  const surLaLigne = (q, table, id) => { const x = idBase(table, id); return x === id ? q.eq(pkColumn(table), id) : q.in(pkColumn(table), [id, x]); };
   const pourAppli = (table, ligne) => {
     const x = suffixe(table, SOC), cle = pkColumn(table);
     if (x && ligne && typeof ligne[cle] === 'string' && ligne[cle].endsWith(x)) ligne[cle] = ligne[cle].slice(0, -x.length);
@@ -369,7 +372,7 @@
     /** Met à jour partiellement une ligne de la société de la page. Renvoie { error } si échec. */
     async update(table, id, fields) {
       if (!SOC) return { data: null, error: SANS_SOCIETE };
-      const res = await writeResilient(table, toDb(fields), p => surLaSociete(table, client.from(table).update(p)).eq(pkColumn(table), idBase(table, id)).select(pkColumn(table)));
+      const res = await writeResilient(table, toDb(fields), p => surLaLigne(surLaSociete(table, client.from(table).update(p)), table, id).select(pkColumn(table)));
       // Aucune ligne touchée = rien d'enregistré : c'est un échec, à signaler comme tel.
       if (!res.error && res.data && !res.data.length) res.error = { code: 'PP005', message: 'élément introuvable (supprimé entre-temps, ou accès refusé)' };
       if (res.error) console.error(`[FP.db.update ${table}#${id}]`, res.error);
@@ -405,7 +408,7 @@
     /** Supprime une ligne de la société de la page par sa clé primaire (id, ou `key` pour conducteurs). */
     async delete(table, id) {
       if (!SOC) return { data: null, error: SANS_SOCIETE };
-      const res = await surLaSociete(table, client.from(table).delete()).eq(pkColumn(table), idBase(table, id));
+      const res = await surLaLigne(surLaSociete(table, client.from(table).delete()), table, id);
       if (res.error) console.error(`[FP.db.delete ${table}#${id}]`, res.error);
       return res;
     },
@@ -476,7 +479,8 @@
     // Une liste jamais reçue n'écrase JAMAIS la copie existante par du vide (page quittée avant l'arrivée des données).
     if (FP._listesAbsentes.length) return;
     const CK = window.FP_CACHE_KEY, D = window.FP_DATA || {}, copie = {};
-    LISTES.forEach((k) => { copie[k] = Array.isArray(data && data[k]) ? data[k] : (D[k] || []); });
+    // Une ligne ajoutée à l'instant n'a pas encore son étiquette : sans elle, la page suivante la prendrait pour une ligne de PXP.
+    LISTES.forEach((k) => { copie[k] = (Array.isArray(data && data[k]) ? data[k] : (D[k] || [])).map((l) => (l && !l.societe ? { ...l, societe: SOC } : l)); });
     const poser = (o, complet) => { localStorage.removeItem(CK + '::ok'); localStorage.setItem(CK, JSON.stringify(o)); if (complet) localStorage.setItem(CK + '::ok', UID); };
     try { poser(copie, true); return; } catch (e) { FP.allegerMemoire(); }
     try { poser(copie, true); return; } catch (e) {}
@@ -536,9 +540,10 @@
     try { FP.settings.applyTheme(); FP.applyCustomNavLabels(); FP.applyNavOrder(); FP.applyNavVisibility(); FP.applyCustomTexts(); } catch (e) {}
     return true;
   }
-  function rangerDonnees(data) {
-    // Écritures locales encore EN FILE ré-appliquées sur les données fraîches (sinon un élément supprimé « revient »).
-    try { if (FP.persist && FP.persist.applyTo) FP.persist.applyTo(data); } catch (e) {}
+  function rangerDonnees(data, debut) {
+    // Saisies faites ici et absentes de cette lecture, ré-appliquées dessus : confirmées depuis qu'elle a commencé (`debut`),
+    // ou encore en file. Sinon un élément supprimé « revient », et un ajout disparaît de l'écran.
+    try { FP.persist.applyTo(data, FP.persist.faitesDepuis(debut).concat(FP.persist._loadQ())); } catch (e) {}
     if (FP.normalizeVehicleNames) FP.normalizeVehicleNames(data.vehicules);
     const change = _fpDataSig(window.FP_DATA) !== _fpDataSig(data);
     LISTES.forEach((k) => { if (Array.isArray(data[k])) { replaceArrayInPlace(window.FP_DATA[k], data[k]); FP._listesAbsentes = FP._listesAbsentes.filter((x) => x !== k); } });
@@ -577,7 +582,7 @@
   FP.dbReady = (async function chargerDepuisLaBase() {
     if (!UID) return null;
     // Tout part en même temps (un aller-retour de moins) ; rien n'est appliqué tant que l'identité n'est pas confirmée.
-    const listes = SOC ? FP.db.loadAll().catch((e) => ({ erreur: e })) : null, reglages = SOC ? lireReglages() : null, tables = SOC ? lireTables() : null;
+    const debut = Date.now(), listes = SOC ? FP.db.loadAll().catch((e) => ({ erreur: e })) : null, reglages = SOC ? lireReglages() : null, tables = SOC ? lireTables() : null;
     const etape = (n) => { if (window.__fpChargement) document.dispatchEvent(new CustomEvent('fp:etape', { detail: n })); };   // avancement affiché par chargement.html
     if (!(await confirmerIdentite())) return new Promise(() => {});   // la page repart : plus rien ne doit s'exécuter ici
     await pageConstruite; etape(1);
@@ -588,7 +593,7 @@
     etape(3);
     let reglagesChanges = false, donneesChangees = false;
     if (r.lu) reglagesChanges = rangerReglages(r.data, lus);
-    if (!data.erreur) donneesChangees = rangerDonnees(data);
+    if (!data.erreur) donneesChangees = rangerDonnees(data, debut);
     FP.depart = { donnees: !data.erreur, reglages: r.lu };
     // Réglages non lus (réseau capricieux) → on retente 3 s après ; les retours au 1er plan / du réseau relancent aussi.
     if (!r.lu) setTimeout(() => { FP.refreshSettings(); }, 3000);
@@ -670,9 +675,9 @@
     if (!SOC || FP._perimee || FP._refreshingData || !FP.depart) return false;
     FP._refreshingData = true;
     try {
-      const [ok, data] = await Promise.all([confirmerIdentite(true), FP.db.loadAll()]);
+      const debut = Date.now(), [ok, data] = await Promise.all([confirmerIdentite(true), FP.db.loadAll()]);
       if (!ok || FP._perimee) return false;                        // société du compte changée ailleurs : ses listes seraient vides ici
-      const change = rangerDonnees(data), rattrapage = !FP.depart.donnees;
+      const change = rangerDonnees(data, debut), rattrapage = !FP.depart.donnees;
       FP.depart.donnees = true;
       if (change || rattrapage) annoncerQuandLibre({ source: 'data-refresh', settingsChanged: false });
       return change;

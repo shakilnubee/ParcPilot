@@ -24,8 +24,8 @@ function extractRange(startMarker, endMarker) {
 const block = extractRange('FP.estUlys = (f) =>', '// ⚠️ HELPER CANONIQUE — parse un montant');
 
 // Stub FP : prestataireParFournisseur reconnaît DKV (perso) et TotalEnergies/Ulys (natifs), comme en prod.
-function makeFP() {
-  const FP = {};
+function makeFP(societe) {
+  const FP = { activeSociete: () => societe || 'PXP' };
   FP.prestataires = () => ([
     { id: 'total', nom: 'TotalEnergies', builtin: true },
     { id: 'ulys', nom: 'Ulys', builtin: true },

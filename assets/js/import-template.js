@@ -25,12 +25,12 @@
     // garde à part). L'import (FP.injectDataIO) reconnaît ces libellés ET les anciens (« Valeur d'achat »,
     // « Prochain CT », Catégorie/Statut/CO2/Puissance fiscale) → compatibilité ascendante totale.
     vehicules: [
-      { key: 'immat', label: 'Immatriculation', oblig: true, hint: "Plaque d'immatriculation du véhicule", ex: 'HL-724-CD' },
+      { key: 'immat', label: 'Immatriculation', oblig: true, hint: "Plaque d'immatriculation du véhicule", ex: 'ZZ-123-ZZ' },
       { key: 'marque', label: 'Marque', hint: 'Marque du véhicule', ex: 'Peugeot' },
       { key: 'modele', label: 'Modèle', hint: 'Modèle', ex: '308' },
       { key: 'groupes', label: 'Groupes', hint: 'Groupe(s) ; sépare par « | » si plusieurs', ex: 'Commerciaux' },
       { key: 'km', label: 'Km', hint: 'Kilométrage actuel — un nombre, sans « km »', ex: '45000' },
-      { key: 'chauffeur', label: 'Chauffeur', hint: 'Conducteur attribué (qui conduit ce véhicule)', ex: 'Nicolas Riou' },
+      { key: 'chauffeur', label: 'Chauffeur', hint: 'Conducteur attribué (qui conduit ce véhicule)', ex: 'Camille Martin' },
       { key: 'chauffeurEmail', label: 'Email conducteur', hint: "E-mail du conducteur (pour lui envoyer l'accès QR) — crée/complète sa fiche conducteur", ex: 'nicolas.riou@exemple.fr' },
       { key: 'dateDernierCT', label: 'Dernier CT', hint: 'Date du DERNIER contrôle technique effectué (JJ/MM/AAAA)', ex: '15/03/2025' },
       { key: 'dateMiseEnCirculation', label: 'Mise en circulation', hint: '1re mise en circulation (JJ/MM/AAAA)', ex: '12/06/2022' },
@@ -43,7 +43,7 @@
       { key: 'valeurAchat', label: "Prix d'achat", hint: "Prix d'achat TTC (€) — un nombre (ou le loyer si leasing)", ex: '28000' }
     ],
     conducteurs: [
-      { key: 'name', label: 'Conducteur', hint: 'Nom affiché du conducteur (si tu n\'as pas Prénom/Nom séparés)', ex: 'Nicolas Riou' },
+      { key: 'name', label: 'Conducteur', hint: 'Nom affiché du conducteur (si tu n\'as pas Prénom/Nom séparés)', ex: 'Camille Martin' },
       { key: 'key', label: 'Clé', hint: 'Identifiant interne (laisser VIDE : généré automatiquement)', ex: '' },
       { key: 'nom', label: 'Nom', hint: 'Nom de famille', ex: 'Riou' },
       { key: 'prenom', label: 'Prénom', hint: 'Prénom (gère les prénoms composés)', ex: 'Nicolas' },

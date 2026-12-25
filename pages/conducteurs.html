@@ -1801,7 +1801,7 @@
         let emailHtml = '';
         if (email && FP.mailBrand) {
           let _logo = ''; try { const lu = (FP.settings.get().profil || {}).logoUrl; if (/^https?:\/\//.test(String(lu || ''))) _logo = String(lu); } catch (er) {}
-          let _soc = ''; try { _soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (er) {}
+          let _soc = FP.nomSociete();
           const body = `<div style="white-space:pre-wrap;line-height:1.55">${FP.esc(msg).replace(/\n/g, '<br>')}</div>`;
           const btn = portail ? `<a href="${FP.esc(portail)}" style="display:inline-block;background:#F97316;color:#0B1220;text-decoration:none;padding:14px 26px;border-radius:10px;font-weight:800;font-size:15px">Accéder à mon espace →</a>` : '';
           const _vehLbl = veh ? ((veh.marque || '') + ' ' + (veh.modele || '')).trim() : '';
@@ -2174,53 +2174,18 @@
     e.preventDefault();
     const prenom = ($('f-prenom') ? $('f-prenom').value : '').trim();
     const nom = ($('f-nom') ? $('f-nom').value : '').trim();
-    // ⚠️ NOM AFFICHÉ = PRÉNOM SEUL. `name` (libellé affiché partout) = le prénom ; le nom de famille
-    // reste séparé dans `nom`. Le nom COMPLET ne sert qu'à la clé / l'anti-homonymes.
-    const fullName = (prenom + ' ' + nom).trim();
-    const name = prenom || fullName;
+    const val = id => ($(id) ? $(id).value.trim() : ''), fullName = (prenom + ' ' + nom).trim(), name = prenom || fullName;
     if (!name) { FP.notifyError('Indique au moins un prénom.'); return; }
-    let key = normPrenom(fullName);
-    // ⚠️ ANTI-FUSION D'HOMONYMES (même logique que FP.conducteurs.create) : si un conducteur
-    // EXISTANT partage ce prénom mais porte un nom complet DIFFÉRENT, on lui donne une clé
-    // prénom-nom distincte — sinon upsertCond écraserait/fusionnerait deux personnes différentes
-    // (ex. « Julien Martin » et « Julien Bernard » deviendraient un seul « julien »).
-    try {
-      const full = FP.normNomComplet ? FP.normNomComplet(fullName) : fullName.toLowerCase().trim();
-      if (full && full.indexOf(' ') !== -1) {
-        const list = (FP.conducteurs && FP.conducteurs.list) ? FP.conducteurs.list() : [];
-        const homonymeDiff = list.some(c => {
-          if (normPrenom(c.name || c.prenom || c.key) !== key) return false;
-          const cf = FP.normNomComplet ? FP.normNomComplet(c.name || c.key) : '';
-          return cf && cf !== full;
-        });
-        if (homonymeDiff) { const kf = full.replace(/\s+/g, '-'); if (kf) key = kf; }
-      }
-    } catch (e) {}
-    // Clé restée à quelqu'un qui a changé de nom depuis → une clé libre (ne jamais écrire sur la fiche d'un autre).
-    const _prise = condRow(key);
-    if (_prise && normPrenom(_prise.name || _prise.prenom) !== normPrenom(fullName)) key = FP.condKeyNouveau(fullName, nom, k => !!condRow(k));
-    // ⚠️ ANTI-DOUBLON (CLAUDE.md) : si ce conducteur EXISTE DÉJÀ (même clé) et porte des infos, on
-    // prévient AVANT d'écraser — et on n'écrase JAMAIS un champ déjà rempli avec une case laissée vide.
-    const _existing = condRow(key);
-    if (_existing && !_existing.masque && (_existing.tel || _existing.email || _existing.permisNumero || _existing.poste)) {
-      const ok = await FP.confirm(`Un conducteur « ${_existing.name || name} » existe déjà avec des informations enregistrées.\n\nContinuer va COMPLÉTER sa fiche (les champs déjà remplis ne seront pas effacés). Voulez-vous continuer ?`);
-      if (!ok) return;
-    }
-    // 1) Crée (ou complète) le conducteur. On n'inclut QUE les champs réellement saisis → une case vide
-    // ne vient jamais effacer une info existante (tel/email/permis déjà connus).
-    const _ch = { name, manuel: true, masque: false };
-    const _put = (k, val) => { const v = (val == null ? '' : String(val)).trim(); if (v) _ch[k] = v; };
-    // SOURCE UNIQUE : on stocke prénom ET nom séparément (même forme que FP.conducteurs.create) → la fiche,
-    // l'édition et les rapprochements lisent les bons champs (plus de « tout dans le prénom »).
-    _put('prenom', prenom);
-    _put('nom', nom);
-    _put('poste', $('f-poste') ? $('f-poste').value : '');
-    _put('tel', $('f-tel').value);
-    _put('email', $('f-email').value);
-    _put('permisNumero', $('f-permis-num') ? $('f-permis-num').value : '');
-    if ($('f-permis-exp') && $('f-permis-exp').value) _ch.permisExpiration = $('f-permis-exp').value;
-    _put('note', $('f-note').value);
-    upsertCond(key, _ch);
+    // Cette personne a déjà une fiche remplie → on prévient avant de la compléter.
+    const ex = FP.conducteurs.memePersonne(fullName);
+    if (ex && (ex.tel || ex.email || ex.permisNumero || ex.poste)
+        && !await FP.confirm(`Un conducteur « ${ex.name || name} » existe déjà avec des informations enregistrées.\n\nContinuer va COMPLÉTER sa fiche (les champs laissés vides ne changent rien). Voulez-vous continuer ?`)) return;
+    // 1) Crée la fiche, ou complète la sienne (clé, homonymes, fiche archivée : FP.conducteurs.create).
+    const btn = e.submitter; if (btn) btn.disabled = true;
+    const fiche = await FP.conducteurs.create({ prenom, nom, poste: val('f-poste'), tel: val('f-tel'), email: val('f-email'), permisNumero: val('f-permis-num'), permisExpiration: val('f-permis-exp'), note: val('f-note') });
+    if (btn) btn.disabled = false;
+    if (!fiche) return;                                   // refusée par la base : déjà signalé
+    const key = fiche.key;
     // 2) Date d'arrivée (réglages société, pas de colonne DB).
     const arrivee = ($('f-arrivee') && $('f-arrivee').value) || '';
     if (arrivee) { try { const s = FP.settings.get(); s.condArrivee = (s.condArrivee && typeof s.condArrivee === 'object') ? s.condArrivee : {}; s.condArrivee[key] = arrivee; FP.settings.save(s); } catch (e) {} }
@@ -3582,7 +3547,7 @@
       if (window.FP && FP.conducteurPicker) FP.conducteurPicker(inp, { onPick: (c) => { chosenCond = c; chosenKey = c && c.key; } });
       ov.querySelector('#gcd-save').addEventListener('click', async () => {
         let key = chosenKey;
-        if (!key) { const nm = (inp.value || '').trim(); if (nm && FP.conducteurs && FP.conducteurs.find) { const f = FP.conducteurs.find(nm); if (f) { key = f.key; chosenCond = f; } } }
+        if (!key) { const nm = (inp.value || '').trim(); const f = FP.conducteurs.memePersonne(nm); if (f) { key = f.key; chosenCond = f; } }
         if (!key) { try { FP.notifyError('Choisis ou crée un conducteur dans la liste.'); } catch (e) {} return; }
         const type = ov.querySelector('#gcd-type').value || 'autre';
         const btn = ov.querySelector('#gcd-save'); btn.disabled = true; const lbl = btn.textContent; btn.textContent = 'Enregistrement…';

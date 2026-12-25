@@ -1555,7 +1555,7 @@
       let html = _bodyHtml;
       try {
         let _logo = ''; try { if (FP.hostSocieteLogo) _logo = await FP.hostSocieteLogo(); } catch (e) {}
-        let _soc = ''; try { _soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+        let _soc = FP.nomSociete();
         const _plaque = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
         const _lang = (FP.condLangue && FP.condLangue(a.prenom) === 'en') ? 'en' : 'fr';   // en-tête e-mail dans la langue du conducteur
         if (FP.mailAmende || FP.mailBrand) html = (FP.mailAmende || FP.mailBrand)({ lang: _lang, title: opts.title || (_lang === 'en' ? 'Traffic fine notice' : 'Avis de contravention'), prenom: a.prenom || '', plaque: _plaque, vehicule: (function(){try{const v=FP.vehByImmat&&FP.vehByImmat(_plaque);return v?((v.marque||'')+' '+(v.modele||'')).trim():'';}catch(e){return '';}})(), montant: _amDesign ? null : a.montant, numeroAvis: a.numeroAvis, nomSoc: _soc, logoUrl: _logo, bodyHtml: _bodyHtml });
@@ -1762,7 +1762,7 @@
     let html = _bodyHtml;
     try {
       let _logo = ''; try { if (FP.hostSocieteLogo) _logo = await FP.hostSocieteLogo(); } catch (e) {}
-      let _soc = ''; try { _soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+      let _soc = FP.nomSociete();
       const _plaque = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
       const _lang = (FP.condLangue && FP.condLangue(a.prenom) === 'en') ? 'en' : 'fr';
       const _title = isDesig
@@ -3994,7 +3994,7 @@
     const plaque = a.immatriculation || a.plaque || '';
     const nbp = String(plaque || '').replace(/-/g, '‑').replace(/ /g, ' ');
     const txt = `Bonjour ${prenom || ''},\n${isRelance ? 'Petit rappel : ' : ''}une amende${plaque ? ' concernant le véhicule ' + nbp : ''} a été envoyée par e-mail. À consulter dès que possible pour éviter une majoration 💵.`;
-    let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+    let soc = FP.nomSociete();
     let logo = ''; try { const p = FP.societeProfil ? FP.societeProfil() : {}; logo = p.logoUrl || p.logoDataUrl || ''; } catch (e) {}
     FP.msg.open({
       phone: tel, email: email, nom: nomAff, title: 'Prévenir ' + (nomAff || 'le conducteur'), text: txt,

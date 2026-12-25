@@ -23,6 +23,7 @@ const FP = {
   estFps: (a) => !!(a && a._fps),
   settings: { get: () => ({ societe: { nom: 'ACME SARL' } }) },
   societeProfil: () => ({ mailExpediteur: 'contact@acme.fr' }),
+  nomSociete: () => 'ACME SARL',
   esc: (x) => String(x == null ? '' : x),
   euro: (v) => (Math.round((Number(v) || 0) * 100) / 100) + ' €',
   date: (x) => String(x == null ? '' : x),

@@ -26,6 +26,7 @@ FP.leasingEcheance = (c) => (c ? '2026-12-20' : null);   // dans ~19 j depuis le
 FP.euro = (x) => (Math.round(Number(x) || 0)) + ' €';
 FP.vehByImmat = (immat) => (DATA.vehicules || []).find((v) => FP.normImmat(v.immat) === FP.normImmat(immat)) || null;
 FP.activeSociete = () => 'DEMO';
+FP.nomSociete = () => 'Demo Flotte SA';
 FP.anomalies = { build: () => ([{ id: 'ANO-x', type: 'facture-anormale', severite: 'red', vehImmat: 'GR-745-LR', montant: 1850, titre: 'Facture très au-dessus de la moyenne du véhicule' }]) };
 FP.ignore = { has: () => false };
 FP.joursRestants = (d) => { if (!d) return null; const t = new Date('2026-12-01T00:00:00'); const x = new Date(String(d).slice(0, 10) + 'T00:00:00'); return Math.round((x - t) / 86400000); };
