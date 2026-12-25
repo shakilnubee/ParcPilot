@@ -36,7 +36,7 @@ test('activer un prestataire du catalogue : menu, tableau et fiche suivent, et c
   const base = await neuve(context); await ouvrir(page, '/pages/controle.html?tab=cartes');
   await expect(page.locator('#cb-presta-manage')).toContainText('Aucune carte carburant ni badge de péage'); await expect(page.locator('#cb-search')).toBeHidden();
   await page.click('[data-presta-add]'); const f = page.locator('#fp-presta-ov'); await expect(f).toBeVisible();
-  await expect(f.locator('[data-np]')).toHaveCount(4); await page.keyboard.press('Escape'); await expect(f).toHaveCount(0);
+  await expect(f.locator('[data-np]')).toHaveCount(4); await expect(f, 'fenêtre entièrement apparue').toHaveCSS('opacity', '1'); await page.keyboard.press('Escape'); await expect(f).toHaveCount(0);
   await page.click('[data-presta-add]'); await f.locator('[data-np="total"]').click();
   await expect(page.locator('#pane-total')).toBeVisible(); expect(await menu(page)).toEqual(['Total Fleet', 'Contrôle', 'Cartes & badges', 'Relevé KM']);
   await page.waitForFunction(() => !FP.persist.stuckCount || !FP.persist.stuckCount()); await expect.poll(() => (base.reglages('SOC-C').prestatairesNatifs || {}).total).toBe('actif');
