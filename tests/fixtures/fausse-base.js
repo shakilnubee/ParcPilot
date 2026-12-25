@@ -11,7 +11,7 @@
 //   base.table('app_settings') · base.reglages('SOC-B') · base.journal() · base.panne(true)
 //
 // Données : toujours FICTIVES (dépôt public). `tables` = { nom_de_table: [lignes] }, colonnes comme dans l'application
-// (camelCase) ou comme en base (snake_case).
+// (camelCase) ou comme en base (snake_case). null au lieu d'une liste = cette table n'existe pas en base.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -34,7 +34,7 @@ const taille = (v) => (Array.isArray(v) ? v.length : v && typeof v === 'object' 
 
 class Base {
   constructor(tables = {}) {
-    this.tables = Object.fromEntries(Object.entries(tables).map(([t, L]) => [t, L.map((l) => (t === 'app_settings' ? { rev: 0, ...copie(l) } : TELLES_QUELLES.includes(t) ? { deleted_at: null, ...copie(l) } : enBase(copie(l))))]));
+    this.tables = Object.fromEntries(Object.entries(tables).map(([t, L]) => [t, L && L.map((l) => (t === 'app_settings' ? { rev: 0, ...copie(l) } : TELLES_QUELLES.includes(t) ? { deleted_at: null, ...copie(l) } : enBase(copie(l))))]));
     this.comptes = {}; this.notes = []; this.enPanne = false; this.fichiers = {}; this.n = 1000;
   }
   table(nom) { return copie(this.tables[nom] || []); }
@@ -47,7 +47,7 @@ class Base {
   _permis(uid, t, l) {
     if (this._ceo(uid)) return true;
     const p = this.comptes[uid]; if (!p || !p.societe) return false;
-    if (['cron_runs', 'jis_mail_templates', 'support_messages'].includes(t)) return false;
+    if (['cron_runs', 'jis_mail_templates', 'jis_private_settings', 'support_messages'].includes(t)) return false;
     return (t === 'app_settings' ? l.id : (l.societe ?? 'PXP')) === p.societe;
   }
 
@@ -60,6 +60,7 @@ class Base {
       const L = Object.entries(this.comptes).map(([id, p]) => ({ id, ...p })).filter((l) => l.id === uid || this._ceo(uid));
       return this._rendre(q, L.filter((l) => this._retient(q, l)));
     }
+    if (this.tables[q.table] === null) return { data: null, count: null, error: { code: 'PGRST205', message: 'Could not find the table "public.' + q.table + '" in the schema cache' } };
     const T = (this.tables[q.table] = this.tables[q.table] || []), cle = cleDe(q.table);
     if (q.op === 'select') { noter({ op: 'lecture', cible }); return this._rendre(q, T.filter((l) => this._permis(uid, q.table, l) && this._retient(q, l))); }
     if (q.op === 'insert' || q.op === 'upsert') {
@@ -197,7 +198,8 @@ function amorcer(o) {
  *   base (partagée avec un autre navigateur) ou tables ; profil (CEO par défaut) ; active (société ouverte par le CEO) ;
  *   utilisateur ({ id, email }, null = pas connecté) ; froid (navigateur neuf : rien en mémoire, la page passe par
  *   chargement.html) ; delai (ms, nombre ou { table: ms, '*': ms }) ; panne ; local (autres clés du navigateur) ;
- *   retards ({ 'app.min.js': 1200 } = fichier lent à arriver).
+ *   retards ({ 'app.min.js': 1200 } = fichier lent à arriver) ;
+ *   serveur ((nom, corps, base) => ({ data, error })) = réponse des fonctions du serveur (manage-users…).
  */
 export async function installerFausseBase(context, options = {}) {
   const o = { profil: CEO, utilisateur: { id: 'uid-test', email: 'essai@exemple.test' }, delai: 15, retards: {}, ...options };
@@ -218,7 +220,7 @@ export async function installerFausseBase(context, options = {}) {
       if (d.sorte === 'requete') rep = base.executer(d.uid, d.page, d.q);
       else if (d.sorte === 'fonction') rep = base.fonction(d.uid, d.page, d.nom, d.args);
       else if (d.sorte === 'connexion') { const c = Object.entries(base.comptes).find(([, p]) => p.email === d.email); rep = { user: c ? { id: c[0], email: d.email } : null }; }
-      else { base.notes.push({ page: d.page, uid: d.uid, op: d.sorte, nom: d.nom, corps: d.corps, chemins: d.chemins || (d.chemin ? [d.chemin] : undefined) }); if (d.sorte === 'fichier') rep = { data: { path: d.chemin }, error: null }; }
+      else { base.notes.push({ page: d.page, uid: d.uid, op: d.sorte, nom: d.nom, corps: d.corps, chemins: d.chemins || (d.chemin ? [d.chemin] : undefined) }); if (d.sorte === 'fichier') rep = { data: { path: d.chemin }, error: null }; else if (d.sorte === 'serveur' && o.serveur) rep = o.serveur(d.nom, d.corps, base) || rep; }
       return r.fulfill({ contentType: 'application/json', body: JSON.stringify(rep) }).catch(() => {});
     }
     if (url.pathname.endsWith('/vendor/supabase.js')) return r.fulfill({ contentType: 'application/javascript; charset=utf-8', body: `(${bibliotheque})(${JSON.stringify(PROJET)});` });

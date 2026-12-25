@@ -486,13 +486,13 @@ function segWire(segId, key){
   });
 }
 
-// -- Pré-remplissage depuis le devis (passerelle localStorage) --
+// -- Pré-remplissage depuis le devis (passerelle entre les deux pages) --
 var fromDevis = false;
 (function prefillFromDevis(){
-  var raw; try { raw = localStorage.getItem('pp_devis_to_contrat'); } catch(e){ return; }
+  var raw; try { raw = sessionStorage.getItem('pp_devis_to_contrat'); } catch(e){ return; }
   if (!raw) return;
   var d; try { d = JSON.parse(raw); } catch(e){ return; }
-  try { localStorage.removeItem('pp_devis_to_contrat'); } catch(e){}
+  try { sessionStorage.removeItem('pp_devis_to_contrat'); } catch(e){}
   fromDevis = true;
   var map = { 'f-soc':d.soc, 'f-forme':d.forme, 'f-siren':d.siren, 'f-adr':d.adr,
               'f-rep':d.rep, 'f-qual':d.qual, 'f-mail':d.mail, 'f-veh':d.veh, 'f-socn':d.socn };

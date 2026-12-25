@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -482,9 +482,11 @@
   // (postes « annuel » = valeur annuelle actuelle, qui n'a pas d'historique daté). Modifiable ensuite.
   $('bud-from-n1') && $('bud-from-n1').addEventListener('click', async () => {
     const yN1 = String(Number(year) - 1);
+    const reprise = () => POSTES.map(p => [p.key, Math.round((p.annuel ? p.reel(year) : p.reel(yN1)) || 0)]);
+    if (!reprise().some(r => r[1] > 0)) { FP.toast('Aucune dépense enregistrée en ' + yN1 + ' : rien à reprendre.'); return; }   // sinon le budget saisi serait effacé
     if (!(await FP.confirm(`Remplir la colonne « Prévu » ${year} à partir des dépenses réelles de ${yN1} ?\n\nTu pourras ensuite ajuster chaque poste. Les valeurs actuelles seront remplacées.`))) return;
     try {
-      POSTES.forEach(p => { const base = Math.round((p.annuel ? p.reel(year) : p.reel(yN1)) || 0); setBudget(year, p.key, base > 0 ? String(base) : ''); });
+      reprise().forEach(([cle, montant]) => setBudget(year, cle, montant > 0 ? String(montant) : ''));
       render();
       if (window.FP && FP.toast) FP.toast('✓ Budget pré-rempli depuis ' + yN1);
     } catch (e) { if (FP.notifyError) FP.notifyError('Impossible de pré-remplir le budget.'); }

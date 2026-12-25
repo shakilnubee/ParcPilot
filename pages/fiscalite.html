@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -196,7 +196,7 @@
     <section id="fx-dash">
       <div class="stat-card" style="margin-bottom:1rem">
         <div class="flex items-center gap-3 flex-wrap">
-          <div style="flex:1;min-width:0"><div class="text-xs font-bold uppercase tracking-wide" style="color:var(--fp-faint)">Vue flotte</div><div id="fx-scope" class="font-bold">—</div></div>
+          <div style="flex:1 1 180px"><div class="text-xs font-bold uppercase tracking-wide" style="color:var(--fp-faint)">Vue flotte</div><div id="fx-scope" class="font-bold">—</div></div>
           <div class="fx-seg" role="tablist" aria-label="Lecture">
             <button role="tab" data-read="economique" aria-selected="true" title="Coût global du véhicule sur l'année, sans double compte">TCO</button>
             <button role="tab" data-read="tresorerie" aria-selected="false" title="Ce qui est réellement décaissé">Trésorerie</button>
@@ -353,7 +353,6 @@
   }
 
   function dashExport(){
-    if(!fleet().length){ FP.toast('Aucun véhicule à exporter.'); return; }
     if(!(window.FP&&FP.xlsx&&FP.xlsx.downloadMulti)){
       if(window.FP&&FP.fiche&&FP.fiche.open){ var rs=fleet().map(function(v){return {v:v,t:tcoOf(v)};}); FP.fiche.open({key:'fiscalite-tco',title:'Fiscalité & TCO — '+FP.activeSociete(),rows:rs,cols:[{id:'immat',label:'Immatriculation',def:true,get:function(r){return r.v.immat||'';}},{id:'veh',label:'Véhicule',def:true,get:function(r){return ((r.v.marque||'')+' '+(r.v.modele||'')).trim();}},{id:'tco',label:'TCO/an',def:true,align:'right',get:function(r){return r.t?euro(r.t.economique):'';},num:function(r){return r.t?Math.round(r.t.economique):null;},sum:function(r){return r.t?r.t.economique:0;},fmt:euro}]}); return; }
       FP.notifyError('Export indisponible.'); return;
@@ -574,11 +573,13 @@
   function wire(){
     document.querySelectorAll('.fx-tab').forEach(function(b){ b.addEventListener('click',function(){ showTab(b.dataset.tab); }); });
     document.querySelectorAll('[data-read]').forEach(function(b){ b.addEventListener('click',function(){ curRead=b.dataset.read; document.querySelectorAll('[data-read]').forEach(function(x){x.setAttribute('aria-selected',x===b);}); renderDash(); }); });
-    $('fx-dash-export').addEventListener('click', dashExportCenter);
-    { var fb = $('fx-dash-full'); if (fb) fb.addEventListener('click', dashExport); }
+    // Jamais un document fiscal vide (il dirait « aucune anomalie » sur une flotte sans véhicule).
+    var exporter=function(id, lignes, rien, ouvrir){ $(id).addEventListener('click', function(){ if(lignes().length) ouvrir(); else FP.toast(rien); }); };
+    exporter('fx-dash-export', fleet, 'Aucun véhicule à exporter.', dashExportCenter);
+    exporter('fx-dash-full', fleet, 'Aucun véhicule à exporter.', dashExport);
     ['fx-cmp-1','fx-cmp-2','fx-cmp-3'].forEach(function(id){ $(id).addEventListener('change', renderCmp); });
     ['fx-sim-duree','fx-sim-km','fx-sim-is'].forEach(function(id){ $(id).addEventListener('input', renderSim); });
-    $('fx-aen-export').addEventListener('click', aenExport);
+    exporter('fx-aen-export', aenRows, 'Aucun avantage en nature à exporter.', aenExport);
   }
   function boot(){
     wire();

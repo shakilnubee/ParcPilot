@@ -257,6 +257,9 @@
   function findVeh(immat) { try { if (window.FP && FP.vehByImmat) return FP.vehByImmat(immat, data.vehicules || []); if (!immat) return null; const up = normI(immat); return (data.vehicules || []).find(v => normI(v.immat) === up) || null; } catch (e) { return null; } }
   function uid(p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
+  // Refusé par la base (déjà signalé, gardé dans la file « à réessayer ») → erreur : l'écran ne doit pas dire « enregistré ».
+  async function envoyer(envoi) { if (await envoi === false) throw new Error("la base l'a refusé."); }
+
   // Lit les valeurs éditées depuis l'UI (map champ->valeur) fusionnées avec le modèle.
   FP2.save = async function (model, edited) {
     const g = k => (edited && Object.prototype.hasOwnProperty.call(edited, k)) ? edited[k] : val(model, k);
@@ -293,9 +296,9 @@
         const patch = {};
         Object.keys(rec).forEach(k => { if (rec[k] !== existing[k]) patch[k] = rec[k]; });
         Object.assign(existing, patch);
-        if (Object.keys(patch).length) await FP.persist.update('vehicules', rec.id, patch);
+        if (Object.keys(patch).length) await envoyer(FP.persist.update('vehicules', rec.id, patch));
       }
-      else { data.vehicules.push(rec); await FP.persist.insert('vehicules', rec); }
+      else { data.vehicules.push(rec); await envoyer(FP.persist.insert('vehicules', rec)); }
       target = { table: 'vehicules', id: rec.id, existing: !!existing };
       // ⚠️ RÈGLE (CLAUDE.md) : un CONTRÔLE TECHNIQUE met à jour les dates du véhicule (ci-dessus) ET doit
       // AUSSI apparaître dans la fiche → section « Documents » (table documents, type controle-technique),
@@ -332,7 +335,7 @@
         fileId: model._fileUrl || null };  // PDF scanné rattaché → bouton « Voir » sur la fiche facture
       // Anti-doublon central (règle plateforme) : n° + TTC, sinon fournisseur+TTC+date.
       if (FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('factures', rec, data.factures || []))) return { table: 'factures', id: null, annule: true };
-      data.factures.push(rec); await FP.persist.insert('factures', rec);
+      data.factures.push(rec); await envoyer(FP.persist.insert('factures', rec));
       // Propager le km (et dernière révision / pneus) à la fiche véhicule — MÊME helper canonique que
       // la page Factures (km à la hausse uniquement, persiste tout seul). Sans ça, un km lu sur la
       // facture n'arrivait jamais dans la fiche véhicule.
@@ -354,7 +357,7 @@
         && (f.date || '') === (rec.date || '')
         && ((rec.montantTTC != null && f.montantTTC != null && Math.abs((+f.montantTTC) - (+rec.montantTTC)) <= 0.02) || String(f.description || '') === String(rec.description || '')));
       if (_dupSin && FP.confirm && !(await FP.confirm('Un sinistre identique semble déjà exister (même véhicule, même date). L\'ajouter quand même ?'))) return { table: 'factures', id: null, annule: true };
-      data.factures.push(rec); await FP.persist.insert('factures', rec);
+      data.factures.push(rec); await envoyer(FP.persist.insert('factures', rec));
       // Statut de remboursement par défaut = « en attente » (comme l'import sinistre de la page Sinistres)
       // → l'incident est compté dans le suivi « en attente de remboursement » dès sa création.
       try { const s = FP.settings.get(); s.sinistreStatut = (s.sinistreStatut && typeof s.sinistreStatut === 'object') ? s.sinistreStatut : {}; if (!s.sinistreStatut[rec.id]) { s.sinistreStatut[rec.id] = 'attente'; FP.settings.save(s); } } catch (e) {}
@@ -400,7 +403,7 @@
           if (dj) { const okDup = FP.confirm ? await FP.confirm('Une amende identique (même conducteur, date et montant) existe déjà. L\'ajouter quand même ?') : true; if (!okDup) return { table: 'amendes', id: null, annule: true }; }
         } catch (e) {}
       }
-      data.amendes.push(rec); await FP.persist.insert('amendes', rec);
+      data.amendes.push(rec); await envoyer(FP.persist.insert('amendes', rec));
       // Ventilation lue par l'IA → réglages société (pas de colonne DB), pour ne rien perdre.
       try { if (FP.setAmendeMontants) FP.setAmendeMontants(rec.id, { montantMinore: mi, montantForfaitaire: fo, montantMajore: num(g('montantMajore')), dateLimiteMinore: g('dateLimiteMinore') || g('dateLimite') || '', dateLimiteForfaitaire: g('dateLimiteForfaitaire') || '' }); } catch (e) {}
       target = { table: 'amendes', id: rec.id };
@@ -429,7 +432,7 @@
         const cni = [g('numeroPiece') && ('CNI/titre n° ' + g('numeroPiece')), g('dateExpirationTitre') && ('exp. ' + g('dateExpirationTitre'))].filter(Boolean).join(' · ');
         if (cni) setIfEmpty('note', cni);
       }
-      if (Object.keys(patch).length) { Object.assign(cond, patch); await FP.persist.update('conducteurs', cond.key, patch); }
+      if (Object.keys(patch).length) { Object.assign(cond, patch); await envoyer(FP.persist.update('conducteurs', cond.key, patch)); }
       target = { table: 'conducteurs', id: cond.key };
     }
     else if (cible === 'leasing') {
@@ -470,7 +473,7 @@
         rec = { id: uid('D'), societe: societe(), vehiculeId: veh ? veh.id : null, type: 'assurance',
           label: 'Attestation assurance', url, driveId };
       }
-      await FP.persist.insert('documents', rec);
+      await envoyer(FP.persist.insert('documents', rec));
       target = { table: 'documents', id: rec.id };
     }
     else { throw new Error("Type non pris en charge pour l'enregistrement (Phase 1)."); }
@@ -495,13 +498,13 @@
       const _prevU = (data.factures || []).find(x => x.id === ('ULYS-' + p.numero));
       const rec = FP.ulys.factureRecord(p, _prevU); // ré-import : préserve l'affectation manuelle du véhicule
       const i = data.factures.findIndex(x => x.id === rec.id); if (i >= 0) data.factures[i] = rec; else data.factures.push(rec);
-      if (await FP.persist.upsert('factures', rec) !== false) okF++;
+      await envoyer(FP.persist.upsert('factures', rec)); okF++;
       if (!firstId) firstId = rec.id;
     }
     for (const c of (model._ulys.rows || [])) {
       if (c.ttc == null) continue;
       const row = FP.ulys.consoRecord(c, soc);
-      if (await FP.persist.upsert('ulys_conso', row) !== false) okC++;
+      await envoyer(FP.persist.upsert('ulys_conso', row)); okC++;
     }
     const target = { table: 'factures', id: firstId };
     try {

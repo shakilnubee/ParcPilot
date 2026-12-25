@@ -530,7 +530,7 @@ $('btn-contrat').addEventListener('click', function(){
     mes: Math.round(calc.mesAmount || 0),
     duree: 12
   };
-  try { localStorage.setItem('pp_devis_to_contrat', JSON.stringify(payload)); } catch(e){}
+  try { sessionStorage.setItem('pp_devis_to_contrat', JSON.stringify(payload)); } catch(e){}
   persistDevisMontant(payload.soc, (window.__devisCalc||{}).mensuelRef, payload.formule);
   window.location.href = 'contrat.html';
 });
@@ -550,7 +550,7 @@ $('btn-mail').addEventListener('click', function(){
     mes: Math.round(calc.mesAmount || 0),
     duree: 12
   };
-  try { localStorage.setItem('pp_devis_to_mail', JSON.stringify(payload)); } catch(e){}
+  try { sessionStorage.setItem('pp_devis_to_mail', JSON.stringify(payload)); } catch(e){}
   persistDevisMontant(payload.soc, (window.__devisCalc||{}).mensuelRef, payload.formule);
   window.location.href = 'onboarding.html?tab=mail';
 });

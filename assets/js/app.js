@@ -8764,6 +8764,25 @@ FP.societes = {
   },
   async archiver(nom) { await this._noter(nom, 'archivee', { le: new Date().toISOString(), par: FP.userEmail || '' }); return this.charger(); },
   async reactiver(nom) { await this._noter(nom, 'archivee', false); return this.charger(); },
+  // Supprimer (Paramètres, Facturation) = l'archiver et retirer ses comptes ; un compte qui gère AUSSI une autre société
+  // est seulement détaché de celle-ci. Rien n'est archivé si un compte n'a pas pu être retiré. Renvoie true si c'est fait.
+  async supprimer(nom) {
+    if (!FP.isSuperAdmin() || !nom || nom === FP.societeDe(null)) return false;
+    const r = await FP.gestionComptes({ action: 'list' });
+    if (r.error) { FP.notifyError('Les comptes de « ' + nom + ' » n\'ont pas pu être lus : ' + r.error); return false; }
+    const comptes = (r.users || []).filter((u) => !u.self && u.acces !== 'ceo' && (u.societes || [u.societe]).includes(nom));
+    const autres = (u) => (u.societes || []).filter((s) => s !== nom), partages = comptes.filter((u) => autres(u).length).length;
+    if (!await FP.confirm('Supprimer « ' + nom + ' » ?\n\n• Elle n\'apparaît plus dans tes listes.\n• ' + (comptes.length - partages) + ' compte(s) supprimé(s)' + (partages ? ', ' + partages + ' compte(s) partagé(s) seulement détaché(s)' : '') + '.\n• Ses données restent en base : si tu recrées ce nom, tu pourras la rouvrir.')) return false;
+    const echecs = [];
+    for (const u of comptes) {
+      const x = await FP.gestionComptes(autres(u).length ? { action: 'set_societes', id: u.id, societes: autres(u) } : { action: 'delete', id: u.id });
+      if (x.error) echecs.push(u.email || u.id);
+    }
+    if (echecs.length) { FP.notifyError('« ' + nom + ' » n\'a PAS été supprimée : ' + echecs.length + ' compte(s) n\'ont pas pu être retirés.\n\n• ' + echecs.join('\n• ') + '\n\nRéessaie.'); return false; }
+    try { await this.archiver(nom); } catch (e) { FP.notifyError('Les comptes sont retirés, mais « ' + nom + ' » n\'a pas pu être archivée : ' + ((e && e.message) || e)); return false; }
+    if (FP.activeSociete() === nom) { FP.setActiveSociete(''); location.href = '../mes-societes.html'; } else FP.toast('« ' + nom + ' » supprimée ✓');
+    return true;
+  },
 };
 // Comptes et accès (fonction serveur manage-users). Renvoie sa réponse, avec `error` en clair si elle a refusé.
 FP.gestionComptes = async (demande) => {
@@ -8780,20 +8799,20 @@ FP.nouveauClient = () => new Promise((fini) => {
   if (!FP.isSuperAdmin()) { FP.notifyError('Réservé au propriétaire de Parc Pilot.'); fini(null); return; }
   const ancien = document.getElementById('fp-nouveau-client-modal'); if (ancien) ancien.remove();
   const ov = document.createElement('div');
-  ov.id = 'fp-nouveau-client-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'fp-nc-titre');
+  ov.id = 'fp-nouveau-client-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'fp-ns-titre');
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);display:flex;align-items:center;justify-content:center;z-index:10001;padding:1rem';
   ov.innerHTML = '<div style="background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e2e8f0);border-radius:1rem;max-width:460px;width:100%;max-height:90vh;overflow:auto;padding:1.5rem;box-shadow:0 20px 60px -15px rgba(15,30,61,.45)">'
-    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem"><h2 id="fp-nc-titre" style="font-size:1.15rem;font-weight:800;color:var(--fp-primary)">Nouveau client</h2>'
-    + '<button type="button" id="fp-nc-x" aria-label="Fermer" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1;min-width:32px;min-height:32px">✕</button></div>'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem"><h2 id="fp-ns-titre" style="font-size:1.15rem;font-weight:800;color:var(--fp-primary)">Nouveau client</h2>'
+    + '<button type="button" id="fp-ns-x" aria-label="Fermer" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1;min-width:32px;min-height:32px">✕</button></div>'
     + '<p style="font-size:.88rem;color:var(--fp-muted);margin:.35rem 0 1.1rem;line-height:1.5">Son espace démarre vide : aucun véhicule, aucun document, aucun réglage repris d\'une autre société.</p>'
-    + '<label class="field-label" for="fp-nc-nom">Nom de la société</label><input class="field-input" id="fp-nc-nom" maxlength="80" autocomplete="off" placeholder="ex. Transports Martin">'
-    + '<label class="field-label" for="fp-nc-email" style="margin-top:.9rem">E-mail de son administrateur</label><input class="field-input" id="fp-nc-email" type="email" autocomplete="off" placeholder="ex. admin@client.fr">'
-    + '<label class="field-label" for="fp-nc-mdp" style="margin-top:.9rem">Mot de passe temporaire</label><input class="field-input" id="fp-nc-mdp" type="text" autocomplete="new-password" placeholder="8 caractères minimum">'
-    + '<div id="fp-nc-err" role="alert" style="display:none;color:#B91C1C;font-size:.84rem;line-height:1.5;margin-top:.9rem"></div>'
-    + '<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.3rem"><button type="button" class="btn btn-outline" id="fp-nc-annuler" style="flex:1 1 130px;justify-content:center;min-height:44px">Annuler</button>'
-    + '<button type="button" class="btn btn-dark" id="fp-nc-ok" style="flex:1 1 180px;justify-content:center;min-height:44px">Créer la société</button></div></div>';
+    + '<label class="field-label" for="fp-ns-nom">Nom de la société</label><input class="field-input" style="width:100%" id="fp-ns-nom" maxlength="80" autocomplete="off" placeholder="ex. Transports Martin">'
+    + '<label class="field-label" for="fp-ns-email" style="margin-top:.9rem">E-mail de son administrateur</label><input class="field-input" style="width:100%" id="fp-ns-email" type="email" autocomplete="off" placeholder="ex. admin@client.fr">'
+    + '<label class="field-label" for="fp-ns-mdp" style="margin-top:.9rem">Mot de passe temporaire</label><input class="field-input" style="width:100%" id="fp-ns-mdp" type="text" autocomplete="new-password" placeholder="8 caractères minimum">'
+    + '<div id="fp-ns-err" role="alert" style="display:none;color:#B91C1C;font-size:.84rem;line-height:1.5;margin-top:.9rem"></div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.3rem"><button type="button" class="btn btn-outline" id="fp-ns-annuler" style="flex:1 1 130px;justify-content:center;min-height:44px">Annuler</button>'
+    + '<button type="button" class="btn btn-dark" id="fp-ns-ok" style="flex:1 1 180px;justify-content:center;min-height:44px">Créer la société</button></div></div>';
   document.body.appendChild(ov);
-  const g = (id) => ov.querySelector('#fp-nc-' + id), avant = document.activeElement;
+  const g = (id) => ov.querySelector('#fp-ns-' + id), avant = document.activeElement;
   let creee = null, occupe = false;
   const dire = (m, champ) => { g('err').textContent = m || ''; g('err').style.display = m ? 'block' : 'none'; if (champ) g(champ).focus(); };
   const travailler = (v) => { occupe = v; ['nom', 'email', 'mdp', 'ok', 'annuler', 'x'].forEach((k) => { g(k).disabled = v || (k === 'nom' && !!creee); }); g('ok').textContent = v ? 'Création…' : (creee ? 'Créer le compte' : 'Créer la société'); };
@@ -8836,7 +8855,7 @@ FP.nouveauClient = () => new Promise((fini) => {
   document.addEventListener('keydown', clavier, true);
   g('ok').onclick = valider; g('x').onclick = fermer;
   g('annuler').onclick = () => (creee ? ouvrir() : fermer());
-  setTimeout(() => { try { g('nom').focus(); } catch (e) {} }, 50);
+  g('nom').focus();
 });
 // CEO : liste rafraîchie à chaque ouverture de page (« Mes sociétés » s'en charge elle-même). Société ouverte mais
 // supprimée ailleurs → on le dit et on sort.
@@ -12052,7 +12071,7 @@ FP.googleQuota = {
   async status() {
     try {
       if (!(FP.supabase && FP.supabase.functions)) return { ok: false, configured: false, cleConfiguree: false, apis: [] };
-      const { data, error } = await FP.supabase.functions.invoke('google-quota', { body: { action: 'status' } });
+      const { data, error } = await FP.supabase.functions.invoke('google-quota', { body: { action: 'status', societe: FP.activeSociete() } });
       if (error) throw error;
       return data || { ok: false, configured: false, cleConfiguree: false, apis: [] };
     } catch (e) { return { ok: false, configured: false, cleConfiguree: false, apis: [], error: String(e && e.message || e) }; }
@@ -12061,7 +12080,7 @@ FP.googleQuota = {
   async consume(api, unites) {
     try {
       if (!(FP.supabase && FP.supabase.functions)) return { ok: false, autorise: false, raison: 'hors ligne' };
-      const { data, error } = await FP.supabase.functions.invoke('google-quota', { body: { action: 'consume', api, unites: unites || 1 } });
+      const { data, error } = await FP.supabase.functions.invoke('google-quota', { body: { action: 'consume', api, unites: unites || 1, societe: FP.activeSociete() } });
       if (error) throw error;
       return data || { ok: false, autorise: false };
     } catch (e) { return { ok: false, autorise: false, raison: String(e && e.message || e) }; }
@@ -13087,7 +13106,7 @@ FP.injectAssistant = function () {
 FP.geo = {
   _invoke(body) {
     if (!(FP.supabase && FP.supabase.functions)) return Promise.resolve({ ok: false, configured: false });
-    return FP.supabase.functions.invoke('google-maps', { body }).then(r => (r && r.data) || { ok: false }).catch(e => ({ ok: false, error: String(e && e.message || e) }));
+    return FP.supabase.functions.invoke('google-maps', { body: { ...body, societe: FP.activeSociete() } }).then(r => (r && r.data) || { ok: false }).catch(e => ({ ok: false, error: String(e && e.message || e) }));
   },
   _configured: null,
   async ping() { try { const d = await this._invoke({ action: 'ping' }); this._configured = !!(d && d.configured); return this._configured; } catch (e) { return false; } },
@@ -21230,6 +21249,7 @@ FP.persist = {
     if (FP._syncBadge) FP._syncBadge();
   },
   pendingCount() { return this._loadQ().length; },
+  enAttentePour(soc) { try { return JSON.parse(localStorage.getItem('fp_pending_writes_' + String(soc).toLowerCase()) || '[]').length; } catch (e) { return 0; } },   // « Mes sociétés »
   // « Bloqué » = ce que la pastille doit signaler : échec, déjà retenté, ou en attente depuis > 8 s (donc PAS un simple
   // envoi en cours : la pastille ne clignote pas à chaque enregistrement).
   stuckCount() { const now = Date.now(); return this._loadQ().filter(it => it.failed || (it.tries || 0) > 0 || (now - (it.ts || 0)) > 8000).length; },
@@ -21446,13 +21466,10 @@ FP._ensureSyncBadge = function () {
     if (!echecs && FP._chargement === 'echec') { location.reload(); return; }   // données non chargées → on relance
     if (echecs > 0) {
       const detail = FP.persist._resumeEchecs();
-      const ok = await FP.confirm(
-        `${echecs} modification(s) n'ont PAS pu être enregistrées dans la base :\n\n${detail}\n\n`
-        + `• OK = réessayer maintenant\n• Annuler = abandonner ces modifications`,
-        { okText: 'Réessayer', cancelText: 'Abandonner' }
-      );
-      if (ok) FP.persist.flush({ force: true });
-      else { FP.persist._abandonnerEchecs(); location.reload(); }         // l'écran repart de ce que la base contient vraiment
+      const choix = await FP.confirm(`${echecs} modification(s) n'ont PAS pu être enregistrées dans la base :\n\n${detail}`,
+        { okText: 'Réessayer', extraText: 'Abandonner', extraValue: 'abandonner', cancelText: 'Plus tard' });
+      if (choix === true) FP.persist.flush({ force: true });
+      else if (choix === 'abandonner') { FP.persist._abandonnerEchecs(); location.reload(); }   // l'écran repart de ce que la base contient vraiment
     } else {
       FP.persist.flush();
     }
@@ -22395,48 +22412,30 @@ FP.uploadScan = async function (file, folder, opts) {
   return (data && data.publicUrl) || null;
 };
 
-// === Sauvegarde complète : exporte TOUTES les données en un fichier JSON (anti-perte) ===
-// Récupère chaque table en direct (l'admin voit tout via la RLS) + les réglages, et télécharge
-// un fichier daté. À garder précieusement (Drive, disque…). Réimportable si besoin.
-FP.exportBackup = async function () {
-  // ⚠️ Sauvegarde complète RÉSERVÉE AU CEO (consigne explicite) — verrou côté fonction,
-  // en plus du masquage de l'interface. Personne d'autre ne peut sauvegarder les données.
-  if (!(FP.isCEO && FP.isCEO())) { alert('La sauvegarde complète est réservée au CEO.'); return; }
-  if (!(FP.supabase && FP.db)) { alert('Connexion requise pour exporter.'); return; }
-  // Toutes les tables de données (RLS → seules les lignes de ta/tes société(s) sont renvoyées).
-  // total_conso_tx = détail daté des consommations (indispensable à une VRAIE sauvegarde complète).
-  const tables = ['vehicules', 'amendes', 'factures', 'conducteurs', 'documents', 'emprunts', 'total_conso', 'total_conso_tx', 'ulys_conso', 'app_settings'];
-  const out = { app: 'Parc Pilot', type: 'sauvegarde-complete', exportedAt: new Date().toISOString(), counts: {} };
-  // ⚠️ ANTI-PERTE (audit V2027 — P0) : une sauvegarde PARTIELLE ne doit JAMAIS passer pour complète.
-  // Avant, une table en erreur renvoyait [] EN SILENCE (faux filet), et au-delà de 1000 lignes une table
-  // était SILENCIEUSEMENT tronquée (pas de pagination). On PAGINE (helper canonique FP.selectAllPaged
-  // qui boucle par pages de 1000) ET on PROPAGE l'erreur ; toute table en échec est signalée au CEO.
-  const errs = [];
-  for (const t of tables) {
-    try {
-      const r = await FP.selectAllPaged(t, null, null, null, { toutes: true });   // TOUTES les sociétés, paginé + { data, error }
-      if (r && r.error) errs.push(t + ' : ' + ((r.error && r.error.message) || r.error));
-      out[t] = (r && r.data) || [];
-      out.counts[t] = out[t].length;
-    } catch (e) { errs.push(t + ' : ' + ((e && (e.message || e)) || 'erreur')); out[t] = []; out.counts[t] = 0; }
-  }
-  try { out.reglages = FP.settings.get(); } catch (e) { errs.push('reglages : ' + ((e && (e.message || e)) || 'erreur')); }
+// === Sauvegarde complète en un fichier JSON (CEO) ===
+// Sans option : TOUTES les sociétés (fichier à garder pour soi, son nom le dit). `{ societe }` : la société ouverte
+// seulement — c'est ce fichier-là qu'on peut remettre à un client. Une table illisible n'est jamais passée sous silence.
+FP.exportBackup = async function (opts) {
+  if (!FP.isSuperAdmin()) { FP.alert('La sauvegarde complète est réservée au CEO.'); return null; }
+  const seule = !!(opts && opts.societe), soc = FP.activeSociete();
+  if (seule && !soc) return null;
+  const tables = ['vehicules', 'amendes', 'factures', 'conducteurs', 'documents', 'emprunts', 'interventions', 'total_conso', 'total_conso_tx', 'ulys_conso', 'gmail_a_verifier',
+    'driver_absences', 'vehicle_assignments', 'lease_contracts', 'lease_overrides', 'settings_items'];
+  const out = { app: 'Parc Pilot', type: 'sauvegarde-complete', perimetre: seule ? soc : 'toutes les sociétés', exportedAt: new Date().toISOString(), counts: {} };
+  const errs = [], lire = async (t, f) => {
+    try { const r = await FP.selectAllPaged(t, f, null, null, { toutes: !seule }); if (r.error) throw r.error; out[t] = r.data; }
+    catch (e) { errs.push(t + ' : ' + ((e && e.message) || e)); out[t] = []; }
+    out.counts[t] = out[t].length;
+  };
+  await Promise.all(tables.map(t => lire(t)).concat(lire('app_settings', seule ? q => q.eq('id', soc) : null)));
+  if (seule) out.app_settings.forEach(l => { if (l.data) { delete l.data.societes; delete l.data.societesDeleted; } });   // jamais le nom des autres clients
   if (errs.length) {
-    // Sauvegarde incomplète : on PRÉVIENT, on marque le fichier « INCOMPLET » et on demande confirmation.
     out.incomplete = true; out.errors = errs;
-    const liste = errs.join('\n');
-    let go = true;
-    try {
-      if (FP.confirm) go = await FP.confirm('⚠️ Sauvegarde INCOMPLÈTE — ' + errs.length + ' table(s) n\'ont pas pu être lues :\n\n' + liste + '\n\nTélécharger quand même le fichier partiel (il sera marqué « INCOMPLET ») ?');
-      else { alert('⚠️ Sauvegarde incomplète :\n' + liste); }
-    } catch (e) {}
-    if (!go) { try { if (FP.notifyError) FP.notifyError('Sauvegarde annulée (incomplète).'); } catch (e) {} return null; }
-    try { if (FP.notifyError) FP.notifyError('⚠️ Sauvegarde téléchargée mais INCOMPLÈTE (' + errs.length + ' table(s) en erreur).'); } catch (e) {}
+    if (!await FP.confirm('⚠️ Sauvegarde INCOMPLÈTE : ' + errs.length + ' liste(s) n\'ont pas pu être lues.\n\n' + errs.join('\n') + '\n\nTélécharger quand même ce qui a été lu (le fichier sera marqué « INCOMPLET ») ?', { okText: 'Télécharger', danger: false })) return null;
   }
-  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `parc-pilot-sauvegarde${out.incomplete ? '-INCOMPLET' : ''}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+  a.download = 'parc-pilot-sauvegarde-' + (seule ? FP.storageSlug(soc) : 'toutes-societes') + (out.incomplete ? '-INCOMPLET' : '') + '-' + out.exportedAt.slice(0, 10) + '.json';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   return out;

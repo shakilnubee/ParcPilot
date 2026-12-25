@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -418,7 +418,7 @@
         </div>
         <!-- Société de destination : celle de la page (figée) -->
         <div class="arcdoc-soc"><i data-lucide="building-2" class="w-4 h-4"></i> <span>Dépôt dans <b id="arcdoc-soc-name"></b></span></div>
-        <div class="text-xs mb-3" style="color:var(--fp-muted)">La société vient de <b>ton espace actif</b> — jamais du nom du dossier. Elle reste la même même si tu changes de société pendant le dépôt.</div>
+        <div class="text-xs mb-3" style="color:var(--fp-muted)">C'est la société <b>ouverte sur cette page</b>, jamais celle que pourrait suggérer le nom du dossier.</div>
         <!-- Nom du dossier ÉDITABLE (prérempli avec le nom d'origine) quand on importe un dossier entier -->
         <div id="arcdoc-folderinfo" class="mb-3" style="display:none">
           <label class="block text-xs font-semibold text-slate-600 mb-1"><i data-lucide="folder" class="w-3.5 h-3.5 inline" style="color:var(--fp-accent)"></i> Nom du dossier <span class="text-slate-400 font-normal">(modifiable)</span></label>
@@ -1008,9 +1008,8 @@
   function ficheContratDocs(immat){ const k = String(immat || '').toUpperCase(); return Array.isArray(_ficheContratDocs[k]) ? _ficheContratDocs[k] : []; }
   async function loadFicheContratDocs(){
     try {
-      if (!(FP.db && FP.db.select)) return;
-      const res = await FP.db.select('documents');
-      const rows = (res && res.data) ? res.data : [];
+      const { data: rows, error } = await FP.db.select('documents');
+      if (error) return;                                   // lecture en échec ≠ aucun document : on garde l'affichage
       const map = {};
       rows.forEach(d => {
         if (!d || d.type !== 'contrat' || !d.url) return;
@@ -1023,11 +1022,10 @@
       if (typeof renderLeasing === 'function') renderLeasing();
     } catch (e) { /* best-effort */ }
   }
-  // Liste FUSIONNÉE des contrats d'un véhicule (Contrats + fiche), dédupliquée par URL. On garde l'index
-  // d'origine des docs « leasing » (settings.leasingDocs) pour que leur suppression reste correcte.
+  // Liste FUSIONNÉE des contrats d'un véhicule (Contrats + fiche), dédupliquée par URL.
   function allContratDocs(immat){
     const out = [], seen = new Set();
-    bpceDocs(immat).forEach((d, i) => { if (d && d.url && !seen.has(d.url)) { seen.add(d.url); out.push({ url: d.url, name: d.name || 'Contrat', src: 'leasing', idx: i }); } });
+    bpceDocs(immat).forEach(d => { if (d && d.url && !seen.has(d.url)) { seen.add(d.url); out.push({ url: d.url, name: d.name || 'Contrat', src: 'leasing' }); } });
     ficheContratDocs(immat).forEach(d => { if (d && d.url && !seen.has(d.url)) { seen.add(d.url); out.push({ url: d.url, name: d.name || 'Contrat', src: 'doc', docId: d.docId }); } });
     return out;
   }
@@ -1068,7 +1066,7 @@
   function bpceDocsHtml(immat){
     const docs = allContratDocs(immat); // Contrats + fiche véhicule fusionnés (source unique)
     const links = docs.map(d => {
-      const delAttr = d.src === 'doc' ? `data-fiche-doc-del="${escC(d.docId)}"` : `data-bpce-doc-del="${escC(immat)}::${d.idx}"`;
+      const delAttr = d.src === 'doc' ? `data-fiche-doc-del="${escC(d.docId)}"` : `data-bpce-doc-del="${escC(immat)}" data-url="${escC(d.url)}"`;
       return `<div class="flex items-center gap-1" style="margin-bottom:2px;max-width:170px">
         <button type="button" data-bpce-doc="${escC(d.url)}" data-doc-url="${escC(d.url)}" class="hover:underline" style="background:none;border:none;padding:0;cursor:pointer;color:var(--fp-accent);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left" title="${escC(d.name || 'Contrat')}"><i data-lucide="file-text" class="w-3 h-3 inline"></i> ${escC(cleanContratDocName(d.name))}</button>
         <button type="button" ${delAttr} class="text-slate-300 hover:text-red-600 flex-shrink-0" title="Supprimer ce document" style="font-size:12px;line-height:1">✕</button>
@@ -2796,9 +2794,9 @@
     if (bDoc) { const u = bDoc.getAttribute('data-bpce-doc'); if (u) { if (window.FP && FP.openScan) FP.openScan(u); else window.open(u, '_blank', 'noopener'); } return; }
     const bDel = e.target.closest('[data-bpce-doc-del]');
     if (bDel) {
-      const [immat, di] = bDel.dataset.bpceDocDel.split('::'); const idx = +di;
+      const immat = bDel.dataset.bpceDocDel, url = bDel.dataset.url;       // désigné par son adresse : la liste peut changer pendant la question
       if (!(await FP.confirm('Supprimer ce document de contrat ?'))) return;
-      const list = bpceDocs(immat).slice(); list.splice(idx, 1); setBpceDocs(immat, list); renderLeasing();
+      setBpceDocs(immat, bpceDocs(immat).filter(d => d.url !== url)); renderLeasing();
       if (FP.toast) FP.toast('Document supprimé'); return;
     }
     // Suppression d'un contrat venu de la FICHE VÉHICULE (table documents) → retiré des deux côtés.
@@ -3872,7 +3870,7 @@
           vehicules: vehChips.slice(), notes: val('#cc-notes'), pdf: pdfs.slice()
         };
         const btn = ov.querySelector('#cc-save'); btn.disabled = true;
-        try { if (id) FP.contratsCadre.update(id, rec); else FP.contratsCadre.add(rec); } catch (e) { btn.disabled = false; err.style.display = 'block'; err.textContent = 'Erreur d\'enregistrement.'; return; }
+        if (!(id ? FP.contratsCadre.update(id, rec) : FP.contratsCadre.add(rec))) { btn.disabled = false; err.style.display = 'block'; err.textContent = 'Ce contrat n\'existe plus : il a été supprimé entre-temps.'; return; }
         close();
         render();
         if (FP.toast) FP.toast(id ? '✓ Contrat modifié' : '✓ Contrat ajouté');
@@ -5657,7 +5655,6 @@
     rebuildLeasingData(); renderKPIs(); renderLeasing(); if (typeof renderLocalease === 'function') renderLocalease();
   });
 
-  // Rafraîchit quand Supabase a chargé (sinon on reste sur le cache data.js)
   // Import de l'état de parc (assurance)
   if ($('assur-import')) $('assur-import').addEventListener('click', () => { const inp = $('assur-import-file'); if (inp) { inp.value = ''; inp.click(); } });
   if ($('assur-import-file')) $('assur-import-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) importEtatParc(f); });
@@ -5844,7 +5841,7 @@
     assurance: {
       cols: 2,
       fields: [
-        { key: 'nom',      label: 'Assureur / offre',        type: 'text', ph: 'ex. AXA, Swisslife…' },
+        { key: 'nom',      label: 'Assureur / offre',        type: 'text', ph: 'ex. AXA, Allianz…' },
         { key: 'prime',    label: 'Prime annuelle TTC',      type: 'num',  unit: '€/an' },
         { key: 'nbveh',    label: 'Véhicules couverts',      type: 'num',  unit: 'véh.' },
         { key: 'franchise',label: 'Franchise dommages',      type: 'num',  unit: '€' },
@@ -5897,7 +5894,7 @@
       'Tu lis un DEVIS ou CONTRAT d\'ASSURANCE de flotte / automobile. Extrais les informations et',
       'réponds STRICTEMENT en JSON (aucun texte autour), au format :',
       '{',
-      '  "nom": "<nom de l\'assureur, ex. AXA, Swisslife, Allianz, Generali>",',
+      '  "nom": "<nom de l\'assureur, ex. AXA, Allianz, Generali>",',
       '  "prime": <prime annuelle TTC en euros, nombre ; si mensuelle, multiplie par 12>,',
       '  "nbveh": <nombre de véhicules couverts, 1 si non précisé>,',
       '  "franchise": <montant de la franchise dommages en euros, 0 si absente>,',

@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -764,6 +764,7 @@
   function upsertCond(key, changes) {
     const row = condRow(key);
     if (!(row && row.name) && !changes.name) changes = { name: (drivers.find(d => d.key === key) || {}).name || key, ...changes };
+    FP.bumpCondResolveGen();   // la clé garde le même conducteur, mais son prénom a pu changer (rattachement congés, dépenses)
     if (row) { Object.assign(row, changes); return FP.persist.update('conducteurs', key, changes); }
     const neuve = { key, ...changes };
     data.conducteurs.push(neuve);
@@ -1068,6 +1069,8 @@
   }
 
   let drivers = [];   // construite par rafraichir(), en fin de script
+  // Nom de famille répété à la fin du prénom (« Zoé MARTIN » + « MARTIN ») → retiré, sinon « Zoé MARTIN MARTIN ».
+  const sansNom = (prenom, nom) => (prenom && nom && prenom.toLowerCase().endsWith(' ' + nom.toLowerCase())) ? prenom.slice(0, -nom.length).trim() : prenom;
 
   function initials(name) {
     return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
@@ -1115,7 +1118,7 @@
   }
   function driverColor(d) {
     const k = driverGroupKey(d);
-    if (k) return FP.groupeColor(k);
+    if (k) return escapeHtml(FP.groupeColor(k));
     let h = 0; const s = d.name || ''; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
     return `hsl(${h} 55% 50%)`;
   }
@@ -1158,32 +1161,6 @@
     return plates.slice(0, max).map(p => `<span class="plate-badge">${escapeHtml(p)}</span>`).join('')
       + (plates.length > max ? `<span class="plate-badge" style="background:#fff">+${plates.length - max}</span>` : '');
   }
-  function cardHtml(d) {
-    const { nbAmendes, points, dus } = driverStats(d);
-    const col = driverColor(d), grp = driverGroupLabel(d);
-    const sante = FP.santeConducteur ? FP.santeConducteur(d, data) : null;
-    const sCol = sante ? FP.santeConducteurColor(sante.niveau) : '';
-    const sLbl = sante ? FP.santeConducteurLabel(sante.niveau) : '';
-    return `
-      <div class="driver-card ${state.selected.has(d.key) ? 'selected' : ''}" data-key="${escapeHtml(d.key)}" style="border-left-color:${col}">
-        <input type="checkbox" class="driver-cb" data-key="${escapeHtml(d.key)}" ${state.selected.has(d.key) ? 'checked' : ''} title="Sélectionner pour suppression" />
-        <div class="flex items-center gap-3 pr-6">
-          <div class="driver-avatar" style="background:${avatarColor(d)}">${initials(d.name)}</div>
-          <div class="min-w-0 flex-1">
-            <div class="font-bold text-slate-900 truncate">${escapeHtml(FP.conducteurs.displayName(d))}</div>
-            <div class="text-xs text-slate-500 truncate">${grp ? `<span style="color:${col}">●</span> ${grp} · ` : ''}${d.vehicules.length} véhicule${d.vehicules.length > 1 ? 's' : ''}</div>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-1 mt-2.5">${platesBadges(d, 3)}</div>
-        <div class="dc-divider"></div>
-        <div class="flex items-center justify-between">
-          ${sante ? `<span class="dc-stat" style="color:${sCol};font-weight:800" title="Score de suivi : ${sLbl}${sante.raisons.length ? ' — ' + escapeHtml(sante.raisons.join(', ')) : ''}"><i data-lucide="heart-pulse" class="dc-ico"></i>${sante.score}</span>` : ''}
-          <span class="dc-stat ${nbAmendes > 0 ? (nbAmendes >= 5 ? 'danger' : 'warn') : 'ok'}"><i data-lucide="ticket" class="dc-ico"></i>${nbAmendes}</span>
-          <span class="dc-stat ${points > 0 ? 'danger' : 'muted'}"><i data-lucide="alert-triangle" class="dc-ico"></i>${points} pt${points > 1 ? 's' : ''}</span>
-          <span class="dc-stat ${dus > 0 ? 'danger' : 'muted'}"><i data-lucide="euro" class="dc-ico"></i>${dus > 0 ? FP.euro(dus) : '0'}</span>
-        </div>
-      </div>`;
-  }
   // ===== Vue « Cartes » façon App Store (bulles + étagères par groupe qui défilent) =====
   // Conducteur EN CONGÉ aujourd'hui ? (source unique FP.getConges, comme la fiche/drawer)
   function enCongeAuj(d) {
@@ -1214,7 +1191,7 @@
         <div class="cc-accent" style="background:linear-gradient(90deg,${col},${c2})"></div>
         <div class="cc-body" style="${bodyTint}">
           <div class="cc-head">
-            <div class="cc-av" style="background:${avatarColor(d)}">${initials(d.name)}</div>
+            <div class="cc-av" style="background:${avatarColor(d)}">${escapeHtml(initials(d.name))}</div>
             <div class="cc-headtxt">
               <div class="cc-name">${escapeHtml(FP.conducteurs.displayName(d))}</div>
               <div class="cc-role">${posteTxt}</div>
@@ -1234,11 +1211,11 @@
     const byG = {}, none = [];
     drivers.forEach(d => { const k = driverGroupKey(d); if (k) (byG[k] = byG[k] || []).push(d); else none.push(d); });
     const tileEl = (k, label, color, list) => {
-      const avs = list.slice(0, 3).map(d => `<span class="a" style="background:${driverColor(d)}">${initials(d.name)}</span>`).join('');
+      const avs = list.slice(0, 3).map(d => `<span class="a" style="background:${driverColor(d)}">${escapeHtml(initials(d.name))}</span>`).join('');
       return `<div class="cc-tile ${state.cardGroup === k ? 'on' : ''}" data-cardgroup="${k}"><div class="cl">${avs}</div><div><div class="nm">${escapeHtml(label)}</div><div class="ct">${list.length} conducteur${list.length > 1 ? 's' : ''}</div></div></div>`;
     };
     let tiles = '';
-    FP.groupeKeys().forEach(k => { if (byG[k] && byG[k].length) tiles += tileEl(k, FP.groupeLabel(k), FP.groupeColor(k), byG[k]); });
+    FP.groupeKeys().forEach(k => { if (byG[k] && byG[k].length) tiles += tileEl(k, FP.groupeLabel(k), escapeHtml(FP.groupeColor(k)), byG[k]); });
     if (none.length) tiles += tileEl('__none__', 'Sans groupe', '#94A3B8', none);
     // Tuile « + Ajouter un groupe » → modale COMMUNE (FP.newGroupeModal) + helper COMMUN (FP.groupes.create).
     // Le groupe créé est GLOBAL (partagé avec Véhicules/Paramètres) ; côté Conducteurs il apparaît dès qu'un
@@ -1269,7 +1246,7 @@
         <td style="border-left:4px solid ${col};width:34px"><input type="checkbox" class="driver-cb" data-key="${escapeHtml(d.key)}" ${state.selected.has(d.key) ? 'checked' : ''} /></td>
         <td>
           <div class="flex items-center gap-2.5">
-            <div class="driver-avatar" style="width:34px;height:34px;font-size:.8rem;background:${avatarColor(d)}">${initials(d.name)}</div>
+            <div class="driver-avatar" style="width:34px;height:34px;font-size:.8rem;background:${avatarColor(d)}">${escapeHtml(initials(d.name))}</div>
             <div class="min-w-0">
               <div class="font-semibold text-slate-900">${escapeHtml(d.name)}</div>
               ${showGroup && grp ? `<div class="text-xs text-slate-500"><span style="color:${col}">●</span> ${escapeHtml(grp)}</div>` : ''}
@@ -1303,7 +1280,7 @@
         <div class="card overflow-hidden mt-2"><div class="scrollable"><table class="fp-table"><tbody>${list.map(d => driverTr(d, false)).join('')}</tbody></table></div></div>
       </div>`;
     let html = '';
-    FP.groupeKeys().forEach(k => { if (byGroup[k]) html += section(FP.groupeLabel(k), FP.groupeColor(k), byGroup[k]); });
+    FP.groupeKeys().forEach(k => { if (byGroup[k]) html += section(FP.groupeLabel(k), escapeHtml(FP.groupeColor(k)), byGroup[k]); });
     if (noGroup.length) html += section('Sans groupe', '#94A3B8', noGroup);
     return html || '<p class="text-slate-400 text-center py-8">Aucun conducteur</p>';
   }
@@ -1518,7 +1495,7 @@
       _edlDocsLoading = false;
       if (r && r.error) return;
       _edlDocs = ((r && r.data) || []).filter(x => x && x.type === 'etat-des-lieux');
-      if (currentDriverKey && document.getElementById('drawer') && document.getElementById('drawer').classList.contains('open')) { try { openDrawer(currentDriverKey); } catch (e) {} }
+      redessinerFiche();
     }).catch(() => { _edlDocsLoading = false; });
   }
   // Re-render de la fiche quand un document obligatoire est marqué « N/A » / rétabli (événement global app.js).
@@ -2155,7 +2132,8 @@
     // La clé interne ne change pas (comme avec « Modifier ») : congés, cartes, badges et documents restent reliés, et la
     // fiche est modifiée sur place, jamais recréée puis supprimée (une seule des deux écritures refusée la ferait perdre).
     cascadeName(key, newName);
-    upsertCond(key, { name: newName });
+    const row = condRow(key) || {};
+    upsertCond(key, row.prenom ? { name: newName, prenom: sansNom(newName, row.nom) } : { name: newName });   // le prénom est ce qui s'affiche partout
     $('rename-backdrop').classList.remove('open');
     _renameKey = null;
     drivers = buildDrivers();
@@ -2621,8 +2599,7 @@
     const v = id => ($(id).value || '').trim(), f = { points: v('e-points'), langue: v('e-langue') };
     const rue = [v('e-adr-num'), v('e-adr-rue')].filter(Boolean).join(' ');
     EDIT_CHAMPS.forEach(k => { f[k] = (k === 'adresse' ? FP.addr.compose({ rue, cp: v('e-adr-cp'), ville: v('e-adr-ville') }) : v('e-' + k)) || null; });
-    // Nom de famille répété à la fin du prénom (« Zoé MARTIN » + « MARTIN ») → retiré, sinon « Zoé MARTIN MARTIN ».
-    if (f.prenom && f.nom && f.prenom.toLowerCase().endsWith(' ' + f.nom.toLowerCase())) f.prenom = f.prenom.slice(0, -f.nom.length).trim();
+    f.prenom = sansNom(f.prenom, f.nom);
     return f;
   }
   $('edit-close').addEventListener('click', closeEditModal);
@@ -3534,19 +3511,30 @@
     else FP.toast('Ce changement de titulaire est déjà traité, ou il concerne une autre société.');
   });
 
+  const ficheOuverte = () => currentDriverKey && $('drawer').classList.contains('open');
+  // Des données sont arrivées : la fiche ouverte est redessinée, SAUF pendant une saisie dedans (le texte serait coupé net,
+  // et enregistré tel quel). Elle le sera à la fin de la saisie.
+  function redessinerFiche() {
+    if (!ficheOuverte() || $('drawer').querySelector('input:focus, select:focus, textarea:focus')) return;
+    resolveCondDriver(currentDriverKey); openDrawer(currentDriverKey);
+  }
   // Affiche la liste et remet à jour la fiche ouverte. Liste jamais reçue par ce navigateur → rien : la pastille dit
   // « Chargement… », il ne faut surtout pas annoncer « Aucun conducteur ».
   function rafraichir() {
     if (FP._listesAbsentes.includes('conducteurs')) return;
     drivers = buildDrivers(); renderKPIs(); renderGrid();
-    if (currentDriverKey && $('drawer').classList.contains('open')) { resolveCondDriver(currentDriverKey); openDrawer(currentDriverKey); }
-    else openCondFromUrl();
+    if (ficheOuverte()) redessinerFiche(); else openCondFromUrl();
   }
   rafraichir();
   document.addEventListener('fp:data-ready', rafraichir);
   // Toujours refait une fois la base lue, même sans changement annoncé : les listes viennent d'être remplacées par des
   // lignes neuves, et une fiche ouverte sur les anciennes modifierait des copies qui ne servent plus.
-  FP.quandBaseLue(() => { purgeDepartedPII(); rafraichir(); });
+  FP.quandBaseLue(() => {
+    purgeDepartedPII(); rafraichir();
+    if (_condParamDone) return;
+    _condParamDone = true;
+    FP.notifyError('Conducteur introuvable dans « ' + FP.activeSociete() + ' » : il a été archivé ou supprimé, ou il appartient à une autre société.');
+  });
 
   // ===== Classement d'un DOCUMENT CONDUCTEUR reçu par mail (À vérifier → Gmail) : ?gmailconddoc=<avId> =====
   // On récupère le PDF (gmail-read) et on ouvre l'écran « À quel conducteur ? » (FP.conducteurPicker =
@@ -3556,8 +3544,8 @@
   (function openCondDocFromGmail(){
     const avId = prendreParametre('gmailconddoc');
     if (!avId) return;
-    const info = FP.mailTransmis('fp_gmailconddoc');
-    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) return;
+    const absent = !sessionStorage.getItem('fp_gmailconddoc'), info = FP.mailTransmis('fp_gmailconddoc');   // mail d'une autre société : FP.mailTransmis l'a déjà dit
+    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { if (info || absent) FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); return; }
     try { sessionStorage.removeItem('fp_gmailconddoc'); } catch (e) {}
     const markTreated = () => { FP.deLaSociete(FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() })).eq('id', info.avId).then(function(){}, function(){}); };
     const esc = FP.esc;

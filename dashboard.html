@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -943,7 +943,16 @@
   // Indicateurs détaillés (section repliable) — sur la flotte active (hors vendus)
   const kmTotal = flotteActive.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0);   // km RÉEL (max km / dernier relevé) — même source que les fiches
   document.getElementById('kpi-km').textContent = FP.num(kmTotal) + ' km';
-  try { if (window.FP && FP.suivi) FP.suivi.ctx().then(ctx => { const c = FP.suivi.counts(flotteActive, ctx); const el = document.getElementById('kpi-suivi'); if (el) { el.textContent = c.complets + ' / ' + c.total; el.style.color = (c.incomplets === 0 && c.total > 0) ? '#16a34a' : (c.incomplets > 0 ? 'var(--fp-warn)' : ''); } const d = document.getElementById('kpi-suivi-delta'); if (d) d.textContent = c.incomplets > 0 ? (c.incomplets + ' à compléter →') : 'flotte à jour ✓'; }).catch(() => {}); } catch (e) {}
+  // Tuile « Suivi flotte » : fiches complètes / véhicules suivis (redessinée aux nouvelles données et après un km saisi).
+  function peindreSuivi() {
+    FP.suivi.ctx().then(ctx => {
+      const c = FP.suivi.counts(data.vehicules, ctx), el = document.getElementById('kpi-suivi');
+      el.textContent = c.total ? c.complets + ' / ' + c.total : '—';
+      el.style.color = c.incomplets ? 'var(--fp-warn)' : (c.total ? '#16a34a' : '');
+      document.getElementById('kpi-suivi-delta').textContent = c.incomplets ? c.incomplets + ' à compléter →' : (c.total ? 'flotte à jour ✓' : 'aucun véhicule');
+    }).catch(() => {});
+  }
+  peindreSuivi();
   document.getElementById('kpi-valeur').textContent = FP.euro(flotteActive.reduce((s, v) => s + (Number(v.valeurAchat) || 0), 0));
   // F4 : signaler les véhicules SANS valeur d'achat (sinon « Valeur du parc » sous-estime en silence).
   { const _nV = flotteActive.filter(v => Number(v.valeurAchat) > 0).length, _tot = flotteActive.length, _sub = document.getElementById('kpi-valeur-sub');
@@ -1128,16 +1137,19 @@
     const box = document.getElementById('sante-list'), sum = document.getElementById('sante-summary');
     if (!box || !FP.santeVehicule) return;
     const actifs = (data.vehicules || []).map(v => ({ v, s: FP.santeVehicule(v) })).filter(x => x.s);
+    const donut = document.getElementById('sante-donut');
+    if (!actifs.length) {   // flotte vide : ni anneau « 0 % », ni « toute la flotte est au vert »
+      [sum, donut].forEach(el => { if (el) el.innerHTML = ''; });
+      box.innerHTML = '<p class="text-sm text-slate-500 py-2">Aucun véhicule pour l’instant.</p>'; return;
+    }
     let bon = 0, surv = 0, crit = 0;
     actifs.forEach(x => { if (x.s.niveau === 'bon') bon++; else if (x.s.niveau === 'surveiller') surv++; else crit++; });
     if (sum) sum.innerHTML = `<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:9999px">${bon} OK</span>`
       + `<span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:9999px">${surv} à surveiller</span>`
       + `<span style="background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:9999px">${crit} critiques</span>`;
     // Anneau : part de la flotte « au vert »
-    const donut = document.getElementById('sante-donut');
     if (donut && FP.donutHTML) {
-      const total = actifs.length || 1;
-      const pctOK = Math.round(bon / total * 100);
+      const pctOK = Math.round(bon / actifs.length * 100);
       const dcol = pctOK >= 80 ? '#16a34a' : (pctOK >= 50 ? '#d97706' : '#dc2626');
       donut.innerHTML = FP.donutHTML(pctOK, { size: 104, stroke: 12, color: dcol, label: pctOK + '%', textColor: dcol, fontSize: 22 })
         + `<div class="text-center text-xs text-slate-500 mt-1">flotte au vert</div>`;
@@ -1485,7 +1497,7 @@
     document.getElementById('kpi-amendes').textContent = ap;
     const km = fa.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0);   // km RÉEL — même source que les fiches
     document.getElementById('kpi-km').textContent = FP.num(km) + ' km';
-    try { if (window.FP && FP.suivi) FP.suivi.ctx().then(ctx => { const c = FP.suivi.counts(fa, ctx); const el = document.getElementById('kpi-suivi'); if (el) { el.textContent = c.complets + ' / ' + c.total; el.style.color = (c.incomplets === 0 && c.total > 0) ? '#16a34a' : (c.incomplets > 0 ? 'var(--fp-warn)' : ''); } const d = document.getElementById('kpi-suivi-delta'); if (d) d.textContent = c.incomplets > 0 ? (c.incomplets + ' à compléter →') : 'flotte à jour ✓'; }).catch(() => {}); } catch (e) {}
+    peindreSuivi();
     document.getElementById('kpi-valeur').textContent = FP.euro(fa.reduce((s, v) => s + (Number(v.valeurAchat) || 0), 0));
     { const _nV = fa.filter(v => Number(v.valeurAchat) > 0).length, _tot = fa.length, _sub = document.getElementById('kpi-valeur-sub');
       if (_sub) _sub.textContent = (_tot && _nV < _tot) ? (_nV + '/' + _tot + ' valorisés · ' + (_tot - _nV) + ' à renseigner') : "somme valeurs d'achat"; }
@@ -1511,7 +1523,7 @@
       const fa = (data.vehicules || []).filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)));
       const km = fa.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0);
       const kEl = document.getElementById('kpi-km'); if (kEl) kEl.textContent = FP.num(km) + ' km';
-      if (window.FP && FP.suivi) FP.suivi.ctx().then(ctx => { const c = FP.suivi.counts(fa, ctx); const el = document.getElementById('kpi-suivi'); if (el) { el.textContent = c.complets + ' / ' + c.total; el.style.color = (c.incomplets === 0 && c.total > 0) ? '#16a34a' : (c.incomplets > 0 ? 'var(--fp-warn)' : ''); } const d = document.getElementById('kpi-suivi-delta'); if (d) d.textContent = c.incomplets > 0 ? (c.incomplets + ' à compléter →') : 'flotte à jour ✓'; }).catch(() => {});
+      peindreSuivi();
       if (typeof renderSante === 'function') renderSante();
       if (typeof renderVehicules === 'function') renderVehicules();
     } catch (e) {}
@@ -1951,7 +1963,7 @@
       FP.supabase.from('controle_findings').select('sig,findings').eq('societe', soc).maybeSingle()
         .then(function(r){
           try {
-            if (r && !r.error && r.data && Array.isArray(r.data.findings)) {
+            if (r && !r.error && r.data && Array.isArray(r.data.findings) && !FP._sortie) {
               localStorage.setItem(ck, JSON.stringify({ sig: r.data.sig || null, findings: r.data.findings.slice(0, 4000) }));
             }
           } catch (e) {}

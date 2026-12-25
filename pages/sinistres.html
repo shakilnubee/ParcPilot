@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -622,7 +622,7 @@
       <div class="p-3 rounded-lg" style="background:#F8FAFC;border:1px solid var(--fp-border)">
         <div class="text-sm font-semibold text-slate-800 mb-2">Ajouter un garage / concessionnaire</div>
         <div class="grid gap-2" style="grid-template-columns:repeat(2,minmax(0,1fr));max-width:640px">
-          <input id="gar-nom" class="field-input text-sm" placeholder="Nom (ex. Hyundai Paris 15)" autocomplete="off">
+          <input id="gar-nom" class="field-input text-sm" placeholder="Nom (ex. Garage du Pont)" autocomplete="off">
           <input id="gar-ville" class="field-input text-sm" placeholder="Localisation (ville / adresse)" autocomplete="off">
           <input id="gar-tel" class="field-input text-sm" placeholder="Téléphone (optionnel)" autocomplete="off">
           <input id="gar-rdv" class="field-input text-sm" placeholder="Lien pour prendre RDV (https://…)" autocomplete="off">
@@ -2209,6 +2209,7 @@
     const assur = s.sinistreAssurance = s.sinistreAssurance || {}; // ⚠️ migrer le dossier assurance comme le statut
     const key = grp[lineId]; if (!key) return;
     delete grp[lineId];
+    FP.settings.save(s);   // d'abord cette ligne seule : l'anti-vidage refuse qu'une liste passe de 2 à 0 d'un coup (dernier incident groupé)
     const remaining = Object.keys(grp).filter(id => grp[id] === key);
     if (remaining.length <= 1) {
       if (remaining.length === 1) { const last = remaining[0]; delete grp[last]; if (st[key]) st[last] = st[key]; if (assur[key]) assur[last] = assur[key]; }
@@ -2228,6 +2229,7 @@
     const key = grp[id];
     delete grp[id]; delete stg[id];
     if (key) {
+      FP.settings.save(s);   // en deux temps, comme detach()
       const remaining = Object.keys(grp).filter(x => grp[x] === key);
       if (remaining.length <= 1) {
         if (remaining.length === 1) { const last = remaining[0]; delete grp[last]; if (st[key]) st[last] = st[key]; if (assur[key]) assur[last] = assur[key]; }
@@ -2875,7 +2877,7 @@
         const doc = (sinDocs || []).find(d => d && d.id === id);
         if (doc && FP.docTrash) { try { FP.docTrash.add(doc); } catch (_) {} }
         sinDocs = (sinDocs || []).filter(d => d && d.id !== id);
-        if (FP.persist) FP.persist.delete('documents', id);
+        FP.persist.delete('documents', id);
         setDocSub(id, null);
       } catch (_) {}
       renderTimeline();
@@ -2894,7 +2896,7 @@
         const doc = (sinDocs || []).find(d => d && d.id === id);
         if (doc && FP.docTrash) { try { FP.docTrash.add(doc); } catch (_) {} }
         sinDocs = (sinDocs || []).filter(d => d && d.id !== id);
-        if (FP.persist) FP.persist.delete('documents', id);
+        FP.persist.delete('documents', id);
         setDocSub(id, null);
       } catch (_) {}
       renderTimeline();
@@ -2982,7 +2984,7 @@
       if (!(await FP.confirm('Retirer « ' + (fdel.dataset.lbl || 'cette ligne') + ' » de ce dossier ?\n\n(La ligne va en corbeille, elle est restaurable. Son montant ne compte plus dans le sinistre.)'))) return;
       (async () => {
         const _rec = (data.factures || []).find(x => x.id === id) || undefined;
-        try { if (FP.persist && FP.persist.delete) await FP.persist.delete('factures', id, _rec); } catch (err) { if (FP.notifyError) FP.notifyError('Suppression impossible — réessaie.'); return; }
+        if (await FP.persist.delete('factures', id, _rec) === false) return;   // refusée par la base (déjà signalé) : la ligne reste
         try { data.factures = (data.factures || []).filter(x => x.id !== id); sinistres = (data.factures || []).filter(x => x.type === 'sinistre'); } catch (err) {}
         try { const ss = FP.settings.get(); if (ss.sinistreGroupes) delete ss.sinistreGroupes[id]; if (ss.sinistreStage) delete ss.sinistreStage[id]; FP.settings.save(ss); } catch (err) {}
         if (FP.toast) FP.toast('✓ Ligne retirée du dossier (corbeille).');
@@ -3085,7 +3087,7 @@
       forgetSinistre(id);
       let _sinRec = null; if (data.factures) { const i = data.factures.findIndex(f => f.id === id); if (i !== -1) { _sinRec = data.factures[i]; data.factures.splice(i, 1); } }
       sinistres = sinistres.filter(x => x.id !== id);
-      if (FP.persist) FP.persist.delete('factures', id, _sinRec || undefined); // record → Corbeille (restaurable)
+      FP.persist.delete('factures', id, _sinRec || undefined); // record → Corbeille (restaurable)
       // ⚠️ km fantôme (symétrie avec l'ajout qui applique le km au véhicule) : on recale la fiche du
       // véhicule sur les factures RESTANTES, comme factures.html (source unique FP.recomputeVehiculeFromFactures).
       try { if (_sinRec && _sinRec.vehiculeImmat && FP.recomputeVehiculeFromFactures) { const _v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(_sinRec.vehiculeImmat)); if (_v) FP.recomputeVehiculeFromFactures(_v, data.factures); } } catch (e) {}
@@ -3108,7 +3110,7 @@
         else if (type === 'date') { const v = nv || null; s[field] = v; patch[field] = v; }
         else { let v = (nv == null ? '' : String(nv)).trim(); if (field === 'vehiculeImmat') v = v.toUpperCase(); s[field] = v || null; patch[field] = v || null; }
         const df = (data.factures || []).find(x => x.id === id); if (df) df[field] = s[field];
-        if (FP.persist) FP.persist.update('factures', id, patch);
+        FP.persist.update('factures', id, patch);
         // ⚠️ km fantôme : si le km ou la plaque change, recaler le(s) véhicule(s) concerné(s) (nouveau ET ancien
         // si la plaque a changé) sur les factures restantes — symétrie avec l'ajout (comme factures.html).
         try {
@@ -3752,7 +3754,7 @@
         forgetSinistre(id);
         let _rec = null; if (data.factures) { const i = data.factures.findIndex(f => f.id === id); if (i !== -1) { _rec = data.factures[i]; data.factures.splice(i, 1); } }
         if (_rec && _rec.vehiculeImmat && FP.normImmat) _touchedImmats.add(FP.normImmat(_rec.vehiculeImmat));
-        if (FP.persist) FP.persist.delete('factures', id, _rec || undefined); // record → Corbeille
+        FP.persist.delete('factures', id, _rec || undefined); // record → Corbeille
       });
       // ⚠️ km fantôme : recaler les véhicules des sinistres supprimés (symétrie, comme factures.html).
       try { if (FP.recomputeVehiculeFromFactures) _touchedImmats.forEach(nk => { const _v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === nk); if (_v) FP.recomputeVehiculeFromFactures(_v, data.factures); }); } catch (e) {}
@@ -3760,7 +3762,7 @@
       sinistres = sinistres.filter(s => !rm.has(String(s.id)));
       refreshAll();
       return () => { // Annuler : ré-insère les sinistres + restaure les réglages liés
-        removed.forEach(f => { data.factures.push(f); if (FP.persist) FP.persist.insert('factures', f); });
+        removed.forEach(f => { data.factures.push(f); FP.persist.insert('factures', f); });
         const s = FP.settings.get();
         Object.keys(snap).forEach(c => { s[c] = s[c] || {}; liees.forEach(k => { if (k in snap[c]) s[c][k] = snap[c][k]; else delete s[c][k]; }); });
         FP.settings.save(s);
@@ -3850,7 +3852,7 @@
     const files = sinDocs.filter(d => normPl(d.vehiculeId) === normPl(pl) && docSub(d.id) === name);
     if (files.length){
       if (!await FP.confirm('Le sous-dossier « ' + name + ' » contient ' + files.length + ' fichier(s). Supprimer le sous-dossier ET ces fichiers ?')) return;
-      files.forEach(d => { if (FP.persist) FP.persist.delete('documents', d.id); setDocSub(d.id, null); });
+      files.forEach(d => { FP.persist.delete('documents', d.id); setDocSub(d.id, null); });
       sinDocs = sinDocs.filter(d => !(normPl(d.vehiculeId) === normPl(pl) && files.some(x => x.id === d.id)));
     } else {
       if (!await FP.confirm('Supprimer le sous-dossier « ' + name + ' » ?')) return;
@@ -3885,7 +3887,7 @@
     const nom = pl + (veh ? (' — ' + veh.marque + ' ' + veh.modele) : '');
     if (files.length){
       if (!await FP.confirm('Le dossier « ' + nom + ' » contient ' + files.length + ' fichier(s). Supprimer le dossier ET ces fichiers ?')) return;
-      files.forEach(d => { if (FP.persist) FP.persist.delete('documents', d.id); });
+      files.forEach(d => { FP.persist.delete('documents', d.id); });
       sinDocs = sinDocs.filter(d => normPl(d.vehiculeId) !== normPl(pl));
     } else {
       if (!await FP.confirm('Supprimer le dossier « ' + nom + ' » ?')) return;
@@ -4110,7 +4112,7 @@
   async function delDriveDoc(id){
     if (!await FP.confirm('Supprimer ce fichier ?')) return;
     sinDocs = sinDocs.filter(d => d.id !== id);
-    if (FP.persist) FP.persist.delete('documents', id);
+    FP.persist.delete('documents', id);
     setDocSub(id, null); // nettoie le rattachement sous-dossier
     renderDrive();
   }

@@ -811,10 +811,10 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
   (function fillFromDevis(){
     var params; try { params = new URLSearchParams(location.search); } catch(e){ params = null; }
     var wantMailTab = params && params.get('tab') === 'mail';
-    var raw = null; try { raw = localStorage.getItem('pp_devis_to_mail'); } catch(e){}
+    var raw = null; try { raw = sessionStorage.getItem('pp_devis_to_mail'); } catch(e){}
     if (raw){
       var d = null; try { d = JSON.parse(raw); } catch(e){}
-      try { localStorage.removeItem('pp_devis_to_mail'); } catch(e){}
+      try { sessionStorage.removeItem('pp_devis_to_mail'); } catch(e){}
       if (d){
         devisData = d;                                   // disponible pour TOUS les modèles (variables auto)
         state.cat = 'all'; renderCats(); renderModelOptions();
@@ -824,10 +824,10 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
       }
     }
     // Arrivée depuis Facturation → « Envoyer » : modèle « Envoi de facture » pré-rempli (n°, période, montant, destinataire).
-    var rawF = null; try { rawF = localStorage.getItem('pp_facture_to_mail'); } catch(e){}
+    var rawF = null; try { rawF = sessionStorage.getItem('pp_facture_to_mail'); } catch(e){}
     if (rawF){
       var f = null; try { f = JSON.parse(rawF); } catch(e){}
-      try { localStorage.removeItem('pp_facture_to_mail'); } catch(e){}
+      try { sessionStorage.removeItem('pp_facture_to_mail'); } catch(e){}
       if (f){
         window.__factData = f;                            // variables [Société]/[Période]/[N° facture]/[Montant]
         state.cat = 'all'; renderCats(); renderModelOptions();

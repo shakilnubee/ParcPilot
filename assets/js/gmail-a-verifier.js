@@ -1185,20 +1185,10 @@
       var low = (String(fn) + ' ' + (it.objet || '')).toLowerCase();
       return /devis|proforma/.test(low) ? 'Devis' : (/facture/.test(low) ? 'Facture' : (/constat/.test(low) ? 'Constat' : (/expertise/.test(low) ? 'Expertise' : 'Courrier')));
     };
-    // Le client lui-même (la société, les propriétaires de ses véhicules) figure souvent dans le nom du fichier : ce n'est pas le garage.
-    var clients = [FP.activeSociete(), (FP.settings.get().societe || {}).nom].concat(FP_DATA.vehicules.map(function (v) { return v.proprietaire; })).map(A._norm).filter(Boolean);
-    var estClient = function (p) { var n = A._norm(p); return clients.some(function (c) { return c === n || c.indexOf(n + ' ') === 0; }); };
-    var fournDe = function (fn) {
-      try {
-        var parts = String(fn).replace(/\.[a-z0-9]+$/i, '').split('-').map(function (x) { return x.trim(); }).filter(Boolean);
-        var mid = parts.slice(1).filter(function (p) { return !/^\d{1,6}$/.test(p) && !/^[A-Z]{0,2}$/.test(p) && !estClient(p); });
-        var f = mid.join(' ').replace(/\s+/g, ' ').trim(); return f.length >= 3 ? f : '';
-      } catch (e) { return ''; }
-    };
     var piecesPayload = chosen.map(function (p) {
       var fn = p.filename || 'courrier-assureur.pdf';
       var mRef = fn.match(/\b([A-Z]{0,2}-?\d{4}-\d{1,6})\b/i);
-      return { attachmentId: p.attachmentId, filename: fn, pieceType: mapPT(p.type, fn), pieceRef: mRef ? mRef[1] : '', fournisseur: fournDe(fn) };
+      return { attachmentId: p.attachmentId, filename: fn, pieceType: mapPT(p.type, fn), pieceRef: mRef ? mRef[1] : '' };
     });
     // Référence repérée dans le mail (ex. « ABC 12345678 ») — contexte commun du sélecteur de dossier.
     var refMail = '';
@@ -1214,7 +1204,7 @@
       messageId: it.message_id, refMail: refMail,
       pieces: piecesPayload,
       // Compat parcours mono-pièce (1re pièce sélectionnée) :
-      attachmentId: first.attachmentId, filename: first.filename, pieceType: first.pieceType, pieceRef: first.pieceRef, fournisseur: first.fournisseur
+      attachmentId: first.attachmentId, filename: first.filename, pieceType: first.pieceType, pieceRef: first.pieceRef
     };
     try { sessionStorage.setItem('fp_gmailsin', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }

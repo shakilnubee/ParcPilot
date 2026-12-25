@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -227,88 +227,62 @@
   const $ = (id) => document.getElementById(id);
   const euro = (n) => (window.FP && FP.euro) ? FP.euro(Math.round(Number(n) || 0)) : (Math.round(Number(n) || 0) + ' €');
   const esc = (s) => (window.FP && FP.esc) ? FP.esc(s) : String(s == null ? '' : s);
-  const BKEY = 'jis_billing_v1';
-  const LEGACY_ID = 'jis_billing';        // ANCIEN stockage : ligne app_settings (repli + recopie initiale)
-  const PT  = 'jis_private_settings';     // SOURCE DE VÉRITÉ : table privée CEO (RLS owner + fp_role='ceo')
-  const PID = 'billing';                  // clé logique de la facturation dans la table privée
-  const ym = new Date().toISOString().slice(0, 7);
-  let _seeded = false;                    // recopie initiale legacy→table faite une fois par chargement
-  // localStorage = cache rapide ; la SOURCE partagée est Supabase (table privée CEO `jis_private_settings`).
-  // ⚠️ Tant que la migration n'est pas appliquée en prod, la table n'existe pas → repli AUTOMATIQUE sur
-  //    l'ancien `app_settings` id='jis_billing' (aucune régression). La ligne legacy n'est jamais supprimée.
-  const loadB = () => { try { return JSON.parse(localStorage.getItem(BKEY) || '{}') || {}; } catch (e) { return {}; } };
-  const cacheB = (b) => { try { localStorage.setItem(BKEY, JSON.stringify(b)); } catch (e) {} };
-  // Fusion par société : la version serveur fait foi pour les sociétés qu'on N'A PAS touchées, la
-  // version locale gagne pour celles qu'on vient d'éditer. Évite qu'un enregistrement depuis un 2e
-  // appareil n'écrase (last-writer-wins) les prix/états d'autres clients modifiés ailleurs.
-  const mergeBilling = (server, local) => {
-    const out = Object.assign({}, (server && typeof server === 'object') ? server : {});
-    Object.keys(local || {}).forEach(soc => {
-      const s = (out[soc] && typeof out[soc] === 'object') ? out[soc] : {};
-      const l = (local[soc] && typeof local[soc] === 'object') ? local[soc] : {};
-      const rec = Object.assign({}, s, l);                       // champs locaux (prix, actif) par-dessus
-      rec.pay = Object.assign({}, s.pay || {}, l.pay || {});     // paiements : union des mois cochés
-      out[soc] = rec;
-    });
-    return out;
-  };
-  // Accès GÉNÉRIQUE à la table privée CEO (clé/valeur). {err} si la table n'existe pas/inaccessible, sinon {found, data}.
+  // Données du PROPRIÉTAIRE de Parc Pilot (aucune société n'y a accès). Rangement : la table privée du CEO ; tant qu'elle
+  // n'existe pas en base (migration 20261118140000), l'ancienne ligne « jis_billing ». Une lecture RATÉE n'est jamais
+  // prise pour une table absente : on n'enregistre rien et on le dit.
+  const PT = 'jis_private_settings', PID = 'billing', LEGACY_ID = 'jis_billing';
+  const BKEY = 'jis_billing_v1', MKEY = 'jis_billing_attente';     // copie d'affichage · saisies pas encore confirmées
+  const json = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } };
+  const poser = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const moisDe = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const ym = moisDe(new Date());
+  const loadB = () => json(BKEY), cacheB = (b) => poser(BKEY, b);
   const pvRead = (key) => FP.supabase.from(PT).select('data').eq('id', key).maybeSingle().then(
-    (r) => { if (r && r.error) return { err: true }; const d = r && r.data && r.data.data; return { found: !!(d && typeof d === 'object'), data: (d && typeof d === 'object') ? d : {} }; },
-    () => ({ err: true })
-  );
+    (r) => (r.error ? { err: true, error: r.error, absente: /^(42P01|PGRST205)$/.test(String(r.error.code)) } : { found: !!r.data, data: (r.data && r.data.data) || {} }));
   const pvWrite = (key, data) => FP.supabase.from(PT).upsert({ id: key, data: data }, { onConflict: 'id' });
-  const readPrivate = () => pvRead(PID);                      // facturation (id='billing')
-  const readLegacy = () => FP.supabase.from('app_settings').select('data').eq('id', LEGACY_ID).maybeSingle().then(
-    (r) => (r && r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : {},
-    () => ({})
-  );
-  const notifyFail = (e) => { try { if (window.FP && FP.notifyError) FP.notifyError('Facturation : échec d\'enregistrement en ligne — rien n\'est perdu, réessaie.'); } catch (_) {} try { console.warn('[facturation]', e); } catch (_) {} };
+  const notifyFail = (e) => { console.warn('[facturation]', e); FP.notifyError('Facturation : échec d\'enregistrement en ligne — rien n\'est perdu, réessaie.'); };
 
-  const saveB = (b) => {
-    cacheB(b);
-    try {
-      if (!(window.FP && FP.supabase && FP.supabase.from)) return;
-      const writePrivate = (merged) => { cacheB(merged); return FP.supabase.from(PT).upsert({ id: PID, data: merged }, { onConflict: 'id' }); };
-      const writeLegacy = (merged) => { cacheB(merged); try { if (FP.persist && FP.persist.upsert) FP.persist.upsert('app_settings', { id: LEGACY_ID, data: merged }); } catch (_) {} };
-      readPrivate().then((res) => {
-        if (res.err) {                                           // table pas encore en prod → repli legacy (delta-merge)
-          FP.supabase.from('app_settings').select('data').eq('id', LEGACY_ID).maybeSingle().then(
-            (r) => { const srv = (r && r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : {}; writeLegacy(mergeBilling(srv, b)); },
-            () => writeLegacy(b)
-          );
-          return;
-        }
-        const merged = mergeBilling(res.found ? res.data : {}, b);
-        writePrivate(merged).then((w) => { if (w && w.error) notifyFail(w.error); }, notifyFail);
-      }, () => { writePrivate(b).then((w) => { if (w && w.error) notifyFail(w.error); }, notifyFail); });
-    } catch (e) { notifyFail(e); }
+  let ancienRangement = false;
+  async function lireB() {
+    const r = ancienRangement ? {} : await pvRead(PID);
+    if (r.absente) ancienRangement = true;
+    if (!ancienRangement && (r.err || r.found)) return r;
+    const a = await FP.supabase.from('app_settings').select('data').eq('id', LEGACY_ID).maybeSingle();   // (table neuve et vide : reprise)
+    return a.error ? { err: true, error: a.error } : { data: (a.data && a.data.data) || {} };
+  }
+  // Une saisie n'envoie QUE ce qu'elle change, appliqué à la version actuelle du serveur : un autre appareil n'est pas
+  // écrasé. Elle est gardée sur l'appareil jusqu'à la confirmation (page quittée → renvoyée à l'ouverture suivante).
+  const appliquer = (base, modifs) => {
+    Object.keys(modifs).forEach((soc) => { const r = base[soc] || {}, m = modifs[soc]; base[soc] = Object.assign({}, r, m, (r.pay || m.pay) ? { pay: Object.assign({}, r.pay, m.pay) } : {}); });
+    return base;
   };
-  // Récupère la facturation depuis le serveur (propriétaire connecté) → cache local → re-render.
-  const pullB = () => {
-    try {
-      if (!(window.FP && FP.supabase && FP.supabase.from)) return;
-      readPrivate().then((res) => {
-        if (res.err) {                                           // table absente → repli legacy
-          readLegacy().then((leg) => { if (leg && Object.keys(leg).length) { cacheB(leg); try { render(); } catch (e) {} } });
-          return;
-        }
-        if (res.found) { cacheB(res.data); try { render(); } catch (e) {} return; }
-        // table présente mais vide → recopie initiale depuis l'ancien stockage (anti-perte), une seule fois
-        readLegacy().then((leg) => {
-          if (leg && Object.keys(leg).length && !_seeded) {
-            _seeded = true;
-            try { FP.supabase.from(PT).upsert({ id: PID, data: leg }, { onConflict: 'id' }).then(function () {}, function () {}); } catch (e) {}
-            cacheB(leg); try { render(); } catch (e) {}
-          }
-        });
-      });
-    } catch (e) {}
+  let attente = json(MKEY), minuteur = 0, envoi = null;
+  const noter = (soc, champs) => {
+    attente = appliquer(attente, { [soc]: champs }); poser(MKEY, attente); cacheB(appliquer(loadB(), { [soc]: champs }));
+    clearTimeout(minuteur); minuteur = setTimeout(envoyer, 400);
   };
+  function envoyer() {
+    clearTimeout(minuteur);
+    if (!envoi) envoi = (async () => {
+      while (Object.keys(attente).length) {
+        const lot = attente, brut = JSON.stringify(lot), l = await lireB(); if (l.err) throw l.error;
+        const data = appliquer(l.data, JSON.parse(brut));
+        const w = ancienRangement ? await FP.db.upsert('app_settings', { id: LEGACY_ID, data }) : await pvWrite(PID, data);
+        if (w && w.error) throw w.error;
+        if (JSON.stringify(attente) === brut) { attente = {}; localStorage.removeItem(MKEY); }
+      }
+    })().catch(notifyFail).finally(() => { envoi = null; });
+    return envoi;
+  }
+  async function pullB() {
+    await envoyer();
+    const l = await lireB(); if (l.err) { notifyLecture(l.error); return; }
+    cacheB(appliquer(l.data, JSON.parse(JSON.stringify(attente)))); render();
+  }
+  const notifyLecture = (e) => { console.warn('[facturation]', e); FP.notifyError('La facturation n\'a pas pu être relue en ligne : les montants affichés datent de ta dernière visite sur cet appareil.'); };
 
-  // Société « maison » (exclue des clients facturés) — centralisée ici (F7 : plus de littéral dispersé).
-  const MAISON = (window.FP && FP.MAISON_SOCIETE) ? FP.MAISON_SOCIETE : 'PXP';
-  const clients = () => ((window.FP && FP.getSocietes) ? (FP.getSocietes() || []) : []).filter(s => s && s !== MAISON);
+  // Clients facturés = toutes les sociétés, sauf la première (celle du propriétaire). Liste relue sur le serveur.
+  const clients = () => FP.getSocietes().filter((s) => s && s !== FP.societeDe(null));
 
   // F6 — affichage des montants AVEC centimes quand il y en a (sinon entier, comme avant).
   const money = (n) => { n = Number(n) || 0; return Number.isInteger(n) ? euro(n) : (n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'); };
@@ -316,15 +290,15 @@
   // F4 — montants proposés par les devis (table privée CEO id='devis_amounts'), pour pré-remplir un forfait vide.
   const DEVKEY = 'jis_devis_amounts_v1';
   const normNom = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
-  const loadDev = () => { try { return JSON.parse(localStorage.getItem(DEVKEY) || '{}') || {}; } catch (e) { return {}; } };
+  const loadDev = () => json(DEVKEY);
   const devSuggest = (soc) => { const r = loadDev()[normNom(soc)]; return (r && Number(r.mensuel) > 0) ? Math.round(Number(r.mensuel)) : 0; };
-  const pullDevis = () => { try { if (!(window.FP && FP.supabase && FP.supabase.from)) return; pvRead('devis_amounts').then(res => { if (res.err || !res.found) return; try { localStorage.setItem(DEVKEY, JSON.stringify(res.data)); } catch (e) {} try { render(); } catch (e) {} }); } catch (e) {} };
+  const pullDevis = () => pvRead('devis_amounts').then((res) => { if (res.found) { poser(DEVKEY, res.data); render(); } });
 
   function boot(){
     const owner = !!(window.FP && FP.isJisOwner && FP.isJisOwner());
     $('fa-locked').style.display = owner ? 'none' : 'block';
     $('fa-app').style.display = owner ? 'block' : 'none';
-    if (!owner) { if (window.lucide) lucide.createIcons(); return; }
+    if (!owner) return;
     const moisTh = $('fa-mois-th'); if (moisTh) moisTh.textContent = 'Payé — ' + new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
     render();
     renderRegistry();
@@ -333,32 +307,9 @@
     pullDevis(); // montants proposés par les devis (suggestions de forfait)
   }
 
-  // Retirer un client / une société (CEO only — la page entière est gardée par FP.isJisOwner).
-  // ⚠️ mergeBilling NE SUPPRIME PAS une clé (le serveur la réimpose) → c'est pourquoi un client « revenait ».
-  //    On fait donc : (1) écriture AUTORITAIRE du forfait/paiements SANS cette clé, puis (2) FP.removeSociete
-  //    (registre + TOMBSTONE synchronisé) qui la fait disparaître PARTOUT et l'empêche de revenir via synchro.
-  //    Les véhicules/données déjà en base ne sont pas touchés (isolés par RLS), juste plus sélectionnables.
-  async function supprimerClient(soc){
-    if (!soc) return;
-    const ok = await FP.confirm('Retirer « ' + soc + ' » de la liste des clients / sociétés ?\n\nSes véhicules et données déjà enregistrés restent en base (isolés), mais la société ne sera plus proposée nulle part. Tu pourras la recréer dans Paramètres si besoin.');
-    if (!ok) return;
-    // (1) Retire le forfait + les paiements de ce client — écriture autoritaire (drop explicite de la clé).
-    try {
-      const b = loadB(); delete b[soc]; cacheB(b);
-      if (window.FP && FP.supabase && FP.supabase.from) {
-        readPrivate().then((res) => {
-          if (res.err) return;                                  // table legacy : le tombstone société suffit à masquer
-          const merged = mergeBilling(res.found ? res.data : {}, b);
-          delete merged[soc];                                   // on retire explicitement la clé côté serveur
-          pvWrite(PID, merged).then((w) => { if (w && w.error) notifyFail(w.error); }, notifyFail);
-        }, notifyFail);
-      }
-    } catch (e) { notifyFail(e); }
-    // (2) Retire la société du registre + pose le tombstone (disparaît partout, ne revient pas via synchro).
-    try { if (window.FP && FP.removeSociete) FP.removeSociete(soc); } catch (e) {}
-    try { if (window.FP && FP.toast) FP.toast('« ' + soc + ' » retiré de la liste.'); } catch (e) {}
-    render();
-  }
+  // Supprimer un client = supprimer sa société (même fonction que Paramètres : archivée, comptes retirés). Son forfait et
+  // ses paiements restent enregistrés : ils reviennent avec elle si elle est rouverte.
+  const supprimerClient = async (soc) => { if (await FP.societes.supprimer(soc)) render(); };
 
   function render(){
     const b = loadB(); const cs = clients();
@@ -392,8 +343,7 @@
 
   document.addEventListener('input', (e) => {
     const p = e.target.closest && e.target.closest('.fa-prix'); if (!p) return;
-    const b = loadB(); const soc = p.dataset.soc; b[soc] = b[soc] || {};
-    const n = parseFloat(String(p.value).replace(',', '.').replace(/\s/g, '')); b[soc].prix = isNaN(n) ? 0 : n; saveB(b);
+    const n = parseFloat(String(p.value).replace(',', '.').replace(/\s/g, '')); noter(p.dataset.soc, { prix: isNaN(n) ? 0 : n });
     // Recalcule les KPI/total sans reconstruire les lignes (garder le focus sur l'input).
     let mrr = 0, nActifs = 0; clients().forEach(s => { const r = (loadB()[s] || {}); if (r.actif !== false) { mrr += Number(r.prix) || 0; nActifs++; } });
     $('kpi-mrr').textContent = money(mrr); $('kpi-clients').textContent = nActifs; $('kpi-annuel').textContent = money(mrr * 12);
@@ -402,17 +352,17 @@
   document.addEventListener('change', (e) => {
     if (!e.target.closest) return;
     const ph = e.target.closest('.fa-payh');
-    if (ph) { const b = loadB(); const soc = ph.dataset.soc; b[soc] = b[soc] || {}; b[soc].pay = b[soc].pay || {}; b[soc].pay[ph.dataset.m] = !!ph.checked; saveB(b); render(); return; }
+    if (ph) { noter(ph.dataset.soc, { pay: { [ph.dataset.m]: !!ph.checked } }); render(); return; }
     const ac = e.target.closest('.fa-actif');
     const pa = e.target.closest('.fa-paye');
-    if (ac) { const b = loadB(); const soc = ac.dataset.soc; b[soc] = b[soc] || {}; b[soc].actif = ac.checked; saveB(b); render(); }
+    if (ac) { noter(ac.dataset.soc, { actif: ac.checked }); render(); }
     // ⚠️ On stocke un `false` EXPLICITE au décochage (pas de delete) : sinon le delta-merge avec le
     // serveur (union des mois) ferait « ressusciter » un paiement décoché depuis un autre appareil.
-    else if (pa) { const b = loadB(); const soc = pa.dataset.soc; b[soc] = b[soc] || {}; b[soc].pay = b[soc].pay || {}; b[soc].pay[ym] = !!pa.checked; saveB(b); }
+    else if (pa) { noter(pa.dataset.soc, { pay: { [ym]: !!pa.checked } }); render(); }
   });
   document.addEventListener('click', (e) => {
     if (!e.target.closest) return;
-    const sg = e.target.closest('.fa-sugg'); if (sg) { const b = loadB(); const soc = sg.dataset.soc; b[soc] = b[soc] || {}; b[soc].prix = Number(sg.dataset.v) || 0; saveB(b); render(); return; }
+    const sg = e.target.closest('.fa-sugg'); if (sg) { noter(sg.dataset.soc, { prix: Number(sg.dataset.v) || 0 }); render(); return; }
     const f = e.target.closest('.fa-fact'); if (f) { genFacture(f.dataset.soc); return; }
     const sd = e.target.closest('.fa-send'); if (sd) { sendInvoice(sd.dataset.soc); return; }
     const cl = e.target.closest('.fa-client'); if (cl) { openClientModal(cl.dataset.soc); return; }
@@ -439,11 +389,10 @@
   const eur2 = (cents) => (Math.round(Number(cents) || 0) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
   const moisAn = (p) => { try { const a = String(p).split('-'); return new Date(+a[0], (+a[1]) - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); } catch (e) { return p; } };
   const moisCourt = (p) => { try { const a = String(p).split('-'); return new Date(+a[0], (+a[1]) - 1, 1).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '') + ' ' + a[0].slice(2); } catch (e) { return p; } };
-  const lastMonths = (n) => { const out = []; const d = new Date(); for (let i = 0; i < n; i++) { out.push(new Date(d.getFullYear(), d.getMonth() - i, 1).toISOString().slice(0, 7)); } return out; };
-  const todayISO = () => new Date().toISOString().slice(0, 10);
-  const loadInv = () => { try { return JSON.parse(localStorage.getItem(INVKEY) || '{}') || {}; } catch (e) { return {}; } };
-  const cacheInv = (d) => { try { localStorage.setItem(INVKEY, JSON.stringify(d)); } catch (e) {} };
-  const pullInv = () => { try { if (!(window.FP && FP.supabase && FP.supabase.from)) return; pvRead('invoices').then(res => { if (res.err) return; if (res.found) { cacheInv(res.data); try { renderRegistry(); } catch (e) {} } }); } catch (e) {} };
+  const lastMonths = (n) => { const out = []; const d = new Date(); for (let i = 0; i < n; i++) out.push(moisDe(new Date(d.getFullYear(), d.getMonth() - i, 1))); return out; };
+  const todayISO = () => ym + '-' + String(new Date().getDate()).padStart(2, '0');
+  const loadInv = () => json(INVKEY), cacheInv = (d) => poser(INVKEY, d);
+  const pullInv = () => pvRead('invoices').then((res) => { if (res.found) { cacheInv(res.data); renderRegistry(); } });
 
   // Alloue (ou réutilise) le n° de facture pour (client, période). 1 facture par client+mois (re-téléchargeable).
   function allocInvoice(soc, period, montantCents, client) {
@@ -524,7 +473,7 @@
     const client = { adresse: rec0.adresse || '', siren: rec0.siren || '', tva: rec0.tva || '' };
     const go = (rec, provisional) => {
       buildInvoicePDF(rec, provisional);
-      try { localStorage.setItem('pp_facture_to_mail', JSON.stringify({ soc: soc, email: rec0.email || '', periodeLabel: moisAn(rec.periode), numero: rec.numero || '', montantTxt: eur2(rec.montantCents) })); } catch (e) {}
+      try { sessionStorage.setItem('pp_facture_to_mail', JSON.stringify({ soc: soc, email: rec0.email || '', periodeLabel: moisAn(rec.periode), numero: rec.numero || '', montantTxt: eur2(rec.montantCents) })); } catch (e) {}
       setTimeout(function () { try { window.location.href = '../onboarding.html?tab=mail'; } catch (e) {} }, 600);
     };
     if (!(window.FP && FP.supabase && FP.supabase.from)) { go({ numero: null, soc, periode: ym, montantCents, dateEmission: todayISO(), client }, true); return; }
@@ -596,19 +545,15 @@
     ov.addEventListener('click', close);
     ov.querySelectorAll('[data-x]').forEach(x => x.addEventListener('click', close));
     ov.querySelector('[data-save]').addEventListener('click', () => {
-      const b2 = loadB(); b2[soc] = b2[soc] || {};
-      b2[soc].adresse = ov.querySelector('#cm-adr').value.trim();
-      b2[soc].siren = ov.querySelector('#cm-siren').value.trim();
-      b2[soc].tva = ov.querySelector('#cm-tva').value.trim();
-      b2[soc].email = ov.querySelector('#cm-email').value.trim();
-      saveB(b2); close();
+      const val = (id) => ov.querySelector(id).value.trim();
+      noter(soc, { adresse: val('#cm-adr'), siren: val('#cm-siren'), tva: val('#cm-tva'), email: val('#cm-email') }); close();
     });
     document.body.appendChild(ov);
     try { ov.querySelector('#cm-adr').focus(); } catch (e) {}
   }
 
   boot();
-  document.addEventListener('fp:data-ready', boot);
+  document.addEventListener('fp:societes', render);      // liste des sociétés relue sur le serveur
 </script>
 </body>
 </html>

@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -2945,7 +2945,7 @@
   { const c = $('cp-clear'); if (c) c.addEventListener('click', () => setTimeout(renderTvaRecap, 0)); }
   document.addEventListener('fp:data-ready', () => { coutPeriode.render(); renderTvaRecap(); });
   // Données Supabase arrivées (ou import) → on reconstruit la liste et on rafraîchit le tableau
-  document.addEventListener('fp:data-ready', () => { rebuildFactures(); rebuildAnneeFilter(); renderKPIs(); renderTable(); renderCharts(); });
+  document.addEventListener('fp:data-ready', () => { rebuildFactures(); rebuildAnneeFilter(); renderKPIs(); renderTable(); renderCharts(); if (window._facturesTab === 'rappro') renderRappro(); });
   // Revenir à sa place (défilement de la LISTE) en fermant une fiche — helper commun FP.viewState.
   (function(){ if (!(window.FP && FP.viewState)) return; let _vsY = 0, _vsR = false;
     try { window.addEventListener('scroll', function(){ _vsY = (window.scrollY || window.pageYOffset || 0); }, { passive: true }); } catch(e){}
@@ -2979,12 +2979,12 @@
   (function openFactureFromGmail() {
     const avId = new URLSearchParams(location.search).get('gmailfac');
     if (!avId) return;
-    const info = FP.mailTransmis('fp_gmailfac');
+    const absent = !sessionStorage.getItem('fp_gmailfac'), info = FP.mailTransmis('fp_gmailfac');   // mail d'une autre société : FP.mailTransmis l'a déjà dit
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailfac'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     const isQueue = info && Array.isArray(info.queue) && info.queue.length > 0;
     if (!info || info.avId !== avId || !info.messageId || (!isQueue && !info.attachmentId)) {
       cleanUrl();
-      try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {}
+      if (info || absent) FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».');
       return;
     }
     // On attend que la base soit lue : l'anti-doublon doit comparer à la liste à jour.
@@ -3258,7 +3258,7 @@
     function driveGroups() {
       const vehs = window.FP_DATA.vehicules || [];
       // ⚠️ SOURCE UNIQUE — rapprochement plaque via FP.normImmat (tolère espaces/tirets/casse), sinon une
-      // facture dont la plaque est écrite « HL 724 CD » vs « HL-724-CD » tombait à tort dans « Sans plaque ».
+      // facture dont la plaque est écrite « ZX 123 YZ » vs « ZX-123-YZ » tombait à tort dans « Sans plaque ».
       const nImmat = s => (FP.normImmat ? FP.normImmat(s) : String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
       const vidByImmat = {}; vehs.forEach(v => { if (v.immat) vidByImmat[nImmat(v.immat)] = v.id; });
       const vehIds = {}; vehs.forEach(v => { if (v.id) vehIds[v.id] = 1; });
@@ -3815,6 +3815,7 @@
       try { lucide.createIcons(); } catch (e) {}
     }
     window.renderNotesFrais = render;
+    if (window._facturesTab === 'notesfrais') render();   // onglet déjà ouvert par l'adresse (?tab=notesfrais)
 
     if ($('nf-search')) $('nf-search').addEventListener('input', e => { nfSearch = e.target.value; render(); });
     // Contrôles de période → re-render (l'export lit la même source nfPeriod()).
@@ -4128,6 +4129,7 @@
     if ($('fn-cards')) $('fn-cards').addEventListener('click', fnAction);
     { const vt = $('fn-view'); if (vt) vt.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { try { if (window.FP && FP.settings) { const s = FP.settings.get(); s.fournView = b.dataset.v; FP.settings.save(s); } } catch (e) {} applyFnView(); })); }
     window.renderFournisseurs = render;
+    if (window._facturesTab === 'fournisseurs') render();   // onglet déjà ouvert par l'adresse (?tab=fournisseurs)
     document.addEventListener('fp:data-ready', () => { if (!$('view-fourn').classList.contains('hidden')) render(); });
   })();
 </script>

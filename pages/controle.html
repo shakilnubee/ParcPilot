@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -479,7 +479,7 @@
   // conso par conducteur (table + cartes), transactions datées (total_conso_tx), factures, exports
   // (FP.makeExportMenu → PDF/Excel/CSV + aperçu). Source unique des données : factures (source='presta-id'
   // ou fournisseur reconnu) + total_conso_tx (dédoublonné FP.dedupeConsoTx) rattaché par n° de carte.
-  const _prestaTx = {};            // cache transactions par prestataire (évite de recharger à chaque filtre)
+  const _prestaTx = {};            // cache transactions par prestataire (évite de recharger à chaque filtre) ; null = lecture en échec
   const _prestaNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
   const _ttcFac = f => Number(f.montantTtc != null ? f.montantTtc : (f.montant_ttc != null ? f.montant_ttc : (f.montantTTC || 0))) || 0;
   const _htFac = f => { const v = (f.montantHT != null ? f.montantHT : f.montant_ht); return v != null ? (Number(v) || 0) : null; };
@@ -491,7 +491,8 @@
   }
   async function _loadPrestaTx(facnums) {
     const n = (x) => (x != null && isFinite(Number(x))) ? Number(x) : null;
-    const { data } = await FP.selectAllPaged('total_conso_tx');
+    const { data, error } = await FP.selectAllPaged('total_conso_tx');
+    if (error) return null;                                // base injoignable → relu à la prochaine ouverture de l'onglet
     return FP.dedupeConsoTx(data.map(r => ({
       id: r.id, facnum: String(r.facnum || ''), carte: r.carte || '', conducteur: r.conducteur || '', plaque: r.plaque || null,
       dateTx: r.date_tx || '', mois: r.mois || String(r.date_tx || '').slice(0, 7), produit: r.produit || '', categorie: r.categorie || '',
@@ -577,7 +578,7 @@
     if (window.lucide) lucide.createIcons();
     // Données transactions : cache sinon chargement (puis repeint).
     if (_prestaTx[id]) _paintPresta(p, pane);
-    else { _paintPresta(p, pane, true); _loadPrestaTx(facnums).then(tx => { _prestaTx[id] = tx; _paintPresta(p, pane); }).catch(() => { _prestaTx[id] = []; _paintPresta(p, pane); }); }
+    else { delete _prestaTx[id]; _paintPresta(p, pane, true); _loadPrestaTx(facnums).then(tx => { _prestaTx[id] = tx; _paintPresta(p, pane); }); }
   }
   // Applique la période choisie (Du→Au prioritaire, sinon mois, sinon tout) à une liste datée.
   function _prestaPeriod(st, list, dateKey) {
@@ -655,6 +656,7 @@
           + '<td style="text-align:right;color:var(--fp-muted)">' + (aggList.some(a => a.hasTva) ? euro(sumK('tva')) : '—') + '</td>'
           + '<td style="text-align:right">' + euro(sumK('ttc')) + '</td></tr></tfoot></table></div>'
         + '<p class="text-xs text-slate-400 mt-2">Détail reconstitué depuis les transactions des relevés (rattaché par n° de carte). Litres / HT / TVA par conducteur : disponibles après activation du détail par transaction.</p>')
+      : !_prestaTx[id] ? '<div class="card p-6 text-center text-slate-400 text-sm">' + (_prestaTx[id] === null ? 'Le détail des consommations n\'a pas pu être lu. Rouvre cet onglet dans un instant.' : 'Chargement…') + '</div>'
       : '<div class="card p-6 text-center text-slate-400 text-sm">Aucune consommation détaillée sur la période. Importe un relevé détaillé et renseigne les n° de carte dans « Cartes &amp; badges ».</div>';
     // ===== Analyse de la consommation — MÊME section que Total Fleet (répartition, évolution, classement) =====
     // Stats/répartition/classement suivent la période (tx filtré) ; l'évolution 12 mois couvre tout l'historique.
@@ -825,7 +827,7 @@
         if (!(await FP.confirm('Supprimer ce passage Sanef ?'))) return;
         if (FP.history && FP.history.commit) FP.history.commit();
         const arr = window.FP_DATA.factures, idx = arr.indexOf(f); if (idx >= 0) arr.splice(idx, 1);
-        try { if (FP.persist && FP.persist.delete) FP.persist.delete('factures', f.id, f); } catch (err) {}
+        FP.persist.delete('factures', f.id, f);
         _snRenderTable(); if (FP.toast) FP.toast('✓ Supprimé');
       });
     }
@@ -874,11 +876,12 @@
     const box = $('sanef-import-status');
     const show = (h, c) => { if (box) { box.classList.remove('hidden'); box.style.background = c || '#F0F9FF'; box.innerHTML = h; } };
     if (!FP.scanIA) { show('⚠️ Lecture IA indisponible (connexion requise).', '#FEF2F2'); return; }
-    // Anti-doublon Sanef = signature COMPLÈTE (date + montant + section + plaque). Un vrai passage
-    // identique existe (même tronçon, même prix) → on NE bloque PAS sur (montant+date) seuls ; seule
-    // la ré-importation d'un justificatif strictement identique est ignorée.
+    // L'anti-doublon compare aux factures de la base, pas à la copie d'une visite précédente.
+    if (!FP.baseLue()) { show('Tes factures ne sont pas encore chargées. Réessaie dans un instant.', '#FEF2F2'); return; }
+    // Anti-doublon Sanef = signature COMPLÈTE (date + montant + section + plaque), et non FP.dupe : un aller-retour le même
+    // jour au même prix, ce sont deux passages. Seule la ré-importation d'un passage strictement identique est ignorée.
     const _sig = f => [String(f.date || ''), Math.round((Number(f.montantTTC) || 0) * 100), String(f.description || ''), (FP.normImmat ? FP.normImmat(f.vehiculeImmat) : String(f.vehiculeImmat || ''))].join('|');
-    const _seen = new Set(_snList().map(_sig));
+    const _seen = new Set(_snList().flatMap(f => [f.id, _sig(f)]));
     const cleanPl = p => p ? (FP.normImmat ? FP.normImmat(p) : String(p).toUpperCase().replace(/\s/g, '')) : null;
     let ok = 0, dup = 0, fail = 0, seq = 0, justifFail = 0;
     for (let i = 0; i < files.length; i++) {
@@ -918,11 +921,8 @@
           type: 'peage', source: 'sanef', categorie: 'peage', conducteur: null,
           montantHT: ht, montantTVA: tva, montantTTC: ttc, km: null, fileId, fileName, societe: FP.activeSociete(),
         };
-        // Anti-doublon : intra-lot (même id déterministe) ET déjà enregistré en base (FP.dupe sur n°+TTC).
-        if (_seen.has(id)) { dup++; continue; }
-        let _deja = null; try { _deja = (FP.dupe && FP.dupe.find) ? FP.dupe.find('factures', rec, window.FP_DATA.factures) : null; } catch (e) { }
-        if (_deja) { dup++; _seen.add(id); continue; }
-        _seen.add(id);
+        if (_seen.has(id) || _seen.has(_sig(rec))) { dup++; continue; }   // déjà enregistré, ou deux fois dans ce lot
+        _seen.add(id).add(_sig(rec));
         window.FP_DATA.factures.push(rec);
         if ((await FP.persist.insert('factures', rec)) !== false) ok++;   // refusé par la base : déjà signalé, pas compté
         anyOk = true;
@@ -979,7 +979,7 @@
   // conducteur, mêmes contrôles et mêmes boutons de validation) — la SEULE différence est l'origine du PDF
   // (pièce jointe du mail au lieu d'un fichier choisi). Le PDF est récupéré via gmail-read (jeton serveur),
   // transformé en File, et passé à importPrestaReleve(file, pid). Le mail ne passe « traité » qu'APRÈS un
-  // enregistrement/rattachement réussi (événement pp:presta-import-done) ; annulation/échec → reste à vérifier.
+  // enregistrement/rattachement réussi (retour de commitPrestaImport) ; annulation/échec → reste à vérifier.
   // On attend que la base soit lue : l'anti-doublon doit comparer aux factures à jour.
   FP.quandBaseLue(function openPrestaFromGmail(){
     var avId = ''; try { avId = new URLSearchParams(location.search).get('gmailpresta') || ''; } catch (e) {}
@@ -1042,7 +1042,7 @@
           .then(function(r){ var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'PDF indisponible');
             var bin = atob(d.dataB64), by = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) by[i] = bin.charCodeAt(i);
             var file = new File([by], p.filename || 'releve.pdf', { type: d.mimeType || 'application/pdf' });
-            try { switchTab(info.pid); } catch (e) {}
+            try { switchTab(info.pid, true); } catch (e) {}
             importPrestaReleve(file, info.pid, {
               badge: function(){ return '<span style="font-size:11px;font-weight:700;color:#fff;background:#f97316;border-radius:9999px;padding:2px 9px">Facture ' + st.position + ' / ' + st.total + '</span>'; },
               onCommitted: function(){ if (p && done.indexOf(p.attachmentId) === -1) done.push(p.attachmentId); persistProg(); ctrl.done(); },
@@ -1217,8 +1217,9 @@
     try {
       // Anti-doublon facture (même n° + même TTC) — ne ré-insère pas, mais met à jour la conso.
       // ⚠️ SOURCE UNIQUE `FP.dupe` : n° NORMALISÉ (accents/ponctuation retirés) + même TTC → attrape aussi
-      // « FA-2026/01 » vs « FA 2026 01 » qu'une comparaison brute ratait (sur-comptage).
-      const already = num ? FP.dupe.find('factures', { numeroFacture: num, montantTTC: f.montantTTC }, window.FP_DATA.factures) : null;
+      // « FA-2026/01 » vs « FA 2026 01 » qu'une comparaison brute ratait (sur-comptage). Relevé sans n° lisible → même
+      // prestataire + même date + même TTC, sinon un ré-import doublerait la facture et ses transactions.
+      const already = FP.dupe.find('factures', num ? { numeroFacture: num, montantTTC: f.montantTTC } : { fournisseur: p.nom, date: f.date, montantTTC: f.montantTTC }, window.FP_DATA.factures);
       let url = '', upFail = false; try { if (FP.uploadScan) url = await FP.uploadScan(file, 'factures'); } catch (e) { upFail = true; }
       if (FP.uploadScan && file && !url) upFail = true;   // échec d'upload du justificatif → on le SIGNALE (pas de « ✓ » menteur)
       // Id facture GÉNÉRIQUE (déterministe sur le n° → ré-import = même id → anti-doublon) ; type selon le prestataire.
@@ -1248,13 +1249,6 @@
         ? ('✓ Facture enregistrée' + (already ? ' (déjà présente)' : '') + ' — ventilation par conducteur incomplète (pas de détail dans ce document).' + warnUp)
         : ('✓ Relevé importé — ' + okTx + ' transaction(s)' + (already ? ' (facture déjà présente)' : '') + warnTx + warnUp);
       if (busy) { if (koTx || upFail) busy.fail(doneMsg); else busy.done(doneMsg); }
-      // Signal de fin d'import — la FACTURE a été enregistrée (insert/update réussi dans ce bloc try).
-      // ⚠️ RÉGRESSION CORRIGÉE : avant, l'événement n'était émis que si `!(koTx || upFail)` → un simple aléa
-      // d'upload du PDF (upFail) ou une transaction en échec (koTx) — fréquent sur une facture Total SANS détail —
-      // SUPPRIMAIT le signal, et l'enchaînement « Facture X sur N » s'arrêtait en silence après la 1re. La facture
-      // étant bien enregistrée, on émet TOUJOURS (les avertissements voyagent dans le detail), pour que la pièce
-      // suivante s'ouvre. Un échec RÉEL (exception → catch ci-dessous) n'émet pas : la file proposera Réessayer.
-      try { window.dispatchEvent(new CustomEvent('pp:presta-import-done', { detail: { pid: p.id, numeroFacture: num || '', attached: !!(already && url), warnUpload: !!upFail, warnTx: !!koTx } })); } catch (e) {}
       return true;
     } catch (e) { console.warn('[presta commit]', e); if (busy) busy.fail('Import incomplet'); return false; }
   }
@@ -1287,6 +1281,7 @@
   // _txReady = les consos ont été lues dans cette page. Sert de garde : sans elles (affichage venu d'un résultat déjà
   // prêt), un recalcul partirait de _tx VIDE et EFFACERAIT les trouvailles.
   let _txReady = false;
+  let _nonLu = false;        // la base n'a pas répondu et il n'y a rien à montrer : on le dit, au lieu de « Chargement… » sans fin
   const DEPUIS = (() => { const d = new Date(); d.setMonth(d.getMonth() - 24); return d.toISOString().slice(0, 10); })();   // le contrôle porte sur 24 mois
   // ⚠️ VERSION DE LOGIQUE — deux niveaux, pour qu'un correctif ne soit JAMAIS masqué par un résultat déjà rangé :
   //  • FP.ASSET_VERSION = version d'app.js (change à chaque modif) → couvre consoApresDepart, consoPendantConge, anomalies carte… ;
@@ -1594,7 +1589,7 @@
           '<div style="border-top:1px solid #EEF2F7;padding:.45rem 0"><b>' + esc(r.nom) + '</b><br>'
           + 'Congés : <b>' + (r.cg || '—') + '</b><br>'
           + 'Dépenses datées : <b>' + r.nTx + '</b> · dont <b style="color:' + (r.nIn ? '#B91C1C' : '#16a34a') + '">' + r.nIn + '</b> pendant un congé'
-          + (!r.nTx ? ' <span class="text-amber-600">→ aucune dépense datée en base pour lui (le détail de son relevé se reconstruit tout seul à l\'ouverture de Contrôle — recharge dans quelques secondes ; s\'il reste à 0, c\'est que le relevé n\'a pas de PDF stocké → réimporte-le une fois).</span>' : (r.nTx && !r.nIn ? ' <span class="text-emerald-600">→ rien pendant ses congés 👍</span>' : ''))
+          + (!r.nTx ? ' <span class="text-amber-600">→ aucune dépense datée en base pour lui (le détail de son relevé se complète tout seul à l\'ouverture de « Total Fleet » ; s\'il reste à 0, c\'est que le relevé n\'a pas de PDF stocké → réimporte-le une fois).</span>' : (r.nTx && !r.nIn ? ' <span class="text-emerald-600">→ rien pendant ses congés 👍</span>' : ''))
           + (r.sample.length ? '<div class="text-xs mt-1" style="max-height:150px;overflow:auto">' + r.sample.map(t => { const d = t.dateTx || t.date_tx; const mt = (t.montantTtc != null ? t.montantTtc : t.montant_ttc); const inc = FP.congeCouvrant(r.key, d); return '<div style="padding:1px 0;color:' + (inc ? '#B91C1C' : '#94A3B8') + '">' + (inc ? '<b>⛔ pendant congé</b> · ' : 'hors congé · ') + dfr(d) + ' · ' + esc(t.produit || t.categorie || '') + ' · ' + euro(mt) + '</div>'; }).join('') + '</div>' : '')
           + '</div>'
         ).join('') + '</div></details>';
@@ -1644,7 +1639,7 @@
 
   function render(){
     const box = $('ctrl-body');
-    if (!_loaded) { box.innerHTML = '<p class="text-sm text-slate-400">Chargement…</p>'; return; }
+    if (!_loaded) { box.innerHTML = '<p class="text-sm text-slate-500">' + (_nonLu ? 'Les consommations n\'ont pas pu être lues. Vérifie ta connexion, puis recharge la page.' : 'Chargement…') + '</p>'; return; }
     const all = applyFilters(_findings);
     // KPIs (sur le filtre courant)
     const tot = all.reduce((s,f)=>s+(Number(f.montant)||0),0);
@@ -1691,8 +1686,10 @@
     let diag = '';
     const nConges = Object.keys((FP.getAllConges && FP.getAllConges()) || {}).length;
     if (_txReady) {
-      if (!_tx.length && !_ulys.length) {
-        diag = '<div class="card p-3 mb-4" style="border-left:4px solid var(--fp-warn);background:#FFFBEB;font-size:.86rem;line-height:1.55">⚠️ <b>Aucune conso datée en base.</b> La détection « conso pendant un congé » au <b>jour</b> près a besoin du <b>détail transaction par transaction</b>. Il se reconstruit <b>automatiquement</b> à partir des relevés dont le PDF est stocké — <b>patiente quelques secondes puis recharge</b>. S\'il reste vide, réimporte le relevé <b>détaillé</b> (PDF ou CSV). ' + (nConges ? '' : 'Et saisis les <b>congés</b> sur les fiches conducteurs.') + '</div>';
+      if (!_tx.length && !_ulys.length && !window.FP_DATA.factures.some(f => FP.estCarburantPeage(f))) {
+        diag = '<div class="card p-6 text-center text-slate-500">Aucune consommation pour le moment. Importe un relevé de carte carburant ou de badge péage depuis le menu Contrôle : les dépenses à vérifier s\'afficheront ici.</div>';
+      } else if (!_tx.length && !_ulys.length) {
+        diag = '<div class="card p-3 mb-4" style="border-left:4px solid var(--fp-warn);background:#FFFBEB;font-size:.86rem;line-height:1.55">⚠️ <b>Aucune conso datée en base.</b> La détection « conso pendant un congé » au <b>jour</b> près a besoin du <b>détail transaction par transaction</b>. Ouvre <b>« Total Fleet »</b> (menu Contrôle) : il se complète tout seul, en quelques secondes, à partir des relevés dont le PDF est enregistré. S\'il reste vide, réimporte le relevé <b>détaillé</b> (PDF ou CSV). ' + (nConges ? '' : 'Et saisis les <b>congés</b> sur les fiches conducteurs.') + '</div>';
       } else if (!nConges && FP.baseLue()) {
         diag = '<div class="card p-3 mb-4" style="border-left:4px solid #3B82F6;background:#EFF6FF;font-size:.86rem;line-height:1.55">ℹ️ <b>' + _tx.length + '</b> conso datée(s) chargée(s), mais <b>aucun congé saisi</b> sur les fiches conducteurs. Renseigne les congés (fiche conducteur → « Congés / absences ») pour détecter les conso faites pendant un congé.</div>';
       } else if (!_findings.length) {
@@ -1801,9 +1798,12 @@
   let _cbTxRows = null, _cbTxLoading = false, _cbHistOpen = {}, _cbInvOpen = false;
   async function loadCbTx(){
     if (_cbTxLoading) return; _cbTxLoading = true;
-    _cbTxRows = (await FP.selectAllPaged('total_conso_tx', null, null, 'carte,date_tx,montant_ttc,facnum')).data;
-    _cbTxLoading = false;
+    const r = await FP.selectAllPaged('total_conso_tx', null, null, 'carte,date_tx,montant_ttc,facnum');
+    _cbTxRows = r.data; _cbTxLoading = false;
     if (_cbView === 'parcarte') renderCartes();
+    if (!r.error) return;
+    _cbTxRows = null;                                      // base injoignable → relu à la prochaine ouverture
+    if (_cbView === 'parcarte') $('cb-body').insertAdjacentHTML('afterbegin', '<p class="text-sm text-slate-500 p-3">Les consommations n\'ont pas pu être lues : la liste des cartes est incomplète. Rouvre cet onglet dans un instant.</p>');
   }
   function renderCartesParCarte(box){
     document.querySelectorAll('#cb-view button').forEach(b => b.classList.toggle('active', b.dataset.cbv === _cbView));
@@ -1872,7 +1872,7 @@
           const lignes = actionnables.map(x => '<tr style="border-top:1px solid var(--fp-border)"><td style="font-family:monospace">' + esc(x.num) + '</td><td style="white-space:nowrap">' + dFR(x.date) + '</td><td style="text-align:right">' + euro(x.ttc) + '</td><td>' + (x.statut === 'reconstruisible' ? '<span style="color:#B45309;font-weight:700">⟳ détail à reconstruire</span>' : '<span style="color:#B91C1C;font-weight:700">⛔ pas de PDF</span>') + '</td></tr>').join('');
           invHtml += '<div class="scrollable" style="max-height:200px;margin-top:8px"><table class="ctrl-tbl" style="font-size:12px"><thead><tr><th>N° facture</th><th>Date</th><th style="text-align:right">TTC</th><th>État du détail</th></tr></thead><tbody>' + lignes + '</tbody></table></div>';
         }
-        invHtml += '<div style="font-size:.76rem;color:#64748B;margin-top:6px">La reconstruction du détail (depuis les PDF stockés) est <b>automatique</b> à l\'ouverture — rien à cliquer. « Sans PDF » = ré-importe le relevé (onglet Total Fleet) pour récupérer son détail. <b>Aucune facture n\'est supprimée.</b></div>'
+        invHtml += '<div style="font-size:.76rem;color:#64748B;margin-top:6px">Le détail se complète <b>tout seul</b>, à partir des PDF enregistrés, à l\'ouverture de « Total Fleet ». « Sans PDF » = ré-importe le relevé (onglet Total Fleet) pour récupérer son détail. <b>Aucune facture n\'est supprimée.</b></div>'
           + '</div>';
       }
     } catch (e) { console.warn('[cb-inventaire]', e); }
@@ -2258,11 +2258,13 @@
       const [ligne, sonde] = await Promise.all([_loadServerFindings(), _sonder()]);
       const duServeur = _afficherPret(ligne);
       if (duServeur) { pret = true; _writeFindingsCacheSoon(); }   // garde la copie du navigateur alignée
+      const nonLu = () => { _nonLu = true; if (!_loaded) render(); };
+      if (!sonde) nonLu();
       // 2) Le reste attend que la base soit lue : un calcul fait avec des congés ou des conducteurs périmés serait enregistré pour tous.
       FP.quandBaseLue(async () => {
         // Rien n'a bougé depuis ce résultat (et il a moins de ~20 h) → on le garde : 0 téléchargement, 0 calcul.
         if (duServeur && sonde && _probeSigFrom(...sonde) === ligne.probe_sig && Date.now() - new Date(ligne.updated_at).getTime() < 20 * 3600 * 1000) return;
-        if (!(await loadData())) { if (!_loaded) $('ctrl-body').innerHTML = '<p class="text-sm text-slate-500">Les consommations n\'ont pas pu être lues. Recharge la page dans un instant.</p>'; return; }
+        if (!(await loadData())) { nonLu(); return; }
         // rebuild(false) NE RECALCULE QUE SI la signature a changé. En temps mort si un résultat est déjà affiché (pas de gel visible).
         const recompute = () => { try { rebuild(false); } catch (e) {} };
         if (pret) { (window.requestIdleCallback ? requestIdleCallback(recompute, { timeout: 2000 }) : setTimeout(recompute, 60)); }

@@ -23,11 +23,11 @@
   /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
   var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
   /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
-     l'appareil et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
     var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
-    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_uid$|fp_societe$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
   /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. */
@@ -37,7 +37,7 @@
   figer('__fpUid',uid);
   if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
   /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
-  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid)w.__fpPurger();
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
   ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
   /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
   var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
@@ -382,7 +382,9 @@
         const nI = alerts.filter(a => a.niveau === 'info').length;
         const tot = nD + nW + nI;
         if (!tot) {
-          sb.innerHTML = '<div class="card p-3" style="background:#ECFDF5;border:1px solid #A7F3D0;color:#047857;font-weight:600">✓ Rien d\'urgent — tout est à jour.</div>';
+          sb.innerHTML = data.vehicules.length
+            ? '<div class="card p-3" style="background:#ECFDF5;border:1px solid #A7F3D0;color:#047857;font-weight:600">✓ Rien d\'urgent — tout est à jour.</div>'
+            : '<div class="card p-3 text-slate-500 font-semibold">Rien à surveiller pour l’instant : ajoute d’abord tes véhicules.</div>';
         } else {
           const chip = (col, bg, txt, n, lbl) => n > 0 ? `<span style="display:inline-flex;align-items:center;gap:6px;background:${bg};color:${col};border-radius:9999px;padding:4px 12px;font-weight:700;font-size:.9rem">${txt} ${n} ${lbl}</span>` : '';
           sb.innerHTML = '<div class="card p-3 flex flex-wrap items-center gap-2">'
@@ -813,24 +815,6 @@
     return `<div class="mb-6"><h2 class="font-bold text-slate-900 mb-3 flex items-center gap-2"><i data-lucide="${icon}" class="w-5 h-5"></i> ${title} <span class="badge ${n ? 'badge-danger' : ''}" ${n ? '' : 'style="background:#E2E8F0;color:#475569"'}>${n}</span></h2>`
       + body + `</div>`;
   }
-  // Champs remplissables depuis les cartes grises (données pré-extraites dans FP.CG_DATA, par immat).
-  const CG_APPLY_FIELDS = ['co2', 'puissanceFiscale', 'dateMiseEnCirculation', 'prochainCT', 'carburant'];
-  function cgApplicableCount() {
-    const cg = (window.FP && FP.CG_DATA) || {}; let n = 0;
-    (data.vehicules || []).forEach(v => { const d = (FP.cgForImmat ? FP.cgForImmat(v.immat) : cg[String(v.immat || '').toUpperCase()]); if (!d) return; CG_APPLY_FIELDS.forEach(k => { if (d[k] != null && d[k] !== '' && isEmptyV(v[k])) n++; }); });
-    return n;
-  }
-  function cgFillBanner() {
-    const n = cgApplicableCount();
-    if (!n) return '';
-    return `<div class="mb-5 p-4 rounded-lg" style="background:#FFF7ED;border:1px solid #FED7AA">
-      <div class="flex items-center justify-between gap-3 flex-wrap">
-        <div class="text-sm text-slate-700"><b>${n} info(s)</b> peuvent être remplies automatiquement depuis tes cartes grises.</div>
-        <button id="cg-fill-btn" class="btn btn-dark text-sm"><i data-lucide="wand-2" class="w-4 h-4"></i> Compléter depuis les cartes grises</button>
-      </div>
-      <p id="cg-fill-status" class="text-xs text-slate-500 mt-2"></p>
-    </div>`;
-  }
   // === PDF manquants (contrats de leasing + primes d'assurance) ============================
   // Même sources que la page Contrats : contrats LLD = settings.localeaseContrats[].docs ; forfaits par plaque =
   // settings.leasingDocs[IMMAT] ; primes d'assurance = settings.assurancePrimes[immat].docUrl.
@@ -1116,7 +1100,7 @@
         + `<div class="text-xs text-slate-500 mb-2" style="max-width:840px">Ces amendes sont « à payer » mais aucune demande n'a encore été envoyée au conducteur. Ouvre la fiche et clique « Demande de paiement » — une fois envoyée, elles passent dans « 📣 Relances ».</div><div class="space-y-2" style="max-width:840px">`
         + demandePaie.map(c => `<a href="${esc(c.target)}" class="notif" style="text-decoration:none"><div class="flex-1 min-w-0"><div class="font-semibold text-slate-900">${esc(c.label)}</div></div><span class="text-xs font-semibold self-center" style="color:var(--fp-accent);white-space:nowrap">Ouvrir →</span></a>`).join('') + `</div></div>`
       : '';
-    box.innerHTML = intro + cgFillBanner() + dupDocsHTML(dupG) + cfgHTML + demandePaieHTML + factIncohHTML
+    box.innerHTML = intro + dupDocsHTML(dupG) + cfgHTML + demandePaieHTML + factIncohHTML
       + sectionCompHTML('Véhicules à compléter', 'car', vehItems)
       + sectionCompHTML('Conducteurs à compléter', 'users', condItems)
       + sectionCompHTML('Amendes à compléter', 'ticket', amItems)
@@ -2059,7 +2043,7 @@
         <button type="button" class="btn btn-outline text-xs suivi-filt" data-f="all" style="${suiviFilter === 'all' ? 'background:var(--fp-primary);color:#fff' : ''}">Tous (${actifs.length})</button>
         <button type="button" class="btn btn-outline text-xs suivi-filt" data-f="incomplet" style="${suiviFilter === 'incomplet' ? 'background:var(--fp-primary);color:#fff' : ''}">À compléter (${actifs.length - complets})</button>
       </div>
-      ${shown.length ? `<div class="space-y-2">${shown.map(card).join('')}</div>` : '<div class="text-sm text-slate-400 py-4">Tout est complet. 🎉</div>'}
+      ${shown.length ? `<div class="space-y-2">${shown.map(card).join('')}</div>` : `<div class="text-sm text-slate-400 py-4">${actifs.length ? 'Tout est complet. 🎉' : 'Aucun véhicule pour l’instant.'}</div>`}
     </div>`;
     if (window.lucide) try { lucide.createIcons(); } catch (e) {}
   }
@@ -2376,21 +2360,6 @@
       try { const s = FP.settings.get(); if (s.contratCadreIgnore) { s.contratCadreIgnore = {}; FP.settings.save(s); } } catch (e2) {}
       renderComplet(); return;
     }
-    const b = e.target.closest('#cg-fill-btn'); if (!b) return;
-    const cg = (window.FP && FP.CG_DATA) || {};
-    const st = document.getElementById('cg-fill-status');
-    b.disabled = true; if (st) { st.textContent = 'Mise à jour…'; st.style.color = 'var(--fp-muted)'; }
-    let ok = 0, veh = 0;
-    for (const v of (data.vehicules || [])) {
-      const d = (FP.cgForImmat ? FP.cgForImmat(v.immat) : cg[String(v.immat || '').toUpperCase()]); if (!d) continue;
-      const patch = {};
-      CG_APPLY_FIELDS.forEach(k => { if (d[k] != null && d[k] !== '' && isEmptyV(v[k])) patch[k] = d[k]; });
-      if (Object.keys(patch).length) {
-        try { if (FP.persist && FP.persist.update) await FP.persist.update('vehicules', v.id, patch); Object.assign(v, patch); ok += Object.keys(patch).length; veh++; } catch (er) { console.warn(er); }
-      }
-    }
-    if (st) { st.textContent = `✓ ${ok} info(s) remplies sur ${veh} véhicule(s).`; st.style.color = '#059669'; }
-    renderComplet();
   });
 
   const isCompletVisible = () => !document.getElementById('suivi-complet').classList.contains('hidden');

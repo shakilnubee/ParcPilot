@@ -337,10 +337,8 @@
           p._file = f;                                       // garde le PDF d'origine → stocké au commit (bouton « Voir »)
           fac.push(p);
           p.conso.forEach(c => rows.push(Object.assign({ mois:p.mois, numero:p.numero }, c)));
-          // ℹ️ Le détail DATÉ transaction par transaction (pour la détection « conso pendant congé »
-          // à la DATE exacte) n'est PAS extrait du PDF Ulys (parseUlys ne fournit que le total mensuel
-          // par badge). Il arrive par l'import CSV Ulys (parseUlysCsv remplit `tx`) et par le bouton
-          // « Reconstruire le détail ». (Ancien code mort `p.txConso` retiré : ce champ n'existait pas.)
+          // Le détail DATÉ d'un PDF Ulys n'est pas enregistré ici : completerDetail le lit en arrière-plan, à la prochaine
+          // ouverture de la page. (Un CSV, lui, l'apporte tout de suite : `tx`.)
         } catch (e){ console.error('[uls-import]', e); skipped++; }
       }
       // On peut n'avoir AUCUNE facture à créer (CSV dont les factures sont déjà dans PP) mais quand même
@@ -510,7 +508,7 @@
       empty.classList.toggle('hidden', rows.length > 0);
       if (!rows.length) {
         if (per.noDetail) {
-          emptyMsg.textContent = "Filtre par dates : le détail des passages au jour n'est pas encore disponible (il se reconstruit à l'ouverture de l'onglet Contrôle). Choisis un mois en attendant.";
+          emptyMsg.textContent = "Filtre par dates : le détail des passages au jour n'est pas encore disponible (il se complète à l'ouverture de « Total Fleet »). Choisis un mois en attendant.";
         } else {
           // Message clair et VÉRIFIÉ : on nomme la dernière période réellement synchronisée (moisList = mois
           // des conso adossées à une facture présente) plutôt qu'un tableau vide ambigu.
@@ -1034,7 +1032,7 @@
         // Filtre par DATES sans détail daté disponible → on le DIT (on ne retombe pas sur un total mensuel faux).
         const _dm = !!($('tf-conso-from').value || $('tf-conso-to').value);
         emptyMsg.textContent = (_dm && (!consoTx || !consoTx.length))
-          ? "Filtre par dates : le détail au jour n'est pas encore chargé (il se reconstruit à l'ouverture de l'onglet Contrôle). Reviens dans un instant, ou choisis un mois."
+          ? "Filtre par dates : le détail au jour n'est pas encore chargé (il se complète tout seul, en arrière-plan). Reviens dans un instant, ou choisis un mois."
           : 'Aucun détail de consommation pour cette période.';
         applyConsoView(true); return; }
 
@@ -1256,7 +1254,7 @@
         FP.totalFleetAnomaliesTx(consoTx.filter(_txIn)).forEach(a => anom.push(a));
       } else {
         // Détail pas encore importé → PAS d'amalgame mensuel : une seule invitation à reconstruire le détail.
-        anom.push({ t:'info', txt:'Le détail achat par achat (repas/jour, bonbonnes de gaz, accessoires…) se reconstruit tout seul à l\'ouverture de l\'onglet Contrôle. Reviens dans un instant, il apparaîtra automatiquement.' });
+        anom.push({ t:'info', txt:'Le détail achat par achat (repas/jour, bonbonnes de gaz, accessoires…) se complète tout seul, en arrière-plan. Reviens dans un instant, il apparaîtra automatiquement.' });
       }
       // Dépense globale d'un conducteur qui EXPLOSE d'un mois sur l'autre (grosse hausse seulement).
       const dm = {}; conso.forEach(c => { if (!c.mois) return; const n = _tfName(c, vbp); (dm[n] = dm[n] || {})[c.mois] = (dm[n][c.mois] || 0) + _tfN(c.total_ttc); });
@@ -1763,7 +1761,7 @@
           const url = await FP.uploadScan(r._file, 'factures-total', { name: 'TF-' + r.numero });
           if (!url) { if (!attachErr) attachErr = 'upload sans URL'; continue; }
           const fac = (window.FP_DATA.factures || []).find(f => (f.numeroFacture || '').toUpperCase() === String(r.numero).toUpperCase());
-          if (fac) { fac.fileId = url; if (r._file) fac.fileName = r._file.name; if (FP.persist && FP.persist.update) await FP.persist.update('factures', fac.id, { fileId: url, fileName: fac.fileName }); okA++; }
+          if (fac) { fac.fileId = url; if (r._file) fac.fileName = r._file.name; await FP.persist.update('factures', fac.id, { fileId: url, fileName: fac.fileName }); okA++; }
         } catch (e) { console.warn('[tf-import attach PDF]', e); if (!attachErr) attachErr = (e && (e.message || e.error || e)) + ''; }
       }
       for (const r of freshF){
@@ -1793,9 +1791,8 @@
         tfImpStatus('⚠️ ' + okF + ' facture(s) enregistrée(s), mais <b>' + (koC + koTx) + ' ligne(s) de consommation</b> ont été refusées par la base. Appuie sur la pastille rouge en bas de l\'écran pour voir pourquoi et réessayer.', 'error');
         if (_busy) _busy.fail('⚠️ Conso non sauvegardée — voir le détail à l\'écran');
       } else if (attachErr && !okA) {
-        // Le stockage du PDF a échoué (bucket Supabase) → message dédié bien visible + cause probable.
-        tfImpStatus('⚠️ <b>Le PDF n\'a pas pu être stocké.</b> Erreur exacte : <b>' + esc(attachErr) + '</b>'
-          + '<br>Le détail des dépenses fonctionne quand même. Pour l\'aperçu PDF, il faut débloquer le stockage Supabase (bucket « scans »). <b>Copie-moi cette erreur</b> et je te donne le réglage exact.', 'error');
+        // Le stockage du PDF a échoué → message dédié bien visible, avec la raison donnée par le serveur.
+        tfImpStatus('⚠️ <b>Le PDF n\'a pas pu être enregistré</b> (' + esc(attachErr) + ').<br>Le détail des dépenses, lui, est bien enregistré. Réimporte ce relevé plus tard pour rattacher son PDF.', 'error');
         if (_busy) _busy.fail('⚠️ PDF non stocké (le détail est enregistré) — voir l\'écran');
       } else {
         tfImpStatus('<b>✓ Enregistré</b> : ' + okF + ' facture(s)' + (okA ? ' + ' + okA + ' PDF rattaché(s)' : '') + ' + conso de ' + okC + ' carte(s)' + (okLinks ? ' + ' + okLinks + ' carte(s) reliée(s) à un conducteur' : '') + '. Sauvegardé dans la base (visible sur tous les postes).', 'ok');
@@ -2030,6 +2027,7 @@
             lignes = parseTx(text, (fac && fac.numero) || f.numeroFacture || String(f.fileId).replace(/\W+/g, '').slice(-10), (nom, carte, dateISO) => conducteurAchat(cardMap, nom, carte, dateISO));
             if (mois) lignes.forEach(t => { t.mois = mois; });
           }
+          if (!window.FP_DATA.factures.some(x => x.id === f.id)) continue;       // relevé supprimé pendant la lecture : son détail ne doit pas revenir
           // Écriture directe, hors file durable : ce n'est pas une saisie, un échec est rattrapé à la prochaine lecture.
           for (const t of lignes) { const w = await FP.db.upsert('total_conso_tx', t); if (w.error) throw w.error; }
           if (!recent(f) && !FP._sortie) { lus[f.fileId] = 1; localStorage.setItem(cle, JSON.stringify({ v: FP.ASSET_VERSION, lus })); }   // noté seulement une fois enregistré
