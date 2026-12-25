@@ -4116,7 +4116,7 @@
     let carteInnerRO;
     if (_condLie) {
       const _roChip = (p) => `<span style="display:inline-block;padding:2px 9px;border:1px solid var(--fp-border);border-radius:9999px;font-size:.8rem;font-family:monospace;background:var(--fp-surface,#f8fafc);color:var(--fp-primary,#0b1220)">${escapeHtml(p)}</span>`;
-      const _lignes = (FP.prestataires ? FP.prestataires() : []).map(p => {
+      const _lignes = FP.prestatairesActifs().map(p => {
         const parts = FP.carteParts ? FP.carteParts(FP.condNum ? FP.condNum(_condLie, p.numKey) : '') : [];
         if (!parts.length) return '';
         const lbl = (p.type === 'peage' ? 'Badge télépéage' : 'Carte carburant');

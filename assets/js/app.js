@@ -5929,35 +5929,62 @@ FP.scanBusy = function (label, sub) {
   return b;
 };
 
-// ================= PRESTATAIRES CARTE CARBURANT / BADGE PÉAGE (nom PAR SOCIÉTÉ, synchronisé) =========
-// ⚠️ MULTI-SOCIÉTÉS : chaque société nomme SON prestataire (comme le leasing). PXP = TotalEnergies / Ulys
-// par défaut ; toute autre société part sur un libellé générique jusqu'à ce qu'elle règle le sien
-// (Paramètres → Société). Stockés dans app_settings (settings.prestataireCarte / .prestataireBadge).
-FP.prestataireCarte = () => { try { const v = FP.settings.get().prestataireCarte; if (v && String(v).trim()) return String(v).trim(); } catch (e) {} return FP.activeSociete() === 'PXP' ? 'TotalEnergies' : 'Carte carburant'; };
-FP.prestataireBadge = () => { try { const v = FP.settings.get().prestataireBadge; if (v && String(v).trim()) return String(v).trim(); } catch (e) {} return FP.activeSociete() === 'PXP' ? 'Ulys' : 'Badge péage'; };
-
-// ===== MULTI-PRESTATAIRES (générique) : Total & Ulys (natifs) + prestataires PERSO ajoutés par l'utilisateur =====
-// Chaque prestataire porte : id, nom, type ('carburant' = carte essence | 'peage' = badge de péage), et
-// numKey = la clé de réglage qui stocke le n° PAR CONDUCTEUR (settings[numKey][condKey]). Ainsi tout nouveau
-// prestataire est « branché » partout automatiquement : champ n° dans la fiche conducteur, colonne dans
-// « Cartes & badges », sous-onglet dans Contrôle. Persos synchronisés dans settings.prestatairesPerso.
-FP.prestataires = () => {
-  // numKey = n° PAR CONDUCTEUR (settings[numKey][condKey]) ; vehKey = n° PAR VÉHICULE (settings[vehKey][vehId]).
-  // Les natifs gardent leurs clés historiques ; un perso a condNum_<id> / vehNum_<id> → même socle pour tous.
-  const out = [
-    { id: 'total', nom: FP.prestataireCarte(), type: 'carburant', builtin: true, numKey: 'condCarteTotal', vehKey: 'vehCarteCarb' },
-    { id: 'ulys',  nom: FP.prestataireBadge(), type: 'peage',     builtin: true, numKey: 'condBadgeUlys',  vehKey: 'vehBadge' }
-  ];
-  // statut : brouillon | actif | desactive (défaut actif pour tout perso existant sans champ).
-  const normStatut = (v) => (v === 'brouillon' || v === 'desactive') ? v : 'actif';
-  try { const p = FP.settings.get().prestatairesPerso; if (Array.isArray(p)) p.forEach(x => { if (x && x.id && x.nom) out.push({ id: x.id, nom: String(x.nom), type: (x.type === 'peage' ? 'peage' : 'carburant'), builtin: false, statut: normStatut(x.statut), numKey: 'condNum_' + x.id, vehKey: 'vehNum_' + x.id }); }); } catch (e) {}
+// ================= PRESTATAIRES CARTE CARBURANT / BADGE PÉAGE (propres à chaque société) =================
+// CATALOGUE = ce que Parc Pilot sait gérer, le même pour tout le monde. Une société ne voit que les prestataires qu'elle a
+// ACTIVÉS (Contrôle → Cartes & badges) ou dont elle a déjà des données : une société neuve n'en a AUCUN, ni dans le menu,
+// ni dans les tableaux, ni dans les fiches. Tout autre fournisseur s'ajoute à la main (settings.prestatairesPerso).
+//   numKey / vehKey = réglages qui portent le numéro PAR CONDUCTEUR / PAR VÉHICULE ; sans numKey = rien à attribuer (Sanef).
+//   natif = lecteur et onglet intégrés ; cleNom = réglage qui garde le nom choisi par la société.
+FP.CATALOGUE_PRESTATAIRES = [
+  { id: 'total', natif: true, nom: 'TotalEnergies', onglet: 'Total Fleet', type: 'carburant', cleNom: 'prestataireCarte', numKey: 'condCarteTotal', vehKey: 'vehCarteCarb', detail: 'Carte carburant : relevés lus automatiquement, dépenses par conducteur.' },
+  { id: 'p_dkv', nom: 'DKV', type: 'carburant', detail: 'Carte carburant et recharge : factures lues automatiquement.' },
+  { id: 'ulys', natif: true, nom: 'Ulys', type: 'peage', cleNom: 'prestataireBadge', numKey: 'condBadgeUlys', vehKey: 'vehBadge', detail: 'Badges de péage : trajets et montants par badge et par conducteur.' },
+  { id: 'sanef', natif: true, nom: 'Sanef', type: 'peage', cleNom: 'prestataireSanef', detail: 'Péages sans barrière : un justificatif par passage, regroupés par mois.' },
+];
+FP._normPresta = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+// Prestataires intégrés dont la société a DÉJÀ des données (numéros attribués, factures, véhicules équipés) : affichés sans
+// rien régler, rien n'est jamais caché en silence. Factures relues seulement quand leur nombre change.
+let _prestaVus = null;
+FP._prestaUtilises = () => {
+  const d = window.FP_DATA || {}, facs = d.factures || [], vehs = d.vehicules || [], cle = facs.length + '|' + vehs.length;
+  if (!_prestaVus || _prestaVus.cle !== cle) {
+    const r = { cle, total: false, ulys: false, sanef: vehs.some(v => v && v.sanef) };
+    facs.forEach(f => {
+      const src = String((f && f.source) || '').toLowerCase(), four = String((f && f.fournisseur) || '').toLowerCase();
+      if (src === 'presta-total' || (!/^presta-/.test(src) && /total\s*energies/.test(four))) r.total = true;
+      if (src === 'presta-ulys' || /\bulys\b/.test(four) || String((f && f.type) || '').toLowerCase() === 'ulys') r.ulys = true;
+      if (src === 'sanef' || /^\s*sanef\s*$/.test(four)) r.sanef = true;
+    });
+    _prestaVus = r;
+  }
+  const s = FP.settings.get(), rempli = (k) => Object.values(s[k] || {}).some(v => String(v || '').trim());
+  return { total: _prestaVus.total || !!s.prestataireCarte || rempli('condCarteTotal') || rempli('vehCarteCarb'),
+    ulys: _prestaVus.ulys || !!s.prestataireBadge || rempli('condBadgeUlys') || rempli('vehBadge'), sanef: _prestaVus.sanef };
+};
+// TOUS les prestataires de la société (intégrés + ajoutés à la main), avec leur statut : brouillon | actif | desactive.
+// `onglet` = libellé dans le menu ; `alias` = anciens noms, pour reconnaître les factures d'avant un renommage.
+FP.prestatairesTous = () => {
+  const s = FP.settings.get(), choix = s.prestatairesNatifs || {}, vus = FP._prestaUtilises();
+  const statut = (v) => (v === 'brouillon' || v === 'desactive') ? v : 'actif';
+  const out = FP.CATALOGUE_PRESTATAIRES.filter(c => c.natif).map(c => {
+    const nom = String(s[c.cleNom] || '').trim() || c.nom;
+    return { id: c.id, nom, onglet: nom === c.nom ? (c.onglet || c.nom) : nom, alias: nom === c.nom ? [] : [c.nom], type: c.type, builtin: true,
+      statut: choix[c.id] ? statut(choix[c.id]) : (vus[c.id] ? 'actif' : 'desactive'), numKey: c.numKey, vehKey: c.vehKey };
+  });
+  (Array.isArray(s.prestatairesPerso) ? s.prestatairesPerso : []).forEach(x => {
+    if (x && x.id && x.nom) out.push({ id: x.id, nom: String(x.nom), onglet: String(x.nom), alias: Array.isArray(x.alias) ? x.alias : [], type: (x.type === 'peage' ? 'peage' : 'carburant'),
+      builtin: false, statut: statut(x.statut), numKey: 'condNum_' + x.id, vehKey: 'vehNum_' + x.id });
+  });
   return out;
 };
-// Prestataires « visibles » dans l'exploitation (onglets Contrôle + colonnes Cartes & badges) : natifs
-// TOUJOURS, persos NON désactivés. Un perso désactivé est archivé — ses données (factures, conso, n° de
-// carte, historiques) restent intactes ; seul son onglet/colonne disparaît (réactivable à tout moment).
-FP.prestatairesActifs = () => (FP.prestataires() || []).filter(p => p.builtin || p.statut !== 'desactive');
-FP.prestataireById = (id) => FP.prestataires().find(p => p.id === id) || null;
+// Ceux qui portent un NUMÉRO de carte ou de badge (colonnes « Cartes & badges », fiches) ; puis les seuls affichés. Un
+// prestataire désactivé garde ses factures, ses dépenses et ses numéros : seul son affichage disparaît (réactivable).
+FP.prestataires = () => FP.prestatairesTous().filter(p => p.numKey);
+FP.prestatairesActifs = () => FP.prestataires().filter(p => p.statut !== 'desactive');
+FP.prestataireById = (id) => FP.prestatairesTous().find(p => p.id === id) || null;
+FP._nomPresta = (id) => (FP.prestataireById(id) || {}).nom || '';
+FP.prestataireCarte = () => FP._nomPresta('total');
+FP.prestataireBadge = () => FP._nomPresta('ulys');
 // Résout le PRESTATAIRE (pane : total/ulys/perso) à partir d'un NOM DE FOURNISSEUR lu sur une facture/relevé
 // (ex. « DKV EURO SERVICE GmbH + Co. KG » → prestataire « DKV », id p_dkv). SOURCE UNIQUE : utilisé pour
 // re-classer une facture importée par le formulaire générique dans le bon prestataire (source=presta-<id>),
@@ -5968,36 +5995,58 @@ FP.prestataireParFournisseur = (fournisseur) => {
   if (!hay) return null;
   try {
     let best = null, bestLen = 0;
-    (FP.prestataires() || []).forEach((p) => {
-      const n = FP.norm ? FP.norm(p.nom) : String(p.nom || '').toLowerCase();
+    (FP.prestataires() || []).forEach((p) => [p.nom].concat(p.alias || []).forEach((nom) => {
+      const n = FP.norm ? FP.norm(nom) : String(nom || '').toLowerCase();
       if (!n || n.length < 2 || hay.indexOf(n) === -1) return;
       const score = n.length + (p.builtin ? 0 : 100); // perso prioritaire sur natif à nom égal
       if (!best || score > bestLen) { best = p; bestLen = score; }
-    });
+    }));
     return best;
   } catch (e) { return null; }
 };
+// Une facture vient-elle de CE prestataire ? (rangée chez lui, ou même fournisseur, y compris sous un ancien nom)
+FP.factureDuPresta = (p, f) => {
+  if (!p || !f) return false;
+  if (p.id === 'total') return FP.estTotalFleet(f);
+  if (p.id === 'ulys') return FP.estUlys(f);
+  const four = FP._normPresta(f.fournisseur);
+  if (p.id === 'sanef') return f.source === 'sanef' || four === 'sanef';
+  if (f.source === 'presta-' + p.id) return true;
+  return !!four && [p.nom].concat(p.alias || []).some(nom => { const n = FP._normPresta(nom); return !!n && (four.includes(n) || n.includes(four)); });
+};
+// Active un prestataire du catalogue, ou en crée un autre. ANTI-DOUBLON : un nom déjà connu (casse, accents et ponctuation
+// ignorés) est réutilisé et réactivé — `_reuse` le signale à l'appelant.
 FP.addPrestataire = (nom, type, statut) => {
-  nom = String(nom || '').trim(); if (!nom) return null;
-  // ANTI-DOUBLON : si un prestataire (natif OU perso) porte déjà ce nom (insensible casse/accents/ponctuation),
-  // on le RÉUTILISE au lieu d'en créer un 2e (ex. « Shell » ajouté deux fois → 2 onglets). Marqueur `_reuse`
-  // pour que l'appelant adapte son message (« existe déjà » vs « créé »). Ne crée donc jamais de doublon.
-  const normNom = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
-  try { const n = normNom(nom); if (n) { const ex = (FP.prestataires() || []).find(p => normNom(p.nom) === n); if (ex) return Object.assign({}, ex, { _reuse: true }); } } catch (e) {}
-  const s = FP.settings.get(); const list = Array.isArray(s.prestatairesPerso) ? s.prestatairesPerso.slice() : [];
-  const base = (nom.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '') || 'presta').slice(0, 14);
-  let id = 'p_' + base, n = 1; const taken = new Set(list.map(x => x.id).concat(['total', 'ulys']));
-  while (taken.has(id)) id = 'p_' + base + (++n);
+  nom = String(nom || '').trim(); const n = FP._normPresta(nom); if (!n) return null;
   const st = (statut === 'brouillon' || statut === 'desactive') ? statut : 'actif';
-  const rec = { id, nom, type: (type === 'peage' ? 'peage' : 'carburant'), statut: st };
+  const cat = FP.CATALOGUE_PRESTATAIRES.find(c => [c.nom, c.onglet].some(x => x && FP._normPresta(x) === n));
+  const ex = (cat && FP.prestataireById(cat.id)) || FP.prestatairesTous().find(p => [p.nom].concat(p.alias || []).some(x => FP._normPresta(x) === n));
+  if (ex) {
+    const etait = ex.statut; if (etait === 'desactive' && st === 'actif') FP.setPrestataireStatut(ex.id, 'actif');
+    return Object.assign({}, FP.prestataireById(ex.id), { _reuse: etait !== 'desactive', _reactive: etait === 'desactive' });
+  }
+  const s = FP.settings.get(), list = Array.isArray(s.prestatairesPerso) ? s.prestatairesPerso.slice() : [];
+  const base = 'p_' + n.slice(0, 14), pris = new Set(list.map(x => x && x.id)); let id = base, i = 1;
+  while (pris.has(id)) id = base + (++i);
+  const rec = { id, nom: cat ? cat.nom : nom, type: ((cat ? cat.type : type) === 'peage' ? 'peage' : 'carburant'), statut: st };
   list.push(rec); s.prestatairesPerso = list; FP.settings.save(s); return rec;
 };
-// Change le statut (cycle de vie) d'un prestataire perso — ne touche JAMAIS ses données.
+// Affiche / masque un prestataire (activer, désactiver, archiver, réactiver) — ne touche JAMAIS ses données.
 FP.setPrestataireStatut = (id, statut) => {
-  if (!id) return; const st = (statut === 'brouillon' || statut === 'desactive') ? statut : 'actif';
-  const s = FP.settings.get(); let found = false;
-  s.prestatairesPerso = (s.prestatairesPerso || []).map(x => { if (x && x.id === id) { found = true; return Object.assign({}, x, { statut: st }); } return x; });
-  if (found) FP.settings.save(s); return found;
+  const p = FP.prestataireById(id), s = FP.settings.get(); if (!p) return false;
+  const st = (statut === 'brouillon' || statut === 'desactive') ? statut : 'actif';
+  if (p.builtin) s.prestatairesNatifs = Object.assign({}, s.prestatairesNatifs, { [id]: st });
+  else s.prestatairesPerso = s.prestatairesPerso.map(x => (x && x.id === id) ? Object.assign({}, x, { statut: st }) : x);
+  FP.settings.save(s); return true;
+};
+// Change le nom affiché. L'ancien nom reste reconnu sur les factures déjà enregistrées. false = nom vide ou déjà pris.
+FP.renommerPrestataire = (id, nom) => {
+  nom = String(nom || '').trim(); const n = FP._normPresta(nom), p = FP.prestataireById(id);
+  if (!n || !p || FP.prestatairesTous().some(x => x.id !== id && FP._normPresta(x.nom) === n)) return false;
+  const s = FP.settings.get();
+  if (p.builtin) s[FP.CATALOGUE_PRESTATAIRES.find(c => c.id === id).cleNom] = nom;
+  else s.prestatairesPerso = s.prestatairesPerso.map(x => (x && x.id === id) ? Object.assign({}, x, { nom, alias: [...new Set((x.alias || []).concat(x.nom))].filter(a => FP._normPresta(a) !== n) }) : x);
+  FP.settings.save(s); return true;
 };
 // Retire la DÉFINITION d'un prestataire perso (onglet + colonne). ⚠️ NON destructif : ses factures,
 // transactions (total_conso_tx), n° de carte déjà saisis et historiques NE SONT PAS effacés.
@@ -9263,8 +9312,7 @@ FP.PROFIL_CHAMPS = [
   // ⚠️ Les PRESTATAIRES carte carburant / badge péage NE sont PLUS ici : ils se gèrent dans
   // Contrôle → « Cartes & badges » (bouton ➕ Prestataire), au même endroit que le reste des
   // prestataires. Les valeurs déjà enregistrées (settings.prestataireCarte / .prestataireBadge)
-  // restent lues par FP.prestataireCarte() / FP.prestataireBadge() ; vide = défaut (PXP →
-  // TotalEnergies / Ulys ; autre société → libellé générique).
+  // restent lues par FP.prestataireCarte() / FP.prestataireBadge() ; vide = nom du catalogue.
   // ⚠️ Les LOUEURS (BPCE, Ayvens…) se gèrent dans l'onglet CONTRATS (liste multi-loueurs
   // settings.loueurs), PAS ici. On n'expose donc PAS loueurNom/proprietaireLeasing dans le
   // formulaire Paramètres (les valeurs restent en base pour la rétro-compat / le repli PXP).
@@ -10617,7 +10665,7 @@ const COLLECTION_KEYS = new Set([
   // — Données par SINISTRE :
   'sinistreAssurance', 'sinistreDocSub', 'sinistreSous', 'sinistreEtapeIgnore', 'sinistreDocCat',
   // — Contrats LLD (tableau ; ids stables ajoutés à la lecture) + prestataires perso (tableau à id) :
-  'localeaseContrats', 'prestatairesPerso',
+  'localeaseContrats', 'prestatairesPerso', 'prestatairesNatifs',
   // — Référentiel des PROPRIÉTAIRES JURIDIQUES (tableau d'entités à id : nom officiel + alias + identifiants) :
   //   source unique du champ « Propriétaire juridique (C.1) ». Fusion fine PAR ID (un ajout concurrent
   //   multi-appareils ne doit jamais écraser l'autre, comme prestatairesPerso / contratsCadre).
@@ -14194,6 +14242,43 @@ FP.newGroupeModal = function (opts) {
   });
 };
 
+// Fenêtre commune « Ajouter un prestataire » : le catalogue (à activer en un clic) puis tout autre fournisseur (nom + type).
+// Renvoie le prestataire activé ou créé (`_reuse` = il était déjà là), ou null si la fenêtre est fermée.
+FP.newPrestataireModal = function () {
+  return new Promise(resolve => {
+    const ov = document.createElement('div'), ic = (t) => t === 'peage' ? 'route' : 'fuel';
+    ov.id = 'fp-presta-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Ajouter un prestataire');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);display:flex;align-items:flex-start;justify-content:center;z-index:10001;padding:6vh 1rem 1rem;overflow-y:auto';
+    const ligne = (c) => {
+      const p = FP.prestataireById(c.id), actif = p && p.statut !== 'desactive';
+      return '<div class="fp-np-l"><i data-lucide="' + ic(c.type) + '" class="w-5 h-5"></i><div class="fp-np-t"><b>' + FP.esc((p && p.nom) || c.nom) + '</b><span>' + FP.esc(c.detail) + '</span></div>'
+        + (actif ? '<span class="badge badge-ok">Déjà actif</span>' : '<button type="button" class="btn btn-outline" data-np="' + c.id + '">' + (p && !p.builtin ? 'Réactiver' : 'Activer') + '</button>') + '</div>';
+    };
+    ov.innerHTML = '<style>.fp-np-l{display:flex;align-items:center;gap:.75rem;padding:.7rem 0;border-top:1px solid var(--fp-border)}.fp-np-l:first-child{border-top:none}.fp-np-l>svg{flex:none;color:var(--fp-accent)}.fp-np-t{flex:1;min-width:0}.fp-np-t b{display:block;color:var(--fp-text);font-size:.94rem}.fp-np-t span{display:block;color:var(--fp-muted);font-size:.8rem;line-height:1.4}.fp-np-l .btn,.fp-np-l .badge{flex:none}.fp-np-ty{display:flex;gap:.5rem;flex-wrap:wrap}.fp-np-ty label{flex:1 1 150px;display:flex;align-items:center;gap:.5rem;padding:.6rem .75rem;border:1px solid var(--fp-border);border-radius:9px;cursor:pointer;font-size:.88rem;font-weight:600;color:var(--fp-text)}.fp-np-ty label:has(input:checked){border-color:var(--fp-accent);background:var(--fp-accent-soft)}.fp-np-ty input{accent-color:var(--fp-accent)}</style>'
+      + '<div style="background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e2e8f0);border-radius:1rem;max-width:520px;width:100%;padding:1.4rem;box-shadow:0 20px 60px -15px rgba(15,30,61,.45)">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:1rem"><h2 style="font-size:1.15rem;font-weight:800;color:var(--fp-text)">Ajouter un prestataire</h2>'
+      + '<button type="button" id="fp-np-x" aria-label="Fermer" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1">✕</button></div>'
+      + '<p style="font-size:.86rem;color:var(--fp-muted);line-height:1.5;margin:.3rem 0 .6rem">Ton fournisseur de carte carburant ou de badge de péage. Il apparaît ensuite dans le menu Contrôle, dans « Cartes &amp; badges » et sur chaque fiche conducteur.</p>'
+      + '<div>' + FP.CATALOGUE_PRESTATAIRES.map(ligne).join('') + '</div>'
+      + '<div style="border-top:1px solid var(--fp-border);margin-top:.4rem;padding-top:1rem"><label class="field-label" for="fp-np-nom">Un autre prestataire</label>'
+      + '<input class="field-input" id="fp-np-nom" placeholder="ex. Shell, AS 24, Eurotoll" autocomplete="off" maxlength="40" style="width:100%;max-width:none">'
+      + '<div id="fp-np-err" role="alert" style="color:var(--fp-danger,#EF4444);font-size:.8rem;margin-top:.35rem" hidden></div>'
+      + '<div class="fp-np-ty" style="margin-top:.7rem"><label><input type="radio" name="fp-np-type" value="carburant" checked> Carte carburant</label><label><input type="radio" name="fp-np-type" value="peage"> Badge de péage</label></div>'
+      + '<div style="display:flex;gap:.5rem;margin-top:1.1rem"><button type="button" class="btn btn-outline" id="fp-np-cancel" style="flex:1;justify-content:center">Annuler</button>'
+      + '<button type="button" class="btn btn-dark" id="fp-np-ok" style="flex:1;justify-content:center">Ajouter</button></div></div></div>';
+    document.body.appendChild(ov);
+    const g = (id) => ov.querySelector('#' + id), avant = document.activeElement;
+    const fini = (r) => { ov.remove(); try { avant && avant.focus && avant.focus({ preventScroll: true }); } catch (e) {} resolve(r); };
+    const refus = (m) => { const e = g('fp-np-err'); e.textContent = m; e.hidden = false; g('fp-np-nom').focus(); };
+    ov.querySelectorAll('[data-np]').forEach(b => { b.onclick = () => { const c = FP.CATALOGUE_PRESTATAIRES.find(x => x.id === b.dataset.np); fini(FP.addPrestataire(c.nom, c.type)); }; });
+    g('fp-np-ok').onclick = () => { const r = FP.addPrestataire(g('fp-np-nom').value, ov.querySelector('[name="fp-np-type"]:checked').value); if (r) fini(r); else refus('Donne le nom du prestataire.'); };
+    g('fp-np-cancel').onclick = g('fp-np-x').onclick = () => fini(null);
+    ov.addEventListener('mousedown', (e) => { if (e.target === ov) fini(null); });
+    FP.enterValide(ov, { button: '#fp-np-ok' });
+    if (window.lucide) lucide.createIcons();
+  });
+};
+
 // === Labels des onglets sidebar (personnalisables via Paramètres) ===
 FP.DEFAULT_NAV_LABELS = {
   'dashboard.html':     'Tableau de bord',
@@ -14317,9 +14402,7 @@ FP.applyNavGroups = () => {
 // (cross-lien : le contenu reste sur sa page, seul l'ENTRÉE du menu bouge → aucun chemin cassé).
 FP.NAV_SUBMENUS = {
   'controle.html': [
-    { label: 'Total Fleet', tab: 'total' },
-    { label: 'Ulys', tab: 'ulys' },
-    { label: 'Sanef', tab: 'sanef' },
+    // (les prestataires carburant / péage de la société s'ajoutent en tête : applyNavSubmenus)
     { label: 'Contrôle', tab: 'controle' },
     { label: 'Cartes & badges', tab: 'cartes' },
     { label: 'Relevé KM', tab: 'relevekm' },
@@ -14458,15 +14541,8 @@ FP.applyNavSubmenus = () => {
         const link = nav.querySelector('a[data-nav="' + navKey + '"]');
         if (!link) return;
         let subs = FP.NAV_SUBMENUS[navKey];
-        // Contrôle : on ajoute dynamiquement les prestataires PERSO (créés dans « Cartes & badges »)
-        // pour qu'ils restent accessibles depuis le menu déroulant (la barre d'onglets interne étant
-        // masquée). Insérés juste avant « Contrôle ».
-        if (navKey === 'controle.html' && FP.prestataires) {
-          try {
-            const perso = (FP.prestatairesActifs ? FP.prestatairesActifs() : FP.prestataires()).filter(p => !p.builtin).map(p => ({ label: p.nom, tab: p.id }));
-            if (perso.length) { subs = subs.slice(); const iCtrl = subs.findIndex(s => s.tab === 'controle'); subs.splice(iCtrl < 0 ? subs.length : iCtrl, 0, ...perso); }
-          } catch (e) {}
-        }
+        // Contrôle : en tête, les prestataires carburant / péage que CETTE société utilise (aucun pour une société neuve).
+        if (navKey === 'controle.html') subs = FP.prestatairesTous().filter(p => p.statut !== 'desactive').map(p => ({ label: p.onglet, tab: p.id })).concat(subs);
         // Filtre de visibilité par item (droits) : `when()` falsy → item masqué. Même règle que les
         // onglets de la page (ré-appliqué sur fp:data-ready quand le rôle est confirmé).
         subs = subs.filter(s => { if (!s || typeof s.when !== 'function') return true; try { return !!s.when(); } catch (e) { return false; } });
@@ -14502,12 +14578,8 @@ FP.applyNavSubmenus = () => {
     if (FP.reapplyNavBadges) FP.reapplyNavBadges();
   } catch (e) {}
 };
-// ⚠️ Prestataires PERSO dans le sous-menu « Contrôle » : applyNavSubmenus() tourne au DOMContentLoaded,
-// AVANT que les réglages serveur (où vit `prestatairesPerso`) ne soient chargés → un prestataire créé
-// (ex. DKV) n'apparaissait PAS dans la navigation de gauche, alors qu'il est bien visible dans « Cartes
-// & badges » et sur les fiches conducteur (vues reconstruites sur fp:data-ready). On rejoue donc le
-// sous-menu quand les réglages arrivent (fp:data-ready) — applyNavSubmenus est idempotent (il repart
-// propre). Même logique que les cartes/panneaux de controle.html.
+// Le sous-menu dépend des réglages et des données de la société (prestataires, droits) : il est rejoué quand ils arrivent
+// (applyNavSubmenus repart de zéro à chaque fois).
 try { document.addEventListener('fp:data-ready', () => { try { FP.applyNavSubmenus(); } catch (e) {} }); } catch (e) {}
 
 // ⚠️ SAISIE SIMPLIFIÉE PARTOUT — masques de saisie automatiques (consigne : « je tape juste les
