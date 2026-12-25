@@ -8672,7 +8672,7 @@ FP.cartePicker = function (opts) {
 // UNE PAGE = UNE SOCIÉTÉ : décidée en tête de page (pp-depart) et FIGÉE jusqu'à la fin de la page. '' = inconnue → on
 // ne lit, n'affiche et n'enregistre rien ; jamais de société « par défaut ». Choisir une autre société = la page
 // SUIVANTE (FP.setActiveSociete, posé par supabase-client.js, puis navigation).
-FP.activeSociete = () => window.__fpSoc || '';
+FP.activeSociete = FP.activeSociete || (() => window.__fpSoc || '');
 FP.setActiveSociete = FP.setActiveSociete || (() => {});
 // Import en cours : la société de destination est celle de la page (figée) → un import lancé dans A se termine dans A,
 // même si on ouvre B dans un autre onglet. begin() refuse l'import si aucune société n'est ouverte.
