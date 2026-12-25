@@ -31,12 +31,12 @@
       { key: 'groupes', label: 'Groupes', hint: 'Groupe(s) ; sépare par « | » si plusieurs', ex: 'Commerciaux' },
       { key: 'km', label: 'Km', hint: 'Kilométrage actuel — un nombre, sans « km »', ex: '45000' },
       { key: 'chauffeur', label: 'Chauffeur', hint: 'Conducteur attribué (qui conduit ce véhicule)', ex: 'Camille Martin' },
-      { key: 'chauffeurEmail', label: 'Email conducteur', hint: "E-mail du conducteur (pour lui envoyer l'accès QR) — crée/complète sa fiche conducteur", ex: 'nicolas.riou@exemple.fr' },
+      { key: 'chauffeurEmail', label: 'Email conducteur', hint: "E-mail du conducteur (pour lui envoyer l'accès QR) — crée/complète sa fiche conducteur", ex: 'camille.martin@exemple.fr' },
       { key: 'dateDernierCT', label: 'Dernier CT', hint: 'Date du DERNIER contrôle technique effectué (JJ/MM/AAAA)', ex: '15/03/2025' },
       { key: 'dateMiseEnCirculation', label: 'Mise en circulation', hint: '1re mise en circulation (JJ/MM/AAAA)', ex: '12/06/2022' },
       { key: 'vin', label: 'VIN', hint: 'N° de série / VIN — carte grise, champ E', ex: 'VF3ABCDE1234567' },
       { key: 'carburant', label: 'Carburant', hint: "Type d'énergie — à choisir dans la liste", ex: 'Diesel', choices: ['Essence', 'Diesel', 'Électrique', 'Hybride', 'Hybride rechargeable', 'GPL', 'Hydrogène', 'Micro-hybride'] },
-      { key: 'proprietaire', label: 'Propriétaire juridique', hint: 'Propriétaire ou loueur (leasing)', ex: 'TJMAX' },
+      { key: 'proprietaire', label: 'Propriétaire juridique', hint: 'Propriétaire ou loueur (leasing)', ex: 'Ma Société SAS' },
       { key: 'entiteRattachement', label: 'Entité de rattachement', hint: 'Entité / établissement de rattachement', ex: 'Siège' },
       { key: 'modeDetention', label: 'Mode de détention', hint: 'Achat, leasing (LLD/LOA), location…', ex: 'Leasing' },
       { key: 'paysImmat', label: "Pays d'immatriculation", hint: "Pays d'immatriculation du véhicule", ex: 'France' },
@@ -45,12 +45,12 @@
     conducteurs: [
       { key: 'name', label: 'Conducteur', hint: 'Nom affiché du conducteur (si tu n\'as pas Prénom/Nom séparés)', ex: 'Camille Martin' },
       { key: 'key', label: 'Clé', hint: 'Identifiant interne (laisser VIDE : généré automatiquement)', ex: '' },
-      { key: 'nom', label: 'Nom', hint: 'Nom de famille', ex: 'Riou' },
-      { key: 'prenom', label: 'Prénom', hint: 'Prénom (gère les prénoms composés)', ex: 'Nicolas' },
+      { key: 'nom', label: 'Nom', hint: 'Nom de famille', ex: 'Martin' },
+      { key: 'prenom', label: 'Prénom', hint: 'Prénom (gère les prénoms composés)', ex: 'Camille' },
       { key: 'dateNaissance', label: 'Date de naissance', hint: 'JJ/MM/AAAA', ex: '04/09/1990' },
       { key: 'adresse', label: 'Adresse', hint: 'Adresse postale', ex: '12 rue des Lilas, 75011 Paris' },
       { key: 'tel', label: 'Téléphone', hint: 'Garde le 0 initial (format texte)', ex: '0612345678' },
-      { key: 'email', label: 'Email', hint: 'E-mail professionnel (accès portail + relevés km)', ex: 'nicolas.riou@exemple.fr' },
+      { key: 'email', label: 'Email', hint: 'E-mail professionnel (accès portail + relevés km)', ex: 'camille.martin@exemple.fr' },
       { key: 'note', label: 'Note', hint: 'Remarque libre (facultatif)', ex: '' }
     ]
   };

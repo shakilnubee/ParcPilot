@@ -7737,7 +7737,7 @@
     try { scans = await FP.qrScans.recent(v.id, 12); } catch (e) { scans = []; }
     // La modale a pu être refermée / changée de véhicule entre-temps : on ne peint que si toujours pertinent
     if (!qrCurrent || qrCurrent.immat !== (v.immat || '')) return;
-    const when = (iso) => { try { return FP.dateHeure ? FP.dateHeure(iso) : new Date(iso).toLocaleString('fr-FR'); } catch (e) { return String(iso || ''); } };
+    const when = (iso) => { try { return new Date(iso).toLocaleString('fr-FR'); } catch (e) { return String(iso || ''); } };
     box.style.display = '';
     if (!scans.length) {
       box.innerHTML = '<div style="text-align:center;color:var(--fp-muted);font-size:.82rem">👀 Aucun scan enregistré pour l\'instant.<br>Dès qu\'un conducteur ouvre ce QR, la date apparaîtra ici.</div>';

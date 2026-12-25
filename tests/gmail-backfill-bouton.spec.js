@@ -8,11 +8,11 @@ async function loadRender(page) {
   await page.evaluate(() => {
     const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     window.__calls = [];
-    const thenable = { order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) };
+    const suite = () => { const q = { then: (a, b) => Promise.resolve({ data: [], count: 0, error: null }).then(a, b) }; ['select', 'or', 'eq', 'order', 'limit', 'range'].forEach((m) => { q[m] = () => q; }); return q; };
     window.FP = {
-      esc: esc, activeSociete: () => 'PXP', toast() {}, notifyError() {}, busy() {}, busyStop() {},
+      esc: esc, activeSociete: () => 'PXP', deLaSociete: (q) => q, toast() {}, notifyError() {}, busy() {}, busyStop() {},
       supabase: {
-        from: () => ({ select: () => thenable }),
+        from: suite,
         functions: {
           invoke: (name, opts) => {
             window.__calls.push({ name: name, body: opts && opts.body });
@@ -67,11 +67,11 @@ async function loadRenderHang(page) {
   await page.evaluate(() => {
     const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     window.__toasts = [];
-    const thenable = { order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) };
+    const suite = () => { const q = { then: (a, b) => Promise.resolve({ data: [], count: 0, error: null }).then(a, b) }; ['select', 'or', 'eq', 'order', 'limit', 'range'].forEach((m) => { q[m] = () => q; }); return q; };
     window.FP = {
-      esc: esc, activeSociete: () => 'PXP', toast(m) { window.__toasts.push(m); }, notifyError() {}, busy() {}, busyStop() {},
+      esc: esc, activeSociete: () => 'PXP', deLaSociete: (q) => q, toast(m) { window.__toasts.push(m); }, notifyError() {}, busy() {}, busyStop() {},
       supabase: {
-        from: () => ({ select: () => thenable }),
+        from: suite,
         functions: {
           invoke: (name, opts) => {
             var action = opts && opts.body && opts.body.action;

@@ -1618,7 +1618,7 @@
     const mois = Array.from(new Set(facts.map(f => String(f.date || '').slice(0, 7)).filter(Boolean))).sort().reverse();
     const selP = document.getElementById('rap-presta'), selM = document.getElementById('rap-mois'), selG = document.getElementById('rap-grav');
     if (selP) selP.innerHTML = '<option value="">Tous prestataires</option>' + prestas.map(p => `<option value="${FP.esc(p)}"${p === rapState.presta ? ' selected' : ''}>${FP.esc(p)}</option>`).join('');
-    if (selM) selM.innerHTML = '<option value="">Tous les mois</option>' + mois.map(m => `<option value="${m}"${m === rapState.mois ? ' selected' : ''}>${(FP.moisLabel ? FP.moisLabel(m) : m)}</option>`).join('');
+    if (selM) selM.innerHTML = '<option value="">Tous les mois</option>' + mois.map(m => `<option value="${m}"${m === rapState.mois ? ' selected' : ''}>${FP.moisLabelFr(m)}</option>`).join('');
     if (selG) selG.value = rapState.grav;
     if (!rapState.wired) {
       rapState.wired = true;

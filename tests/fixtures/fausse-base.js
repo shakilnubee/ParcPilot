@@ -61,7 +61,7 @@ class Base {
     }
     if (this.tables[q.table] === null) return { data: null, count: null, error: { code: 'PGRST205', message: 'Could not find the table "public.' + q.table + '" in the schema cache' } };
     const T = (this.tables[q.table] = this.tables[q.table] || []), cle = cleDe(q.table);
-    if (q.op === 'select') { noter({ op: 'lecture', cible }); return this._rendre(q, T.filter((l) => this._permis(uid, q.table, l) && this._retient(q, l))); }
+    if (q.op === 'select') { noter({ op: 'lecture', cible, colonnes: q.colonnes }); return this._rendre(q, T.filter((l) => this._permis(uid, q.table, l) && this._retient(q, l))); }
     if (q.op === 'insert' || q.op === 'upsert') {
       const lignes = [].concat(q.valeur), defaut = { created_at: '2026-12-24T09:00:00.000Z' };
       const societe = q.table === 'app_settings' ? (lignes[0] || {}).id : ((lignes[0] || {}).societe ?? 'PXP');
@@ -198,11 +198,14 @@ function amorcer(o) {
  *   utilisateur ({ id, email }, null = pas connecté) ; froid (navigateur neuf : rien en mémoire, la page passe par
  *   chargement.html) ; delai (ms, nombre ou { table: ms, '*': ms }) ; panne ; local (autres clés du navigateur) ;
  *   retards ({ 'app.min.js': 1200 } = fichier lent à arriver) ;
+ *   fiche: false (la société ouverte n'a pas de fiche en base = supprimée) ;
  *   serveur ((nom, corps, base) => ({ data, error })) = réponse des fonctions du serveur (manage-users…).
  */
 export async function installerFausseBase(context, options = {}) {
   const o = { profil: CEO, utilisateur: { id: 'uid-test', email: 'essai@exemple.test' }, delai: 15, retards: {}, ...options };
   const base = o.base || new Base(o.tables), u = o.utilisateur, soc = o.profil.societe || o.active || '';
+  // une société ouverte existe forcément : sans fiche fournie par le test, on lui en crée une à son nom (fiche: false pour l'éviter)
+  if (soc && o.fiche !== false && !base.table('app_settings').some((l) => l.id === soc)) base.tables.app_settings = [...(base.tables.app_settings || []), { id: soc, rev: 0, data: { societe: { nom: soc } } }];
   if (u) base.comptes[u.id] = { email: u.email, ...o.profil };
   if (o.panne !== undefined) base.panne(o.panne);
   const duSien = (t) => ((o.tables || {})[t] || []).filter((l) => (l.societe ?? 'PXP') === soc);

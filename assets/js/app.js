@@ -397,6 +397,7 @@ const FP = {
     return (d.applicable && d.totalAnnee != null) ? d.totalAnnee : 0;
   },
 };
+FP._fpAdHocOverlays = _fpAdHocOverlays;   // les pages s'en servent : flèches ← → sans effet sur la fiche quand une fenêtre est ouverte dessus
 
 // =====================================================================
 // === TVS — taxes annuelles sur l'affectation des véhicules ===========
@@ -1420,7 +1421,7 @@ FP.qr = {
 // conteneur donné + câble ses interactions. Utilisé nativement par la page Contrôle (sous-onglet
 // « Relevé KM »). Zéro iframe, zéro cross-page. `opts.onChange` (optionnel) = rappel après une
 // modif (pour rafraîchir d'autres vues éventuelles). Dépendances : FP.kmCollecte, FP.notifCfg,
-// FP.settings, FP.kmSuivi/kmSuiviSet, FP.kmActuel, FP.horsFlotte, FP.blockingRevisionFactures…
+// FP.settings, FP.kmSuivi/kmSuiviSet, FP.kmActuel, FP.horsFlotte, FP.kmCollecte…
 // ============================================================================================
 FP.releveKm = (function () {
   const RK_STATUT = {
@@ -1764,7 +1765,7 @@ FP.releveKm = (function () {
       if (onDone) onDone(r);
     }
     function draw() {
-      const blockers = FP.blockingRevisionFactures ? FP.blockingRevisionFactures(v, targetKm) : [];
+      const blockers = FP.kmCollecte.blockingRevisionFactures(v, targetKm);
       const rowsB = blockers.map(f => `
         <div class="kb-row" data-fid="${E(f.id)}" style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:11px 0;border-bottom:1px solid var(--fp-border)">
           <div style="flex:1;min-width:140px"><div style="font-weight:700">${E(f.fournisseur || f.description || "Facture d'entretien")}</div><div style="font-size:.8rem;color:var(--fp-muted)">${f.date ? FP.dateNum(f.date) : 'sans date'}${f.numeroFacture ? ' · n° ' + E(f.numeroFacture) : ''} · <b style="color:#B91C1C">${FP.num(f.km)} km</b></div></div>
@@ -1861,7 +1862,7 @@ FP.releveKm = (function () {
         if (!Number.isFinite(km) || km <= 0) { if (st) { st.textContent = 'Entre un km valide.'; st.style.color = '#B91C1C'; } return; }
         const cur = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
         if (km < cur) {
-          const blockers = FP.blockingRevisionFactures ? FP.blockingRevisionFactures(v, km) : [];
+          const blockers = FP.kmCollecte.blockingRevisionFactures(v, km);
           if (blockers.length) { if (st) { st.textContent = ''; } openKmBlockersModal(v, km, () => { changed(); }); return; }
           if (FP.confirm && !(await FP.confirm(`Le km saisi (${FP.num(km)}) est INFÉRIEUR au km actuel (${FP.num(cur)}). Confirmer la correction à la baisse ?`))) return;
         }
@@ -2495,7 +2496,7 @@ FP.leasingLoueurs = () => {
 FP.leasingProps = () => FP.leasingLoueurs().map(l => String(l.prop || '').trim().toLowerCase()).filter(Boolean);
 // Un propriétaire de véhicule correspond-il à un LOUEUR configuré ? SOURCE UNIQUE de la détection leasing
 // « par propriétaire ». Compare en forme CANONIQUE des deux côtés (FP.proprioCanon) → un ALIAS
-// (« PXPR GE ») est bien rapproché du loueur officiel (« PXPR GE GmbH »). Repli : comparaison brute (compat).
+// (« Martin ») est bien rapproché du loueur officiel (« Martin GmbH »). Repli : comparaison brute (compat).
 FP.estProprioLeasing = (proprietaire) => {
   const raw = String(proprietaire == null ? '' : proprietaire).trim().toLowerCase();
   if (!raw) return false;
@@ -4472,7 +4473,7 @@ FP.loueurOf = (v) => {
 // RÉFÉRENTIEL DES PROPRIÉTAIRES JURIDIQUES (titulaire carte grise, repère C.1)
 // ------------------------------------------------------------
 // Source UNIQUE partagée par la fiche véhicule, le filtre « propriétaire juridique » et les exports.
-// Évite qu'une variante de saisie (« PXPR GE » vs « PXPR GE GmbH ») crée une NOUVELLE entité fantôme.
+// Évite qu'une variante de saisie (« Martin » vs « Martin GmbH ») crée une NOUVELLE entité fantôme.
 // Stocké PAR SOCIÉTÉ dans settings.proprietaires (app_settings → synchro tous appareils ; ajouté à
 // COLLECTION_KEYS → fusion fine par id, jamais écrasé en bloc par un cache en retard).
 //   Chaque entité : { id, nom (officiel), alias:[], forme, pays, idJuridique, note }.
@@ -4555,7 +4556,7 @@ FP.newProprietaireModal = function (prefill) {
         + '<div><div class="field-label">Forme juridique</div><input class="field-input" id="fp-np-forme" placeholder="GmbH, SARL, SAS…"></div>'
         + '<div><div class="field-label">Pays</div><input class="field-input" id="fp-np-pays" placeholder="FR, DE, IT, NL…"></div>'
         + '<div style="grid-column:1/3"><div class="field-label">Identifiant juridique <span style="color:var(--fp-muted);font-weight:400;text-transform:none">(SIREN / n° TVA / Handelsregister — facultatif)</span></div><input class="field-input" id="fp-np-id"></div>'
-        + '<div style="grid-column:1/3"><div class="field-label">Autres appellations (alias) <span style="color:var(--fp-muted);font-weight:400;text-transform:none">séparées par des virgules</span></div><input class="field-input" id="fp-np-alias" placeholder="ex. PXPR GE, Project X Paris Retail Germany"></div>'
+        + '<div style="grid-column:1/3"><div class="field-label">Autres appellations (alias) <span style="color:var(--fp-muted);font-weight:400;text-transform:none">séparées par des virgules</span></div><input class="field-input" id="fp-np-alias" placeholder="ex. Transports Martin, Martin GmbH"></div>'
         + '</div>'
         + '<div style="display:flex;gap:.5rem;margin-top:1.1rem"><button type="button" class="btn btn-outline" id="fp-np-cancel" style="flex:1;justify-content:center">Annuler</button>'
         + '<button type="button" class="btn btn-dark" id="fp-np-save" style="flex:1;justify-content:center">Enregistrer</button></div></div>';
@@ -5394,6 +5395,30 @@ FP.conducteurs = {
     if (await FP.persist.insert('conducteurs', row) !== false) return row;
     FP_DATA.conducteurs.splice(FP_DATA.conducteurs.indexOf(row), 1);   // refusée par la base (déjà signalé) : elle n'existe pas
     return null;
+  }
+};
+
+// ================= COLLECTE DU KILOMÉTRAGE PAR E-MAIL =================================
+// L'admin/gestionnaire envoie au chauffeur un e-mail avec un LIEN PERSONNEL (token secret).
+// Le chauffeur clique → mini-formulaire public (km.html) → saisit son km → l'Edge Function
+// `km-collect` (service_role) enregistre le relevé et met à jour vehicules.km.
+// Source unique de statut = table km_requests (chargée par FP.kmCollecte.load()).
+FP.kmCollecte = {
+  BASE: 'https://parc-pilot.fr/km.html', // page publique du formulaire (domaine principal)
+  _byVeh: {},   // vehicule_id -> dernière demande (pour le statut sur les fiches)
+  _cache: null,
+  // Charge les demandes de la société (pour afficher « demande envoyée / km reçu » sur les fiches).
+  async load() {
+    try {
+      if (!(window.FP && FP.supabase)) return [];
+      const { data, error } = await FP.supabase.from('km_requests').select('*').order('created_at', { ascending: false }).eq('societe', FP.activeSociete());
+      if (error) throw error;
+      this._cache = data || [];
+      this._byVeh = {};
+      this._cache.forEach(r => { if (r.vehicule_id && !this._byVeh[r.vehicule_id]) this._byVeh[r.vehicule_id] = r; });
+      this._reconcileKmDates();   // un relevé reçu (mail/QR) réinitialise le rappel « relevé km à faire »
+      return this._cache;
+    } catch (e) { console.warn('[kmCollecte.load]', e && (e.message || e)); return []; }
   },
   // Tous les relevés REÇUS (used_at + km_recu), le plus récent d'abord (mail + QR confondus).
   recus() { return (this._cache || []).filter(r => r.used_at && r.km_recu != null); },
@@ -12713,7 +12738,7 @@ FP.assistant._toolDistinct = function (input) {
 FP.assistant._toolAssurances = function () {
   const A = FP.assistant;
   let noms = [];
-  try { noms = (FP.assureurs ? FP.assureurs() : []).map(a => a && (a.nom || a.police)).filter(Boolean); } catch (e) {}
+  try { noms = (FP.settings.get().assureurs || []).map(a => a && (a.nom || a.police)).filter(Boolean); } catch (e) {}
   const setVeh = new Set(); let assures = 0;
   try { A._actifs().forEach(v => { const a = FP.assureurOf ? FP.assureurOf(v) : null; if (a && (a.nom || a.police)) { assures++; setVeh.add(A._norm(a.nom || a.police)); } }); } catch (e) {}
   const nb = noms.length ? new Set(noms.map(x => A._norm(x))).size : setVeh.size;
@@ -13483,7 +13508,7 @@ FP.automations = {
   // E-mail du conducteur d'un véhicule (pour que l'action e-mail parte sur un déclencheur VÉHICULE —
   // CT, doc-véhicule : avant, l'item n'avait pas d'e-mail → envoi ignoré en silence). Source unique FP.conducteurContact.
   _emailVeh(v) { try { return (v && v.chauffeur && FP.conducteurContact) ? (FP.conducteurContact(v.chauffeur).email || '') : ''; } catch (e) { return ''; } },
-  _grpOk(v, groupe) { if (!groupe || groupe === 'all') return true; try { return (FP.poolDe ? FP.poolDe(v) : v.pool) === groupe; } catch (e) { return true; } },
+  _grpOk(v, groupe) { if (!groupe || groupe === 'all') return true; return FP.vehGroupes(v).includes(groupe); },
   // Évalue UNE règle → [{ key, label, vehId?, immat?, condKey?, email?, amendeId? }]. key = identifiant stable anti-doublon.
   // ctx.docsMap = { vehId: [documents de la table] } (chargé par run() pour le déclencheur doc-manquant).
   evaluer(rule, ctx) {
@@ -27254,8 +27279,7 @@ FP.exportSel = {
   function groupDims() {
     const out = (cur.groupBy || []).filter(d => d && d.k && typeof d.keyOf === 'function').map(d => ({ k: d.k, label: d.label || d.k, keyOf: d.keyOf, labelOf: d.labelOf || d.keyOf }));
     if (typeof cur.date === 'function' && !out.some(d => d.k === 'mois')) {
-      const moisLbl = (ym) => (FP.moisLabel ? FP.moisLabel(ym) : ym);
-      out.push({ k: 'mois', label: 'Mois', keyOf: r => String(cur.date(r) || '').slice(0, 7), labelOf: r => { const ym = String(cur.date(r) || '').slice(0, 7); return ym ? moisLbl(ym) : '(sans date)'; } });
+            out.push({ k: 'mois', label: 'Mois', keyOf: r => String(cur.date(r) || '').slice(0, 7), labelOf: r => { const ym = String(cur.date(r) || '').slice(0, 7); return ym ? FP.moisLabelFr(ym) : '(sans date)'; } });
       out.push({ k: 'annee', label: 'Année', keyOf: r => String(cur.date(r) || '').slice(0, 4), labelOf: r => String(cur.date(r) || '').slice(0, 4) || '(sans date)' });
     }
     return out;

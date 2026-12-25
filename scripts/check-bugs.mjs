@@ -9,6 +9,7 @@
 //   3. Liens/assets internes cassés (href/src vers un fichier absent)
 //   4. Données publiques : data.js reste VIDE (aucune donnée de société dans un fichier public)
 //   5. Anti « contrôle piégé » : pas de masquage d'ancêtre via .closest().style.display
+//   … et, plus bas : cohérence de l'interface, manuel ↔ assistant, isolation des sociétés, fonctions FP.xxx existantes.
 // Sort en code 1 si un problème est trouvé (→ bloque le déploiement).
 // ============================================================
 import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -364,6 +365,20 @@ try {
   }
 }
 
+// 15) UNE FONCTION « FP.xxx » UTILISÉE DOIT EXISTER. Un bloc effacé par erreur, ou un nom mal écrit gardé par
+//     « FP.x ? FP.x() : … », ne se voyait qu'à l'écran : la fonctionnalité disparaissait sans aucune erreur.
+{
+  const jsDir = join(ROOT, 'assets/js'), textes = Object.fromEntries(htmlFiles().concat(readdirSync(jsDir).filter((f) => f.endsWith('.js') && !f.endsWith('.min.js')).map((f) => join(jsDir, f))).map((f) => [f, readFileSync(f, 'utf8')]));
+  const blanc = (m) => m.replace(/[^\n]/g, ' '), sansCommentaires = (s) => s.replace(/\/\*[\s\S]*?\*\//g, blanc).replace(/<!--[\s\S]*?-->/g, blanc).replace(/(^|[^:'"`\\])(\/\/[^\n]*)/g, (m, a, c) => a + blanc(c));
+  const app = textes[join(jsDir, 'app.js')], d = app.indexOf('\nconst FP = {'), socle = app.slice(d, app.indexOf('\n};', d));
+  const connues = new Set([...socle.matchAll(/^  (?:async\s+)?(\w+)\s*[:(]/gm)].map((m) => m[1]));
+  for (const t of Object.values(textes)) for (const m of t.matchAll(/\bFP\.(\w+)\s*(?:\|\||\?\?)?=(?!=)/g)) connues.add(m[1]);
+  if (connues.size < 500) errors.push('Contrôle des fonctions FP.xxx : définitions introuvables dans app.js (le contrôle est à réparer).');
+  for (const [f, t] of Object.entries(textes)) sansCommentaires(t).split('\n').forEach((l, i) => {
+    for (const nom of new Set([...l.matchAll(/\bFP\.(\w+)/g)].map((m) => m[1]))) if (!connues.has(nom)) errors.push(`FP.${nom} n'existe pas — utilisé dans ${f.replace(ROOT + '/', '')}:${i + 1}.`);
+  });
+}
+
 // -- rapport --
 if (warn.length) for (const w of warn) console.log(`⚠️  ${w}`);
 if (errors.length) {
@@ -372,4 +387,4 @@ if (errors.length) {
   console.error('\nCorrige avant de déployer.');
   process.exit(1);
 }
-console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, data.js vide, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro, isolation des sociétés).');
+console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, data.js vide, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro, isolation des sociétés, fonctions existantes).');

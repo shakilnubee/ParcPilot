@@ -8,12 +8,11 @@ async function load(page, factures) {
   await page.setContent('<!doctype html><html><head></head><body><div id="host"></div></body></html>');
   await page.evaluate((facs) => {
     const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const mkThen = (data) => ({ eq: function () { return mkThen(data); }, then: function (cb) { return Promise.resolve(cb({ data: data, error: null })); } });
     window.FP = {
       esc: esc, euro: (x) => (x == null ? '—' : x + ' €'), immatEq: (a, b) => a === b,
       activeSociete: () => 'PXP',
       prestatairesActifs: () => [{ id: 'total', nom: 'TotalEnergies' }, { id: 'ulys', nom: 'Ulys' }, { id: 'p_dkv', nom: 'DKV' }],
-      supabase: { from: () => ({ select: () => mkThen(facs) }) }
+      supabase: {}, selectAllPaged: async () => ({ data: facs, error: null })
     };
     window.FP_DATA = { factures: [] };
   }, factures || []);
@@ -53,7 +52,7 @@ test('verbeAction affiche « Vérifier dans Ulys » pour une facture Ulys', asyn
 });
 
 test('verifierFacturePrestataire → handoff Contrôle (sessionStorage fp_gmailpresta + pid)', async ({ page }) => {
-  await page.goto('http://127.0.0.1:8899/');   // origine http → sessionStorage autorisé
+  await page.goto('/version.json');   // origine http → sessionStorage autorisé
   await page.evaluate(() => {
     const esc = (x) => String(x == null ? '' : x);
     window.FP = { esc, activeSociete: () => 'PXP', notifyError() {}, toast() {},

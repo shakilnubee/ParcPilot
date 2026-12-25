@@ -1676,7 +1676,7 @@
       if (onDone) onDone(r);
     }
     function draw() {
-      const blockers = FP.blockingRevisionFactures ? FP.blockingRevisionFactures(v, targetKm) : [];
+      const blockers = FP.kmCollecte.blockingRevisionFactures(v, targetKm);
       const rows = blockers.map(f => `
         <div class="kb-row" data-fid="${E(f.id)}" style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:11px 0;border-bottom:1px solid var(--fp-border)">
           <div style="flex:1;min-width:140px">
@@ -1792,7 +1792,7 @@
       if (km < cur) {
         // Le compteur ne peut pas descendre sous le km de la dernière révision (plancher kmDernierReleve).
         // Si une FACTURE d'entretien maintient ce plancher, on montre laquelle et on la corrige sur place.
-        const blockers = FP.blockingRevisionFactures ? FP.blockingRevisionFactures(v, km) : [];
+        const blockers = FP.kmCollecte.blockingRevisionFactures(v, km);
         if (blockers.length) {
           if (st) { st.textContent = ''; }
           openKmBlockersModal(v, km, () => { renderRelevekm(); render(); });

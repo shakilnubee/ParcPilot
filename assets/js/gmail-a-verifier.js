@@ -1035,7 +1035,7 @@
       return;
     }
     // Formats non affichables dans le lecteur (Office, ZIP, HEIC/TIFF…) → TÉLÉCHARGEMENT (jamais ignoré).
-    if (window.FP && FP.busy) FP.busy('Préparation du téléchargement…');
+    var attente = FP.busy('Préparation du téléchargement…');
     FP.supabase.functions.invoke('gmail-read', { body: body })
       .then(function (r) {
         var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'Document indisponible');
@@ -1044,9 +1044,9 @@
         var url = URL.createObjectURL(new Blob([bytes], { type: d.mimeType || mime || 'application/octet-stream' }));
         var a = document.createElement('a'); a.href = url; a.download = fn; document.body.appendChild(a); a.click();
         setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 1500);
-        if (window.FP && FP.busyDone) FP.busyDone(); if (window.FP && FP.toast) FP.toast('Téléchargé — ce format ne s’ouvre pas dans l’aperçu intégré.');
+        attente.done('✓ Téléchargé — ce format ne s’ouvre pas dans l’aperçu intégré.');
       })
-      .catch(function (e) { if (window.FP && FP.busyDone) FP.busyDone(); err('Impossible de télécharger : ' + (e.message || e)); });
+      .catch(function (e) { attente.close(); err('Impossible de télécharger : ' + (e.message || e)); });
   };
 
   // MAJ du statut d'un item (durable, erreur visible).

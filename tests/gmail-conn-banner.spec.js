@@ -5,13 +5,13 @@ import path from 'path';
 
 function stubFP(status) {
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const thenable = { order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) };
+  const suite = () => { const q = { then: (a, b) => Promise.resolve({ data: [], count: 0, error: null }).then(a, b) }; ['select', 'or', 'eq', 'order', 'limit', 'range'].forEach((m) => { q[m] = () => q; }); return q; };
   window.FP = {
     esc: esc,
     activeSociete: () => 'PXP',
-    toast() {}, notifyError() {},
+    toast() {}, notifyError() {}, deLaSociete: (q) => q,
     supabase: {
-      from: () => ({ select: () => thenable }),
+      from: suite,
       functions: { invoke: () => Promise.resolve({ data: status }) }
     }
   };
