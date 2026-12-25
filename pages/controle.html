@@ -1680,7 +1680,7 @@
       </div>` : '';
 
     // Diagnostic : explique POURQUOI il y a peu/pas de trouvailles (au lieu d'une page vide muette).
-    // ⚠️ Option C : quand l'affichage vient du RÉSULTAT SERVEUR sans avoir (re)chargé les consos
+    // ⚠️ Quand l'affichage vient d'un résultat DÉJÀ PRÊT, sans avoir (re)lu les consos
     // (_txReady faux), _tx est vide mais ça ne veut PAS dire « aucune conso » → on n'affiche pas le
     // diagnostic conso (il serait faux/alarmant). On ne le calcule que si on a vraiment les consos.
     let diag = '';

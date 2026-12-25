@@ -13,6 +13,7 @@
 // ============================================================
 import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, unlinkSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { Script } from 'node:vm';
 import { dirname, resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { TARGETS, srcHash, HASH_RE } from './min-common.mjs';
@@ -55,12 +56,12 @@ for (const h of htmlFiles()) {
     const type = (attrVal(attrs, 'type') || '').toLowerCase();
     if (!JS_TYPES.has(type)) continue;                              // JSON / speculationrules / template → pas du JS
     if (!body.trim()) continue;
-    const tmp = join(tmpdir(), `pp-inline-${process.pid}-${blk}.${type === 'module' ? 'mjs' : 'js'}`);
-    try { writeFileSync(tmp, body); execSync(`node --check "${tmp}"`, { stdio: 'pipe' }); }
+    const tmp = join(tmpdir(), `pp-inline-${process.pid}-${blk}.mjs`);
+    try { if (type === 'module') { writeFileSync(tmp, body); execSync(`node --check "${tmp}"`, { stdio: 'pipe' }); } else new Script(body); }   // (Script : compile sans exécuter)
     catch (e) {
       const line = txt.slice(0, m.index).split('\n').length;        // n° de ligne du <script> dans le HTML
       errors.push(`Script inline invalide dans ${h.replace(ROOT + '/', '')} (bloc #${blk}, ~ligne ${line}) :\n   ${String(e.stderr || e).split('\n').slice(0, 3).join('\n   ')}`);
-    } finally { try { unlinkSync(tmp); } catch (_) {} }
+    } finally { if (type === 'module') try { unlinkSync(tmp); } catch (_) {} }
   }
 }
 
@@ -324,6 +325,45 @@ try {
   }
 } catch (e) { warn.push('Garde KB assistant non exécuté (' + String(e).slice(0, 80) + ').'); }
 
+// 13) UNE PAGE = UN COMPTE + UNE SOCIÉTÉ : chaque page connectée à la base porte la copie à jour de
+//     scripts/depart-page.inline.js, juste après « pp-build » (sans elle, la page ne sait pas de quelle société elle est).
+try {
+  const { template, estPageApp } = await import('./sync-depart-page.mjs');
+  const tpl = template();
+  for (const h of htmlFiles()) {
+    const txt = readFileSync(h, 'utf8'); if (!estPageApp(txt)) continue;
+    const i = txt.indexOf(tpl), autres = (i < 0 ? '' : txt.slice(0, i)).match(/<script\b/g) || [];
+    if (i < 0 || autres.length > 1) errors.push(`Société de la page : ${h.replace(ROOT + '/', '')} n'a pas la copie à jour de scripts/depart-page.inline.js avant ses autres scripts → lance : node scripts/sync-depart-page.mjs`);
+  }
+} catch (e) { errors.push('Contrôle du script de départ impossible : ' + e.message); }
+
+// 14) ISOLATION DES SOCIÉTÉS dans le code du site (incident « société clonée », 12/2026) :
+//     a) jamais de société « par défaut » (« || 'PXP' ») : société inconnue = rien n'est lu ni écrit ;
+//     b) la société ouverte se demande à FP.activeSociete(), jamais à la mémoire du navigateur (un autre onglet la change) ;
+//     c) une requête DIRECTE sur une table de données nomme sa société (FP.deLaSociete, .eq('societe'…) ou societe dans la
+//        ligne) : le CEO a le droit de tout lire et écrire, la base seule ne l'arrêterait pas.
+//     Exception voulue → « pp-allow:toutes-societes » sur la ligne, avec la raison.
+{
+  const TABLES = 'vehicules|amendes|factures|conducteurs|documents|emprunts|interventions|total_conso|total_conso_tx|ulys_conso|ulys_lignes|km_requests|km_qr|qr_scans|gmail_a_verifier|edl_signatures|declarations_conducteur|controle_findings|settings_items|driver_absences|vehicle_assignments|lease_contracts|lease_overrides|ia_usage|google_api_usage|audit_log|onboarding_events|email_log';
+  const DIRECT = new RegExp("(?<!storage)\\.from\\(\\s*'(" + TABLES + ")'\\s*\\)", 'g'), DEFAUT = /(\|\||\?\?|\?[^?:'"`\n]{0,60}:)\s*['"`]PXP['"`]/, NOYAU = /supabase-client\.js$/;
+  const jsDir = join(ROOT, 'assets/js'), fichiers = htmlFiles().concat(readdirSync(jsDir).filter((f) => f.endsWith('.js') && !f.endsWith('.min.js')).map((f) => join(jsDir, f)));
+  for (const f of fichiers) {
+    const txt = readFileSync(f, 'utf8'), nom = f.replace(ROOT + '/', ''), corps = txt.replace(/<script>\/\* pp-depart [\s\S]*?<\/script>/, (m) => m.replace(/[^\n]/g, ' '));
+    const L = corps.split('\n'), ligne = (i) => corps.slice(0, i).split('\n').length;
+    L.forEach((l, i) => {
+      if (/^\s*(\/\/|\*|<!--)/.test(l) || /pp-allow:toutes-societes/.test(l)) return;
+      if (DEFAUT.test(l)) errors.push(`Société par défaut interdite dans ${nom}:${i + 1} (« PXP » de secours) : société inconnue = ne rien lire ni écrire.`);
+      if (!NOYAU.test(f) && /(local|session)Storage\.getItem\(\s*['"]fp_societe['"]/.test(l)) errors.push(`${nom}:${i + 1} lit la société dans la mémoire du navigateur (un autre onglet la change) → FP.activeSociete().`);
+    });
+    if (NOYAU.test(f)) continue;
+    for (const m of corps.matchAll(DIRECT)) {
+      const i = m.index, suite = corps.slice(i, i + 700).split(/;\s*(?:\n|\})/)[0], avant = corps.slice(Math.max(0, i - 90), i), ajout = /\.(insert|upsert)\(/.test(suite.slice(0, 120));
+      if (/deLaSociete\([^;]*$/.test(avant) || /\.eq\(\s*'societe'/.test(suite) || (ajout && /\bsociete\b/.test(corps.slice(Math.max(0, i - 1600), i) + suite)) || /pp-allow:toutes-societes/.test(L[ligne(i) - 1])) continue;
+      errors.push(`Requête sans société dans ${nom}:${ligne(i)} (table « ${m[1]} ») → FP.deLaSociete(requête), FP.selectAllPaged ou FP.persist.`);
+    }
+  }
+}
+
 // -- rapport --
 if (warn.length) for (const w of warn) console.log(`⚠️  ${w}`);
 if (errors.length) {
@@ -332,4 +372,4 @@ if (errors.length) {
   console.error('\nCorrige avant de déployer.');
   process.exit(1);
 }
-console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, data.js vide, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro).');
+console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, data.js vide, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro, isolation des sociétés).');

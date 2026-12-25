@@ -2271,7 +2271,6 @@
   // ⚠️ Onglet « Points à vérifier » SUPPRIMÉ de Suivi & alertes (consigne utilisateur : Contrôle centralise
   // toutes les anomalies de conso — carte carburant, congé, après-départ). Voir pages/controle.html.
 
-  // Bouton « Compléter depuis les cartes grises » : remplit les champs VIDES depuis FP.CG_DATA.
   document.getElementById('suivi-complet').addEventListener('click', async (e) => {
     // « Remplir en rafale » → enchaîne toutes les infos manquantes remplissables
     if (e.target.closest('#raf-start')) { e.preventDefault(); openRaf(); return; }

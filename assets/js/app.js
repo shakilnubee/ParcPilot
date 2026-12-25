@@ -1487,7 +1487,7 @@ FP.releveKm = (function () {
     apercu.forEach(a => { ac[a.etat] = (ac[a.etat] || 0) + 1; });
     const prochaineMs = (KC && KC.prochaineCollecte) ? KC.prochaineCollecte() : null;
     const startMs = (KC && KC.collecteStart) ? KC.collecteStart() : null;
-    const fmtMs = (ms) => { try { return FP.date(new Date(ms).toISOString().slice(0, 10)); } catch (e) { return '—'; } };
+    const fmtMs = (ms) => (ms ? new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');   // jour LOCAL (minuit à Paris = la veille en UTC)
     const AC_META = {
       demande:         { label: '1re demande',      ico: 'mail',            c: '#2563EB', bg: 'rgba(37,99,235,.10)' },
       relance:         { label: 'Relance prévue',   ico: 'bell-ring',       c: '#C2410C', bg: 'rgba(194,65,12,.12)' },
@@ -1663,7 +1663,7 @@ FP.releveKm = (function () {
       </style>
       <div class="rk-wrap">
         <div class="rk-tiles">
-          ${tile(okPct + '%', 'Flotte à jour', 'linear-gradient(135deg,#0B1220,#1E293B)', '#22C55E')}
+          ${tile(rows.length ? okPct + '%' : '—', 'Flotte à jour', 'linear-gradient(135deg,#0B1220,#1E293B)', '#22C55E')}
           ${tile(cnt.ajour, 'Relevés à jour', 'linear-gradient(135deg,#064E3B,#0F766E)', '#34D399')}
           ${tile(cnt.attente, 'En attente de réponse', 'linear-gradient(135deg,#7C2D12,#B45309)', '#FBBF24')}
           ${tile(manquants, 'Manquants / à relancer', 'linear-gradient(135deg,#7F1D1D,#9F1239)', '#FB7185')}
@@ -1678,7 +1678,7 @@ FP.releveKm = (function () {
             <button class="rk-btn" id="rk-save"><i data-lucide="check" class="w-4 h-4"></i> Enregistrer</button>
             <span id="rk-save-st" style="font-size:.8rem;color:var(--fp-muted)"></span>
           </div>
-          ${KC && KC.prochaineCollecte ? `<p style="font-size:.82rem;margin:12px 0 0;padding:9px 12px;border-radius:10px;background:rgba(37,99,235,.08);color:var(--fp-primary)"><i data-lucide="calendar-clock" class="w-4 h-4" style="display:inline;vertical-align:-2px;color:var(--fp-accent)"></i> <b>Prochaine collecte :</b> ${(function(){try{return FP.date(new Date(KC.prochaineCollecte()).toISOString().slice(0,10));}catch(e){return '—';}})()} — ce jour-là, <b>tous les véhicules suivis</b> avec un conducteur joignable reçoivent une demande de relevé, puis une <b>relance à J+${relance}</b> pour ceux qui ne répondent pas.</p>` : ''}
+          <p style="font-size:.82rem;margin:12px 0 0;padding:9px 12px;border-radius:10px;background:rgba(37,99,235,.08);color:var(--fp-primary)"><i data-lucide="calendar-clock" class="w-4 h-4" style="display:inline;vertical-align:-2px;color:var(--fp-accent)"></i> ${prochaineMs ? `<b>Prochaine collecte :</b> ${fmtMs(prochaineMs)} — ce jour-là, <b>tous les véhicules suivis</b> avec un conducteur joignable reçoivent une demande de relevé, puis une <b>relance à J+${relance}</b> pour ceux qui ne répondent pas.` : '<b>Collecte automatique désactivée</b> : aucun e-mail ne part. Choisis une date « Collecte active à partir du… » pour la lancer.'}</p>
           <p style="font-size:.78rem;color:var(--fp-muted);margin:10px 0 0">Synchronisé sur tous tes appareils. <b>« Un relevé reste valable X jours »</b> = un véhicule est « à jour » tant qu'il a donné son km il y a moins de X jours ; passé ce délai il repasse « à faire ». <b>C'est une durée de validité, pas un « tout le monde doit répondre »</b> : plus le nombre est grand, plus les véhicules restent « à jour » longtemps. 👉 Pour <b>forcer TOUTE la flotte à redonner son km</b>, mets la <b>date du jour</b> dans « Tout le monde redonne son km à partir du… » : tous ceux qui n'ont pas donné leur km depuis cette date repassent « à faire ». La <b>relance auto par mail</b> renvoie tout seul la demande à ceux qui ne répondent pas au bout du délai. Réglages aussi dans Paramètres → Configuration.</p>
         </div>
         ${apercuCard}
@@ -4667,17 +4667,9 @@ FP.MASSE_CG = {
 };
 FP.masseCG = (v) => { try { const m = FP._mapGetImmat(FP.MASSE_CG, v && v.immat); return Number.isFinite(m) ? m : null; } catch (e) { return null; } };
 
-// Données lues dans les cartes grises Drive (par immat) pour PRÉ-REMPLIR les champs vides des fiches
-// via le bouton « Compléter depuis les cartes grises » (onglet À compléter). Champs NON personnels
-// uniquement (co2, puissance fiscale, dates, carburant) — ⚠️ JAMAIS le VIN (RGPD, repo public).
-// L'application se fait côté client (session connectée) sur les champs VIDES seulement.
-FP.CG_DATA = {
-  // rempli au fil des lectures de cartes grises — { 'AA-123-BC': { co2, puissanceFiscale, dateMiseEnCirculation, prochainCT, carburant } }
-};
-// Accès TOLÉRANT au format de plaque pour les maps de RÉFÉRENCE keyées par immat (CG_DATA, MASSE_CG…) :
+// Accès TOLÉRANT au format de plaque pour les maps de RÉFÉRENCE keyées par immat (MASSE_CG…) :
 // on tente la clé exacte puis un rapprochement NORMALISÉ (min/maj, tirets, espaces = pareil).
 FP._mapGetImmat = (map, immat) => { if (!map) return undefined; if (map[immat] != null) return map[immat]; const k = FP.normImmat(immat); if (!k) return undefined; for (const key in map) { if (FP.normImmat(key) === k) return map[key]; } return undefined; };
-FP.cgForImmat = (immat) => FP._mapGetImmat(FP.CG_DATA, immat);
 
 // IMPORTANT — partage d'un SEUL objet FP.
 // supabase-client.js (chargé AVANT app.js) a déjà posé FP.supabase / FP.db / FP.auth
@@ -5371,6 +5363,14 @@ FP.conducteurs = {
     const matches = list.filter(c => FP.normPrenom(c.name || c.prenom || c.key) === k);
     return matches.length === 1 ? matches[0] : null;
   },
+  // LA MÊME PERSONNE ? À utiliser dès qu'on va ÉCRIRE sur sa fiche (permis, pièce d'identité, e-mail, document) ou en créer
+  // une : `find` se contente d'un prénom unique, et le permis de « Zoé B » allait sur la fiche de « Zoé A ». Ici, un nom de
+  // famille DIFFÉRENT = une autre personne → null. (Nom absent ou abrégé d'un côté : le prénom suffit, comme avant.)
+  memePersonne(name) {
+    const c = this.find(name); if (!c) return null;
+    const voulu = FP.normNomComplet(name), fiche = FP.normNomComplet([c.prenom || c.name || c.key, c.nom].filter(Boolean).join(' '));
+    return fiche.startsWith(voulu) || voulu.startsWith(fiche) ? c : null;
+  },
   async create(info) {
     info = info || {};
     // Garde-fou multi-sociétés : pas de création en vue « Toutes les sociétés ».
@@ -5521,8 +5521,10 @@ FP.kmCollecte = {
     } catch (e) {}
     return d.getTime();
   },
-  // Prochaine date de collecte (ms), strictement après aujourd'hui.
+  // Prochaine date de collecte (ms), strictement après aujourd'hui. null = collecte pas activée (aucune date de début :
+  // la fonction serveur km-relance n'envoie rien).
   prochaineCollecte(ref) {
+    if (!(FP.notifCfg ? FP.notifCfg() : {}).releveKmDebut) return null;
     const now = ref ? new Date(ref) : new Date();
     const j = this._jourCollecte();
     let d = new Date(now.getFullYear(), now.getMonth(), j, 0, 0, 0, 0);
@@ -5689,7 +5691,7 @@ FP.kmCollecte = {
       const { error } = await FP.supabase.from('km_requests').insert(row); if (error) throw error;
       // Met à jour la fiche via l'écrivain CANONIQUE (le gestionnaire fait autorité → force = correction
       // à la hausse OU à la baisse, en recalant kmDernierReleve pour que la baisse ne soit pas annulée).
-      try { if (FP.setVehKm) FP.setVehKm(v, km, { force: true }); else { const { error: e2 } = await FP.supabase.from('vehicules').update({ km }).eq('id', v.id); if (!e2) v.km = km; } } catch (e) {}
+      FP.setVehKm(v, km, { force: true });
       try { if (Array.isArray(this._cache)) this._cache.unshift(row); this._byVeh[v.id] = row; } catch (e) {}
       this._reconcileKmDates();
       return { ok: true, km };
@@ -5707,7 +5709,8 @@ FP.kmCollecte = {
       // ⚠️ limit(1) sans maybeSingle : maybeSingle LÈVE une erreur si un véhicule a >1 jeton km_qr
       //    (doublon) → l'insert suivant échouait sur la contrainte et le QR était « raté ». On prend
       //    simplement le 1er jeton existant.
-      const { data: exRows } = await FP.supabase.from('km_qr').select('token').eq('vehicule_id', v.id).limit(1);
+      const { data: exRows, error: e1 } = await FP.deLaSociete(FP.supabase.from('km_qr').select('token').eq('vehicule_id', v.id)).limit(1);
+      if (e1) throw e1;                                   // lecture ratée ≠ « pas encore de QR »
       const ex = Array.isArray(exRows) ? exRows[0] : exRows;
       if (ex && ex.token) { this._qrByVeh[v.id] = ex.token; return { ok: true, url: this.BASE + '?q=' + ex.token }; }
       // 2) sinon on le crée
@@ -8490,7 +8493,7 @@ FP.newConducteurModal = function (prefillName) {
       const info = { prenom: g('fp-nc-prenom').value.trim(), nom: g('fp-nc-nom').value.trim(), tel: g('fp-nc-tel').value.trim(), email: g('fp-nc-email').value.trim(), permisNumero: g('fp-nc-permis').value.trim() };
       if (!info.prenom && !info.nom) { alert('Indique au moins un prénom ou un nom.'); return; }
       // Anti-doublon : si un conducteur du même nom existe déjà, on le réutilise.
-      const exist = FP.conducteurs.find((info.prenom + ' ' + info.nom).trim() || info.prenom);
+      const exist = FP.conducteurs.memePersonne((info.prenom + ' ' + info.nom).trim());
       if (exist) { done(exist); return; }
       FP.conducteurs.create(info).then(c => done(c));
     };
@@ -8523,7 +8526,7 @@ FP.conducteurPicker = function (input, opts) {
     function open(q) {
       const nq = norm(q);
       const list = FP.conducteurs.list().filter(c => FP.searchMatch ? FP.searchMatch(FP.conducteurs.displayName(c), q) : (!nq || norm(FP.conducteurs.displayName(c)).includes(nq))).slice(0, 40);
-      const exact = FP.conducteurs.find(q);
+      const exact = FP.conducteurs.memePersonne(q);
       let html = list.map(c => `<div class="fp-cp-it" data-k="${esc(c.key)}" style="padding:.5rem .7rem;cursor:pointer">${esc(FP.conducteurs.displayName(c))}</div>`).join('');
       if (q && q.trim() && !exact) {
         html = `<div class="fp-cp-new" style="padding:.55rem .7rem;cursor:pointer;font-weight:700;color:var(--fp-accent,#F97316);border-bottom:1px solid var(--fp-border,#E3E8F0)">➕ Créer « ${esc(q.trim())} »</div>` + html;
@@ -8540,7 +8543,7 @@ FP.conducteurPicker = function (input, opts) {
       if (e.key === 'Enter') {
         // Entrée sur un nom qui n'existe pas → proposer la création.
         const v = input.value.trim(); if (!v) return;
-        if (!FP.conducteurs.find(v)) { e.preventDefault(); close(); createFrom(v); }
+        if (!FP.conducteurs.memePersonne(v)) { e.preventDefault(); close(); createFrom(v); }
       } else if (e.key === 'Escape') { close(); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { open(input.value); } // activation clavier
     });
@@ -10129,9 +10132,9 @@ FP.qrScans = {
   async recent(vehId, limit) {
     if (!vehId || !(FP.supabase && FP.supabase.from)) return [];
     try {
-      const { data, error } = await FP.supabase.from('qr_scans')
+      const { data, error } = await FP.deLaSociete(FP.supabase.from('qr_scans')
         .select('scanned_at,mode,plaque')
-        .eq('vehicule_id', vehId)
+        .eq('vehicule_id', vehId))
         .order('scanned_at', { ascending: false })
         .limit(limit || 12);
       if (error) return [];
@@ -21180,7 +21183,7 @@ FP.trash = {
     for (const { url, ref } of refs) {
       const nom = url.split(/[?#]/)[0].split('/').pop();
       if (ailleurs.includes(nom) || ailleurs.includes(ref.path)) continue;
-      const d = await FP.supabase.from('documents').select('id').ilike('url', '%' + nom + '%').limit(1);
+      const d = await FP.supabase.from('documents').select('id').ilike('url', '%' + nom + '%').limit(1);   // pp-allow:toutes-societes (le fichier sert-il encore à QUELQU'UN ?)
       if (d.error) throw d.error;
       if (d.data && d.data.length) continue;
       const r = await FP.supabase.storage.from(ref.bucket).remove([ref.path]);
@@ -28933,10 +28936,7 @@ FP.releveKmInbox = (function () {
   async function setStatut(id, statut) {
     const row = _rows.find(d => d.id === id); if (row) row.statut = statut;
     render(); if (FP.refreshDeclCondBadge) FP.refreshDeclCondBadge();
-    try {
-      if (FP.persist && FP.persist.update) await FP.persist.update('declarations_conducteur', id, { statut });
-      else { const r = await FP.supabase.from('declarations_conducteur').update({ statut }).eq('id', id); if (r && r.error) throw r.error; }
-    } catch (e) { if (FP.notifyError) FP.notifyError('Statut non enregistré — vérifie la connexion et réessaie'); }
+    await FP.persist.update('declarations_conducteur', id, { statut });
   }
   return {
     async mount(box) {
@@ -30795,7 +30795,7 @@ FP.injectTour = (force) => {
     const KEY = 'fp_tour_v1_done';
     if (!force) {
       if (!/dashboard/i.test(location.pathname)) return;
-      if (localStorage.getItem(KEY) === '1') return;
+      if (localStorage.getItem(KEY) === '1' || FP.isSuperAdmin()) return;      // (le CEO entre chez un client : pas pour lui)
       // ⚠️ Le tour est réservé à un compte NEUF. Un compte qui a déjà des véhicules = utilisateur établi →
       // on ne l'affiche JAMAIS (évite aussi qu'il surgisse pendant la fenêtre de chargement, où le compte
       // paraît vide un instant). Le déclencheur (plus bas) n'appelle de toute façon ceci qu'après fp:data-ready.

@@ -96,6 +96,9 @@ function langFromRaw(raw: unknown): "fr" | "en" {
   if (!v) return "fr";
   return (v === "fr" || v === "francais" || v === "français" || v === "french") ? "fr" : "en";
 }
+// Clé d'une fiche conducteur telle que l'application la connaît. Pour une société autre que PXP, la base la range sous
+// « clé@société » (un identifiant est unique dans toute la base) ; les réglages (langue…), eux, gardent la clé seule.
+const cleSeule = (k: unknown, soc: string) => { const s = String(k || ""), x = "@" + soc; return s.endsWith(x) ? s.slice(0, -x.length) : s; };
 function resolveCondLang(chauffeur: string, list: any[], data: any): "fr" | "en" {
   try {
     const nm = String(chauffeur || "").trim(); if (!nm) return "fr";
@@ -105,7 +108,7 @@ function resolveCondLang(chauffeur: string, list: any[], data: any): "fr" | "en"
     const direct = c && String(c.langue || "").trim();
     if (direct) return langFromRaw(direct);
     const map = (data && data.condLangues && typeof data.condLangues === "object") ? data.condLangues : {};
-    const key = c && c.key;
+    const key = c && cleSeule(c.key, String(c.societe || ""));
     return langFromRaw(key ? map[key] : "");
   } catch (_) { return "fr"; }
 }

@@ -416,7 +416,7 @@
       const prenom = g('prenom') || '', nom = g('nom') || '';
       const name = [prenom, nom].filter(Boolean).join(' ').trim() || nom || prenom;
       if (!name) throw new Error("Nom du conducteur manquant.");
-      const cond = FP.conducteurs.find(name) || await FP.conducteurs.create({ name, prenom, nom });
+      const cond = FP.conducteurs.memePersonne(name) || await FP.conducteurs.create({ name, prenom, nom });
       // Champs additionnels du permis / de la pièce d'identité — ne remplir que les cases vides
       // (colonnes réelles : permisNumero, permisType, permisObtention, permisExpiration, dateNaissance).
       const patch = {};

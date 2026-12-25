@@ -157,6 +157,9 @@ async function signUrl(db: ReturnType<typeof createClient>, url: string) {
   } catch { return url; }
 }
 
+// Clé d'une fiche conducteur telle que l'application la connaît. Pour une société autre que PXP, la base la range sous
+// « clé@société » (un identifiant est unique dans toute la base) ; les réglages (langue…), eux, gardent la clé seule.
+const cleSeule = (k: unknown, soc: string) => { const s = String(k || ""), x = "@" + soc; return s.endsWith(x) ? s.slice(0, -x.length) : s; };
 // Conducteur (prénom / nom / poste) rattaché au véhicule, retrouvé par le nom « chauffeur » du véhicule.
 function _norm(s: string) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, ""); }
 async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: string, societe: string) {
@@ -182,7 +185,7 @@ async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: str
   let prenom = String(hit.prenom || ""), nom = String(hit.nom || "");
   const full = String(hit.name || "").trim();
   if (!prenom && !nom && full) { const parts = full.split(/\s+/); prenom = parts[0] || ""; nom = parts.slice(1).join(" "); }
-  return { prenom, nom, poste: String(hit.poste || ""), name: full || (prenom + " " + nom).trim(), key: String(hit.key || ""), tel: String(hit.tel || "") };
+  return { prenom, nom, poste: String(hit.poste || ""), name: full || (prenom + " " + nom).trim(), key: cleSeule(hit.key, societe), tel: String(hit.tel || "") };
 }
 
 // ⚠️ Masses en service (champ G, kg) lues sur les cartes grises de la flotte — MÊME source que
@@ -397,7 +400,7 @@ async function condLangueDe(db: ReturnType<typeof createClient>, societe: string
     ? (st.data as Record<string, Record<string, unknown>>).condLangues : {};
   const key = _norm(name);
   const hit = (cs || []).find((c: Record<string, unknown>) => _norm(String(c.prenom || "") + String(c.nom || "")) === key || _norm(String(c.name || "")) === key);
-  const ck = hit && (hit as Record<string, unknown>).key;
+  const ck = hit && cleSeule((hit as Record<string, unknown>).key, soc);
   const lv = ck ? String((map as Record<string, unknown>)[ck as string] || "").toLowerCase() : "";
   return (lv === "en" || lv === "english" || lv === "anglais") ? "en" : "fr";
 }
