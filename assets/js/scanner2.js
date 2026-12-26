@@ -22,10 +22,10 @@
 
   // ---- Étape 1 : détection du type ----
   const DETECT_PROMPT = J([
-    "Identifie le TYPE de ce document de gestion de flotte. Ne l'extrais pas encore.",
+    "Identifie le TYPE de ce document de gestion de flotte. Ne l'extrais pas encore. Le document peut etre en francais, allemand, anglais, espagnol ou italien.",
     "Renvoie UNIQUEMENT un JSON : { \"type_document\":\"<cle>\", \"sous_type\":\"\", \"nombre_pages\":0, \"nombre_documents_detectes\":1, \"qualite_document\":\"bonne|moyenne|insuffisante\", \"langue\":\"fr\", \"confiance\":\"eleve|moyen|faible\" }.",
-    "Cles possibles pour type_document : certificat_immatriculation, permis_conduire, carte_identite, contrat_location, attestation_assurance, controle_technique, facture_entretien, facture_carburant, facture_ulys, facture_achat, sinistre, etat_des_lieux, avis_contravention, forfait_post_stationnement, document_inconnu.",
-    "Indices : 'Certificat d'immatriculation'/champs A B C D E = certificat_immatriculation ; 'Permis de conduire'/categories B = permis_conduire ; \"Carte nationale d'identite\"/CNI/passeport = carte_identite ; 'Location Longue Duree'/LLD/loyer/loueur = contrat_location ; 'Attestation d'assurance'/police/garanties = attestation_assurance ; 'Controle technique'/PV/defaillances = controle_technique ; 'Avis de contravention'/'amende'/telepaiement = avis_contravention ; 'Forfait Post-Stationnement'/FPS = forfait_post_stationnement ; facture/devis d'entretien-reparation-garage = facture_entretien ; facture TotalEnergies/carburant/gazole/pleins/carte carburant = facture_carburant ; facture de peages Ulys/VINCI Autoroutes/badge de teleage = facture_ulys ; constat amiable/declaration de sinistre/accident = sinistre ; etat des lieux/proces-verbal de restitution/remise du vehicule = etat_des_lieux ; autre facture ou achat = facture_achat."
+    "Cles possibles pour type_document : certificat_immatriculation, permis_conduire, carte_identite, contrat_location, attestation_assurance, contrat_assurance, avis_echeance_assurance, facture_assurance, controle_technique, facture_entretien, devis, facture_carburant, facture_ulys, facture_achat, sinistre, rapport_expertise, prise_en_charge, etat_des_lieux, avis_contravention, forfait_post_stationnement, document_inconnu.",
+    "Indices : 'Certificat d'immatriculation'/champs A B C D E = certificat_immatriculation ; 'Permis de conduire'/categories B = permis_conduire ; \"Carte nationale d'identite\"/CNI/passeport = carte_identite ; 'Location Longue Duree'/LLD/loyer/loueur = contrat_location ; 'Attestation d'assurance'/carte verte/Internationale Versicherungskarte/Certificate of motor insurance = attestation_assurance ; conditions particulieres/police/Versicherungsschein/Policy schedule/poliza/polizza = contrat_assurance ; avis d'echeance ou appel de prime = avis_echeance_assurance ; facture ou quittance d'une compagnie d'assurance/Beitragsrechnung/insurance invoice = facture_assurance ; 'Controle technique'/PV/defaillances = controle_technique ; 'Avis de contravention'/'amende'/telepaiement = avis_contravention ; 'Forfait Post-Stationnement'/FPS = forfait_post_stationnement ; facture d'entretien-reparation-garage = facture_entretien ; devis/Kostenvoranschlag/quotation/presupuesto/preventivo = devis ; facture TotalEnergies/carburant/gazole/pleins/carte carburant = facture_carburant ; facture de peages Ulys/VINCI Autoroutes/badge de teleage = facture_ulys ; constat amiable/declaration de sinistre/accident = sinistre (un contrat, une carte verte ou une facture d'assurance n'est JAMAIS un sinistre, meme s'il dit quoi faire en cas de sinistre) ; rapport d'expertise/Gutachten = rapport_expertise ; accord de prise en charge d'une reparation = prise_en_charge ; etat des lieux/proces-verbal de restitution/remise du vehicule = etat_des_lieux ; autre facture ou achat = facture_achat."
   ]);
 
   // ---- Étape 2 : SCHÉMAS d'extraction par type (Phase 1 = 7 types) ----
@@ -54,6 +54,14 @@
       ["assureur", "Assureur"], ["souscripteur", "Souscripteur"], ["numeroPolice", "N° de police / contrat"], ["immat", "Immatriculation"],
       ["vin", "VIN"], ["dateDebut", "Debut de validite"], ["dateFin", "Fin de validite / echeance"],
       ["garanties", "Garanties"], ["franchises", "Franchises (dommages/vol/bris de glace)"], ["numeroAssistance", "N° d'assistance"]
+    ]},
+    contrat_assurance: { label: "Contrat d'assurance", cible: "documents", champs: [
+      ["assureur", "Assureur"], ["souscripteur", "Souscripteur"], ["numeroPolice", "N° de police / contrat"], ["immat", "Immatriculation"], ["vin", "VIN"],
+      ["dateDebut", "Date d'effet"], ["dateFin", "Date de fin / echeance"], ["prime", "Prime ANNUELLE TTC (jamais la franchise)"]
+    ]},
+    facture_assurance: { label: "Facture d'assurance", cible: "factures", factureType: "assurance", champs: [
+      ["numero", "N° de facture"], ["date", "Date d'emission"], ["fournisseur", "Assureur (emetteur, PAS le client)"], ["numeroPolice", "N° de police / contrat"], ["immat", "Immatriculation"], ["vin", "VIN"],
+      ["montantHT", "Total HT (hors taxe d'assurance)"], ["montantTVA", "Taxe d'assurance"], ["montantTTC", "Total TTC a payer"], ["dateDebut", "Debut de la periode facturee"], ["dateFin", "Fin de la periode facturee"]
     ]},
     controle_technique: { label: "Contrôle technique", cible: "vehicules", champs: [
       ["numeroPV", "N° de PV"], ["date", "Date du controle"], ["centre", "Centre"], ["immat", "Immatriculation"], ["vin", "VIN"],
@@ -104,7 +112,7 @@
     ]}
   };
   // Alias renvoyés parfois par la détection.
-  const TYPE_ALIAS = { "carte_grise": "certificat_immatriculation", "carte-grise": "certificat_immatriculation", "amende_forfaitaire_majoree": "avis_contravention", "document_antai": "avis_contravention", "contrat_leasing": "contrat_location", "releve_information_assurance": "attestation_assurance", "devis_reparation": "facture_entretien", "facture_fournisseur": "facture_entretien",
+  const TYPE_ALIAS = { "carte_grise": "certificat_immatriculation", "carte-grise": "certificat_immatriculation", "amende_forfaitaire_majoree": "avis_contravention", "document_antai": "avis_contravention", "contrat_leasing": "contrat_location", "releve_information_assurance": "attestation_assurance", "avis_echeance_assurance": "contrat_assurance", "avenant_assurance": "contrat_assurance", "devis_reparation": "facture_entretien", "devis": "facture_entretien", "facture_fournisseur": "facture_entretien",
     "carte-identite": "carte_identite", "cni": "carte_identite", "passeport": "carte_identite",
     "facture_total": "facture_carburant", "facture-total": "facture_carburant", "carburant": "facture_carburant", "totalenergies": "facture_carburant",
     "facture-ulys": "facture_ulys", "ulys": "facture_ulys", "peage": "facture_ulys",
@@ -168,7 +176,8 @@
   // ---- helpers de lecture des champs renvoyés ----
   function champ(model, key) { try { return (model.champs || []).find(c => c && c.champ === key) || null; } catch (e) { return null; } }
   function val(model, key) { const c = champ(model, key); return c ? (c.valeur_normalisee != null && c.valeur_normalisee !== '' ? c.valeur_normalisee : c.valeur_originale) : null; }
-  function num(v) { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(/[\s€]/g, '').replace(',', '.')); return isFinite(n) ? n : null; }
+  // « 1428.00 » (déjà normalisé) est lu tel quel ; « 1.428,00 » ou « 1 428,00 € » passe par la lecture commune des montants.
+  function num(v) { if (v == null || v === '') return null; const s = String(v).trim(); return FP.montantLu && !/^-?\d+(\.\d+)?$/.test(s) ? FP.montantLu(s) : ((n) => (isFinite(n) ? n : null))(parseFloat(s.replace(/[\s€]/g, '').replace(',', '.'))); }
   function intv(v) { const n = num(v); return n == null ? null : Math.round(n); }
 
   // ---- Étape 3 : contrôle de cohérence (100% côté site, sans IA) ----
@@ -234,17 +243,24 @@
       // type non couvert : on tente une extraction "facture / achat" générique (neutre).
       type = 'facture_achat';
     }
-    onStep && onStep('extract', { type, label: (schemaFor(type) || {}).label });
-    const prompt = buildExtractPrompt(type);
-    // Extraction verbeuse (provenance/confiance par champ) → autoriser plus de jetons pour ne pas tronquer le JSON.
-    let model = await FP.scanIA(file, type, prompt, { maxTokens: 4096 });
-    if (!model || typeof model !== 'object') model = { champs: [] };
-    model.type_document = type;
+    const model = await FP2.lire(file, type, onStep);
     model.sous_type = (det && det.sous_type) || model.sous_type || '';
     if (!model.qualite_document && det && det.qualite_document) model.qualite_document = det.qualite_document;
+    return model;
+  };
+  // Type seul (étape 1) → { type (clé du scanner, '' si la lecture a échoué), confiance, langue, pages }.
+  FP2.detecter = async (file) => { const lu = await FP.scanIA(file, 'detect', DETECT_PROMPT), d = lu || {}; return { echec: !lu, type: d.type_document || d.type || '', confiance: d.confiance || 'moyen', langue: d.langue || '', pages: Number(d.nombre_pages) || 0 }; };
+  // Champs d'un document dont le type est connu (étapes 2 et 3).
+  FP2.lire = async function (file, type, onStep) {
+    type = normType(type); const sc = schemaFor(type);
+    onStep && onStep('extract', { type, label: (sc || {}).label });
+    // Extraction verbeuse (provenance/confiance par champ) → autoriser plus de jetons pour ne pas tronquer le JSON.
+    let model = await FP.scanIA(file, type, buildExtractPrompt(type), { maxTokens: 4096 });
+    if (!model || typeof model !== 'object') model = { champs: [], echec: true };
+    model.type_document = type;
     onStep && onStep('coherence');
     model = coherence(model, type);
-    model.cible = (schemaFor(type) || {}).cible || null;
+    model.cible = (sc || {}).cible || null;
     return model;
   };
 
@@ -261,7 +277,15 @@
   async function envoyer(envoi) { if (await envoi === false) throw new Error("la base l'a refusé."); }
 
   // Lit les valeurs éditées depuis l'UI (map champ->valeur) fusionnées avec le modèle.
-  FP2.save = async function (model, edited) {
+  // o (facultatif) : { doublonVu } = l'utilisateur a déjà vu le doublon et veut l'enregistrer quand même ; { conducteur } = clé du conducteur choisi ; { id, champs } = identifiant et champs imposés par l'appelant (facture ou amende reçue par mail) ; { sansDocument } = l'appelant range le
+  // fichier lui-même. Renvoie { table, id, existing, avant, apres } : `avant`/`apres` = champs complétés sur une fiche existante (pour pouvoir annuler).
+  // Ajout refusé par la base = il ne reste rien : ni ligne fantôme à l'écran, ni ajout bloqué qui empêcherait de réessayer.
+  async function ajouter(table, rec) {
+    data[table].push(rec);
+    try { await envoyer(FP.persist.insert(table, rec)); } catch (e) { const i = data[table].indexOf(rec); if (i >= 0) data[table].splice(i, 1); FP.persist.oublierRefus([rec.id]); throw e; }
+  }
+  FP2.save = async function (model, edited, o) {
+    o = o || {};
     const g = k => (edited && Object.prototype.hasOwnProperty.call(edited, k)) ? edited[k] : val(model, k);
     const t = normType(model.type_document);
     const cible = (schemaFor(t) || {}).cible;
@@ -275,7 +299,7 @@
       // ⚠️ RÈGLE : sur un véhicule DÉJÀ existant, on ne fait QUE COMPLÉTER les cases vides — on
       // n'écrase JAMAIS une valeur déjà saisie (sinon un mauvais scan corrompt une fiche existante).
       // Sur un véhicule NEUF, tout est vide → tout est rempli.
-      const setE = (k, v) => { if (v == null || v === '') return; if (!existing || rec[k] == null || rec[k] === '') rec[k] = v; };
+      const setE = (k, v) => { if (v == null || v === '') return; if (!existing || rec[k] == null || rec[k] === '' || rec[k] === '—') rec[k] = v; };
       if (t === 'certificat_immatriculation') {
         setE('marque', g('marque')); setE('modele', g('modele')); setE('version', g('version'));
         setE('vin', g('vin')); setE('co2', num(g('co2')));
@@ -286,7 +310,8 @@
         if (intv(g('masse')) != null) { try { const s = FP.settings.get(); s.vehMasse = s.vehMasse || {}; if (s.vehMasse[rec.id] == null || s.vehMasse[rec.id] === '') { s.vehMasse[rec.id] = intv(g('masse')); FP.settings.save(s); } } catch (e) {} }
       } else if (t === 'controle_technique') {
         // Un CT met légitimement à jour les dates de CT (info plus récente).
-        if (g('date')) rec.dateDernierCT = g('date'); if (g('prochainCT')) rec.prochainCT = g('prochainCT');
+        // …mais un ancien PV retrouvé ne remplace pas un contrôle plus récent.
+        if (!(g('date') && /^\d{4}-/.test(rec.dateDernierCT || '') && rec.dateDernierCT > g('date'))) { if (g('date')) rec.dateDernierCT = g('date'); if (g('prochainCT')) rec.prochainCT = g('prochainCT'); }
         // Le km ne peut que MONTER : on n'écrit que s'il est supérieur au km connu.
         const kmLu = intv(g('km')); if (kmLu != null && (!(Number(rec.km) > 0) || kmLu >= Number(rec.km))) rec.km = kmLu;
       }
@@ -294,16 +319,17 @@
         // ⚠️ SÉCURITÉ DONNÉES : n'envoyer QUE les champs que le scan a réellement changés, pas toute la fiche :
         // le reste a pu être modifié entre-temps sur un autre appareil.
         const patch = {};
-        Object.keys(rec).forEach(k => { if (rec[k] !== existing[k]) patch[k] = rec[k]; });
+        const avant = {};
+        Object.keys(rec).forEach(k => { if (rec[k] !== existing[k]) { patch[k] = rec[k]; avant[k] = existing[k] == null ? null : existing[k]; } });
         Object.assign(existing, patch);
         if (Object.keys(patch).length) await envoyer(FP.persist.update('vehicules', rec.id, patch));
+        target = { table: 'vehicules', id: rec.id, existing: true, avant, apres: patch };
       }
-      else { data.vehicules.push(rec); await envoyer(FP.persist.insert('vehicules', rec)); }
-      target = { table: 'vehicules', id: rec.id, existing: !!existing };
+      else { await ajouter('vehicules', rec); target = { table: 'vehicules', id: rec.id, existing: false }; }
       // ⚠️ RÈGLE (CLAUDE.md) : un CONTRÔLE TECHNIQUE met à jour les dates du véhicule (ci-dessus) ET doit
       // AUSSI apparaître dans la fiche → section « Documents » (table documents, type controle-technique),
       // avec le PDF scanné. Sans ça, le CT scanné ne se retrouvait nulle part dans « les documents ».
-      if (t === 'controle_technique' && model._fileUrl) {
+      if (t === 'controle_technique' && model._fileUrl && !o.sansDocument) {
         try {
           const url = model._fileUrl;
           const driveId = ((String(url).match(/\/d\/([-\w]{20,})/) || [])[1]) || ((String(url).match(/[?&]id=([-\w]{20,})/) || [])[1]) || null;
@@ -333,9 +359,10 @@
         montantHT: num(g('montantHT')), montantTVA: num(g('montantTVA')), montantTTC: num(g('montantTTC')),
         vehiculeImmat: _vehImmat, km: intv(g('km')), description: g('description') || '', type: factureType,
         fileId: model._fileUrl || null };  // PDF scanné rattaché → bouton « Voir » sur la fiche facture
+      Object.assign(rec, o.id ? { id: o.id } : null, o.champs);
       // Anti-doublon central (règle plateforme) : n° + TTC, sinon fournisseur+TTC+date.
-      if (FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('factures', rec, data.factures || []))) return { table: 'factures', id: null, annule: true };
-      data.factures.push(rec); await envoyer(FP.persist.insert('factures', rec));
+      if (!o.doublonVu && FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('factures', rec, data.factures || []))) return { table: 'factures', id: null, annule: true };
+      await ajouter('factures', rec);
       // Propager le km (et dernière révision / pneus) à la fiche véhicule — MÊME helper canonique que
       // la page Factures (km à la hausse uniquement, persiste tout seul). Sans ça, un km lu sur la
       // facture n'arrivait jamais dans la fiche véhicule.
@@ -346,7 +373,7 @@
       // Un sinistre = une facture type 'sinistre' (comme la déclaration QR / la page Sinistres).
       const tiers = [g('tiersPlaque') && ('plaque ' + g('tiersPlaque')), g('tiersAssureur') && ('assureur ' + g('tiersAssureur')), g('tiersNom')].filter(Boolean).join(', ');
       const descFull = [g('circonstances'), g('lieu') ? ('Lieu : ' + g('lieu')) : '', tiers ? ('Tiers : ' + tiers) : ''].filter(Boolean).join(' · ') || 'Sinistre déclaré';
-      const rec = { id: 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), societe: societe(),
+      const rec = { id: o.id || 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), societe: societe(),
         date: g('date') || '', vehiculeImmat: FP.normImmat ? FP.normImmat(g('immat')) : (g('immat') || '').toUpperCase(), description: descFull, type: 'sinistre', montantTTC: num(g('montantTTC')),
         fileId: model._fileUrl || null };  // pièce scannée rattachée → bouton « Voir »
       // Anti-doublon (règle plateforme) : un sinistre n'a ni n° ni fournisseur, donc la règle
@@ -357,7 +384,7 @@
         && (f.date || '') === (rec.date || '')
         && ((rec.montantTTC != null && f.montantTTC != null && Math.abs((+f.montantTTC) - (+rec.montantTTC)) <= 0.02) || String(f.description || '') === String(rec.description || '')));
       if (_dupSin && FP.confirm && !(await FP.confirm('Un sinistre identique semble déjà exister (même véhicule, même date). L\'ajouter quand même ?'))) return { table: 'factures', id: null, annule: true };
-      data.factures.push(rec); await envoyer(FP.persist.insert('factures', rec));
+      await ajouter('factures', rec);
       // Statut de remboursement par défaut = « en attente » (comme l'import sinistre de la page Sinistres)
       // → l'incident est compté dans le suivi « en attente de remboursement » dès sa création.
       try { const s = FP.settings.get(); s.sinistreStatut = (s.sinistreStatut && typeof s.sinistreStatut === 'object') ? s.sinistreStatut : {}; if (!s.sinistreStatut[rec.id]) { s.sinistreStatut[rec.id] = 'attente'; FP.settings.save(s); } } catch (e) {}
@@ -388,22 +415,23 @@
       // Points retirés : lus par l'IA sur l'avis (FPS = 0, ne retire jamais de point). Sans ça, une
       // amende scannée n'alimentait PAS le compteur de points (KPI, colonne, podium conducteur, total flotte).
       const pts = (t === 'forfait_post_stationnement') ? 0 : intv(g('points'));
-      const rec = { id: uid('A'), societe: societe(), numeroAvis: g('numeroAvis') || g('numeroFps') || '',
+      const rec = { id: o.id || uid('A'), societe: societe(), numeroAvis: g('numeroAvis') || g('numeroFps') || '',
         numeroTelepaiement: g('numeroTelepaiement') || '', prenom, date: dateAm, annee: (dateAm || '').slice(0, 4),
         motif: g('motif') || (t === 'forfait_post_stationnement' ? 'Stationnement (FPS)' : ''),
         points: pts, retraitPoints: (Number(pts) || 0) > 0,
         montant, statut: 'à payer', avisUrl: model._fileUrl || null };  // avis scanné rattaché → bouton « Voir » sur la fiche amende
+      Object.assign(rec, o.champs);
       // Anti-doublon central (règle plateforme) : n° d'avis + montant, sinon prénom+date+montant.
-      if (FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('amendes', rec, data.amendes || []))) return { table: 'amendes', id: null, annule: true };
+      if (!o.doublonVu && FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('amendes', rec, data.amendes || []))) return { table: 'amendes', id: null, annule: true };
       // ⚠️ M6 — repli quand le n° d'avis est absent/illisible (FP.dupe ne clé alors sur rien → 2 scans du
       // même avis = 2 amendes). On re-scanne par prénom + date + montant et on DEMANDE avant de doubler.
-      if (!(rec.numeroAvis && rec.numeroAvis.length >= 4)) {
+      if (!o.doublonVu && !(rec.numeroAvis && rec.numeroAvis.length >= 4)) {
         try {
           const dj = (data.amendes || []).find(a => a && (a.prenom || '') === (rec.prenom || '') && (a.date || '') === (rec.date || '') && Math.abs((Number(a.montant) || 0) - (Number(rec.montant) || 0)) < 0.5);
           if (dj) { const okDup = FP.confirm ? await FP.confirm('Une amende identique (même conducteur, date et montant) existe déjà. L\'ajouter quand même ?') : true; if (!okDup) return { table: 'amendes', id: null, annule: true }; }
         } catch (e) {}
       }
-      data.amendes.push(rec); await envoyer(FP.persist.insert('amendes', rec));
+      await ajouter('amendes', rec);
       // Ventilation lue par l'IA → réglages société (pas de colonne DB), pour ne rien perdre.
       try { if (FP.setAmendeMontants) FP.setAmendeMontants(rec.id, { montantMinore: mi, montantForfaitaire: fo, montantMajore: num(g('montantMajore')), dateLimiteMinore: g('dateLimiteMinore') || g('dateLimite') || '', dateLimiteForfaitaire: g('dateLimiteForfaitaire') || '' }); } catch (e) {}
       target = { table: 'amendes', id: rec.id };
@@ -415,12 +443,13 @@
       // clé, l'anti-doublon, la société et la persistance), puis on complète les cases VIDES.
       const prenom = g('prenom') || '', nom = g('nom') || '';
       const name = [prenom, nom].filter(Boolean).join(' ').trim() || nom || prenom;
-      if (!name) throw new Error("Nom du conducteur manquant.");
-      const cond = FP.conducteurs.memePersonne(name) || await FP.conducteurs.create({ name, prenom, nom });
+      const choisi = o.conducteur && (data.conducteurs || []).find(c => c && c.key === o.conducteur);
+      if (!name && !choisi) throw new Error("Nom du conducteur manquant.");
+      const cond = choisi || FP.conducteurs.memePersonne(name) || await FP.conducteurs.create({ name, prenom, nom });
       // Champs additionnels du permis / de la pièce d'identité — ne remplir que les cases vides
       // (colonnes réelles : permisNumero, permisType, permisObtention, permisExpiration, dateNaissance).
-      const patch = {};
-      const setIfEmpty = (k, v) => { if (v == null || v === '') return; if (cond[k] == null || cond[k] === '') patch[k] = v; };
+      const patch = {}, avant = {};
+      const setIfEmpty = (k, v) => { if (v == null || v === '') return; if (cond[k] == null || cond[k] === '') { patch[k] = v; avant[k] = null; } };
       if (t === 'permis_conduire') {
         setIfEmpty('permisNumero', g('numeroPermis')); setIfEmpty('permisObtention', g('dateDelivrance'));
         setIfEmpty('permisExpiration', g('dateExpirationTitre'));
@@ -433,7 +462,7 @@
         if (cni) setIfEmpty('note', cni);
       }
       if (Object.keys(patch).length) { Object.assign(cond, patch); await envoyer(FP.persist.update('conducteurs', cond.key, patch)); }
-      target = { table: 'conducteurs', id: cond.key };
+      target = { table: 'conducteurs', id: cond.key, existing: true, avant, apres: patch };
     }
     else if (cible === 'leasing') {
       const rec = { conducteur: '', immat: (g('immat') || '').toUpperCase(), marque: g('marque') || '', modele: g('modele') || '',

@@ -59,6 +59,16 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 - **PXP** : 1 poids et 6 forfaits (date de début, prix du km en plus) recopiés du code vers ses réglages, uniquement dans des cases vides. Plus aucune donnée de véhicule n'est écrite dans le code du site, et `check-bugs` refuse désormais toute plaque, sans exception.
 - **Copies de sauvegarde** : schéma `archives` de la base, inaccessible depuis le site. À supprimer quand tout est confirmé.
 
+### 26/12/2026 — « À vérifier (mails) » : pièces jointes et bouton « Retirer » 🟡 (PR ouverte, à valider avant mise en ligne)
+- **Besoin** : un contrat et une facture d'assurance reçus d'un assureur allemand étaient classés « sinistre » et ne pouvaient pas être rangés au bon endroit ; « Retirer » n'empêchait pas les mêmes mails de revenir.
+- **Causes** : le tri ne lisait que le français ; « en cas de sinistre » (présent dans tout contrat) valait sinistre ; une plaque pouvait être trouvée dans un numéro de fichier ; l'action dépendait du mail et non de chaque pièce ; six rubriques seulement, écrites en dur ; un choix manuel n'était pas compris par l'écran suivant.
+- **Fait** : une fenêtre unique « Traiter les pièces jointes » (`assets/js/gmail-pieces.js`), une carte par document, lecture en 5 langues (`assets/js/lecture-document.js`), choix manuel toujours prioritaire, destination annoncée avant le clic, annulation, avancement gardé pièce par pièce. Référentiel des types : `FP.DOC_TYPES`, partagé par tous les écrans.
+- **« Retirer »** : ce mail, les mails similaires ou tout l'expéditeur. Règles par société (table `gmail_regles`), appliquées par `gmail-actions` à chaque récupération. Une seule règle de comparaison (`supabase/functions/_shared/regles-mails.mjs`), copiée pour le site par `build-min`. Écran « Mails écartés » : pause, modification, suppression, restauration.
+- **Coûts** : une facture d'assurance n'est plus additionnée à la prime dans le TCO, et la taxe d'assurance n'est plus comptée en TVA récupérable.
+- **Relecture par trois relecteurs indépendants** : 27 défauts confirmés par un quatrième, tous corrigés, avec leurs tests. Les plus graves : « Déclaration de sinistre » écartée du tri, nom de fichier piégé exécuté à l'ouverture, total de TVA pris pour le TTC, fenêtre fermée pendant l'enregistrement qui notait un autre mail comme traité.
+- **À faire avec accord** : appliquer `20261226150000_gmail_regles.sql` en production avant la mise en ligne (sans elle, seul « uniquement ce mail » est proposé).
+- **Limite connue** : page fermée de force ou réseau coupé pile entre l'enregistrement et la note dans le mail : rien n'est créé en double au nouvel essai, mais « Annuler » peut ne pas tout remettre.
+
 ### 26/12/2026 — Taxe CO₂ 2027 : barème officiel 🟢 (livré)
 - **Besoin** : au 1er janvier 2027, l'application aurait appliqué le barème CO₂ de 2026 « en estimation ».
 - **Fait** : barème 2027 (code des impositions sur les biens et services, art. L. 421-120), vérifié sur l'exemple de l'administration (100 g = 232 €). 2026 est inchangé. Pour 2028, sans barème publié, l'application reprend 2027 et le signale.

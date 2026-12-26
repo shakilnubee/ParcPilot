@@ -199,7 +199,6 @@ t('facture NON importée → bouton normal « Vérifier la facture »', /Vérifi
 
 // --- SINISTRE multi-pièces : cocher plusieurs + type par pièce + « Rattacher les N » (cas Verspieren) ---
 // Un mail d'assureur avec 3 PDF (expertise + facture + courrier) → multi-sélection directe dans le panneau.
-t('PIECE_TYPES expose « Rapport d’expertise » (catégorie existante, pas une nouvelle)', A.PIECE_TYPES.some(x => x.v === 'expertise' && /expertise/i.test(x.label)));
 t('typeDePiece détecte l’expertise au nom de fichier', A.typeDePiece('Rapport-expertise-263059636.pdf') === 'expertise');
 t('typeDePiece détecte la facture', A.typeDePiece('Facture-CAR-WORLD-F-2026-626.pdf') === 'facture');
 const sinMulti = { id: 'AV-s1', message_id: 'ms1', from_email: 'gestion@courtier-exemple.fr', objet: 'ZB-975-LN N°AGH 10000002', recu_le: '2026-12-09T09:00:00Z', extrait: '', domaine: 'sinistre', action: 'sinistre_piece', statut: 'a_verifier', dossier_ref: { plaque: 'ZB-975-LN' }, pieces: [
