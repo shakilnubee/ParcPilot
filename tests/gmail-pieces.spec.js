@@ -108,6 +108,7 @@ for (const [nom, w, h] of [['PC', 1280, 860], ['téléphone', 390, 844]]) test('
 });
 
 test('permis, amende, relevé de km et carte grise d\'un véhicule inconnu : rangés sans quitter la fenêtre, puis annulables', async ({ page, context }) => {
+  test.setTimeout(60000);   // quatre pièces rangées puis annulées : le plus long parcours du fichier
   const M = mail('m10', [{ nom: 'permis.pdf' }, { nom: 'avis.pdf' }, { nom: 'compteur.pdf' }, { nom: 'cg.pdf' }, { nom: 'reste.pdf' }], { domaine: 'inconnu' });
   const base = await ouvrir(context, page, [M], { 'm10-pj0': 'PERMIS DE CONDUIRE\nRépublique française\nEXEMPLE Alex\nCatégories B', 'm10-pj1': 'AVIS DE CONTRAVENTION\nAmende forfaitaire\nN° de l\'avis : 1234567890\nVéhicule immatriculé ZZ-901-ZZ', 'm10-pj2': 'SCAN', 'm10-pj3': 'Certificat d\'immatriculation\nCarte grise\nImmatriculation : ZZ-977-ZZ\nDate de première immatriculation', 'm10-pj4': 'SCAN' },
     { ia: (t) => (t === 'detect' ? null : { champs: ({ permis_conduire: [['numeroPermis', '12AB34567'], ['dateExpirationTitre', '2033-01-01']], avis_contravention: [['numeroAvis', '1234567890'], ['montantMinore', 45], ['montantForfaitaire', 68], ['montantMajore', 180], ['dateInfraction', '2026-12-01']], certificat_immatriculation: [['marque', 'Kia'], ['modele', 'Niro'], ['co2', 104]] }[t] || []).map(([champ, v]) => ({ champ, valeur_normalisee: v })) }) });
