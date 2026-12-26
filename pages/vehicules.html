@@ -9127,7 +9127,7 @@
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailct'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     if (!info || info.avId !== avId || !info.messageId || !info.attachmentId || !info.plaque) { cleanUrl(); return; }
     try { sessionStorage.removeItem('fp_gmailct'); } catch (e) {}
-    const markApplique = () => FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() });
+    const markApplique = () => FP.mailPieces.marquer(info.avId, info.attachmentId);
     const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const run = async () => {
       const v = (window.FP && FP.vehByImmat) ? FP.vehByImmat(info.plaque) : (data.vehicules || []).find(x => x && norm(x.immat) === norm(info.plaque));
@@ -9166,7 +9166,7 @@
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailassur'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     if (!info || info.avId !== avId || !info.messageId || !info.attachmentId || !info.plaque) { cleanUrl(); return; }
     try { sessionStorage.removeItem('fp_gmailassur'); } catch (e) {}
-    const markApplique = () => FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() });
+    const markApplique = () => FP.mailPieces.marquer(info.avId, info.attachmentId);
     const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const run = async () => {
       const v = (window.FP && FP.vehByImmat) ? FP.vehByImmat(info.plaque) : (data.vehicules || []).find(x => x && norm(x.immat) === norm(info.plaque));
@@ -9214,7 +9214,7 @@
     const BUCKET = { 'carte-grise': 'carte-grise', 'code-cession': 'code-cession', 'etat-des-lieux': 'etat-des-lieux', 'facture-achat': 'facture-achat', 'facture-vente': 'facture-vente' };
     const LABEL = { 'carte-grise': 'Carte grise', 'code-cession': 'Certificat de cession', 'etat-des-lieux': 'État des lieux', 'facture-achat': "Facture d'achat", 'facture-vente': 'Facture de vente' };
     const bucket = BUCKET[canon] || 'carte-grise';
-    const markApplique = () => FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() });
+    const markApplique = () => FP.mailPieces.marquer(info.avId, info.attachmentId);
     const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const run = async () => {
       const v = (window.FP && FP.vehByImmat) ? FP.vehByImmat(info.plaque) : (data.vehicules || []).find(x => x && norm(x.immat) === norm(info.plaque));

@@ -86,7 +86,24 @@
     } catch (e) { return ''; }
   };
 
+  // La fenêtre « Traiter les pièces jointes » (FP.traiterPieces) est le geste principal d'un mail avec pièces, SAUF quand un
+  // parcours en série existe déjà : factures d'un garage ou d'un prestataire, avis de contravention, pièces d'un sinistre, CT, RDV.
+  // Dès qu'une pièce y a été traitée ou corrigée, on y revient toujours.
+  A._piecesUtiles = function (it) { return FP.mailPieces ? FP.mailPieces.utiles(it && it.pieces) : []; };
+  A.parPieces = function (it) {
+    if (!FP.traiterPieces || !it || !it.message_id) return false;
+    var L = A._piecesUtiles(it); if (!L.length) return false;
+    if (L.some(function (p) { return p.etat || p.choix; })) return true;
+    return ['facture', 'amende', 'maintenance', 'sinistre', 'relance', 'relevekm'].indexOf(it.domaine) === -1;
+  };
+  A.traiterPieces = function (host, it) { FP.quandBaseLue(function () { FP.traiterPieces.ouvrir(host, it); }); };
+  A.texte = decodeEntities;   // objet d'un mail en clair (à échapper avant de l'afficher)
+
   A.actionBtnLabel = function (it) {
+    if (A.parPieces(it)) {
+      var u = A._piecesUtiles(it), reste = FP.mailPieces.aTraiter(it.pieces).length;
+      return u.length === 1 ? '📎 Traiter la pièce jointe' : reste < u.length ? '📎 Continuer (' + (u.length - reste) + ' sur ' + u.length + ' traitée' + (u.length - reste > 1 ? 's' : '') + ')' : '📎 Traiter les ' + u.length + ' pièces jointes';
+    }
     if (A._estCT(it)) return '🔧 Enregistrer le contrôle technique';
     // Amende NOUVELLE (pas un justificatif) : si un PDF (avis) est joint → on annonce le SCAN (même
     // parcours que le dépôt manuel) ; sinon ouverture honnête du dossier pour saisie à la main.
@@ -208,7 +225,8 @@
     // au lieu de « Importer celle-ci » (qui ne garde qu'une pièce). Toutes les pièces cochées sont rattachées
     // au MÊME dossier en une validation (chacune dans sa rubrique : expertise → Rapport d'expertise, facture →
     // circuit de facturation, courrier → Courrier assureur). Repli « 1 pièce » pour les autres domaines.
-    var sinMulti = (it.domaine === 'sinistre' && !traite && !retire
+    var parP = A.parPieces(it) && !traite && !retire;
+    var sinMulti = (it.domaine === 'sinistre' && !traite && !retire && !parP
       && cls.pieces.filter(function (p) { return p.attachmentId; }).length >= 2);
     // FACTURE à plusieurs factures (garage ordinaire, pas un relevé prestataire DKV/Ulys/Total) → MULTI-sélection :
     // cocher 1..N factures + « Tout sélectionner », puis les vérifier À LA SUITE (une par une, compteur « Facture X sur N »).
@@ -216,12 +234,12 @@
     // Facture à plusieurs PDF — garage ordinaire OU relevés/factures d'un PRESTATAIRE (Total/DKV/Ulys) →
     // MULTI-sélection COMMUNE : cocher 1..N + « Tout sélectionner », vérifiées À LA SUITE. Le routage du
     // bouton dépend ensuite du prestataire (parcours Contrôle dédié) ou non (formulaire générique).
-    var facMulti = (it.domaine === 'facture' && !traite && !retire && A.facAttachments(it).length >= 2);
+    var facMulti = (it.domaine === 'facture' && !traite && !retire && !parP && A.facAttachments(it).length >= 2);
     var facPrg = facMulti ? A.facProgress(it) : null;
     // AMENDE à plusieurs pièces (avis + justificatif de paiement, ou plusieurs avis) → MULTI-sélection
     // COMMUNE : cocher les pièces + rôle par pièce (Avis / Justificatif), puis « Traiter les pièces
     // sélectionnées (N) » — remplace l'ancien « Importer celle-ci » (qui ne gardait qu'une pièce).
-    var amendeMulti = (it.domaine === 'amende' && !traite && !retire
+    var amendeMulti = (it.domaine === 'amende' && !traite && !retire && !parP
       && cls.pieces.filter(function (p) { return p.attachmentId; }).length >= 2);
     var nSel = 0;
     var piecesHtml;
@@ -246,7 +264,7 @@
         + (facPrg.partiel ? '<div class="gav-pc-choix" style="background:#DBEAFE;color:#1E3A8A">📥 ' + facPrg.done.length + ' facture(s) déjà enregistrée(s) sur ' + facPrg.total + ' — « Vérifier » reprend les restantes, sans doublon.</div>' : '');
     } else if (sinMulti) {
       // Options groupées par famille via le RÉFÉRENTIEL UNIFIÉ FP.DOC_TYPES (repli : ancienne liste plate).
-      var topts = function (t) { return (window.FP && FP.docTypes) ? FP.docTypes.optionsHtml(t) : A.PIECE_TYPES.map(function (o) { return '<option value="' + o.v + '"' + (o.v === t ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join(''); };
+      var topts = function (t) { return (window.FP && FP.docTypes) ? FP.docTypes.optionsHtml(t) : ''; };
       var rows = cls.pieces.map(function (p) {
         var hasPdf = !!p.attachmentId;
         var tdef = (p.type != null ? p.type : A.typeDePiece(p.filename)) || '';
@@ -293,17 +311,17 @@
           var ouvrable = p.analysable !== false;   // PDF/image : aperçu intégré ; sinon téléchargement
           return '<div class="gav-pc gav-pc-' + p.role + (isSel ? ' sel' : '') + '">'
             + '<div class="gav-pc-info">'
-            +   '<div class="gav-pc-role">' + esc(A.roleLabel(p.role, isSel)) + '</div>'
+            +   '<div class="gav-pc-role">' + esc(parP || (pieces[p.idx] || {}).etat ? A.etatPiece(pieces[p.idx]) : A.roleLabel(p.role, isSel)) + '</div>'
             +   '<div class="gav-pc-name">' + esc(p.filename) + '</div>'
             +   (badge ? '<div class="gav-pc-badge">' + badge + '</div>' : '')
             + '</div>'
             + '<div class="gav-pc-act">'
             +   (p.attachmentId ? '<button type="button" class="gav-pc-open" data-piece="' + p.idx + '">' + (ouvrable ? '👁 Ouvrir' : '⬇️ Télécharger') + '</button>' : '')
-            +   (p.attachmentId && ouvrable && !isSel && !traite && !retire ? '<button type="button" class="gav-pc-pick" data-pick="' + p.idx + '">Importer celle-ci</button>' : '')
+            +   (p.attachmentId && ouvrable && !isSel && !traite && !retire && !parP ? '<button type="button" class="gav-pc-pick" data-pick="' + p.idx + '">Importer celle-ci</button>' : '')
             + '</div>'
           + '</div>';
         }).join('')
-        + (cls.choixRequis && !traite && !retire ? '<div class="gav-pc-choix">⚠️ Plusieurs documents possibles — choisis la <b>facture</b> à importer (« Importer celle-ci »). Le relevé reste consultable dans le mail, il ne crée pas de facture.</div>' : '')
+        + (cls.choixRequis && !traite && !retire && !parP ? '<div class="gav-pc-choix">⚠️ Plusieurs documents possibles — choisis la <b>facture</b> à importer (« Importer celle-ci »). Le relevé reste consultable dans le mail, il ne crée pas de facture.</div>' : '')
         + '</div>';
     }
     var actions;
@@ -317,7 +335,7 @@
         + '<div class="gav-d-motif">Ce type de mail n’est pas encore enregistré automatiquement dans Parc Pilot. Ouvre le dossier, fais la saisie à la main, puis retire ce mail quand c’est fait.</div>'
         + '<div class="gav-d-actions">'
         + '<button type="button" class="btn btn-dark gav-go" data-id="' + esc(it.id) + '">' + esc(A.actionBtnLabel(it)) + '</button>'
-        + '<button type="button" class="btn btn-outline gav-correct" data-id="' + esc(it.id) + '">✎ Corriger le rattachement</button>'
+        + '<button type="button" class="btn btn-outline gav-correct" data-id="' + esc(it.id) + '">' + (A._piecesUtiles(it).length && FP.traiterPieces ? '✎ Choisir où ranger' : '✎ Corriger le rattachement') + '</button>'
         + '<button type="button" class="btn btn-outline gav-retirer">🗑️ Retirer de Parc Pilot</button>'
         + '</div>'
         + A._statutMenuHtml(it);
@@ -336,7 +354,7 @@
         // l'intervention dans le carnet SANS créer de facture. Choix laissé à l'utilisateur (le fait qu'un
         // montant figure / qu'un véhicule soit en leasing ne suffit pas à décider — on propose les 2 actions).
         + (it.domaine === 'facture' && !facMulti ? '<button type="button" class="btn btn-outline gav-entretien" data-id="' + esc(it.id) + '" title="Entretien inclus dans le leasing — ajouter au carnet sans créer de facture ni de dépense">🔧 Entretien seul (inclus leasing)</button>' : '')
-        + '<button type="button" class="btn btn-outline gav-correct" data-id="' + esc(it.id) + '">✎ Corriger le rattachement</button>'
+        + '<button type="button" class="btn btn-outline gav-correct" data-id="' + esc(it.id) + '">' + (A._piecesUtiles(it).length && FP.traiterPieces ? '✎ Choisir où ranger' : '✎ Corriger le rattachement') + '</button>'
         + '<button type="button" class="btn btn-outline gav-ignore" data-id="' + esc(it.id) + '">✕ Ignorer</button>'
         + '<button type="button" class="btn btn-outline gav-retirer">🗑️ Retirer</button>'
         + '</div>';
@@ -506,6 +524,11 @@
     if (/e[-_ ]?invoice|\binvoice\b|facture|rechnung|fattura|factuur|\bfact\b/.test(f)) return 'facture';
     return 'autre';
   };
+  // État d'une pièce traitée dans sa fenêtre : ce qu'elle est, et si elle est déjà rangée.
+  A.etatPiece = function (p) {
+    p = p || {}; if (p.etat === 'fait') return '✓ Rangée' + (p.resultat && p.resultat.texte ? ' : ' + p.resultat.texte : ''); if (p.etat === 'ignore') return '○ Ignorée';
+    var t = (p.choix && p.choix.type) || (p.lecture && p.lecture.type) || '', l = FP.docTypes.label(t); return l ? FP.docTypes.icon(t) + ' ' + l + ', à traiter' : '📎 À traiter';
+  };
   A.roleLabel = function (role, sel) {
     if (role === 'facture') return sel ? '🧾 Facture · sélectionnée pour l’import' : '🧾 Facture';
     if (role === 'releve') return '📄 Relevé · exclu de l’import';
@@ -673,6 +696,8 @@
           A._wantSelId = null;
         }
         A.paint(host);
+        // Retour d'un autre écran avec des pièces encore à traiter (« La traiter ») : on rouvre la fenêtre du mail.
+        try { var u = new URL(location.href); if (cible && u.searchParams.get('pieces')) { u.searchParams.delete('pieces'); history.replaceState(null, '', u.pathname + u.search); A.traiterPieces(host, cible); } } catch (e) {}
       });
     A._loadConn();   // état de la connexion Gmail (jeton révoqué, suivi en pause…) → bandeau clair, pas de silence
   };
@@ -979,7 +1004,7 @@
       }
       A.action(host, sel);
     });
-    var co = host.querySelector('.gav-correct'); if (co) co.addEventListener('click', function () { if (sel) A.openCorrect(host, sel.id); });
+    var co = host.querySelector('.gav-correct'); if (co) co.addEventListener('click', function () { if (!sel) return; if (FP.traiterPieces && sel.message_id && A._piecesUtiles(sel).length) A.traiterPieces(host, sel); else A.openCorrect(host, sel.id); });
     var ent = host.querySelector('.gav-entretien'); if (ent) ent.addEventListener('click', function () { if (sel) A.enregistrerEntretienSeul(host, sel); });
     var ig = host.querySelector('.gav-ignore'); if (ig) ig.addEventListener('click', function () {
       if (!sel) return; ig.disabled = true;
@@ -1076,6 +1101,7 @@
   // Bouton d'action principal : facture → formulaire de scan ; maintenance (plaque connue) → formulaire
   // « Enregistrer le RDV » de la révision ; autres → ouverture honnête du dossier.
   A.action = function (host, it) {
+    if (A.parPieces(it)) return A.traiterPieces(host, it);
     if (it.domaine === 'facture') return A.verifierFacture(host, it);
     if (it.domaine === 'maintenance' && it.dossier_ref && it.dossier_ref.plaque) return A._estCT(it) ? A.verifierCT(host, it) : A.verifierRdv(host, it);
     if (it.domaine === 'amende') return (it.action === 'amende_payee') ? A.verifierAmendeJustif(host, it) : A.verifierAmende(host, it);
@@ -1178,10 +1204,10 @@
     // Type modale → type côté sinistres.html (Devis/Facture → formulaire de dépôt/chiffrage ; le reste =
     // courrier assureur, AUCUN versement). Repli sur le nom de fichier si la pièce n'a pas de type.
     var mapPT = function (t, fn) {
-      if (t === 'devis') return 'Devis'; if (t === 'facture') return 'Facture';
-      if (t === 'expertise') return 'Expertise';
-      if (t === 'prise_en_charge') return 'Prise en charge'; if (t === 'constat') return 'Constat';
-      if (t === 'assurance') return 'Attestation';
+      // Clés du référentiel commun (FP.docTypes), les anciennes comprises. Avant, un type choisi dans le menu (« Rapport
+      // d'expertise ») n'était pas reconnu ici et la pièce partait en « Courrier ».
+      var c = FP.docTypes ? FP.docTypes.canon(t) : '', K = { 'devis-reparation': 'Devis', 'devis-entretien': 'Devis', 'facture-entretien': 'Facture', 'facture-autre': 'Facture', 'rapport-expertise': 'Expertise', 'prise-en-charge': 'Prise en charge', 'constat': 'Constat', 'attestation-assurance': 'Attestation', 'courrier-assureur': 'Courrier' };
+      if (K[c]) return K[c];
       var low = (String(fn) + ' ' + (it.objet || '')).toLowerCase();
       return /devis|proforma/.test(low) ? 'Devis' : (/facture/.test(low) ? 'Facture' : (/constat/.test(low) ? 'Constat' : (/expertise/.test(low) ? 'Expertise' : 'Courrier')));
     };
@@ -1201,7 +1227,7 @@
     var first = piecesPayload[0];
     var payload = {
       avId: it.id, societe: A.societeDe(it), plaque: ref.plaque || '', sinistreKey: ref.sinistreKey || '',
-      messageId: it.message_id, refMail: refMail,
+      messageId: it.message_id, refMail: refMail, seule: !!it.seule,
       pieces: piecesPayload,
       // Compat parcours mono-pièce (1re pièce sélectionnée) :
       attachmentId: first.attachmentId, filename: first.filename, pieceType: first.pieceType, pieceRef: first.pieceRef
@@ -1311,6 +1337,7 @@
       avId: it.id, societe: A.societeDe(it), messageId: it.message_id,
       pieces: restants.map(function (p) { return { attachmentId: p.attachmentId, filename: p.filename }; }),
       avisProgress: { total: prog.total, done: prog.done },   // reprise : total réel + pièces déjà faites
+      seule: !!it.seule,
       payload: it.payload || {},                               // préserve le reste du payload (confidence…)
       // Compat parcours mono-avis (1re pièce) :
       attachmentId: restants[0].attachmentId, filename: restants[0].filename,
@@ -1411,7 +1438,8 @@
     var det = A.parseRdvFromText(it.extrait || it.objet || '');
     var payload = {
       avId: it.id, societe: A.societeDe(it), plaque: ref.plaque,
-      statutRdv: ref.statutRdv || '', date: det.date || '', heure: det.heure || '', garage: det.garage || ''
+      statutRdv: ref.statutRdv || '', date: det.date || '', heure: det.heure || '', garage: det.garage || '',
+      attachmentId: it.seule ? it.pieces[0].attachmentId : null
     };
     try { sessionStorage.setItem('fp_gmailrdv', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }
@@ -1878,22 +1906,14 @@
     try { A.updateTabBadge(); } catch (e) {}
   };
 
-  // ─── FENÊTRE « Corriger le type et le rattachement » (modale Parc Pilot, PC + mobile) ───────────────
-  //  Remplace l'ancien prompt() navigateur. Choix du MODULE de destination, champs adaptés au module,
-  //  et TYPE par PIÈCE (modifiable) + sélection. « Enregistrer et continuer » persiste le rattachement
-  //  (domaine + action + dossier_ref + pièces typées), met à jour la catégorie/le bouton, puis ouvre le
-  //  bon parcours métier prérempli. Fermeture Échap/clic fond via le garde global (role="dialog" + bouton ✕).
+  // ─── FENÊTRE « Corriger le rattachement » d'un mail SANS pièce jointe (avec pièces : FP.traiterPieces.ouvrir) ───
+  //  Rubrique + véhicule / n° d'avis / dossier. Fermeture Échap et clic à côté : garde commun (role="dialog").
   A.DEST_MODULES = [
     { v: 'sinistre', label: '💥 Sinistres' }, { v: 'facture', label: '🧾 Factures' },
     { v: 'maintenance', label: '🔧 Entretien' }, { v: 'amende', label: '🅿️ Amendes' },
+    { v: 'assurance', label: '🛡️ Assurances' }, { v: 'leasing', label: '📑 Contrats et leasing' },
+    { v: 'vehdoc', label: '🚗 Documents véhicules' }, { v: 'conddoc', label: '👤 Documents conducteurs' },
     { v: 'relevekm', label: '📏 Relevés km' }, { v: 'edl', label: '📋 États des lieux' }
-  ];
-  A.PIECE_TYPES = [
-    { v: '', label: '— type —' }, { v: 'facture', label: 'Facture' }, { v: 'devis', label: 'Devis' },
-    { v: 'expertise', label: 'Rapport d’expertise' },
-    { v: 'prise_en_charge', label: 'Prise en charge' }, { v: 'constat', label: 'Constat' },
-    { v: 'avis_amende', label: 'Avis d’amende' }, { v: 'carte_grise', label: 'Carte grise' },
-    { v: 'assurance', label: 'Attestation assurance' }, { v: 'autre', label: 'Autre document' }
   ];
   A._actionPourDomaine = function (dom) {
     return { sinistre: 'sinistre_piece', facture: 'facture_saisir', maintenance: 'rdv_update' }[dom] || 'a_verifier';
@@ -1923,24 +1943,10 @@
     var it = (A._items || []).find(function (x) { return x.id === id; }); if (!it) return;
     var ref = it.dossier_ref || {};
     var curDom = it.domaine || 'inconnu';
-    var pieces = Array.isArray(it.pieces) ? it.pieces : [];
-    var cls = A.classerPieces(it);
 
     var ov = document.createElement('div');
     ov.className = 'gcr-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
     var modOpts = A.DEST_MODULES.map(function (m) { return '<option value="' + m.v + '"' + (m.v === curDom ? ' selected' : '') + '>' + m.label + '</option>'; }).join('');
-    var piecesHtml = pieces.length ? pieces.map(function (p, i) {
-      var t = (p && p.type) || A.typeDePiece(p && p.filename) || '';
-      var selDefault = (cls.factureIdx == null) ? (p && p.attachmentId) : (i === cls.factureIdx);
-      var topts = (window.FP && FP.docTypes) ? FP.docTypes.optionsHtml(t) : A.PIECE_TYPES.map(function (o) { return '<option value="' + o.v + '"' + (o.v === t ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('');
-      return '<div class="gcr-pc">'
-        + '<label class="gcr-pc-chk"><input type="checkbox" class="gcr-pc-sel" data-i="' + i + '"' + (selDefault ? ' checked' : '') + (p && p.attachmentId ? '' : ' disabled') + '></label>'
-        + '<div class="gcr-pc-main"><div class="gcr-pc-name">' + esc((p && p.filename) || ('pièce ' + (i + 1))) + '</div>'
-        + '<select class="gcr-pc-type" data-i="' + i + '">' + topts + '</select></div>'
-        + (p && p.attachmentId ? '<button type="button" class="gcr-pc-open" data-i="' + i + '">👁 Ouvrir</button>' : '<span class="gcr-pc-no">pas de PDF</span>')
-        + '</div>';
-    }).join('') : '<div class="gcr-hint">Aucune pièce jointe dans ce mail.</div>';
-
     ov.innerHTML = '<div class="gcr-box">'
       + '<div class="gcr-head"><div class="gcr-title">✎ Corriger le type et le rattachement</div>'
       + '<button type="button" class="gcr-x" aria-label="Fermer">✕</button></div>'
@@ -1949,8 +1955,6 @@
       + '<div class="gcr-cur">Proposition actuelle : <b>' + esc((DOMAINE_LABEL[curDom] || DOMAINE_LABEL.inconnu)) + '</b> · ' + esc(A.refSummary(ref)) + '</div>'
       + '<label class="gcr-f"><span>Module de destination</span><select id="gcr-module">' + modOpts + '</select></label>'
       + '<div id="gcr-dest">' + A._destFieldsHtml(curDom, ref, it) + '</div>'
-      + '<div class="gcr-pc-t">Pièces jointes <span class="gcr-muted">— coche celles à importer et vérifie leur type</span></div>'
-      + '<div class="gcr-pc-list">' + piecesHtml + '</div>'
       + '</div>'
       + '<div class="gcr-foot"><button type="button" class="btn btn-outline gcr-cancel">Annuler</button>'
       + '<button type="button" class="btn btn-dark gcr-save">Enregistrer et continuer →</button></div>'
@@ -1969,11 +1973,6 @@
       var cur = { plaque: (ov.querySelector('#gcr-plaque') || {}).value, numeroAvis: (ov.querySelector('#gcr-avis') || {}).value, sinistreKey: (ov.querySelector('#gcr-ref') || {}).value };
       ov.querySelector('#gcr-dest').innerHTML = A._destFieldsHtml(moduleSel.value, { plaque: cur.plaque || ref.plaque, numeroAvis: cur.numeroAvis || ref.numeroAvis, sinistreKey: cur.sinistreKey || ref.sinistreKey }, it);
     });
-    ov.querySelectorAll('.gcr-pc-open').forEach(function (b) {
-      b.addEventListener('click', function () { A.openPdf(it, Number(b.dataset.i) || 0); });
-    });
-    // Picker de type UNIFIÉ (menu groupé + recherche) sur chaque sélecteur de rubrique de la modale.
-    if (window.FP && FP.docTypePicker) ov.querySelectorAll('.gcr-pc-type').forEach(function (s) { FP.docTypePicker(s); });
     ov.querySelector('.gcr-save').addEventListener('click', function () {
       var btn = this; btn.disabled = true;
       var dom = moduleSel.value;
@@ -1982,19 +1981,10 @@
       if (plaqueRaw.trim()) nref.plaque = (window.FP && FP.normImmat) ? FP.normImmat(plaqueRaw) : plaqueRaw.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (dom === 'amende') { var av = (ov.querySelector('#gcr-avis') || {}).value || ''; if (av.trim()) nref.numeroAvis = av.replace(/\s/g, ''); }
       if (dom === 'sinistre') { var rf = (ov.querySelector('#gcr-ref') || {}).value || ''; if (rf.trim()) nref.sinistreKey = rf.trim(); }
-      // Pièces : type choisi + sélection. 1re pièce cochée = pièce « à importer » du parcours métier.
-      var newPieces = pieces.map(function (p, i) {
-        var tsel = ov.querySelector('.gcr-pc-type[data-i="' + i + '"]');
-        var csel = ov.querySelector('.gcr-pc-sel[data-i="' + i + '"]');
-        return { filename: (p && p.filename) || null, attachmentId: (p && p.attachmentId) || null,
-          type: (tsel && tsel.value) || (p && p.type) || null, selected: !!(csel && csel.checked) };
-      });
-      var firstSel = -1; for (var k = 0; k < newPieces.length; k++) { if (newPieces[k].selected && newPieces[k].attachmentId) { firstSel = k; break; } }
-      if (firstSel >= 0) A._pieceSel[it.id] = firstSel;
       var action = A._actionPourDomaine(dom);
-      A.majStatut(it.id, 'a_verifier', { domaine: dom, action: action, dossier_ref: nref, pieces: newPieces, motif_blocage: null })
+      A.majStatut(it.id, 'a_verifier', { domaine: dom, action: action, dossier_ref: nref, motif_blocage: null })
         .then(function () {
-          it.domaine = dom; it.action = action; it.dossier_ref = nref; it.pieces = newPieces; it.statut = 'a_verifier'; it.motif_blocage = null;
+          it.domaine = dom; it.action = action; it.dossier_ref = nref; it.statut = 'a_verifier'; it.motif_blocage = null;
           close();
           toast('Rattachement enregistré — ouverture du parcours ' + (dom === 'maintenance' ? 'Entretien' : dom) + '…');
           A.paint(host);
@@ -2038,19 +2028,6 @@
       '#gcr-dest{display:flex;flex-direction:column;gap:12px}',
       '.gcr-hint{font-size:.76rem;color:#92400E;background:#FEF3C7;border-radius:8px;padding:7px 10px}',
       'body.fp-dark .gcr-hint{background:#78350F;color:#FDE68A}',
-      '.gcr-pc-t{font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--fp-muted,#64748B);margin-top:4px}',
-      '.gcr-muted{font-weight:500;text-transform:none;letter-spacing:0}',
-      '.gcr-pc-list{display:flex;flex-direction:column;gap:8px}',
-      '.gcr-pc{display:flex;align-items:center;gap:10px;border:1px solid var(--fp-border,#E2E8F0);border-radius:10px;padding:8px 10px;background:var(--fp-bg,#F8FAFC)}',
-      'body.fp-dark .gcr-pc{background:#0b1220;border-color:#243044}',
-      '.gcr-pc-chk input{width:18px;height:18px;accent-color:var(--fp-primary,#2563EB)}',
-      '.gcr-pc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}',
-      '.gcr-pc-name{font-size:.8rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.gcr-pc-type{border:1px solid var(--fp-border,#E2E8F0);border-radius:8px;padding:5px 8px;font-size:.78rem;background:#fff;color:inherit}',
-      'body.fp-dark .gcr-pc-type{background:#0b1220;border-color:#243044}',
-      '.gcr-pc-open{border:1px solid var(--fp-border,#E2E8F0);background:#fff;border-radius:8px;padding:5px 9px;cursor:pointer;font-size:.76rem;font-weight:600;color:inherit;flex:0 0 auto}',
-      'body.fp-dark .gcr-pc-open{background:#0b1220;border-color:#243044}',
-      '.gcr-pc-no{font-size:.72rem;color:var(--fp-muted,#64748B)}',
       '.gcr-foot{display:flex;justify-content:flex-end;gap:10px;padding:13px 18px;border-top:1px solid var(--fp-border,#E2E8F0)}',
       '@media(max-width:560px){.gcr-foot{flex-direction:column-reverse}.gcr-foot .btn{width:100%}}'
     ].join('\n');

@@ -176,7 +176,8 @@
   // ---- helpers de lecture des champs renvoyés ----
   function champ(model, key) { try { return (model.champs || []).find(c => c && c.champ === key) || null; } catch (e) { return null; } }
   function val(model, key) { const c = champ(model, key); return c ? (c.valeur_normalisee != null && c.valeur_normalisee !== '' ? c.valeur_normalisee : c.valeur_originale) : null; }
-  function num(v) { if (v == null || v === '') return null; const n = parseFloat(String(v).replace(/[\s€]/g, '').replace(',', '.')); return isFinite(n) ? n : null; }
+  // « 1837.76 » (déjà normalisé) est lu tel quel ; « 1.837,76 » ou « 1 837,76 € » passe par la lecture commune des montants.
+  function num(v) { if (v == null || v === '') return null; const s = String(v).trim(); return FP.montantLu && !/^-?\d+(\.\d+)?$/.test(s) ? FP.montantLu(s) : ((n) => (isFinite(n) ? n : null))(parseFloat(s.replace(/[\s€]/g, '').replace(',', '.'))); }
   function intv(v) { const n = num(v); return n == null ? null : Math.round(n); }
 
   // ---- Étape 3 : contrôle de cohérence (100% côté site, sans IA) ----
@@ -247,8 +248,8 @@
     if (!model.qualite_document && det && det.qualite_document) model.qualite_document = det.qualite_document;
     return model;
   };
-  // Type seul (étape 1) : clé du scanner, '' si la lecture a échoué.
-  FP2.detecter = async (file) => { const d = await FP.scanIA(file, 'detect', DETECT_PROMPT); return (d && (d.type_document || d.type)) || ''; };
+  // Type seul (étape 1) → { type (clé du scanner, '' si la lecture a échoué), confiance, langue, pages }.
+  FP2.detecter = async (file) => { const d = (await FP.scanIA(file, 'detect', DETECT_PROMPT)) || {}; return { type: d.type_document || d.type || '', confiance: d.confiance || 'moyen', langue: d.langue || '', pages: Number(d.nombre_pages) || 0 }; };
   // Champs d'un document dont le type est connu (étapes 2 et 3).
   FP2.lire = async function (file, type, onStep) {
     type = normType(type); const sc = schemaFor(type);
@@ -276,7 +277,7 @@
   async function envoyer(envoi) { if (await envoi === false) throw new Error("la base l'a refusé."); }
 
   // Lit les valeurs éditées depuis l'UI (map champ->valeur) fusionnées avec le modèle.
-  // o (facultatif) : { id, champs } = identifiant et champs imposés par l'appelant (facture ou amende reçue par mail) ; { sansDocument } = l'appelant range le
+  // o (facultatif) : { doublonVu } = l'utilisateur a déjà vu le doublon et veut l'enregistrer quand même ; { conducteur } = clé du conducteur choisi ; { id, champs } = identifiant et champs imposés par l'appelant (facture ou amende reçue par mail) ; { sansDocument } = l'appelant range le
   // fichier lui-même. Renvoie { table, id, existing, avant, apres } : `avant`/`apres` = champs complétés sur une fiche existante (pour pouvoir annuler).
   FP2.save = async function (model, edited, o) {
     o = o || {};
@@ -293,7 +294,7 @@
       // ⚠️ RÈGLE : sur un véhicule DÉJÀ existant, on ne fait QUE COMPLÉTER les cases vides — on
       // n'écrase JAMAIS une valeur déjà saisie (sinon un mauvais scan corrompt une fiche existante).
       // Sur un véhicule NEUF, tout est vide → tout est rempli.
-      const setE = (k, v) => { if (v == null || v === '') return; if (!existing || rec[k] == null || rec[k] === '') rec[k] = v; };
+      const setE = (k, v) => { if (v == null || v === '') return; if (!existing || rec[k] == null || rec[k] === '' || rec[k] === '—') rec[k] = v; };
       if (t === 'certificat_immatriculation') {
         setE('marque', g('marque')); setE('modele', g('modele')); setE('version', g('version'));
         setE('vin', g('vin')); setE('co2', num(g('co2')));
@@ -304,7 +305,8 @@
         if (intv(g('masse')) != null) { try { const s = FP.settings.get(); s.vehMasse = s.vehMasse || {}; if (s.vehMasse[rec.id] == null || s.vehMasse[rec.id] === '') { s.vehMasse[rec.id] = intv(g('masse')); FP.settings.save(s); } } catch (e) {} }
       } else if (t === 'controle_technique') {
         // Un CT met légitimement à jour les dates de CT (info plus récente).
-        if (g('date')) rec.dateDernierCT = g('date'); if (g('prochainCT')) rec.prochainCT = g('prochainCT');
+        // …mais un ancien PV retrouvé ne remplace pas un contrôle plus récent.
+        if (!(g('date') && /^\d{4}-/.test(rec.dateDernierCT || '') && rec.dateDernierCT > g('date'))) { if (g('date')) rec.dateDernierCT = g('date'); if (g('prochainCT')) rec.prochainCT = g('prochainCT'); }
         // Le km ne peut que MONTER : on n'écrit que s'il est supérieur au km connu.
         const kmLu = intv(g('km')); if (kmLu != null && (!(Number(rec.km) > 0) || kmLu >= Number(rec.km))) rec.km = kmLu;
       }
@@ -354,7 +356,7 @@
         fileId: model._fileUrl || null };  // PDF scanné rattaché → bouton « Voir » sur la fiche facture
       Object.assign(rec, o.id ? { id: o.id } : null, o.champs);
       // Anti-doublon central (règle plateforme) : n° + TTC, sinon fournisseur+TTC+date.
-      if (FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('factures', rec, data.factures || []))) return { table: 'factures', id: null, annule: true };
+      if (!o.doublonVu && FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('factures', rec, data.factures || []))) return { table: 'factures', id: null, annule: true };
       data.factures.push(rec); await envoyer(FP.persist.insert('factures', rec));
       // Propager le km (et dernière révision / pneus) à la fiche véhicule — MÊME helper canonique que
       // la page Factures (km à la hausse uniquement, persiste tout seul). Sans ça, un km lu sur la
@@ -415,10 +417,10 @@
         montant, statut: 'à payer', avisUrl: model._fileUrl || null };  // avis scanné rattaché → bouton « Voir » sur la fiche amende
       Object.assign(rec, o.champs);
       // Anti-doublon central (règle plateforme) : n° d'avis + montant, sinon prénom+date+montant.
-      if (FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('amendes', rec, data.amendes || []))) return { table: 'amendes', id: null, annule: true };
+      if (!o.doublonVu && FP.dupe && FP.dupe.confirmAdd && !(await FP.dupe.confirmAdd('amendes', rec, data.amendes || []))) return { table: 'amendes', id: null, annule: true };
       // ⚠️ M6 — repli quand le n° d'avis est absent/illisible (FP.dupe ne clé alors sur rien → 2 scans du
       // même avis = 2 amendes). On re-scanne par prénom + date + montant et on DEMANDE avant de doubler.
-      if (!(rec.numeroAvis && rec.numeroAvis.length >= 4)) {
+      if (!o.doublonVu && !(rec.numeroAvis && rec.numeroAvis.length >= 4)) {
         try {
           const dj = (data.amendes || []).find(a => a && (a.prenom || '') === (rec.prenom || '') && (a.date || '') === (rec.date || '') && Math.abs((Number(a.montant) || 0) - (Number(rec.montant) || 0)) < 0.5);
           if (dj) { const okDup = FP.confirm ? await FP.confirm('Une amende identique (même conducteur, date et montant) existe déjà. L\'ajouter quand même ?') : true; if (!okDup) return { table: 'amendes', id: null, annule: true }; }
@@ -436,12 +438,13 @@
       // clé, l'anti-doublon, la société et la persistance), puis on complète les cases VIDES.
       const prenom = g('prenom') || '', nom = g('nom') || '';
       const name = [prenom, nom].filter(Boolean).join(' ').trim() || nom || prenom;
-      if (!name) throw new Error("Nom du conducteur manquant.");
-      const cond = FP.conducteurs.memePersonne(name) || await FP.conducteurs.create({ name, prenom, nom });
+      const choisi = o.conducteur && (data.conducteurs || []).find(c => c && c.key === o.conducteur);
+      if (!name && !choisi) throw new Error("Nom du conducteur manquant.");
+      const cond = choisi || FP.conducteurs.memePersonne(name) || await FP.conducteurs.create({ name, prenom, nom });
       // Champs additionnels du permis / de la pièce d'identité — ne remplir que les cases vides
       // (colonnes réelles : permisNumero, permisType, permisObtention, permisExpiration, dateNaissance).
-      const patch = {};
-      const setIfEmpty = (k, v) => { if (v == null || v === '') return; if (cond[k] == null || cond[k] === '') patch[k] = v; };
+      const patch = {}, avant = {};
+      const setIfEmpty = (k, v) => { if (v == null || v === '') return; if (cond[k] == null || cond[k] === '') { patch[k] = v; avant[k] = null; } };
       if (t === 'permis_conduire') {
         setIfEmpty('permisNumero', g('numeroPermis')); setIfEmpty('permisObtention', g('dateDelivrance'));
         setIfEmpty('permisExpiration', g('dateExpirationTitre'));
@@ -454,7 +457,7 @@
         if (cni) setIfEmpty('note', cni);
       }
       if (Object.keys(patch).length) { Object.assign(cond, patch); await envoyer(FP.persist.update('conducteurs', cond.key, patch)); }
-      target = { table: 'conducteurs', id: cond.key };
+      target = { table: 'conducteurs', id: cond.key, existing: true, avant, apres: patch };
     }
     else if (cible === 'leasing') {
       const rec = { conducteur: '', immat: (g('immat') || '').toUpperCase(), marque: g('marque') || '', modele: g('modele') || '',

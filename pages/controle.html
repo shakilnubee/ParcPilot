@@ -1010,7 +1010,8 @@
       if (r.error || !r.data) return;                      // sans l'avoir relu, on effacerait le reste de l'analyse du mail
       FP.persist.update('gmail_a_verifier', info.avId, { payload: Object.assign({}, r.data.payload, { facProgress: { total: total, done: done } }) });
     };
-    var markTraite = function(){ FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() }); };
+    var lot = Array.isArray(info.queue) && info.queue.length > 0;   // coché en liste : les pièces non cochées ne sont pas attendues
+    var markTraite = function(){ FP.mailPieces.marquer(info.avId, done.length ? done : info.attachmentId, null, { clore: lot }); };
     if (!pending.length) { markTraite(); return; }     // tout déjà enregistré → mail traité
     // Bannière de progression fixe « Facture X / N » + Interrompre.
     var bar = document.createElement('div'); bar.id = 'presta-queue-bar';

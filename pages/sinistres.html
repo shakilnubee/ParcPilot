@@ -5031,7 +5031,7 @@
     const absent = !sessionStorage.getItem('fp_gmailsin'), info = FP.mailTransmis('fp_gmailsin');   // mail d'une autre société : FP.mailTransmis l'a déjà dit
     sessionStorage.removeItem('fp_gmailsin');
     if (!info || info.avId !== avId) { if (info || absent) FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); return; }
-    const markApplique = () => { FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() }); if (FP.toast) FP.toast('✓ Pièce rattachée au dossier sinistre — mail marqué traité.'); };
+    const markApplique = async () => { if ((await FP.mailPieces.marquer(info.avId, pieceList().map(p => p.attachmentId), null, { clore: !info.seule })) === 0) FP.toast('✓ Pièce rattachée au dossier sinistre — mail marqué traité.'); };
     const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     // Rattachement selon le TYPE de pièce :
     //  • DEVIS / FACTURE → formulaire de dépôt (vérification + enregistrement comme devis/facture dans le

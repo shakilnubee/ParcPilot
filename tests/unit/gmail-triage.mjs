@@ -648,5 +648,19 @@ r = T.dossiersSinistres([{ id: 'F1@SOC-C' }], regl, 'SOC-B');
 check('S2. identifiant d\'une autre société → jamais sa référence', r[0].refAssureur === '', r);
 check('S3. réglages absents → liste sans erreur', T.dossiersSinistres([{ id: 'F9' }], null, 'SOC-A').length === 1 && T.dossiersSinistres(null, null, 'SOC-A').length === 0);
 
+// ---- Mails étrangers et faux sinistres (vidéos du 25/12/2026) ----
+const dom = (o) => T.classify({ id: 'e', from: 'service@assurance-exemple.de', hasPdf: true, pdfs: [{ filename: 'DOC-1.pdf', attachmentId: 'A' }], ...o }, ctx).domaine;
+for (const [l, o, attendu] of [
+  ['contrat allemand', { subject: 'Ihre Kfz-Versicherung', snippet: 'Anbei der Versicherungsschein und die Internationale Versicherungskarte.' }, 'assurance'],
+  ['contrat allemand qui cite « im Schadenfall »', { subject: 'Kfz-Versicherung ZZ-124-PJ', snippet: 'Versicherungsschein anbei. Im Schadenfall rufen Sie uns an.' }, 'assurance'],
+  ['contrat français qui dit « en cas de sinistre »', { subject: 'Votre contrat d\'assurance automobile', snippet: 'En cas de sinistre, contactez-nous. Garantie accident incluse.' }, 'assurance'],
+  ['anglais', { subject: 'Your motor insurance policy', snippet: 'In the event of an accident call us.' }, 'assurance'], ['espagnol', { subject: 'Póliza de seguro de automóvil', snippet: 'En caso de siniestro llame.' }, 'assurance'], ['italien', { subject: 'Polizza assicurazione auto', snippet: 'In caso di sinistro chiamare.' }, 'assurance'],
+  ['contrat + facture d\'assurance', { subject: 'Fwd: Assurance automobile', snippet: 'Voici le contrat et votre facture ci-jointe.', pdfs: [{ filename: 'DOC221226-154247.pdf', attachmentId: 'A' }, { filename: 'DOC221226-154238.pdf', attachmentId: 'B' }] }, 'assurance'],
+  ['vrai sinistre allemand', { subject: 'Schadenmeldung ZZ-124-PJ', snippet: 'Schadennummer 12345678' }, 'sinistre'], ['vrai sinistre malgré la formule', { subject: 'Votre sinistre du 3 décembre, véhicule ZM-862-PY', snippet: 'En cas de sinistre, conservez ce numéro. Expertise prévue.' }, 'sinistre'],
+  ['facture de garage allemande', { subject: 'Rechnung Inspektion Fahrzeug ZZ-124-PJ', snippet: 'Rechnungsnummer 2026-11', from: 'werkstatt@beispiel.de' }, 'facture'], ['permis allemand', { subject: 'Führerschein', snippet: 'Anbei mein Führerschein.' }, 'conddoc']]) check('E. ' + l + ' → ' + attendu, dom(o) === attendu, dom(o));
+const Z = [{ immat: 'ZK 4021' }, { immat: 'ZZ-AB 123' }];
+check('E. numéro de fichier jamais pris pour une plaque', T.plaquesTrouvees('Scan_ZK4021887.pdf 11ZZAB1234', Z).length === 0);
+check('E. plaque étrangère écrite de toutes les façons', ['zz ab 123', 'ZZ-AB-123', 'Doc_ZZAB123_v2.pdf'].every((t) => T.plaquesTrouvees(t, Z)[0] === 'ZZAB123'));
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

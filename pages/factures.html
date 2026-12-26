@@ -2016,7 +2016,8 @@
     return FP.persist.update('gmail_a_verifier', avId, { payload: payload });
   }
   // Mail « À vérifier » entièrement traité (false = refusé par la base, déjà signalé).
-  const marquerMailTraite = (avId) => FP.persist.update('gmail_a_verifier', avId, { statut: 'applique', traite_le: new Date().toISOString() });
+  // lot : les factures non cochées ne sont pas attendues. Sinon, les autres pièces du mail restent à traiter.
+  const marquerMailTraite = async (avId, ids, lot) => (await FP.mailPieces.marquer(avId, ids, null, { clore: !!lot })) !== null;
   // État de clôture d'un LOT de factures sélectionnées (source unique, testable). La clôture du mail suit
   // UNIQUEMENT les pièces COCHÉES (`queue`), jamais toutes les factures du mail : `allDone` est vrai dès que
   // chaque pièce cochée est dans `done`. `next` = prochaine pièce cochée à traiter ; `n`/`total` = compteur
@@ -2290,7 +2291,7 @@
         const st = facQueueState(av.queue, done);
         let _markFailedD = false;
         try {
-          if ((await (st.allDone ? marquerMailTraite(av.avId) : persistFacProgress(av.avId, { total: st.total, done: done }))) === false) _markFailedD = true;
+          if ((await (st.allDone ? marquerMailTraite(av.avId, done, true) : persistFacProgress(av.avId, { total: st.total, done: done }))) === false) _markFailedD = true;
         } catch (e) { console.warn('[gmail fac queue dup]', e); _markFailedD = true; }
         if (st.allDone) { hideFacQueueBanner(); gmailFactureNote(_markFailedD ? '⚠️ Doublon ignoré (déjà enregistrée), mais le mail n’a pas pu être marqué « traité » — il reste dans « À vérifier ». Réessaie.' : '✓ Doublon ignoré (déjà enregistrée) — toutes les pièces sélectionnées sont traitées, mail traité.', _markFailedD ? '#B45309' : '#047857', null); }
         else {
@@ -2376,7 +2377,7 @@
         let _markFailed = false;
         try {
           // progression enregistrée → reprise possible même après navigation
-          if ((await (allMailDone ? marquerMailTraite(av.avId) : persistFacProgress(av.avId, { total: total, done: done }))) === false) _markFailed = true;
+          if ((await (allMailDone ? marquerMailTraite(av.avId, done, true) : persistFacProgress(av.avId, { total: total, done: done }))) === false) _markFailed = true;
         } catch (e) { console.warn('[gmail fac queue]', e); _markFailed = true; }
         if (allMailDone) {
           hideFacQueueBanner();
@@ -2399,7 +2400,7 @@
       } else {
         // ===== Facture UNIQUE (parcours existant) =====
         // La facture est bien enregistrée ; seul le marquage du mail peut échouer → on le signale (pas d'échec muet).
-        if ((await marquerMailTraite(av.avId)) === false) gmailFactureNote('✓ Facture enregistrée. ⚠️ Le mail n’a pas pu être marqué « traité ».', '#B45309', newF.fileId);
+        if ((await marquerMailTraite(av.avId, av.attachmentId)) === false) gmailFactureNote('✓ Facture enregistrée. ⚠️ Le mail n’a pas pu être marqué « traité ».', '#B45309', newF.fileId);
         else gmailFactureNote('✓ Facture enregistrée, PDF joint et mail marqué traité.', '#047857', newF.fileId);
       }
     }

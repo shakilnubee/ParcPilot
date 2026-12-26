@@ -4760,9 +4760,8 @@
   // moment de l'ENREGISTREMENT réel (saveLocAdd). Annuler / fermer sans enregistrer → le mail reste à vérifier.
   let _leaseGmailAvId = null;
   function markLeaseGmailTreated(){
-    const id = _leaseGmailAvId; _leaseGmailAvId = null;
-    if (!id) return;
-    FP.persist.update('gmail_a_verifier', id, { statut: 'applique', traite_le: new Date().toISOString() });
+    const m = _leaseGmailAvId; _leaseGmailAvId = null;
+    if (m) FP.mailPieces.marquer(m.avId, m.attachmentId);
   }
   function openLocAddModal(){
     _locAddDoc = null; _locAddScan = null; _locEditId = null;
@@ -4966,6 +4965,7 @@
     if (_locAddScan) { const c = locNum(_locAddScan.co2); if (c != null) rec.co2 = Math.round(c); const ml = locNum(_locAddScan.malus); if (ml != null && ml > 0) rec.malus = ml; }
     const s = FP.settings.get(); s.localeaseContrats = getLocalease().concat(rec); FP.contratsLLD.sauver(s);
     const created = autoCreateVehFromContrat(rec);   // ANTI-DOUBLON : crée le véhicule s'il n'existe pas
+    markLeaseGmailTreated();   // avant la fermeture, qui oublie le mail d'origine
     closeLocAddModal(); renderLocalease(); renderKPIs();
     if (FP.toast) FP.toast(created ? '✓ Contrat ajouté · véhicule créé dans la flotte' : '✓ Contrat de leasing ajouté — coûts mis à jour');
   }
@@ -5785,7 +5785,7 @@
           const vsel = $('locadd-veh');
           if (vsel) { const opt = [...vsel.options].find(o => FP.normImmat(o.value) === FP.normImmat(info.plaque)); if (opt) { vsel.value = opt.value; try { vsel.dispatchEvent(new Event('change')); } catch (e) {} } }
         }
-        _leaseGmailAvId = info.avId;         // marqué « traité » seulement à l'enregistrement réel
+        _leaseGmailAvId = info;         // marqué « traité » seulement à l'enregistrement réel
         await locAddFileSelected(file);      // parse + préremplit (cases vides) + attache le PDF
       } catch (e) {
         if (busy && busy.fail) busy.fail('Échec : ' + (e.message || e)); else { try { FP.notifyError('Échec de la lecture du contrat : ' + (e.message || e)); } catch (_) {} }

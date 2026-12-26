@@ -1474,8 +1474,8 @@
     if (!info || info.avId !== avId || !info.plaque) { cleanUrl(); return; }
     try { sessionStorage.removeItem('fp_gmailrdv'); } catch (e) {}
     const markApplique = async () => {
-      const ok = await FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() });
-      if (ok !== false) FP.toast('✓ RDV enregistré — mail marqué traité.');
+      const reste = await FP.mailPieces.marquer(info.avId, info.attachmentId, null, { clore: !info.attachmentId });
+      if (reste === 0) FP.toast('✓ RDV enregistré — mail marqué traité.');
     };
     FP.quandBaseLue(() => {
       const v = FP.vehByImmat(info.plaque);

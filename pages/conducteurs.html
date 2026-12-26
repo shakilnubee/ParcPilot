@@ -3519,7 +3519,7 @@
     const absent = !sessionStorage.getItem('fp_gmailconddoc'), info = FP.mailTransmis('fp_gmailconddoc');   // mail d'une autre société : FP.mailTransmis l'a déjà dit
     if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { if (info || absent) FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); return; }
     try { sessionStorage.removeItem('fp_gmailconddoc'); } catch (e) {}
-    const markTreated = () => { FP.deLaSociete(FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() })).eq('id', info.avId).then(function(){}, function(){}); };
+    const markTreated = () => FP.mailPieces.marquer(info.avId, info.attachmentId);
     const esc = FP.esc;
     FP.quandBaseLue(async () => {
       let file = null;

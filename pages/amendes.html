@@ -3009,7 +3009,9 @@
   function avisTraite(mail, att) {
     if (!mail || (mail.total > 1 && !att)) return;
     mail.done.add(att);
-    const champs = mail.done.size >= mail.total ? { statut: 'applique', traite_le: new Date().toISOString() } : {};
+    // Dernier avis : les pièces du mail sont notées une à une (les avis non cochés ne sont pas attendus ; une pièce ouverte seule laisse les autres à traiter).
+    if (mail.done.size >= mail.total) { FP.mailPieces.marquer(mail.avId, mail.total > 1 ? Array.from(mail.done) : mail.att || att, null, { clore: !mail.seule && mail.total > 1 }); if (mail.total <= 1) return; }
+    const champs = {};
     if (mail.total > 1) champs.payload = mail.payload = Object.assign({}, mail.payload, { avisProgress: { total: mail.total, done: Array.from(mail.done) } });
     FP.persist.update('gmail_a_verifier', mail.avId, champs);
   }
@@ -4378,7 +4380,7 @@
   (function openJustifFromGmail() {
     const info = mailAVerifier('gmailjustif');
     if (!info) return;
-    const markApplique = () => FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() });
+    const markApplique = () => FP.mailPieces.marquer(info.avId, [info.attachmentId].concat((info.avisPieces || []).map(p => p.attachmentId)));
     // Avis cochés dans « À vérifier » (multi-sélection commune) → joints à l'amende CIBLE si elle n'a pas déjà
     // d'avis (best-effort, non bloquant). On conserve un avis existant.
     const attachAvisPieces = async (a) => {
@@ -4594,7 +4596,7 @@
       // Avancement persistant : `info.avisProgress` (total + pièces déjà faites) permet de REPRENDRE un lot
       // entamé — `liste` ne contient alors que les avis RESTANTS, mais le compteur affiche bien « sur N ».
       const prog = info.avisProgress || {}, total = prog.total || liste.length;
-      _mailAvis = { avId: info.avId, total: total, done: new Set(prog.done || []), payload: info.payload };
+      _mailAvis = { avId: info.avId, total: total, done: new Set(prog.done || []), payload: info.payload, seule: info.seule, att: (liste[0] || {}).attachmentId };
       if (!liste.length || !info.messageId) return;
       // ⚠️ On NE préremplit PAS le n° d'avis avec celui de l'e-mail : le scan ne remplit le champ que
       // s'il est VIDE (handleAvis). Le numéro IMPRIMÉ sur le PDF (avis officiel) doit primer.

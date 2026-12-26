@@ -89,7 +89,7 @@
   FP.montantLu = (s) => {
     const m = String(s == null ? '' : s).replace(/[\s  ']/g, '').match(/-?\d[\d.,]*/); if (!m) return null;
     let x = m[0].replace(/[.,]$/, ''); const v = x.lastIndexOf(','), p = x.lastIndexOf('.'), dec = Math.max(v, p);
-    if (dec >= 0 && x.length - dec - 1 === 2) x = x.slice(0, dec).replace(/[.,]/g, '') + '.' + x.slice(dec + 1); else if (dec >= 0 && x.length - dec - 1 === 3) x = x.replace(/[.,]/g, ''); else x = x.replace(',', '.');
+    if (dec >= 0 && x.length - dec - 1 === 2) x = x.slice(0, dec).replace(/[.,]/g, '') + '.' + x.slice(dec + 1); else if (dec >= 0 && x.length - dec - 1 === 3 && !/^-?0[.,]/.test(x)) x = x.replace(/[.,]/g, ''); else x = x.replace(',', '.');
     const n = parseFloat(x); return isFinite(n) ? n : null;
   };
   const NB = "(-?\\d{1,3}(?:[ .,'\\u00a0\\u202f]\\d{3})*[.,]\\d{2}|-?\\d+[.,]\\d{2})(?!\\d)";
@@ -116,7 +116,8 @@
     dateDebut: date("valable (?:du|a partir du)|a compter du|date d'effet|prise d'effet|gultig (?:ab|vom)|versicherungsbeginn|beginn|valid from|effective (?:date|from)|start date|valido (?:desde|dal)|fecha de efecto|decorrenza"),
     dateFin: date("jusqu'?au|date d'echeance|echeance|expire le|gultig bis|ablauf(?:datum)?|versicherungsende|valid (?:until|to)|expir(?:y|ation) date|expires|end date|valido hasta|valida fino al|vencimiento|scadenza"),
   };
-  const REFERENCE = "([a-z]{0,4}[ -]?\\d[a-z0-9./-]{3,24})";
+  // Un numéro peut être écrit par groupes (« 406 30 000001 »), mais la date qui le suit sur la ligne n'en fait pas partie.
+  const REFERENCE = "([a-z]{0,4}[ -]?(?:\\d{1,6}(?: \\d{2,9}(?![./-]?\\d*[./-]))+|\\d[a-z0-9./-]{3,24}))";
   const ref = (libelles) => (lignes) => { const re = new RegExp('(?:' + libelles + ")\\s*(?:n[o°º]?\\.?)?\\s*[:.#]?\\s*" + REFERENCE); for (const l of lignes) { const m = l.match(re); if (m) return m[1].toUpperCase().replace(/[.\-/]+$/, '').trim(); } return ''; };
   const REFS = {
     numero: ref("facture n[o°º]?|n° (?:de )?facture|numero (?:de )?facture|rechnungs-?(?:nummer|nr)\\.?|invoice (?:number|no\\.?|#)|(?:numero|n[oº°]\\.?) (?:de )?factura|factura n[oº°]?|numero (?:di )?fattura|fattura n[.°]?"),

@@ -3458,19 +3458,43 @@ FP.DOC_TYPES = [
 // pièces le sont : enregistrées (etat 'fait') ou ignorées volontairement (etat 'ignore'). Toute page qui enregistre une pièce
 // reçue par mail passe par FP.mailPieces.marquer, jamais par un « statut : applique » écrit à la main.
 FP.mailPieces = {
-  aTraiter: (pieces) => (pieces || []).filter((p) => p && p.attachmentId && !p.etat),
-  // ids : attachmentId(s) enregistré(s). Relit le mail en base (un collègue a pu avancer). Renvoie le nombre de pièces restantes (null = échec, dit à l'écran).
-  async marquer(avId, ids, resultat) {
-    try {
+  // Image glissée dans une signature (Outlook les nomme « image001.png ») : ce n'est pas un document à traiter.
+  _decor: (p) => /^(?:image\d{3}|outlook-.*)\.(?:png|jpe?g|gif)$/i.test(String((p && p.filename) || '')),
+  utiles(pieces) { const L = (pieces || []).filter((p) => p && p.attachmentId), vraies = L.filter((p) => !this._decor(p)); return vraies.length ? vraies : L; },
+  aTraiter(pieces) { return this.utiles(pieces).filter((p) => !p.etat); },
+  // Relit le mail en base (un collègue a pu avancer), applique `fn` à ses pièces, écrit. Une modification à la fois : deux
+  // pièces rangées coup sur coup ne s'effacent pas l'une l'autre. `avecStatut` : recalcule « à vérifier » / « traité ».
+  _suite: Promise.resolve(),
+  modifier(avId, fn, avecStatut) {
+    const fait = this._suite.then(async () => {
       const r = await FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('id,pieces')).eq('id', avId);
       if (r.error || !r.data || !r.data[0]) throw r.error || new Error('mail introuvable');
-      const faits = [].concat(ids || []), pieces = (r.data[0].pieces || []).map((p) => (p && faits.includes(p.attachmentId)) ? Object.assign({}, p, { etat: 'fait', resultat: Object.assign({ le: new Date().toISOString() }, resultat) }) : p);
-      const reste = this.aTraiter(pieces).length, moi = (FP.profile && FP.profile.id) || null;
-      const patch = Object.assign({ pieces, statut: reste ? 'a_verifier' : 'applique', traite_le: reste ? null : new Date().toISOString() }, moi && !reste ? { traite_par: moi } : {});
+      const pieces = fn((FP.persist.applyTo({ gmail_a_verifier: r.data }).gmail_a_verifier[0].pieces || []).map((p) => Object.assign({}, p))), patch = { pieces };
+      if (avecStatut) {
+        const reste = this.aTraiter(pieces).length, moi = (FP.profile && FP.profile.id) || null;
+        Object.assign(patch, { statut: reste ? 'a_verifier' : pieces.some((p) => p.etat === 'fait') ? 'applique' : 'ignore', traite_le: reste ? null : new Date().toISOString() }, moi && !reste ? { traite_par: moi } : {});
+      }
       if (await FP.persist.update('gmail_a_verifier', avId, patch) === false) throw new Error('écriture refusée');
-      if (reste) FP.toast('Il reste ' + reste + ' pièce' + (reste > 1 ? 's' : '') + ' à traiter dans ce mail : il reste dans « À vérifier ».');
-      return reste;
+      return { pieces, statut: patch.statut };
+    });
+    this._suite = fait.catch(() => {}); return fait;
+  },
+  // ids : attachmentId(s) enregistré(s). Renvoie le nombre de pièces restantes (null = échec, dit à l'écran).
+  // o.clore : les pièces non cochées par l'utilisateur ne sont pas attendues (parcours « coche celles à traiter »).
+  async marquer(avId, ids, resultat, o) {
+    try {
+      const faits = [].concat(ids || []).filter(Boolean), le = new Date().toISOString();
+      const { pieces } = await this.modifier(avId, (L) => L.map((p) => faits.includes(p.attachmentId) ? Object.assign(p, { etat: 'fait', resultat: Object.assign({ le }, resultat) })
+        : o && o.clore && !p.etat ? Object.assign(p, { etat: 'ignore', resultat: { le, texte: 'Non sélectionnée' } }) : p), true);
+      const reste = this.aTraiter(pieces);
+      if (reste.length && !(o && o.muet)) this._proposer(avId, reste);
+      return reste.length;
     } catch (e) { FP.notifyError('Le document est enregistré, mais le mail n’a pas pu être mis à jour : retire-le de « À vérifier » à la main.'); return null; }
+  },
+  async _proposer(avId, reste) {
+    const n = reste.length;
+    if (await FP.confirm('C’est enregistré. Il reste ' + n + ' pièce' + (n > 1 ? 's' : '') + ' à traiter dans ce mail :\n' + reste.map((p) => '• ' + (p.filename || 'pièce jointe')).join('\n'), { title: 'Mail pas encore terminé', okText: n > 1 ? 'Traiter la suite' : 'La traiter', cancelText: 'Plus tard' }))
+      location.href = 'notifications.html?tab=averifier&mail=' + encodeURIComponent(avId) + '&pieces=1';
   },
 };
 
@@ -9470,10 +9494,12 @@ FP.assuranceApplyScan = (fields, veh) => {
     let list = Array.isArray(s.assureurs) ? s.assureurs.slice() : [];
     // Repli : matérialiser l'assureur historique unique s'il n'y a pas encore de liste.
     if (!list.length) { const c = s.assuranceContrat || {}; if (c.assureur || c.police) list.push({ id: 'a1', nom: c.assureur || '', police: c.police || '' }); }
-    // Retrouver l'assureur : par n° de police d'abord (le plus fiable), sinon par nom.
-    let a = null;
-    if (police) a = list.find((x) => x && norm(x.police) && norm(x.police) === norm(police));
-    if (!a && nom) a = list.find((x) => x && norm(x.nom) && norm(x.nom) === norm(nom));
+    // Contrat CHOISI par l'utilisateur (`fields.contratId` = identifiant, ou « nouveau ») : son choix l'emporte sur la lecture.
+    // Sinon, retrouver l'assureur : par n° de police d'abord (le plus fiable), puis par nom.
+    let a = null; const choisi = fields.contratId, neuf = choisi === 'nouveau';
+    if (choisi && !neuf) a = list.find((x) => x && x.id === choisi) || null;
+    if (!a && !neuf && police) a = list.find((x) => x && norm(x.police) && norm(x.police) === norm(police));
+    if (!a && !neuf && nom) a = list.find((x) => x && norm(x.nom) && norm(x.nom) === norm(nom));
     if (a) {
       if (nom && !String(a.nom || '').trim()) a.nom = nom;
       if (police && !String(a.police || '').trim()) a.police = police;
@@ -23068,7 +23094,8 @@ FP.ocr = {
       const s = document.createElement('script');
       s.src = src; s.dataset.lazy = src;
       s.onload = () => { s.dataset.loaded = '1'; resolve(); };
-      s.onerror = () => reject(new Error('Échec du chargement de ' + src));
+      // retiré après un échec : le suivant réessaie, au lieu d'attendre sans fin un script qui ne viendra plus
+      s.onerror = () => { s.remove(); reject(new Error('Échec du chargement de ' + src)); };
       document.head.appendChild(s);
     });
   },
