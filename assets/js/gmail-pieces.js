@@ -144,6 +144,7 @@
   T.lire = async (file, type) => {
     const pdf = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name), pages = pdf ? await FP._pdfPages(file) : [], L = FP.lireTexte(pages, { vehicules: vehs() });
     L.type = L.type ? FP.docTypes.canon(L.type) : '';   // « facture » tout court se lit comme les autres factures
+    if (TYPE_FACTURE[type || L.type]) L.doute = !L.montantsSurs;   // un TTC non prouvé par HT + TVA est relu par l'IA avant d'être donné pour sûr
     const r = { type: type || L.type, confiance: L.confiance, sections: L.sections, langue: L.langue, pages: pages.length, immat: L.plaques[0] || '', autres: L.plaques.slice(1), inconnue: L.inconnue, vin: L.vin, doute: L.doute, avoir: L.avoir, champs: L.champs, le: new Date().toISOString() };
     const qui = CONTRAT.includes(r.type) && r.type !== 'facture-assurance' ? 'assureur' : 'fournisseur', nom = SCAN[r.type] && T.nomConnu(pages[0], r.type); if (nom) r.champs[qui] = nom;
     const utiles = (t) => new Set([...T.champs(t).map(([k]) => k), 'immat', 'vin', 'assureur', 'fournisseur', 'numeroPolice']);
@@ -155,7 +156,8 @@
         if (SCAN[connu]) {
           const m = await insister(() => FP2.lire(file, SCAN[connu])), garder = utiles(connu); r.ia = true; if (m.echec) r.echec = true;
           // Montants du texte qui ne tombent pas juste : ceux de l'IA les remplacent s'ils tombent juste, eux.
-          const M3 = ['montantHT', 'montantTVA', 'montantTTC'], ia = M3.map((k) => montant(FP2.val(m, k))); if (L.doute && TYPE_FACTURE[connu] && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021) { M3.forEach((k, i) => { r.champs[k] = ia[i]; }); r.doute = false; } else if (L.doute && ia[2] != null) { if (r.champs.montantTTC == null) r.champs.montantTTC = ia[2]; else if (Math.abs(Math.abs(r.champs.montantTTC) - Math.abs(ia[2])) < .021) r.doute = false; }
+          const M3 = ['montantHT', 'montantTVA', 'montantTTC'], ia = M3.map((k) => montant(FP2.val(m, k))); if (L.doute && TYPE_FACTURE[connu] && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021) { const lu = montant(r.champs.montantTTC); M3.forEach((k, i) => { r.champs[k] = ia[i]; }); r.doute = lu != null && Math.abs(Math.abs(lu) - Math.abs(ia[2])) > .021 && !(L.montantsEcrits || []).some((n) => Math.abs(Math.abs(n) - Math.abs(ia[2])) < .021); }   // un total de l'IA qui n'est écrit nulle part : à vérifier
+          else if (L.doute && ia[2] != null) { if (r.champs.montantTTC == null) r.champs.montantTTC = ia[2]; else if (Math.abs(Math.abs(r.champs.montantTTC) - Math.abs(ia[2])) < .021) r.doute = false; }
           if (!L.doute && TYPE_FACTURE[connu] && dit(r.champs.montantTTC) && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021 && Math.abs(Math.abs(r.champs.montantTTC) - Math.abs(ia[2])) > .021) r.doute = true;   // le texte et l'IA ne disent pas la même chose
           (m.champs || []).forEach((c) => { const v = c && FP2.val(m, c.champ); if (dit(v) && garder.has(c.champ) && !dit(r.champs[c.champ])) r.champs[c.champ] = v; });   // le texte du document l'emporte sur l'IA ; on ne garde que ce que la fenêtre montre
           const im = r.champs.immat, vu = FP.vehiculeDepuisScan ? (FP.vehiculeDepuisScan({ immat: im, vin: r.champs.vin }, vehs()) || {}).veh : FP.vehByImmat(im);

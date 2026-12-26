@@ -7,6 +7,7 @@
 //  (5) rien d'écrit = rien de renvoyé (jamais une valeur inventée).
 import fs from 'fs';
 import assert from 'assert';
+import { DOCUMENTS } from '../fixtures/documents-lus.mjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -149,7 +150,7 @@ test('montants, dates, avoirs et primes : 37 documents variés', () => {
   const DOC=(...l)=>'Garage Exemple\nFACTURE N° F-2026-11\n'+l.join('\n');
   f('simple',DOC('Date de facture : 03/12/2026','Total HT 100,00','TVA 20 % 20,00','Total TTC 120,00'),{ttc:120,ht:100,tva:20,date:'2026-12-03',num:'F-2026-11',doute:false});
   f('acompte lignes',DOC('Total HT 1 000,00','TVA 200,00','Total TTC 1 200,00','Acompte versé 400,00','Net à payer 800,00'),{ttc:1200,ht:1000,tva:200,doute:false});
-  f('acompte tableau',DOC('Total HT TVA Total TTC Acompte','1 000,00 200,00 1 200,00 400,00','Net à payer 800,00'),{doute:true});
+  f('acompte tableau',DOC('Total HT TVA Total TTC Acompte','1 000,00 200,00 1 200,00 400,00','Net à payer 800,00'),{ttc:1200,ht:1000,tva:200,doute:false});
   f('déjà réglé',DOC('Total 1 200,00','Total déjà réglé 400,00'),{ttc:1200,doute:true});
   f('net a payer seul',DOC('Total HT 100,00','TVA 20,00','Net à payer 120,00'),{ttc:120,doute:false});
   f('soldée',DOC('Total HT 100,00','TVA 20,00','Total TTC 120,00','Déjà payé 120,00','Net à payer 0,00'),{ttc:120,doute:false});
@@ -266,7 +267,7 @@ Total HT 20 % : 500,00
 Total HT 10 % : 100,00
 TVA 20 % 100,00
 TVA 10 % 10,00
-Total TTC 710,00`,[710,600,110,undefined,false]],
+Total TTC 710,00`,[710,600,110,'2026-12-02',false]],
 ['pare-brise',`VITRAGE EXEMPLE
 FACTURE N° VX-9981
 Date d'intervention : 01/12/2026
@@ -292,7 +293,7 @@ Facture n° 45
 Date : 09/12/2026
 Lavage complet 60,00
 Total 60,00
-TVA non applicable, art. 293 B du CGI`,[60,undefined,undefined,'2026-12-09',null]],
+TVA non applicable, art. 293 B du CGI`,[60,undefined,undefined,'2026-12-09',false]],
 ['location',`LOUEUR EXEMPLE
 FACTURE N° L-20261201
 Date de la facture : 01/12/2026
@@ -352,6 +353,17 @@ Date : 10/12/2026
 Total HT 100,00 TVA 20,00 Total TTC 120,00`,[120,100,20,'2026-12-10',false]],
 ];
 test('factures complètes, telles qu\'on les reçoit', () => VRAIS.forEach(([nom, texte, att]) => { const r = lire(texte), c = r.champs, o = [c.montantTTC, c.montantHT, c.montantTVA, c.date, r.doute]; assert.deepStrictEqual(o.map((x, i) => (att[i] === null ? null : x)), att, nom); }));
+// Le filet principal : sur 95 documents écrits sans connaître le lecteur, AUCUNE valeur fausse ne doit passer sans avertissement, et les
+// factures ordinaires ne doivent presque jamais en déclencher un (sinon plus personne ne les lit).
+test('95 documents variés : aucune valeur fausse donnée pour sûre, peu de doutes inutiles', () => {
+  const faux = []; let ordinaires = 0, doutes = 0;
+  for (const [nom, ordinaire, att, texte] of DOCUMENTS) {
+    const r = lire(texte), c = r.champs, o = { ttc: c.montantTTC, ht: c.montantHT, tva: c.montantTVA, date: c.date, num: c.numero, prime: c.prime, debut: c.dateDebut, fin: c.dateFin, police: c.numeroPolice };
+    if (ordinaire) { ordinaires++; if (r.doute) doutes++; } if (r.doute) continue;
+    for (const k of Object.keys(o)) if (k in att && o[k] !== undefined && o[k] !== att[k]) faux.push(nom + ' : ' + k + ' lu ' + o[k] + ', attendu ' + att[k]); if ('avoir' in att && r.avoir !== att.avoir) faux.push(nom + ' : avoir');
+  }
+  assert.deepStrictEqual(faux, []); assert.ok(doutes <= ordinaires * .07, doutes + ' doutes sur ' + ordinaires);
+});
 test('rien d\'écrit = rien de renvoyé', () => {
   for (const s of ['', '   ', ['', ''], 'Page 1', null]) { const r = lire(s, 'ZZ-101-ZZ facture.pdf'); assert.strictEqual(r.type, ''); assert.deepStrictEqual(r.plaques, []); assert.deepStrictEqual(r.champs, {}); }
   const c = lire('Bonjour, veuillez trouver ci-joint le document demandé. Cordialement, le service client'); assert.strictEqual(c.type, ''); assert.strictEqual(c.confiance, 'faible'); assert.deepStrictEqual(c.champs, {});
