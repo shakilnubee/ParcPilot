@@ -325,7 +325,8 @@
       const f = await charger(moi, i); vignette(moi, i, f); e.marque = await empreinte(f);
       if (aLire) { const t = (p.choix || {}).type, lu = await T.lire(f, dit(t) && t !== '?' && SCAN[t] ? t : ''); if (e.n !== n) return; p.lecture = lu; if (!p.lecture.echec) FP.mailPieces.modifier(moi.it.id, (L) => L.map((x) => (x.attachmentId === p.attachmentId && !x.etat ? Object.assign(x, { lecture: p.lecture }) : x))).catch(() => {}); reporter(moi, i); }
     } catch (x) { e.erreur = 'Pièce jointe indisponible : ' + (x.message || x); }
-    if (e.n !== n) return; e.lit = false; if (S !== moi) return; await verifierDoublon(moi, i); if (S !== moi) return; repeindre(i); S.P.forEach((q, j) => { if (j !== i && !q.etat && CONTRAT.includes(valeurs(j).type)) repeindre(j); }); pied();
+    if (e.n !== n) return; if (S === moi) await verifierDoublon(moi, i); if (e.n !== n) return; e.lit = false; if (S !== moi) return;   // « prête » seulement quand tout est vérifié : sinon la carte se redessine sous la main
+    repeindre(i); S.P.forEach((q, j) => { if (j !== i && !q.etat && CONTRAT.includes(valeurs(j).type)) repeindre(j); }); pied();
   }
   async function charger(moi, i) {
     const e = moi.etat[i] = moi.etat[i] || {}, p = moi.P[i]; if (e.file) return e.file;
@@ -435,10 +436,10 @@
     const p = moi.P[i], e = moi.etat[i], t = p.choix.type, C = T.champs(t), l = p.lecture || {}, n = e.n = (e.n || 0) + 1; if (!p.lecture && !e.file) return preparer(moi, i);
     if (SCAN[t] && e.file && l.relu !== t && C.filter(([k]) => dit((l.champs || {})[k])).length < Math.min(2, C.length)) {
       e.lit = true; peindre(i); pied(); const lu = await T.lire(e.file, t); if (e.n !== n) return;   // un choix plus récent a pris la main
-      p.lecture = Object.assign({}, l, { champs: Object.assign({}, lu.champs, l.champs), immat: l.immat || lu.immat, inconnue: l.inconnue || lu.inconnue, relu: t }); e.lit = false; reporter(moi, i);
+      p.lecture = Object.assign({}, l, { champs: Object.assign({}, lu.champs, l.champs), immat: l.immat || lu.immat, inconnue: l.inconnue || lu.inconnue, relu: t }); reporter(moi, i);
       FP.mailPieces.modifier(moi.it.id, (L) => L.map((x) => (x.attachmentId === p.attachmentId && !x.etat ? Object.assign(x, { lecture: p.lecture }) : x))).catch(() => {});
     }
-    e.lit = false; await verifierDoublon(moi, i); if (S !== moi) return; peindre(i); freresAssurance(i); pied();
+    await verifierDoublon(moi, i); if (e.n !== n) return; e.lit = false; if (S !== moi) return; peindre(i); freresAssurance(i); pied();
   }
   async function ouvrirFichier(i) {
     const p = S.P[i]; if (p.analysable === false) return A().openPdf(S.it, i);
