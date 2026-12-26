@@ -353,16 +353,16 @@ Date : 10/12/2026
 Total HT 100,00 TVA 20,00 Total TTC 120,00`,[120,100,20,'2026-12-10',false]],
 ];
 test('factures complètes, telles qu\'on les reçoit', () => VRAIS.forEach(([nom, texte, att]) => { const r = lire(texte), c = r.champs, o = [c.montantTTC, c.montantHT, c.montantTVA, c.date, r.doute]; assert.deepStrictEqual(o.map((x, i) => (att[i] === null ? null : x)), att, nom); }));
-// Le filet principal : sur 95 documents écrits sans connaître le lecteur, AUCUNE valeur fausse ne doit passer sans avertissement, et les
+// Le filet principal : sur plus de 150 documents écrits sans connaître le lecteur, AUCUNE valeur fausse ne doit passer sans avertissement, et les
 // factures ordinaires ne doivent presque jamais en déclencher un (sinon plus personne ne les lit).
-test('95 documents variés : aucune valeur fausse donnée pour sûre, peu de doutes inutiles', () => {
+test('plus de 150 documents variés : aucune valeur fausse donnée pour sûre, peu de doutes inutiles', () => {
   const faux = []; let ordinaires = 0, doutes = 0;
   for (const [nom, ordinaire, att, texte] of DOCUMENTS) {
     const r = lire(texte), c = r.champs, o = { ttc: c.montantTTC, ht: c.montantHT, tva: c.montantTVA, date: c.date, num: c.numero, prime: c.prime, debut: c.dateDebut, fin: c.dateFin, police: c.numeroPolice };
     if (ordinaire) { ordinaires++; if (r.doute) doutes++; } if (r.doute) continue;
     for (const k of Object.keys(o)) if (k in att && o[k] !== undefined && o[k] !== att[k]) faux.push(nom + ' : ' + k + ' lu ' + o[k] + ', attendu ' + att[k]); if ('avoir' in att && r.avoir !== att.avoir) faux.push(nom + ' : avoir');
   }
-  assert.deepStrictEqual(faux, []); assert.ok(doutes <= ordinaires * .07, doutes + ' doutes sur ' + ordinaires);
+  assert.deepStrictEqual(faux, []); assert.ok(doutes <= ordinaires * .05, doutes + ' doutes sur ' + ordinaires);
 });
 test('rien d\'écrit = rien de renvoyé', () => {
   for (const s of ['', '   ', ['', ''], 'Page 1', null]) { const r = lire(s, 'ZZ-101-ZZ facture.pdf'); assert.strictEqual(r.type, ''); assert.deepStrictEqual(r.plaques, []); assert.deepStrictEqual(r.champs, {}); }

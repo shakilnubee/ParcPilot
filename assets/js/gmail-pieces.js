@@ -148,7 +148,7 @@
     const r = { type: type || L.type, confiance: L.confiance, sections: L.sections, langue: L.langue, pages: pages.length, immat: L.plaques[0] || '', autres: L.plaques.slice(1), inconnue: L.inconnue, vin: L.vin, doute: L.doute, avoir: L.avoir, champs: L.champs, le: new Date().toISOString() };
     const qui = CONTRAT.includes(r.type) && r.type !== 'facture-assurance' ? 'assureur' : 'fournisseur', nom = SCAN[r.type] && T.nomConnu(pages[0], r.type); if (nom) r.champs[qui] = nom;
     const utiles = (t) => new Set([...T.champs(t).map(([k]) => k), 'immat', 'vin', 'assureur', 'fournisseur', 'numeroPolice']);
-    const incomplet = L.doute ? true : TYPE_FACTURE[r.type] ? r.champs.montantTTC == null || !r.champs.fournisseur || !r.champs.date : CONTRAT.includes(r.type) ? !r.champs.assureur || !r.champs.numeroPolice || (r.type === 'attestation-assurance' && !r.champs.dateFin) : !!SCAN[r.type];
+    const incomplet = L.doute ? true : TYPE_FACTURE[r.type] ? r.champs.montantTTC == null || !r.champs.fournisseur || !r.champs.date || !r.champs.numero : CONTRAT.includes(r.type) ? !r.champs.assureur || !r.champs.numeroPolice || (r.type === 'attestation-assurance' && !r.champs.dateFin) : !!SCAN[r.type];
     if (type || !L.type || L.confiance !== 'eleve' || incomplet) {
       try {
         let connu = type || (L.confiance === 'eleve' ? L.type : '');
@@ -156,8 +156,10 @@
         if (SCAN[connu]) {
           const m = await insister(() => FP2.lire(file, SCAN[connu])), garder = utiles(connu); r.ia = true; if (m.echec) r.echec = true;
           // Montants du texte qui ne tombent pas juste : ceux de l'IA les remplacent s'ils tombent juste, eux.
-          const M3 = ['montantHT', 'montantTVA', 'montantTTC'], ia = M3.map((k) => montant(FP2.val(m, k))); if (L.doute && TYPE_FACTURE[connu] && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021) { const lu = montant(r.champs.montantTTC); M3.forEach((k, i) => { r.champs[k] = ia[i]; }); r.doute = lu != null && Math.abs(Math.abs(lu) - Math.abs(ia[2])) > .021 && !(L.montantsEcrits || []).some((n) => Math.abs(Math.abs(n) - Math.abs(ia[2])) < .021); }   // un total de l'IA qui n'est écrit nulle part : à vérifier
-          else if (L.doute && ia[2] != null) { if (r.champs.montantTTC == null) r.champs.montantTTC = ia[2]; else if (Math.abs(Math.abs(r.champs.montantTTC) - Math.abs(ia[2])) < .021) r.doute = false; }
+          // Un total de l'IA n'est cru que s'il est ÉCRIT dans le document, sans total plus grand. (Photo ou scan : pas de texte à comparer.)
+          const M3 = ['montantHT', 'montantTVA', 'montantTTC'], ia = M3.map((k) => montant(FP2.val(m, k))), meme = (a, b) => Math.abs(Math.abs(a) - Math.abs(b)) < .021, ecrit = (n) => (L.montantsEcrits || []).some((x) => meme(x, n)) && !(L.plusGrandTotal > Math.abs(n) + .021);
+          if (L.doute && TYPE_FACTURE[connu] && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021) { M3.forEach((k, i) => { r.champs[k] = ia[i]; }); r.doute = !ecrit(ia[2]); }
+          else if (L.doute && ia[2] != null) { const lu = r.champs.montantTTC; if (lu == null) r.champs.montantTTC = ia[2]; r.doute = !(ecrit(ia[2]) && (lu == null || meme(montant(lu), ia[2]))); }
           if (!L.doute && TYPE_FACTURE[connu] && dit(r.champs.montantTTC) && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021 && Math.abs(Math.abs(r.champs.montantTTC) - Math.abs(ia[2])) > .021) r.doute = true;   // le texte et l'IA ne disent pas la même chose
           (m.champs || []).forEach((c) => { const v = c && FP2.val(m, c.champ); if (dit(v) && garder.has(c.champ) && !dit(r.champs[c.champ])) r.champs[c.champ] = v; });   // le texte du document l'emporte sur l'IA ; on ne garde que ce que la fenêtre montre
           const im = r.champs.immat, vu = FP.vehiculeDepuisScan ? (FP.vehiculeDepuisScan({ immat: im, vin: r.champs.vin }, vehs()) || {}).veh : FP.vehByImmat(im);
