@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261224a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261224a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261224a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261224a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -735,12 +735,12 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261224a"></script>
-<script src="../assets/js/supabase-client.js?v=20261224a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261224a"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261224a"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261224a" defer></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261226a"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261226a" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1248,7 +1248,7 @@
     const f = factures.find(x => x.fileId === state.currentId); if (!f || !el || !FP.cellEditor) return;
     FP.cellEditor(el, f[field] != null ? f[field] : '', type || 'text', {
       onSave: (nv) => {
-        const oldImmat = f.vehiculeImmat;   // ⚠️ capturé AVANT l'écrasement (réassignation de plaque)
+        const avant = { ...f }, oldImmat = f.vehiculeImmat;   // ⚠️ capturés AVANT l'écrasement
         const patch = {};
         if (type === 'number') { const num = (nv == null || nv === '') ? null : nv; f[field] = num; patch[field] = num; }
         else if (type === 'date') { const v = nv || null; f[field] = v; patch[field] = v; }
@@ -1275,7 +1275,7 @@
           const recompute = (immat) => {
             if (!immat || !FP.recomputeVehiculeFromFactures) return;
             const vv = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(immat));
-            if (vv) FP.recomputeVehiculeFromFactures(vv, data.factures);
+            if (vv) FP.recomputeVehiculeFromFactures(vv, data.factures, [avant]);
           };
           if (field === 'vehiculeImmat' && oldImmat && FP.normImmat(oldImmat) !== FP.normImmat(f.vehiculeImmat || '')) recompute(oldImmat);
           // ⚠️ `description` INCLUS : FP.recomputeVehiculeFromFactures détecte la révision (FP.compteCommeRevision,
@@ -1301,7 +1301,7 @@
       onSave: (nv) => {
         let match = FA_CAT_LBL2TYPE[nv] || 'autre';
         if (match === 'entretien' && FP.estEntretien && FP.estEntretien(f)) match = f.type; // préserve entretien/réparation
-        f.type = match;
+        const avant = { ...f }; f.type = match;
         if (FP.history && FP.history.commit) FP.history.commit();
         renderKPIs(); renderTable(); renderCharts();
         if (FP.persist) FP.persist.update('factures', f.id, { type: match });
@@ -1309,7 +1309,7 @@
         // ré-appliquer (ajoute si devenu entretien). Source unique app.js.
         if (f.vehiculeImmat && FP.recomputeVehiculeFromFactures) {
           const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(f.vehiculeImmat));
-          if (v) FP.recomputeVehiculeFromFactures(v, data.factures);
+          if (v) FP.recomputeVehiculeFromFactures(v, data.factures, [avant]);
         }
         const maj = syncRevisionVehicule(f);
         if (maj && FP.toast) FP.toast('✓ Fiche véhicule mise à jour : ' + maj);
@@ -1332,7 +1332,7 @@
     // factures RESTANTES (sinon « dernière révision » / km / pneus fantômes). Source unique app.js.
     if (f.vehiculeImmat && FP.recomputeVehiculeFromFactures) {
       const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(f.vehiculeImmat));
-      if (v) { const rc = FP.recomputeVehiculeFromFactures(v, data.factures); if (rc && FP.toast) FP.toast('Fiche véhicule recalculée : ' + v.immat); }
+      if (v) { const rc = FP.recomputeVehiculeFromFactures(v, data.factures, [f]); if (rc && FP.toast) FP.toast('Fiche véhicule recalculée : ' + v.immat); }
     }
     // Nettoie les réglages orphelins liés à cette facture (statut remboursement sinistre + override
     // « est-ce une révision ? » keyé par id de facture) pour ne pas laisser de fantôme.
@@ -2903,7 +2903,7 @@
         // SYMÉTRIE avec la suppression unitaire (sinon accumulation de réglages morts après une suppression en lot).
         try { const s = FP.settings.get(); let ch = false; const fid = String(f.id); if (s.sinistreStatut && s.sinistreStatut[f.id] != null) { delete s.sinistreStatut[f.id]; ch = true; } if (s.revisionOverride && s.revisionOverride[fid] != null) { delete s.revisionOverride[fid]; ch = true; } if (ch) FP.settings.save(s); } catch (e) {}
       });
-      const recalc = () => { if (FP.recomputeVehiculeFromFactures) immats.forEach(im => { const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(im)); if (v) FP.recomputeVehiculeFromFactures(v, data.factures); }); };
+      const recalc = () => { if (FP.recomputeVehiculeFromFactures) immats.forEach(im => { const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(im)); if (v) FP.recomputeVehiculeFromFactures(v, data.factures, cibles); }); };
       recalc();
       renderKPIs(); renderTable(); renderCharts();
       return () => { // Annuler : ré-insère les factures supprimées
@@ -3997,7 +3997,7 @@
       // du véhicule depuis les factures restantes (sinon km/révision « fantôme » resté sur le véhicule).
       if (f.vehiculeImmat && FP.recomputeVehiculeFromFactures) {
         const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(f.vehiculeImmat));
-        if (v) FP.recomputeVehiculeFromFactures(v, data.factures);
+        if (v) FP.recomputeVehiculeFromFactures(v, data.factures, [f]);
       }
       rebuildFactures(); render(); renderKPIs(); renderTable();
       if (FP.toast) FP.toast('✓ Supprimée');

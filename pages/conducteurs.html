@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261224a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261224a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261224a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261224a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -743,11 +743,11 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261224a"></script>
-<script src="../assets/js/supabase-client.js?v=20261224a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261224a"></script>
-<script src="../assets/js/app.min.js?v=20261224a"></script>
+<script src="../assets/js/fleet-docs.js?v=20261226a"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -977,9 +977,9 @@
       if (!key) return;
       if (!map.has(key)) {
         if (maskedKeys.has(key)) return;                            // conducteur masqué → pas de carte
-        // Propre à PXP : une personne sans fiche (emprunteur ponctuel) reste dans Amendes, sans carte ici. Dans toute autre
-        // société, une amende suffit à faire connaître un conducteur.
-        if (FP.activeSociete() === 'PXP' && !FP.prenomAFiche(a.prenom)) return;
+        // Propre à PXP : une personne sans fiche précise (emprunteur ponctuel, prénom porté par plusieurs fiches) reste dans
+        // Amendes, sans carte ici. Dans toute autre société, une amende suffit à faire connaître un conducteur.
+        if (FP.activeSociete() === 'PXP' && !FP.condKeyParNom(a.prenom)) return;
         map.set(key, { name: (a.prenom || '').trim(), key, vehicules: [], amendes: [] });
       }
       map.get(key).amendes.push(a);

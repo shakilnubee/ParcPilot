@@ -256,7 +256,7 @@ t('amendePieceRole: reçu détecté au nom', A.amendePieceRole('Page de confirma
 t('amendePieceRole: avis par défaut', A.amendePieceRole('3000000003_ACOE2.20261212.060200.pdf') === 'avis');
 (function () {
   // Cas réel 15/12 : mail amende avec avis + justificatif, amende connue (n° d'avis).
-  const it = { id: 'AVm2', message_id: 'mm', from_email: 'elodie.delacour@projectxparis.fr', objet: 'Re: [Votre démarche] Avis de contravention électronique', recu_le: '2026-12-15T16:01:00Z', extrait: 'avis + règlement', domaine: 'amende', action: 'a_verifier', statut: 'a_verifier', dossier_ref: { numeroAvis: '3000000003' }, pieces: [{ filename: '3000000003_ACOE2.20261212.060200.pdf', attachmentId: 'a1' }, { filename: 'justificatif_reglement_avis_33330000000031.pdf', attachmentId: 'a2' }] };
+  const it = { id: 'AVm2', message_id: 'mm', from_email: 'lea.exemple@societe-exemple.fr', objet: 'Re: [Votre démarche] Avis de contravention électronique', recu_le: '2026-12-15T16:01:00Z', extrait: 'avis + règlement', domaine: 'amende', action: 'a_verifier', statut: 'a_verifier', dossier_ref: { numeroAvis: '3000000003' }, pieces: [{ filename: '3000000003_ACOE2.20261212.060200.pdf', attachmentId: 'a1' }, { filename: 'justificatif_reglement_avis_33330000000031.pdf', attachmentId: 'a2' }] };
   const d = A.detailHtml(it);
   t('amende 2 pièces → bouton « Traiter les pièces sélectionnées (2) »', /Traiter les pièces sélectionnées \(2\)/.test(d) && /data-amendemulti="1"/.test(d));
   t('amende 2 pièces → cases à cocher + « Tout sélectionner » (plus « Importer celle-ci »)', /gav-pcm-sel/.test(d) && /Tout sélectionner/.test(d) && !/Importer celle-ci/.test(d));
@@ -272,7 +272,7 @@ t('amende traitée → pas de multi-sélection',
 // --- MULTI-pièces PRESTATAIRE (Total/DKV/Ulys) : bouton « Vérifier dans <presta> (N) », plus « Importer celle-ci » ---
 (function () {
   // Cas réel 15/12 : mail « Factures Total » avec 2 PDF Total Fleet (TF…FAC…_OC).
-  const it = { id: 'FT', message_id: 'mt', from_email: 'elodie.delacour@projectxparis.fr', objet: 'Factures Total 30/11/2026', recu_le: '2026-12-15T14:59:00Z', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { fournisseur: 'TotalEnergies' }, pieces: [{ filename: 'TF10000001_20261130FAC004838_G1Q00001_OC.pdf', attachmentId: 't1' }, { filename: 'TF10000001_20261130FAC004838_K1000002_OC.pdf', attachmentId: 't2' }] };
+  const it = { id: 'FT', message_id: 'mt', from_email: 'lea.exemple@societe-exemple.fr', objet: 'Factures Total 30/11/2026', recu_le: '2026-12-15T14:59:00Z', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { fournisseur: 'TotalEnergies' }, pieces: [{ filename: 'TF10000001_20261130FAC004838_G1Q00001_OC.pdf', attachmentId: 't1' }, { filename: 'TF10000001_20261130FAC004838_K1000002_OC.pdf', attachmentId: 't2' }] };
   const d = A.detailHtml(it);
   t('facture prestataire 2 PDF → bouton « Vérifier dans TotalEnergies (2) »', /Vérifier dans TotalEnergies \(2\)/.test(d) && /data-facmulti="1"/.test(d), d.match(/gav-go[^<]*/));
   t('facture prestataire 2 PDF → cases à cocher + « Tout sélectionner » (plus « Importer celle-ci »)', /gav-pcm-sel/.test(d) && /Tout sélectionner/.test(d) && !/Importer celle-ci/.test(d));

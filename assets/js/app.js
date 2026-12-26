@@ -1760,9 +1760,9 @@ FP.releveKm = (function () {
     ov.appendChild(box);
     const close = () => ov.remove();
     function correct(f, newKm) {
-      f.km = newKm;
+      const avant = { ...f }; f.km = newKm;
       try { if (FP.persist) FP.persist.update('factures', f.id, { km: newKm }); } catch (e) {}
-      try { if (FP.recomputeVehiculeFromFactures) FP.recomputeVehiculeFromFactures(v, (window.FP_DATA && FP_DATA.factures) || []); } catch (e) {}
+      try { FP.recomputeVehiculeFromFactures(v, (window.FP_DATA && FP_DATA.factures) || [], [avant]); } catch (e) {}
       draw();
     }
     async function saveReleve() {
@@ -3842,7 +3842,7 @@ FP.setRevisionOverride = function (factureId, val, veh, factures) {
     const id = String(factureId);
     if (val === 'oui' || val === 'non') s.revisionOverride[id] = val; else delete s.revisionOverride[id];
     FP.settings.save(s);
-    if (veh && FP.recomputeVehiculeFromFactures) FP.recomputeVehiculeFromFactures(veh, factures || (window.FP_DATA && FP_DATA.factures) || []);
+    if (veh) { const l = factures || (window.FP_DATA && FP_DATA.factures) || []; FP.recomputeVehiculeFromFactures(veh, l, l.filter(f => f && String(f.id) === id)); }
   } catch (e) {}
   return FP.derniereRevisionInfo(veh, factures);
 };
@@ -4404,11 +4404,12 @@ FP.empJoursDepuis = (e) => { const d = (e && e.dateEmprunt) ? new Date(String(e.
 // tableau de bord ET la page Emprunts.
 FP.empRetardJours = () => { try { return FP.notifCfg ? FP.notifCfg().empruntRetardJours : 2; } catch (e) { return 2; } };
 FP.empEnRetard = (e) => FP.empEnCours(e) && FP.empJoursDepuis(e) > FP.empRetardJours();
-// ⚠️ SOURCE UNIQUE — recalcule la fiche véhicule à partir des factures RESTANTES (à appeler après la
-// SUPPRESSION d'une facture, symétrique de FP.applyFactureToVehicule). Évite les « dernière révision /
-// km / pneus » fantômes laissés par une facture supprimée. Ne fait jamais BAISSER le km affiché (v.km),
-// mais recale la dernière révision, le km de révision et la date pneus sur ce qui reste réellement.
-FP.recomputeVehiculeFromFactures = function (v, factures) {
+// ⚠️ SOURCE UNIQUE — recalcule la fiche véhicule après l'ajout, la correction ou la SUPPRESSION d'une facture (symétrique de
+// FP.applyFactureToVehicule). `avant` = la ou les factures telles qu'elles étaient avant la correction ou la suppression.
+// Dernière révision, km relevé et date des pneus : une valeur plus récente (ou plus haute) trouvée dans les factures est
+// toujours reprise ; une valeur n'est RETIRÉE que si elle venait d'une facture de `avant`. Une valeur saisie à la main
+// (« Révision faite », fiche du véhicule) n'est jamais effacée. Le km affiché (v.km) ne baisse jamais.
+FP.recomputeVehiculeFromFactures = function (v, factures, avant) {
   try {
     if (!v || !v.immat) return null;
     const nk = FP.normImmat(v.immat);
@@ -4419,22 +4420,27 @@ FP.recomputeVehiculeFromFactures = function (v, factures) {
     // relevé alors qu'une facture non-entretien (carburant, péage…) porte un km plus élevé → échéance
     // de révision (FP.revisionInfo, ancrée sur kmDernierReleve) faussée.
     const allMine = (factures || []).filter(f => f && FP.normImmat(f.vehiculeImmat) === nk);
-    const patch = {};
+    const patch = {}, venues = (avant || []).filter(Boolean);
+    const recaler = (champ, calcule, deLaFacture) => {
+      const nb = champ === 'kmDernierReleve', val = x => (nb ? Number(x) || null : (x && x !== '—' ? x : null)), actuel = val(v[champ]);
+      if (calcule === actuel || (actuel && !(calcule && calcule > actuel) && !venues.some(f => val(deLaFacture(f)) === actuel))) return;
+      v[champ] = calcule; patch[champ] = calcule;
+    };
     // Dernière révision = la plus récente entre factures-révision ET interventions-révision (inclus leasing)
     // → source unique FP.derniereRevisionInfo (qui considère les deux). Une géométrie/pneu/clim ne compte pas.
     const revInfo = FP.derniereRevisionInfo ? FP.derniereRevisionInfo(v, factures) : null;
     const derniere = (revInfo && revInfo.date) || null;
-    if ((v.derniereRevision || null) !== (derniere || null)) { v.derniereRevision = derniere; patch.derniereRevision = derniere; }
+    recaler('derniereRevision', derniere, f => f.date);
     // Km relevé = max km parmi TOUTES les factures restantes + interventions (même périmètre qu'apply), sinon vide.
     const kms = allMine.map(f => Number(f.km)).filter(n => Number.isFinite(n) && n > 0)
       .concat((FP.interventions ? FP.interventions.duVeh(v) : []).map(i => Number(i.km)).filter(n => Number.isFinite(n) && n > 0));
     const kmRev = kms.length ? Math.max(...kms) : null;
-    if ((Number(v.kmDernierReleve) || null) !== (kmRev || null)) { v.kmDernierReleve = kmRev; patch.kmDernierReleve = kmRev; }
+    recaler('kmDernierReleve', kmRev, f => f.km);
     // ⚠️ km À LA RÉVISION (base STABLE du seuil de prochaine révision) = km de la FACTURE de révision
     // retenue (celle de `derniere`), JAMAIS l'odomètre (kmDernierReleve). Posé dans settings.revisionKmRef
     // (source unique FP.kmRevision, lue aussi par l'Edge km-collect). N'écrit que si ça change.
     try {
-      if (derniere && FP.setRevisionKmRef) {
+      if (derniere && derniere === v.derniereRevision && FP.setRevisionKmRef) {   // pas quand une révision saisie à la main est plus récente
         const src = revInfo && (revInfo.facture || revInfo.intervention);   // facture OU intervention de révision retenue
         const rk = (src && Number(src.km) > 0) ? Number(src.km) : null;
         if (rk != null) FP.setRevisionKmRef(v.id, rk);   // ne touche pas une réf saisie à la main si pas de km
@@ -4450,7 +4456,7 @@ FP.recomputeVehiculeFromFactures = function (v, factures) {
       .concat((FP.interventions ? FP.interventions.duVeh(v) : []).filter(i => i.pneus).map(i => i.date).filter(Boolean))
       .sort();
     const pneu = pneuDates.length ? pneuDates[pneuDates.length - 1] : null;
-    if ((v.dateChangementPneus || null) !== (pneu || null)) { v.dateChangementPneus = pneu; patch.dateChangementPneus = pneu; }
+    recaler('dateChangementPneus', pneu, f => f.date);
     if (!Object.keys(patch).length) return null;
     if (FP.persist && FP.persist.update) { try { FP.persist.update('vehicules', v.id, patch); } catch (e) {} }
     return { veh: v, patch };
@@ -4655,22 +4661,10 @@ FP.proprioPicker = function (input, opts) {
   } catch (e) { /* en cas de souci, l'input reste un champ texte normal */ }
 };
 
-// Masses en ORDRE DE MARCHE (champ G de la carte grise, en kg) — c'est le champ qu'utilise
-// la règle de stationnement de Paris (≤ 2 t), PAS le poids à vide G.1. Valeurs LUES DIRECTEMENT
-// dans les cartes grises Drive de la flotte. Sert de repli quand la masse n'a pas encore été
-// captée par un scan (verdict stationnement Paris / critère « lourd »). Clé = immat.
-// Donnée technique (pas de PII) → OK dans le code public. Un scan de carte grise reste
-// prioritaire : cette table n'est utilisée QUE si aucune masse n'est saisie (cf. vehMasse).
+// Masse en ORDRE DE MARCHE (champ G de la carte grise, en kg) : c'est elle qu'utilise la règle de stationnement de Paris (≤ 2 t), pas le
+// poids à vide G.1. Elle est rangée dans les réglages de la société (vehMasse). Reste ici la seule valeur de PXP qui n'y est pas encore.
 FP.MASSE_CG = {
-  'GC-885-LB': 2395, 'GT-565-XR': 1885, 'GD-056-CR': 2040, 'GE-349-FZ': 2040, 'HG-763-VP': 1825,
-  'GR-745-LR': 1012, 'FF-304-GL': 2215, 'FF-777-XK': 2139, 'GP-795-YL': 1505, 'GW-075-EZ': 1505,
-  'GW-087-EZ': 1505, 'GW-173-JV': 1505, 'FJ-607-QH': 1505, 'FZ-301-YZ': 1505, 'GY-860-FG': 1815,
-  'GP-333-QJ': 1505, 'HH-464-LQ': 2015, 'GT-818-LC': 1710, 'HB-844-DE': 2015, 'HB-733-DE': 2015,
-  'GA-313-PK': 2990, 'FR-141-MP': 1760, 'GA-333-PZ': 1639, 'FS-224-PB': 1390, 'FZ-501-YZ': 1416,
-  'HH-458-LQ': 2015, 'GR-585-HP': 1358, 'GR-302-HP': 1358, 'HF-477-XW': 1650, 'HJ-804-VM': 2117,
-  'GH-994-AR': 1395, 'ET-095-LV': 1621, 'ED-160-TZ': 1758, 'FT-338-AJ': 1395, 'GE-948-WY': 1446,
-  'GR-019-ZG': 1358, 'GR-467-HP': 1358, 'HE-739-WP': 1505, 'GP-232-WF': 1505, 'HJ-285-FL': 1625,
-  'HJ-181-RN': 1782, 'HG-709-CH': 2015, 'HF-749-VD': 1265, 'HH-613-KE': 2015, 'GM-548-QA': 1395
+  'GP-232-WF': 1505,
 };
 FP.masseCG = (v) => { try { const m = FP._mapGetImmat(FP.MASSE_CG, v && v.immat); return Number.isFinite(m) ? m : null; } catch (e) { return null; } };
 
@@ -7704,35 +7698,6 @@ FP.setNumCarteVehicule = (v, vehKey, val) => {
   if (condKey && condMapKey) { s[condMapKey] = s[condMapKey] || {}; if (val) s[condMapKey][condKey] = val; else delete s[condMapKey][condKey]; }
   FP.settings.save(s);
 };
-// MIGRATION DOUCE (une fois par société / appareil) : les n° de carte/badge qui n'existaient QUE côté
-// VÉHICULE (settings.vehCarteCarb / vehBadge) sont recopiés sur la fiche du CONDUCTEUR affecté — la fiche
-// conducteur devient la SOURCE UNIQUE. 100 % ADDITIF : addCondNum n'écrase jamais et ne retire rien ; les
-// n° par véhicule sont CONSERVÉS (repli conso en dernier recours). Idempotent (flag localStorage par société).
-// ⚠️ Ne tourne qu'APRÈS le chargement des données serveur (FP_DATA prêt) ; sinon on réessaie au prochain appel.
-FP.migrerCartesVehVersCond = function () {
-  try {
-    if (!FP.baseLue()) return 0;                       // jamais depuis une copie locale
-    const FLAG = 'fp_cartes_veh_mig_' + FP.activeSociete();
-    try { if (localStorage.getItem(FLAG) === '1') return 0; } catch (e) {}
-    const vehs = (window.FP_DATA && FP_DATA.vehicules) || []; if (!vehs.length) return 0;  // données pas prêtes
-    const s = FP.settings.get();
-    const MAP = FP.carteCondMap ? FP.carteCondMap() : (FP.CARTE_COND_MAP || {});
-    let n = 0;
-    vehs.forEach(v => {
-      const condKey = FP.condKeyDuVehicule && FP.condKeyDuVehicule(v); if (!condKey) return;
-      Object.keys(MAP).forEach(vehKey => {
-        const condMapKey = MAP[vehKey]; const raw = (s[vehKey] || {})[v.id]; if (!raw) return;
-        FP.carteParts(raw).forEach(p => {
-          // Existence = valeur BRUTE sur le conducteur (PAS FP.condNum, qui inclut le repli véhicule → faux positif).
-          const cur = FP.carteParts(((FP.settings.get()[condMapKey]) || {})[condKey] || '');
-          if (!cur.some(q => FP.normCarte(q) === FP.normCarte(p))) { if (FP.addCondNum && FP.addCondNum(condKey, condMapKey, p)) n++; }
-        });
-      });
-    });
-    try { localStorage.setItem(FLAG, '1'); } catch (e) {}
-    return n;
-  } catch (e) { return 0; }
-};
 // Lu depuis une fiche CONDUCTEUR : n° enregistré sur le conducteur, sinon repli d'affichage sur un
 // n° saisi par le passé sur un VÉHICULE qu'il conduit (pour que les deux fiches montrent la même
 // valeur avant première édition). condMapKey ∈ { 'condCarteTotal', 'condBadgeUlys' }.
@@ -9371,15 +9336,10 @@ FP.PROFIL_CHAMPS = [
   //    partent désormais via la plateforme avec un pied de page brandé (société · via Parc Pilot),
   //    plus besoin d'une signature manuelle. L'ancienne valeur settings.mailSignature est ignorée.
 ];
-// Contrat d'assurance de la société ACTIVE (assureur + n° de police), paramétrable dans Contrats.
-// Défaut PXP = SWISSLIFE (valeur historique) ; une nouvelle société démarre vide.
+// Contrat d'assurance de la société ACTIVE (assureur + n° de police), paramétrable dans Contrats. Vide tant que rien n'est saisi.
 FP.assuranceContrat = () => {
   let c = {}; try { c = (FP.settings.get().assuranceContrat) || {}; } catch (e) {}
-  const base = FP.activeSociete() === 'PXP' ? { assureur: 'SWISSLIFE', police: '011165247/0599' } : { assureur: '', police: '' };
-  return {
-    assureur: (String(c.assureur || '').trim()) || base.assureur,
-    police: (String(c.police || '').trim()) || base.police,
-  };
+  return { assureur: String(c.assureur || '').trim(), police: String(c.police || '').trim() };
 };
 // Libellé « ASSUREUR (police) » réutilisable (titre section, fiche véhicule…). Vide si non configuré.
 FP.assuranceLabel = () => { const c = FP.assuranceContrat(); return c.assureur ? (c.assureur + (c.police ? ' (' + c.police + ')' : '')) : ''; };
@@ -9388,8 +9348,7 @@ FP.assureursListe = () => {
   let s = {}; try { s = FP.settings.get() || {}; } catch (e) {}
   let list = Array.isArray(s.assureurs) ? s.assureurs.filter(a => a && (a.nom || a.police)) : null;
   if (!list || !list.length) {
-    // Repli sur le contrat unique historique AVEC le défaut PXP (SWISSLIFE) → il y a TOUJOURS au moins un
-    // assureur sélectionnable quand la société en a un (fini le « à configurer » alors que le titre affiche SWISSLIFE).
+    // Repli sur l'ancien contrat unique : il y a toujours au moins un assureur sélectionnable quand la société en a un.
     const c = (FP.assuranceContrat ? FP.assuranceContrat() : (s.assuranceContrat || {}));
     list = (c.assureur || c.police) ? [{ id: 'a1', nom: c.assureur || '', police: c.police || '' }] : [];
   }
@@ -9521,22 +9480,11 @@ FP.assuranceEcheanceOf = (v) => {
   } catch (e) { return null; }
 };
 
-// Profil de la société ACTIVE : valeurs saisies (settings.profil) par-dessus des valeurs par défaut.
-// ⚠️ PXP conserve ses valeurs historiques (rien ne change) ; une NOUVELLE société démarre vide → l'app propose de les remplir.
+// Profil de la société ACTIVE : valeurs saisies dans Paramètres → Société (settings.profil), vides sinon → l'app propose de les remplir.
 FP.societeProfil = () => {
   let p = {}; try { p = FP.settings.get().profil || {}; } catch (e) {}
-  const base = FP.activeSociete() === 'PXP'
-    ? { mailExpediteur: 'shakil.nubee@projectxparis.fr',
-        mailCopie: 'shakil.nubee@projectxparis.fr,mallaury.herembert@projectxparis.fr',
-        // ⚠️ Domaine d'envoi = le domaine VÉRIFIÉ dans Resend = projectxparis.fr (PAS le sous-domaine
-        // technique « resend.projectxparis.fr » des enregistrements DNS, qui n'est que le Return-Path).
-        mailDomaineEnvoi: 'projectxparis.fr' }
-    // ⚠️ Le loueur BPCE n'est PLUS codé en dur ici : c'est un LOUEUR COMME LES AUTRES, géré dans
-    // settings.loueurs (onglet Contrats). Avant, l'injecter dans le profil PXP créait un DOUBLON
-    // impossible à supprimer (« BPCE » de la liste + « BPCE Car Lease » du repli). La migration unique
-    // FP.normaliserLoueursPXP() l'a basculé dans settings.loueurs (prop « BPCE »).
-    : { mailExpediteur: '', mailCopie: '', mailDomaineEnvoi: '', loueurNom: '', proprietaireLeasing: '' };
-  // Seules les valeurs NON vides saisies écrasent la base (une base PXP ne se vide pas par accident).
+  // Loueurs : gérés dans settings.loueurs (onglet Contrats), jamais ici.
+  const base = { mailExpediteur: '', mailCopie: '', mailDomaineEnvoi: '', loueurNom: '', proprietaireLeasing: '' };
   const over = Object.fromEntries(Object.entries(p).filter(([, v]) => v != null && String(v).trim() !== ''));
   const merged = { ...base, ...over };
   // ⚠️ ÉTATS DES LIEUX — signataire société par DÉFAUT = celui qui envoie les amendes / le nom de la
@@ -11115,7 +11063,12 @@ FP.lastTab = {
 // PRÉFÉRENCE D'AFFICHAGE (favoris, filtres, ordres, cases, styles…), synchronisée sur tous les appareils : dans les
 // réglages de la société (s.prefs[<clé>]), qui ont déjà leur copie locale.
 FP.pref = {
-  get(key, dflt) { const p = FP.settings.get().prefs || {}; return Object.prototype.hasOwnProperty.call(p, key) ? p[key] : dflt; },
+  get(key, dflt) {
+    const p = FP.settings.get().prefs || {}; if (Object.prototype.hasOwnProperty.call(p, key)) return p[key];
+    // Préférence d'avant les réglages partagés, restée dans ce navigateur (PXP était alors la seule société).
+    try { const v = FP.activeSociete() === 'PXP' ? localStorage.getItem(key) : null; if (v != null) { try { return JSON.parse(v); } catch (e) { return v; } } } catch (e) {}
+    return dflt;
+  },
   set(key, val) {
     // Valeur IDENTIQUE → aucune écriture (une page qui mémorise ses filtres à chaque frappe réenregistrait tout).
     const s = FP.settings.get(); s.prefs = s.prefs || {};
@@ -13759,8 +13712,6 @@ FP.prenomAffiche = function (nameOrKey) {
 // Sert à distinguer deux homonymes de prénom (« Jean Dupont » ≠ « Jean Martin ») SANS casser le
 // rapprochement historique par prénom seul (qui reste le repli quand la donnée n'a qu'un prénom).
 FP.normNomComplet = (s) => (s || '').toString().trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
-// Une fiche conducteur (même masquée) porte-t-elle ce prénom ?
-FP.prenomAFiche = (prenom) => { const np = FP.normPrenom(prenom); return !!np && FP.conducteursTous().some(c => FP.normPrenom(c.prenom || c.name) === np); };
 // Étiquettes de chauffeur qui ne sont PAS des personnes
 FP.NON_CHAUFFEURS = ['Siège', 'Navette', 'VENDU', 'x', 'X', 'Fenwick']; // « Dépôt » retiré : c'est un VRAI conducteur (vraie fiche) → compté comme une personne partout.
 // ⚠️ NOTION D'EMPLACEMENT RETIRÉE (décision utilisateur, 17/11/2026) — « Dépôt », « Siège », « Navette »
@@ -15703,22 +15654,14 @@ FP.coutParPeriode = function (opts) {
 // =====================================================================
 // === Leasing BPCE : forfait km contractuel + suivi de dépassement =====
 // =====================================================================
-// Termes issus des contrats signés BPCE Car Lease (dossier Drive flotte).
-// Statique en code = partagé via git, durable, survit au chargement Supabase.
-// Pour un nouveau véhicule en leasing : ajouter une ligne (immat → forfait).
-// ⚠️ Forfaits leasing codés en dur = PROPRES À PXP (immatriculations PXP). Ils ne servent
-// de base QUE pour la société PXP (voir FP.leasingContrat) ; une autre société part de zéro
-// et saisit ses forfaits via l'éditeur (settings.leasingContrats).
+// Les forfaits sont rangés par société (table lease_overrides, saisis dans Contrats). Restent ici six forfaits de PXP dont la date de
+// début et le prix du km en plus ne sont pas encore dans sa table : ils complètent ce qui est saisi, pour PXP seulement
+// (voir FP.leasingContrat). Ne rien ajouter ici : ce fichier est public.
 FP.LEASING_CONTRATS = {
-  'HG-763-VP': { kmContrat: 75000,  dureeMois: 36, debut: '2025-11-25', kmSupp: 0.0707 }, // BYD Atto 3
   'HE-739-WP': { kmContrat: 150000, dureeMois: 36, debut: '2025-07-25', kmSupp: 0.0888 }, // Toyota C-HR
   'HJ-285-FL': { kmContrat: 60000,  dureeMois: 36, debut: '2026-02-18', kmSupp: 0.0990 }, // BMW X1
-  'HJ-181-RN': { kmContrat: 60000,  dureeMois: 36, debut: '2026-03-16', kmSupp: 0.0979 }, // Nissan X-Trail (contrat 62166024 : 9,79 x100)
   'HG-709-CH': { kmContrat: 60000,  dureeMois: 36, debut: '2025-10-15', kmSupp: 0.0814 }, // BYD Seal U Boost (62150450 : 8,14 x100)
   'HF-749-VD': { kmContrat: 75000,  dureeMois: 36, debut: '2025-09-26', kmSupp: 0.0707 }, // Toyota Yaris Cross (62148102 : 7,07 x100)
-  'HH-613-KE': { kmContrat: 60000,  dureeMois: 36, debut: '2025-12-24', kmSupp: 0.0814 }, // BYD Seal U (60000001 : 8,14 x100)
-  'HH-464-LQ': { kmContrat: 60000,  dureeMois: 36, debut: '2025-12-29', kmSupp: 0.0814 }, // BYD Seal U (62184020 : 8,14 x100)
-  'HH-458-LQ': { kmContrat: 120000, dureeMois: 36, debut: '2025-12-29', kmSupp: 0.0993 }, // BYD Seal U avenant 120000km (62184022 : 9,93 x100)
   'HF-477-XW': { kmContrat: 165000, dureeMois: 36, debut: '2025-10-01', kmSupp: 0.1157 }, // Hyundai Tucson
   'HJ-804-VM': { kmContrat: 21000,  dureeMois: 36, debut: '2026-03-23', kmSupp: 0.0881 }, // Renault Trafic (62181976 : 8,81 x100)
 };
@@ -20203,11 +20146,17 @@ FP.ulysApi = (function () {
     const CUT = Date.now() - 400 * 24 * 3600 * 1000; // fenêtre élargie (~13 mois) : « Synchroniser » récupère AUTO le détail des mois passés que l'API renvoie encore (les plus anciens, sans détail API, sont réessayés 3× puis abandonnés — anti-rafale ; les mois hors API se complètent par import PDF).
     let done = {};
     try { done = JSON.parse(localStorage.getItem('fp_ulys_conso_done_' + FP.activeSociete()) || '{}') || {}; } catch (e) {}
+    // Détail déjà en base (lu depuis un autre appareil, ou avant une déconnexion) : jamais relu. Si un badge a changé de porteur
+    // depuis, ses anciens péages seraient enregistrés une 2e fois, au nom du nouveau.
+    const lus = await Promise.all([FP.selectAllPaged('ulys_conso', null, 'id', 'id,societe,numero_facture'), FP.selectAllPaged('total_conso_tx', q => q.ilike('carte', 'ULYS%'), 'id', 'id,societe,facnum')]);
+    if (lus.some(r => r.error)) return out;
+    const enBase = new Set(lus.flatMap(r => r.data.map(l => String(l.numero_facture || l.facnum || '').trim().toUpperCase())));
     for (const inv of (Array.isArray(invList) ? invList : [])) {
       const id = String(inv.invoiceId || '').trim(); if (!id) continue;
       // « Traité » = SUCCÈS réel ('ok') OU 3 tentatives infructueuses (on abandonne pour ne pas spammer le
       // quota). ⚠️ Correctif : avant, on marquait traité dès que l'APPEL réussissait, même si le parse
       // n'écrivait AUCUN trajet → un mois (ex. octobre) restait vide pour toujours, jamais réessayé.
+      if (enBase.has(id.toUpperCase())) done[id] = 'ok';
       const st = done[id];
       if (st === 'ok' || (typeof st === 'number' && st >= 3)) continue;
       const d = String(inv.invoiceDate || '').slice(0, 10);
@@ -21397,7 +21346,7 @@ FP.persist = {
     if (!r || !r.error || String(r.error.code) !== '23505') return r;
     const l = await FP.db.ligne(it.table, it.row);
     if (l.error || !l.data) return l.error ? l : r;
-    return FP.societeDe(l.data) === it._soc && this._memeElement(it.table, l.data, it.row) ? { error: null } : { error: { code: 'PP003', message: 'un autre élément porte déjà le même identifiant dans la base' } };
+    return FP.societeDe(l.data) === (it._soc || FP.activeSociete()) && this._memeElement(it.table, l.data, it.row) ? { error: null } : { error: { code: 'PP003', message: 'un autre élément porte déjà le même identifiant dans la base' } };
   },
   _memeElement(table, a, b) {
     const n = x => String(x == null ? '' : x).normalize('NFD').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -25667,7 +25616,23 @@ FP.history = {
   future: [],
   capacity: 30,
   _action: null,       // photo d'avant l'action en cours
-  renderAll: () => {}, // callback à définir par chaque page utilisant l'historique
+  renderAll: () => {},
+  // Branche les boutons et les raccourcis (Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z) d'une page. `rendre` redessine sa liste ; `fiche`
+  // ({ id, existe, ouvrir, fermer }) remet aussi à jour la fiche ouverte, ou la ferme si son élément n'existe plus.
+  brancher(rendre, fiche) {
+    this.renderAll = () => {
+      rendre(); const d = fiche && document.getElementById('drawer'); if (!d || !d.classList.contains('open')) return;
+      const id = fiche.id(); if (fiche.existe(id)) fiche.ouvrir(id); else fiche.fermer();
+    };
+    document.querySelectorAll('[data-history-undo]').forEach(b => b.addEventListener('click', () => this.undo()));
+    document.querySelectorAll('[data-history-redo]').forEach(b => b.addEventListener('click', () => this.redo()));
+    document.addEventListener('keydown', (e) => {
+      if (e.target.matches('input, textarea, [contenteditable]') || !(e.ctrlKey || e.metaKey)) return;
+      const k = String(e.key).toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); this.undo(); } else if (k === 'y' || k === 'z') { e.preventDefault(); this.redo(); }
+    });
+    this.updateUI();
+  },
 
   // À appeler AVANT chaque mutation utilisateur
   commit() { this._finir(); this._action = this._photo(); this.future.length = 0; this.updateUI(); },
@@ -25763,8 +25728,11 @@ FP.history = {
       if (v === undefined) o.splice(i, 1); else if (i >= 0) o[i] = v; else o.splice(Math.min(e.rang, o.length), 0, v);
     });
     if (gardees === ecarts.length) return gardees;
+    // Liste vide avant l'action : le garde-fou anti-vidage (ici et dans la base) refuse « pleine → vide » d'un coup, on passe par un élément.
+    const n = FP._fusion.collSize, videes = FP.settings._PRECIOUS.filter(k => n(R[k]) === 0 && n(actuel[k]) >= 2);
+    if (videes.length) FP.settings.save(Object.fromEntries(videes.map(k => [k, Array.isArray(actuel[k]) ? actuel[k].slice(0, 1) : Object.fromEntries(Object.entries(actuel[k]).slice(0, 1))])));
     const change = k => { const a = actuel[k] || {}, b = R[k] || {}; return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(x => JSON.stringify(a[x]) !== JSON.stringify(b[x])); };
-    R[ORIGINE] = brut;
+    R[ORIGINE] = videes.length ? FP.settings._readLocal() : brut;
     if (JSON.stringify(actuel.localeaseContrats) !== JSON.stringify(R.localeaseContrats)) FP.contratsLLD.sauver(R); else FP.settings.save(R);
     change('condConges').forEach(k => FP.congesTable.enregistrer(k, (R.condConges || {})[k], (actuel.condConges || {})[k]));
     change('affectations').forEach(v => FP.affectationsTable.enregistrer(v, (R.affectations || {})[v], (actuel.affectations || {})[v]));
@@ -26770,13 +26738,13 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
   // `explicitC` (optionnel) = contexte déjà construit (par FP.exportCenter) au lieu de lire la modale.
   function doExport(kind, explicitC) {
     const c = explicitC || ctx(); if (!c) return;
-    const cols = c.cols.map(col => ({ label: col.label, value: (r) => (col.num ? col.num(r) : col.get(r)), number: !!col.num }));
+    const cols = c.cols.map(col => ({ label: col.label, value: (r) => (typeof col.num === 'function' ? col.num(r) : col.get(r)), number: !!col.num }));
     const base = (clean(c.title).replace(/[^\wÀ-ÿ \-]+/g, '').trim().replace(/\s+/g, '-') || 'export') + '_' + c.today.split('/').reverse().join('-');
     try {
       if (kind === 'xlsx') {
         FP.xlsx.download(base + '.xlsx', cols, c.rows, { title: c.title, sheetName: clean(c.title).slice(0, 28) || 'Export' });
       } else {
-        const ccols = c.cols.map((col, i) => ({ key: '_' + i, label: col.label, format: (_, r) => (col.num ? col.num(r) : col.get(r)) }));
+        const ccols = c.cols.map((col, i) => ({ key: '_' + i, label: col.label, format: (_, r) => (typeof col.num === 'function' ? col.num(r) : col.get(r)) }));
         FP.csv.download(base + '.csv', ccols, c.rows, { title: c.title });
       }
     } catch (e) { alert('Export impossible : ' + (e && e.message || e)); }

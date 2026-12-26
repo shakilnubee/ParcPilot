@@ -3,7 +3,7 @@
 //    appareils, deux comptes), partagent la MÊME base ;
 //  • mêmes DROITS que les règles d'accès de la vraie : le CEO (is_admin, sans société) lit et écrit tout ; tout autre
 //    compte ne lit et n'écrit que SA société ; une ligne sans société vaut « PXP » ; une écriture ailleurs est REFUSÉE ;
-//  • mêmes REFUS : identifiant déjà pris (23505), réglage précieux vidé d'un coup (P0001, liste relue dans la migration) ;
+//  • mêmes REFUS : identifiant déjà pris (23505), texte dans une colonne de date (22007), réglage précieux vidé d'un coup (P0001, liste relue dans la migration) ;
 //  • journal de tout ce qui est lu et écrit, avec la société visée.
 //
 //   const base = await installerFausseBase(context, { tables, active: 'SOC-B' });      // CEO, dans SOC-B
@@ -29,6 +29,9 @@ const PRECIEUSES = (() => {
   const sql = readFileSync('supabase/migrations/20261017120000_app_settings_anti_vidage.sql', 'utf8')      /* (tests lancés depuis la racine du projet) */;
   return [...sql.match(/precieuses text\[\] := array\[([\s\S]*?)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
 })();
+// Colonnes de date : la vraie base refuse un texte (« » ou « — »), et toute la ligne avec.
+const DATE_BASE = /^(date(_.+)?|derniere_revision|prochain_ct|anti_pollution|permis_(obtention|expiration))$/;
+const malTypee = (t, l) => { const k = TELLES_QUELLES.includes(t) ? null : Object.keys(l).find((c) => DATE_BASE.test(c) && typeof l[c] === 'string' && !/^\d{4}-\d{2}-\d{2}/.test(l[c])); return k ? { data: null, count: null, error: { code: '22007', message: 'invalid input syntax for type date: "' + l[k] + '" (' + t + '.' + k + ')' } } : null; };
 const taille = (v) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0);
 
 class Base {
@@ -66,6 +69,7 @@ class Base {
     if (q.op === 'select') { noter({ op: 'lecture', cible, colonnes: q.colonnes }); return this._rendre(q, T.filter((l) => this._permis(uid, q.table, l) && this._retient(q, l))); }
     if (q.op === 'insert' || q.op === 'upsert') {
       const lignes = [].concat(q.valeur), defaut = { created_at: '2026-12-24T09:00:00.000Z' };
+      for (const l of lignes) { const e = malTypee(q.table, l); if (e) { noter({ op: 'ecriture', cible: l.societe ?? 'PXP', refuse: 'type' }); return e; } }
       const societe = q.table === 'app_settings' ? (lignes[0] || {}).id : ((lignes[0] || {}).societe ?? 'PXP');
       for (const l of lignes) {
         const deja = l[cle] == null ? null : T.find((x) => String(x[cle]) === String(l[cle]));
@@ -82,6 +86,7 @@ class Base {
     }
     const visees = T.filter((l) => this._permis(uid, q.table, l) && this._retient(q, l));
     if (q.op === 'delete') { this.tables[q.table] = T.filter((l) => !visees.includes(l)); noter({ op: 'suppression', cible, n: visees.length }); return this._rendre(q, visees); }
+    { const e = malTypee(q.table, q.valeur); if (e) { noter({ op: 'ecriture', cible, refuse: 'type' }); return e; } }
     for (const l of visees) {
       if (!this._permis(uid, q.table, { ...l, ...q.valeur })) { noter({ op: 'ecriture', cible, refuse: 'droits' }); return REFUS; }
       const e = this._modifier(q.table, l, q.valeur); if (e) { noter({ op: 'ecriture', cible, refuse: 'garde-fou' }); return e; }

@@ -192,7 +192,7 @@ r = T.classify({ id: 'f-babilou', from: 'facturation@creche-exemple.fr', subject
 check('F1. Babilou (crèche, facture+PDF, aucun lien flotte) → ignore', r.action === 'ignore', r);
 
 // F2) SCI (loyer immobilier) → ignore
-r = T.classify({ id: 'f-sci', from: 'frederic.quillan@projectxparis.fr', subject: 'Fwd: reference I17/AF249 : SCi FIVE STARS 5888 / CO TJ MAX',
+r = T.classify({ id: 'f-sci', from: 'paul.exemple@societe-exemple.fr', subject: 'Fwd: reference I17/AF249 : SCi FIVE STARS 5888 / CO TJ MAX',
   snippet: 'Facture de loyer trimestriel SCI.', hasPdf: true, pdfs: [{ filename: 'Facture-SCI-FIVE-STARS.pdf', attachmentId: 'S1' }] }, ctx);
 check('F2. SCI (loyer immobilier) → ignore', r.action === 'ignore', r);
 
@@ -202,7 +202,7 @@ r = T.classify({ id: 'f-resto', from: 'compta@fournisseur-y.fr', subject: 'Factu
 check('F3. Restaurant (Westfield) → ignore', r.action === 'ignore', r);
 
 // F4) DKV SANS plaque — fournisseur carburant reconnu par son CONTENU → retenu facture (société)
-r = T.classify({ id: 'f-dkv', from: 'admin@projectxparis.fr', subject: 'Fwd: Facture électronique 23.11.2026, Votre numéro client DKV4302800060',
+r = T.classify({ id: 'f-dkv', from: 'admin@societe-exemple.fr', subject: 'Fwd: Facture électronique 23.11.2026, Votre numéro client DKV4302800060',
   snippet: 'Facture DKV EURO SERVICE — cartes carburant de la flotte.', hasPdf: true, pdfs: [{ filename: 'DKV_FR_E-INVOICE_26-656273356-001.pdf', attachmentId: 'D1' }] }, ctx);
 check('F4. DKV (carburant, sans plaque) → retenu facture (société)', r.domaine === 'facture' && r.action !== 'ignore', r);
 
@@ -223,24 +223,24 @@ check('F7. Garage (contexte auto ; plaque dans le PDF) → retenu (à préciser)
 
 // ========================================================================================
 //  FAUX POSITIF « factures orange » (27/11/2026) — un expéditeur INTERNE connu NE SUFFIT PAS
-//  Cause réelle (prod) : les ~50 conducteurs PXP partagent le domaine @projectxparis.fr → tout
+//  Cause réelle (prod) : les ~50 conducteurs PXP partagent le domaine @societe-exemple.fr → tout
 //  expéditeur interne est « connu » ; « facture » + PDF + expéditeur connu passait la garde.
 // ========================================================================================
-const ctxInterne = { ...ctx, knownSenders: ['projectxparis.fr', 'garage-dupont.fr'] };
+const ctxInterne = { ...ctx, knownSenders: ['societe-exemple.fr', 'garage-dupont.fr'] };
 
 // O1) Le cas EXACT : interne (conducteur) + « facture » + PDF, AUCUN contexte auto → ignore
-r = T.classify({ id: 'o-orange', from: 'Frederic QUILLAN <frederic.quillan@projectxparis.fr>', fromEmail: 'frederic.quillan@projectxparis.fr',
-  subject: 'factures orange', snippet: 'il manque beaucoup de factures orange', bodyText: 'il manque beaucoup de factures orange -- Frederic QUILLAN Directeur Administratif',
+r = T.classify({ id: 'o-orange', from: 'Paul EXEMPLE <paul.exemple@societe-exemple.fr>', fromEmail: 'paul.exemple@societe-exemple.fr',
+  subject: 'factures orange', snippet: 'il manque beaucoup de factures orange', bodyText: 'il manque beaucoup de factures orange -- Paul EXEMPLE Directeur Administratif',
   hasPdf: true, pdfs: [{ filename: 'orange.pdf', attachmentId: 'O1' }] }, ctxInterne);
 check('O1. « factures orange » (interne connu, sans contexte auto) → ignore', r.action === 'ignore' && r.domaine !== 'facture', r);
 
 // O2) GÉNÉRAL (pas juste « Orange ») : interne + « facture » + PDF, autre sujet hors flotte → ignore
-r = T.classify({ id: 'o-tel', from: 'compta@projectxparis.fr', fromEmail: 'compta@projectxparis.fr',
+r = T.classify({ id: 'o-tel', from: 'compta@societe-exemple.fr', fromEmail: 'compta@societe-exemple.fr',
   subject: 'factures téléphonie', snippet: 'Les factures de téléphonie du trimestre.', hasPdf: true, pdfs: [{ filename: 'telephonie.pdf', attachmentId: 'O2' }] }, ctxInterne);
 check('O2. interne + « facture » + PDF (hors flotte, cas général) → ignore', r.action === 'ignore', r);
 
 // O3) Même mail SOUS le libellé « 09. Voiture » (force) : ne devient PAS une facture à saisir (PDF présélectionné)
-r = T.classify({ id: 'o-orange-lbl', from: 'frederic.quillan@projectxparis.fr', fromEmail: 'frederic.quillan@projectxparis.fr',
+r = T.classify({ id: 'o-orange-lbl', from: 'paul.exemple@societe-exemple.fr', fromEmail: 'paul.exemple@societe-exemple.fr',
   subject: 'factures orange', snippet: 'il manque beaucoup de factures orange', hasPdf: true, pdfs: [{ filename: 'orange.pdf', attachmentId: 'O3' }],
   labels: ['Label_09', 'INBOX'] }, { ...ctxInterne, watchLabelId: 'Label_09' });
 check('O3. « factures orange » SOUS le libellé → pas de facture_saisir (nature à préciser)', r.domaine !== 'facture' && r.action !== 'facture_saisir', r);
@@ -251,12 +251,12 @@ r = T.classify({ id: 'o-garage', from: 'Garage Dupont <compta@garage-dupont.fr>'
 check('O4. garage connu + contexte véhicule (plaque dans le PDF) → retenu facture', r.domaine === 'facture' && r.action !== 'ignore', r);
 
 // O5) RÉGRESSION — DKV sans plaque → retenu facture (société), « véhicule à préciser »
-r = T.classify({ id: 'o-dkv', from: 'admin@projectxparis.fr', fromEmail: 'admin@projectxparis.fr',
+r = T.classify({ id: 'o-dkv', from: 'admin@societe-exemple.fr', fromEmail: 'admin@societe-exemple.fr',
   subject: 'Facture DKV — cartes carburant', snippet: 'Relevé DKV des cartes carburant de la flotte.', hasPdf: true, pdfs: [{ filename: 'DKV.pdf', attachmentId: 'O5' }] }, ctxInterne);
 check('O5. DKV (carburant) sans plaque → retenu facture', r.domaine === 'facture' && r.action !== 'ignore', r);
 
 // O6) RÉGRESSION — réponse à une relance de révision (fil PP entretien) → retenu maintenance
-r = T.classify({ id: 'o-rev', from: 'jean@projectxparis.fr', fromEmail: 'jean@projectxparis.fr', subject: 'Re: Révision à planifier',
+r = T.classify({ id: 'o-rev', from: 'jean@societe-exemple.fr', fromEmail: 'jean@societe-exemple.fr', subject: 'Re: Révision à planifier',
   snippet: "D'accord pour le 14 mars à 9h30 au garage.", headers: { references: '<pp-entretien-ZZ124PJ@parc-pilot.fr>' } }, ctxInterne);
 check('O6. réponse à une relance de révision (fil PP) → retenu maintenance', r.domaine === 'maintenance' && r.action !== 'ignore', r);
 
@@ -335,7 +335,7 @@ check('V5. « future facture » seule → pas de facture_saisir', r.action !== '
 
 // V6) E-MAIL SORTANT Parc Pilot (copie reçue) → IGNORÉ (ne crée pas d'entrée « à qualifier »)
 r = T.classify({
-  id: 'out1', from: 'PXP <shakil.nubee@projectxparis.fr>', fromEmail: 'shakil.nubee@projectxparis.fr',
+  id: 'out1', from: 'PXP <gestion@societe-exemple.fr>', fromEmail: 'gestion@societe-exemple.fr',
   subject: 'Relevé kilométrique — ZP-356-GS', snippet: 'Bonjour, merci d’indiquer le kilométrage actuel de ton véhicule ZP-356-GS.',
   ppOutgoing: true,
 }, { vehicules: [{ immat: 'ZP-356-GS' }], amendes: [], sinistres: [] });
@@ -343,7 +343,7 @@ check('V6. e-mail sortant Parc Pilot (ppOutgoing) → ignore', r.action === 'ign
 
 // V6b) Une VRAIE réponse d'un salarié dans le même fil (sans ppOutgoing) reste éligible
 r = T.classify({
-  id: 'rep1', from: 'Lucie <lucie@projectxparis.fr>', fromEmail: 'lucie@projectxparis.fr',
+  id: 'rep1', from: 'Lucie <lucie@societe-exemple.fr>', fromEmail: 'lucie@societe-exemple.fr',
   subject: 'Re: Relevé kilométrique — ZP-356-GS', snippet: 'Bonjour, le compteur affiche 45200 km pour ZP-356-GS.',
 }, { vehicules: [{ immat: 'ZP-356-GS' }], amendes: [], sinistres: [] });
 check('V6b. réponse salarié (sans ppOutgoing) → PAS ignorée', r.action !== 'ignore' || r.domaine !== 'horsflotte', r);
@@ -399,7 +399,7 @@ check('V8e. Ulys en Promotions + PDF → écartée (promo prime)', r.action === 
 //     nommés « TF…FAC…_OC.pdf » → doit être reconnu facture Total (le NOM du PDF est le marqueur fiable ;
 //     avant : « Pas de lien flotte fiable » → écarté à tort).
 r = T.classify({
-  id: 'tot1', from: 'Elodie DELACOUR <elodie.delacour@projectxparis.fr>', fromEmail: 'elodie.delacour@projectxparis.fr',
+  id: 'tot1', from: 'Lea EXEMPLE <lea.exemple@societe-exemple.fr>', fromEmail: 'lea.exemple@societe-exemple.fr',
   subject: 'Factures Total 30/11/2026', snippet: 'Voici les factures Total. Bien à toi.', bodyText: 'Voici les factures Total. Bien à toi.',
   hasPdf: true, pdfs: [
     { filename: 'TF10000001_20260131FAC000664_F1000004_OC.pdf', attachmentId: 'a1' },
@@ -482,7 +482,7 @@ check('P7. sans PDF → besoinLecturePdf = false', T.besoinLecturePdf(noPdf, r) 
 // ── TÉLÉCOM / INTERNET hors flotte (14/12/2026) : un expéditeur INTERNE connu + un mot générique
 //    (« RDV », « facture », « commande ») sur un contenu TÉLÉCOM ne doit PAS remonter, même sous le libellé.
 (() => {
-  const interne = 'enguerrand.lechevalier@projectxparis.fr';
+  const interne = 'marc.exemple@societe-exemple.fr';
   const ctxT = { vehicules: [{ immat: 'ZG-188-CB' }], amendes: [], sinistres: [],
     knownSenders: { emails: [interne], domaines: [] }, watchLabelId: 'Label_9' };
   const forced = ['INBOX', 'Label_9'];   // libellé surveillé appliqué

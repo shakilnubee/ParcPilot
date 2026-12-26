@@ -250,7 +250,10 @@
     return out;
   }
   const toClient = (row) => remapKeys(row, snakeToCamel);
-  const toDb     = (row) => remapKeys(row, camelToSnake);
+  // Date ou nombre vidé à l'écran (« » ou « — ») = pas de valeur : la base refuse ces textes dans une colonne de date ou de nombre,
+  // et TOUTE la ligne serait perdue (véhicule remis par « Annuler » ou par la Corbeille).
+  const SANS_TEXTE = /^(date(_.+)?|derniere_revision|prochain_ct|anti_pollution|permis_(obtention|expiration)|km(_dernier_releve)?|montant(_.+)?|points|retrait_points|co2|puissance_fiscale|prix_vente|valeur_achat)$/;
+  const toDb     = (row) => { const o = remapKeys(row, camelToSnake); for (const k in o) if ((o[k] === '' || o[k] === '—') && SANS_TEXTE.test(k)) o[k] = null; return o; };
 
   // Cohérence compteur : le « km à jour » ne peut jamais être INFÉRIEUR au « km de la dernière
   // révision » (un véhicule roule toujours vers l'avant). Certaines lignes importées ont un
@@ -441,7 +444,12 @@
     /** Supprime une ligne de la société de la page par sa clé primaire (id, ou `key` pour conducteurs). */
     async delete(table, id) {
       if (!SOC) return { data: null, error: SANS_SOCIETE };
-      const res = await surLaLigne(surLaSociete(table, client.from(table).delete()), table, id);
+      const cle = pkColumn(table), res = await surLaLigne(surLaSociete(table, client.from(table).delete()), table, id).select(cle);
+      // Rien d'effacé : déjà supprimé (c'est réussi), sauf si l'élément existe chez une autre société — à signaler, jamais à oublier.
+      if (!res.error && res.data && !res.data.length) {
+        const la = await client.from(table).select(cle).eq(cle, id).limit(1);
+        if (la.data && la.data.length) res.error = { code: 'PP005', message: 'cet élément appartient à une autre société : ouvre-la pour le supprimer' };
+      }
       if (res.error) console.error(`[FP.db.delete ${table}#${id}]`, res.error);
       return res;
     },
