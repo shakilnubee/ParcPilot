@@ -15,6 +15,7 @@
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 //    SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont injectés automatiquement.
 // ============================================================================
+import { cleSeule } from "../_shared/triage.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
@@ -159,7 +160,6 @@ async function signUrl(db: ReturnType<typeof createClient>, url: string) {
 
 // Clé d'une fiche conducteur telle que l'application la connaît. Pour une société autre que PXP, la base la range sous
 // « clé@société » (un identifiant est unique dans toute la base) ; les réglages (langue…), eux, gardent la clé seule.
-const cleSeule = (k: unknown, soc: string) => { const s = String(k || ""), x = "@" + soc; return s.endsWith(x) ? s.slice(0, -x.length) : s; };
 // Conducteur (prénom / nom / poste) rattaché au véhicule, retrouvé par le nom « chauffeur » du véhicule.
 function _norm(s: string) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, ""); }
 async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: string, societe: string) {

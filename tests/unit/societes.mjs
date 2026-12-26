@@ -32,11 +32,13 @@ function monter({ ceo = true, active = 'PXP', lignes, comptes = [], profils = []
     return p;
   };
   const FP = { isSuperAdmin: () => ceo, activeSociete: () => active, supabase: { from }, onboardingLog() {}, userEmail: 'ceo@exemple.test', societeDe: () => 'PXP', toast: (m) => dits.push(m), notifyError: (m) => dits.push('⚠ ' + m), confirm: async (m) => { dits.push('? ' + m); return FP.oui !== false; }, setActiveSociete: (s) => { active = s; },
-    storageSlug: (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    storageSlug: vraiSlug,
     gestionComptes: async (d) => { if (d.action === 'list') return { users: comptes }; comptesTouches.push(d); return FP.refus ? { error: 'refusé' } : { ok: true }; } };
   new Function('FP', src.slice(a, b))(FP);
   return { FP, T, ecritures, comptesTouches, dits, ligne: (id) => T.find((l) => l.id === id) };
 }
+// La vraie fonction de l'application (elle remplace un accent par un tiret : « garage-lan »).
+function vraiSlug(s) { const F = {}; new Function('FP', src.match(/^FP\.storageSlug = [\s\S]*?;$/m)[0])(F); vraiSlug = F.storageSlug; return F.storageSlug(s); }
 let ok = 0, ko = 0;
 const test = async (n, f) => { try { await f(); ok++; } catch (e) { ko++; console.log('  ❌ ' + n + '\n     ' + String(e.message).split('\n').slice(0, 5).join('\n     ')); } };
 

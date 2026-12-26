@@ -67,6 +67,8 @@ function verifierBase(base, avant, { lectures = true } = {}) {
   const J = base.journal();
   expect(J.filter((e) => e.refuse), 'écriture refusée par la base').toEqual([]);
   expect(J.filter((e) => /ecriture|suppression|fonction/.test(e.op) && e.cible && e.cible !== B).map((e) => e.op + ' ' + (e.table || e.nom) + ' → ' + e.cible), 'écriture chez une autre société').toEqual([]);
+  expect(J.flatMap((e) => (e.op === 'fichier' && e.chemins) || []).filter((c) => !c.startsWith('societes/' + B.toLowerCase() + '/')), 'fichier déposé hors du dossier de la société').toEqual([]);
+  expect(J.filter((e) => e.op === 'serveur' && (e.corps || {}).societe && e.corps.societe !== B).map((e) => e.nom + ' → ' + e.corps.societe), 'fonction du serveur appelée pour une autre société').toEqual([]);
   if (!lectures) return;
   // Seule lecture sans société permise : la liste des sociétés du CEO (leurs noms, jamais leurs réglages).
   const permise = (e) => /^(profiles|cron_runs|support_messages|support_tickets|prospects|jis_\w+|messages)$/.test(e.table) || (e.table === 'app_settings' && /^id,identite:data->societe,archivee:data->archivee,supprimees:data->societesDeleted$/.test(e.colonnes || ''));
@@ -80,7 +82,7 @@ const RESERVEES_CEO = ['mes-societes.html', 'pages/facturation.html'];   // elle
 for (const url of PAGES) {
   if (url !== 'mes-societes.html') test(`CEO dans SOC-B, après avoir travaillé dans PXP : ${url}`, async ({ page, context }) => {
     const base = await installerFausseBase(context, { active: B, tables: TABLES(), local: RESTES() }), avant = base.table('app_settings'), erreurs = [];
-    page.on('pageerror', (e) => { if (!/Transition was skipped/.test(e.message)) erreurs.push(e.message); });   // animation du navigateur coupée par un changement de page
+    page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto('/' + url); await prete(page); await page.waitForTimeout(700);
     if (!RESERVEES_CEO.includes(url)) {
       expect(await page.evaluate(() => window.__fpSoc)).toBe(B);
@@ -93,7 +95,7 @@ for (const url of PAGES) {
 
   test(`compte client de SOC-B, sur le navigateur d'un ancien compte PXP : ${url}`, async ({ page, context }) => {
     const base = await installerFausseBase(context, { profil: compte(B, 'admin'), tables: TABLES(), local: { ...RESTES(), fp_cache_uid: 'ancien-compte', fp_last_uid: 'ancien-compte', fp_societe: PLEINE } }), avant = base.table('app_settings'), erreurs = [];
-    page.on('pageerror', (e) => { if (!/Transition was skipped/.test(e.message)) erreurs.push(e.message); });   // animation du navigateur coupée par un changement de page
+    page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto('/' + url); await page.waitForFunction(() => window.FP && FP.depart && !window.__fpChargement, null, { timeout: 15000 }); await page.waitForTimeout(700);
     expect(await page.evaluate(() => window.__fpSoc)).toBe(B);
     expect(trace(await contenu(page)), 'affiché').toBe('');
@@ -134,7 +136,9 @@ test('changer de société entre la lecture des réglages et l\'enregistrement :
   await page.waitForFunction((b) => window.__fpSoc === b && window.FP && FP.depart && !window.__fpChargement, B); await page.waitForTimeout(900);
   await reglerCouleur(page, '#444444');
   await expect.poll(() => base.reglages(B).platformColor).toBe('#444444');
-  chezB(base, { platformColor: '#444444' }); intacte(base, avant); expect(base.reglages(PLEINE).platformColor).toBe('#333333');
+  chezB(base, { platformColor: '#444444' }); intacte(base, avant);
+  // l'envoi a pu être coupé par le changement de page : il attend dans la file de PXP et part à sa réouverture
+  await page.evaluate((a) => { FP.setActiveSociete(a); location.reload(); }, PLEINE); await expect.poll(() => base.reglages(PLEINE).platformColor).toBe('#333333');
 });
 
 for (const url of ['/dashboard.html', '/pages/notifications.html', '/pages/taches.html', '/pages/vehicules.html', '/pages/conducteurs.html', '/pages/parametres.html', '/pages/contrats.html', '/pages/controle.html']) {
@@ -196,7 +200,7 @@ test('deux appareils : ce que l\'un ajoute n\'efface pas ce que l\'autre a ajout
   const p1 = await ici.newPage(), p2 = await la.newPage(); await p1.goto('/pages/taches.html'); await prete(p1); await p2.goto('/pages/taches.html'); await p2.waitForFunction(() => window.FP && FP.depart && !window.__fpChargement, null, { timeout: 15000 });
   const ajouter = (p, id) => p.evaluate((i) => { const s = FP.settings.get(); s.taches = (s.taches || []).concat({ id: i, titre: 'Tâche ' + i, statut: 'todo' }); s.loueurs = (s.loueurs || []).concat({ id: i, nom: 'Loueur ' + i }); return FP.settings.save(s); }, id);
   await ajouter(p1, 'un'); await p1.waitForTimeout(400); await ajouter(p2, 'deux');
-  await expect.poll(() => base.table('settings_items').filter((l) => l.societe === B && l.collection === 'taches').map((l) => l.cle).sort().join()).toBe('deux,un');
+  await expect.poll(() => base.table('settings_items').filter((l) => l.societe === B && l.collection === 'taches' && !/^arev-/.test(l.cle)).map((l) => l.cle).sort().join()).toBe('deux,un');
   await expect.poll(() => (base.reglages(B).loueurs || []).map((l) => l.id).sort().join()).toBe('deux,un');
   intacte(base, avant); await ici.close(); await la.close();
 });

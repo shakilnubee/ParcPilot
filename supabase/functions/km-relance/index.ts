@@ -42,6 +42,7 @@
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 // ============================================================================
 
+import { cleSeule } from "../_shared/triage.mjs";
 import { buildRappelTargets, normMotif } from "./rappel-veille.mjs";
 import { collecteStart, collecteActive, decideCollecteAction } from "./collecte.mjs";
 
@@ -98,7 +99,6 @@ function langFromRaw(raw: unknown): "fr" | "en" {
 }
 // Clé d'une fiche conducteur telle que l'application la connaît. Pour une société autre que PXP, la base la range sous
 // « clé@société » (un identifiant est unique dans toute la base) ; les réglages (langue…), eux, gardent la clé seule.
-const cleSeule = (k: unknown, soc: string) => { const s = String(k || ""), x = "@" + soc; return s.endsWith(x) ? s.slice(0, -x.length) : s; };
 function resolveCondLang(chauffeur: string, list: any[], data: any): "fr" | "en" {
   try {
     const nm = String(chauffeur || "").trim(); if (!nm) return "fr";

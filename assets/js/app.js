@@ -8715,7 +8715,8 @@ FP.getSocietes = () => {
 FP.nomSociete = () => { const n = String((FP.settings.get().societe || {}).nom || '').trim(); return n && n !== 'Parc Pilot' ? n : FP.activeSociete(); };
 FP.societes = {
   _nom: (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim(),
-  _meme: (a, b) => FP.storageSlug(a) === FP.storageSlug(b),           // même nom, ou même dossier de fichiers
+  // Même nom (majuscules, accents, espaces et tirets mis à part), ou même dossier de fichiers.
+  _meme(a, b) { const n = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''); return n(a) === n(b) || FP.storageSlug(a) === FP.storageSlug(b); },
   // Toutes les lignes de sociétés, archivées comprises (CEO : la base ne renvoie que la sienne à un client).
   async _lignes() {
     const [r, p] = await Promise.all([
@@ -10053,7 +10054,21 @@ FP.push = {
       if (c) { const r = await c.from('push_subscriptions').upsert(row, { onConflict: 'endpoint' }); if (r.error) throw r.error; }
       else await FP.db.insert('push_subscriptions', row);
     } catch (e) { throw new Error("Enregistrement impossible : " + (e.message || e)); }
+    try { localStorage.setItem('fp_push_uid', window.__fpUid); } catch (e) {}
     return true;
+  },
+  // Appareil abonné par un AUTRE compte (session expirée puis connexion de quelqu'un d'autre) : il recevrait les notifications d'une autre société.
+  async verifier() {
+    try {
+      if (!this.supported() || this.permission() !== 'granted') return;
+      let qui = localStorage.getItem('fp_push_uid'); if (qui === window.__fpUid) return;
+      const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (!sub) return;
+      if (!qui) {                                                          // abonné avant cette marque : la base dit à qui il est (rien = pas à nous)
+        const r = await FP.supabase.from('push_subscriptions').select('user_id').eq('endpoint', sub.endpoint).maybeSingle(); if (r.error) return;
+        qui = (r.data && r.data.user_id) || 'autre';
+      }
+      if (qui === window.__fpUid) localStorage.setItem('fp_push_uid', qui); else await this.unsubscribe();
+    } catch (e) {}
   },
   // Désactive sur CET appareil : désabonne le navigateur + supprime la ligne Supabase.
   async unsubscribe() {
@@ -10122,6 +10137,7 @@ FP.push = {
     container.innerHTML = ''; container.appendChild(wrap);
   },
 };
+FP.quandBaseLue(() => { setTimeout(() => FP.push.verifier(), 4000); });
 
 // === Journal des SCANS du QR véhicule (lecture) =============================
 // Source unique pour lire « quand le QR d'un véhicule a été scanné » (table qr_scans,

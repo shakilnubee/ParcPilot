@@ -339,22 +339,23 @@ try {
 } catch (e) { errors.push('Contrôle du script de départ impossible : ' + e.message); }
 
 // 14) ISOLATION DES SOCIÉTÉS dans le code du site (incident « société clonée », 12/2026) :
-//     a) jamais de société « par défaut » (« || 'PXP' ») : société inconnue = rien n'est lu ni écrit ;
+//     a) jamais de société « par défaut » : société inconnue = rien n'est lu ni écrit. Le nom de la première société ne sert
+//        donc qu'à une COMPARAISON (=== / !==), pour ses données d'avant ; partout ailleurs il est refusé ;
 //     b) la société ouverte se demande à FP.activeSociete(), jamais à la mémoire du navigateur (un autre onglet la change) ;
 //     c) une requête DIRECTE sur une table de données nomme sa société (FP.deLaSociete, .eq('societe'…) ou societe dans la
 //        ligne) : le CEO a le droit de tout lire et écrire, la base seule ne l'arrêterait pas.
 //     Exception voulue → « pp-allow:toutes-societes » sur la ligne, avec la raison.
 {
   const TABLES = 'vehicules|amendes|factures|conducteurs|documents|emprunts|interventions|total_conso|total_conso_tx|ulys_conso|ulys_lignes|km_requests|km_qr|qr_scans|gmail_a_verifier|edl_signatures|declarations_conducteur|controle_findings|settings_items|driver_absences|vehicle_assignments|lease_contracts|lease_overrides|ia_usage|google_api_usage|audit_log|onboarding_events|email_log';
-  const DIRECT = new RegExp("(?<!storage)\\.from\\(\\s*'(" + TABLES + ")'\\s*\\)", 'g'), DEFAUT = /(\|\||\?\?|\?[^?:'"`\n]{0,60}:)\s*['"`]PXP['"`]/, NOYAU = /supabase-client\.js$/;
+  const DIRECT = new RegExp("(?<!storage)\\.from\\(\\s*['\"`](" + TABLES + ")['\"`]\\s*\\)", 'g'), DEFAUT = /(?<![=!]==?\s*)['"`]PXP['"`]/, NOYAU = /supabase-client\.js$/;
   const jsDir = join(ROOT, 'assets/js'), fichiers = htmlFiles().concat(readdirSync(jsDir).filter((f) => f.endsWith('.js') && !f.endsWith('.min.js')).map((f) => join(jsDir, f)));
   for (const f of fichiers) {
     const txt = readFileSync(f, 'utf8'), nom = f.replace(ROOT + '/', ''), corps = txt.replace(/<script>\/\* pp-depart [\s\S]*?<\/script>/, (m) => m.replace(/[^\n]/g, ' '));
     const L = corps.split('\n'), ligne = (i) => corps.slice(0, i).split('\n').length;
     L.forEach((l, i) => {
       if (/^\s*(\/\/|\*|<!--)/.test(l) || /pp-allow:toutes-societes/.test(l)) return;
-      if (DEFAUT.test(l)) errors.push(`Société par défaut interdite dans ${nom}:${i + 1} (« PXP » de secours) : société inconnue = ne rien lire ni écrire.`);
-      if (!NOYAU.test(f) && /(local|session)Storage\.getItem\(\s*['"]fp_societe['"]/.test(l)) errors.push(`${nom}:${i + 1} lit la société dans la mémoire du navigateur (un autre onglet la change) → FP.activeSociete().`);
+      if (DEFAUT.test(l) && !/const HISTORIQUE = /.test(l)) errors.push(`Société par défaut interdite dans ${nom}:${i + 1} (« PXP » de secours) : société inconnue = ne rien lire ni écrire.`);
+      if (!NOYAU.test(f) && /(local|session)Storage(\.getItem\(|\[|\.)\s*['"`]?fp_societe\b/.test(l)) errors.push(`${nom}:${i + 1} lit la société dans la mémoire du navigateur (un autre onglet la change) → FP.activeSociete().`);
     });
     if (NOYAU.test(f)) continue;
     for (const m of corps.matchAll(DIRECT)) {
@@ -388,7 +389,7 @@ try {
   const parcourir = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => /^(\.git|\.claude|node_modules|vendor|historique|test-results|playwright-report)$/.test(e.name) ? [] : e.isDirectory() ? parcourir(join(d, e.name)) : /\.(html|js|mjs|ts|sql|md|txt|json)$/.test(e.name) && !/\.min\.js$|package-lock/.test(e.name) ? [join(d, e.name)] : []);
   for (const f of parcourir(ROOT)) readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
     if (DETTE(f, l)) return;
-    for (const m of l.matchAll(/(?<![A-Za-z0-9_-])[A-HJ-NP-TV-Z]{2}-\d{3}-[A-HJ-NP-TV-Z]{2}(?![A-Za-z0-9])/g)) if (!EXEMPLE.test(m[0])) errors.push(`Plaque peut-être réelle dans ${f.replace(ROOT + '/', '')}:${i + 1} (${m[0]}) → utilise une plaque inventée « Z… » (ex. ZA-101-FB).`);
+    for (const m of l.matchAll(/(?<![A-Za-z0-9_#-])(?:([A-HJ-NP-TV-Z]{2})[- ]?(\d{3})[- ]?([A-HJ-NP-TV-Z]{2})|([a-hj-np-tv-z]{2})-(\d{3})-([a-hj-np-tv-z]{2}))(?![A-Za-z0-9])/g)) if (!EXEMPLE.test(m.slice(1).filter(Boolean).join('-').toUpperCase())) errors.push(`Plaque peut-être réelle dans ${f.replace(ROOT + '/', '')}:${i + 1} (${m[0]}) → utilise une plaque inventée « Z… » (ex. ZA-101-FB).`);
   });
 }
 

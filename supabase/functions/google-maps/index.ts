@@ -72,14 +72,16 @@ Deno.serve(async (req) => {
   if (!KEY) return json({ ok: true, configured: false, autorise: false, raison: "Intégration Google non configurée (clé absente)." });
 
   // 2) Société du caller (profiles, jamais user_metadata).
-  let societe = "PXP";
+  //    CEO (aucune société dans son profil) : celle où il travaille, envoyée par la page. Société inconnue → refus, jamais une autre à la place.
+  let societe = "";
   try {
-    const pr = await fetch(`${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe`,
+    const pr = await fetch(`${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe,is_admin`,
       { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
     const rows = pr.ok ? (await pr.json().catch(() => [])) : [];
     const prof = Array.isArray(rows) ? rows[0] : null;
-    societe = String((prof && prof.societe) || "PXP") || "PXP";
-  } catch (_) { societe = "PXP"; }
+    societe = String((prof && prof.societe) || (prof && prof.is_admin === true && body && body.societe) || "");
+  } catch (_) { societe = ""; }
+  if (!societe) return json({ error: "Société inconnue." }, 403);
 
   const apiKind = (action === "autocomplete" || action === "nearby") ? "places" : "geocoding";
   // Types de lieux autorisés pour 'nearby' (liste blanche : jamais la valeur brute du client vers Google).

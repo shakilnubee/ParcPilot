@@ -6,7 +6,7 @@ import { installerFausseBase, compte } from './fixtures/fausse-base.js';
 import { flotteFictive } from './fixtures/flotte-fictive.js';
 
 test.use({ timezoneId: 'Europe/Paris' });   // les mois sont ceux d'ici (un décalage d'une heure faisait disparaître le mois en cours)
-const n = new Date(), mois = (i) => { const d = new Date(n.getFullYear(), n.getMonth() - i, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+const n = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Paris' })), mois = (i) => { const d = new Date(n.getFullYear(), n.getMonth() - i, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 const FACT = () => ({ 'SOC-B': { prix: 100, actif: true, pay: { [mois(1)]: true } }, 'SOC-C': { prix: 200, siren: '999', pay: { [mois(0)]: true } } });
 const soc = (nom) => ({ id: nom, data: { societe: { nom } } });
 const PROPRIETAIRE = readFileSync('assets/js/app.js', 'utf8').match(/JIS_OWNERS = \['([^']+)'/)[1];

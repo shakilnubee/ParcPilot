@@ -15,6 +15,7 @@ const b = src.indexOf('/*</tvs>*/');
 if (a < 0 || b < 0) { console.error('❌ bloc TVS introuvable'); process.exit(1); }
 const FP = {};
 new Function('FP', src.slice(a, b))(FP);
+const ANNEE_DU_JOUR = FP.TVS_ANNEE; FP.TVS_ANNEE = 2026;   // montants attendus = barème 2026, quelle que soit la date du jour
 
 let ok = 0, ko = 0;
 const test = (name, fn) => { try { fn(); ok++; } catch (e) { ko++; console.error('  ❌ ' + name + '\n     ' + (e.message || e)); } };
@@ -67,7 +68,7 @@ test('taxe polluants 2027 OFFICIELLE (service-public) : 160 € / 800 €', () =
 });
 
 test('année de taxe courante DYNAMIQUE (pas figée à 2026)', () => {
-  assert.strictEqual(FP.TVS_ANNEE, new Date().getFullYear());
+  assert.strictEqual(ANNEE_DU_JOUR, new Date().getFullYear());
 });
 
 if (ko) { console.error('\ntvs-bareme-annee: ' + ok + ' OK, ' + ko + ' KO'); process.exit(1); }

@@ -18,6 +18,21 @@
 
 export const T = {};
 
+// Identifiant d'une ligne tel que l'application le connaît : la base ajoute « @société » aux identifiants fabriqués (conducteurs, factures, consommations)
+// des sociétés autres que la première ; les réglages (dossiers, congés, cartes…) sont rangés SANS ce suffixe.
+export const cleSeule = (k, soc) => { const s = String(k || ''), x = '@' + soc; return s.endsWith(x) ? s.slice(0, -x.length) : s; };
+
+// DOSSIERS SINISTRES d'une société, pour rattacher un mail par référence assureur ou par plaque (même règle que le site) : une facture « sinistre » = un
+// sinistre ; clé du dossier = sinistreGroupes[facture] ou la facture ; référence = sinistreAssurance[clé].numeroDossier.
+T.dossiersSinistres = (factures, reglages, soc) => {
+  const objet = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}), d = objet(reglages), grp = objet(d.sinistreGroupes), assur = objet(d.sinistreAssurance), vus = new Set(), out = [];
+  (factures || []).forEach((f) => {
+    const id = cleSeule(f && f.id, soc), key = String(grp[id] || id); if (!key || vus.has(key)) return;
+    vus.add(key); out.push({ key, plaque: String(f.vehicule_immat || ''), refAssureur: String(objet(assur[key]).numeroDossier || '') });
+  });
+  return out;
+};
+
 T.norm = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 T.normImmat = (s) => String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
 T.normAvis = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');

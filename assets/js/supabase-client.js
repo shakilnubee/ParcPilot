@@ -120,7 +120,7 @@
         if (!msg.from) {
           // Le FROM doit être sur le DOMAINE VÉRIFIÉ dans Resend. Si un domaine d'envoi est
           // configuré (Paramètres → Société → « Domaine d'envoi vérifié »), on garde la même
-          // partie locale sur ce domaine (ex. shakil.nubee@resend.projectxparis.fr) →
+          // partie locale sur ce domaine (ex. contact@envoi.exemple.fr) →
           // Resend accepte l'envoi, et la réponse part vers l'adresse réelle (reply-to).
           const dom = String(prof.mailDomaineEnvoi || '').trim().replace(/^@/, '');
           const fromAddr = dom ? (exp.split('@')[0] + '@' + dom) : exp;
@@ -177,6 +177,8 @@
       // Envoie d'abord ce qui attend encore, puis efface les données du compte de ce navigateur. `_sortie` : en
       // quittant la page, plus rien ne doit être réécrit (avant, la copie des listes revenait juste après la purge).
       try { if (FP.persist && FP.persist.pendingCount() > 0) await Promise.race([FP.persist.flush(), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
+      // Cet appareil ne doit plus recevoir les notifications de la société (il faut encore être connecté pour retirer l'abonnement).
+      try { if (FP.push && FP.push.permission() === 'granted') await Promise.race([FP.push.unsubscribe(), new Promise((r) => setTimeout(r, 2000))]); } catch (e) {}
       FP._sortie = true;
       try { FP.purgeTenantCache(); } catch (e) {}
       // La session de CE navigateur est effacée quoi qu'il arrive : réseau coupé ou muet, on n'attend pas le serveur plus de 2 s.

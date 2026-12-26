@@ -55,7 +55,7 @@ test('genre inconnu → taxé mais categorieAVerifier', () => {
 });
 
 console.log('\nTVS — PRORATA TEMPORIS (période de détention dans l\'année)');
-const AN = FP.TVS_ANNEE; // 2026
+const AN = FP.TVS_ANNEE = 2026; // montants attendus = barème 2026, quelle que soit la date du jour
 test('Tucson ZZ-124-PJ : co2=126 → barème plein 613 €', () => {
   const r = FP.tvsDetail({ categorie: 'SUV', marque: 'Hyundai', carburant: 'Essence / Hybride', co2: 126 });
   assert.equal(r.co2, 483);          // tvsCo2(126)

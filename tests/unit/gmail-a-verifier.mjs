@@ -87,7 +87,7 @@ t('refSummary avis+plaque', A.refSummary({ numeroAvis: '123', plaque: 'ZZ124PJ' 
 t('refSummary vide → à préciser', /à préciser/.test(A.refSummary({})));
 
 // --- recherche (objet / expéditeur / immat normalisée / n° facture / pièce), insensible casse+accents ---
-const mg4 = { id: 'AV-x', objet: 'FACTURE MG 4 / ZQ-298-QA /', from_email: 'carworldconsultingfrance@gmail.com', statut: 'confirme', dossier_ref: { plaque: 'ZQ298QA' }, pieces: [{ filename: 'Facture-TJMAX-CAR WORLD CONSULTING FRANCE-F-2026-627.pdf', attachmentId: 'A' }] };
+const mg4 = { id: 'AV-x', objet: 'FACTURE MG 4 / ZQ-298-QA /', from_email: 'garage.exemple.france@gmail.com', statut: 'confirme', dossier_ref: { plaque: 'ZQ298QA' }, pieces: [{ filename: 'Facture-TJMAX-CAR WORLD CONSULTING FRANCE-F-2026-627.pdf', attachmentId: 'A' }] };
 t('recherche vide → tout passe', A._match(mg4, ''));
 t('recherche plaque « ZQ298QA »', A._match(mg4, 'ZQ298QA'));
 t('recherche plaque « ZQ-298-QA » (tirets)', A._match(mg4, 'ZQ-298-QA'));
@@ -202,7 +202,7 @@ t('facture NON importée → bouton normal « Vérifier la facture »', /Vérifi
 t('PIECE_TYPES expose « Rapport d’expertise » (catégorie existante, pas une nouvelle)', A.PIECE_TYPES.some(x => x.v === 'expertise' && /expertise/i.test(x.label)));
 t('typeDePiece détecte l’expertise au nom de fichier', A.typeDePiece('Rapport-expertise-263059636.pdf') === 'expertise');
 t('typeDePiece détecte la facture', A.typeDePiece('Facture-CAR-WORLD-F-2026-626.pdf') === 'facture');
-const sinMulti = { id: 'AV-s1', message_id: 'ms1', from_email: 'ghaese@verspieren.com', objet: 'ZB-975-LN N°AGH 10000002', recu_le: '2026-12-09T09:00:00Z', extrait: '', domaine: 'sinistre', action: 'sinistre_piece', statut: 'a_verifier', dossier_ref: { plaque: 'ZB-975-LN' }, pieces: [
+const sinMulti = { id: 'AV-s1', message_id: 'ms1', from_email: 'gestion@courtier-exemple.fr', objet: 'ZB-975-LN N°AGH 10000002', recu_le: '2026-12-09T09:00:00Z', extrait: '', domaine: 'sinistre', action: 'sinistre_piece', statut: 'a_verifier', dossier_ref: { plaque: 'ZB-975-LN' }, pieces: [
   { attachmentId: 'S1', filename: '263059636_5666782.pdf' },
   { attachmentId: 'S2', filename: 'Facture-CAR-WORLD-F-2026-626.pdf' },
   { attachmentId: 'S3', filename: 'Dom-inferieurs-franchise.pdf' },

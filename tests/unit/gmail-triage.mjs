@@ -187,7 +187,7 @@ check('14e. « facture » seule, inconnu, zéro contexte auto → ignore', r.act
 //  (« facture » + PDF + nom de société ne suffisent pas). Carburant/péage sans plaque = retenu.
 // ========================================================================================
 // F1) Babilou (crèche) — facture + PDF « FACTURE » + société TJMAX, AUCUN lien flotte → ignore
-r = T.classify({ id: 'f-babilou', from: 'facturation@babilou.com', subject: 'Fwd: BABILOU - TJMAX - FACTURE N°EVA-2125022',
+r = T.classify({ id: 'f-babilou', from: 'facturation@creche-exemple.fr', subject: 'Fwd: BABILOU - TJMAX - FACTURE N°EVA-2125022',
   snippet: 'Veuillez trouver votre facture en pièce jointe.', hasPdf: true, pdfs: [{ filename: 'BABILOU-FACTURE-EVA-2125022.pdf', attachmentId: 'B1' }] }, ctx);
 check('F1. Babilou (crèche, facture+PDF, aucun lien flotte) → ignore', r.action === 'ignore', r);
 
@@ -197,7 +197,7 @@ r = T.classify({ id: 'f-sci', from: 'frederic.quillan@projectxparis.fr', subject
 check('F2. SCI (loyer immobilier) → ignore', r.action === 'ignore', r);
 
 // F3) Restaurant (Westfield) → ignore
-r = T.classify({ id: 'f-resto', from: 'compta@zhao.fr', subject: 'Facture n°2026/1000001233 - SAS ZHAO PARLY - WESTFIELD PARLY 2',
+r = T.classify({ id: 'f-resto', from: 'compta@fournisseur-y.fr', subject: 'Facture n°2026/1000001233 - SAS ZHAO PARLY - WESTFIELD PARLY 2',
   snippet: 'Votre facture restaurant du mois.', hasPdf: true, pdfs: [{ filename: 'facture-zhao-parly.pdf', attachmentId: 'R1' }] }, ctx);
 check('F3. Restaurant (Westfield) → ignore', r.action === 'ignore', r);
 
@@ -296,7 +296,7 @@ const ctxV = {
   ],
 };
 const verspieren = {
-  id: 'vsp1', from: 'Verspieren <ghaese@verspieren.com>', fromEmail: 'ghaese@verspieren.com',
+  id: 'vsp1', from: 'Verspieren <gestion@courtier-exemple.fr>', fromEmail: 'gestion@courtier-exemple.fr',
   subject: 'prise en charge avec expertise photos a distance - ZZ-216-ZE N°AGH 10000001',
   snippet: "Bonjour, Veuillez trouver ci-joint notre prise en charge avec expertise photos a distance. De plus, nous vous invitons à libeller la future facture des réparations au nom du client, nous transmettre un état estimatif.",
   hasPdf: true, pdfs: [{ filename: 'DEVIS.pdf', attachmentId: 'V1' }, { filename: 'PEC AVEC EAD.PDF', attachmentId: 'V2' }],
@@ -639,6 +639,14 @@ check('C2. titre de séjour → conddoc', r.domaine === 'conddoc', r);
 r = T.classify({ id: 'c3', from: 'assureur@axa.fr', subject: 'Sinistre ZZ-124-PJ',
   snippet: 'Suite au sinistre, merci de nous transmettre le permis de conduire du conducteur ; expertise en cours.' }, ctxCD);
 check('C3. permis dans un sinistre fort → sinistre (pas conddoc)', r.domaine === 'sinistre', r);
+
+// S1) Dossiers sinistres d'une société autre que la première : ses factures portent « @société » en base, ses réglages non.
+const regl = { sinistreGroupes: { F2: 'F1' }, sinistreAssurance: { F1: { numeroDossier: 'REF-1' } } };
+r = T.dossiersSinistres([{ id: 'F1@SOC-B', vehicule_immat: 'ZZ-124-PJ' }, { id: 'F2@SOC-B', vehicule_immat: 'ZZ-124-PJ' }], regl, 'SOC-B');
+check('S1. dossier retrouvé malgré le suffixe, factures regroupées', JSON.stringify(r) === '[{"key":"F1","plaque":"ZZ-124-PJ","refAssureur":"REF-1"}]', r);
+r = T.dossiersSinistres([{ id: 'F1@SOC-C' }], regl, 'SOC-B');
+check('S2. identifiant d\'une autre société → jamais sa référence', r[0].refAssureur === '', r);
+check('S3. réglages absents → liste sans erreur', T.dossiersSinistres([{ id: 'F9' }], null, 'SOC-A').length === 1 && T.dossiersSinistres(null, null, 'SOC-A').length === 0);
 
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

@@ -409,6 +409,8 @@ Deno.serve(async (req) => {
       // pouvait subsister en silence. Inoffensive (fail-closed) mais on respecte « chaque écriture vérifie son erreur ».
       const { error: profErr } = await admin.from("profiles").delete().eq("id", id);
       if (profErr) return json({ error: "Compte supprimé, mais le profil n'a pas pu être retiré : " + profErr.message, code: "profile_delete" }, 500);
+      // Ses appareils ne doivent plus recevoir les notifications de la société.
+      try { await admin.from("push_subscriptions").delete().eq("user_id", id); } catch (_) { /* best-effort */ }
       return json({ ok: true });
     }
 

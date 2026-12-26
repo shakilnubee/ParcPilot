@@ -16,7 +16,7 @@ for (const [cas, panne] of [['sans réseau', 'coupe'], ['alors que le réseau ne
 });
 test('horloge de l\'ordinateur en avance de 2 h : pas de boucle', async ({ page, context }) => {
   await vraieBibliotheque(context, { tables: tables(), decalage: 2 * 3600e3 }); const vues = suivre(page);
-  await page.goto('/dashboard.html'); await page.waitForTimeout(4000); expect(vues.length).toBeLessThan(5); expect(vues.at(-1)).toBe('dashboard.html');
+  await page.goto('/dashboard.html'); await page.waitForTimeout(4000); expect(vues).toEqual(['dashboard.html', 'chargement.html', 'dashboard.html']);
 });
 test('service de connexion en panne : la page s\'ouvre quand même avec la copie de l\'appareil', async ({ page, context }) => {
   const e = await vraieBibliotheque(context, { tables: tables() }); await page.goto('/pages/vehicules.html'); await prete(page);
@@ -43,4 +43,23 @@ test('CEO : chaque onglet garde sa société, et revient à la précédente si l
   await un.reload(); await prete(un); expect(await un.evaluate(() => [window.__fpSoc, FP_DATA.vehicules.map((v) => v.id).join()])).toEqual(['SOC-A', 'V-1']);
   base.panne(true); await un.evaluate(() => { FP.setActiveSociete('SOC-C'); location.href = '../dashboard.html'; });
   await un.getByRole('button', { name: /Revenir à SOC-/ }).click(); await un.waitForURL(/dashboard\.html$/); expect(await un.evaluate(() => window.__fpSoc)).toMatch(/^SOC-[AB]$/);
+});
+// Notifications du téléphone / de l'ordinateur : elles suivent le compte, jamais l'appareil.
+const abonne = async (context) => { const e = { retraits: 0 }; await context.exposeFunction('zzRetrait', () => { e.retraits++; }); await context.addInitScript(() => {
+  if (sessionStorage.getItem('zz-abo') == null) sessionStorage.setItem('zz-abo', 'https://push.exemple.test/1');
+  const abo = () => (sessionStorage.getItem('zz-abo') ? { endpoint: sessionStorage.getItem('zz-abo'), unsubscribe: async () => { sessionStorage.setItem('zz-abo', ''); await window.zzRetrait(); return true; } } : null);
+  const reg = { pushManager: { getSubscription: async () => abo() }, update() {}, addEventListener() {} };
+  Object.defineProperty(navigator, 'serviceWorker', { get: () => ({ ready: Promise.resolve(reg), register: async () => reg, getRegistration: async () => reg, getRegistrations: async () => [reg], addEventListener() {}, controller: null }) });
+  window.PushManager = window.PushManager || function () {}; window.Notification = { permission: 'granted', requestPermission: async () => 'granted' };
+}); return e; };
+const abo = (page) => page.evaluate(() => sessionStorage.getItem('zz-abo'));
+test('notifications : se déconnecter retire l\'abonnement de l\'appareil', async ({ page, context }) => {
+  const app = await abonne(context), e = await vraieBibliotheque(context, { tables: tables() }); await page.goto('/pages/vehicules.html'); await prete(page);
+  await page.evaluate(() => { FP.auth.signOut(); }); await page.waitForURL(/login\.html/, { timeout: 8000 });
+  expect(app.retraits).toBe(1); const i = e.journal.indexOf('DELETE /rest/v1/push_subscriptions'); expect(i, 'retiré de la base, encore connecté').toBeGreaterThan(-1); expect(i).toBeLessThan(e.journal.findIndex((l) => l.includes('/logout')));
+});
+test('notifications : l\'appareil abonné par un autre compte est désabonné, le sien reste', async ({ page, context }) => {
+  await abonne(context); const t = { ...tables(), push_subscriptions: [{ user_id: 'uid-test', endpoint: 'https://push.exemple.test/1' }] }; await vraieBibliotheque(context, { tables: t }); await page.goto('/pages/vehicules.html'); await prete(page);
+  await page.evaluate(() => FP.push.verifier()); expect(await abo(page)).toContain('push.exemple'); expect(await page.evaluate(() => localStorage.getItem('fp_push_uid'))).toBe('uid-test');
+  await page.evaluate(() => { localStorage.setItem('fp_push_uid', 'uid-autre'); return FP.push.verifier(); }); expect(await abo(page)).toBe('');
 });

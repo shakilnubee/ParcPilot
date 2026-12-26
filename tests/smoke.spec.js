@@ -87,6 +87,13 @@ for (const vp of VIEWPORTS) {
         const broken = scanBroken(txt);
         expect(broken, 'valeurs cassées visibles : ' + broken.join(', ')).toEqual([]);
 
+        // Toute fonction « FP.module.fonction( » écrite dans la page ou ses scripts existe vraiment (nom mal écrit, bloc effacé).
+        if (!vp.mobile) expect(await page.evaluate(async () => {
+          const textes = await Promise.all([...document.scripts].map((s) => (s.src ? (s.src.startsWith(location.origin) && !s.src.includes('/vendor/') ? fetch(s.src).then((r) => r.text()) : '') : s.textContent)));
+          const noms = new Set(textes.flatMap((t) => [...t.matchAll(/(?<![\w.])FP\.(\w+)\.(\w+)\(/g)].map((m) => m[1] + '.' + m[2])));
+          return [...noms].filter((n) => { const [a, b] = n.split('.'), o = window.FP && FP[a]; return o != null && typeof o[b] !== 'function'; });
+        }), 'fonctions inexistantes').toEqual([]);
+
         // 4) (mobile) pas de débordement horizontal du body
         if (vp.mobile) {
           const overflow = await page.evaluate(() => {
