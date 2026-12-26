@@ -483,7 +483,7 @@
       .concat((it.pieces || []).map(function (p) { return p && p.filename; }))
       .map(A._norm).join('  ');
     if (hay.indexOf(nq) !== -1) return true;
-    // Plaque : comparer sans tirets ni espaces (« GT818LC » = « GT-818-LC » = « GT 818 LC »).
+    // Plaque : comparer sans tirets ni espaces (« ZA123BC » = « ZA-123-BC » = « ZA 123 BC »).
     var pq = A._normPlaque(q);
     if (pq.length >= 4) {
       var plaques = [ref.plaque, it.objet].concat((it.pieces || []).map(function (p) { return p && p.filename; }));
@@ -628,7 +628,7 @@
   A.loadPending = function (cb) {
     cb = cb || function () {};
     if (!(window.FP && FP.supabase)) { cb(null, new Error('offline')); return; }
-    FP.supabase.from('gmail_a_verifier').select('*').or('statut.is.null,statut.eq.a_verifier')
+    FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('*').or('statut.is.null,statut.eq.a_verifier'))
       .order('cree_le', { ascending: false }).limit(1000)
       .then(function (r) {
         if (r.error) { cb(null, r.error); return; }
@@ -641,7 +641,7 @@
     tabEl = tabEl || document.getElementById('tab-averifier');
     if (!tabEl || !(window.FP && FP.supabase)) return;
     if (A._loaded) { tabEl.innerHTML = A.badgeHtml(A._pending()); return; }
-    FP.supabase.from('gmail_a_verifier').select('id', { count: 'exact', head: true }).eq('statut', 'a_verifier')
+    FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('id', { count: 'exact', head: true }).eq('statut', 'a_verifier'))
       .then(function (r) { if (r.error) return; tabEl.innerHTML = A.badgeHtml(r.count || 0); });
   };
 
@@ -655,7 +655,7 @@
     if (!(window.FP && FP.supabase)) { host.innerHTML = '<div class="gav-empty">Connexion indisponible.</div>'; return; }
     host.innerHTML = '<div class="gav-empty"><i data-lucide="loader" class="w-5 h-5 animate-spin" style="display:inline-block"></i><br>Chargement…</div>';
     try { window.lucide && lucide.createIcons && lucide.createIcons(); } catch (e) {}
-    FP.supabase.from('gmail_a_verifier').select('*').order('cree_le', { ascending: false }).limit(1000)
+    FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('*')).order('cree_le', { ascending: false }).limit(1000)
       .then(function (r) {
         if (r.error) {
           var msg = /relation|does not exist|not exist|schema cache/i.test(String(r.error.message || ''))
@@ -669,6 +669,7 @@
         if (A._wantSelId) {
           var cible = A._items.filter(function (x) { return x.id === A._wantSelId; })[0];
           if (cible) { A._state = A._estPending(cible) ? 'a_verifier' : 'tous'; A._selId = A._wantSelId; A._showDetail = true; }
+          else err('Ce mail n’est pas dans la liste de « ' + FP.activeSociete() + ' ».');
           A._wantSelId = null;
         }
         A.paint(host);
@@ -681,7 +682,7 @@
   A._loadConn = function () {
     try {
       if (!(window.FP && FP.supabase)) return;
-      var soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+      var soc = FP.activeSociete();
       FP.supabase.functions.invoke('gmail-read', { body: { action: 'status', societe: soc } }).then(function (r) {
         var d = (r && r.data) || {};
         var probleme = false, titre = '', detail = '';
@@ -808,7 +809,7 @@
     if (bf) bf.addEventListener('click', function () {
       if (bf.disabled) return;
       var mode = A._bfSel || '90';
-      var payload = { action: 'run', societe: (FP.activeSociete && FP.activeSociete()) || 'PXP' };
+      var payload = { action: 'run', societe: FP.activeSociete() };
       if (mode === 'custom') {
         var du = (document.getElementById('gav-bf-du') || {}).value || A._bfDu || '';
         var au = (document.getElementById('gav-bf-au') || {}).value || A._bfAu || '';
@@ -877,7 +878,7 @@
           giveBack(); return;
         }
         var ps = Array.isArray(d.par_societe) ? d.par_societe : [];
-        var mine = ps.filter(function (x) { return x && x.societe === soc; })[0] || ps[0] || {};
+        var mine = ps.filter(function (x) { return x && x.societe === soc; })[0] || {};
         var nb = Number(mine.proposes || 0), deja = Number(mine.deja || 0), ign = Number(mine.ignores || 0), erreurs = Number(mine.erreurs || 0);
         // BILAN simple et complet (demande utilisateur) : nouveaux / déjà présents / écartés / erreurs.
         var plur = function (n, s) { return n + ' ' + s + (n > 1 ? 's' : ''); };
@@ -1004,7 +1005,8 @@
     });
   };
 
-  A.societeDe = function (it) { return (it && it.societe) || (window.FP && FP.societe) || null; };
+  // Société d'un mail = celle de la page : la liste ne contient que les siens.
+  A.societeDe = function () { return FP.activeSociete(); };
 
   // --- Ouverture du PDF EN GRAND via le LECTEUR COMMUN Parc Pilot (FP.docReview.openOverlay) ---
   // Rendu canvas (pdf.js), UNE seule barre PP (pages/zoom/⛶ plein écran/↗ original), clair+sombre, plein
@@ -1033,7 +1035,7 @@
       return;
     }
     // Formats non affichables dans le lecteur (Office, ZIP, HEIC/TIFF…) → TÉLÉCHARGEMENT (jamais ignoré).
-    if (window.FP && FP.busy) FP.busy('Préparation du téléchargement…');
+    var attente = FP.busy('Préparation du téléchargement…');
     FP.supabase.functions.invoke('gmail-read', { body: body })
       .then(function (r) {
         var d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || (r && r.error && r.error.message) || 'Document indisponible');
@@ -1042,16 +1044,16 @@
         var url = URL.createObjectURL(new Blob([bytes], { type: d.mimeType || mime || 'application/octet-stream' }));
         var a = document.createElement('a'); a.href = url; a.download = fn; document.body.appendChild(a); a.click();
         setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 1500);
-        if (window.FP && FP.busyDone) FP.busyDone(); if (window.FP && FP.toast) FP.toast('Téléchargé — ce format ne s’ouvre pas dans l’aperçu intégré.');
+        attente.done('✓ Téléchargé — ce format ne s’ouvre pas dans l’aperçu intégré.');
       })
-      .catch(function (e) { if (window.FP && FP.busyDone) FP.busyDone(); err('Impossible de télécharger : ' + (e.message || e)); });
+      .catch(function (e) { attente.close(); err('Impossible de télécharger : ' + (e.message || e)); });
   };
 
   // MAJ du statut d'un item (durable, erreur visible).
   A.majStatut = function (id, statut, patch) {
     var row = Object.assign({ statut: statut, traite_le: new Date().toISOString() }, patch || {});
     try { var u = (FP.profile && FP.profile.id) || null; if (u) row.traite_par = u; } catch (e) {}
-    return FP.supabase.from('gmail_a_verifier').update(row).eq('id', id)
+    return FP.deLaSociete(FP.supabase.from('gmail_a_verifier').update(row)).eq('id', id)
       .then(function (r) { if (r.error) throw new Error(r.error.message || 'écriture refusée'); return true; });
   };
 
@@ -1183,19 +1185,12 @@
       var low = (String(fn) + ' ' + (it.objet || '')).toLowerCase();
       return /devis|proforma/.test(low) ? 'Devis' : (/facture/.test(low) ? 'Facture' : (/constat/.test(low) ? 'Constat' : (/expertise/.test(low) ? 'Expertise' : 'Courrier')));
     };
-    var fournDe = function (fn) {
-      try {
-        var parts = String(fn).replace(/\.[a-z0-9]+$/i, '').split('-').map(function (x) { return x.trim(); }).filter(Boolean);
-        var mid = parts.slice(1).filter(function (p) { return !/^\d{1,6}$/.test(p) && !/^[A-Z]{0,2}$/.test(p) && !/^(tjmax|pxp|project\s*x|bpce)$/i.test(p); });
-        var f = mid.join(' ').replace(/\s+/g, ' ').trim(); return f.length >= 3 ? f : '';
-      } catch (e) { return ''; }
-    };
     var piecesPayload = chosen.map(function (p) {
       var fn = p.filename || 'courrier-assureur.pdf';
       var mRef = fn.match(/\b([A-Z]{0,2}-?\d{4}-\d{1,6})\b/i);
-      return { attachmentId: p.attachmentId, filename: fn, pieceType: mapPT(p.type, fn), pieceRef: mRef ? mRef[1] : '', fournisseur: fournDe(fn) };
+      return { attachmentId: p.attachmentId, filename: fn, pieceType: mapPT(p.type, fn), pieceRef: mRef ? mRef[1] : '' };
     });
-    // Référence repérée dans le mail (ex. « AGH 30703900 ») — contexte commun du sélecteur de dossier.
+    // Référence repérée dans le mail (ex. « ABC 12345678 ») — contexte commun du sélecteur de dossier.
     var refMail = '';
     try {
       var subj = String(it.objet || '');
@@ -1209,7 +1204,7 @@
       messageId: it.message_id, refMail: refMail,
       pieces: piecesPayload,
       // Compat parcours mono-pièce (1re pièce sélectionnée) :
-      attachmentId: first.attachmentId, filename: first.filename, pieceType: first.pieceType, pieceRef: first.pieceRef, fournisseur: first.fournisseur
+      attachmentId: first.attachmentId, filename: first.filename, pieceType: first.pieceType, pieceRef: first.pieceRef
     };
     try { sessionStorage.setItem('fp_gmailsin', JSON.stringify(payload)); }
     catch (e) { err('Stockage local indisponible — réessaie.'); return; }
@@ -1377,7 +1372,7 @@
   };
 
   // --- Extraction PURE date / heure / garage depuis le texte d'une réponse de RDV (testable). ---
-  // Ex. « Rendez-vous pris pour le Lundi 7/12 au garage Hyundai Lomme ». Date au futur proche par défaut.
+  // Ex. « Rendez-vous pris pour le Lundi 7/12 au garage Exemple ». Date au futur proche par défaut.
   A._moisFr = { janv: 1, fevr: 2, 'févr': 2, mars: 3, avr: 4, mai: 5, juin: 6, juil: 7, aout: 8, 'août': 8, sept: 9, oct: 10, nov: 11, dec: 12, 'déc': 12 };
   A._mkISO = function (d, m, y) {
     d = +d; m = +m; if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return '';
@@ -1466,7 +1461,7 @@
       ];
       for (var j = 0; j < aliases.length; j++) { if (aliases[j].re.test(hay)) { var pk = pick(aliases[j].nom); if (pk) return pk; } }
       // 3) une FACTURE PRESTATAIRE DÉJÀ ENREGISTRÉE (en cache) correspond par le n° du nom de PDF — même si le
-      //    texte ne nomme pas le prestataire (ex. relevé DKV « …26-656284890-001.pdf » sans « DKV » dans l'objet).
+      //    texte ne nomme pas le prestataire (ex. relevé DKV « …26-123456789-001.pdf » sans « DKV » dans l'objet).
       try {
         var facs = (window.FP_DATA && Array.isArray(FP_DATA.factures)) ? FP_DATA.factures : [];
         if (facs.length) {
@@ -1639,8 +1634,8 @@
   };
 
   // ---- RETIRER / RESTAURER (masquer une entrée de la liste PP, réversible ; Gmail et factures intacts) ----
-  A.retirer = function (host, it) {
-    if (!confirm('Retirer ce mail de la liste Parc Pilot ? (Le mail Gmail et les factures déjà enregistrées restent accessibles ; la synchro ne le recréera pas.)')) return;
+  A.retirer = async function (host, it) {
+    if (!(await FP.confirm('Retirer ce mail de la liste Parc Pilot ? (Le mail Gmail et les factures déjà enregistrées restent accessibles ; la synchro ne le recréera pas.)', { okText: 'Retirer' }))) return;
     var pl = Object.assign({}, it.payload || {}, { statutAvant: it.statut || 'a_verifier' });
     A.majStatut(it.id, 'retire', { payload: pl }).then(function () {
       it.payload = pl; toast('Mail retiré de Parc Pilot.'); A._after(host, it.id, 'retire');
@@ -1654,10 +1649,10 @@
   // Retrait EN LOT des e-mails envoyés par Parc Pilot (copies) — uniquement de la file (statut 'retire',
   // réversible). Ne touche ni Gmail, ni les vraies réponses, ni le journal des envois. Le compteur se recalcule
   // et, les envois futurs portant l'en-tête X-Parc-Pilot-Sent, la prochaine synchro ne les recrée pas.
-  A.retirerSortantsPP = function (host) {
+  A.retirerSortantsPP = async function (host) {
     var list = A._sortantsPP();
     if (!list.length) { toast('Aucun e-mail Parc Pilot à retirer.'); return; }
-    if (!confirm('Retirer ' + list.length + ' e-mail(s) envoyé(s) par Parc Pilot de la file « À vérifier » ?\n\nLes mails Gmail, les vraies réponses des salariés et le journal des envois restent intacts. La synchronisation ne les recréera pas.')) return;
+    if (!(await FP.confirm('Retirer ' + list.length + ' e-mail(s) envoyé(s) par Parc Pilot de la file « À vérifier » ?\n\nLes mails Gmail, les vraies réponses des salariés et le journal des envois restent intacts. La synchronisation ne les recréera pas.', { okText: 'Retirer' }))) return;
     var busy = (window.FP && FP.busy) ? FP.busy('Retrait… 0/' + list.length) : null;
     var done = 0, fail = 0;
     var next = function (i) {
@@ -1678,7 +1673,7 @@
     next(0);
   };
 
-  // Extrait un n° de facture plausible d'un texte (ex. « F-2026-627 », « 2026-627 »).
+  // Extrait un n° de facture plausible d'un texte (ex. « F-2026-123 », « 2026-123 »).
   A.numFacture = function (s) {
     var t = String(s || '');
     var m = t.match(/\b([A-Za-z]{0,3}[-_ ]?20\d{2}[-_ ]?\d{1,6})\b/) || t.match(/\b(F[-_ ]?\d{3,})\b/i);
@@ -1686,7 +1681,7 @@
   };
 
   // Un relevé prestataire (DKV…) reçu par mail est-il DÉJÀ enregistré comme facture prestataire
-  // (source=presta-*) ? On repère le n° de facture dans le NOM DU PDF (ex. « …_26-656284890-001.pdf »)
+  // (source=presta-*) ? On repère le n° de facture dans le NOM DU PDF (ex. « …_26-123456789-001.pdf »)
   // et on le compare aux factures en cache (window.FP_DATA.factures). Renvoie la facture trouvée (avec son
   // `source`, pour pointer le bon sous-onglet de Contrôle) ou null. Sert à proposer « Voir la facture dans
   // Contrôle » au lieu de re-scanner (jamais de doublon).
@@ -1732,21 +1727,18 @@
       });
   };
 
-  // Cherche, dans la société du mail, une facture correspondante (n° de facture, nom de PDF, ou plaque).
+  // Cherche une facture correspondante (n° de facture, nom de PDF, ou plaque) dans la société de la page. Lecture en
+  // échec → erreur : conclure « aucune facture » ferait enregistrer un doublon.
   A.facturesMatch = function (it) {
-    if (!(window.FP && FP.supabase)) return Promise.resolve([]);
-    var soc = A.societeDe(it);
-    var q = FP.supabase.from('factures').select('id,numero_facture,fournisseur,montant_ttc,vehicule_immat,file_id,file_name,date,type');
-    if (soc) q = q.eq('societe', soc);
-    return q.then(function (r) {
-      if (r.error || !r.data) return [];
+    return FP.selectAllPaged('factures', null, null, 'id,numero_facture,fournisseur,montant_ttc,vehicule_immat,file_id,file_name,date,type').then(function (r) {
+      if (r.error) throw r.error;
       var pieces = it.pieces || []; var _fidx = A.pieceFactureIdx(it);
       var fn = ((_fidx != null && pieces[_fidx]) ? pieces[_fidx].filename : (pieces[0] && pieces[0].filename)) || '';
       var num = A.numFacture(fn) || A.numFacture(it.objet);
       var plaque = (it.dossier_ref && it.dossier_ref.plaque) || '';
       var N = function (s) { return A._norm(s).replace(/[^a-z0-9]/g, ''); };
-      // Candidats de n° de facture : n° déduit + JETONS du NOM DE FICHIER (ex. « MK02654543_633443376.pdf »
-      // → « MK02654543 »). Indispensable pour les prestataires (Ulys/DKV/Total) dont le n° (« MK02654543 »)
+      // Candidats de n° de facture : n° déduit + JETONS du NOM DE FICHIER (ex. « MK01234567_123456789.pdf »
+      // → « MK01234567 »). Indispensable pour les prestataires (Ulys/DKV/Total) dont le n° (« MK01234567 »)
       // n'a pas de format AAAA/F reconnu par A.numFacture → permet de retrouver la facture même AVEC un PDF.
       var fnBase = String(fn).replace(/\.[a-z0-9]+$/i, '');
       var numCands = [];
@@ -1787,7 +1779,7 @@
         return ulysSansPdf.slice(0, 6);
       }
       return [];
-    }).catch(function () { return []; });
+    });
   };
 
   // ---- REPRENDRE LE TRAITEMENT d'un mail déjà confirmé/ignoré ----
@@ -1802,7 +1794,8 @@
       return;
     }
     box.innerHTML = '<div class="gav-rep-card">Recherche d’une facture correspondante…</div>';
-    A.facturesMatch(it).then(function (matches) { A.renderReprise(host, it, matches); });
+    A.facturesMatch(it).then(function (matches) { A.renderReprise(host, it, matches); })
+      .catch(function () { box.innerHTML = '<div class="gav-rep-card">Les factures n’ont pas pu être lues. Réessaie dans un instant.</div>'; });
   };
 
   A.renderReprise = function (host, it, matches, presta) {
@@ -1855,7 +1848,7 @@
       var file = new File([d.bytes], d.filename, { type: d.mime });
       return FP.uploadScan(file, 'factures').then(function (url) {
         if (!url) throw new Error('dépôt du PDF échoué');
-        return FP.persist.update('factures', f.id, { fileId: url, fileName: d.filename }).then(function () { return url; });
+        return FP.persist.update('factures', f.id, { fileId: url, fileName: d.filename }).then(function (ok) { if (ok === false) throw new Error('la base a refusé l’enregistrement'); return url; });
       });
     }).then(function (url) {
       // MAJ LOCALE immédiate (FP_DATA) → le compteur « N facture(s) Ulys sans PDF » du panneau se
@@ -1905,7 +1898,7 @@
   A._actionPourDomaine = function (dom) {
     return { sinistre: 'sinistre_piece', facture: 'facture_saisir', maintenance: 'rdv_update' }[dom] || 'a_verifier';
   };
-  // Référence « assureur » détectée dans l'objet (ex. « N°AGH 30703900 ») — pré-remplissage sinistre.
+  // Référence « assureur » détectée dans l'objet (ex. « N°ABC 12345678 ») — pré-remplissage sinistre.
   A._refDetectee = function (it) {
     var m = String((it && it.objet) || '').match(/\b([A-Z]{2,4}\s?\d{6,})\b/i);
     return m ? m[1].replace(/\s+/g, ' ').trim() : '';
@@ -1914,13 +1907,13 @@
   A._destFieldsHtml = function (dom, ref, it) {
     ref = ref || {};
     var plaque = esc(ref.plaque || '');
-    var inpPlaque = '<label class="gcr-f"><span>Véhicule (plaque)</span><input type="text" id="gcr-plaque" value="' + plaque + '" placeholder="ex. HL-832-TL" autocomplete="off"></label>';
+    var inpPlaque = '<label class="gcr-f"><span>Véhicule (plaque)</span><input type="text" id="gcr-plaque" value="' + plaque + '" placeholder="ex. ZA-123-BC" autocomplete="off"></label>';
     if (dom === 'amende') {
-      return '<label class="gcr-f"><span>N° d’avis</span><input type="text" id="gcr-avis" value="' + esc(ref.numeroAvis || '') + '" placeholder="ex. 26127443146" autocomplete="off"></label>' + inpPlaque;
+      return '<label class="gcr-f"><span>N° d’avis</span><input type="text" id="gcr-avis" value="' + esc(ref.numeroAvis || '') + '" placeholder="ex. 1234567890" autocomplete="off"></label>' + inpPlaque;
     }
     if (dom === 'sinistre') {
       var refPre = ref.sinistreKey || A._refDetectee(it) || '';
-      return '<label class="gcr-f"><span>Référence / dossier sinistre</span><input type="text" id="gcr-ref" value="' + esc(refPre) + '" placeholder="ex. AGH 30703900" autocomplete="off"></label>' + inpPlaque
+      return '<label class="gcr-f"><span>Référence / dossier sinistre</span><input type="text" id="gcr-ref" value="' + esc(refPre) + '" placeholder="ex. ABC 12345678" autocomplete="off"></label>' + inpPlaque
         + '<div class="gcr-hint">Le dossier sera retrouvé par sa <b>référence assureur</b> ou par le <b>véhicule</b>. Si plusieurs dossiers correspondent, Parc Pilot te les proposera à l’ouverture.</div>';
     }
     // facture / maintenance / relevekm / edl → véhicule

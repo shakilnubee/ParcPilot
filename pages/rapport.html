@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Rapport mensuel — Parc Pilot</title>
@@ -17,11 +70,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+<script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
 <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .rap-head{background:linear-gradient(135deg,#0F1E3D 0%,#1B3362 100%);color:#fff;border-radius:18px;padding:22px 24px;margin-bottom:16px;position:relative;overflow:hidden}
   .rap-head::after{content:"";position:absolute;right:-40px;top:-40px;width:200px;height:200px;background:radial-gradient(circle,rgba(249,115,22,.28),transparent 68%)}
@@ -95,17 +148,6 @@
   .donut-leg .m{margin-left:auto;font-weight:700;color:var(--fp-muted,#64748B)}
   @media(max-width:640px){ .kpis{grid-template-columns:repeat(2,1fr)} .att .go{margin-left:0;width:100%;margin-top:7px} .att{flex-wrap:wrap} .cc-grid{grid-template-columns:1fr} }
 </style>
-<script>
-(function(){
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -154,15 +196,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -191,7 +233,7 @@
       <h1 class="text-2xl font-extrabold" style="color:var(--fp-primary)">Rapport mensuel</h1>
       <p class="text-slate-500 text-sm mt-1">Un récap du mois généré automatiquement — coûts, échéances, anomalies et faits marquants, prêt à présenter.</p>
     </div>
-    <div class="rap-bar">
+    <div class="rap-bar" id="rap-bar">
       <label class="text-sm font-semibold" style="color:var(--fp-muted)">Mois</label>
       <select id="rap-mois" class="field-input" style="max-width:220px"></select>
       <button type="button" id="rap-pdf" class="btn btn-dark text-sm">⬇ Télécharger le rapport PDF</button>
@@ -201,25 +243,10 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js n'est chargé QU'EN DÉMARRAGE À FROID (cache société complet → on peuple FP_DATA). */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1;
-      return;
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>');
-})();
-</script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
 <script>window.FP_PDF=1;/* jsPDF chargé à la demande via FP.ensureJsPDF (bouton PDF) */</script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -227,21 +254,27 @@
   const euro = n => (window.FP && FP.euro) ? FP.euro(n) : (Math.round(Number(n) || 0) + ' €');
   const mono = { red:'#EF4444', amber:'#F59E0B', blue:'#1D4ED8' };
   const attIc = { ct:'🔧', lld:'📄', assurance:'🛡️', anomalie:'💶', amende:'🅿️' };
-  const synthCache = {}; // ym → texte (évite de rappeler l'IA au changement d'onglet)
+  const synthCache = {}; // ym → texte (évite de rappeler l'IA au changement de mois)
+  const synthDemande = {}; // ym → demande en cours (un seul appel par mois, même si l'écran se redessine entre-temps)
   let CUR = null;        // dernier rapport rendu (pour l'export)
 
+  // Les 12 derniers mois, sans remonter avant la première facture ou amende de la société.
   function moisOptions(){
-    const sel = $('rap-mois'); if (!sel) return;
+    const sel = $('rap-mois'), choisi = sel.value, D = window.FP_DATA;
+    const premier = D.factures.map(f => f.date).concat(D.amendes.map(a => a.dateRecu || a.date || a.dateInfraction))
+      .map(d => String(d || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)).sort()[0] || '9999';
     const now = new Date(); const opts = [];
     for (let k = 0; k < 12; k++){
       const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
       const ym = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+      if (k && ym < premier) break;
       const lbl = d.toLocaleDateString('fr-FR', { month:'long', year:'numeric' });
       opts.push('<option value="'+ym+'">'+ (lbl.charAt(0).toUpperCase()+lbl.slice(1)) +'</option>');
     }
     sel.innerHTML = opts.join('');
+    sel.value = choisi;
     // défaut = mois précédent (le mois courant est souvent incomplet)
-    sel.selectedIndex = Math.min(1, sel.options.length - 1);
+    if (!sel.value) sel.selectedIndex = Math.min(1, sel.options.length - 1);
   }
 
   function deltaHtml(d){
@@ -252,8 +285,11 @@
   }
 
   function render(ym){
-    const root = $('rap-root'); if (!root) return;
-    if (!(window.FP && FP.rapportMensuel)) { root.innerHTML = '<div class="rap-empty">Chargement des données…</div>'; return; }
+    const root = $('rap-root'), D = window.FP_DATA;
+    // Société sans aucune donnée : ni chiffres à zéro, ni « rien d'urgent », ni appel à l'IA, ni export.
+    const vide = !D.vehicules.length && !D.factures.length && !D.amendes.length;
+    $('rap-bar').style.display = vide ? 'none' : '';
+    if (vide) { CUR = null; root.innerHTML = '<div class="rap-empty"><b>Pas encore de données</b><br>Le premier rapport sera prêt dès que tes véhicules et tes factures seront enregistrés.</div>'; return; }
     let R; try { R = FP.rapportMensuel(ym); } catch(e){ R = null; }
     CUR = R;
     if (!R) { root.innerHTML = '<div class="rap-empty">Impossible de générer le rapport.</div>'; return; }
@@ -337,22 +373,20 @@
       + '<div class="rap-card"><p class="sect-t">Coût d\'exploitation — 3 derniers mois</p>'+bars+'</div>'
       + '<p style="font-size:11.5px;color:var(--fp-muted);text-align:center;margin-top:6px;line-height:1.5">Rapport généré automatiquement à partir de vos données Parc Pilot. Les chiffres sont des estimations basées sur les factures, amendes et relevés enregistrés. L\'IA rédige la synthèse ; les montants proviennent uniquement de vos données.</p>';
 
-    if (synthCache[ym] == null) fetchSynthese(ym, R);
+    if (synthCache[ym] == null && FP.baseLue()) fetchSynthese(ym, R);   // appel payant : jamais sur la copie locale, peut-être périmée
   }
 
   // Récupère (et met en cache) la synthèse IA. Renvoie une promesse → '' si indisponible (jamais inventé).
   function synthPromise(ym, R){
     if (synthCache[ym] != null) return Promise.resolve(synthCache[ym]);
-    if (!(window.FP && FP.supabase && FP.supabase.functions && FP.supabase.functions.invoke)) { synthCache[ym] = ''; return Promise.resolve(''); }
-    const soc = (window.FP && FP.activeSociete) ? FP.activeSociete() : '';
-    return FP.supabase.functions.invoke('rapport-ia', { body: { stats: R.statsBrutes, societe: soc } })
+    return synthDemande[ym] = synthDemande[ym] || FP.supabase.functions.invoke('rapport-ia', { body: { stats: R.statsBrutes, societe: FP.activeSociete() } })
       .then(res => { const d = res && res.data; synthCache[ym] = (d && d.ok && d.texte) ? String(d.texte) : ''; synthCache['__plafond__' + ym] = !!(d && d.plafond); return synthCache[ym]; })
       .catch(() => { synthCache[ym] = ''; return ''; });
   }
   function fetchSynthese(ym, R){
     const box = () => $('rap-synth');
     synthPromise(ym, R).then((txt) => {
-      const b = box(); if (!b) return;
+      const b = box(); if (!b || !CUR || CUR.ym !== ym) return;   // un autre mois est affiché entre-temps
       if (txt) b.innerHTML = '<p>' + esc(txt) + '</p>';
       else if (synthCache['__plafond__' + ym]) b.innerHTML = '<p style="color:var(--fp-muted)">Plafond IA mensuel atteint — la synthèse rédigée n\'est pas disponible ce mois-ci. Les chiffres ci-dessus restent exacts.</p>';
       else b.innerHTML = '<p style="color:var(--fp-muted)">Synthèse indisponible pour le moment — les chiffres ci-dessus restent exacts.</p>';
@@ -367,7 +401,7 @@
     if (!(window.jspdf && window.jspdf.jsPDF)) { if (window.FP && FP.ensureJsPDF) { await FP.ensureJsPDF(); } if (!(window.jspdf && window.jspdf.jsPDF)) return; }
     const R = CUR;
     if (window.FP && FP.toast) FP.toast('Génération du PDF…');
-    const synth = await synthPromise(R.ym, R);   // ⚠️ la synthèse DOIT être dans le PDF (bug D)
+    const synth = FP.baseLue() ? await synthPromise(R.ym, R) : '';   // ⚠️ la synthèse DOIT être dans le PDF (bug D)
     const { jsPDF } = window.jspdf; const doc = new jsPDF({ unit:'mm', format:'a4' });
     const W = 210; let y = 18; const L = 16; const acc = [249,115,22]; const ink = [15,30,61];
     const T = (s, x, yy, opt) => doc.text(sani(s), x, yy, opt);
@@ -437,17 +471,17 @@
     if (window.FP && FP.toast) FP.toast('Rapport PDF téléchargé');
   }
 
+  const afficher = () => { moisOptions(); render($('rap-mois').value); };
   function boot(){
-    moisOptions();
-    const sel = $('rap-mois');
-    if (sel) sel.addEventListener('change', () => render(sel.value));
+    $('rap-mois').addEventListener('change', (e) => render(e.target.value));
     const pdf = $('rap-pdf'); if (pdf) pdf.addEventListener('click', exportPDF);
     const pr = $('rap-print'); if (pr) pr.addEventListener('click', () => window.print());
-    if (sel && sel.value) render(sel.value);
+    afficher();
   }
   // Rendu quand les données sont prêtes (et 1er rendu immédiat sur cache).
   document.addEventListener('DOMContentLoaded', boot);
-  document.addEventListener('fp:data-ready', () => { const sel = $('rap-mois'); if (sel && sel.value) render(sel.value); });
+  document.addEventListener('fp:data-ready', afficher);
+  FP.quandBaseLue(() => { if (CUR) fetchSynthese(CUR.ym, CUR); });   // rien n'a changé depuis la copie affichée : il ne manque que la synthèse
 })();
 </script>
 </body>

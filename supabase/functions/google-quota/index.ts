@@ -78,18 +78,18 @@ Deno.serve(async (req) => {
   if (!callerId) return json({ error: "Non autorisé." }, 401);
 
   // 2) Société du caller (source de vérité = profiles, jamais user_metadata).
-  let societe = "PXP";
+  //    CEO (aucune société dans son profil) : celle où il travaille, envoyée par la page. Société inconnue → refus, jamais une autre à la place.
+  const body = await req.json().catch(() => ({}));
+  let societe = "";
   try {
-    const pr = await fetch(
-      `${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe`,
-      { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } },
-    );
+    const pr = await fetch(`${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe,is_admin`,
+      { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } });
     const rows = pr.ok ? (await pr.json().catch(() => [])) : [];
     const prof = Array.isArray(rows) ? rows[0] : null;
-    societe = String((prof && prof.societe) || "PXP") || "PXP";
-  } catch (_) { societe = "PXP"; }
+    societe = String((prof && prof.societe) || (prof && prof.is_admin === true && body && body.societe) || "");
+  } catch (_) { societe = ""; }
+  if (!societe) return json({ error: "Société inconnue." }, 403);
 
-  const body = await req.json().catch(() => ({}));
   const action = String((body && body.action) || "status");
 
   // ---- STATUS : conso du mois par API (lecture) ----

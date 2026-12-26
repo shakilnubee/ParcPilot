@@ -3,18 +3,10 @@
 // accessible, Échap annule, et le focus par défaut va sur l'option NON destructive (une Entrée
 // réflexe ne supprime jamais). LECTURE SEULE : page locale, aucun appel de prod.
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 test('FP.dialog : 3ᵉ bouton (déclasser), suppression, annulation, focus sûr', async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/statistiques.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForTimeout(2800);
   await page.waitForFunction(() => window.FP && window.FP.dialog, { timeout: 8000 });

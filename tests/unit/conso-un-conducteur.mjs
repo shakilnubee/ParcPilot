@@ -2,8 +2,8 @@
 /* « UN conducteur = UNE ligne » dans le tableau conso (Total / prestataire).
  * Régression réelle : un même conducteur apparaissait sur plusieurs lignes parce que son n° de carte
  * existait en variantes dans total_conso_tx :
- *   Bram  : « 9571 » et « 9571 1 »
- *   Guerric : « 0030 », « 0030 2 » et « 704310.0115104348 » (+ nom « Guerric » / « GUERRIC » / « Guerric LENOIR »)
+ *   Joris  : « 9571 » et « 9571 1 »
+ *   Aurele : « 0030 », « 0030 2 » et « 704310.0100000048 » (+ nom « Aurele » / « AURELE » / « Aurele CLERVAL »)
  * FP.consoCondId doit ramener toutes ces variantes à UNE clé de regroupement par conducteur.
  * Et le garde _carteNette doit retirer le jeton parasite collé au n° à l'import.
  * node tests/unit/conso-un-conducteur.mjs
@@ -41,18 +41,18 @@ let ok = 0, ko = 0;
 const t = (n, f) => { try { f(); ok++; console.log('  ✅ ' + n); } catch (e) { ko++; console.log('  ❌ ' + n + '\n     ' + (e.message || e)); } };
 
 console.log('consoCondId — variantes de carte/nom d\'une même personne → UNE clé :');
-const bram1 = FP.consoCondId({ conducteur:'Bram',  carte:'9571' });
-const bram2 = FP.consoCondId({ conducteur:'BRAM',  carte:'9571 1' });
-t('Bram « 9571 » et « 9571 1 » → même clé', () => assert.equal(bram1, bram2));
+const joris1 = FP.consoCondId({ conducteur:'Joris',  carte:'9571' });
+const joris2 = FP.consoCondId({ conducteur:'JORIS',  carte:'9571 1' });
+t('Joris « 9571 » et « 9571 1 » → même clé', () => assert.equal(joris1, joris2));
 
-const g1 = FP.consoCondId({ conducteur:'Guerric',        carte:'0030' });
-const g2 = FP.consoCondId({ conducteur:'GUERRIC',        carte:'0030 2' });
-const g3 = FP.consoCondId({ conducteur:'Guerric LENOIR', carte:'704310.0115104348' });
-t('Guerric « 0030 » / « 0030 2 » / n° complet → même clé', () => { assert.equal(g1, g2); assert.equal(g1, g3); });
+const g1 = FP.consoCondId({ conducteur:'Aurele',        carte:'0030' });
+const g2 = FP.consoCondId({ conducteur:'AURELE',        carte:'0030 2' });
+const g3 = FP.consoCondId({ conducteur:'Aurele CLERVAL', carte:'704310.0100000048' });
+t('Aurele « 0030 » / « 0030 2 » / n° complet → même clé', () => { assert.equal(g1, g2); assert.equal(g1, g3); });
 
 t('Deux personnes différentes → clés différentes', () => {
-  assert.notEqual(FP.consoCondId({ conducteur:'Bram', carte:'9571' }),
-                  FP.consoCondId({ conducteur:'Guerric', carte:'0030' }));
+  assert.notEqual(FP.consoCondId({ conducteur:'Joris', carte:'9571' }),
+                  FP.consoCondId({ conducteur:'Aurele', carte:'0030' }));
 });
 
 t('Sans nom mais avec carte → clé stable (par carte normalisée), jamais null', () => {
@@ -65,7 +65,7 @@ console.log('_carteNette — jeton parasite collé au n° de carte retiré à l\
 const carteNette = (v) => { let s = String(v == null ? '' : v).trim(); const m = s.match(/^(\S+)\s+\d{1,2}$/); return m ? m[1] : s; };
 t('« 9571 1 » → « 9571 »', () => assert.equal(carteNette('9571 1'), '9571'));
 t('« 0030 2 » → « 0030 »', () => assert.equal(carteNette('0030 2'), '0030'));
-t('n° complet avec point inchangé', () => assert.equal(carteNette('704310.0115104344'), '704310.0115104344'));
+t('n° complet avec point inchangé', () => assert.equal(carteNette('704310.0100000044'), '704310.0100000044'));
 t('badge Ulys inchangé', () => assert.equal(carteNette('ULYS-25004935550000004'), 'ULYS-25004935550000004'));
 
 console.log(`\n${ok} ok, ${ko} ko`);

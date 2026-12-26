@@ -48,7 +48,7 @@ Il gère : véhicules, conducteurs, amendes/contraventions, factures, contrats (
 ## 5. Ordres de grandeur des données `[DOC: CLAUDE.md]`
 
 - ~**52 véhicules**, ~**60 amendes 2026**, ~**384 factures**, groupes de véhicules (Siège, Commerciaux, Gov, International, À vendre, Retail, Dépôt, Non classé).
-- `assets/js/data.js` = instantané d'affichage hors-ligne **anonymisé** (RGPD : zéro donnée personnelle, dépôt public). Les données réelles vivent **uniquement** dans Supabase (après login, protégées par RLS). `[DOC: CLAUDE.md]`
+- `assets/js/data.js` = **vide volontairement** (fichier public : aucune donnée de société, même anonymisée). Les données réelles vivent **uniquement** dans Supabase (après login, protégées par RLS). `[DOC: CLAUDE.md]`
 
 ## 6. Principes de conception structurants `[DOC: CLAUDE.md]`
 

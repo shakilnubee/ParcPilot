@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Emprunt véhicule — Parc Pilot</title>
@@ -21,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -46,17 +99,6 @@
   .ac-item:hover, .ac-item.active { background: rgba(125,94,67,.10); color: var(--fp-primary); }
   .ac-empty { padding: .55rem .8rem; font-size: .82rem; color: var(--fp-muted); }
 </style>
-<script>
-(function(){
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -105,15 +147,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -439,27 +481,9 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -467,13 +491,10 @@
   const state = { search: '', voirTout: false, statut: 'all', sortKey: 'date', sortDir: 'desc', du: '', au: '' };
   const EMP_LIMIT = 15;
 
-  // ---- Stockage : Supabase si dispo, sinon localStorage ----
-  // Cache local PAR SOCIÉTÉ (sinon les emprunts d'une société s'afficheraient sur une autre)
-  const LS = 'fp_emprunts_' + ((window.FP && FP.activeSociete) ? FP.activeSociete() : 'PXP');
+  // ---- Emprunts : copie locale PAR SOCIÉTÉ (affichage immédiat), rafraîchie depuis la base ----
+  const LS = 'fp_emprunts_' + FP.activeSociete();
   let cache = [];
-  const dbOn = () => !!(window.FP && FP.db && FP.supabase);
-  const lsGet = () => { try { return JSON.parse(localStorage.getItem(LS) || '[]'); } catch { return []; } };
-  const lsSet = () => localStorage.setItem(LS, JSON.stringify(cache));
+  const lsSet = () => { try { localStorage.setItem(LS, JSON.stringify(cache)); } catch (e) {} };
   function escapeHtml(s){ return (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
   // Tri utilisateur de la liste des emprunts (contrôlé par le select #emp-sort-key + le bouton de sens).
@@ -492,17 +513,12 @@
     cache.sort((a, b) => `${b.dateEmprunt||''} ${b.heureEmprunt||''}`.localeCompare(`${a.dateEmprunt||''} ${a.heureEmprunt||''}`));
   }
   function load() {
-    // 1) Affichage INSTANTANÉ depuis le cache local (évite la page vide pendant la requête réseau)
-    const local = lsGet();
-    if (local.length) { cache = local; sortCache(); render(); }
-    // 2) Rafraîchit depuis Supabase, puis met le cache local à jour (pour le prochain affichage instantané)
-    if (dbOn()) {
-      FP.db.select('emprunts').then(r => {
-        if (!r.error) { cache = r.data || []; lsSet(); }
-        else if (!cache.length) { cache = local; }
-        sortCache(); render();
-      });
-    } else if (!cache.length) { cache = local; sortCache(); render(); }
+    try { cache = JSON.parse(localStorage.getItem(LS)) || cache; } catch (e) {}
+    if (cache.length) { sortCache(); render(); }
+    FP.db.select('emprunts').then(r => {
+      if (!r.error) { cache = FP.persist.applyTo({ emprunts: r.data }).emprunts; lsSet(); }   // + les saisies pas encore envoyées
+      sortCache(); render();
+    });
   }
 
   function vehLabel(immat) {
@@ -519,7 +535,7 @@
   // Renvoie les véhicules prêtables : ceux cochés OU appartenant à un groupe coché. Rien coché = tous.
   function empDispoVehs() {
     // ⚠️ Un véhicule SORTI de flotte (vendu/cédé/restitué/HS/archivé → FP.horsFlotte) n'est JAMAIS prêtable,
-    // même s'il est encore rangé dans le groupe « À vendre » (bug vécu : GP-232-WF, vendu, proposé à l'emprunt).
+    // même s'il est encore rangé dans le groupe « À vendre ».
     // ⚠️ FP.horsFlotte ≠ « à vendre » : un véhicule « à vendre » est encore possédé → il reste prêtable.
     const all = (data.vehicules || []).filter(v => !(window.FP && FP.horsFlotte && FP.horsFlotte(v)));
     if (!empHasConfig()) return all;
@@ -534,7 +550,7 @@
     return all.filter(v => c.v.has(v.id) || grps(v).some(g => c.g.has(g)) || (wantAvendre && estAvendre(v)));
   }
 
-  let _vehOpts = [], _empOpts = [];
+  let _vehOpts = [];
   function fillVehSelect() {
     // Véhicules ACTUELLEMENT EN USAGE (emprunt en cours, non rendu) → on ne les propose PAS
     // (ni à la réservation, ni à un nouvel emprunt : ils ne sont pas disponibles).
@@ -544,13 +560,6 @@
     _vehOpts = empDispoVehs().filter(v => !enUsage.has(nrm(v.immat))).slice()
       .sort((a, b) => (a.immat || '').localeCompare(b.immat || ''))
       .map(v => `${v.immat} · ${v.marque} ${v.modele}`);
-    const names = new Set();
-    cache.forEach(e => { if (e.emprunteur) names.add(e.emprunteur.trim()); });
-    (data.vehicules || []).forEach(v => { if (v.chauffeur && v.chauffeur !== '—') names.add(v.chauffeur.trim()); });
-    // ⚠️ FP.DRIVE_CONDUCTEURS = liste de prénoms de salariés PXP (fichier Drive) → NE l'ajouter à
-    // l'autocomplétion QUE pour PXP, sinon une autre société verrait des prénoms PXP suggérés (fuite).
-    if (window.FP && FP.DRIVE_CONDUCTEURS && FP.activeSociete && FP.activeSociete() === 'PXP') FP.DRIVE_CONDUCTEURS.forEach(n => names.add(n.charAt(0).toUpperCase() + n.slice(1)));
-    _empOpts = [...names].filter(Boolean).sort((a, b) => a.localeCompare(b, 'fr'));
   }
   // Menu déroulant personnalisé (aux couleurs de la plateforme) sur un input
   function setupAutocomplete(input, getOptions) {
@@ -727,10 +736,11 @@
   }
 
   // ---- Ajout / Édition ----
-  let editingId = null;
+  let editing = null;   // { id, avant } : emprunt modifié + formulaire tel qu'affiché à l'ouverture
   const frDate = (iso) => { const m = (iso || '').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
+  const lireForm = () => ({ vehicule: resolveImmat($('f-vehicule').value), emprunteur: $('f-emprunteur').value.trim(), dateEmprunt: parseFrDate($('f-date').value), heureEmprunt: $('f-heure').value || '' });
   function openNew() {
-    editingId = null;
+    editing = null;
     $('new-title').textContent = 'Nouvel emprunt';
     $('form-new').reset();
     fillVehSelect();
@@ -742,7 +752,6 @@
   }
   function openEdit(id) {
     const e = cache.find(x => x.id === id); if (!e) return;
-    editingId = id;
     $('new-title').textContent = "Modifier l'emprunt";
     $('form-new').reset();
     fillVehSelect();
@@ -751,37 +760,27 @@
     $('f-date').value = (e.dateEmprunt || '').slice(0, 10); // ISO pour <input type="date">
 
     $('f-heure').value = e.heureEmprunt || '';
+    editing = { id, avant: lireForm() };
     $('modal-new').classList.add('open');
   }
   async function addEmprunt(e) {
     e.preventDefault();
-    // Garde-fou multi-sociétés : en vue « Toutes les sociétés », exiger de choisir LA société d'abord
-    // (sinon l'emprunt serait rattaché à PXP par défaut, en silence).
-    if (FP.exigeSocieteChoisie && !FP.exigeSocieteChoisie("d'ajouter un emprunt")) return;
-    const immat = resolveImmat($('f-vehicule').value);
-    const emprunteur = $('f-emprunteur').value.trim();
-    const dateIso = parseFrDate($('f-date').value);
-    if (!immat || !emprunteur || !dateIso) { FP.notifyError('Véhicule, emprunteur et date d\'emprunt sont obligatoires.'); return; }
-    if (editingId) {
-      const obj = cache.find(x => x.id === editingId); if (!obj) { editingId = null; return; }
-      obj.vehicule = immat;
-      obj.emprunteur = emprunteur;
-      obj.dateEmprunt = dateIso;
-      obj.heureEmprunt = $('f-heure').value || '';
-      editingId = null;
+    const saisie = lireForm(), immat = saisie.vehicule;
+    if (!immat || !saisie.emprunteur || !saisie.dateEmprunt) { FP.notifyError('Véhicule, emprunteur et date d\'emprunt sont obligatoires.'); return; }
+    if (editing) {
+      const { id, avant } = editing, obj = cache.find(x => x.id === id);
+      editing = null;
+      if (!obj) return;
       $('modal-new').classList.remove('open');
+      // Seuls les champs changés ici partent : un autre appareil a pu corriger le reste depuis l'ouverture.
+      const champs = Object.fromEntries(Object.entries(saisie).filter(([k, v]) => v !== avant[k]));
+      if (!Object.keys(champs).length) return;
+      Object.assign(obj, champs);
       sortCache(); render();
-      if (dbOn()) FP.persist.upsert('emprunts', obj); lsSet();
+      FP.persist.update('emprunts', id, champs); lsSet();
       return;
     }
-    const obj = {
-      id: 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-      vehicule: immat,
-      emprunteur: emprunteur,
-      dateEmprunt: dateIso,
-      heureEmprunt: $('f-heure').value || '',
-      dateRetour: null, heureRetour: '', renduPar: '',
-    };
+    const obj = { id: FP.nouvelId('E'), ...saisie, dateRetour: null, heureRetour: '', renduPar: '' };
     // Conflit : le véhicule est-il DÉJÀ emprunté (non rendu) ? On avertit (non bloquant).
     const enCours = cache.find(x => FP.immatEq(x.vehicule, immat) && FP.empEnCours && FP.empEnCours(x));
     if (enCours) {
@@ -793,7 +792,7 @@
     cache.unshift(obj);
     $('modal-new').classList.remove('open');
     render();
-    if (dbOn()) FP.persist.insert('emprunts', obj); lsSet();
+    FP.persist.insert('emprunts', obj); lsSet();
   }
 
   // ---- Retour (saisie ou correction) ----
@@ -842,7 +841,7 @@
     e.renduPar = $('ret-par-inconnu').checked ? 'Inconnu' : ($('ret-par').value.trim() || e.emprunteur);
     $('modal-ret').classList.remove('open');
     render();
-    if (dbOn()) FP.persist.upsert('emprunts', e); lsSet();
+    FP.persist.update('emprunts', e.id, { dateRetour: e.dateRetour, heureRetour: e.heureRetour, renduPar: e.renduPar }); lsSet();
   }
 
   async function delEmprunt(id) {
@@ -850,7 +849,7 @@
     const rec = cache.find(x => x.id === id) || null; // capture pour la Corbeille (restaurable)
     cache = cache.filter(x => x.id !== id);
     render();
-    if (dbOn()) FP.persist.delete('emprunts', id, rec || undefined); lsSet();
+    FP.persist.delete('emprunts', id, rec); lsSet();
   }
 
   // ============================================================
@@ -971,7 +970,7 @@
     const r = getResas().find(x => x.id === id); if (!r) return;
     const now = new Date();
     const obj = {
-      id: 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      id: FP.nouvelId('E'),
       vehicule: r.vehicule, emprunteur: r.personne,
       dateEmprunt: todayIso(), heureEmprunt: now.toTimeString().slice(0, 5),
       dateRetour: null, heureRetour: '', renduPar: '',
@@ -979,7 +978,7 @@
     // Anti-doublon : même véhicule + même emprunteur + même date d'emprunt (cf. ajout manuel).
     if (FP.dupe && !(await FP.dupe.confirmAdd('emprunts', obj, cache))) return;
     cache.unshift(obj);
-    if (dbOn()) FP.persist.insert('emprunts', obj); lsSet();
+    FP.persist.insert('emprunts', obj); lsSet();
     saveResas(getResas().filter(x => x.id !== id));
     renderResas(); render();
     if (FP.toast) FP.toast(`Emprunt démarré pour ${r.personne}`);
@@ -1053,11 +1052,11 @@
   if (FP.filterResetButton) FP.filterResetButton($('emp-filters'), { onReset: resetEmpFilters });
   $('btn-new').addEventListener('click', openNew);
   // Ouverture auto du formulaire via ?new=1 (bouton « Ajouter un emprunt » du tableau de bord)
-  if (new URLSearchParams(location.search).get('new')) setTimeout(openNew, 60);
+  if (new URLSearchParams(location.search).get('new')) { history.replaceState(null, '', location.pathname); setTimeout(openNew, 60); }   // une seule fois : pas à chaque rechargement
   $('btn-reserve').addEventListener('click', openResa);
   $('btn-reserve2').addEventListener('click', openResa);
   setupAutocomplete($('r-vehicule'), () => _vehOpts);
-  if (window.FP && FP.conducteurPicker) FP.conducteurPicker($('r-personne')); else setupAutocomplete($('r-personne'), () => _empOpts);
+  FP.conducteurPicker($('r-personne'));
   const closeResa = () => { editingResaId = null; $('modal-resa').classList.remove('open'); };
   $('resa-close').addEventListener('click', closeResa);
   $('resa-cancel').addEventListener('click', closeResa);
@@ -1072,9 +1071,8 @@
   $('emprunt-more').addEventListener('click', e => { if (e.target.closest('#emp-toggle')) { state.voirTout = !state.voirTout; render(); } });
   setupAutocomplete($('f-vehicule'), () => _vehOpts);
   // Emprunteur / rendu par : choisir dans la liste des conducteurs OU créer en tapant (règle projet).
-  if (window.FP && FP.conducteurPicker) { FP.conducteurPicker($('f-emprunteur')); FP.conducteurPicker($('ret-par')); }
-  else { setupAutocomplete($('f-emprunteur'), () => _empOpts); setupAutocomplete($('ret-par'), () => _empOpts); }
-  const closeNew = () => { editingId = null; $('modal-new').classList.remove('open'); };
+  FP.conducteurPicker($('f-emprunteur')); FP.conducteurPicker($('ret-par'));
+  const closeNew = () => { editing = null; $('modal-new').classList.remove('open'); };
   $('new-close').addEventListener('click', closeNew);
   $('new-cancel').addEventListener('click', closeNew);
   // Fermer au clic sur le fond UNIQUEMENT si le clic a commencé ET fini sur le fond
@@ -1169,6 +1167,8 @@
     if (chev) chev.style.transform = nowHidden ? '' : 'rotate(180deg)';
   });
   if ($('resa-link-gen')) $('resa-link-gen').addEventListener('click', async (e) => {
+    // Le lien est rangé dans la base : en créer un autre faute de l'avoir lue couperait celui déjà partagé.
+    if (!FP.baseLue()) { FP.notifyError('Données pas encore chargées — réessaie dans un instant.'); return; }
     const b = e.currentTarget; b.disabled = true;
     await FP.reservations.ensureLink(); b.disabled = false; refreshResaConfig();
     if (FP.toast) FP.toast('Lien généré ✓');
@@ -1275,23 +1275,23 @@
     getRows: () => filteredEmprunts(),   // ⚠️ exporter la LISTE FILTRÉE (recherche + statut + période), pas tout le cache
     onImport: (records) => {
       let added = 0, updated = 0;
-      records.forEach(rec => {
-        if (!rec.id) rec.id = 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-        const i = cache.findIndex(x => x.id === rec.id);
-        if (i >= 0) {
+      records.forEach(({ __line, ...rec }) => {
+        const deja = rec.id && cache.find(x => x.id === rec.id);
+        if (deja) {
           // Mise à jour NON destructive : une case VIDE ne doit pas écraser une valeur existante.
-          Object.keys(rec).forEach(k => { if (k !== 'id' && (rec[k] === '' || rec[k] == null)) delete rec[k]; });
-          cache[i] = { ...cache[i], ...rec }; updated++;
-          if (dbOn()) FP.persist.upsert('emprunts', cache[i]);
+          const champs = Object.fromEntries(Object.entries(rec).filter(([k, v]) => k !== 'id' && v !== '' && v != null));
+          if (!Object.keys(champs).length) return;
+          Object.assign(deja, champs); updated++;
+          FP.persist.update('emprunts', deja.id, champs);
         } else {
+          if (!rec.id) rec.id = FP.nouvelId('E');
           if (!rec.dateEmprunt) rec.dateEmprunt = null;
           if (!rec.dateRetour) rec.dateRetour = null;
           cache.unshift(rec); added++;
-          if (dbOn()) FP.persist.upsert('emprunts', rec);
+          FP.persist.insert('emprunts', rec);   // jamais « upsert » : l'identifiant du fichier peut être celui d'une autre société
         }
-        lsSet();
       });
-      sortCache(); render();
+      lsSet(); sortCache(); render();
       FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour.`);
     },
   });

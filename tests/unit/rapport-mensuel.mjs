@@ -26,7 +26,8 @@ FP.leasingEcheance = (c) => (c ? '2026-12-20' : null);   // dans ~19 j depuis le
 FP.euro = (x) => (Math.round(Number(x) || 0)) + ' €';
 FP.vehByImmat = (immat) => (DATA.vehicules || []).find((v) => FP.normImmat(v.immat) === FP.normImmat(immat)) || null;
 FP.activeSociete = () => 'DEMO';
-FP.anomalies = { build: () => ([{ id: 'ANO-x', type: 'facture-anormale', severite: 'red', vehImmat: 'GR-745-LR', montant: 1850, titre: 'Facture très au-dessus de la moyenne du véhicule' }]) };
+FP.nomSociete = () => 'Demo Flotte SA';
+FP.anomalies = { build: () => ([{ id: 'ANO-x', type: 'facture-anormale', severite: 'red', vehImmat: 'ZP-198-DE', montant: 1850, titre: 'Facture très au-dessus de la moyenne du véhicule' }]) };
 FP.ignore = { has: () => false };
 FP.joursRestants = (d) => { if (!d) return null; const t = new Date('2026-12-01T00:00:00'); const x = new Date(String(d).slice(0, 10) + 'T00:00:00'); return Math.round((x - t) / 86400000); };
 
@@ -36,24 +37,24 @@ FP.joursRestants = (d) => { if (!d) return null; const t = new Date('2026-12-01T
 // Jeu de données synthétique (société active = DEMO)
 const DATA = {
   vehicules: [
-    { id: 'v1', immat: 'GR-745-LR', marque: 'Peugeot', modele: '208', statut: '', prochainCT: '2026-12-20' },  // CT ≤60j
-    { id: 'v2', immat: 'HL-724-CD', marque: 'Renault', modele: 'Clio', statut: '', prochainCT: '2027-06-01' }, // CT >60j (exclu)
+    { id: 'v1', immat: 'ZP-198-DE', marque: 'Peugeot', modele: '208', statut: '', prochainCT: '2026-12-20' },  // CT ≤60j
+    { id: 'v2', immat: 'ZZ-124-PJ', marque: 'Renault', modele: 'Clio', statut: '', prochainCT: '2027-06-01' }, // CT >60j (exclu)
     { id: 'v3', immat: 'OF-PX-101', marque: 'MG', modele: 'ZS', statut: '' },                                   // LLD fin ≤60j
     { id: 'v4', immat: 'AA-000-ZZ', marque: 'Fiat', modele: '500', statut: 'vendu' },                           // hors flotte
   ],
   conducteurs: [{ key: 'c1' }, { key: 'c2' }, { key: 'c3' }],
   factures: [
     // novembre 2026 — entretien (médiane ~300) + 1 anormale
-    { id: 'f1', date: '2026-11-03', type: 'entretien', vehiculeImmat: 'GR-745-LR', montantTTC: 300 },
-    { id: 'f2', date: '2026-11-08', type: 'entretien', vehiculeImmat: 'GR-745-LR', montantTTC: 310 },
-    { id: 'f3', date: '2026-11-12', type: 'entretien', vehiculeImmat: 'GR-745-LR', montantTTC: 290 },
-    { id: 'f4', date: '2026-11-20', type: 'entretien', vehiculeImmat: 'GR-745-LR', montantTTC: 1850 },
+    { id: 'f1', date: '2026-11-03', type: 'entretien', vehiculeImmat: 'ZP-198-DE', montantTTC: 300 },
+    { id: 'f2', date: '2026-11-08', type: 'entretien', vehiculeImmat: 'ZP-198-DE', montantTTC: 310 },
+    { id: 'f3', date: '2026-11-12', type: 'entretien', vehiculeImmat: 'ZP-198-DE', montantTTC: 290 },
+    { id: 'f4', date: '2026-11-20', type: 'entretien', vehiculeImmat: 'ZP-198-DE', montantTTC: 1850 },
     // novembre — carburant
-    { id: 'f5', date: '2026-11-05', type: 'carburant', vehiculeImmat: 'GR-745-LR', montantTTC: 500 },
-    { id: 'f6', date: '2026-11-15', type: 'carburant', vehiculeImmat: 'HL-724-CD', montantTTC: 700, source: 'presta-total' },
+    { id: 'f5', date: '2026-11-05', type: 'carburant', vehiculeImmat: 'ZP-198-DE', montantTTC: 500 },
+    { id: 'f6', date: '2026-11-15', type: 'carburant', vehiculeImmat: 'ZZ-124-PJ', montantTTC: 700, source: 'presta-total' },
     // octobre 2026 — pour les deltas
-    { id: 'g1', date: '2026-10-10', type: 'entretien', vehiculeImmat: 'GR-745-LR', montantTTC: 250 },
-    { id: 'g2', date: '2026-10-11', type: 'carburant', vehiculeImmat: 'GR-745-LR', montantTTC: 400 },
+    { id: 'g1', date: '2026-10-10', type: 'entretien', vehiculeImmat: 'ZP-198-DE', montantTTC: 250 },
+    { id: 'g2', date: '2026-10-11', type: 'carburant', vehiculeImmat: 'ZP-198-DE', montantTTC: 400 },
   ],
   amendes: [
     { id: 'a1', date: '2026-11-04', statut: 'à payer', montant: 45 },
@@ -63,7 +64,7 @@ const DATA = {
 };
 const SETTINGS = {
   societe: { nom: 'Demo Flotte SA' },
-  assuranceEcheance: { 'HL724CD': { fin: '2026-12-15' } }, // ≤60j
+  assuranceEcheance: { 'ZZ124PJ': { fin: '2026-12-15' } }, // ≤60j
   vehEntree: { v3: '2026-11-10' },                          // MG ZS entré en novembre
   vehRdvGarage: { k1: { fait: true, faitLe: '2026-11-22' } },
 };
@@ -115,7 +116,7 @@ test('attention : CT (≤60j), LLD, assurance, anomalie, amende à payer', () =>
   assert.ok(types.includes('anomalie'), 'anomalie manquante : ' + types);
   assert.ok(types.includes('amende'), 'amende manquante : ' + types);
   const ct = R.attention.find((a) => a.type === 'ct');
-  assert.strictEqual(ct.items.length, 1);            // seul GR-745-LR (HL dans 6 mois exclu)
+  assert.strictEqual(ct.items.length, 1);            // seul ZP-198-DE (HL dans 6 mois exclu)
   const am = R.attention.find((a) => a.type === 'amende');
   assert.strictEqual(am.montant, 45);
 });

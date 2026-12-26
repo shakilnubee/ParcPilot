@@ -11,7 +11,7 @@
 //    (2) le RENDEZ-VOUS GARAGE unique   → settings.vehRdvGarage[vehId] = {date,motif}
 //    (3) les TÂCHES DE GARAGE réelles   → settings.taches (type rdv / étiquette garage)
 //
-//  POURQUOI (3) — bug vécu (Johanna / GT-818-LC, 30/11/2026) : `vehRdvGarage` ne
+//  POURQUOI (3) — bug vécu (Johanna / ZQ-298-QA, 30/11/2026) : `vehRdvGarage` ne
 //  garde qu'UN SEUL rdv par véhicule. Un véhicule qui avait déjà un rdv passé (ex.
 //  « Pneus » fait le 24/11) gardait CETTE entrée, et sa VRAIE révision à venir
 //  (tâche datée du 30/11, visible à l'écran) ne partait JAMAIS en rappel. On aligne
@@ -52,7 +52,7 @@ export function buildRappelTargets(veh, data, demain) {
   if (ctYmd && ctYmd === demain && !ignores["conf:ct:" + veh.id]) push("Contrôle technique");
 
   // (2)+(3) RENDEZ-VOUS GARAGE — UN SEUL rappel par véhicule et par JOUR.
-  //   ⚠️ Correctif double envoi (09/12/2026, GY-719-JY) : le MÊME rdv peut être saisi à la fois comme
+  //   ⚠️ Correctif double envoi (09/12/2026, ZS-786-SD) : le MÊME rdv peut être saisi à la fois comme
   //   `vehRdvGarage` ET comme tâche de garage datée du même jour, avec des libellés DIFFÉRENTS
   //   (« Maintenance » vs « Révision » → EN « Scheduled maintenance »). La dédup par texte de motif ne
   //   les rapprochait pas → 2 e-mails. On identifie désormais le rappel par (véhicule, date), pas par le

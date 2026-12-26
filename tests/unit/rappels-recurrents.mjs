@@ -12,6 +12,7 @@ const a = src.indexOf('FP.rappelsRecurrents = {');
 const c = src.indexOf('\n};', a);
 if (a < 0 || c < 0) { console.error('❌ FP.rappelsRecurrents introuvable'); process.exit(1); }
 
+globalThis.FP_DATA = { vehicules: [{ id: 'V1' }], conducteurs: [{ key: 'c1' }] };
 function makeFP(rappelsPerso, rappelsFaits) {
   const FP = { settings: { get: () => ({ rappelsPerso: rappelsPerso || [], rappelsFaits: rappelsFaits || {} }) } };
   new Function('FP', src.slice(a, c + 3))(FP);
@@ -29,6 +30,16 @@ test('rappel mensuel actif, sans jour choisi, non coché → remonte (à faire, 
   assert.strictEqual(r[0].id, 'km');
   assert.strictEqual(r[0].enRetard, false);
   assert.strictEqual(r[0].periode, '2026-12');
+});
+
+test('société sans véhicule ni conducteur → pas de rappel « relevé km » ni « congés » (rien à relever)', () => {
+  const FP = makeFP([{ id: 'km', titre: 'Relevé', freq: 'mensuel' }, { id: 'conges', titre: 'Congés', freq: 'mensuel' }, { id: 'perso', titre: 'Mon rappel', freq: 'mensuel' }], {});
+  const garde = globalThis.FP_DATA;
+  globalThis.FP_DATA = { vehicules: [], conducteurs: [] };
+  const vide = FP.rappelsRecurrents.aTraiter(NOW).map(r => r.id);
+  globalThis.FP_DATA = garde;
+  assert.deepStrictEqual(vide, ['perso']);
+  assert.strictEqual(FP.rappelsRecurrents.aTraiter(NOW).length, 3);
 });
 
 test('coché pour la période courante → disparaît', () => {

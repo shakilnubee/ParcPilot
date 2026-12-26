@@ -4,27 +4,79 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>Mes sociétés — Parc Pilot</title>
 <meta name="robots" content="noindex">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="assets/js/lucide.min.js?v=20261223i"></script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261223i">
+<script defer src="assets/js/lucide.min.js?v=20261226a"></script>
+<link rel="stylesheet" href="assets/css/styles.css?v=20261226a">
 <script>
-// Garde synchrone : page RÉSERVÉE AU CEO (super-admin). Non connecté → login. Le contrôle fin (is_admin)
-// est refait après le chargement d'app.js (FP.isSuperAdmin), ci-dessous.
+// Page RÉSERVÉE AU CEO (sans session, pp-depart a déjà renvoyé vers la connexion). Compte pas encore identifié (1re page
+// après la connexion) → la page de chargement le lit, puis revient ici ; tout autre compte → son tableau de bord.
 (function(){
-  try {
-    var t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token') || 'null');
-    var alive = t && t.access_token && !(t.expires_at && t.expires_at*1000 < Date.now());
-    var _ceo=false; try{var p=JSON.parse(localStorage.getItem('fp_profile')||'null'); _ceo=!!(p&&p.is_admin===true);}catch(e){}
-    if (!alive) { document.documentElement.style.display='none'; window.location.replace('login.html'); }
-    else if (!_ceo) { document.documentElement.style.display='none'; window.location.replace('dashboard.html'); }
-  } catch(e){ document.documentElement.style.display='none'; window.location.replace('login.html'); }
+  var p=null; try{p=JSON.parse(localStorage.getItem('fp_profile')||'null');}catch(e){}
+  var connu=!!p&&p.uid===window.__fpUid;
+  if(connu&&p.is_admin===true&&!p.societe) return;
+  document.documentElement.style.display='none';
+  location.replace(connu?'dashboard.html':'chargement.html#'+encodeURIComponent(location.pathname+location.search+location.hash));
+  document.write('<plaintext style="display:none">');
 })();
 </script>
 <style>
@@ -53,6 +105,7 @@
   .ms-nm{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.02rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ms-meta{font-size:.8rem;color:var(--fp-muted);margin-top:2px}
   .ms-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  @media (max-width:640px){.ms-soc{grid-template-columns:minmax(0,1fr)}.ms-act{justify-content:space-between}#ms-add{flex:1 1 100%;justify-content:center}}
   .ms-next{grid-column:1 / -1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--fp-border);padding-top:10px;font-size:.86rem}
   .ms-chip{display:inline-flex;align-items:center;gap:6px;font-size:.74rem;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
   .ms-chip .dot{width:7px;height:7px;border-radius:50%}
@@ -150,6 +203,8 @@
       <div class="ms-skel"></div><div class="ms-skel"></div><div class="ms-skel"></div>
     </div>
 
+    <p class="ms-note" id="ms-hors" style="display:block;margin:12px 2px" hidden></p>
+
     <div class="ms-help" id="ms-legend">
       <button type="button" class="ms-help-btn" id="ms-help-btn" aria-expanded="false" aria-controls="ms-help-body"><i data-lucide="info" class="w-4 h-4"></i> Comprendre les 3 statuts de mise en route <i data-lucide="chevron-down" class="w-4 h-4 chev"></i></button>
       <div class="ms-help-body" id="ms-help-body" hidden>
@@ -164,9 +219,9 @@
     <div class="ms-detail" id="ms-detail" hidden></div>
   </div>
 
-  <script src="assets/js/vendor/supabase.js?v=20261223i"></script>
-  <script src="assets/js/supabase-client.js?v=20261223i"></script>
-  <script src="assets/js/app.min.js?v=20261223i"></script>
+  <script src="assets/js/vendor/supabase.js?v=20261226a"></script>
+  <script src="assets/js/supabase-client.js?v=20261226a"></script>
+  <script src="assets/js/app.min.js?v=20261226a"></script>
   <script>
   (function(){
     const $ = id => document.getElementById(id);
@@ -174,21 +229,22 @@
     let AGG = {}, SOCS = [], filter = '';
 
     function initials(name){ const w = String(name||'').trim().split(/\s+/).filter(Boolean); return ((w[0]||'')[0]||'')+((w[1]||'')[0]||w[0]&&w[0][1]||''); }
-    function socKey(v){ const s=(v==null||v==='')?'PXP':String(v); return s; }
+    const socKey = v => FP.societeDe({ societe: v });
 
-    // Statut + prochaine action d'une société, à partir des données réellement présentes.
-    // ⚠️ Règle documentée (PART 1) : la boîte mail et l'acceptation d'invitation (→ « Actif » automatique)
-    // arrivent à l'étape suivante ; ici « Actif » = PXP (société d'origine) ou drapeau d'activation stocké.
+    // Statut + prochaine action d'une société, à partir des données réellement présentes. « Actif » = un de ses comptes
+    // s'est déjà connecté ; tant que cette information n'est pas arrivée, on n'affiche pas de statut.
     function statusOf(s){
-      const a = AGG[s] || { veh:0, cond:0, gest:0, active:false };
-      if (s === 'PXP' || a.active) return { st:'active', label:'Actif' };
+      const a = AGG[s] || blank();
+      if (a.active) return { st:'active', label:'Actif' };
+      if (!ONBOARD) return { st:'', label:'' };
       if (a.veh > 0 && a.gest > 0) return { st:'ready', label:'Prêt à démarrer' };
       return { st:'prep', label:'En préparation' };
     }
+    const chip = sm => sm.label ? `<span class="ms-chip ${sm.st}"><span class="dot"></span>${esc(sm.label)}</span>` : '';
     function nextOf(s){
-      const a = AGG[s] || { veh:0, cond:0, gest:0 };
+      const a = AGG[s] || blank();
       const st = statusOf(s).st;
-      if (st === 'active') return null;
+      if (!st || st === 'active') return null;
       if (a.veh === 0) return { t:'Importer les véhicules', go:'pages/vehicules.html' };
       if (a.gest === 0) return { t:'Inviter le gestionnaire', go:'pages/parametres.html?pp=users' };
       return { t:'Finaliser la mise en route', go:'pages/notifications.html' };
@@ -197,10 +253,10 @@
     function render(){
       const q = filter.trim().toLowerCase();
       const rows = SOCS.filter(s => !q || s.toLowerCase().includes(q));
-      if (!rows.length){ $('ms-list').innerHTML = '<div class="ms-soc" style="color:var(--fp-muted)">' + (q ? ('Aucune société ne correspond à « ' + esc(filter.trim()) + ' ».') : 'Aucune société accessible pour ton compte.') + '</div>'; return; }
+      if (!rows.length){ $('ms-list').innerHTML = '<div class="ms-soc" style="color:var(--fp-muted)">' + (q ? ('Aucune société ne correspond à « ' + esc(filter.trim()) + ' ».') : 'Aucune société pour l\'instant. Clique sur « Ajouter une société » pour créer la première.') + '</div>'; return; }
       $('ms-list').innerHTML = rows.map(s => {
-        const a = AGG[s] || { veh:0, cond:0 };
-        const sm = statusOf(s), nx = nextOf(s);
+        const a = AGG[s] || blank();
+        const sm = statusOf(s), nx = nextOf(s), att = FP.persist.enAttentePour(s);
         return `<div class="ms-soc">
           <div class="ms-idn ms-clic" data-detail="${esc(s)}" title="Voir le détail de ${esc(s)}">
             <div class="ms-av">${esc((initials(s)||s[0]||'?').toUpperCase())}</div>
@@ -210,12 +266,13 @@
             </div>
           </div>
           <div class="ms-act">
-            <span class="ms-chip ${sm.st}"><span class="dot"></span>${esc(sm.label)}</span>
+            ${chip(sm)}
             <button class="btn btn-outline text-sm" data-open="${esc(s)}">Ouvrir l'espace →</button>
           </div>
           <div class="ms-next">
             ${nx ? `<span class="ms-label" style="margin:0">Prochaine action</span> <a class="ms-pill" data-next="${esc(s)}">${esc(nx.t)}</a>`
-                 : '<span class="ms-done"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Mise en route terminée</span>'}
+                 : (sm.st === 'active' ? '<span class="ms-done"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Mise en route terminée</span>' : '')}
+            ${att ? `<span class="ms-ustat off">${att} modification${att>1?'s':''} pas encore envoyée${att>1?'s':''} depuis cet appareil : ouvre l'espace pour l${att>1?'es':'a'} envoyer</span>` : ''}
           </div>
         </div>`;
       }).join('');
@@ -225,7 +282,8 @@
     // ---- Vue détail d'une société ----
     function showView(mode){
       const detail = mode === 'detail';
-      ['ms-head','ms-toolbar','ms-list','ms-legend'].forEach(id => { const el = id==='ms-toolbar' ? document.querySelector('.ms-toolbar') : $(id); if (el) el.hidden = detail; });
+      ['.ms-head','.ms-toolbar','.ms-list','.ms-help'].forEach(c => { document.querySelector(c).hidden = detail; });
+      if (detail) $('ms-hors').hidden = true; else renderHorsListe();
       $('ms-detail').hidden = !detail;
       try { window.scrollTo(0, 0); } catch(e){}
     }
@@ -242,7 +300,7 @@
            <div class="ms-av">${esc((initials(s)||s[0]||'?').toUpperCase())}</div>
            <div style="min-width:0">
              <div class="ms-d-ttl">${esc(s)}</div>
-             <div style="margin-top:5px"><span class="ms-chip ${sm.st}"><span class="dot"></span>${esc(sm.label)}</span></div>
+             <div style="margin-top:5px">${chip(sm)}</div>
            </div>
            <div class="ms-d-act"><button class="btn btn-dark text-sm" data-open="${esc(s)}">Ouvrir l'espace →</button></div>
          </div>
@@ -261,7 +319,7 @@
              ${stepRow(a.gest>0,'Gestionnaire invité','pages/parametres.html?pp=users')}
              ${stepRow(sm.st==='active','Espace utilisé par le gestionnaire (1ʳᵉ connexion)',null)}
            </div>
-           ${nx ? `<div style="margin-top:12px"><span class="ms-label">Prochaine action</span> <a class="ms-pill" data-next="${esc(s)}" style="margin-left:6px">${esc(nx.t)}</a></div>` : '<div class="ms-done" style="margin-top:12px"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Mise en route terminée</div>'}
+           ${nx ? `<div style="margin-top:12px"><span class="ms-label">Prochaine action</span> <a class="ms-pill" data-next="${esc(s)}" style="margin-left:6px">${esc(nx.t)}</a></div>` : (sm.st === 'active' ? '<div class="ms-done" style="margin-top:12px"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Mise en route terminée</div>' : '')}
          </div>
          <div class="ms-card">
            <h3><i data-lucide="users" class="w-4 h-4"></i> Gestionnaires &amp; accès</h3>
@@ -283,7 +341,7 @@
       // Les liens de stat : on les rend cliquables vers l'espace de la société (pose société active).
       el.querySelectorAll('.ms-stat[href^="p:"]').forEach(x => {
         const dest = x.getAttribute('href').slice(2); x.removeAttribute('href'); x.style.cursor='pointer';
-        x.addEventListener('click', () => { try { FP.setActiveSociete(s); } catch(e){} location.href = dest; });
+        x.addEventListener('click', () => { FP.setActiveSociete(s); location.href = dest; });
       });
       $('ms-d-back').addEventListener('click', () => { location.hash = ''; });
       if (window.lucide) try { lucide.createIcons(); } catch(e){}
@@ -310,14 +368,13 @@
         const mb = $('ms-mail');
         if (mb) {
           const p = st.profil || {};
-          let exp = p.mailExpediteur || '', dom = p.mailDomaineEnvoi || '', cop = p.mailCopie || '';
-          if (s === 'PXP' && !exp) { exp = 'shakil.nubee@projectxparis.fr'; dom = 'projectxparis.fr'; }  // défauts PXP connus
+          const exp = p.mailExpediteur || '', dom = p.mailDomaineEnvoi || '', cop = p.mailCopie || '';
           const row = (label, val, muted) => `<div class="ms-mrow"><span class="ms-mlabel">${label}</span><span${muted?' class="ms-empty"':''}>${esc(val)}</span></div>`;
           mb.innerHTML =
             row("E-mail d'envoi", exp || 'À configurer', !exp)
             + (cop ? row('Copies', cop) : '')
             + row("Domaine d'envoi", dom ? (dom + ' · dédié vérifié') : 'Domaine plateforme (parc-pilot.fr)')
-            + '<div class="ms-note"><i data-lucide="bell" class="w-4 h-4"></i> Rappels d\'échéance (CT, assurance, relevés km) et alertes : <b style="margin-left:4px">actifs</b> pour cette société.</div>'
+            + `<div class="ms-note"><i data-lucide="bell" class="w-4 h-4"></i> <span>Rappels d'échéance (CT, assurance, relevés km) : <b>${a.veh ? 'actifs' : 'dès le premier véhicule enregistré'}</b>.</span></div>`
             + `<div style="margin-top:10px"><a class="ms-pill" data-cfg="${esc(s)}">Configurer les e-mails de la société →</a></div>`;
         }
         // --- Derniers imports ---
@@ -374,33 +431,27 @@
       else { showView('list'); }
     }
 
-    function openSpace(s){ try { FP.setActiveSociete(s); } catch(e){} try { FP.warp && FP.warp('Ouverture de ' + s); } catch(e){} location.href = 'dashboard.html'; }
-    function goNext(s){ const nx = nextOf(s); if (!nx) { openSpace(s); return; } try { FP.setActiveSociete(s); } catch(e){} location.href = nx.go; }
+    function openSpace(s){ FP.setActiveSociete(s); try { FP.warp && FP.warp('Ouverture de ' + s); } catch(e){} location.href = 'dashboard.html'; }
+    function goNext(s){ const nx = nextOf(s); if (!nx) { openSpace(s); return; } FP.setActiveSociete(s); location.href = nx.go; }
 
-    // Agrégats inter-sociétés (le CEO lit toutes les sociétés via RLS). Requêtes légères (colonne societe).
+    // Compteurs de TOUTES les sociétés (droit du CEO), toutes les lignes. Une lecture en échec se dit : un « 0 véhicule »
+    // affiché à tort ferait croire à une société vide.
     const blank = () => ({ veh:0, cond:0, amd:0, fac:0, doc:0, gest:0, active:false });
-    async function loadAgg(){
+    async function loadAgg(socs){
       const base = {};
-      SOCS.forEach(s => base[s] = blank());
-      try {
-        const [veh, cond, amd, fac, doc, prof] = await Promise.all([
-          FP.supabase.from('vehicules').select('societe'),
-          FP.supabase.from('conducteurs').select('societe'),
-          FP.supabase.from('amendes').select('societe'),
-          FP.supabase.from('factures').select('societe'),
-          FP.supabase.from('documents').select('societe'),
-          FP.supabase.from('profiles').select('societe,role,is_admin')
-        ]);
-        const bump = (rows, key) => (rows||[]).forEach(r => { const k = socKey(r.societe); (base[k] = base[k] || blank())[key]++; });
-        bump(veh.data,'veh'); bump(cond.data,'cond'); bump(amd.data,'amd'); bump(fac.data,'fac'); bump(doc.data,'doc');
-        (prof.data||[]).forEach(r => {
-          const k = socKey(r.societe); const b = (base[k] = base[k] || blank());
-          const role = String(r.role||'').toLowerCase();
-          if (r.is_admin !== true && (role === 'admin' || role === 'gestionnaire')) b.gest++;  // compte client (hors CEO)
-        });
-      } catch(e){ /* silencieux : on garde les compteurs à 0 */ }
-      // Les sociétés vues dans les données mais absentes de la liste → on ne les invente pas (annuaire = FP.getSocietes).
+      socs.forEach(s => base[s] = blank());
+      const T = { veh:'vehicules', cond:'conducteurs', amd:'amendes', fac:'factures', doc:'documents' };
+      const lire = async (table, cols) => { const r = await FP.selectAllPaged(table, null, null, cols, { toutes:true }); if (r.error) throw r.error; return r.data; };
+      const [prof, ...listes] = await Promise.all([lire('profiles', 'societe,role,is_admin'), ...Object.values(T).map(t => lire(t, 'societe'))]);
+      Object.keys(T).forEach((k, i) => listes[i].forEach(r => { const s = socKey(r.societe); (base[s] = base[s] || blank())[k]++; }));
+      prof.forEach(r => { if (r.societe && r.is_admin !== true && /^(admin|gestionnaire)$/i.test(r.role || '')) (base[r.societe] = base[r.societe] || blank()).gest++; });   // comptes du client
       return base;
+    }
+    // Données rangées sous un nom qui n'est pas dans la liste (société supprimée, nom mal orthographié) : à signaler.
+    function renderHorsListe(){
+      const L = Object.keys(AGG).filter(s => !SOCS.includes(s) && (AGG[s].veh || AGG[s].cond || AGG[s].amd || AGG[s].fac || AGG[s].doc));
+      $('ms-hors').hidden = !L.length;
+      $('ms-hors').innerHTML = L.length ? '<b>Données conservées hors de cette liste</b> (société supprimée ou nom inconnu) : ' + L.map(s => { const a = AGG[s]; return '« ' + esc(s) + ' » (' + [[a.veh,'véhicule'],[a.cond,'conducteur'],[a.amd,'amende'],[a.fac,'facture'],[a.doc,'document']].filter(x => x[0]).map(x => x[0] + ' ' + x[1] + (x[0] > 1 ? 's' : '')).join(', ') + ')'; }).join(', ') + '.' : '';
     }
 
     // Réglages d'UNE société = app_settings[id=<société>].data (bilans d'import + profil e-mail).
@@ -434,38 +485,24 @@
     // (service_role, lecture seule) → distingue « invité, en attente » de « actif ». ONBOARD[societe] = {users:[…], active}.
     let ONBOARD = null;
     async function loadOnboarding(){
-      const by = {};
-      try {
-        const r = await FP.supabase.functions.invoke('manage-users', { body: { action:'onboarding_status' } });
-        const users = (r && r.data && r.data.users) || [];
-        users.forEach(u => { const k = socKey(u.societe); (by[k] = by[k] || { users:[], active:false }); by[k].users.push(u); if (u.lastSignInAt) by[k].active = true; });
-      } catch(e){ /* fonction indispo → statut « actif » reste heuristique (PXP) */ }
-      return by;
+      const by = {}, r = await FP.gestionComptes({ action:'onboarding_status' });
+      (r.users || []).forEach(u => { if (!u.societe) return; const o = (by[u.societe] = by[u.societe] || { users:[], active:false }); o.users.push(u); if (u.lastSignInAt) o.active = true; });
+      return by;                                           // fonction indisponible → aucun compte connu, statut prudent
     }
     async function ensureOnboarding(){ if (!ONBOARD) ONBOARD = await loadOnboarding(); return ONBOARD; }
 
-    // Appel de manage-users en récupérant le message d'erreur même sur HTTP non-2xx (même pattern que Paramètres).
-    async function muCall(payload){
-      if (!(window.FP && FP.supabase && FP.supabase.functions)) return { error:'Connexion indisponible — recharge la page.' };
-      try {
-        const { data, error } = await FP.supabase.functions.invoke('manage-users', { body: payload });
-        if (error) { let msg = (error && error.message) || 'Erreur serveur'; try { const ctx = error.context && (await error.context.json()); if (ctx && ctx.error) msg = ctx.error; } catch(e){} return { error: msg }; }
-        if (data && data.error) return { error: data.error };
-        return data || {};
-      } catch(e){ return { error: String((e && e.message) || e) }; }
-    }
     // Renvoi d'invitation à un gestionnaire NON connecté : action serveur 'invite' (re-crée le lien de
     // définition de mot de passe + e-mail Parc Pilot ; ne change pas le rôle). Feedback visible, jamais silencieux.
     async function reinvite(btn){
       const email = btn.getAttribute('data-email'), acces = btn.getAttribute('data-acces') || 'gestionnaire', soc = btn.getAttribute('data-soc');
-      if (FP.confirm && !(await FP.confirm('Renvoyer l\'invitation à ' + email + ' ?\n\nUn e-mail Parc Pilot lui sera envoyé avec un lien pour définir son mot de passe et accéder à son espace.'))) return;
+      if (!(await FP.confirm('Renvoyer l\'invitation à ' + email + ' ?\n\nUn e-mail Parc Pilot lui sera envoyé avec un lien pour définir son mot de passe et accéder à son espace.'))) return;
       const old = btn.innerHTML; btn.disabled = true; btn.textContent = 'Envoi…';
-      const r = await muCall({ action:'invite', email, acces, societe: soc, redirectTo: location.origin + '/login.html' });
+      const r = await FP.gestionComptes({ action:'invite', email, acces, societe: soc, redirectTo: location.origin + '/login.html' });
       btn.disabled = false; btn.innerHTML = old; if (window.lucide) try { lucide.createIcons(); } catch(e){}
-      if (r.error) { FP.notifyError ? FP.notifyError('Échec du renvoi : ' + r.error) : alert('Échec du renvoi : ' + r.error); return; }
-      if (r.emailSent === false) { FP.notifyError ? FP.notifyError('⚠️ ' + (r.warn || 'Compte prêt mais e-mail non envoyé.')) : alert(r.warn || 'E-mail non envoyé.'); return; }
-      if (FP.toast) FP.toast('✓ Invitation renvoyée à ' + email);
-      try { if (FP.onboardingLog) FP.onboardingLog(soc, 'invitation_renvoyee', 'Invitation renvoyée à ' + email, { email }); } catch(e){}
+      if (r.error) { FP.notifyError('Échec du renvoi : ' + r.error); return; }
+      if (r.emailSent === false) { FP.notifyError(r.warn || 'Compte prêt mais e-mail non envoyé.'); return; }
+      FP.toast('✓ Invitation renvoyée à ' + email);
+      await FP.onboardingLog(soc, 'invitation_renvoyee', 'Invitation renvoyée à ' + email, { email });
       delete _evtCache[soc];                               // vide le cache → le journal se recharge avec le nouvel événement
       if (!$('ms-detail').hidden) routeFromHash();         // rafraîchit la fiche ouverte (journal à jour)
     }
@@ -474,7 +511,7 @@
     function showError(msg){
       const box = $('ms-list'); if (!box) return;
       box.innerHTML = '<div class="ms-soc" style="display:block"><div style="color:var(--fp-muted);margin-bottom:12px"><b>Impossible de charger tes sociétés pour l\'instant.</b>' + (msg ? ' <span style="opacity:.6">(' + esc(msg) + ')</span>' : '') + '</div><button class="btn btn-dark text-sm" id="ms-retry"><i data-lucide="refresh-cw" class="w-4 h-4"></i> Réessayer</button></div>';
-      const r = $('ms-retry'); if (r) r.onclick = () => { box.innerHTML = '<div class="ms-skel"></div><div class="ms-skel"></div><div class="ms-skel"></div>'; ONBOARD = null; startWait(0); };
+      const r = $('ms-retry'); if (r) r.onclick = () => { box.innerHTML = '<div class="ms-skel"></div><div class="ms-skel"></div><div class="ms-skel"></div>'; ONBOARD = null; loadData(); };
       if (window.lucide) try { lucide.createIcons(); } catch(e){}
     }
 
@@ -486,55 +523,35 @@
       document.querySelector('.ms-wrap').addEventListener('click', e => {
         const d = e.target.closest('[data-detail]'); if (d){ location.hash = 's=' + encodeURIComponent(d.getAttribute('data-detail')); return; }
         const o = e.target.closest('[data-open]'); if (o){ openSpace(o.getAttribute('data-open')); return; }
-        const u = e.target.closest('[data-users]'); if (u){ try { FP.setActiveSociete(u.getAttribute('data-users')); } catch(err){} location.href = 'pages/parametres.html?pp=users'; return; }
-        const c = e.target.closest('[data-cfg]'); if (c){ try { FP.setActiveSociete(c.getAttribute('data-cfg')); } catch(err){} location.href = 'pages/parametres.html'; return; }
+        const u = e.target.closest('[data-users]'); if (u){ FP.setActiveSociete(u.getAttribute('data-users')); location.href = 'pages/parametres.html?pp=users'; return; }
+        const c = e.target.closest('[data-cfg]'); if (c){ FP.setActiveSociete(c.getAttribute('data-cfg')); location.href = 'pages/parametres.html'; return; }
         const n = e.target.closest('[data-next]'); if (n){ goNext(n.getAttribute('data-next')); return; }
       });
-      // « Ajouter une société » → MÊME assistant « Nouveau client » que Paramètres (source unique).
-      $('ms-add').addEventListener('click', () => { location.href = 'pages/parametres.html?pp=nouvelle-societe'; });
+      $('ms-add').addEventListener('click', () => { FP.nouveauClient().then(nom => { if (nom) loadData(); }); });
       // Aide discrète : repli/déplie l'explication des 3 statuts.
       const hb = $('ms-help-btn');
       if (hb) hb.addEventListener('click', () => { const open = hb.getAttribute('aria-expanded') === 'true'; hb.setAttribute('aria-expanded', open ? 'false' : 'true'); const body = $('ms-help-body'); if (body) body.hidden = open; });
       window.addEventListener('hashchange', routeFromHash);
     }
 
-    // Chargement des données (rechargeable via « Réessayer »). loadAgg / loadOnboarding sont en repli
-    // silencieux : si le statut d'onboarding est indisponible, la fiche société reste affichée (compteurs
-    // à 0, statut prudent) et « Ouvrir l'espace » fonctionne — l'essentiel (la LISTE) ne dépend que de FP.getSocietes.
+    // Chargement (relançable par « Réessayer ») : la liste vient du serveur, jamais d'un nom écrit en dur.
     async function loadData(){
       try {
-        SOCS = (FP.getSocietes ? FP.getSocietes() : ['PXP']).slice();
-        AGG = await loadAgg();
-        render();
-        routeFromHash();
-        ensureOnboarding().then(ob => {
-          SOCS.forEach(s => { const o = ob[s]; if (o){ AGG[s] = AGG[s] || blank(); AGG[s].active = o.active; AGG[s].gest = o.users.length; } });
-          render();
-          if (!$('ms-detail').hidden) routeFromHash();
-        });
-      } catch(e){ console.error('[mes-societes] loadData', e); showError((e && e.message) || 'erreur de chargement'); }
+        SOCS = await FP.societes.charger();
+        AGG = await loadAgg(SOCS);
+        render(); routeFromHash();
+        const ob = await ensureOnboarding();
+        SOCS.forEach(s => { if (ob[s]) { AGG[s].active = ob[s].active; AGG[s].gest = ob[s].users.length; } });
+        render(); if (!$('ms-detail').hidden) routeFromHash();
+      } catch(e){ console.error('[mes-societes]', e); showError((e && e.message) || 'erreur de chargement'); }
     }
 
-    // Garde CEO : FP.profile peut n'être PAS encore chargé quand boot() démarre (init async de supabase-client)
-    // → on se rabat sur fp_profile (localStorage), comme la garde synchrone du <head>, pour ne pas renvoyer un
-    // vrai CEO au dashboard pendant la fenêtre de chargement. La vraie sécurité reste la RLS serveur (données isolées).
-    function estCeo(){ try { if (window.FP && FP.profile) return FP.profile.is_admin === true; const p = JSON.parse(localStorage.getItem('fp_profile') || 'null'); return !!(p && p.is_admin === true); } catch(e){ return false; } }
-    async function boot(){
-      if (!estCeo()) { location.replace('dashboard.html'); return; }   // droits préservés (CEO uniquement)
-      wireOnce();
-      await loadData();
-    }
-
-    // Attend que le SDK Supabase + app.js soient prêts (FP.supabase posé par supabase-client.js, FP.getSocietes par app.js).
-    // Échoue proprement vers l'état « erreur + Réessayer » au lieu de « recharge la page ».
-    function startWait(n){
-      (function w(k){
-        if (window.FP && FP.supabase && FP.getSocietes) { boot(); }
-        else if (k < 100) { setTimeout(() => w(k + 1), 50); }
-        else { showError('connexion non initialisée'); }
-      })(n || 0);
-    }
-    startWait(0);
+    // Le profil connu de ce navigateur ouvre la page tout de suite ; la base le confirme ensuite (et ne renverrait de toute
+    // façon à un autre compte que les données de sa propre société).
+    if (window.FP && FP.supabase && FP.societes) {
+      wireOnce(); loadData();
+      FP.dbReady.then(() => { if (!FP.isSuperAdmin()) location.replace('dashboard.html'); });
+    } else showError('connexion non initialisée');
     if (window.lucide) try { lucide.createIcons(); } catch(e){}
   })();
   </script>

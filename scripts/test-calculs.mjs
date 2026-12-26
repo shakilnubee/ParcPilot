@@ -86,7 +86,7 @@ function ok(cond, label) { eq(!!cond, true, label); }
   eq(FP.horsFlotte({ statut: 'restitué' }), true, 'horsFlotte(restitué) = true');
   eq(FP.horsFlotte({ statut: 'actif' }), false, 'horsFlotte(actif) = false');
   // normImmat : tirets, espaces, casse → identiques
-  eq(FP.normImmat('HL-724-CD'), FP.normImmat('hl 724 cd'), 'normImmat tolère tirets/espaces/casse');
+  eq(FP.normImmat('ZZ-124-PJ'), FP.normImmat('zz 124 pj'), 'normImmat tolère tirets/espaces/casse');
   eq(FP.normImmat('AB-123-CD'), 'AB123CD', 'normImmat(AB-123-CD) = AB123CD');
 }
 
@@ -101,7 +101,9 @@ function ok(cond, label) { eq(!!cond, true, label); }
 
 // --- M1 : réconciliation données serveur ⇄ file d'attente (anti « revenant ») ---
 {
-  const applyTo = extractMethod('applyTo(data, q)', ['data', 'q']);
+  // Bloc réel de la file (il appelle ses propres fonctions), pas la seule méthode sortie de son objet.
+  const FP = { activeSociete: () => 'PXP' }; new Function('FP', SRC.match(/\/\*<persist-file>\*\/([\s\S]*?)\/\*<\/persist-file>\*\//)[1])(FP);
+  const applyTo = (data, q) => FP.persist.applyTo(data, q);
   const data = { vehicules: [], amendes: [{ id: 'a1' }, { id: 'a2' }, { id: 'a3' }], factures: [], conducteurs: [] };
   applyTo(data, [{ op: 'delete', table: 'amendes', id: 'a2' }]);
   eq(data.amendes.map(x => x.id), ['a1', 'a3'], 'M1 — suppression en file retirée des données serveur (pas de revenant)');

@@ -22,18 +22,18 @@ let ok = 0, ko = 0;
 const test = (nom, fn) => { try { fn(); ok++; console.log('  ✅ ' + nom); } catch (e) { ko++; console.log('  ❌ ' + nom + '\n     ' + (e.message || e)); } };
 const F1 = { kmContrat: 60000, dureeMois: 36, debut: '2025-12-24', kmSupp: 0.0814, kmTolerance: null, loyer: 565.23 };
 const LIGNES = [
-  { id: 1, cle: 'HH-613-KE', forfait: F1 },
-  { id: 2, cle: 'HG763VP', forfait: { loyer: 410 } },
+  { id: 1, cle: 'ZX-217-XF', forfait: F1 },
+  { id: 2, cle: 'ZV742QS', forfait: { loyer: 410 } },
 ];
 const rpcE = (soc, cle, f) => ({ op: 'rpc', fn: T.FN_ENREGISTRER, args: { p_societe: soc, p_cle: cle, p_forfait: f } });
 const rpcA = (soc, cle) => ({ op: 'rpc', fn: T.FN_ARCHIVER, args: { p_societe: soc, p_cle: cle } });
 
 console.log('\nConversion table → réglages');
 test('clé de plaque gardée telle qu\'enregistrée (avec ou sans tirets)', () => {
-  assert.deepEqual(Object.keys(T.versMap(LIGNES)).sort(), ['HG763VP', 'HH-613-KE']);
+  assert.deepEqual(Object.keys(T.versMap(LIGNES)).sort(), ['ZV742QS', 'ZX-217-XF']);
 });
 test('forfait complet conservé (valeurs nulles comprises)', () => {
-  assert.deepEqual(T.versMap(LIGNES)['HH-613-KE'], F1);
+  assert.deepEqual(T.versMap(LIGNES)['ZX-217-XF'], F1);
 });
 test('table vide → aucun forfait ; ligne illisible ignorée', () => {
   assert.deepEqual(T.versMap([]), {});
@@ -42,19 +42,19 @@ test('table vide → aucun forfait ; ligne illisible ignorée', () => {
 
 console.log('\nÉcritures encore en file d\'attente');
 test('forfait modifié pas encore envoyé → visible après rechargement', () => {
-  const r = T.appliquerFile(T.versMap(LIGNES), [rpcE('PXP', 'HG763VP', { loyer: 420 })], 'PXP');
-  assert.equal(r.HG763VP.loyer, 420); assert.equal(Object.keys(r).length, 2);
+  const r = T.appliquerFile(T.versMap(LIGNES), [rpcE('PXP', 'ZV742QS', { loyer: 420 })], 'PXP');
+  assert.equal(r.ZV742QS.loyer, 420); assert.equal(Object.keys(r).length, 2);
 });
 test('forfait retiré pas encore envoyé → ne revient pas', () => {
-  const r = T.appliquerFile(T.versMap(LIGNES), [rpcA('PXP', 'HG763VP')], 'PXP');
-  assert.deepEqual(Object.keys(r), ['HH-613-KE']);
+  const r = T.appliquerFile(T.versMap(LIGNES), [rpcA('PXP', 'ZV742QS')], 'PXP');
+  assert.deepEqual(Object.keys(r), ['ZX-217-XF']);
 });
 test('consolidation (nouvelle clé + ancienne archivée) rejouée dans l\'ordre', () => {
-  const r = T.appliquerFile(T.versMap(LIGNES), [rpcE('PXP', 'HG-763-VP', { loyer: 410, kmContrat: 75000 }), rpcA('PXP', 'HG763VP')], 'PXP');
-  assert.deepEqual(Object.keys(r).sort(), ['HG-763-VP', 'HH-613-KE']);
+  const r = T.appliquerFile(T.versMap(LIGNES), [rpcE('PXP', 'ZV-742-QS', { loyer: 410, kmContrat: 75000 }), rpcA('PXP', 'ZV742QS')], 'PXP');
+  assert.deepEqual(Object.keys(r).sort(), ['ZV-742-QS', 'ZX-217-XF']);
 });
 test('écriture d\'une autre société ou d\'une autre donnée ignorée', () => {
-  const q = [rpcA('AUTRE', 'HG763VP'), { op: 'rpc', fn: 'fp_conges_remplacer', args: { p_societe: 'PXP', p_cle: 'HG763VP' } }];
+  const q = [rpcA('AUTRE', 'ZV742QS'), { op: 'rpc', fn: 'fp_conges_remplacer', args: { p_societe: 'PXP', p_cle: 'ZV742QS' } }];
   assert.equal(Object.keys(T.appliquerFile(T.versMap(LIGNES), q, 'PXP')).length, 2);
 });
 test('la file n\'est pas modifiée par la projection (copie)', () => {

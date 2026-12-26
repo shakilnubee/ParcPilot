@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Notifications — Parc Pilot</title>
@@ -21,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .notif { display: flex; gap: .8rem; align-items: flex-start; padding: .85rem 1rem; border-radius: 14px; border: 1px solid var(--fp-border); background: var(--fp-surface, #fff); text-decoration: none; transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease; box-shadow: 0 1px 2px rgba(15,30,61,.04); }
   .notif + .notif { margin-top: .55rem; }
@@ -47,17 +100,6 @@
   body.fp-dark .notif-tab { color:#cbd5e1; }
   body.fp-dark .notif-tab:hover { background:#1e293b; color:#fff; }
 </style>
-<script>
-(function(){
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -106,15 +148,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -182,29 +224,11 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
-<script src="../assets/js/gmail-a-verifier.js?v=20261223i"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
+<script src="../assets/js/gmail-a-verifier.js?v=20261226a"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -364,7 +388,9 @@
         const nI = alerts.filter(a => a.niveau === 'info').length;
         const tot = nD + nW + nI;
         if (!tot) {
-          sb.innerHTML = '<div class="card p-3" style="background:#ECFDF5;border:1px solid #A7F3D0;color:#047857;font-weight:600">✓ Rien d\'urgent — tout est à jour.</div>';
+          sb.innerHTML = data.vehicules.length
+            ? '<div class="card p-3" style="background:#ECFDF5;border:1px solid #A7F3D0;color:#047857;font-weight:600">✓ Rien d\'urgent — tout est à jour.</div>'
+            : '<div class="card p-3 text-slate-500 font-semibold">Rien à surveiller pour l’instant : ajoute d’abord tes véhicules.</div>';
         } else {
           const chip = (col, bg, txt, n, lbl) => n > 0 ? `<span style="display:inline-flex;align-items:center;gap:6px;background:${bg};color:${col};border-radius:9999px;padding:4px 12px;font-weight:700;font-size:.9rem">${txt} ${n} ${lbl}</span>` : '';
           sb.innerHTML = '<div class="card p-3 flex flex-wrap items-center gap-2">'
@@ -394,8 +420,7 @@
   document.getElementById('notif-cols').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-edl-cancel]'); if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    const ok = FP.confirm ? await FP.confirm('Annuler cette demande de signature ? Elle ne réapparaîtra plus dans les alertes.') : confirm('Annuler cette demande de signature ?');
-    if (!ok) return;
+    if (!(await FP.confirm('Annuler cette demande de signature ? Elle ne réapparaîtra plus dans les alertes.'))) return;
     b.disabled = true;
     const res = await FP.edlSign.cancel(b.dataset.edlCancel);
     if (res && res.error) { FP.notifyError('Impossible d\'annuler : ' + res.error); b.disabled = false; return; }
@@ -590,7 +615,7 @@
       try { renderComplet(); } catch (e) {}
       // ⚠️ Les documents (EDL, carte grise…) arrivent en ASYNC : il faut aussi rafraîchir la grille
       // « Suivi flotte » sinon elle reste sur son 1er rendu (docs vides) → une case EDL réellement faite
-      // s'affichait à tort « non fait » (bug vu sur le véhicule de Nawelle). Source unique = même docs que la fiche.
+      // s'affichait à tort « non fait ». Source unique = même docs que la fiche.
       try { if (typeof renderSuiviFlotte === 'function') renderSuiviFlotte(); } catch (e) {}
     });
   }
@@ -638,8 +663,8 @@
   // loueur unique du profil (sinon un véhicule d'un 2ᵉ loueur, visible dans Contrats, n'était jamais
   // réclamé ici : ni son forfait ni son PDF de contrat). Repli sur le profil si le helper est absent.
   function estLeasing(v) {
-    // SOURCE UNIQUE : détection « par propriétaire » canonicalisée (gère les alias, ex. « PXPR GE » ↔
-    // « PXPR GE GmbH ») via FP.estProprioLeasing ; repli forfait leasing local. (Avant : comparaison brute.)
+    // SOURCE UNIQUE : détection « par propriétaire » canonicalisée (gère les alias, ex. « Loueur X » ↔
+    // « Loueur X GmbH ») via FP.estProprioLeasing ; repli forfait leasing local. (Avant : comparaison brute.)
     try { if (FP.estProprioLeasing && FP.estProprioLeasing(v && v.proprietaire)) return true; } catch (e) {}
     try {
       if (!FP.estProprioLeasing) {
@@ -796,26 +821,8 @@
     return `<div class="mb-6"><h2 class="font-bold text-slate-900 mb-3 flex items-center gap-2"><i data-lucide="${icon}" class="w-5 h-5"></i> ${title} <span class="badge ${n ? 'badge-danger' : ''}" ${n ? '' : 'style="background:#E2E8F0;color:#475569"'}>${n}</span></h2>`
       + body + `</div>`;
   }
-  // Champs remplissables depuis les cartes grises (données pré-extraites dans FP.CG_DATA, par immat).
-  const CG_APPLY_FIELDS = ['co2', 'puissanceFiscale', 'dateMiseEnCirculation', 'prochainCT', 'carburant'];
-  function cgApplicableCount() {
-    const cg = (window.FP && FP.CG_DATA) || {}; let n = 0;
-    (data.vehicules || []).forEach(v => { const d = (FP.cgForImmat ? FP.cgForImmat(v.immat) : cg[String(v.immat || '').toUpperCase()]); if (!d) return; CG_APPLY_FIELDS.forEach(k => { if (d[k] != null && d[k] !== '' && isEmptyV(v[k])) n++; }); });
-    return n;
-  }
-  function cgFillBanner() {
-    const n = cgApplicableCount();
-    if (!n) return '';
-    return `<div class="mb-5 p-4 rounded-lg" style="background:#FFF7ED;border:1px solid #FED7AA">
-      <div class="flex items-center justify-between gap-3 flex-wrap">
-        <div class="text-sm text-slate-700"><b>${n} info(s)</b> peuvent être remplies automatiquement depuis tes cartes grises.</div>
-        <button id="cg-fill-btn" class="btn btn-dark text-sm"><i data-lucide="wand-2" class="w-4 h-4"></i> Compléter depuis les cartes grises</button>
-      </div>
-      <p id="cg-fill-status" class="text-xs text-slate-500 mt-2"></p>
-    </div>`;
-  }
   // === PDF manquants (contrats de leasing + primes d'assurance) ============================
-  // Même sources que la page Contrats : Ayvens = settings.localeaseContrats[].docs ; BPCE =
+  // Même sources que la page Contrats : contrats LLD = settings.localeaseContrats[].docs ; forfaits par plaque =
   // settings.leasingDocs[IMMAT] ; primes d'assurance = settings.assurancePrimes[immat].docUrl.
   // But : signaler dans « À compléter » les véhicules leasing sans PDF de contrat et les primes
   // d'assurance saisies sans PDF joint (chaque ligne mène à contrats.html pour déposer le fichier).
@@ -860,7 +867,7 @@
       const k = FP.normImmat(v.immat);
       const locC = k ? locByImmat[k] : null;
       // ⚠️ Plaque tolérante (règle 0-plaques) : leasingDocs est keyé par plaque en FORMATS MIXTES
-      // (« HL-724-CD » sur les fiches, « HL724CD » sur les imports) → lecture via FP._mapGetImmat (ne
+      // (« ZA-123-BC » sur les fiches, « ZA123BC » sur les imports) → lecture via FP._mapGetImmat (ne
       // réécrit PAS la clé), sinon un PDF de contrat déjà joint était vu comme « manquant » selon le format.
       const ldoc = FP._mapGetImmat ? FP._mapGetImmat(leasingDocs, v.immat) : leasingDocs[String(v.immat || '').toUpperCase()];
       const hasDoc = locC ? (Array.isArray(locC.docs) && locC.docs.length > 0)
@@ -898,7 +905,7 @@
   // === Contrats de leasing INCOMPLETS (champs manquants) ===================================
   // Un véhicule en leasing dont le contrat n'a pas ses infos clés (date de début, forfait km, durée,
   // loyer) → la ligne reste vide dans le tableau (FP.leasingContrat exige début + forfait km). La DATE
-  // DE DÉBUT n'est presque jamais dans l'offre PDF, d'où ce rappel. Sources : override BPCE + contrat LLD.
+  // DE DÉBUT n'est presque jamais dans l'offre PDF, d'où ce rappel. Sources : forfait par plaque + contrat LLD.
   function leasingChampsManquants(actifs) {
     const items = [];
     let s = {}; try { s = (FP.settings && FP.settings.get) ? (FP.settings.get() || {}) : {}; } catch (e) {}
@@ -914,13 +921,13 @@
     (actifs || []).forEach(v => {
       if (!estLeasing(v)) return;
       const K = String(v.immat || '').toUpperCase();
-      // Lecture TOLÉRANTE au format de plaque (un loyer saisi « HG763VP » est bien lu pour « HG-763-VP »).
+      // Lecture TOLÉRANTE au format de plaque (un loyer saisi « ZA123BC » est bien lu pour « ZA-123-BC »).
       const ov = (FP.leasingOverride ? FP.leasingOverride(v.immat) : (overrides[K] || {}));
       const lld = locByImmat[FP.normImmat(v.immat)] || null;
       // ⚠️ SOURCE UNIQUE : inclure la BASE PXP en dur (FP.LEASING_CONTRATS), comme FP.leasingContrat
       // (app.js) — sinon un véhicule de la base (forfait/durée déjà connus, affichés dans la fiche)
       // était flagué à tort « manquant ». Base gardée PXP (les autres sociétés n'ont que leurs overrides).
-      const base = (((FP.activeSociete && FP.activeSociete()) || 'PXP') === 'PXP' && FP.LEASING_CONTRATS) ? (FP.LEASING_CONTRATS[K] || {}) : {};
+      const base = (FP.activeSociete() === 'PXP' && FP.LEASING_CONTRATS) ? (FP.LEASING_CONTRATS[K] || {}) : {};
       // Repli DÉBUT = mise en circulation du véhicule (même règle que FP.leasingContrat).
       const debut = ov.debut || (lld && lld.debut) || base.debut || v.dateMiseEnCirculation || '';
       const km = ov.kmContrat || (lld && lld.kmTotal) || base.kmContrat || null;
@@ -929,7 +936,7 @@
       // (vehicules.html) → d'abord FP.leasingCoutContrat (forfait/offre/avenants/LLD), PUIS repli
       // FP.leasingInfo(v).loyer. ⚠️ leasingCoutContrat renvoie null pour un contrat TERMINÉ (échéance
       // passée) alors que la fiche affiche encore le loyer via leasingInfo → sans ce repli on flaguait
-      // à tort « Loyer manquant » sur un contrat dont le loyer est bien saisi (cas HG-763-VP / BYD ATTO 3).
+      // à tort « Loyer manquant » sur un contrat dont le loyer est bien saisi.
       let loyer = null;
       try { const _lc = FP.leasingCoutContrat ? FP.leasingCoutContrat(v.immat) : null; if (_lc && _lc.loyerMois != null) loyer = _lc.loyerMois; } catch (e) {}
       if (loyer == null) { try { const _lz = FP.leasingInfo ? FP.leasingInfo(v) : null; if (_lz && _lz.loyer != null) loyer = _lz.loyer; } catch (e) {} }
@@ -1000,7 +1007,7 @@
       const _loueurs = (function(){ try { const l = FP.settings.get().loueurs; return Array.isArray(l) ? l : []; } catch (e) { return []; } })();
       if (!_loueurs.length && isEmptyV(prof.proprietaireLeasing) && isEmptyV(prof.loueurNom) && actifs.some(estLeasing)) cfg.push({ label: 'Loueur de leasing non configuré', target: 'contrats.html' });
       if (isEmptyV(prof.mailExpediteur)) cfg.push({ label: "E-mail d'envoi des amendes non renseigné", target: 'parametres.html' });
-      if (isEmptyV(prof.mailDomaineEnvoi)) cfg.push({ label: "Domaine d'envoi Resend non configuré (sinon l'envoi d'e-mails d'amende échoue)", target: 'parametres.html' });
+      else if (isEmptyV(prof.mailDomaineEnvoi)) cfg.push({ label: "Domaine d'envoi non configuré (sans lui, les e-mails automatiques ne partent pas)", target: 'parametres.html' });
       if (isEmptyV(soc.nom)) cfg.push({ label: 'Nom de la société manquant', target: 'parametres.html' });
       if (isEmptyV(soc.siret)) cfg.push({ label: 'SIRET de la société manquant', target: 'parametres.html' });
       if (isEmptyV(soc.adresse)) cfg.push({ label: 'Adresse de la société manquante', target: 'parametres.html' });
@@ -1099,7 +1106,7 @@
         + `<div class="text-xs text-slate-500 mb-2" style="max-width:840px">Ces amendes sont « à payer » mais aucune demande n'a encore été envoyée au conducteur. Ouvre la fiche et clique « Demande de paiement » — une fois envoyée, elles passent dans « 📣 Relances ».</div><div class="space-y-2" style="max-width:840px">`
         + demandePaie.map(c => `<a href="${esc(c.target)}" class="notif" style="text-decoration:none"><div class="flex-1 min-w-0"><div class="font-semibold text-slate-900">${esc(c.label)}</div></div><span class="text-xs font-semibold self-center" style="color:var(--fp-accent);white-space:nowrap">Ouvrir →</span></a>`).join('') + `</div></div>`
       : '';
-    box.innerHTML = intro + cgFillBanner() + dupDocsHTML(dupG) + cfgHTML + demandePaieHTML + factIncohHTML
+    box.innerHTML = intro + dupDocsHTML(dupG) + cfgHTML + demandePaieHTML + factIncohHTML
       + sectionCompHTML('Véhicules à compléter', 'car', vehItems)
       + sectionCompHTML('Conducteurs à compléter', 'users', condItems)
       + sectionCompHTML('Amendes à compléter', 'ticket', amItems)
@@ -1663,9 +1670,9 @@
     ov.appendChild(box);
     const close = () => ov.remove();
     function correct(f, newKm) {
-      f.km = newKm;
+      const avant = { ...f }; f.km = newKm;
       try { if (FP.persist) FP.persist.update('factures', f.id, { km: newKm }); } catch (e) {}
-      try { if (FP.recomputeVehiculeFromFactures) FP.recomputeVehiculeFromFactures(v, (window.FP_DATA && FP_DATA.factures) || []); } catch (e) {}
+      try { FP.recomputeVehiculeFromFactures(v, (window.FP_DATA && FP_DATA.factures) || [], [avant]); } catch (e) {}
       draw();
     }
     async function saveReleve() {
@@ -1675,7 +1682,7 @@
       if (onDone) onDone(r);
     }
     function draw() {
-      const blockers = FP.blockingRevisionFactures ? FP.blockingRevisionFactures(v, targetKm) : [];
+      const blockers = FP.kmCollecte.blockingRevisionFactures(v, targetKm);
       const rows = blockers.map(f => `
         <div class="kb-row" data-fid="${E(f.id)}" style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:11px 0;border-bottom:1px solid var(--fp-border)">
           <div style="flex:1;min-width:140px">
@@ -1791,7 +1798,7 @@
       if (km < cur) {
         // Le compteur ne peut pas descendre sous le km de la dernière révision (plancher kmDernierReleve).
         // Si une FACTURE d'entretien maintient ce plancher, on montre laquelle et on la corrige sur place.
-        const blockers = FP.blockingRevisionFactures ? FP.blockingRevisionFactures(v, km) : [];
+        const blockers = FP.kmCollecte.blockingRevisionFactures(v, km);
         if (blockers.length) {
           if (st) { st.textContent = ''; }
           openKmBlockersModal(v, km, () => { renderRelevekm(); render(); });
@@ -2042,7 +2049,7 @@
         <button type="button" class="btn btn-outline text-xs suivi-filt" data-f="all" style="${suiviFilter === 'all' ? 'background:var(--fp-primary);color:#fff' : ''}">Tous (${actifs.length})</button>
         <button type="button" class="btn btn-outline text-xs suivi-filt" data-f="incomplet" style="${suiviFilter === 'incomplet' ? 'background:var(--fp-primary);color:#fff' : ''}">À compléter (${actifs.length - complets})</button>
       </div>
-      ${shown.length ? `<div class="space-y-2">${shown.map(card).join('')}</div>` : '<div class="text-sm text-slate-400 py-4">Tout est complet. 🎉</div>'}
+      ${shown.length ? `<div class="space-y-2">${shown.map(card).join('')}</div>` : `<div class="text-sm text-slate-400 py-4">${actifs.length ? 'Tout est complet. 🎉' : 'Aucun véhicule pour l’instant.'}</div>`}
     </div>`;
     if (window.lucide) try { lucide.createIcons(); } catch (e) {}
   }
@@ -2270,7 +2277,6 @@
   // ⚠️ Onglet « Points à vérifier » SUPPRIMÉ de Suivi & alertes (consigne utilisateur : Contrôle centralise
   // toutes les anomalies de conso — carte carburant, congé, après-départ). Voir pages/controle.html.
 
-  // Bouton « Compléter depuis les cartes grises » : remplit les champs VIDES depuis FP.CG_DATA.
   document.getElementById('suivi-complet').addEventListener('click', async (e) => {
     // « Remplir en rafale » → enchaîne toutes les infos manquantes remplissables
     if (e.target.closest('#raf-start')) { e.preventDefault(); openRaf(); return; }
@@ -2319,13 +2325,13 @@
     if (dDel) {
       e.preventDefault(); e.stopPropagation();
       const id = dDel.dataset.dupdocDel;
-      if (!(window.FP && FP.confirm ? await FP.confirm('Supprimer ce document ? (Restaurable 7 jours depuis la corbeille de la fiche véhicule.)') : confirm('Supprimer ce document ?'))) return;
+      if (!(await FP.confirm('Supprimer ce document ? (Restaurable 7 jours depuis la corbeille de la fiche véhicule.)'))) return;
       // Corbeille 7 jours (restaurable) : on range le doc avant de le retirer.
       try { let _d = null; Object.keys(_docsMap).forEach(k => { const f = (_docsMap[k] || []).find(x => x && x.id === id); if (f) _d = f; }); if (_d && FP.docTrash) FP.docTrash.add(_d); } catch (e2) {}
-      try { if (FP.persist && FP.persist.delete) FP.persist.delete('documents', id); else if (FP.db && FP.db.delete) FP.db.delete('documents', id); } catch (e2) {}
+      FP.persist.delete('documents', id);
       // Retire du cache mémoire + du cache local partagé avec la fiche véhicule (fp_docs_cache_v1_<soc>).
       Object.keys(_docsMap).forEach(k => { _docsMap[k] = (_docsMap[k] || []).filter(d => d && d.id !== id); });
-      try { const ck = 'fp_docs_cache_v1_' + (localStorage.getItem('fp_societe') || 'PXP'); const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (Array.isArray(c)) localStorage.setItem(ck, JSON.stringify(c.filter(d => d && d.id !== id))); } catch (e2) {}
+      try { const ck = 'fp_docs_cache_v1_' + FP.activeSociete(); const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (Array.isArray(c)) localStorage.setItem(ck, JSON.stringify(c.filter(d => d && d.id !== id))); } catch (e2) {}
       renderComplet();
       return;
     }
@@ -2359,21 +2365,6 @@
       try { const s = FP.settings.get(); if (s.contratCadreIgnore) { s.contratCadreIgnore = {}; FP.settings.save(s); } } catch (e2) {}
       renderComplet(); return;
     }
-    const b = e.target.closest('#cg-fill-btn'); if (!b) return;
-    const cg = (window.FP && FP.CG_DATA) || {};
-    const st = document.getElementById('cg-fill-status');
-    b.disabled = true; if (st) { st.textContent = 'Mise à jour…'; st.style.color = 'var(--fp-muted)'; }
-    let ok = 0, veh = 0;
-    for (const v of (data.vehicules || [])) {
-      const d = (FP.cgForImmat ? FP.cgForImmat(v.immat) : cg[String(v.immat || '').toUpperCase()]); if (!d) continue;
-      const patch = {};
-      CG_APPLY_FIELDS.forEach(k => { if (d[k] != null && d[k] !== '' && isEmptyV(v[k])) patch[k] = d[k]; });
-      if (Object.keys(patch).length) {
-        try { if (FP.persist && FP.persist.update) await FP.persist.update('vehicules', v.id, patch); Object.assign(v, patch); ok += Object.keys(patch).length; veh++; } catch (er) { console.warn(er); }
-      }
-    }
-    if (st) { st.textContent = `✓ ${ok} info(s) remplies sur ${veh} véhicule(s).`; st.style.color = '#059669'; }
-    renderComplet();
   });
 
   const isCompletVisible = () => !document.getElementById('suivi-complet').classList.contains('hidden');
@@ -2418,13 +2409,6 @@
   // Le compteur « demandes conducteur » (déclarations QR) arrive en async → re-render à sa réception.
   window.addEventListener('fp:decl-count', () => { scheduleRender(); });
 
-  // Charge les conducteurs (table à part) → alertes "permis qui expire" + onglet « À compléter »
-  if (window.FP && FP.db && FP.db.select) {
-    FP.db.select('conducteurs').then(r => {
-      if (r && r.data) { data.conducteurs = r.data; scheduleRender(); if (isDecisionsVisible()) renderDecisions(); if (isCompletVisible()) renderComplet(); }
-    }).catch(() => {});
-  }
-
   // Charge les demandes de relevé km (table km_requests) → alerte « relances relevé km »
   // (demande envoyée par mail sans réponse). Sans ce chargement, l'alerte ne peut pas se calculer.
   if (window.FP && FP.kmCollecte && FP.kmCollecte.load) {
@@ -2444,7 +2428,7 @@
   // Migration : l'activité QR n'utilise plus un masquage définitif (« qr-activity ») mais le bouton
   // « ✓ Vu ». Si l'ancienne entrée traîne dans les alertes masquées, on la retire (une fois) pour que
   // l'activité QR réapparaisse proprement.
-  try { if (FP.alertes && FP.alertes.masquees && FP.alertes.masquees().includes('qr-activity')) { FP.alertes.reafficher('qr-activity'); } } catch (e) {}
+  FP.quandBaseLue(() => { if (FP.alertes.masquees().includes('qr-activity')) { FP.alertes.reafficher('qr-activity'); scheduleRender(); } });
   // Charge les scans de QR récents (24 h) → alerte « QR scanné ». On NE marque PLUS « vu » à l'ouverture :
   // l'alerte reste tant que l'utilisateur n'a pas cliqué « ✓ Vu » (sinon elle s'effaçait toute seule).
   if (window.FP && FP.qrScans && FP.qrScans.load) {

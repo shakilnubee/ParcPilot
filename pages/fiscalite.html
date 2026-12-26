@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Fiscalité & TCO — Parc Pilot</title>
@@ -17,11 +70,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+<script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
 <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .stat-card{background:var(--fp-card,#fff);border:1px solid var(--fp-border);border-radius:.85rem;padding:1.1rem}
   .fx-tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}
@@ -52,17 +105,6 @@
   @keyframes fx-pulse{0%,100%{opacity:.7}50%{opacity:.32}}
   @media (prefers-reduced-motion:reduce){.fx-skel{animation:none}}
 </style>
-<script>
-(function(){
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -110,15 +152,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -160,8 +202,7 @@
     <section id="fx-dash">
       <div class="stat-card" style="margin-bottom:1rem">
         <div class="flex items-center gap-3 flex-wrap">
-          <div style="flex:1;min-width:0"><div class="text-xs font-bold uppercase tracking-wide" style="color:var(--fp-faint)">Vue flotte</div><div id="fx-scope" class="font-bold">—</div></div>
-          <select id="fx-soc" class="fx-inp" style="width:auto"></select>
+          <div style="flex:1 1 180px"><div class="text-xs font-bold uppercase tracking-wide" style="color:var(--fp-faint)">Vue flotte</div><div id="fx-scope" class="font-bold">—</div></div>
           <div class="fx-seg" role="tablist" aria-label="Lecture">
             <button role="tab" data-read="economique" aria-selected="true" title="Coût global du véhicule sur l'année, sans double compte">TCO</button>
             <button role="tab" data-read="tresorerie" aria-selected="false" title="Ce qui est réellement décaissé">Trésorerie</button>
@@ -225,11 +266,10 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>(function(){try{var soc=localStorage.getItem('fp_societe')||'PXP';var c=JSON.parse(localStorage.getItem('fp_data_cache_v4_'+soc)||'null');var full=c&&['vehicules','amendes','factures','conducteurs'].every(function(k){return Array.isArray(c[k])&&c[k].length;});if(full){window.FP_DATA={vehicules:c.vehicules,amendes:c.amendes,factures:c.factures,conducteurs:c.conducteurs};window.__fpSeeded=1;return;}}catch(e){}document.write('<scr'+'ipt src="../assets/js/data.js?v=20261223i"><\/scr'+'ipt>');})();</script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
 <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
 
 <script>
 (function(){
@@ -242,7 +282,6 @@
     var vs = (window.FP_DATA && FP_DATA.vehicules) || [];
     return vs.filter(function(v){ return window.FP && FP.horsFlotte ? !FP.horsFlotte(v) : !(FP.estVendu&&FP.estVendu(v)); });
   }
-  function socOf(v){ return v.societe || v.soc || '—'; }
 
   /* ---------- Tableau de bord ---------- */
   var curRead = 'economique';
@@ -252,15 +291,13 @@
     comptable:'Comptable : charges + amortissement (acheté) + taxes + cotisations. L\'amortissement remplace le décaissement d\'achat.',
     fiscal:'Fiscal : part non déductible (amortissement au-delà du plafond, loyer non déductible) et effet IS estimé.'
   };
-  function socFilter(){ var s=$('fx-soc'); return s ? s.value : 'Toutes'; }
-  function dashRows(){ var f=fleet(); var s=socFilter(); return s==='Toutes'?f:f.filter(function(v){return socOf(v)===s;}); }
   function tcoOf(v){ try { return (window.FP&&FP.tco)?FP.tco(v,{factures:(FP_DATA&&FP_DATA.factures)||[]}):null; } catch(e){ return null; } }
   function readVal(t){ if(!t)return 0; if(curRead==='fiscal')return t.economique; return t[curRead]!=null?t[curRead]:t.economique; }
 
   function renderDash(){
-    var rows = dashRows();
-    $('fx-scope').textContent = socFilter()+' · '+rows.length+' véhicule'+(rows.length>1?'s':'');
-    (function(){ var el=$('fx-scope'); if(!el) return; var n=dashRows().map(tcoOf).filter(function(t){return t&&(t.aCompleter||t.categorieAVerifier);}).length; el.textContent += (n? ' · ⚠️ '+n+' à compléter/vérifier':''); })();
+    var rows = fleet();
+    $('fx-scope').textContent = FP.activeSociete()+' · '+rows.length+' véhicule'+(rows.length>1?'s':'');
+    (function(){ var el=$('fx-scope'); if(!el) return; var n=rows.map(tcoOf).filter(function(t){return t&&(t.aCompleter||t.categorieAVerifier);}).length; el.textContent += (n? ' · ⚠️ '+n+' à compléter/vérifier':''); })();
     $('fx-readdesc').textContent = READ[curRead]||'';
     var sum = { eco:0, tres:0, comp:0, taxes:0, cotis:0, nonded:0, is:0 };
     var data = rows.map(function(v){ var t=tcoOf(v); if(t){ sum.eco+=t.economique; sum.tres+=t.tresorerie; sum.comp+=t.comptable; sum.taxes+=t.composantes.taxes; sum.cotis+=t.composantes.cotisationsAEN; sum.nonded+=t.fiscal.nonDeductible; sum.is+=t.fiscal.effetISEstime; } return {v:v,t:t}; });
@@ -282,11 +319,6 @@
     $('fx-dash-tbl').innerHTML = th+'<tbody>'+body+'</tbody>'+tf;
     if(window.lucide)try{lucide.createIcons();}catch(e){}
   }
-  function fillSoc(){
-    var f=fleet(); var socs={}; f.forEach(function(v){ socs[socOf(v)]=1; });
-    var opts='<option>Toutes</option>'+Object.keys(socs).filter(function(x){return x&&x!=='—';}).sort().map(function(s){return '<option>'+esc(s)+'</option>';}).join('');
-    var sel=$('fx-soc'); if(sel && sel.innerHTML!==opts){ sel.innerHTML=opts; }
-  }
   // Libellé lisible du genre fiscal réel (source unique = FP.categorieFiscale).
   function genreLabel(v){ var g=(window.FP&&FP.categorieFiscale)?FP.categorieFiscale(v):'inconnu'; return {VP:'VP (tourisme)',VU:'Utilitaire',moto:'Moto',inconnu:'à vérifier'}[g]||g; }
   function chauffeurOf(v){ return (v.chauffeur!=null?String(v.chauffeur):'').trim(); }
@@ -306,8 +338,8 @@
     var C=function(id,label,def,path,align){ var m=money(path); return {id:id,label:label,def:def,align:align||'right',get:m.get,num:m.num,sum:m.sum,fmt:m.fmt}; };
     FP.exportCenter.open({
       key:'fiscalite-tco',
-      title:'Fiscalité & TCO (estimations) — '+socFilter(),
-      getRows:function(){ return dashRows().map(function(v){ return {v:v,t:tcoOf(v)}; }); },
+      title:'Fiscalité & TCO (estimations) — '+FP.activeSociete(),
+      getRows:function(){ return fleet().map(function(v){ return {v:v,t:tcoOf(v)}; }); },
       cols:[
         {id:'immat',label:'Immatriculation',def:true,get:function(r){return r.v.immat||'';}},
         {id:'veh',label:'Véhicule',def:true,get:function(r){return ((r.v.marque||'')+' '+(r.v.modele||'')).trim();}},
@@ -328,11 +360,11 @@
 
   function dashExport(){
     if(!(window.FP&&FP.xlsx&&FP.xlsx.downloadMulti)){
-      if(window.FP&&FP.fiche&&FP.fiche.open){ var rs=dashRows().map(function(v){return {v:v,t:tcoOf(v)};}); FP.fiche.open({key:'fiscalite-tco',title:'Fiscalité & TCO — '+socFilter(),rows:rs,cols:[{id:'immat',label:'Immatriculation',def:true,get:function(r){return r.v.immat||'';}},{id:'veh',label:'Véhicule',def:true,get:function(r){return ((r.v.marque||'')+' '+(r.v.modele||'')).trim();}},{id:'tco',label:'TCO/an',def:true,align:'right',get:function(r){return r.t?euro(r.t.economique):'';},num:function(r){return r.t?Math.round(r.t.economique):null;},sum:function(r){return r.t?r.t.economique:0;},fmt:euro}]}); return; }
+      if(window.FP&&FP.fiche&&FP.fiche.open){ var rs=fleet().map(function(v){return {v:v,t:tcoOf(v)};}); FP.fiche.open({key:'fiscalite-tco',title:'Fiscalité & TCO — '+FP.activeSociete(),rows:rs,cols:[{id:'immat',label:'Immatriculation',def:true,get:function(r){return r.v.immat||'';}},{id:'veh',label:'Véhicule',def:true,get:function(r){return ((r.v.marque||'')+' '+(r.v.modele||'')).trim();}},{id:'tco',label:'TCO/an',def:true,align:'right',get:function(r){return r.t?euro(r.t.economique):'';},num:function(r){return r.t?Math.round(r.t.economique):null;},sum:function(r){return r.t?r.t.economique:0;},fmt:euro}]}); return; }
       FP.notifyError('Export indisponible.'); return;
     }
     var cfg=(window.FP&&FP.fiscalConfig)?FP.fiscalConfig():{};
-    var rows = dashRows().map(function(v){
+    var rows = fleet().map(function(v){
       var t=tcoOf(v);
       var am=(FP.amortissement)?FP.amortissement(v):null;
       var aen=(FP.aenDetail)?FP.aenDetail(v):null;
@@ -446,7 +478,7 @@
       {label:'Valeur',value:function(r){return r[1];}}
     ], rows:srcRows };
     sSynth.rows=rows; sFisc.rows=rows; sAmort.rows=rows; sAen.rows=rows; sTco.rows=rows; sAnom.rows=anomRows;
-    var fname='Parc-Pilot-Fiscalite-TCO-'+socFilter().replace(/[^A-Za-z0-9]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.xlsx';
+    var fname='Parc-Pilot-Fiscalite-TCO-'+FP.activeSociete().replace(/[^A-Za-z0-9]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.xlsx';
     try { FP.xlsx.downloadMulti(fname, [sSynth,sFisc,sAmort,sAen,sTco,sAnom,sSrc]); if(FP.toast)FP.toast('Rapport fiscal exporté (7 feuilles).'); }
     catch(e){ console.warn('[fiscalité export]',e); FP.notifyError('Export impossible.'); }
   }
@@ -502,7 +534,7 @@
   /* ---------- AEN paie (gated) ---------- */
   function aenAllowed(){ try { return !(window.FP&&FP.canManageSociete) || FP.canManageSociete(); } catch(e){ return true; } }
   function aenRows(){
-    var f=fleet().filter(function(v){ var ch=v.chauffeur&&String(v.chauffeur).trim(); var excl=['','—','x','X','Siège','Dépôt','Navette','VENDU']; return ch&&excl.indexOf(ch)<0; });
+    var f=fleet().filter(FP.aUnConducteurPrive);
     return f.map(function(v){ var d=null,e=null; try{ d=FP.aenDetail?FP.aenDetail(v):null; e=FP.aenCoutEmployeur?FP.aenCoutEmployeur(v):null; }catch(x){} return {v:v,d:d,e:e}; })
       .filter(function(r){ return r.d&&r.d.applicable; });
   }
@@ -512,7 +544,7 @@
     var rows=aenRows();
     var th='<thead><tr><th>Conducteur</th><th>Véhicule</th><th>Société</th><th>Méthode</th><th class="fx-num">AEN /mois</th><th class="fx-num">AEN /an</th><th class="fx-num">Cotisations /an</th></tr></thead>';
     var body=rows.map(function(r){ var meth=r.d.officiel?('officiel '+(r.d.source||'loueur')):(r.d.method+(r.d.bareme?' · '+(r.d.bareme==='ancien'?'ancien bar.':'nouv. bar.'):''));
-      return '<tr><td><b>'+esc((window.FP&&FP.prenomAffiche)?FP.prenomAffiche(r.v.chauffeur):r.v.chauffeur)+'</b></td><td>'+esc(r.v.immat||'')+'</td><td>'+esc(socOf(r.v))+'</td><td>'+esc(meth)+'</td><td class="fx-num">'+euro(r.d.netMensuel)+'</td><td class="fx-num">'+euro(r.d.netAnnuel)+'</td><td class="fx-num">'+(r.e&&r.e.applicable?euro(r.e.cotisationsAnnuelles):'—')+'</td></tr>'; }).join('');
+      return '<tr><td><b>'+esc((window.FP&&FP.prenomAffiche)?FP.prenomAffiche(r.v.chauffeur):r.v.chauffeur)+'</b></td><td>'+esc(r.v.immat||'')+'</td><td>'+esc(FP.activeSociete())+'</td><td>'+esc(meth)+'</td><td class="fx-num">'+euro(r.d.netMensuel)+'</td><td class="fx-num">'+euro(r.d.netAnnuel)+'</td><td class="fx-num">'+(r.e&&r.e.applicable?euro(r.e.cotisationsAnnuelles):'—')+'</td></tr>'; }).join('');
     var tM=rows.reduce(function(a,r){return a+(r.d.netMensuel||0);},0), tA=rows.reduce(function(a,r){return a+(r.d.netAnnuel||0);},0), tC=rows.reduce(function(a,r){return a+((r.e&&r.e.cotisationsAnnuelles)||0);},0);
     var tf='<tfoot><tr><td colspan="4">Total ('+rows.length+')</td><td class="fx-num">'+euro(tM)+'</td><td class="fx-num">'+euro(tA)+'</td><td class="fx-num">'+euro(tC)+'</td></tr></tfoot>';
     $('fx-aen-tbl').innerHTML=rows.length?(th+'<tbody>'+body+'</tbody>'+tf):'<tbody><tr><td style="padding:1.4rem;color:var(--fp-muted)">Aucun avantage en nature applicable (aucun véhicule avec usage privé détecté).</td></tr></tbody>';
@@ -529,7 +561,7 @@
     _open({ key:'aen-paie', title:'AEN paie (estimations) — '+(new Date()).toLocaleDateString('fr-FR'), rows:rows, cols:[
       {id:'cond',label:'Conducteur',def:true,get:function(r){return (window.FP&&FP.prenomAffiche)?FP.prenomAffiche(r.v.chauffeur):(r.v.chauffeur||'');}},
       {id:'veh',label:'Véhicule',def:true,get:function(r){return r.v.immat||'';}},
-      {id:'soc',label:'Société',def:true,get:function(r){return socOf(r.v);}},
+      {id:'soc',label:'Société',def:true,get:function(){return FP.activeSociete();}},
       {id:'meth',label:'Méthode',def:true,get:function(r){return r.d.officiel?('officiel '+(r.d.source||'loueur')):r.d.method;}},
       {id:'mois',label:'AEN mensuel',def:true,align:'right',get:function(r){return euro(r.d.netMensuel);},num:function(r){return Math.round(r.d.netMensuel);},sum:function(r){return r.d.netMensuel;},fmt:euro},
       {id:'an',label:'AEN annuel',def:true,align:'right',get:function(r){return euro(r.d.netAnnuel);},num:function(r){return Math.round(r.d.netAnnuel);},sum:function(r){return r.d.netAnnuel;},fmt:euro},
@@ -542,17 +574,18 @@
   function showTab(t){
     TABS.forEach(function(x){ var el=$('fx-'+x); if(el) el.hidden=(x!==t); });
     document.querySelectorAll('.fx-tab').forEach(function(b){ b.setAttribute('aria-selected', b.dataset.tab===t); });
-    if(t==='dash'){ fillSoc(); renderDash(); } else if(t==='cmp'){ fillCmp(); renderCmp(); } else if(t==='sim'){ renderSim(); } else if(t==='aen'){ renderAen(); }
+    if(t==='dash'){ renderDash(); } else if(t==='cmp'){ fillCmp(); renderCmp(); } else if(t==='sim'){ renderSim(); } else if(t==='aen'){ renderAen(); }
   }
   function wire(){
     document.querySelectorAll('.fx-tab').forEach(function(b){ b.addEventListener('click',function(){ showTab(b.dataset.tab); }); });
     document.querySelectorAll('[data-read]').forEach(function(b){ b.addEventListener('click',function(){ curRead=b.dataset.read; document.querySelectorAll('[data-read]').forEach(function(x){x.setAttribute('aria-selected',x===b);}); renderDash(); }); });
-    $('fx-soc').addEventListener('change', renderDash);
-    $('fx-dash-export').addEventListener('click', dashExportCenter);
-    { var fb = $('fx-dash-full'); if (fb) fb.addEventListener('click', dashExport); }
+    // Jamais un document fiscal vide (il dirait « aucune anomalie » sur une flotte sans véhicule).
+    var exporter=function(id, lignes, rien, ouvrir){ $(id).addEventListener('click', function(){ if(lignes().length) ouvrir(); else FP.toast(rien); }); };
+    exporter('fx-dash-export', fleet, 'Aucun véhicule à exporter.', dashExportCenter);
+    exporter('fx-dash-full', fleet, 'Aucun véhicule à exporter.', dashExport);
     ['fx-cmp-1','fx-cmp-2','fx-cmp-3'].forEach(function(id){ $(id).addEventListener('change', renderCmp); });
     ['fx-sim-duree','fx-sim-km','fx-sim-is'].forEach(function(id){ $(id).addEventListener('input', renderSim); });
-    $('fx-aen-export').addEventListener('click', aenExport);
+    exporter('fx-aen-export', aenRows, 'Aucun avantage en nature à exporter.', aenExport);
   }
   function boot(){
     wire();
@@ -565,7 +598,7 @@
     if(window.requestAnimationFrame){ requestAnimationFrame(function(){ requestAnimationFrame(go); }); } else { setTimeout(go,30); }
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  // Re-render quand les vraies données Supabase arrivent (data.js = instantané, puis live).
+  // Nouvel affichage quand la base a été relue (le premier vient de la copie de ce navigateur).
   window.addEventListener('fp:data-ready', function(){ var active=(document.querySelector('.fx-tab[aria-selected="true"]')||{}).dataset; showTab(active&&active.tab?active.tab:'dash'); });
 })();
 </script>

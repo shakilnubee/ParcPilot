@@ -20,18 +20,18 @@ const SETTINGS = {
   sinistreGroupes: { 'S-MULTI-b': 'S-MULTI-a' },      // 2 factures d'un même dossier
   sinistreStage: {},
   sinistreAssurance: {
-    'S-DANIEL': { conducteur: 'Daniel CALVO' },
+    'S-DANIEL': { conducteur: 'Daniel BERNIER' },
     'S-AKRAM': { conducteur: 'Akram' },
     'S-ENG': { conducteur: 'Enguerrand' },
-    'S-MULTI-a': { conducteur: 'Daniel CALVO' },
+    'S-MULTI-a': { conducteur: 'Daniel BERNIER' },
     'S-OLD': {},                                       // pas de conducteur confirmé → affectation à la date
     'S-AMB': {},                                       // pas de confirmé + affectation ambiguë → à vérifier
   },
 };
-const COND_KEYS = { 'daniel calvo': 'daniel', 'daniel dikoume': 'daniel-dikoume', 'akram': 'akram', 'enguerrand': 'enguerrand' };
+const COND_KEYS = { 'daniel bernier': 'daniel', 'daniel touraine': 'daniel-touraine', 'akram': 'akram', 'enguerrand': 'enguerrand' };
 const HIST = {
-  'FR-141-MP|2026-07-10': { statut: 'certain', key: 'daniel-dikoume', nom: 'Daniel DIKOUME' },
-  'GR-019-ZG|2026-03-02': { statut: 'ambigu', key: null, nom: '' },
+  'ZD-110-QX|2026-07-10': { statut: 'certain', key: 'daniel-touraine', nom: 'Daniel TOURAINE' },
+  'ZN-271-EC|2026-03-02': { statut: 'ambigu', key: null, nom: '' },
 };
 const FP = {
   settings: { get: () => SETTINGS },
@@ -44,14 +44,14 @@ new Function('FP', src)(FP);
 
 const F = (id, immat, date, ttc) => ({ id, type: 'sinistre', vehiculeImmat: immat, date, montantTTC: ttc });
 const factures = [
-  F('S-DANIEL', 'GM-548-QA', '2026-11-11', 495.05),   // confirmé Daniel CALVO
-  F('S-AKRAM', 'GM-548-QA', '2026-11-01', 1258.88),   // confirmé Akram
-  F('S-ENG', 'GM-548-QA', '2026-06-16', 1258.88),     // confirmé Enguerrand
-  F('S-MULTI-a', 'HJ-181-RN', '2026-05-03', 200),     // dossier à 2 factures (Daniel), …
-  F('S-MULTI-b', 'HJ-181-RN', '2026-05-01', 100),     // … même clé de groupe
-  F('S-OLD', 'FR-141-MP', '2026-07-10', 300),         // pas confirmé → affectation à la date = DIKOUME
-  F('S-AMB', 'GR-019-ZG', '2026-03-02', 400),         // pas confirmé + affectation ambiguë → à vérifier
-  { id: 'NOT-SIN', type: 'entretien', vehiculeImmat: 'GM-548-QA', date: '2026-01-01', montantTTC: 50 },
+  F('S-DANIEL', 'ZL-436-LN', '2026-11-11', 495.05),   // confirmé Daniel BERNIER
+  F('S-AKRAM', 'ZL-436-LN', '2026-11-01', 1258.88),   // confirmé Akram
+  F('S-ENG', 'ZL-436-LN', '2026-06-16', 1258.88),     // confirmé Enguerrand
+  F('S-MULTI-a', 'ZX-303-DY', '2026-05-03', 200),     // dossier à 2 factures (Daniel), …
+  F('S-MULTI-b', 'ZX-303-DY', '2026-05-01', 100),     // … même clé de groupe
+  F('S-OLD', 'ZD-110-QX', '2026-07-10', 300),         // pas confirmé → affectation à la date = TOURAINE
+  F('S-AMB', 'ZN-271-EC', '2026-03-02', 400),         // pas confirmé + affectation ambiguë → à vérifier
+  { id: 'NOT-SIN', type: 'entretien', vehiculeImmat: 'ZL-436-LN', date: '2026-01-01', montantTTC: 50 },
 ];
 
 let ok = 0, ko = 0;
@@ -64,7 +64,7 @@ t('1 dossier = 1 accident : 7 factures sinistre (dont 2 d’un même dossier) �
   assert.ok(multi && multi.nbFactures === 2, 'le dossier à 2 factures = 1 accident, nbFactures=2');
 });
 
-t('conducteur CONFIRMÉ → clé stable (Daniel CALVO → daniel)', () => {
+t('conducteur CONFIRMÉ → clé stable (Daniel BERNIER → daniel)', () => {
   const d = FP.sinistresDossiers(factures).find(x => x.key === 'S-DANIEL');
   const c = FP.sinistreConducteur(d);
   assert.equal(c.key, 'daniel'); assert.equal(c.statut, 'confirme');
@@ -80,11 +80,11 @@ t('Akram et Enguerrand ne tombent JAMAIS sur la fiche de Daniel', () => {
   assert.ok(!mine.has('S-AKRAM') && !mine.has('S-ENG'));
 });
 
-t('ancien dossier sans conducteur confirmé → affectation À LA DATE (DIKOUME), pas l’actuel', () => {
+t('ancien dossier sans conducteur confirmé → affectation À LA DATE (TOURAINE), pas l’actuel', () => {
   const d = FP.sinistresDossiers(factures).find(x => x.key === 'S-OLD');
   const c = FP.sinistreConducteur(d);
-  assert.equal(c.key, 'daniel-dikoume'); assert.equal(c.statut, 'date');
-  assert.deepEqual(FP.sinistresDeConducteur('daniel-dikoume', factures).map(d => d.key), ['S-OLD']);
+  assert.equal(c.key, 'daniel-touraine'); assert.equal(c.statut, 'date');
+  assert.deepEqual(FP.sinistresDeConducteur('daniel-touraine', factures).map(d => d.key), ['S-OLD']);
 });
 
 t('affectation ambiguë + pas de confirmé → « à vérifier » (non attribué)', () => {

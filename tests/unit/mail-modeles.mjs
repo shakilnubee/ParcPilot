@@ -23,6 +23,7 @@ const FP = {
   estFps: (a) => !!(a && a._fps),
   settings: { get: () => ({ societe: { nom: 'ACME SARL' } }) },
   societeProfil: () => ({ mailExpediteur: 'contact@acme.fr' }),
+  nomSociete: () => 'ACME SARL',
   esc: (x) => String(x == null ? '' : x),
   euro: (v) => (Math.round((Number(v) || 0) * 100) / 100) + ' €',
   date: (x) => String(x == null ? '' : x),
@@ -33,7 +34,7 @@ new Function('FP', slice)(FP);
 let ok = 0, ko = 0;
 const test = (name, fn) => { try { fn(); ok++; } catch (e) { ko++; console.error('  ❌ ' + name + '\n     ' + (e.message || e)); } };
 
-const AVIS = { numeroAvis: '2026ABCD1234567', numeroTelepaiement: '333000111222', date: '2026-07-01', montant: 90, immatriculation: 'HB-733-DE' };
+const AVIS = { numeroAvis: '2026ABCD1234567', numeroTelepaiement: '333000111222', date: '2026-07-01', montant: 90, immatriculation: 'ZT-627-KF' };
 const FPS = Object.assign({}, AVIS, { _fps: true, numeroTelepaiement: '' });
 
 test('MOTIFS_CONTESTATION : liste non vide, clés uniques, « vendu » et « autre » présents', () => {
@@ -65,7 +66,7 @@ test('FPS → RAPO / stationnement.gouv.fr / 1 mois + mention CCSP', () => {
 
 test('lettre ancrée sur les données réelles (plaque + réf) — rien d\'inventé', () => {
   const r = FP.lettreContestation(AVIS, 'vendu');
-  assert.ok(r.texte.includes('HB-733-DE'), 'plaque dans la lettre');
+  assert.ok(r.texte.includes('ZT-627-KF'), 'plaque dans la lettre');
   assert.ok(r.texte.includes(AVIS.numeroAvis), 'référence dans l\'objet/lettre');
   assert.ok(/cédé/.test(r.texte), 'argumentaire « vendu »');
   assert.ok(!/undefined|NaN|\[object Object\]/.test(r.texte), 'aucune valeur parasite');

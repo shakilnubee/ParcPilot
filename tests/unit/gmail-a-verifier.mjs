@@ -12,7 +12,7 @@ globalThis.window = {
     normImmat: (s) => String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, ''),
     vehByImmat: (p) => {
       const k = String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      return ({ HL724CD: { id: 'v1', immat: 'HL-724-CD' }, GP333QJ: { id: 'v2', immat: 'GP-333-QJ' } })[k] || null;
+      return ({ ZZ124PJ: { id: 'v1', immat: 'ZZ-124-PJ' }, ZM862PY: { id: 'v2', immat: 'ZM-862-PY' } })[k] || null;
     },
     prestatairesActifs: () => [{ id: 'total', nom: 'TotalEnergies' }, { id: 'ulys', nom: 'Ulys' }, { id: 'p_dkv', nom: 'DKV' }],
   },
@@ -24,11 +24,11 @@ let ok = 0, ko = 0;
 const t = (l, c, g) => { if (c) { ok++; console.log('✅', l); } else { ko++; console.log('❌', l, g !== undefined ? JSON.stringify(g) : ''); } };
 
 // --- item de liste + détail ---
-const amende = { id: 'AV-m6', message_id: 'm6', from_email: 'noreply@antai.gouv.fr', objet: 'Paiement avis 2612744314620', recu_le: '2026-11-25T09:12:00Z', extrait: 'Paiement enregistré.', domaine: 'amende', action: 'amende_payee', statut: 'a_verifier', dossier_ref: { numeroAvis: '2612744314620' }, pieces: [{ filename: 'recu.pdf', attachmentId: 'A6' }] };
+const amende = { id: 'AV-m6', message_id: 'm6', from_email: 'noreply@antai.gouv.fr', objet: 'Paiement avis 2610000000001', recu_le: '2026-11-25T09:12:00Z', extrait: 'Paiement enregistré.', domaine: 'amende', action: 'amende_payee', statut: 'a_verifier', dossier_ref: { numeroAvis: '2610000000001' }, pieces: [{ filename: 'recu.pdf', attachmentId: 'A6' }] };
 const li = A.listItemHtml(amende, 'AV-m6');
 t('item: domaine + objet + sélection + pièces', /🅿️ Amende/.test(li) && /Paiement avis/.test(li) && /gav-item sel/.test(li) && /1 pièce/.test(li));
 const det = A.detailHtml(amende);
-t('détail: expéditeur + action + avis + pièce ouvrable + 3 actions', /antai\.gouv\.fr/.test(det) && /Déposer le justificatif/.test(det) && /avis 2612744314620/.test(det) && /data-piece="0"/.test(det) && /gav-go/.test(det) && /gav-correct/.test(det) && /gav-ignore/.test(det));
+t('détail: expéditeur + action + avis + pièce ouvrable + 3 actions', /antai\.gouv\.fr/.test(det) && /Déposer le justificatif/.test(det) && /avis 2610000000001/.test(det) && /data-piece="0"/.test(det) && /gav-go/.test(det) && /gav-correct/.test(det) && /gav-ignore/.test(det));
 const traite = Object.assign({}, amende, { statut: 'applique' });
 t('détail traité: pas de bouton action + mention « traité »', !/gav-go/.test(A.detailHtml(traite)) && /Déjà traité/.test(A.detailHtml(traite)));
 t('XSS échappé (item + détail)', /&lt;img/.test(A.listItemHtml({ id: 'x', from_email: '<img src=x onerror=alert(1)>', domaine: 'inconnu', action: 'a_verifier', statut: 'a_verifier', dossier_ref: {} })) && /&lt;img/.test(A.detailHtml({ id: 'x', from_email: '<img src=x onerror=alert(1)>', domaine: 'inconnu', action: 'a_verifier', statut: 'a_verifier', dossier_ref: {}, pieces: [] })));
@@ -44,9 +44,9 @@ t('bouton amende nouvelle + avis PDF → « Scanner l’amende »', /Scanner l�
 t('bouton amende nouvelle sans pièce → « Ouvrir le dossier »', /Ouvrir le dossier/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', pieces: [] })));
 t('A.verifierAmende branché (scan de l’amende)', typeof A.verifierAmende === 'function');
 // Amende DÉJÀ au dossier (n° d'avis reconnu OU fil PP) → « Ouvrir l'amende » (pas de scan, pas de doublon).
-t('bouton amende connue (n° d’avis) → « Ouvrir l’amende »', /Ouvrir l’amende/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', dossier_ref: { numeroAvis: '2612744314620' }, pieces: [{ filename: 'avis.pdf', attachmentId: 'A' }] })));
+t('bouton amende connue (n° d’avis) → « Ouvrir l’amende »', /Ouvrir l’amende/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', dossier_ref: { numeroAvis: '2610000000001' }, pieces: [{ filename: 'avis.pdf', attachmentId: 'A' }] })));
 t('bouton amende connue (fil PP) → « Ouvrir l’amende »', /Ouvrir l’amende/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', dossier_ref: { dossierId: 'AM-x1' }, pieces: [] })));
-t('détail facture: bouton « Vérifier la facture »', /Vérifier la facture/.test(A.detailHtml({ id: 'f1', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { plaque: 'HL724CD' }, pieces: [{ filename: 'f.pdf', attachmentId: 'Z' }] })));
+t('détail facture: bouton « Vérifier la facture »', /Vérifier la facture/.test(A.detailHtml({ id: 'f1', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { plaque: 'ZZ124PJ' }, pieces: [{ filename: 'f.pdf', attachmentId: 'Z' }] })));
 // Statut « ouvert » (non facture, finalisation manuelle) : dit « à finaliser », JAMAIS « traité », et garde un bouton d'ouverture.
 const ouv = A.detailHtml(Object.assign({}, amende, { statut: 'ouvert' }));
 t('détail « ouvert » : « à finaliser » + pas « Déjà traité » + bouton rouvrir', /à finaliser/.test(ouv) && !/Déjà traité/.test(ouv) && /gav-go/.test(ouv) && /gav-retirer/.test(ouv));
@@ -74,24 +74,24 @@ t('RDV : texte vide → tout vide', (function(){ const r = A.parseRdvFromText(''
 // --- CONTRÔLE TECHNIQUE : un mail maintenance « contrôle technique » → parcours CT (pas RDV) ---
 t('CT : objet « contrôle technique » détecté', A._estCT({ objet: 'Votre procès-verbal de contrôle technique', extrait: '' }) === true);
 t('CT : RDV garage normal NON détecté comme CT', A._estCT({ objet: 'Rendez-vous révision', extrait: 'RDV pris au garage Hyundai' }) === false);
-t('CT : bouton « Enregistrer le contrôle technique »', /contr[oô]le technique/i.test(A.actionBtnLabel({ domaine: 'maintenance', action: 'rdv_update', objet: 'Contrôle technique GR-585-HP', extrait: '' })));
+t('CT : bouton « Enregistrer le contrôle technique »', /contr[oô]le technique/i.test(A.actionBtnLabel({ domaine: 'maintenance', action: 'rdv_update', objet: 'Contrôle technique ZP-192-HV', extrait: '' })));
 
 // --- liens de finalisation (Phase 5) ---
-t('lien amende → fiche par n° d’avis', A.lienDossier({ domaine: 'amende', dossier_ref: { numeroAvis: '2612744314620' } }) === 'amendes.html?avis=2612744314620');
-t('lien maintenance (plaque connue) → fiche véhicule', A.lienDossier({ domaine: 'maintenance', dossier_ref: { plaque: 'HL724CD' } }) === 'vehicules.html?veh=v1', A.lienDossier({ domaine: 'maintenance', dossier_ref: { plaque: 'HL724CD' } }));
+t('lien amende → fiche par n° d’avis', A.lienDossier({ domaine: 'amende', dossier_ref: { numeroAvis: '2610000000001' } }) === 'amendes.html?avis=2610000000001');
+t('lien maintenance (plaque connue) → fiche véhicule', A.lienDossier({ domaine: 'maintenance', dossier_ref: { plaque: 'ZZ124PJ' } }) === 'vehicules.html?veh=v1', A.lienDossier({ domaine: 'maintenance', dossier_ref: { plaque: 'ZZ124PJ' } }));
 t('lien sinistre (plaque inconnue) → page sinistres', A.lienDossier({ domaine: 'sinistre', dossier_ref: { plaque: 'ZZ999ZZ' } }) === 'sinistres.html');
 t('lien maintenance sans plaque → entretiens', A.lienDossier({ domaine: 'maintenance', dossier_ref: {} }) === 'entretiens.html');
 
 // --- résumé de référence ---
-t('refSummary avis+plaque', A.refSummary({ numeroAvis: '123', plaque: 'HL724CD' }) === 'avis 123 · plaque HL724CD');
+t('refSummary avis+plaque', A.refSummary({ numeroAvis: '123', plaque: 'ZZ124PJ' }) === 'avis 123 · plaque ZZ124PJ');
 t('refSummary vide → à préciser', /à préciser/.test(A.refSummary({})));
 
 // --- recherche (objet / expéditeur / immat normalisée / n° facture / pièce), insensible casse+accents ---
-const mg4 = { id: 'AV-x', objet: 'FACTURE MG 4 / GT-818-LC /', from_email: 'carworldconsultingfrance@gmail.com', statut: 'confirme', dossier_ref: { plaque: 'GT818LC' }, pieces: [{ filename: 'Facture-TJMAX-CAR WORLD CONSULTING FRANCE-F-2026-627.pdf', attachmentId: 'A' }] };
+const mg4 = { id: 'AV-x', objet: 'FACTURE MG 4 / ZQ-298-QA /', from_email: 'garage.exemple.france@gmail.com', statut: 'confirme', dossier_ref: { plaque: 'ZQ298QA' }, pieces: [{ filename: 'Facture-TJMAX-CAR WORLD CONSULTING FRANCE-F-2026-627.pdf', attachmentId: 'A' }] };
 t('recherche vide → tout passe', A._match(mg4, ''));
-t('recherche plaque « GT818LC »', A._match(mg4, 'GT818LC'));
-t('recherche plaque « GT-818-LC » (tirets)', A._match(mg4, 'GT-818-LC'));
-t('recherche plaque « gt 818 lc » (espaces+minuscules)', A._match(mg4, 'gt 818 lc'));
+t('recherche plaque « ZQ298QA »', A._match(mg4, 'ZQ298QA'));
+t('recherche plaque « ZQ-298-QA » (tirets)', A._match(mg4, 'ZQ-298-QA'));
+t('recherche plaque « zq 298 qa » (espaces+minuscules)', A._match(mg4, 'zq 298 qa'));
 t('recherche n° facture « F-2026-627 »', A._match(mg4, 'F-2026-627'));
 t('recherche expéditeur « Car World »', A._match(mg4, 'car world'));
 t('recherche nom de pièce « 627 »', A._match(mg4, '627'));
@@ -150,7 +150,9 @@ const ROWS = [
 globalThis.window.FP.supabase = { from: () => ({ select: () => ({ or: () => ({ order: () => ({ limit: () => ({
   then: (onF) => { try { onF({ data: ROWS, error: null }); } catch (e) {} return { catch: () => {} }; }
 }) }) }) }) }) };
+let _filtres = 0; globalThis.window.FP.deLaSociete = (q) => { _filtres++; return q; };
 let _lp = null; A.loadPending((res) => { _lp = res; });
+t('loadPending : ne demande que les mails de la société de la page', _filtres === 1);
 t('loadPending : compteur = file en attente (3), exclut traités/ignorés', _lp && _lp.count === 3, _lp && _lp.count);
 t('loadPending : items ne contiennent que les « en attente »', _lp && _lp.items.every(A._estPending) && !_lp.items.some(x => x.id === 'b' || x.id === 'e'));
 t('loadPending : tri du plus récent au plus ancien (c=27 > d=25 > a=20)', _lp && _lp.items.map(x => x.id).join('') === 'cda', _lp && _lp.items.map(x => x.id).join(''));
@@ -169,7 +171,7 @@ t('avisAttachments : ignore les pièces sans attachmentId', A.avisAttachments({ 
 t('bouton amende multi → « Traiter les 2 amendes »', /Traiter les 2 amendes/.test(A.actionBtnLabel(mail2)), A.actionBtnLabel(mail2));
 const mail1 = Object.assign({}, mail2, { pieces: [{ filename: 'BRW_007450.pdf', attachmentId: 'P1' }] });
 t('bouton amende 1 PDF → « Scanner l’amende » (Nouvelle amende)', /Scanner l’amende/.test(A.actionBtnLabel(mail1)), A.actionBtnLabel(mail1));
-t('bouton amende déjà au dossier (n° d’avis) → « Ouvrir l’amende » (pas de doublon)', /Ouvrir l’amende/.test(A.actionBtnLabel(Object.assign({}, mail2, { dossier_ref: { numeroAvis: '2612744314620' } }))));
+t('bouton amende déjà au dossier (n° d’avis) → « Ouvrir l’amende » (pas de doublon)', /Ouvrir l’amende/.test(A.actionBtnLabel(Object.assign({}, mail2, { dossier_ref: { numeroAvis: '2610000000001' } }))));
 t('bouton amende sans PDF → « Ouvrir le dossier »', /Ouvrir le dossier/.test(A.actionBtnLabel({ domaine: 'amende', action: 'a_verifier', dossier_ref: {}, pieces: [] })));
 
 // --- MULTI-AVIS : avancement persistant (payload.avisProgress) + reprise ---
@@ -200,7 +202,7 @@ t('facture NON importée → bouton normal « Vérifier la facture »', /Vérifi
 t('PIECE_TYPES expose « Rapport d’expertise » (catégorie existante, pas une nouvelle)', A.PIECE_TYPES.some(x => x.v === 'expertise' && /expertise/i.test(x.label)));
 t('typeDePiece détecte l’expertise au nom de fichier', A.typeDePiece('Rapport-expertise-263059636.pdf') === 'expertise');
 t('typeDePiece détecte la facture', A.typeDePiece('Facture-CAR-WORLD-F-2026-626.pdf') === 'facture');
-const sinMulti = { id: 'AV-s1', message_id: 'ms1', from_email: 'ghaese@verspieren.com', objet: 'FF-304-GL N°AGH 30702538', recu_le: '2026-12-09T09:00:00Z', extrait: '', domaine: 'sinistre', action: 'sinistre_piece', statut: 'a_verifier', dossier_ref: { plaque: 'FF-304-GL' }, pieces: [
+const sinMulti = { id: 'AV-s1', message_id: 'ms1', from_email: 'gestion@courtier-exemple.fr', objet: 'ZB-975-LN N°AGH 10000002', recu_le: '2026-12-09T09:00:00Z', extrait: '', domaine: 'sinistre', action: 'sinistre_piece', statut: 'a_verifier', dossier_ref: { plaque: 'ZB-975-LN' }, pieces: [
   { attachmentId: 'S1', filename: '263059636_5666782.pdf' },
   { attachmentId: 'S2', filename: 'Facture-CAR-WORLD-F-2026-626.pdf' },
   { attachmentId: 'S3', filename: 'Dom-inferieurs-franchise.pdf' },
@@ -218,7 +220,7 @@ t('1 pièce → pas de multi-sélection', !/gav-pcm-sel/.test(A.detailHtml(sin1)
 t('sinistre traité → pas de multi-sélection', !/gav-pcm-sel/.test(A.detailHtml(Object.assign({}, sinMulti, { statut: 'applique' }))));
 
 // --- MULTI-factures (3 factures Car World dans un mail « facture ») ---
-const facMail3 = { id: 'FV-1', message_id: 'mF', from_email: 'carworld@gmail.com', objet: 'FACTURES', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { plaque: 'GA313PK' },
+const facMail3 = { id: 'FV-1', message_id: 'mF', from_email: 'carworld@gmail.com', objet: 'FACTURES', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { plaque: 'ZG188CB' },
   pieces: [{ filename: 'Facture-634.pdf', attachmentId: 'F634' }, { filename: 'Facture-635.pdf', attachmentId: 'F635' }, { filename: 'Facture-636.pdf', attachmentId: 'F636' }] };
 t('facAttachments : les 3 factures PDF', A.facAttachments(facMail3).length === 3 && A.facAttachments(facMail3)[0].attachmentId === 'F634');
 const fprg0 = A.facProgress(facMail3);
@@ -251,10 +253,10 @@ t('facture traitée → pas de multi-factures', !/data-facmulti/.test(A.detailHt
 // --- MULTI-SÉLECTION AMENDE (avis + justificatif) : composant commun, plus de « Importer celle-ci » ---
 t('amendePieceRole: justificatif détecté au nom', A.amendePieceRole('justificatif_reglement_avis_333.pdf') === 'justificatif');
 t('amendePieceRole: reçu détecté au nom', A.amendePieceRole('Page de confirmation.pdf') === 'justificatif');
-t('amendePieceRole: avis par défaut', A.amendePieceRole('3803865380_ACOE2.20261212.060200.pdf') === 'avis');
+t('amendePieceRole: avis par défaut', A.amendePieceRole('3000000003_ACOE2.20261212.060200.pdf') === 'avis');
 (function () {
   // Cas réel 15/12 : mail amende avec avis + justificatif, amende connue (n° d'avis).
-  const it = { id: 'AVm2', message_id: 'mm', from_email: 'mallaury.herembert@projectxparis.fr', objet: 'Re: [Votre démarche] Avis de contravention électronique', recu_le: '2026-12-15T16:01:00Z', extrait: 'avis + règlement', domaine: 'amende', action: 'a_verifier', statut: 'a_verifier', dossier_ref: { numeroAvis: '3803865380' }, pieces: [{ filename: '3803865380_ACOE2.20261212.060200.pdf', attachmentId: 'a1' }, { filename: 'justificatif_reglement_avis_33338038653801.pdf', attachmentId: 'a2' }] };
+  const it = { id: 'AVm2', message_id: 'mm', from_email: 'lea.exemple@societe-exemple.fr', objet: 'Re: [Votre démarche] Avis de contravention électronique', recu_le: '2026-12-15T16:01:00Z', extrait: 'avis + règlement', domaine: 'amende', action: 'a_verifier', statut: 'a_verifier', dossier_ref: { numeroAvis: '3000000003' }, pieces: [{ filename: '3000000003_ACOE2.20261212.060200.pdf', attachmentId: 'a1' }, { filename: 'justificatif_reglement_avis_33330000000031.pdf', attachmentId: 'a2' }] };
   const d = A.detailHtml(it);
   t('amende 2 pièces → bouton « Traiter les pièces sélectionnées (2) »', /Traiter les pièces sélectionnées \(2\)/.test(d) && /data-amendemulti="1"/.test(d));
   t('amende 2 pièces → cases à cocher + « Tout sélectionner » (plus « Importer celle-ci »)', /gav-pcm-sel/.test(d) && /Tout sélectionner/.test(d) && !/Importer celle-ci/.test(d));
@@ -270,7 +272,7 @@ t('amende traitée → pas de multi-sélection',
 // --- MULTI-pièces PRESTATAIRE (Total/DKV/Ulys) : bouton « Vérifier dans <presta> (N) », plus « Importer celle-ci » ---
 (function () {
   // Cas réel 15/12 : mail « Factures Total » avec 2 PDF Total Fleet (TF…FAC…_OC).
-  const it = { id: 'FT', message_id: 'mt', from_email: 'mallaury.herembert@projectxparis.fr', objet: 'Factures Total 30/11/2026', recu_le: '2026-12-15T14:59:00Z', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { fournisseur: 'TotalEnergies' }, pieces: [{ filename: 'TF87289510_20261130FAC004838_G6Q02795_OC.pdf', attachmentId: 't1' }, { filename: 'TF87289510_20261130FAC004838_K6186444_OC.pdf', attachmentId: 't2' }] };
+  const it = { id: 'FT', message_id: 'mt', from_email: 'lea.exemple@societe-exemple.fr', objet: 'Factures Total 30/11/2026', recu_le: '2026-12-15T14:59:00Z', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { fournisseur: 'TotalEnergies' }, pieces: [{ filename: 'TF10000001_20261130FAC004838_G1Q00001_OC.pdf', attachmentId: 't1' }, { filename: 'TF10000001_20261130FAC004838_K1000002_OC.pdf', attachmentId: 't2' }] };
   const d = A.detailHtml(it);
   t('facture prestataire 2 PDF → bouton « Vérifier dans TotalEnergies (2) »', /Vérifier dans TotalEnergies \(2\)/.test(d) && /data-facmulti="1"/.test(d), d.match(/gav-go[^<]*/));
   t('facture prestataire 2 PDF → cases à cocher + « Tout sélectionner » (plus « Importer celle-ci »)', /gav-pcm-sel/.test(d) && /Tout sélectionner/.test(d) && !/Importer celle-ci/.test(d));
@@ -278,7 +280,7 @@ t('amende traitée → pas de multi-sélection',
 })();
 // Facture prestataire à 1 seul PDF → parcours inchangé (pas de multi).
 t('facture prestataire 1 PDF → pas de multi (parcours dédié direct)',
-  !/data-facmulti/.test(A.detailHtml({ id: 'FT1', message_id: 'm', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { fournisseur: 'TotalEnergies' }, pieces: [{ filename: 'TF87289510_20261130FAC004838_G6Q02795_OC.pdf', attachmentId: 't1' }] })));
+  !/data-facmulti/.test(A.detailHtml({ id: 'FT1', message_id: 'm', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { fournisseur: 'TotalEnergies' }, pieces: [{ filename: 'TF10000001_20261130FAC004838_G1Q00001_OC.pdf', attachmentId: 't1' }] })));
 
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

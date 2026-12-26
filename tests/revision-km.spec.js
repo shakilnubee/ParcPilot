@@ -1,22 +1,14 @@
-// Km « à la dernière révision » repris de la facture-révision (consigne 14/12/2026, cas Kadjar GH-994-AR).
+// Km « à la dernière révision » repris de la facture-révision (consigne 14/12/2026, cas Kadjar ZK-900-SC).
 // Bug : à l'import d'une facture de révision, FP.applyFactureToVehicule mettait à jour la DATE et le km relevé
 // mais PAS settings.revisionKmRef → une vieille réf (138 400) restait prioritaire sur le km de la facture
 // (140 485) et faussait « dernière révision à X km » + « prochaine révision ». On teste la SOURCE UNIQUE
 // réellement utilisée en prod : FP.applyFactureToVehicule + FP.kmRevision + FP.derniereRevision.
 // LECTURE SEULE : page chargée en local (jeton factice), aucune donnée de prod touchée.
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/vehicules.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForFunction(() => window.FP && typeof FP.applyFactureToVehicule === 'function' && typeof FP.derniereRevision === 'function' && typeof FP.setRevisionKmRef === 'function', { timeout: 15000 });
 });
@@ -24,8 +16,8 @@ test.beforeEach(async ({ page }) => {
 test('① facture-révision avec km fiable → cale revisionKmRef sur le km de la facture (140 485, pas l\'ancien 138 400)', async ({ page }) => {
   const r = await page.evaluate(() => {
     const s = FP.settings.get(); s.revisionKmRef = Object.assign({}, s.revisionKmRef, { V1: 138400 }); s.revisionOverride = {}; FP.settings.save(s);
-    const v = { id: 'V1', immat: 'GH-994-AR', km: 147000, kmDernierReleve: 138400, derniereRevision: '2026-06-01' };
-    const fac = { id: 'F1', vehiculeImmat: 'GH994AR', date: '2026-12-13', km: 140485, type: 'entretien', description: 'Revision + pneus AV/AR' };
+    const v = { id: 'V1', immat: 'ZK-900-SC', km: 147000, kmDernierReleve: 138400, derniereRevision: '2026-06-01' };
+    const fac = { id: 'F1', vehiculeImmat: 'ZK900SC', date: '2026-12-13', km: 140485, type: 'entretien', description: 'Revision + pneus AV/AR' };
     FP.applyFactureToVehicule(fac, [v]);
     const kmRef = (FP.settings.get().revisionKmRef || {}).V1;
     const dr = FP.derniereRevision(v, [fac]);

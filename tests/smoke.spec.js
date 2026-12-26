@@ -4,19 +4,11 @@
 //   2) « [object Object] », « NaN » ou « undefined » VISIBLE dans le texte de la page (KPI cassé),
 //   3) (mobile) débordement horizontal du body (scroll latéral involontaire).
 //   4) l'élément clé de la page est absent (page blanche / JS mort).
-// LECTURE SEULE : pages servies en local (data.js + cache), aucune donnée de prod touchée.
+// LECTURE SEULE : pages servies en local avec la flotte FICTIVE (tests/fixtures/flotte-fictive.js) et la fausse base,
+// aucune donnée de prod touchée ni même contactée (cf. playwright.config.js).
 import { test, expect } from '@playwright/test';
-
-// Contournement du garde d'authentification (jeton factice : la page REND depuis data.js/cache ;
-// les appels Supabase échouent en silence, ce qui n'empêche pas de tester la santé du JS).
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
+import { flotteFictive } from './fixtures/flotte-fictive.js';
 
 // page → un sélecteur qui DOIT exister (présent dans le DOM, même replié) si la page est saine.
 // 'body' = on vérifie juste que la page se charge sans erreur (pour les écrans sans ancre évidente).
@@ -41,17 +33,17 @@ const PAGES = [
   ['/pages/renouvellements.html', 'body'],
   ['/pages/facturation.html', 'body'],
   ['/pages/scanner.html', 'body'],
+  ['/pages/rapport.html', 'body'],
+  ['/pages/espace-salarie.html', 'body'],
+  ['/mes-societes.html', '#ms-list'],
   ['/pages/parametres.html', 'body'],
   ['/pages/aide.html', 'body'],
   ['/pages/manuel.html', 'body'],
 ];
 
-// Bruits d'environnement à ignorer (hors-ligne / bac à sable), PAS de vrais bugs applicatifs.
-// Le harness tourne HORS-LIGNE avec un jeton factice → la couche Supabase échoue forcément
-// (JWT invalide, PGRST301, FP.db/FP.persist, loadAll…). Ces erreurs sont ATTENDUES ici et ne sont
-// PAS des bugs applicatifs : on les ignore, tout comme le bruit navigateur (vibrate, fonts, CORS…).
-// Un vrai bug JS se manifeste par un pageerror non filtré, ou un console.error hors de cette famille.
-const IGNORE = /Chart is not defined|localStorage|Failed to load resource|net::ERR|supabase|Failed to fetch|lucide|google|maps|jspdf|jsPDF|ResizeObserver|Permission|clipboard|AbortError|The play\(\) request|NotAllowedError|downloadable font|preload|CORS|Service ?Worker|sw\.js|manifest|JWT|PGRST|FP\.db|FP\.persist|enregistrement différé|loadAll|navigator\.vibrate|vibrate|chromestatus|user hasn't tapped/i;
+// Bruits du bac à sable à ignorer (internet coupé : polices, cartes ; mode hors ligne désactivé). Tout le reste est un bug :
+// la fausse base répond comme la vraie, une erreur de lecture ou d'enregistrement ici serait réelle.
+const IGNORE = /Failed to load resource|net::ERR_|ResizeObserver loop/;
 
 // Détection de valeurs cassées VISIBLES (jamais légitimes dans l'UI FR).
 // [object Object] = TOUJOURS un bug. NaN / undefined = token isolé seulement (évite les faux positifs).
@@ -80,7 +72,7 @@ for (const vp of VIEWPORTS) {
         page.on('pageerror', (e) => { if (!IGNORE.test(e.message)) jsErr.push('pageerror: ' + e.message); });
         page.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) jsErr.push('console.error: ' + m.text()); });
 
-        await page.addInitScript(AUTH);
+        await installerFausseBase(page.context(), { active: 'PXP', tables: { ...flotteFictive('PXP'), app_settings: [{ id: 'PXP', data: { societe: { nom: 'PXP' } } }] } });
         await page.goto(path, { waitUntil: 'commit', timeout: 25000 });
         await page.waitForTimeout(2800);
 
@@ -94,6 +86,13 @@ for (const vp of VIEWPORTS) {
         const txt = await page.evaluate(() => document.body ? document.body.innerText : '');
         const broken = scanBroken(txt);
         expect(broken, 'valeurs cassées visibles : ' + broken.join(', ')).toEqual([]);
+
+        // Toute fonction « FP.module.fonction( » écrite dans la page ou ses scripts existe vraiment (nom mal écrit, bloc effacé).
+        if (!vp.mobile) expect(await page.evaluate(async () => {
+          const textes = await Promise.all([...document.scripts].map((s) => (s.src ? (s.src.startsWith(location.origin) && !s.src.includes('/vendor/') ? fetch(s.src).then((r) => r.text()) : '') : s.textContent)));
+          const noms = new Set(textes.flatMap((t) => [...t.matchAll(/(?<![\w.])FP\.(\w+)\.(\w+)\(/g)].map((m) => m[1] + '.' + m[2])));
+          return [...noms].filter((n) => { const [a, b] = n.split('.'), o = window.FP && FP[a]; return o != null && typeof o[b] !== 'function'; });
+        }), 'fonctions inexistantes').toEqual([]);
 
         // 4) (mobile) pas de débordement horizontal du body
         if (vp.mobile) {

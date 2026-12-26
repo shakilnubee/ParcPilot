@@ -24,7 +24,7 @@ jobs:
           node-version: '20'
 
       # Un SEUL orchestrateur, ZÉRO dépendance (aucun npm install) :
-      #   - check-bugs (syntaxe JS + inline, cache ?v=/pp-build, liens, RGPD data.js, .min.js à jour)
+      #   - check-bugs (syntaxe JS + inline, cache ?v=/pp-build, liens, data.js vide, .min.js à jour)
       #   - test-calculs (helpers calc : estVendu/normImmat/échéances/assurance/TVS…)
       #   - TOUS les tests tests/unit/*.mjs, découverts par GLOB (pas de liste à maintenir ici).
       # ⚠️ Ajouter un fichier dans tests/unit/ suffit à le rendre bloquant — ne PLUS lister les tests ici.

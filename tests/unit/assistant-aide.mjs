@@ -51,7 +51,7 @@ AIDE.forEach(q => test('[aide] « ' + q + ' »', () => assert.equal(opOf(q), 'ai
 // 2) Questions de DONNÉES → surtout PAS 'aide' (elles gardent leur op chiffré).
 const DATA = [
   'combien de BYD', 'cb de byd', 'amendes de septembre', 'coût carburant en novembre',
-  'dernière facture de Total', 'coût des sinistres cette année', 'qui conduit GP-795-YL',
+  'dernière facture de Total', 'coût des sinistres cette année', 'qui conduit ZN-242-MK',
   'taille de la flotte', 'amendes à payer',
 ];
 console.log('=== 2) Questions de données → pas aide ===');

@@ -4,15 +4,15 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>Onboarding — Parc Pilot</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="assets/js/lucide.min.js?v=20261223i"></script>
-<script defer src="assets/js/import-template.js?v=20261223i"></script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261223i">
+<script defer src="assets/js/lucide.min.js?v=20261226a"></script>
+<script defer src="assets/js/import-template.js?v=20261226a"></script>
+<link rel="stylesheet" href="assets/css/styles.css?v=20261226a">
 <script>
 // Garde PROPRIÉTAIRE (JIS) — outil interne d'intégration client : seul l'e-mail du propriétaire peut ouvrir, même par URL.
 (function(){
@@ -811,10 +811,10 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
   (function fillFromDevis(){
     var params; try { params = new URLSearchParams(location.search); } catch(e){ params = null; }
     var wantMailTab = params && params.get('tab') === 'mail';
-    var raw = null; try { raw = localStorage.getItem('pp_devis_to_mail'); } catch(e){}
+    var raw = null; try { raw = sessionStorage.getItem('pp_devis_to_mail'); } catch(e){}
     if (raw){
       var d = null; try { d = JSON.parse(raw); } catch(e){}
-      try { localStorage.removeItem('pp_devis_to_mail'); } catch(e){}
+      try { sessionStorage.removeItem('pp_devis_to_mail'); } catch(e){}
       if (d){
         devisData = d;                                   // disponible pour TOUS les modèles (variables auto)
         state.cat = 'all'; renderCats(); renderModelOptions();
@@ -824,10 +824,10 @@ Parc Pilot — jis.nubee@gmail.com · 06 61 77 97 53</textarea>
       }
     }
     // Arrivée depuis Facturation → « Envoyer » : modèle « Envoi de facture » pré-rempli (n°, période, montant, destinataire).
-    var rawF = null; try { rawF = localStorage.getItem('pp_facture_to_mail'); } catch(e){}
+    var rawF = null; try { rawF = sessionStorage.getItem('pp_facture_to_mail'); } catch(e){}
     if (rawF){
       var f = null; try { f = JSON.parse(rawF); } catch(e){}
-      try { localStorage.removeItem('pp_facture_to_mail'); } catch(e){}
+      try { sessionStorage.removeItem('pp_facture_to_mail'); } catch(e){}
       if (f){
         window.__factData = f;                            // variables [Société]/[Période]/[N° facture]/[Montant]
         state.cat = 'all'; renderCats(); renderModelOptions();

@@ -4,16 +4,10 @@
 // applyInterventionToVehicule, carnetEntretien, derniereRevision) via le navigateur (app.js = IIFE).
 // LECTURE SEULE : page locale (jeton factice), aucune donnée de prod, écritures réseau avortées (optimiste).
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } }));
-    localStorage.setItem('fp_remember_me', '1'); localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/vehicules.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForFunction(() => window.FP && FP.interventions && typeof FP.applyInterventionToVehicule === 'function' && typeof FP.carnetEntretien === 'function', { timeout: 15000 });
 });
@@ -93,7 +87,7 @@ test('⑤ FP.entretienSeulModal écrit UNE intervention (pas de facture) et pré
     ov.querySelector('#es-travaux').value = 'Révision 80 000 km';
     ov.querySelector('#es-rev').checked = true;
     ov.querySelector('.es-ok').click();
-    await new Promise(r => setTimeout(r, 120));
+    for (let i = 0; i < 60 && document.getElementById('fp-entretien-modal'); i++) await new Promise(r => setTimeout(r, 50));
     return {
       vehPrefill: vehVal, nbInter: FP_DATA.interventions.length,
       nbFacturesApres: FP_DATA.factures.length, nbFacturesAvant,

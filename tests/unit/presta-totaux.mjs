@@ -37,7 +37,7 @@ const t = (n, f) => { try { f(); ok++; console.log('  ✅ ' + n); } catch (e) { 
 const DKV_STAT = [
   'Numéro de facture : 26/656641225/001',
   'Date de facturation : 08.12.2026',
-  'CARD NO.: 704310.0115104344 VEHICLE: SHAOHUI',
+  'CARD NO.: 704310.0100000044 VEHICLE: SHAOHUI',
   '01.12.2026 TOTALENERGIES PONTAULT-C 1321049 5069 23200 EURO 98 (SUPER PLUS) 0038 LTR 54,040 2,2659 1,8882 122,45 102,04 -0,54 1,84 103,34 0,00 103,34',
   'Relevé des sommes totales par type de prestation avec 0,00% TVA.',
   '» 1.549,75 1.291,46 -2,97 23,28 1.311,77 0,00 1.311,77',
@@ -65,7 +65,7 @@ t('DKV : repli grand total « Relevé des sommes » = Valeur totale HT (1 311,77
 // ─────────────────────────── Ulys ──────────────────────────
 const ULYS = [
   'ULYS PRO',
-  'Facture n° MK02654543',
+  'Facture n° MK01000001',
   'Émise le 01/12/2026',
   "Facture de novembre 2026",
   'Répartition TVA Base HT Taux Montant TVA',

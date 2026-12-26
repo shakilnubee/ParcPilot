@@ -55,8 +55,8 @@ test('genre inconnu → taxé mais categorieAVerifier', () => {
 });
 
 console.log('\nTVS — PRORATA TEMPORIS (période de détention dans l\'année)');
-const AN = FP.TVS_ANNEE; // 2026
-test('Tucson HL-724-CD : co2=126 → barème plein 613 €', () => {
+const AN = FP.TVS_ANNEE = 2026; // montants attendus = barème 2026, quelle que soit la date du jour
+test('Tucson ZZ-124-PJ : co2=126 → barème plein 613 €', () => {
   const r = FP.tvsDetail({ categorie: 'SUV', marque: 'Hyundai', carburant: 'Essence / Hybride', co2: 126 });
   assert.equal(r.co2, 483);          // tvsCo2(126)
   assert.equal(r.polluant, 130);     // essence/hybride récent
@@ -133,14 +133,14 @@ test('VP achat 42 000 € / CO2 138 → annuel 8 400, non déductible 4 740/an',
 });
 test('VU achat 50 310 € → AUCUN plafond, intégralement déductible (non déd. = 0)', () => {
   FP.estLeasing = () => false; FP.leasingCoutContrat = () => null;
-  const a = FP.amortissement({ immat: 'GA-313-PK', valeurAchat: 50310, co2: 234, categorie: 'Utilitaire' });
+  const a = FP.amortissement({ immat: 'ZG-188-CB', valeurAchat: 50310, co2: 234, categorie: 'Utilitaire' });
   assert.equal(a.mode, 'achat'); assert.equal(a.genre, 'VU');
   assert.equal(a.plafond, null); assert.equal(a.nonDeductibleAnnuel, 0);
   assert.ok(near(a.annuel, 50310 / 5));
 });
 test('Moto achat 18 000 € → AUCUN plafond (non déd. = 0)', () => {
   FP.estLeasing = () => false; FP.leasingCoutContrat = () => null;
-  const a = FP.amortissement({ immat: 'GZ-103-JN', valeurAchat: 18000, co2: 151, categorie: 'Citadine', marque: 'Ducati' });
+  const a = FP.amortissement({ immat: 'ZT-341-QD', valeurAchat: 18000, co2: 151, categorie: 'Citadine', marque: 'Ducati' });
   assert.equal(a.genre, 'moto'); assert.equal(a.nonDeductibleAnnuel, 0);
 });
 test('Achat prix inconnu → base null + raison', () => {

@@ -16,7 +16,7 @@ function initStub() {
   try { localStorage.setItem('fp_societe', 'PXP'); } catch (e) {}
 }
 
-const SAMPLE = { prenom: 'Akram Bourhila', immatriculation: 'FT-338-AJ', montant: 45, numeroAvis: '3872946360', date: '2026-07-01', heure: '09h30' };
+const SAMPLE = { prenom: 'Akram Bourhila', immatriculation: 'ZE-352-GS', montant: 45, numeroAvis: '3000000001', date: '2026-07-01', heure: '09h30' };
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/login.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset=utf-8><title>am</title><body>' }));
@@ -34,30 +34,30 @@ test('objets séparés par type (défauts)', async ({ page }) => {
     relance: FP.renderMailAmende('relance', a, {}).subject,
     relanceDesignation: FP.renderMailAmende('relanceDesignation', a, {}).subject,
   }), SAMPLE);
-  expect(r.paiement).toBe('CONTRAVENTION 3872946360');
-  expect(r.designation).toBe('ATTENTION — NE PAS PAYER | Contravention n° 3872946360 — Confirmation du conducteur');
-  expect(r.relance).toBe('Re: CONTRAVENTION 3872946360');              // relance de paiement
-  expect(r.relanceDesignation).toBe('Re: ATTENTION — NE PAS PAYER | Contravention n° 3872946360 — Confirmation du conducteur');
+  expect(r.paiement).toBe('CONTRAVENTION 3000000001');
+  expect(r.designation).toBe('ATTENTION — NE PAS PAYER | Contravention n° 3000000001 — Confirmation du conducteur');
+  expect(r.relance).toBe('Re: CONTRAVENTION 3000000001');              // relance de paiement
+  expect(r.relanceDesignation).toBe('Re: ATTENTION — NE PAS PAYER | Contravention n° 3000000001 — Confirmation du conducteur');
 });
 
 test('désignation : « ne pas payer » + question oui/non + avis/plaque/date, SANS montant', async ({ page }) => {
   const r = await page.evaluate((a) => { const m = FP.renderMailAmende('designation', a, {}); return { html: m.html, text: m.text }; }, SAMPLE);
   // Contenu : avertissement en haut, question précise, deux réponses, permis, gestionnaire, avis joint pour info.
   expect(r.text).toContain('Ne paie pas cet avis');
-  expect(r.text).toContain("conduisais le véhicule FT-338-AJ au moment de l'infraction");
+  expect(r.text).toContain("conduisais le véhicule ZE-352-GS au moment de l'infraction");
   expect(r.text).toContain('Oui, je conduisais');
   expect(r.text).toContain('Non, je ne conduisais pas');
   expect(r.text).toContain('permis');
   expect(r.text).toContain("gestionnaire s'occupe de la désignation");
   expect(r.text).toContain('joint à ce mail pour information');
   // Avis + plaque + date de l'infraction visibles.
-  expect(r.text).toContain('3872946360');
-  expect(r.text).toContain('FT-338-AJ');
+  expect(r.text).toContain('3000000001');
+  expect(r.text).toContain('ZE-352-GS');
   expect(r.text).toContain('Infraction le');
   // CARTE : pas de montant mis en avant (le libellé « Montant » n'apparaît que si un montant est passé).
   expect(r.html).not.toContain('Montant');
   // Le n° d'avis reste visible dans la carte.
-  expect(r.html).toContain('3872946360');
+  expect(r.html).toContain('3000000001');
 });
 
 test('paiement garde le montant ; relance de paiement aussi', async ({ page }) => {
@@ -90,8 +90,8 @@ test('objets de PAIEMENT et de RELANCE de paiement préservent une perso existan
     FP.societeProfil = prev;
     return out;
   }, SAMPLE);
-  expect(r.paiement).toBe('PV 3872946360 — FT-338-AJ');          // perso reprise pour le paiement
-  expect(r.relance).toBe('Re: PV 3872946360 — FT-338-AJ');       // ET pour la relance de paiement (repli)
+  expect(r.paiement).toBe('PV 3000000001 — ZE-352-GS');          // perso reprise pour le paiement
+  expect(r.relance).toBe('Re: PV 3000000001 — ZE-352-GS');       // ET pour la relance de paiement (repli)
   expect(r.designation).toContain('NE PAS PAYER');               // la désignation garde son objet d'avertissement
 });
 

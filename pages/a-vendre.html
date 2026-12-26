@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Achat & vente — Parc Pilot</title>
@@ -21,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; }
   /* Pipeline « À vendre » = 5 étapes fixes (… → Vendu) : toujours sur UNE ligne, dans l'ordre, pour que la
@@ -77,19 +130,6 @@
   .ach-info { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; border-radius: .6rem; padding: .7rem .9rem; font-size: .82rem; margin-bottom: 1rem; }
   body.fp-dark .ach-info { background: rgba(217,119,6,.15); color: #fde68a; border-color: rgba(217,119,6,.4); }
 </style>
-<script>
-(function(){
-  // Si "Se souvenir de moi" décoché ET nouvelle session browser : on nettoie le token
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  // Bloque l'affichage si pas connecté
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -138,15 +178,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -336,30 +376,11 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
 <script>
   lucide.createIcons();
-  FP.loadVehicleOverrides();
 
   const data = window.FP_DATA;
   const $ = (id) => document.getElementById(id);
@@ -455,9 +476,9 @@
 
   // QR de l'annonce de vente (lien portail + « &vue=vente ») : photo sur chaque carte ;
   // au survol → ouvrir l'annonce ou copier le lien. Même source QR que la fiche véhicule (FP.qr).
-  const _qrvCache = {}; // id → venteLink (évite de rappeler dataFor à chaque re-render)
+  const _qrvCache = {}; // id → lien de l'annonce (promesse) : un seul jeton demandé par véhicule, même si la page se redessine pendant
   async function renderVenteQRs() {
-    if (!(window.FP && FP.qr)) return;
+    if (!FP.baseLue()) return;   // le jeton du QR est créé au besoin : jamais depuis une copie locale
     const slots = document.querySelectorAll('.qr-vente[data-qrv]:not([data-done])');
     if (!slots.length) return;
     let okLib = !!window.qrcode;
@@ -467,11 +488,8 @@
       if (slot.dataset.done) continue;
       const v = data.vehicules.find(x => x.id === slot.dataset.qrv);
       if (!v) continue;
-      let venteLink = _qrvCache[v.id] || '';
-      if (!venteLink) {
-        try { const qd = await FP.qr.dataFor(v); if (qd && qd.url) venteLink = qd.url + '&vue=vente'; } catch (e) {}
-        if (venteLink) _qrvCache[v.id] = venteLink;
-      }
+      const venteLink = await (_qrvCache[v.id] = _qrvCache[v.id] || FP.qr.dataFor(v).then(qd => (qd && qd.url) ? qd.url + '&vue=vente' : '', () => ''));
+      if (!venteLink) delete _qrvCache[v.id];
       if (slot.dataset.done) continue; // re-render pendant l'await → ce slot est périmé
       if (!venteLink) { slot.style.display = 'none'; continue; }
       slot.dataset.done = '1';
@@ -528,22 +546,8 @@
       else if (estVendu(v)) { v.statut = 'à vendre'; patch.statut = 'à vendre'; }
     }
     v[field] = value;
-    // Sauvegarde locale (toujours) + Supabase champ par champ (si dispo), sans écraser le reste
-    FP.saveVehicleOverride(id, patch);
-    if (window.FP && FP.db && FP.supabase) {
-      let ok = true;
-      for (const [k, val] of Object.entries(patch)) {
-        try {
-          const res = await FP.db.update('vehicules', id, { [k]: val }); if (res && res.error) throw res.error;
-          // ⚠️ SUCCÈS → retirer l'override LOCAL de ce champ (comme persistVehFields, vehicules.html).
-          // Sinon l'override figé persiste et FP.autoSyncOverrides le re-pousse au prochain data-ready,
-          // ÉCRASANT une modif faite entre-temps sur un autre poste (perte de la valeur de l'autre poste).
-          if (FP.removeVehicleOverride) FP.removeVehicleOverride(id, k);
-        } catch (err) { ok = false; console.warn('[a-vendre persist]', k, err); if (window.FP && FP.notifyError) FP.notifyError('Modif. à l’écran mais échec serveur — réessaie.'); }
-      }
-      // Rafraîchit le cache local tout de suite (pas de flash de statut périmé en changeant d'onglet).
-      if (ok) { try { FP.refreshDataCache && FP.refreshDataCache(); } catch (e) {} }
-    }
+    // Seulement les champs changés, par la file durable (échec visible, renvoyé tout seul).
+    await FP.persist.update('vehicules', id, patch);
     renderKPIs();
     renderPipeline();
   });
@@ -579,6 +583,7 @@
   // ⚡ PERF « coquille d'abord » : rendus lourds (KPIs, pipeline) après le 1er affichage.
   (window.FP && FP.afterPaint ? FP.afterPaint : function(f){f();})(function(){ try{renderKPIs();}catch(e){} try{renderPipeline();}catch(e){} });
   document.addEventListener('fp:data-ready', () => { renderKPIs(); renderPipeline(); });
+  FP.quandBaseLue(renderVenteQRs);
 
   // Demandes d'achat reçues (formulaire acheteur rempli) → accès DIRECT depuis la carte du véhicule.
   // On charge les soumissions (table offres_achat) et on re-rend : chaque carte dont un véhicule a reçu
@@ -686,7 +691,7 @@
   // Aucune catégorie « une seule » : une ou plusieurs factures définitives, plusieurs virements/acomptes possibles.
   const ACHAT_DOC_SINGLE = new Set();
   const FIN_LABEL = { comptant: 'Comptant', credit: 'Crédit', loa: 'LOA', lld: 'LLD' };
-  let _achats = [], _achatsArchived = [], _achatLoaded = false, _achatEditId = null, _achatTableMissing = false, _achatArchOpen = false;
+  let _achats = [], _achatsArchived = [], _achatLoaded = false, _achatEditId = null, _achatAvant = null, _achatTableMissing = false, _achatArchOpen = false;
 
   const achEsc = (s) => (FP.esc ? FP.esc(s) : String(s == null ? '' : s));
   const achStatutOf = (d) => { const k = String(d.statut || 'projet'); return ACHAT_LABEL[k] ? k : 'projet'; };
@@ -1039,7 +1044,8 @@
     function openDetail(id){
       const oa = OA(); if (!oa) return;
       if (oa._submissions == null) { oa.load().then(() => openDetail(id)).catch(() => {}); return; }
-      const s = (oa._submissions || []).find(x => x && x.id === id); if (!s) return;
+      const s = (oa._submissions || []).find(x => x && x.id === id);
+      if (!s) { FP.notifyError('Demande introuvable dans « ' + FP.activeSociete() + ' » : elle a été supprimée ou appartient à une autre société.'); return; }
       const a = s.acheteur || {};
       const old = document.getElementById('arch-detail-ov'); if (old) old.remove();
       const rows = [];
@@ -1221,6 +1227,7 @@
     _achatEditId = d ? d.id : null;
     $('achat-modal-title').textContent = d ? 'Modifier le dossier d\'achat' : 'Nouveau dossier d\'achat';
     Object.entries(ACH_FIELDS).forEach(([k, id]) => { const el = $(id); if (el) el.value = d && d[k] != null ? d[k] : ''; });
+    _achatAvant = lireAchat();
     const err = $('achat-modal-err'); if (err) { err.style.display = 'none'; err.hidden = true; }
     try { if (_achScan && _achScan.setStatus) _achScan.setStatus(''); } catch (e) {}
     $('achat-modal').style.display = 'flex';
@@ -1285,34 +1292,31 @@
     });
   }
 
-  $('achat-save').addEventListener('click', async () => {
-    if (!(window.FP && FP.db && FP.db.insert)) return;
+  function lireAchat() {
     const val = (id) => { const el = $(id); return el ? el.value.trim() : ''; };
     const num = (id) => { const v = val(id); return v === '' ? null : (Number(v.replace(',', '.')) || null); };
-    const rec = {
+    return {
       marque: val('ach-marque'), modele: val('ach-modele'), version: val('ach-version'), motorisation: val('ach-motorisation'),
       fournisseur: val('ach-fournisseur'), modeFinancement: val('ach-financement'),
       prixHt: num('ach-prixht'), prixTtc: num('ach-prixttc'), acomptePrevu: num('ach-acompteprevu'), acomptePaye: num('ach-acomptepaye'),
       dateCommande: val('ach-datecommande') || null, dateLivraisonPrevue: val('ach-datelivprevue') || null,
       immat: val('ach-immat'), notes: val('ach-notes'),
     };
+  }
+  $('achat-save').addEventListener('click', async () => {
+    const rec = lireAchat();
     if (!rec.marque && !rec.modele && !rec.fournisseur) { const err = $('achat-modal-err'); if (err) { err.hidden = false; err.style.display = 'block'; err.textContent = 'Renseigne au moins la marque, le modèle ou le fournisseur.'; } return; }
-    // Société de rattachement (colonne NOT NULL de dossiers_achat) — MÊME source que le filtre d'affichage
-    // et la policy RLS : FP.activeSociete(). stampSociete() de FP.db n'étiquette PAS quand on est sur « PXP »
-    // → il faut l'ajouter explicitement ici (sinon insert sans société → viole la contrainte NOT NULL).
-    let _soc = ''; try { _soc = (FP.activeSociete && FP.activeSociete()) || ''; } catch (e) {}
-    if (_soc === '__all__') { const err = $('achat-modal-err'); if (err) { err.hidden = false; err.style.display = 'block'; err.textContent = 'Sélectionne d\'abord une société précise (menu société en haut) — impossible d\'enregistrer en vue « Toutes sociétés ».'; } return; }
-    if (!_soc) { const err = $('achat-modal-err'); if (err) { err.hidden = false; err.style.display = 'block'; err.textContent = 'Société introuvable — reconnecte-toi puis réessaie.'; } return; }
     // Anti-doublon centralisé (règle : tout nouveau point d'ajout passe par FP.dupe). Uniquement à la CRÉATION.
     if (!_achatEditId && FP.dupe && FP.dupe.confirmAdd) { const okDup = await FP.dupe.confirmAdd('dossiers_achat', rec, _achats); if (!okDup) return; }
     const btn = $('achat-save'); btn.disabled = true;
     try {
       if (_achatEditId) {
-        const res = await FP.db.update('dossiers_achat', _achatEditId, rec); if (res && res.error) throw res.error;
-        const d = _achats.find(x => x.id === _achatEditId); if (d) Object.assign(d, rec);
+        // Seuls les champs changés ici partent : un autre appareil a pu modifier le reste depuis l'ouverture.
+        const champs = Object.fromEntries(Object.entries(rec).filter(([k, v]) => v !== _achatAvant[k]));
+        if (Object.keys(champs).length) { const res = await FP.db.update('dossiers_achat', _achatEditId, champs); if (res && res.error) throw res.error; }
+        const d = _achats.find(x => x.id === _achatEditId); if (d) Object.assign(d, champs);
       } else {
-        const id = 'ACH-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const row = Object.assign({ id: id, statut: 'projet', societe: _soc }, rec);
+        const row = Object.assign({ id: FP.nouvelId('ACH'), statut: 'projet' }, rec);
         const res = await FP.db.insert('dossiers_achat', row); if (res && res.error) throw res.error;
         _achats.push(row);
       }
@@ -1378,7 +1382,7 @@
       }
       const ok = FP.confirm ? await FP.confirm('Créer le véhicule dans la flotte à partir de ce dossier d\'achat ?\n(Tu pourras compléter sa fiche ensuite.)') : confirm('Créer le véhicule dans la flotte ?');
       if (!ok) return;
-      const id = 'V-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const id = FP.nouvelId('V');
       const newV = { id: id, immat: immat, marque: d.marque || '', modele: d.modele || '', version: d.version || '', carburant: d.motorisation || '', vin: d.vin || '', valeurAchat: (d.prixTtc != null ? d.prixTtc : d.prixHt) || null, statut: 'actif', km: 0, groupes: ['non-classe'] };
       try {
         const res = await FP.db.insert('vehicules', newV); if (res && res.error) throw res.error;

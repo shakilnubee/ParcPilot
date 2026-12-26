@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
 test('RDV garage : Lieu + note AVANT la formule de fin (cas carrosserie de la capture)', async ({ page }) => {
   const msg = await page.evaluate(() => FP.composerMsgConducteur(
     FP.MAIL_DEFAUT.rdvgarage,
-    { prenom: 'Ilhem', immat: 'HL-832-TL', motif: 'Carrosserie', date: '14 déc. 2026' },
+    { prenom: 'Ilhem', immat: 'ZZ-216-ZE', motif: 'Carrosserie', date: '14 déc. 2026' },
     { infos: ['Lieu : RDV au siège'], note: 'Ilhem, si tu peux venir entre 9h et 9h30 au HQ.', avecFin: true }
   ));
   const iMotif = msg.indexOf('Motif : Carrosserie');

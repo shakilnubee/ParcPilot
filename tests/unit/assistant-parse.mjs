@@ -20,12 +20,12 @@ const NOW = new Date(2026, 11, 18);            // 18 déc. 2026 (mois 11 = déce
 const norm = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const normImmat = (p) => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const VEH = [
-  { id: 'b1', immat: 'AA-001-AA', marque: 'BYD', modele: 'Seal', statut: 'actif', chauffeur: 'Charles LENNON' },
+  { id: 'b1', immat: 'AA-001-AA', marque: 'BYD', modele: 'Seal', statut: 'actif', chauffeur: 'Charles FAVREAU' },
   { id: 'b2', immat: 'AA-002-AA', marque: 'BYD', modele: 'Atto 3', statut: 'actif', chauffeur: 'Akram BEN' },
   { id: 'b3', immat: 'AA-003-AA', marque: 'BYD', modele: 'Dolphin', statut: 'actif', chauffeur: '' },
   { id: 'b4', immat: 'AA-004-AA', marque: 'BYD', modele: 'Han', statut: 'vendu', chauffeur: '' },
-  { id: 't1', immat: 'TE-001-SL', marque: 'Tesla', modele: '3', statut: 'actif', chauffeur: 'Mickaël DROUX' },
-  { id: 'r1', immat: 'GP-795-YL', marque: 'Renault', modele: 'Clio', statut: 'actif', chauffeur: 'Charles LENNON', prochainCT: '2026-12-28' },
+  { id: 't1', immat: 'ZZ-519-GW', marque: 'Tesla', modele: '3', statut: 'actif', chauffeur: 'Mickaël MORVAN' },
+  { id: 'r1', immat: 'ZN-242-MK', marque: 'Renault', modele: 'Clio', statut: 'actif', chauffeur: 'Charles FAVREAU', prochainCT: '2026-12-28' },
 ];
 const AM = [
   { id: 'a1', prenom: 'Charles', montant: 45, statut: 'à payer', date: '2026-09-10' },
@@ -35,7 +35,7 @@ const AM = [
   { id: 'a5', prenom: 'Mickaël', montant: 35, statut: 'payée', date: '2026-10-15' },
 ];
 const FAC = [
-  { id: 'f1', date: '2026-12-05', type: 'carburant', montantTTC: 820, fournisseur: 'TotalEnergies', numeroFacture: 'MK026', vehiculeImmat: 'GP795YL' },
+  { id: 'f1', date: '2026-12-05', type: 'carburant', montantTTC: 820, fournisseur: 'TotalEnergies', numeroFacture: 'MK026', vehiculeImmat: 'ZN242MK' },
   { id: 'f2', date: '2026-12-12', type: 'carburant', montantTTC: 310, fournisseur: 'DKV' },
   { id: 'f3', date: '2026-11-30', type: 'carburant', montantTTC: 1734.36, fournisseur: 'TotalEnergies', numeroFacture: 'MF028' },
   { id: 'f4', date: '2026-12-09', type: 'entretien', montantTTC: 240, fournisseur: 'EUROMASTER' },
@@ -116,14 +116,14 @@ sameOp('sinistres_cout', ['coût des sinistres cette année', 'cb de sinistres',
 sameOp('assurance_prime', ['prime d\'assurance annuelle', 'combien coute l\'assurance de la flotte', 'cout assurance', 'prime assurance']);
 sameOp('derniere_facture', ['dernière facture de Total', 'c quoi le montant de la derniere facture total', 'derniere facture dkv', 'la derniere facture ulys']);
 sameOp('depense_fournisseur', ['combien dépensé chez DKV cette année', 'cb depense chez total ce mois', 'montant depense chez ulys']);
-sameOp('qui_conduit', ['qui conduit le GP-795-YL', 'qui conduit la GP-795-YL ?', 'conducteur du GP795YL', 'qui a le GP-795-YL']);
-sameOp('cout_vehicule', ['coût du GP-795-YL', 'combien coute le GP795YL', 'tco du GP-795-YL', 'depense du GP-795-YL']);
+sameOp('qui_conduit', ['qui conduit le ZN-242-MK', 'qui conduit la ZN-242-MK ?', 'conducteur du ZN242MK', 'qui a le ZN-242-MK']);
+sameOp('cout_vehicule', ['coût du ZN-242-MK', 'combien coute le ZN242MK', 'tco du ZN-242-MK', 'depense du ZN-242-MK']);
 
 console.log('=== 2) EXTRACTION D\'ENTITÉS ===');
 test('marque extraite', () => assert.equal(planOf('combien de byd').marque, 'byd'));
 test('fournisseur sans « de »', () => assert.equal(planOf('montant de la derniere facture total').fournisseur, 'total'));
 test('fournisseur dkv', () => assert.equal(planOf('depense chez dkv cette annee').fournisseur, 'dkv'));
-test('plaque extraite (minuscule/collée)', () => assert.equal(planOf('qui conduit gp795yl') && planOf('qui conduit gp795yl').op, 'qui_conduit'));
+test('plaque extraite (minuscule/collée)', () => assert.equal(planOf('qui conduit zn242mk') && planOf('qui conduit zn242mk').op, 'qui_conduit'));
 test('statut à payer', () => assert.equal(planOf('amendes a payer').op, 'amendes_apayer'));
 test('statut payée', () => assert.equal(planOf('amendes payees').statut, 'payee'));
 test('période septembre', () => assert.equal(planOf('amendes en septembre').periode.label, 'septembre 2026'));
@@ -153,8 +153,8 @@ test('dépense Total cette année = 2554,36 (820+1734,36)', () => { const a = ru
 test('dernière facture Total = 820 € (05 déc, la + récente)', () => { const a = run('derniere facture de total'); assert.ok(/820/.test(a.v), 'v=' + a.v); });
 test('sinistres = 1 · 500 €', () => { const a = run('cout des sinistres cette annee'); assert.ok(/\b1\b/.test(a.v) && /500/.test(a.v), 'v=' + a.v); });
 test('assurance = 1200 €', () => { const a = run('prime assurance'); assert.ok(/1\s?200/.test(a.v.replace(/\u202f|\u00a0/g, ' ')), 'v=' + a.v); });
-test('coût véhicule GP-795-YL = 3200 €', () => { const a = run('cout du GP-795-YL'); assert.ok(/3\s?200/.test(a.v.replace(/\u202f|\u00a0/g, ' ')), 'v=' + a.v); });
-test('qui conduit GP-795-YL = Charles', () => { const a = run('qui conduit le GP-795-YL'); assert.ok(/Charles/.test(a.v), 'v=' + a.v); });
+test('coût véhicule ZN-242-MK = 3200 €', () => { const a = run('cout du ZN-242-MK'); assert.ok(/3\s?200/.test(a.v.replace(/\u202f|\u00a0/g, ' ')), 'v=' + a.v); });
+test('qui conduit ZN-242-MK = Charles', () => { const a = run('qui conduit le ZN-242-MK'); assert.ok(/Charles/.test(a.v), 'v=' + a.v); });
 test('véhicule introuvable → message clair', () => { const a = run('cout du ZZ-999-ZZ'); assert.ok(/introuvable|aucun/i.test(a.v), 'v=' + a.v); });
 
 console.log('=== 1bis) COMPRÉHENSION ÉTENDUE : fautes, abréviations, familier, synonymes (tous modules) ===');
@@ -207,8 +207,8 @@ sameOp('sinistres_cout', ['sinistres', 'cout sinistre', 'cb de sinistre', 'cout 
 sameOp('assurance_prime', ['assurance', 'prime assurance', 'cout de lassurance', 'combien coute lassurance', 'prime annuelle dassurance']);
 sameOp('derniere_facture', ['derniere facture total', 'derniere facture de dkv', 'facture la plus recente de total', 'derniere facture ulys', 'recente facture total']);
 sameOp('depense_fournisseur', ['depense chez total', 'cb depense chez dkv', 'combien chez ulys cette annee', 'montant facture chez total', 'depenses chez dkv ce mois']);
-sameOp('qui_conduit', ['qui conduit le GP-795-YL', 'qui a le GP795YL', 'conducteur du GP-795-YL', 'qui roule avec le GP-795-YL', 'a qui est affecte le GP795YL']);
-sameOp('cout_vehicule', ['cout du GP-795-YL', 'tco GP795YL', 'combien coute le GP-795-YL', 'budget du GP795YL', 'cout du gp-795-yl']);
+sameOp('qui_conduit', ['qui conduit le ZN-242-MK', 'qui a le ZN242MK', 'conducteur du ZN-242-MK', 'qui roule avec le ZN-242-MK', 'a qui est affecte le ZN242MK']);
+sameOp('cout_vehicule', ['cout du ZN-242-MK', 'tco ZN242MK', 'combien coute le ZN-242-MK', 'budget du ZN242MK', 'cout du zn-242-mk']);
 
 console.log('=== 2bis) EXTRACTION D\'ENTITÉS (étendue) ===');
 test('marque tesla', () => assert.equal(planOf('cb de tesla').marque, 'tesla'));
@@ -216,8 +216,8 @@ test('marque renault', () => assert.equal(planOf('nos renault').marque, 'renault
 test('fournisseur total (facture)', () => assert.equal(planOf('derniere facture total').fournisseur, 'total'));
 test('fournisseur ulys', () => assert.equal(planOf('depense chez ulys cette annee').fournisseur, 'ulys'));
 test('« total » adverbe ≠ fournisseur', () => assert.ok(!planOf('cout total de la flotte').fournisseur));
-test('plaque collée minuscule', () => assert.equal(planOf('qui conduit gp795yl').plaque, 'GP795YL'));
-test('plaque avec tirets', () => assert.equal(normImmat(planOf('qui conduit le GP-795-YL').plaque), 'GP795YL'));
+test('plaque collée minuscule', () => assert.equal(planOf('qui conduit zn242mk').plaque, 'ZN242MK'));
+test('plaque avec tirets', () => assert.equal(normImmat(planOf('qui conduit le ZN-242-MK').plaque), 'ZN242MK'));
 test('statut apayer explicite', () => assert.equal(A._statutAmende(A._norm('amendes a payer')), 'apayer'));
 test('statut payee', () => assert.equal(A._statutAmende(A._norm('amendes payees')), 'payee'));
 test('statut recues', () => assert.equal(A._statutAmende(A._norm('amendes recues')), 'recues'));

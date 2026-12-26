@@ -98,8 +98,8 @@ test('facture sans PDF (exploitation) → avertissement ; achat sans PDF → ign
 
 test('détail prestataire ↔ global : écart significatif → avertissement', () => {
   const res = controles(
-    [{ id: 'U', numeroFacture: 'MK02654543', type: 'ulys', montantTTC: 2181.99, montantHT: 1821.79, montantTVA: 360.20, fileId: 'https://x/u.pdf' }],
-    { txByNum: { mk02654543: 2000.00 } } // détail reconstruit = 2000 → écart ~182
+    [{ id: 'U', numeroFacture: 'MK01000001', type: 'ulys', montantTTC: 2181.99, montantHT: 1821.79, montantTVA: 360.20, fileId: 'https://x/u.pdf' }],
+    { txByNum: { mk01000001: 2000.00 } } // détail reconstruit = 2000 → écart ~182
   );
   const d = byCode(res, 'detail-global');
   assert.equal(d.length, 1);
@@ -108,8 +108,8 @@ test('détail prestataire ↔ global : écart significatif → avertissement', (
 
 test('détail prestataire ↔ global : égal (à l’arrondi) → rien', () => {
   const res = controles(
-    [{ id: 'U', numeroFacture: 'MK02654543', type: 'ulys', montantTTC: 2181.99, fileId: 'https://x/u.pdf' }],
-    { txByNum: { mk02654543: 2181.99 } }
+    [{ id: 'U', numeroFacture: 'MK01000001', type: 'ulys', montantTTC: 2181.99, fileId: 'https://x/u.pdf' }],
+    { txByNum: { mk01000001: 2181.99 } }
   );
   assert.equal(byCode(res, 'detail-global').length, 0);
 });

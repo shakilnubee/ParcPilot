@@ -1,17 +1,5 @@
 // Parc Pilot — helpers JS partagés
 
-// Multi-société : si l'utilisateur connecté est un CLIENT (non super-admin), on le verrouille sur
-// SA société AVANT tout (clé de cache, filtres, étiquetage des saisies). On lit le profil mis en
-// cache au précédent chargement (le serveur le rafraîchit ensuite via supabase-client.js).
-(function lockTenant(){
-  try {
-    const p = JSON.parse(localStorage.getItem('fp_profile') || 'null');
-    // is_admin !== true (et pas seulement === false) : un profil is_admin NULL/absent = NON-CEO → verrouillé
-    // sur sa société. Seul le CEO confirmé (is_admin === true) reste libre de basculer de société.
-    if (p && p.is_admin !== true && p.societe) localStorage.setItem('fp_societe', p.societe);
-  } catch (e) {}
-})();
-
 // MENU DE GAUCHE STABLE d'une page à l'autre. Le script inline de chaque page
 // (scripts/sidebar-prerender.inline.js) affiche, AVANT le 1er rendu, la dernière version du menu
 // construite ici (localStorage « fp_nav_snap ») et garde le HTML d'origine dans window.__fpNavOrig.
@@ -30,40 +18,8 @@ document.addEventListener('DOMContentLoaded', () => {
   } catch (e) {}
 });
 
-// Affichage instantané sans "flash" de chiffres : on ré-hydrate FP_DATA avec la
-// dernière copie live mise en cache (écrite après chaque chargement Supabase),
-// au lieu des données figées de data.js. Supabase rafraîchit juste après.
-// (app.js s'exécute après data.js et avant que les pages lisent window.FP_DATA)
-// ⚠️ La clé est VERSIONNÉE (…_v3). Un ancien cache périmé d'une session précédente
-// écraserait sinon le data.js (à jour) par de vieux chiffres → re-flash. En changeant
-// la clé, tout cache obsolète est ignoré et on repart du data.js frais jusqu'au 1er
-// chargement Supabase (qui réécrit un cache propre).
-// ⚠️ Clé de cache PAR SOCIÉTÉ : sinon le cache d'une société (ex. PXP) s'afficherait sur une
-// autre (ex. « essaie B »). On suffixe par la société active (lue directement en localStorage,
-// car FP.activeSociete n'est pas encore défini à ce stade).
-window.FP_CACHE_KEY = 'fp_data_cache_v4_' + (function(){ try { return localStorage.getItem('fp_societe') || 'PXP'; } catch (e) { return 'PXP'; } })();
-(function seedFromCache() {
-  try { localStorage.removeItem('fp_data_cache'); } catch (e) {} // purge l'ancienne clé (non suffixée)
-  // ⚡ PERF : si le loader inline de la page a DÉJÀ peuplé FP_DATA depuis un cache société COMPLET
-  //    (data.js non chargé), inutile de re-parser le cache → on sort. Cf. le <script> « data.js à la
-  //    demande » de chaque page. En démarrage à froid (data.js chargé), __fpSeeded est absent → on
-  //    exécute la ré-hydratation habituelle (auto-réparation par clé).
-  if (window.__fpSeeded) return;
-  try {
-    const c = JSON.parse(localStorage.getItem(window.FP_CACHE_KEY) || 'null');
-    if (c && window.FP_DATA && Array.isArray(c.amendes)) {
-      // Auto-réparation : un cache VIDE ne doit JAMAIS écraser des données présentes dans data.js
-      // (sinon une visite faite pendant un incident — ex. 0 amende — fige la page à 0 ensuite).
-      const seed = (k) => {
-        if (!Array.isArray(c[k])) return;
-        const cur = window.FP_DATA[k];
-        if (c[k].length === 0 && Array.isArray(cur) && cur.length > 0) return; // garde data.js
-        window.FP_DATA[k] = c[k];
-      };
-      seed('vehicules'); seed('amendes'); seed('factures'); seed('conducteurs'); seed('interventions');
-    }
-  } catch (e) { /* cache illisible : on garde data.js */ }
-})();
+// Listes de départ (window.FP_DATA) : la dernière copie lue de LA société de la page, posée par supabase-client.js
+// (chargé avant). La société et le compte sont figés en tête de page par « pp-depart » (scripts/depart-page.inline.js).
 
 // === Densité d'affichage (compact / confortable) — réglée dans Paramètres, appliquée à TOUTES les pages ===
 (function applyDensity(){ try { if ((localStorage.getItem('fp_density') || '') === 'compact') document.documentElement.classList.add('fp-compact'); } catch (e) {} })();
@@ -167,7 +123,7 @@ document.addEventListener('keydown', (e) => {
   // ÉCHAP doit fermer la fenêtre (comportement standard d'un dialogue) → sinon le centre d'export ou une
   // fiche ne se fermait pas quand un champ à l'intérieur avait le focus (bug réel). Les menus/calendriers
   // déroulants gardent leur propre ÉCHAP (ils se ferment en premier via leurs écouteurs).
-  if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)
+  if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && !/^(checkbox|radio|button|submit)$/.test(ae.type)
       && !(ae.closest && ae.closest('#fp-xc-ov, #fp-fiche-ov, .modal-backdrop, .fiche-ov, .sc-ov, .fp-dlg-backdrop, [role="dialog"], [aria-modal="true"]'))) return;
   // ⚠️ ÉCHAP ferme UNE SEULE couche à la fois — la PLUS HAUTE — « une étape en arrière ».
   // Avant, ÉCHAP fermait TOUT d'un coup (ex. le QR par-dessus une fiche fermait aussi la fiche).
@@ -356,10 +312,13 @@ const FP = {
     if (!isFinite(target) || target <= 0) { el.dataset.counted = '1'; return; }
     el.dataset.counted = '1';
     const pre = m[1], suf = m[3], dur = durationMs || 800, t0 = performance.now();
+    let pose = el.textContent;
     const step = (t) => {
+      if (el.textContent !== pose) return;               // une valeur plus récente vient d'être affichée : on la laisse
       const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      el.textContent = pre + _fpFmt('num', () => new Intl.NumberFormat('fr-FR')).format(Math.round(target * e)) + suf;
-      if (p < 1) requestAnimationFrame(step); else el.textContent = txt;
+      el.textContent = p < 1 ? pre + _fpFmt('num', () => new Intl.NumberFormat('fr-FR')).format(Math.round(target * e)) + suf : txt;
+      pose = el.textContent;
+      if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   },
@@ -438,6 +397,14 @@ const FP = {
     return (d.applicable && d.totalAnnee != null) ? d.totalAnnee : 0;
   },
 };
+// UN SEUL objet FP pour toute la page. supabase-client.js (chargé avant) a déjà posé supabase, db, auth, dbReady,
+// quandBaseLue… sur window.FP : on les récupère TOUT DE SUITE. Plus bas, le code qui suit s'exécutait sans eux et ses
+// « if (FP.quandBaseLue) » étaient faux en silence (deux reprises automatiques ne partaient jamais).
+if (window.FP) Object.assign(FP, window.FP);
+window.FP = FP;
+if (!FP.quandBaseLue) { FP.baseLue = () => false; FP.quandBaseLue = () => {}; }   // page sans connexion à la base : jamais « lue »
+
+FP._fpAdHocOverlays = _fpAdHocOverlays;   // les pages s'en servent : flèches ← → sans effet sur la fiche quand une fenêtre est ouverte dessus
 
 // =====================================================================
 // === TVS — taxes annuelles sur l'affectation des véhicules ===========
@@ -1146,8 +1113,8 @@ FP.rapportMensuel = function (ym, opts) {
 
   return {
     ym: ym, mois: moisFr.charAt(0).toUpperCase() + moisFr.slice(1),
-    societe: (FP.activeSociete ? FP.activeSociete() : 'PXP'),
-    nomSociete: (function () { try { return (S.societe && S.societe.nom) || ''; } catch (e) { return ''; } })(),
+    societe: FP.activeSociete(),
+    nomSociete: FP.nomSociete(),
     genereLe: today.toISOString().slice(0, 10),
     nbVehicules: actifs.length, nbConducteurs: conducteurs.length,
     kpis: kpis, attention: attention, faits: faits, comparo: comp,
@@ -1461,7 +1428,7 @@ FP.qr = {
 // conteneur donné + câble ses interactions. Utilisé nativement par la page Contrôle (sous-onglet
 // « Relevé KM »). Zéro iframe, zéro cross-page. `opts.onChange` (optionnel) = rappel après une
 // modif (pour rafraîchir d'autres vues éventuelles). Dépendances : FP.kmCollecte, FP.notifCfg,
-// FP.settings, FP.kmSuivi/kmSuiviSet, FP.kmActuel, FP.horsFlotte, FP.blockingRevisionFactures…
+// FP.settings, FP.kmSuivi/kmSuiviSet, FP.kmActuel, FP.horsFlotte, FP.kmCollecte…
 // ============================================================================================
 FP.releveKm = (function () {
   const RK_STATUT = {
@@ -1528,7 +1495,7 @@ FP.releveKm = (function () {
     apercu.forEach(a => { ac[a.etat] = (ac[a.etat] || 0) + 1; });
     const prochaineMs = (KC && KC.prochaineCollecte) ? KC.prochaineCollecte() : null;
     const startMs = (KC && KC.collecteStart) ? KC.collecteStart() : null;
-    const fmtMs = (ms) => { try { return FP.date(new Date(ms).toISOString().slice(0, 10)); } catch (e) { return '—'; } };
+    const fmtMs = (ms) => (ms ? new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');   // jour LOCAL (minuit à Paris = la veille en UTC)
     const AC_META = {
       demande:         { label: '1re demande',      ico: 'mail',            c: '#2563EB', bg: 'rgba(37,99,235,.10)' },
       relance:         { label: 'Relance prévue',   ico: 'bell-ring',       c: '#C2410C', bg: 'rgba(194,65,12,.12)' },
@@ -1704,7 +1671,7 @@ FP.releveKm = (function () {
       </style>
       <div class="rk-wrap">
         <div class="rk-tiles">
-          ${tile(okPct + '%', 'Flotte à jour', 'linear-gradient(135deg,#0B1220,#1E293B)', '#22C55E')}
+          ${tile(rows.length ? okPct + '%' : '—', 'Flotte à jour', 'linear-gradient(135deg,#0B1220,#1E293B)', '#22C55E')}
           ${tile(cnt.ajour, 'Relevés à jour', 'linear-gradient(135deg,#064E3B,#0F766E)', '#34D399')}
           ${tile(cnt.attente, 'En attente de réponse', 'linear-gradient(135deg,#7C2D12,#B45309)', '#FBBF24')}
           ${tile(manquants, 'Manquants / à relancer', 'linear-gradient(135deg,#7F1D1D,#9F1239)', '#FB7185')}
@@ -1719,7 +1686,7 @@ FP.releveKm = (function () {
             <button class="rk-btn" id="rk-save"><i data-lucide="check" class="w-4 h-4"></i> Enregistrer</button>
             <span id="rk-save-st" style="font-size:.8rem;color:var(--fp-muted)"></span>
           </div>
-          ${KC && KC.prochaineCollecte ? `<p style="font-size:.82rem;margin:12px 0 0;padding:9px 12px;border-radius:10px;background:rgba(37,99,235,.08);color:var(--fp-primary)"><i data-lucide="calendar-clock" class="w-4 h-4" style="display:inline;vertical-align:-2px;color:var(--fp-accent)"></i> <b>Prochaine collecte :</b> ${(function(){try{return FP.date(new Date(KC.prochaineCollecte()).toISOString().slice(0,10));}catch(e){return '—';}})()} — ce jour-là, <b>tous les véhicules suivis</b> avec un conducteur joignable reçoivent une demande de relevé, puis une <b>relance à J+${relance}</b> pour ceux qui ne répondent pas.</p>` : ''}
+          <p style="font-size:.82rem;margin:12px 0 0;padding:9px 12px;border-radius:10px;background:rgba(37,99,235,.08);color:var(--fp-primary)"><i data-lucide="calendar-clock" class="w-4 h-4" style="display:inline;vertical-align:-2px;color:var(--fp-accent)"></i> ${prochaineMs ? `<b>Prochaine collecte :</b> ${fmtMs(prochaineMs)} — ce jour-là, <b>tous les véhicules suivis</b> avec un conducteur joignable reçoivent une demande de relevé, puis une <b>relance à J+${relance}</b> pour ceux qui ne répondent pas.` : '<b>Collecte automatique désactivée</b> : aucun e-mail ne part. Choisis une date « Collecte active à partir du… » pour la lancer.'}</p>
           <p style="font-size:.78rem;color:var(--fp-muted);margin:10px 0 0">Synchronisé sur tous tes appareils. <b>« Un relevé reste valable X jours »</b> = un véhicule est « à jour » tant qu'il a donné son km il y a moins de X jours ; passé ce délai il repasse « à faire ». <b>C'est une durée de validité, pas un « tout le monde doit répondre »</b> : plus le nombre est grand, plus les véhicules restent « à jour » longtemps. 👉 Pour <b>forcer TOUTE la flotte à redonner son km</b>, mets la <b>date du jour</b> dans « Tout le monde redonne son km à partir du… » : tous ceux qui n'ont pas donné leur km depuis cette date repassent « à faire ». La <b>relance auto par mail</b> renvoie tout seul la demande à ceux qui ne répondent pas au bout du délai. Réglages aussi dans Paramètres → Configuration.</p>
         </div>
         ${apercuCard}
@@ -1793,9 +1760,9 @@ FP.releveKm = (function () {
     ov.appendChild(box);
     const close = () => ov.remove();
     function correct(f, newKm) {
-      f.km = newKm;
+      const avant = { ...f }; f.km = newKm;
       try { if (FP.persist) FP.persist.update('factures', f.id, { km: newKm }); } catch (e) {}
-      try { if (FP.recomputeVehiculeFromFactures) FP.recomputeVehiculeFromFactures(v, (window.FP_DATA && FP_DATA.factures) || []); } catch (e) {}
+      try { FP.recomputeVehiculeFromFactures(v, (window.FP_DATA && FP_DATA.factures) || [], [avant]); } catch (e) {}
       draw();
     }
     async function saveReleve() {
@@ -1805,7 +1772,7 @@ FP.releveKm = (function () {
       if (onDone) onDone(r);
     }
     function draw() {
-      const blockers = FP.blockingRevisionFactures ? FP.blockingRevisionFactures(v, targetKm) : [];
+      const blockers = FP.kmCollecte.blockingRevisionFactures(v, targetKm);
       const rowsB = blockers.map(f => `
         <div class="kb-row" data-fid="${E(f.id)}" style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:11px 0;border-bottom:1px solid var(--fp-border)">
           <div style="flex:1;min-width:140px"><div style="font-weight:700">${E(f.fournisseur || f.description || "Facture d'entretien")}</div><div style="font-size:.8rem;color:var(--fp-muted)">${f.date ? FP.dateNum(f.date) : 'sans date'}${f.numeroFacture ? ' · n° ' + E(f.numeroFacture) : ''} · <b style="color:#B91C1C">${FP.num(f.km)} km</b></div></div>
@@ -1902,7 +1869,7 @@ FP.releveKm = (function () {
         if (!Number.isFinite(km) || km <= 0) { if (st) { st.textContent = 'Entre un km valide.'; st.style.color = '#B91C1C'; } return; }
         const cur = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
         if (km < cur) {
-          const blockers = FP.blockingRevisionFactures ? FP.blockingRevisionFactures(v, km) : [];
+          const blockers = FP.kmCollecte.blockingRevisionFactures(v, km);
           if (blockers.length) { if (st) { st.textContent = ''; } openKmBlockersModal(v, km, () => { changed(); }); return; }
           if (FP.confirm && !(await FP.confirm(`Le km saisi (${FP.num(km)}) est INFÉRIEUR au km actuel (${FP.num(cur)}). Confirmer la correction à la baisse ?`))) return;
         }
@@ -1951,8 +1918,7 @@ FP.estTotalFleet = (f) => {
   const four = String((f && f.fournisseur) || '').toLowerCase();
   if (/total\s*energies|totalenergies/.test(four)) return true;     // TotalEnergies par fournisseur
   const t = String((f && f.type) || '').toLowerCase();
-  if (t === 'carburant' || t === 'peage') return true;              // carburant/péage sans prestataire → historique Total
-  return false;
+  return FP.activeSociete() === 'PXP' && (t === 'carburant' || t === 'peage');   // carburant/péage sans prestataire → historique Total de PXP
 };
 // Vue carburant/péage GLOBALE (dashboard, stats, budget) : Ulys + Total + TOUT autre prestataire carburant/
 // péage (DKV, Shell…), chaque dépense comptée UNE seule fois. estTotalFleet étant devenu strict, on ré-inclut
@@ -1962,7 +1928,7 @@ FP.estCarburantPeage = (f) => {
   const src = String((f && f.source) || '').toLowerCase();
   if (/^presta-/.test(src)) return true;                            // tout prestataire = carburant/péage
   try { if (FP.prestataireParFournisseur && FP.prestataireParFournisseur(f && f.fournisseur)) return true; } catch (e) {}
-  return false;
+  return /^(carburant|peage)$/i.test(String((f && f.type) || ''));
 };
 // ⚠️ HELPER CANONIQUE — parse un montant saisi/OCR : gère l'espace (dont insécable), le point ET la
 // virgule décimale. « 1 466,48 » / « 1 466.48 » / « 1466,48 » → 1466.48. À utiliser PARTOUT au lieu de
@@ -1992,7 +1958,7 @@ FP.immatFmt = (s) => {
 FP.immatEq = (a, b) => { const x = FP.normImmat(a); return !!x && x === FP.normImmat(b); };
 // ⚠️ SOURCE UNIQUE — retrouve LE véhicule par sa plaque, tolérant à TOUS les formats. À utiliser
 // PARTOUT où on relie un enregistrement (facture, sinistre, amende, contrat…) à un véhicule, plutôt
-// qu'un `.find(v => v.immat === x)` brut qui rate « HL724CD » vs « HL-724-CD ».
+// qu'un `.find(v => v.immat === x)` brut qui rate « ZZ124PJ » vs « ZZ-124-PJ ».
 FP.vehByImmat = (immat, list) => {
   const k = FP.normImmat(immat); if (!k) return null;
   const vs = list || (window.FP_DATA && FP_DATA.vehicules) || (window.data && data.vehicules) || [];
@@ -2537,7 +2503,7 @@ FP.leasingLoueurs = () => {
 FP.leasingProps = () => FP.leasingLoueurs().map(l => String(l.prop || '').trim().toLowerCase()).filter(Boolean);
 // Un propriétaire de véhicule correspond-il à un LOUEUR configuré ? SOURCE UNIQUE de la détection leasing
 // « par propriétaire ». Compare en forme CANONIQUE des deux côtés (FP.proprioCanon) → un ALIAS
-// (« PXPR GE ») est bien rapproché du loueur officiel (« PXPR GE GmbH »). Repli : comparaison brute (compat).
+// (« Martin ») est bien rapproché du loueur officiel (« Martin GmbH »). Repli : comparaison brute (compat).
 FP.estProprioLeasing = (proprietaire) => {
   const raw = String(proprietaire == null ? '' : proprietaire).trim().toLowerCase();
   if (!raw) return false;
@@ -2557,8 +2523,8 @@ FP.leasingMensuelFlotte = (data) => {
   data = data || {};
   const actifs = (data.vehicules || []).filter(v => !FP.horsFlotte(v));
   const norm = (x) => FP.normImmat ? FP.normImmat(x || '') : String(x || '').trim().toUpperCase();
-  // ⚠️ ANTI-DOUBLE-COMPTAGE (bug audit 14/12) : la plaque de FICHE (« HL-724-CD ») et la plaque de
-  // FACTURE (« HL724CD », normalisée) désignent le MÊME véhicule. Avant, un Set mélangeant les deux
+  // ⚠️ ANTI-DOUBLE-COMPTAGE (bug audit 14/12) : la plaque de FICHE (« ZZ-124-PJ ») et la plaque de
+  // FACTURE (« ZZ124PJ », normalisée) désignent le MÊME véhicule. Avant, un Set mélangeant les deux
   // formats bruts créait DEUX entrées → le loyer BPCE était compté 2× (Budget ≠ Contrats). On indexe
   // désormais TOUT par plaque NORMALISÉE, exactement comme contrats.html (rebuildLeasingData).
   const byVeh = {};
@@ -2683,7 +2649,7 @@ FP.vehiculeDependances = (v, data) => {
   const nbAmendes = (data.amendes || []).filter(a => FP.normImmat(a.vehiculeImmat || a.plaque || a.immatriculation) === nk).length;
   let nbEmpOuverts = 0;
   try {
-    const EK = 'fp_emprunts_' + ((FP.activeSociete) ? FP.activeSociete() : 'PXP');
+    const EK = 'fp_emprunts_' + FP.activeSociete();
     const emps = JSON.parse(localStorage.getItem(EK) || '[]');
     if (Array.isArray(emps)) nbEmpOuverts = emps.filter(e => e && FP.normImmat(e.vehicule) === nk && (FP.empEnCours ? FP.empEnCours(e) : !e.dateRetour)).length;
   } catch (e) {}
@@ -3876,7 +3842,7 @@ FP.setRevisionOverride = function (factureId, val, veh, factures) {
     const id = String(factureId);
     if (val === 'oui' || val === 'non') s.revisionOverride[id] = val; else delete s.revisionOverride[id];
     FP.settings.save(s);
-    if (veh && FP.recomputeVehiculeFromFactures) FP.recomputeVehiculeFromFactures(veh, factures || (window.FP_DATA && FP_DATA.factures) || []);
+    if (veh) { const l = factures || (window.FP_DATA && FP_DATA.factures) || []; FP.recomputeVehiculeFromFactures(veh, l, l.filter(f => f && String(f.id) === id)); }
   } catch (e) {}
   return FP.derniereRevisionInfo(veh, factures);
 };
@@ -3917,6 +3883,7 @@ FP.auditRevisions = function (opts) {
 // Idempotente et sans risque de perte → même relancée, elle ne casse rien.
 FP._fixRevisionsUneFois = function () {
   try {
+    if (!FP.baseLue() || !(FP_DATA.vehicules || []).length) return;   // base injoignable, ou rien à reprendre → au prochain chargement
     const s = FP.settings.get();
     if (s.revisionFix1) return;                              // déjà fait → on ne repasse plus
     const done = FP.auditRevisions({ apply: true });
@@ -3925,7 +3892,7 @@ FP._fixRevisionsUneFois = function () {
     if (done.length) { try { console.warn('[révisions] corrigées :', done.map(c => c.immat + ' ' + c.ancienne + '→' + (c.nouvelle || '∅')).join(', ')); } catch (e) {} }
   } catch (e) {}
 };
-try { document.addEventListener('fp:data-ready', () => { setTimeout(() => { try { FP._fixRevisionsUneFois(); } catch (e) {} }, 1200); }); } catch (e) {}
+FP.quandBaseLue(() => { setTimeout(FP._fixRevisionsUneFois, 1200); });
 // ⚠️ BACKFILL UNIQUE — peuple settings.revisionKmRef (km À LA RÉVISION, base stable du seuil) depuis la
 // FACTURE de révision de chaque véhicule. Indispensable pour le PORTAIL conducteur (Edge km-collect) qui
 // n'a pas accès aux factures : il lit uniquement revisionKmRef dans app_settings. Côté app, FP.kmRevision
@@ -3933,6 +3900,7 @@ try { document.addEventListener('fp:data-ready', () => { setTimeout(() => { try 
 // une seule fois (drapeau revisionKmRefInit), n'écrase JAMAIS une réf déjà présente (saisie manuelle).
 FP._initRevisionKmRef = function () {
   try {
+    if (!FP.baseLue() || !(FP_DATA.vehicules || []).length) return;   // idem : jamais « fait » sans avoir lu la base, ni sur une flotte vide
     const s = FP.settings.get();
     if (s.revisionKmRefInit) return;
     const vehs = (typeof window !== 'undefined' && window.FP_DATA && window.FP_DATA.vehicules) || [];
@@ -3953,7 +3921,7 @@ FP._initRevisionKmRef = function () {
     if (n) { try { console.warn('[révisions] km de référence posé pour ' + n + ' véhicule(s)'); } catch (e) {} }
   } catch (e) {}
 };
-try { document.addEventListener('fp:data-ready', () => { setTimeout(() => { try { FP._initRevisionKmRef(); } catch (e) {} }, 1600); }); } catch (e) {}
+FP.quandBaseLue(() => { setTimeout(FP._initRevisionKmRef, 1600); });
 // ⚠️ SOURCE UNIQUE — « Dépensé {année} » d'un véhicule = entretien/réparation (factures DÉDOUBLONNÉES)
 // + sinistres à charge (FP.coutSinistre). Utilisé par la fiche véhicule À L'ÉCRAN et dans son PDF pour
 // afficher EXACTEMENT le même montant (sinon le PDF sur-comptait les doublons et ignorait les sinistres).
@@ -4307,12 +4275,7 @@ FP.setVehKm = function (v, newKm, opts) {
     v.km = n;
     // Correction forcée VERS LE BAS : il faut aussi redescendre kmDernierReleve, sinon FP.kmActuel garde l'ancien max.
     if (opts.force && (Number(v.kmDernierReleve) || 0) > n) { v.kmDernierReleve = n; patch.kmDernierReleve = n; }
-    if (FP.saveVehicleOverride) FP.saveVehicleOverride(v.id, patch);
-    if (FP.db && FP.db.update && FP.supabase) {
-      FP.db.update('vehicules', v.id, patch)
-        .then((res) => { if (res && res.error) { if (FP.notifyError) FP.notifyError('Km : échec serveur — réessaie.'); return; } if (FP.removeVehicleOverride) Object.keys(patch).forEach(k => FP.removeVehicleOverride(v.id, k)); if (FP.refreshDataCache) FP.refreshDataCache(); })
-        .catch(() => { if (FP.notifyError) FP.notifyError('Km : échec serveur — réessaie.'); });
-    }
+    FP.persist.update('vehicules', v.id, patch);
     // 🔗 UNIFICATION — un km écrit ici vient d'être RELEVÉ → on réarme le rappel « relevé km à faire »
     // (settings.kmMajDates), exactement comme un relevé QR/mail/manuel. Donc TOUTE saisie de km (relevé,
     // EDL, restitution, période…) éteint le rappel partout, sans double-saisie.
@@ -4441,11 +4404,12 @@ FP.empJoursDepuis = (e) => { const d = (e && e.dateEmprunt) ? new Date(String(e.
 // tableau de bord ET la page Emprunts.
 FP.empRetardJours = () => { try { return FP.notifCfg ? FP.notifCfg().empruntRetardJours : 2; } catch (e) { return 2; } };
 FP.empEnRetard = (e) => FP.empEnCours(e) && FP.empJoursDepuis(e) > FP.empRetardJours();
-// ⚠️ SOURCE UNIQUE — recalcule la fiche véhicule à partir des factures RESTANTES (à appeler après la
-// SUPPRESSION d'une facture, symétrique de FP.applyFactureToVehicule). Évite les « dernière révision /
-// km / pneus » fantômes laissés par une facture supprimée. Ne fait jamais BAISSER le km affiché (v.km),
-// mais recale la dernière révision, le km de révision et la date pneus sur ce qui reste réellement.
-FP.recomputeVehiculeFromFactures = function (v, factures) {
+// ⚠️ SOURCE UNIQUE — recalcule la fiche véhicule après l'ajout, la correction ou la SUPPRESSION d'une facture (symétrique de
+// FP.applyFactureToVehicule). `avant` = la ou les factures telles qu'elles étaient avant la correction ou la suppression.
+// Dernière révision, km relevé et date des pneus : une valeur plus récente (ou plus haute) trouvée dans les factures est
+// toujours reprise ; une valeur n'est RETIRÉE que si elle venait d'une facture de `avant`. Une valeur saisie à la main
+// (« Révision faite », fiche du véhicule) n'est jamais effacée. Le km affiché (v.km) ne baisse jamais.
+FP.recomputeVehiculeFromFactures = function (v, factures, avant) {
   try {
     if (!v || !v.immat) return null;
     const nk = FP.normImmat(v.immat);
@@ -4456,22 +4420,27 @@ FP.recomputeVehiculeFromFactures = function (v, factures) {
     // relevé alors qu'une facture non-entretien (carburant, péage…) porte un km plus élevé → échéance
     // de révision (FP.revisionInfo, ancrée sur kmDernierReleve) faussée.
     const allMine = (factures || []).filter(f => f && FP.normImmat(f.vehiculeImmat) === nk);
-    const patch = {};
+    const patch = {}, venues = (avant || []).filter(Boolean);
+    const recaler = (champ, calcule, deLaFacture) => {
+      const nb = champ === 'kmDernierReleve', val = x => (nb ? Number(x) || null : (x && x !== '—' ? x : null)), actuel = val(v[champ]);
+      if (calcule === actuel || (actuel && !(calcule && calcule > actuel) && !venues.some(f => val(deLaFacture(f)) === actuel))) return;
+      v[champ] = calcule; patch[champ] = calcule;
+    };
     // Dernière révision = la plus récente entre factures-révision ET interventions-révision (inclus leasing)
     // → source unique FP.derniereRevisionInfo (qui considère les deux). Une géométrie/pneu/clim ne compte pas.
     const revInfo = FP.derniereRevisionInfo ? FP.derniereRevisionInfo(v, factures) : null;
     const derniere = (revInfo && revInfo.date) || null;
-    if ((v.derniereRevision || null) !== (derniere || null)) { v.derniereRevision = derniere; patch.derniereRevision = derniere; }
+    recaler('derniereRevision', derniere, f => f.date);
     // Km relevé = max km parmi TOUTES les factures restantes + interventions (même périmètre qu'apply), sinon vide.
     const kms = allMine.map(f => Number(f.km)).filter(n => Number.isFinite(n) && n > 0)
       .concat((FP.interventions ? FP.interventions.duVeh(v) : []).map(i => Number(i.km)).filter(n => Number.isFinite(n) && n > 0));
     const kmRev = kms.length ? Math.max(...kms) : null;
-    if ((Number(v.kmDernierReleve) || null) !== (kmRev || null)) { v.kmDernierReleve = kmRev; patch.kmDernierReleve = kmRev; }
+    recaler('kmDernierReleve', kmRev, f => f.km);
     // ⚠️ km À LA RÉVISION (base STABLE du seuil de prochaine révision) = km de la FACTURE de révision
     // retenue (celle de `derniere`), JAMAIS l'odomètre (kmDernierReleve). Posé dans settings.revisionKmRef
     // (source unique FP.kmRevision, lue aussi par l'Edge km-collect). N'écrit que si ça change.
     try {
-      if (derniere && FP.setRevisionKmRef) {
+      if (derniere && derniere === v.derniereRevision && FP.setRevisionKmRef) {   // pas quand une révision saisie à la main est plus récente
         const src = revInfo && (revInfo.facture || revInfo.intervention);   // facture OU intervention de révision retenue
         const rk = (src && Number(src.km) > 0) ? Number(src.km) : null;
         if (rk != null) FP.setRevisionKmRef(v.id, rk);   // ne touche pas une réf saisie à la main si pas de km
@@ -4487,7 +4456,7 @@ FP.recomputeVehiculeFromFactures = function (v, factures) {
       .concat((FP.interventions ? FP.interventions.duVeh(v) : []).filter(i => i.pneus).map(i => i.date).filter(Boolean))
       .sort();
     const pneu = pneuDates.length ? pneuDates[pneuDates.length - 1] : null;
-    if ((v.dateChangementPneus || null) !== (pneu || null)) { v.dateChangementPneus = pneu; patch.dateChangementPneus = pneu; }
+    recaler('dateChangementPneus', pneu, f => f.date);
     if (!Object.keys(patch).length) return null;
     if (FP.persist && FP.persist.update) { try { FP.persist.update('vehicules', v.id, patch); } catch (e) {} }
     return { veh: v, patch };
@@ -4517,7 +4486,7 @@ FP.loueurOf = (v) => {
 // RÉFÉRENTIEL DES PROPRIÉTAIRES JURIDIQUES (titulaire carte grise, repère C.1)
 // ------------------------------------------------------------
 // Source UNIQUE partagée par la fiche véhicule, le filtre « propriétaire juridique » et les exports.
-// Évite qu'une variante de saisie (« PXPR GE » vs « PXPR GE GmbH ») crée une NOUVELLE entité fantôme.
+// Évite qu'une variante de saisie (« Martin » vs « Martin GmbH ») crée une NOUVELLE entité fantôme.
 // Stocké PAR SOCIÉTÉ dans settings.proprietaires (app_settings → synchro tous appareils ; ajouté à
 // COLLECTION_KEYS → fusion fine par id, jamais écrasé en bloc par un cache en retard).
 //   Chaque entité : { id, nom (officiel), alias:[], forme, pays, idJuridique, note }.
@@ -4596,11 +4565,11 @@ FP.newProprietaireModal = function (prefill) {
         + '<button type="button" id="fp-np-x" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1">✕</button></div>'
         + '<p style="font-size:.8rem;color:var(--fp-muted);margin-bottom:1rem">Le titulaire de la carte grise (repère C.1). Les identifiants sont facultatifs (documentaires).</p>'
         + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem">'
-        + '<div style="grid-column:1/3"><div class="field-label">Nom officiel *</div><input class="field-input" id="fp-np-nom" placeholder="ex. PXPR GE GmbH"></div>'
+        + '<div style="grid-column:1/3"><div class="field-label">Nom officiel *</div><input class="field-input" id="fp-np-nom" placeholder="ex. Transports Martin SAS"></div>'
         + '<div><div class="field-label">Forme juridique</div><input class="field-input" id="fp-np-forme" placeholder="GmbH, SARL, SAS…"></div>'
         + '<div><div class="field-label">Pays</div><input class="field-input" id="fp-np-pays" placeholder="FR, DE, IT, NL…"></div>'
         + '<div style="grid-column:1/3"><div class="field-label">Identifiant juridique <span style="color:var(--fp-muted);font-weight:400;text-transform:none">(SIREN / n° TVA / Handelsregister — facultatif)</span></div><input class="field-input" id="fp-np-id"></div>'
-        + '<div style="grid-column:1/3"><div class="field-label">Autres appellations (alias) <span style="color:var(--fp-muted);font-weight:400;text-transform:none">séparées par des virgules</span></div><input class="field-input" id="fp-np-alias" placeholder="ex. PXPR GE, Project X Paris Retail Germany"></div>'
+        + '<div style="grid-column:1/3"><div class="field-label">Autres appellations (alias) <span style="color:var(--fp-muted);font-weight:400;text-transform:none">séparées par des virgules</span></div><input class="field-input" id="fp-np-alias" placeholder="ex. Transports Martin, Martin GmbH"></div>'
         + '</div>'
         + '<div style="display:flex;gap:.5rem;margin-top:1.1rem"><button type="button" class="btn btn-outline" id="fp-np-cancel" style="flex:1;justify-content:center">Annuler</button>'
         + '<button type="button" class="btn btn-dark" id="fp-np-save" style="flex:1;justify-content:center">Enregistrer</button></div></div>';
@@ -4692,46 +4661,16 @@ FP.proprioPicker = function (input, opts) {
   } catch (e) { /* en cas de souci, l'input reste un champ texte normal */ }
 };
 
-// Masses en ORDRE DE MARCHE (champ G de la carte grise, en kg) — c'est le champ qu'utilise
-// la règle de stationnement de Paris (≤ 2 t), PAS le poids à vide G.1. Valeurs LUES DIRECTEMENT
-// dans les cartes grises Drive de la flotte. Sert de repli quand la masse n'a pas encore été
-// captée par un scan (verdict stationnement Paris / critère « lourd »). Clé = immat.
-// Donnée technique (pas de PII) → OK dans le code public. Un scan de carte grise reste
-// prioritaire : cette table n'est utilisée QUE si aucune masse n'est saisie (cf. vehMasse).
+// Masse en ORDRE DE MARCHE (champ G de la carte grise, en kg) : c'est elle qu'utilise la règle de stationnement de Paris (≤ 2 t), pas le
+// poids à vide G.1. Elle est rangée dans les réglages de la société (vehMasse). Reste ici la seule valeur de PXP qui n'y est pas encore.
 FP.MASSE_CG = {
-  'GC-885-LB': 2395, 'GT-565-XR': 1885, 'GD-056-CR': 2040, 'GE-349-FZ': 2040, 'HG-763-VP': 1825,
-  'GR-745-LR': 1012, 'FF-304-GL': 2215, 'FF-777-XK': 2139, 'GP-795-YL': 1505, 'GW-075-EZ': 1505,
-  'GW-087-EZ': 1505, 'GW-173-JV': 1505, 'FJ-607-QH': 1505, 'FZ-301-YZ': 1505, 'GY-860-FG': 1815,
-  'GP-333-QJ': 1505, 'HH-464-LQ': 2015, 'GT-818-LC': 1710, 'HB-844-DE': 2015, 'HB-733-DE': 2015,
-  'GA-313-PK': 2990, 'FR-141-MP': 1760, 'GA-333-PZ': 1639, 'FS-224-PB': 1390, 'FZ-501-YZ': 1416,
-  'HH-458-LQ': 2015, 'GR-585-HP': 1358, 'GR-302-HP': 1358, 'HF-477-XW': 1650, 'HJ-804-VM': 2117,
-  'GH-994-AR': 1395, 'ET-095-LV': 1621, 'ED-160-TZ': 1758, 'FT-338-AJ': 1395, 'GE-948-WY': 1446,
-  'GR-019-ZG': 1358, 'GR-467-HP': 1358, 'HE-739-WP': 1505, 'GP-232-WF': 1505, 'HJ-285-FL': 1625,
-  'HJ-181-RN': 1782, 'HG-709-CH': 2015, 'HF-749-VD': 1265, 'HH-613-KE': 2015, 'GM-548-QA': 1395
+  'GP-232-WF': 1505,
 };
 FP.masseCG = (v) => { try { const m = FP._mapGetImmat(FP.MASSE_CG, v && v.immat); return Number.isFinite(m) ? m : null; } catch (e) { return null; } };
 
-// Données lues dans les cartes grises Drive (par immat) pour PRÉ-REMPLIR les champs vides des fiches
-// via le bouton « Compléter depuis les cartes grises » (onglet À compléter). Champs NON personnels
-// uniquement (co2, puissance fiscale, dates, carburant) — ⚠️ JAMAIS le VIN (RGPD, repo public).
-// L'application se fait côté client (session connectée) sur les champs VIDES seulement.
-FP.CG_DATA = {
-  // rempli au fil des lectures de cartes grises — { 'AA-123-BC': { co2, puissanceFiscale, dateMiseEnCirculation, prochainCT, carburant } }
-};
-// Accès TOLÉRANT au format de plaque pour les maps de RÉFÉRENCE keyées par immat (CG_DATA, MASSE_CG…) :
+// Accès TOLÉRANT au format de plaque pour les maps de RÉFÉRENCE keyées par immat (MASSE_CG…) :
 // on tente la clé exacte puis un rapprochement NORMALISÉ (min/maj, tirets, espaces = pareil).
 FP._mapGetImmat = (map, immat) => { if (!map) return undefined; if (map[immat] != null) return map[immat]; const k = FP.normImmat(immat); if (!k) return undefined; for (const key in map) { if (FP.normImmat(key) === k) return map[key]; } return undefined; };
-FP.cgForImmat = (immat) => FP._mapGetImmat(FP.CG_DATA, immat);
-
-// IMPORTANT — partage d'un SEUL objet FP.
-// supabase-client.js (chargé AVANT app.js) a déjà posé FP.supabase / FP.db / FP.auth
-// sur window.FP. Sans cette fusion, le `const FP` ci-dessus serait un objet DIFFÉRENT
-// (avec les helpers mais SANS supabase/db) → les écritures en base échoueraient
-// silencieusement alors que les données s'affichent quand même. On fusionne donc les deux.
-if (typeof window !== 'undefined') {
-  if (window.FP) Object.assign(FP, window.FP); // récupère supabase, db, auth, dbReady, _clientLoaded…
-  window.FP = FP;                              // une référence unique, partagée par toutes les pages
-}
 
 // ⚠️ VERSION D'ASSET (lue depuis le ?v= de app.js) = « version de LOGIQUE » AUTOMATIQUE pour tout cache
 // de RÉSULTAT CALCULÉ. On bump ce ?v= à CHAQUE modif d'app.js (donc de toute règle métier qui y vit) :
@@ -4755,16 +4694,8 @@ try {
 // en changeant de page, le 1er rendu partait d'un instantané périmé. On rappelle ce helper après chaque
 // écriture unitaire pour que les DEUX écrans (Suivi ⇄ fiche) lisent la même donnée fraîche tout de suite.
 // ⚠️ Doit être défini APRÈS `const FP` (ci-dessus) — sinon ReferenceError (TDZ) qui casse toute l'app.
-FP.refreshDataCache = function () {
-  try {
-    const CK = window.FP_CACHE_KEY; const d = window.FP_DATA;
-    if (!CK || !d) return;
-    try { localStorage.setItem(CK, JSON.stringify({ vehicules: d.vehicules, amendes: d.amendes, factures: d.factures, conducteurs: d.conducteurs })); }
-    catch (e) { // quota dépassé : on garde au moins véhicules + amendes + conducteurs (sans factures)
-      try { localStorage.setItem(CK, JSON.stringify({ vehicules: d.vehicules, amendes: d.amendes, conducteurs: d.conducteurs })); } catch (e2) {}
-    }
-  } catch (e) {}
-};
+// (Écriture : supabase-client.js, seule à savoir si TOUTES les listes ont été reçues.)
+FP.refreshDataCache = FP.refreshDataCache || function () {};
 // ⚠️ REVENANTS (bug vécu) : une suppression/ajout d'amende/facture/véhicule/conducteur mutait la mémoire
 // (window.FP_DATA) + Supabase mais PAS le cache société (fp_data_cache_v4_<soc>) → en changeant de page,
 // le 1er rendu repartait du cache périmé et l'élément supprimé « flashait » (ou l'ajout manquait) jusqu'au
@@ -4772,7 +4703,7 @@ FP.refreshDataCache = function () {
 // unique (FP.persist). Débounce 250 ms → un import/suppression en lot ne réécrit le cache qu'UNE fois
 // (pas de O(n²) de JSON.stringify). Un pagehide force un dernier flush (cf. _flushOnLeave).
 FP._syncDataCacheSoon = function (table) {
-  if (!(table === 'vehicules' || table === 'amendes' || table === 'factures' || table === 'conducteurs')) return;
+  if (!/^(vehicules|amendes|factures|conducteurs|interventions)$/.test(table)) return;
   if (table === 'factures') FP._factMut++;   // invalide l'index plaque→factures (cf. FP.facturesParImmat)
   try { clearTimeout(FP.__dcTimer); } catch (e) {}
   try { FP.__dcTimer = setTimeout(function () { try { FP.refreshDataCache(); } catch (e) {} }, 250); } catch (e) {}
@@ -5423,36 +5354,38 @@ FP.conducteurs = {
     const matches = list.filter(c => FP.normPrenom(c.name || c.prenom || c.key) === k);
     return matches.length === 1 ? matches[0] : null;
   },
+  // LA MÊME PERSONNE ? À utiliser dès qu'on va ÉCRIRE sur sa fiche (permis, pièce d'identité, e-mail, document) ou en créer
+  // une : `find` se contente d'un prénom unique, et le permis de « Zoé B » allait sur la fiche de « Zoé A ». Ici, un nom de
+  // famille DIFFÉRENT = une autre personne → null. (Nom absent ou abrégé d'un côté : le prénom suffit, comme avant.)
+  memePersonne(name) { const c = this.find(name); return c && this._memeNom(c, name) ? c : null; },
+  _memeNom(c, name) {
+    const voulu = FP.normNomComplet(name), fiche = FP.normNomComplet([c.prenom || c.name || c.key, c.nom].filter(Boolean).join(' '));
+    return FP.normPrenom(voulu) === FP.normPrenom(fiche) && (fiche.startsWith(voulu) || voulu.startsWith(fiche));
+  },
   async create(info) {
     info = info || {};
-    // Garde-fou multi-sociétés : pas de création en vue « Toutes les sociétés ».
-    if (FP.exigeSocieteChoisie && !FP.exigeSocieteChoisie('de créer un conducteur')) return null;
-    // ⚠️ NOM AFFICHÉ = PRÉNOM SEUL. `name` (le libellé affiché partout) = le prénom ; le nom de famille
-    // reste dans `nom` (séparé). Le nom COMPLET ne sert qu'au calcul de la clé / anti-homonymes.
+    if (!FP.exigeSocieteChoisie('de créer un conducteur')) return null;
+    // NOM AFFICHÉ = PRÉNOM SEUL (`name`) ; le nom de famille reste dans `nom` : il ne sert qu'à la clé et aux homonymes.
     const fullName = String(info.name || ((info.prenom || '') + ' ' + (info.nom || ''))).trim();
     const name = String(info.prenom || '').trim() || String(info.name || '').trim() || String(info.nom || '').trim();
     if (!name) return null;
-    // Clé = prénom seul (rétro-compatible). MAIS si un homonyme de prénom existe déjà avec un nom
-    // DIFFÉRENT, on prend une clé prénom+nom pour ne pas fusionner deux personnes distinctes.
-    let key = FP.normPrenom(fullName);
-    const nom = String(info.nom || '').toLowerCase().trim();
-    if (nom) {
-      const homonymeDiff = this.list().some(c => FP.normPrenom(c.name || c.prenom || c.key) === key && String(c.nom || '').toLowerCase().trim() && String(c.nom || '').toLowerCase().trim() !== nom);
-      if (homonymeDiff) { const kf = FP.normNomComplet(fullName).replace(/\s+/g, '-'); if (kf) key = kf; }
+    const saisi = {};                                     // seulement ce qui est fourni : une case vide n'efface jamais rien
+    ['prenom', 'nom', 'tel', 'email', 'poste', 'permisNumero', 'permisType', 'permisExpiration', 'note'].forEach(f => { const v = info[f]; if (v != null && String(v).trim() !== '') saisi[f] = v; });
+    FP_DATA.conducteurs = FP_DATA.conducteurs || [];
+    const tous = FP.conducteursTous(), memes = tous.filter(c => this._memeNom(c, fullName));
+    FP.bumpCondResolveGen();                              // rattachements par prénom à recalculer
+    // Cette personne a déjà une fiche, même archivée → on la complète et on la rouvre.
+    if (memes.length === 1) {
+      const champs = memes[0].masque ? { ...saisi, masque: false } : saisi;
+      if (Object.keys(champs).length) { Object.assign(memes[0], champs); await FP.persist.update('conducteurs', memes[0].key, champs); }
+      return memes[0];
     }
-    // ⚠️ SÉCURITÉ DONNÉES : on n'inclut QUE les champs réellement fournis (pas de `|| null`). L'upsert
-    // ne touche que les colonnes présentes → si ce prénom correspond en fait à une fiche DÉJÀ existante
-    // et complète (ex. « ➕ Créer » du picker appelé avec juste {name}), on n'écrase PAS son
-    // tél/email/nom/permis avec des null. Une vraie création n'a de toute façon rien à perdre.
-    const row = { key, name, manuel: true };
-    ['prenom', 'nom', 'tel', 'email', 'poste', 'permisNumero', 'permisType'].forEach(f => {
-      const val = info[f]; if (val != null && String(val).trim() !== '') row[f] = val;
-    });
-    try { if (FP.persist && FP.persist.upsert) await FP.persist.upsert('conducteurs', row); } catch (e) { console.warn('[FP.conducteurs.create]', e); }
-    try { window.FP_DATA = window.FP_DATA || {}; FP_DATA.conducteurs = FP_DATA.conducteurs || [];
-      const ex = FP_DATA.conducteurs.find(c => c.key === key); if (ex) Object.assign(ex, row); else FP_DATA.conducteurs.push(row); } catch (e) {}
-    try { FP.bumpCondResolveGen && FP.bumpCondResolveGen(); } catch (e) {} // ⚡ nouveau conducteur → invalide le cache clé→prénom
-    return row;
+    // Sinon une fiche NEUVE, avec une clé libre : une clé peut appartenir à quelqu'un qui a changé de nom depuis.
+    const row = { key: FP.condKeyNouveau(fullName, info.nom, k => tous.some(c => c.key === k)), name, manuel: true, ...saisi };
+    FP_DATA.conducteurs.push(row);
+    if (await FP.persist.insert('conducteurs', row) !== false) return row;
+    FP_DATA.conducteurs.splice(FP_DATA.conducteurs.indexOf(row), 1);   // refusée par la base (déjà signalé) : elle n'existe pas
+    return null;
   }
 };
 
@@ -5469,10 +5402,7 @@ FP.kmCollecte = {
   async load() {
     try {
       if (!(window.FP && FP.supabase)) return [];
-      let soc = 'PXP'; try { soc = localStorage.getItem('fp_societe') || 'PXP'; } catch (e) {}
-      let q = FP.supabase.from('km_requests').select('*').order('created_at', { ascending: false });
-      if (soc && soc !== '__all__') q = q.eq('societe', soc);
-      const { data, error } = await q;
+      const { data, error } = await FP.supabase.from('km_requests').select('*').order('created_at', { ascending: false }).eq('societe', FP.activeSociete());
       if (error) throw error;
       this._cache = data || [];
       this._byVeh = {};
@@ -5576,8 +5506,10 @@ FP.kmCollecte = {
     } catch (e) {}
     return d.getTime();
   },
-  // Prochaine date de collecte (ms), strictement après aujourd'hui.
+  // Prochaine date de collecte (ms), strictement après aujourd'hui. null = collecte pas activée (aucune date de début :
+  // la fonction serveur km-relance n'envoie rien).
   prochaineCollecte(ref) {
+    if (!(FP.notifCfg ? FP.notifCfg() : {}).releveKmDebut) return null;
     const now = ref ? new Date(ref) : new Date();
     const j = this._jourCollecte();
     let d = new Date(now.getFullYear(), now.getMonth(), j, 0, 0, 0, 0);
@@ -5731,8 +5663,7 @@ FP.kmCollecte = {
     km = Math.round(Number(km));
     if (!Number.isFinite(km) || km <= 0 || km > 3000000) return { ok: false, error: 'Kilométrage invalide.' };
     if (!(window.FP && FP.supabase)) return { ok: false, error: 'Connexion requise.' };
-    let soc = 'PXP'; try { soc = localStorage.getItem('fp_societe') || 'PXP'; } catch (e) {}
-    const societe = (soc === '__all__') ? (v.societe || 'PXP') : soc;
+    const societe = FP.activeSociete();
     const kmAvant = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || null);
     const now = new Date().toISOString();
     const token = 'man-' + ((self.crypto && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, '') : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)));
@@ -5745,7 +5676,7 @@ FP.kmCollecte = {
       const { error } = await FP.supabase.from('km_requests').insert(row); if (error) throw error;
       // Met à jour la fiche via l'écrivain CANONIQUE (le gestionnaire fait autorité → force = correction
       // à la hausse OU à la baisse, en recalant kmDernierReleve pour que la baisse ne soit pas annulée).
-      try { if (FP.setVehKm) FP.setVehKm(v, km, { force: true }); else { const { error: e2 } = await FP.supabase.from('vehicules').update({ km }).eq('id', v.id); if (!e2) v.km = km; } } catch (e) {}
+      FP.setVehKm(v, km, { force: true });
       try { if (Array.isArray(this._cache)) this._cache.unshift(row); this._byVeh[v.id] = row; } catch (e) {}
       this._reconcileKmDates();
       return { ok: true, km };
@@ -5763,14 +5694,14 @@ FP.kmCollecte = {
       // ⚠️ limit(1) sans maybeSingle : maybeSingle LÈVE une erreur si un véhicule a >1 jeton km_qr
       //    (doublon) → l'insert suivant échouait sur la contrainte et le QR était « raté ». On prend
       //    simplement le 1er jeton existant.
-      const { data: exRows } = await FP.supabase.from('km_qr').select('token').eq('vehicule_id', v.id).limit(1);
+      const { data: exRows, error: e1 } = await FP.deLaSociete(FP.supabase.from('km_qr').select('token').eq('vehicule_id', v.id)).limit(1);
+      if (e1) throw e1;                                   // lecture ratée ≠ « pas encore de QR »
       const ex = Array.isArray(exRows) ? exRows[0] : exRows;
       if (ex && ex.token) { this._qrByVeh[v.id] = ex.token; return { ok: true, url: this.BASE + '?q=' + ex.token }; }
       // 2) sinon on le crée
       const token = (self.crypto && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, '')
         : (Date.now().toString(36) + Math.random().toString(36).slice(2, 14));
-      let soc = 'PXP'; try { soc = localStorage.getItem('fp_societe') || 'PXP'; } catch (e) {}
-      const societe = (soc === '__all__') ? (v.societe || 'PXP') : soc;
+      const societe = FP.activeSociete();
       const { error } = await FP.supabase.from('km_qr').insert({ token, vehicule_id: v.id, plaque: v.immat || '', societe });
       if (error) throw error;
       this._qrByVeh[v.id] = token;
@@ -5785,7 +5716,7 @@ FP.kmCollecte = {
   // (relevé km, amendes, aperçu) ET pour les alertes « sans e-mail ». On se rattache d'abord par
   // IDENTIFIANT STABLE (clé d'affectation courante, sinon nom complet porté par l'affectation), fiable
   // même si `v.chauffeur` est resté un nom abrégé/périmé après un renommage (ex. V-023 : chauffeur
-  // « Daniel C » alors que l'affectation active pointe la fiche clé « daniel » = Daniel CALVO). Ce n'est
+  // « Daniel C » alors que l'affectation active pointe la fiche clé « daniel » = Daniel BERNIER). Ce n'est
   // qu'en DERNIER repli (aucune affectation) qu'on retombe sur le nom libre `v.chauffeur`.
   // Renvoie { fiche, viaKey } : viaKey=true quand la résolution vient de l'affectation (identifiant
   // stable) → on NE réapplique PAS le garde « prénom nu ambigu » (réservé au repli par nom libre).
@@ -5823,7 +5754,7 @@ FP.kmCollecte = {
   },
   // Contenu de l'e-mail (branded, avec la plaque et le bouton vers le formulaire).
   _mail(v, link) {
-    let nomSoc = ''; try { nomSoc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+    let nomSoc = FP.nomSociete();
     const plaque = FP.esc ? FP.esc(v.immat || '') : (v.immat || '');
     const marque = FP.esc ? FP.esc(((v.marque || '') + ' ' + (v.modele || '')).trim()) : ((v.marque || '') + ' ' + (v.modele || '')).trim();
     // Conducteur : prénom + nom + poste (via la fiche conducteur EN COURS, résolue par CLÉ → fiable
@@ -5899,8 +5830,7 @@ FP.kmCollecte = {
     if (!email) return { ok: false, error: "Pas d'e-mail enregistré pour le chauffeur de ce véhicule." };
     const token = (self.crypto && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, '')
       : (Date.now().toString(36) + Math.random().toString(36).slice(2, 14));
-    let soc = 'PXP'; try { soc = localStorage.getItem('fp_societe') || 'PXP'; } catch (e) {}
-    const societe = (soc === '__all__') ? (v.societe || 'PXP') : soc;
+    const societe = FP.activeSociete();
     const kmAvant = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || null);
     const days = Number(opts.expireJours) || 21;
     const row = {
@@ -5997,8 +5927,8 @@ FP.scanBusy = function (label, sub) {
 // ⚠️ MULTI-SOCIÉTÉS : chaque société nomme SON prestataire (comme le leasing). PXP = TotalEnergies / Ulys
 // par défaut ; toute autre société part sur un libellé générique jusqu'à ce qu'elle règle le sien
 // (Paramètres → Société). Stockés dans app_settings (settings.prestataireCarte / .prestataireBadge).
-FP.prestataireCarte = () => { try { const v = FP.settings.get().prestataireCarte; if (v && String(v).trim()) return String(v).trim(); } catch (e) {} return (((FP.activeSociete && FP.activeSociete()) || 'PXP') === 'PXP') ? 'TotalEnergies' : 'Carte carburant'; };
-FP.prestataireBadge = () => { try { const v = FP.settings.get().prestataireBadge; if (v && String(v).trim()) return String(v).trim(); } catch (e) {} return (((FP.activeSociete && FP.activeSociete()) || 'PXP') === 'PXP') ? 'Ulys' : 'Badge péage'; };
+FP.prestataireCarte = () => { try { const v = FP.settings.get().prestataireCarte; if (v && String(v).trim()) return String(v).trim(); } catch (e) {} return FP.activeSociete() === 'PXP' ? 'TotalEnergies' : 'Carte carburant'; };
+FP.prestataireBadge = () => { try { const v = FP.settings.get().prestataireBadge; if (v && String(v).trim()) return String(v).trim(); } catch (e) {} return FP.activeSociete() === 'PXP' ? 'Ulys' : 'Badge péage'; };
 
 // ===== MULTI-PRESTATAIRES (générique) : Total & Ulys (natifs) + prestataires PERSO ajoutés par l'utilisateur =====
 // Chaque prestataire porte : id, nom, type ('carburant' = carte essence | 'peage' = badge de péage), et
@@ -6214,8 +6144,7 @@ FP.presta.ecrireTx = async function (facnum, tx, opts) {
       p = (FP.prestataires() || []).find(x => x && (nn.indexOf(String(x.nom || '').toLowerCase()) !== -1 || nn.indexOf(String(x.id || '').toLowerCase()) !== -1));
     }
   } catch (e) {}
-  const facIdClean = num.replace(/[^0-9A-Za-z]/g, '') || num;
-  let okTx = 0, koTx = 0, i = 0; const _occ = {};   // _occ : compteur d'occurrence pour l'id canonique
+  const _occ = {}, lignes = [];   // _occ : compteur d'occurrence pour l'id canonique
   for (const t of tx) {
     let nm = (t.conducteur || '').trim();
     try { if (p && p.numKey && FP._condParNumero) { const c = FP._condParNumero(p.numKey, t.carte); if (c) nm = (FP.conducteurNomUnifie ? FP.conducteurNomUnifie(c.key) : (c.name || nm)) || nm; } } catch (e) {}
@@ -6230,16 +6159,13 @@ FP.presta.ecrireTx = async function (facnum, tx, opts) {
     if (t.montantHt != null && isFinite(Number(t.montantHt))) tr.montantHt = Number(t.montantHt);
     if (t.montantTva != null && isFinite(Number(t.montantTva))) tr.montantTva = Number(t.montantTva);
     // ⚠️ ID CANONIQUE DÉTERMINISTE (source unique) → le même relevé par n'importe quel canal = mêmes id =
-    // upsert, jamais de doublon inter-canaux. Repli sur l'ancien schéma seulement si le helper manque.
-    tr.id = FP.consoTxIdSeq ? FP.consoTxIdSeq(tr, _occ) : ('PTX-' + facIdClean + '-' + (i++));
-    try {
-      if (FP.persist && FP.persist.upsert) { FP.persist.upsert('total_conso_tx', tr); okTx++; }
-      else if (FP.db && FP.db.upsert) { const r = await FP.db.upsert('total_conso_tx', tr); if (r && r.error) koTx++; else okTx++; }
-      else koTx++;
-    } catch (e) { koTx++; }
+    // upsert, jamais de doublon inter-canaux.
+    tr.id = FP.consoTxIdSeq(tr, _occ);
+    lignes.push(tr);
   }
-  try { if (FP.refreshDataCache) FP.refreshDataCache(); } catch (e) {}
-  return { ok: okTx, ko: koTx, n: tx.length };
+  let ko = 0;                                             // refusées par la base (hors ligne = en attente : elles partiront seules)
+  for (let i = 0; i < lignes.length; i += 100) ko += (await Promise.all(lignes.slice(i, i + 100).map(l => FP.persist.upsert('total_conso_tx', l)))).filter(r => r === false).length;
+  return { ok: lignes.length - ko, ko, n: tx.length };
 };
 
 // ===== LECTEUR DKV (carte carburant) — même standard que Total/Ulys : couche texte reconstruite par
@@ -6367,12 +6293,12 @@ FP.projections = {
   charger(client, soc) {
     return Promise.all(this.liste.map(p => Promise.resolve().then(() => p.charger(client, soc)).then(rows => ({ p, rows }), () => ({ p, rows: null }))));
   },
-  // Chaque module est appelé, même si la lecture a échoué (rows null : il garde alors la copie des réglages).
-  projeter(shared, lus, soc) {
+  // Chaque module est appelé, même si la lecture a échoué (rows null : il garde alors la copie des réglages). `saisies` : FP.persist.aRejouer(debut).
+  projeter(shared, lus, soc, saisies) {
     const parP = new Map((Array.isArray(lus) ? lus : []).filter(x => x && x.p).map(x => [x.p, x.rows]));
     this.liste.forEach(p => {
       const rows = parP.has(p) ? parP.get(p) : null;
-      try { shared = p.projeter(shared, rows, soc); if (Array.isArray(rows)) p._charge = true; } catch (e) {}
+      try { shared = p.projeter(shared, rows, soc, saisies || FP.persist._loadQ()); if (Array.isArray(rows)) p._charge = true; } catch (e) {}
     });
     return shared;
   },
@@ -6382,8 +6308,8 @@ FP.projections = {
 // SOURCE (depuis le 21/10/2026) des collections listées dans COLLECTIONS : la TABLE `settings_items` (1 élément =
 // 1 ligne : société, collection, clé ; valeur complète en jsonb ; RLS par société). Les écrans lisent toujours
 // settings.<collection> : c'est une PROJECTION de la table (+ écritures encore en file).
-// ÉCRITURE : AUTOMATIQUE à chaque FP.settings.save — la valeur enregistrée est comparée à celle AFFICHÉE avant
-// (`_ref`, posée par la projection puis à chaque enregistrement) et seuls les éléments réellement modifiés partent
+// ÉCRITURE : AUTOMATIQUE à chaque FP.settings.save — la valeur enregistrée est comparée à l'état d'où elle vient
+// (`origine`) et seuls les éléments réellement modifiés par cette action partent
 // (fp_element_enregistrer) ; un élément retiré est ARCHIVÉ (fp_element_archiver), jamais effacé. Aucune écriture de
 // ces collections ne peut donc « oublier » la table. Formes : 'map' { clé: valeur } · 'liste-id' [ {id…} ] ·
 // 'ensemble' [ texte ] (sans doublon, ordre conservé). Nouvelle collection : l'ajouter ici ET dans fp_element_collection_ok (migration).
@@ -6426,57 +6352,52 @@ FP.elementsReglages = {
   valeur(forme, els) {
     const ks = Object.keys(els || {});
     if (forme === 'map') { const m = {}; ks.forEach(k => { m[k] = els[k].v; }); return m; }
-    const tri = ks.slice().sort((a, b) => ((els[a].o || 0) - (els[b].o || 0)) || ((els[a].id || 0) - (els[b].id || 0)) || (a < b ? -1 : a > b ? 1 : 0));
+    const tri = ks.slice().sort((a, b) => ((els[a].o || 0) - (els[b].o || 0)) || ((els[a].id || 0) === (els[b].id || 0) ? 0 : (els[a].id || 0) - (els[b].id || 0)) || (a < b ? -1 : a > b ? 1 : 0));
     if (forme === 'liste-id') return tri.map(k => els[k].v);
     return tri;   // ensemble
   },
-  // Lignes de la table d'UNE collection → valeur des réglages.
-  depuisLignes(forme, rows) {
+  // Lignes de la table d'UNE collection → { clé: { v, o: rang en base } }.
+  depuisLignes(rows) {
     const els = {};
     (Array.isArray(rows) ? rows : []).forEach(r => { if (r && r.cle != null && r.valeur !== undefined && r.valeur !== null) els[r.cle] = { v: r.valeur, o: +r.ordre || 0, id: +r.id || 0 }; });
-    return this.valeur(forme, els);
+    return els;
   },
-  empreintes(forme, val) {
-    const els = this.elements(forme, val), m = {};
-    Object.keys(els).forEach(k => { m[k] = els[k].o + '|' + this.canon(els[k].v); });
-    return m;
-  },
-  // Différence entre la valeur affichée avant (ref) et la valeur enregistrée → écritures à envoyer.
-  ecarts(forme, ref, val) {
-    ref = ref || {};
-    const els = this.elements(forme, val), out = [];
-    Object.keys(els).forEach(k => { const e = els[k]; if (ref[k] !== e.o + '|' + this.canon(e.v)) out.push({ op: 'enregistrer', cle: k, valeur: e.v, ordre: e.o }); });
-    Object.keys(ref).forEach(k => { if (!(k in els)) out.push({ op: 'archiver', cle: k }); });
+  _rangs: {},   // rangs connus de la base, par collection (posés à la lecture, tenus à jour à chaque envoi)
+  // Différence entre la valeur affichée avant (ref) et la valeur enregistrée → écritures à envoyer. Un élément dont seule la position a glissé
+  // n'est PAS renvoyé (il repartirait avec le contenu affiché ici, peut-être dépassé) ; ordre null = la base garde le sien.
+  ecarts(forme, ref, val, rangs) {
+    const A = this.elements(forme, ref), B = this.elements(forme, val), out = [], ks = Object.keys(B).sort((a, b) => B[a].o - B[b].o);
+    const places = forme === 'map' ? {} : FP._fusion.rangs(ks, k => (A[k] ? (rangs && rangs[k] != null ? rangs[k] : A[k].o) : null));
+    ks.forEach(k => { if (!A[k] || k in places || this.canon(A[k].v) !== this.canon(B[k].v)) out.push({ op: 'enregistrer', cle: k, valeur: B[k].v, ordre: k in places ? places[k] : (A[k] ? null : 0) }); });
+    Object.keys(A).forEach(k => { if (!(k in B)) out.push({ op: 'archiver', cle: k }); });
     return out;
   },
-  // Écritures encore EN FILE (pas encore confirmées) ré-appliquées dans l'ordre, pour une collection et une société.
-  appliquerFile(collection, forme, val, q, soc) {
-    const els = this.elements(forme, val);
+  // Saisies pas encore dans ce qu'on vient de lire (en file, ou confirmées depuis) ré-appliquées dans l'ordre, pour une collection et une société.
+  appliquerFile(collection, els, q, soc) {
     (Array.isArray(q) ? q : []).forEach(it => {
       if (!it || it.op !== 'rpc' || !it.args || it.args.p_societe !== soc || it.args.p_collection !== collection || it.args.p_cle == null) return;
-      if (it.fn === this.FN_ENREGISTRER) els[it.args.p_cle] = { v: JSON.parse(JSON.stringify(it.args.p_valeur)), o: +it.args.p_ordre || 0 };
-      else if (it.fn === this.FN_ARCHIVER) delete els[it.args.p_cle];
+      const k = it.args.p_cle;
+      if (it.fn === this.FN_ENREGISTRER) els[k] = { v: JSON.parse(JSON.stringify(it.args.p_valeur)), o: it.args.p_ordre != null ? +it.args.p_ordre : (els[k] ? els[k].o : 0), id: els[k] ? els[k].id : Infinity };
+      else if (it.fn === this.FN_ARCHIVER) delete els[k];
     });
-    return this.valeur(forme, els);
+    return els;
   },
 };
-FP.elementsReglages._ref = {};   // 'société|collection' → empreintes de la valeur affichée
-// Appelé par FP.settings.save (après la garde anti-vidage) : envoie à la table ce qui a changé depuis l'affichage.
-// `prev` = réglages avant cet enregistrement (référence de secours si la projection n'a pas encore eu lieu).
-FP.elementsReglages.apresSauvegarde = (obj, prev) => {
-  const E = FP.elementsReglages;
-  if (!obj || typeof obj !== 'object' || !(FP.persist && FP.persist.rpc)) return;
-  const soc = FP._condSocForDb ? FP._condSocForDb() : 'PXP';
+// Appelé par FP.settings.save : envoie à la table les éléments que CET enregistrement change. `obj` = réglages modifiés,
+// `origine` = l'état d'où ils viennent (sans lui, on ne sait pas ce qui a changé : rien n'est envoyé).
+FP.elementsReglages.apresSauvegarde = (obj, origine) => {
+  const E = FP.elementsReglages, soc = FP.activeSociete();
+  if (!obj || typeof obj !== 'object' || !origine || !soc || !(FP.persist && FP.persist.rpc)) return;
   Object.keys(E.COLLECTIONS).forEach(c => {
-    const forme = E.COLLECTIONS[c], cleRef = soc + '|' + c;
+    const forme = E.COLLECTIONS[c];
     if (!(c in obj)) return;   // clé absente de l'enregistrement ≠ vidage volontaire : on ne touche à rien
-    const ref = E._ref[cleRef] || ((prev && typeof prev === 'object') ? E.empreintes(forme, prev[c]) : null);
-    if (ref) E.ecarts(forme, ref, obj[c]).forEach(e => {
+    const rangs = E._rangs[c] = E._rangs[c] || {};
+    E.ecarts(forme, origine[c], obj[c], rangs).forEach(e => {
       const meta = { table: 'settings_items', remplace: 'elem:' + soc + ':' + c + ':' + e.cle };
+      if (e.op === 'archiver') delete rangs[e.cle]; else if (e.ordre != null) rangs[e.cle] = e.ordre;
       if (e.op === 'enregistrer') FP.persist.rpc(E.FN_ENREGISTRER, { p_societe: soc, p_collection: c, p_cle: e.cle, p_valeur: JSON.parse(JSON.stringify(e.valeur)), p_ordre: e.ordre }, meta);
       else FP.persist.rpc(E.FN_ARCHIVER, { p_societe: soc, p_collection: c, p_cle: e.cle }, meta);
     });
-    E._ref[cleRef] = E.empreintes(forme, obj[c]);
   });
 };
 /*</elements-reglages>*/
@@ -6493,18 +6414,13 @@ FP.elementsReglages.charger = async (client, soc) => {
   return rows;
 };
 // Projection : remplace chaque collection par la table (+ file). Lecture échouée (rows null) → réglages inchangés.
-// Dans les deux cas, la valeur affichée devient la référence des prochains enregistrements.
-FP.elementsReglages.projeter = (shared, rows, soc) => {
+FP.elementsReglages.projeter = (shared, rows, soc, q) => {
   const E = FP.elementsReglages;
-  if (!shared || typeof shared !== 'object') return shared;
-  let q = []; try { q = (FP.persist && FP.persist._loadQ) ? FP.persist._loadQ() : []; } catch (e) {}
+  if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
   Object.keys(E.COLLECTIONS).forEach(c => {
-    const forme = E.COLLECTIONS[c];
-    if (Array.isArray(rows)) {
-      const lignes = rows.filter(r => r && r.collection === c);
-      shared[c] = E.appliquerFile(c, forme, E.depuisLignes(forme, lignes), q, soc);
-    }
-    E._ref[soc + '|' + c] = E.empreintes(forme, shared[c]);
+    const forme = E.COLLECTIONS[c], els = E.appliquerFile(c, E.depuisLignes(rows.filter(r => r && r.collection === c)), q, soc);
+    E._rangs[c] = Object.fromEntries(Object.keys(els).map(k => [k, els[k].o]));
+    shared[c] = E.valeur(forme, els);
   });
   return shared;
 };
@@ -6537,6 +6453,15 @@ FP.congesTable = {
     Object.keys(m).forEach(k => { m[k] = this.nettoyer(m[k]); if (!m[k].length) delete m[k]; });
     return m;
   },
+  // Un autre appareil a pu compléter la liste depuis qu'elle est affichée ici → sur la liste fraîche, on n'applique que ce qui a été
+  // changé ici (`avant` → `apres`).
+  fusionner3(frais, avant, apres) { return this.nettoyer(FP._fusion.mergeArr(this.nettoyer(frais), this.nettoyer(apres), this.nettoyer(avant))); },
+  async relire(client, args) {
+    const r = await client.from('driver_absences').select('debut,fin,motif').eq('societe', args.p_societe).eq('cond_key', args.p_cond_key).is('deleted_at', null);
+    if (r.error) throw r.error;
+    return r.data || [];
+  },
+  ARG_LISTE: 'p_conges',
   // Ré-applique les écritures de congés ENCORE EN FILE (pas encore confirmées par le serveur) sur la
   // version lue dans la table, dans l'ordre — sinon un congé saisi juste avant un rechargement « disparaît »
   // (ou un congé supprimé « revient ») jusqu'à l'envoi effectif. Seules les écritures de la société lue comptent.
@@ -6546,7 +6471,7 @@ FP.congesTable = {
     (Array.isArray(q) ? q : []).forEach(it => {
       if (!it || it.op !== 'rpc' || !it.args || it.args.p_societe !== soc) return;
       if (it.fn === this.FN_REMPLACER && it.args.p_cond_key) {
-        const a = this.nettoyer(it.args.p_conges);
+        const a = it.avant ? this.fusionner3(map[it.args.p_cond_key], it.avant, it.args.p_conges) : this.nettoyer(it.args.p_conges);
         if (a.length) map[it.args.p_cond_key] = a; else delete map[it.args.p_cond_key];
       } else if (it.fn === this.FN_RENOMMER) {
         const o = it.args.p_ancienne, n = it.args.p_nouvelle;
@@ -6571,11 +6496,17 @@ FP.congesTable.charger = async (client, soc) => {
   return rows;
 };
 // Projection : remplace shared.condConges par la table (+ file). `rows` null (lecture échouée) → inchangé.
-FP.congesTable.projeter = (shared, rows, soc) => {
+FP.congesTable.projeter = (shared, rows, soc, q) => {
   if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
-  let q = []; try { q = (FP.persist && FP.persist._loadQ) ? FP.persist._loadQ() : []; } catch (e) {}
   shared.condConges = FP.congesTable.appliquerFile(FP.congesTable.versMap(rows), q, soc);
   return shared;
+};
+// Envoie les congés d'UN conducteur à la table (SOURCE), via la file durable. `avant` = la liste affichée avant le changement.
+FP.congesTable.enregistrer = (condKey, liste, avant) => {
+  const soc = FP._condSocForDb(), T = FP.congesTable;
+  if (!condKey || !soc || !(FP.persist && FP.persist.rpc)) return;
+  FP.persist.rpc(T.FN_REMPLACER, { p_societe: soc, p_cond_key: condKey, p_conges: T.nettoyer(liste) },
+    { table: 'driver_absences', remplace: 'conges:' + soc + ':' + condKey, avant: T.nettoyer(avant) });
 };
 FP.projections.ajouter(FP.congesTable);
 FP.getAllConges = () => { try { const m = FP.settings.get().condConges; return (m && typeof m === 'object') ? m : {}; } catch (e) { return {}; } };
@@ -6583,15 +6514,10 @@ FP.getConges = (condKey) => { const a = FP.getAllConges()[condKey]; return Array
 FP.setConges = (condKey, arr) => {
   if (!FP.settings || !condKey) return;
   const s = FP.settings.get(); const m = (s.condConges && typeof s.condConges === 'object') ? s.condConges : {};
-  const clean = FP.congesTable.nettoyer(arr);
+  const clean = FP.congesTable.nettoyer(arr), avant = FP.congesTable.nettoyer((FP.settings.origine(s).condConges || {})[condKey]);
   if (clean.length) m[condKey] = clean; else delete m[condKey];
   s.condConges = m; FP.settings.save(s);            // affichage immédiat + copie de transition (app_settings)
-  // SOURCE : table driver_absences, via la file durable (rejouée si la page est quittée / hors-ligne).
-  if (FP.persist && FP.persist.rpc) {
-    const soc = FP._condSocForDb();
-    FP.persist.rpc(FP.congesTable.FN_REMPLACER, { p_societe: soc, p_cond_key: condKey, p_conges: clean },
-      { table: 'driver_absences', remplace: 'conges:' + soc + ':' + condKey });
-  }
+  FP.congesTable.enregistrer(condKey, clean, avant);
 };
 // Jeton SECRET non devinable (pour liens publics : signature EDL, etc.). ⚠️ TOUJOURS un CSPRNG
 // (crypto), JAMAIS Date.now()+Math.random() (prévisible/forgeable → un tiers pourrait tomber sur le
@@ -6603,10 +6529,22 @@ FP.secureToken = (prefix) => {
   if (!r) r = Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   return (prefix || '') + r;
 };
+// Identifiant d'un NOUVEL élément. ⚠️ Toujours tiré au hasard, jamais « le plus grand + 1 » : deux postes — ou deux
+// sociétés, les identifiants sont communs à toute la base — fabriqueraient le même.
+FP.nouvelId = (prefixe) => prefixe + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 // Société des lignes de congés = la société des réglages (même ligne que app_settings : règle « deux tiroirs »).
-FP._condSocForDb = () => { try { let s = (FP.settings && FP.settings._soc) ? FP.settings._soc() : ((FP.activeSociete && FP.activeSociete()) || 'PXP'); return (s === '__all__') ? 'PXP' : s; } catch (e) { return 'PXP'; } };
+FP._condSocForDb = () => FP.activeSociete();
 FP.addConge = (condKey, conge) => { if (!conge || !conge.debut || !conge.fin) return; const a = FP.getConges(condKey).slice(); a.push({ debut: conge.debut, fin: conge.fin, motif: conge.motif || '' }); FP.setConges(condKey, a); };
 FP.removeConge = (condKey, idx) => { const a = FP.getConges(condKey).slice(); if (idx >= 0 && idx < a.length) { a.splice(idx, 1); FP.setConges(condKey, a); } };
+// « La ligne n° 2 » affichée n'est plus forcément la n° 2 : la liste a pu changer depuis (autre onglet, autre appareil). Renvoie le rang ACTUEL de
+// l'élément affiché au rang `i` (`affichee` = copie de la liste au moment de l'affichage ; entre éléments identiques, le n-ième reste le n-ième).
+// -1 s'il a été modifié ou retiré ailleurs : c'est dit à l'écran, l'appelant réaffiche.
+FP.rangActuel = (affichee, i, actuelle) => {
+  const c = l => (l || []).map(x => FP.elementsReglages.canon(x)), A = c(affichee), n = A.slice(0, i).filter(x => x === A[i]).length;
+  let vus = 0; const r = c(actuelle).findIndex(x => x === A[i] && vus++ === n);
+  if (r < 0 && FP.toast) FP.toast('Cette ligne vient d\'être modifiée ailleurs : la fiche est à jour, recommence.');
+  return r;
+};
 // ── Migration / purge de TOUS les réglages keyés par clé conducteur ──────────────────────────
 // La clé conducteur = FP.normPrenom(nom) : elle CHANGE dès qu'on modifie le prénom. Sans migration,
 // congés, n° de cartes carburant/badges péage, date de sortie et documents deviennent ORPHELINS
@@ -6690,9 +6628,9 @@ FP.congeCouvrant = (condKey, dateISO) => {
 FP.estEnConge = (condKey, dateISO) => !!FP.congeCouvrant(condKey, dateISO);
 // ⚠️ HELPER CANONIQUE — PRÉNOM normalisé d'un conducteur À PARTIR DE SA CLÉ de fiche.
 // ❗ NE JAMAIS déduire le prénom en découpant la clé (`key.split(/[-\s]/)[0]`) : une clé peut être un
-// PRÉNOM simple (« charles »), un PRÉNOM-NOM (« charles-lennon »), une forme SANS séparateur
-// (« charleslennon ») ou un id — le découpage donne alors n'importe quoi et casse le rattachement
-// (bug réel : péages « Charles » jamais reliés au congé de la fiche « Charles LENNON »).
+// PRÉNOM simple (« charles »), un PRÉNOM-NOM (« charles-favreau »), une forme SANS séparateur
+// (« charlesfavreau ») ou un id — le découpage donne alors n'importe quoi et casse le rattachement
+// (bug réel : péages « Charles » jamais reliés au congé de la fiche « Charles FAVREAU »).
 // On résout donc TOUJOURS la clé → nom de fiche (FP.conducteurNomUnifie) → prénom (FP.normPrenom).
 // À utiliser PARTOUT où l'on doit comparer un prénom de conso/relevé à une fiche keyée (congés,
 // dates de sortie, cartes, badges…).
@@ -6803,8 +6741,8 @@ FP.condKeyDeConso = (t) => {
 };
 // Nom AFFICHÉ *unifié* d'un conducteur, à partir d'un nom brut lu sur un relevé (Total/Ulys/autre)
 // et/ou d'une clé déjà résolue. ⚠️ RÈGLE PROJET (consigne explicite) : une même personne = UN SEUL
-// nom affiché — celui de sa FICHE CONDUCTEUR — quel que soit le libellé du relevé (« ROMUALD » seul
-// vs « Romuald LAMARQUE-BRUNET », « THOMAS HOCQUET » vs « Thomas HOCQUET »). Tout écran qui affiche
+// nom affiché — celui de sa FICHE CONDUCTEUR — quel que soit le libellé du relevé (« FABIEN » seul
+// vs « Fabien BELLERIVE-DUMAS », « THOMAS MASSARD » vs « Thomas MASSARD »). Tout écran qui affiche
 // un nom venant d'une conso/facture DOIT passer par ce helper pour rester unifié partout.
 FP.conducteurNomUnifie = (name, key) => {
   try {
@@ -6894,7 +6832,7 @@ FP.condGroupKey = function (name, key) {
 };
 // ⚠️ CLÉ DE REGROUPEMENT d'une transaction de conso (Total / Ulys / prestataire) → « UN conducteur = UNE
 // clé », quelles que soient les VARIANTES de n° de carte/badge d'une même personne (court ↔ complet, suffixe
-// parasite « 0030 2 », casse) ou les variantes de NOM (« Guerric » / « GUERRIC » / « Guerric LENOIR »).
+// parasite « 0030 2 », casse) ou les variantes de NOM (« Aurele » / « AURELE » / « Aurele CLERVAL »).
 // Sans ça, le tableau « conso par conducteur » groupait par n° de carte BRUT → une même personne apparaissait
 // sur plusieurs lignes. Résolution : (1) par n° de carte/badge (distingue les homonymes de prénom), puis
 // (2) repli canonique par NOM via FP.condGroupKey (clé fiche, sinon prénom normalisé). numKey = clé de map
@@ -6917,7 +6855,7 @@ FP.consoCondId = function (t, numKey) {
 // (TotalEnergies, DKV, Ulys, Sanef, et tout futur prestataire). La CARTE / le BADGE fait foi via « Cartes &
 // badges » (registre daté : une réattribution de carte NE change PAS les dépenses historiques de l'ancien
 // titulaire — l'attribution se fait À LA DATE de la transaction). Le tableau doit afficher le NOM OFFICIEL de
-// la fiche résolue ; le nom écrit sur le relevé (ex. « CONU ») n'est gardé qu'à titre informatif (nomReleve).
+// la fiche résolue ; le nom écrit sur le relevé (ex. « DEPOT ») n'est gardé qu'à titre informatif (nomReleve).
 // Renvoie { key (clé de regroupement), nom (fiche si résolue, sinon nom du relevé), nomReleve, fiche:bool }.
 // `k` est-il une VRAIE clé de fiche conducteur (et pas un simple nom de relevé non reconnu) ?
 FP._estCleFiche = function (k) {
@@ -6949,13 +6887,13 @@ FP.consoResolve = function (t, numKey) {
 /*<cartesambigues>*/
 // ⚠️ DÉTECTION « carte non reliée portant PLUSIEURS noms » (source unique, testable).
 // Objectif : repérer une carte/badge qui, dans les relevés, porte DEUX noms de conducteur différents
-// (ex. « CONU » puis « Guangyue » sur la même carte Total 9574) ALORS qu'elle n'est reliée à AUCUNE fiche.
+// (ex. « DEPOT » puis « Nolwenn » sur la même carte Total 9574) ALORS qu'elle n'est reliée à AUCUNE fiche.
 // C'est quasi toujours une SEULE personne mal nommée par le prestataire → on le SIGNALE pour que
 // l'utilisateur relie la carte à la bonne fiche (= source de vérité). On ne fusionne JAMAIS en silence
 // (« lire, jamais deviner ») : une fois la carte reliée, le rattachement par n° devient automatique.
 //   tx          : transactions [{ carte|badge, conducteur, montantTtc }]
 //   isRegistree : (carteBrute) => vrai si la carte est déjà reliée à une fiche (ex. via _condParNumero)
-//   opts.normNom: (nom) => forme comparable (défaut : 1er mot, sans accents/casse) — « GUERRIC »≡« Guerric »
+//   opts.normNom: (nom) => forme comparable (défaut : 1er mot, sans accents/casse) — « AURELE »≡« Aurele »
 // Renvoie [{ carte, cartesBrutes:[…], noms:[…], nbTx, ttc }] trié par TTC décroissant. Carte sans n° ignorée.
 FP.cartesAmbigues = function (tx, isRegistree, opts) {
   opts = opts || {};
@@ -7175,7 +7113,7 @@ FP.dedupeConsoTx = (list) => {
   // ⚠️ Quand deux lignes partagent la MÊME clé (même relevé importé 2× : ancien id legacy SANS litres +
   //   nouvel id CTX AVEC litres), on NE garde plus bêtement la 1re rencontrée (qui pouvait être celle sans
   //   litres → prix/L masqué). On garde la MEILLEURE : litres présents d'abord, puis id déterministe CTX.
-  //   (Audit V2027 : le relevé K6354898 était importé deux fois, litres perdus si l'ancienne ligne gagnait.)
+  //   (Audit V2027 : le relevé K1000001 était importé deux fois, litres perdus si l'ancienne ligne gagnait.)
   const score = (t) => (Number(t && (t.litres != null ? t.litres : 0)) > 0 ? 2 : 0) + (/^CTX-/.test(String((t && t.id) || '')) ? 1 : 0);
   const byKey = new Map(); const order = [];
   for (const t of list) {
@@ -7198,7 +7136,7 @@ FP.dedupeConsoTx = (list) => {
 // ⚠️ ID DÉTERMINISTE & CANONIQUE d'une transaction de conso (total_conso_tx) — SOURCE UNIQUE.
 // But : le MÊME relevé importé par N'IMPORTE QUEL canal (manuel, Gmail, « À vérifier », lot/ZIP, API,
 // automatisation) produit EXACTEMENT les MÊMES id → `upsert` écrase au lieu de dupliquer → plus jamais de
-// doublon inter-canaux (cause des doublons K6186444 : deux canaux, deux schémas d'id « PTX-… » vs « …-NN »).
+// doublon inter-canaux (cause des doublons K1000002 : deux canaux, deux schémas d'id « PTX-… » vs « …-NN »).
 // Clé métier : facture + carte/badge + date + produit + montant. `occ` = occurrence (0,1,2…) qui distingue
 // d'éventuelles VRAIES transactions identiques dans le même relevé (même carte/jour/produit/montant) → AUCUNE
 // vraie transaction n'est fusionnée ni perdue. Normalisation tolérante (casse, accents, espaces).
@@ -7356,7 +7294,7 @@ FP.consoPendantConge = (txList, opts) => {
       try { const c = FP.conducteurs && FP.conducteurs.find ? FP.conducteurs.find(t.conducteur) : null; if (c && c.key && cand.indexOf(c.key) < 0) cand.push(c.key); } catch (e) {}
       const np = (FP.normPrenom && t.conducteur) ? FP.normPrenom(t.conducteur) : null;
       if (np && cand.indexOf(np) < 0) cand.push(np);
-      // + TOUTE clé de congé du MÊME prénom (ex. congé saisi sous la fiche de « Charles LENNON » alors que
+      // + TOUTE clé de congé du MÊME prénom (ex. congé saisi sous la fiche de « Charles FAVREAU » alors que
       //   la conso Ulys ne porte que le prénom « Charles ») — UNIQUEMENT quand la carte n'a pas identifié la personne.
       if (np) { (FP.congeKeysPourPrenom ? FP.congeKeysPourPrenom(np) : []).forEach(k => { if (cand.indexOf(k) < 0) cand.push(k); }); }
     }
@@ -7452,7 +7390,7 @@ FP.consoCatLabel = (cat) => ({ carburant: 'plein carburant', peage: 'péage', bo
 // du badge resté sur sa fiche conducteur. Renvoie la CLÉ du conducteur affecté au véhicule d'une PLAQUE
 // à la DATE `dtx` (ou null : aucune période ne couvre ce jour / plaque inconnue / pas d'affectation).
 // Sert à NE PAS accuser à tort un conducteur (après-départ / congé) quand un AUTRE conducteur conduisait
-// réellement le véhicule ce jour-là (bug réel : péages de GR-302-HP encore attribués à Ahmed après son
+// réellement le véhicule ce jour-là (bug réel : péages de ZN-434-SM encore attribués à Ahmed après son
 // changement de véhicule, car le badge Ulys du véhicule était resté sur sa fiche).
 FP.condDuVehALaDate = (plaque, dtx) => {
   if (!plaque || !dtx || !FP.affectations || !FP.affectations.forVeh) return null;
@@ -7561,7 +7499,7 @@ FP.consoApresDepart = (txList) => {
   //    dernier départ GLOBAL du conducteur (bug corrigé : un conducteur qui a quitté un AUTRE véhicule
   //    voyait ses consos sur son véhicule ACTUEL accusées à tort). Et on relie une période d'affectation
   //    à son conducteur PAR CLÉ unifiée (FP.condGroupKey), jamais par nom brut (fragile : « Ahmed » vs
-  //    « Ahmed SITOUAH »). Index affectations → clé conducteur, construit UNE fois.
+  //    « Ahmed TALBIN »). Index affectations → clé conducteur, construit UNE fois.
   const keyOf = (nm) => { try { return FP.condGroupKey ? FP.condGroupKey(nm) : null; } catch (e) { return null; } };
   const affByKey = {};
   try {
@@ -7759,35 +7697,6 @@ FP.setNumCarteVehicule = (v, vehKey, val) => {
   // (2) ET sur le CONDUCTEUR (chauffeur reconnu) : source d'attribution de la conso par n° (inchangé).
   if (condKey && condMapKey) { s[condMapKey] = s[condMapKey] || {}; if (val) s[condMapKey][condKey] = val; else delete s[condMapKey][condKey]; }
   FP.settings.save(s);
-};
-// MIGRATION DOUCE (une fois par société / appareil) : les n° de carte/badge qui n'existaient QUE côté
-// VÉHICULE (settings.vehCarteCarb / vehBadge) sont recopiés sur la fiche du CONDUCTEUR affecté — la fiche
-// conducteur devient la SOURCE UNIQUE. 100 % ADDITIF : addCondNum n'écrase jamais et ne retire rien ; les
-// n° par véhicule sont CONSERVÉS (repli conso en dernier recours). Idempotent (flag localStorage par société).
-// ⚠️ Ne tourne qu'APRÈS le chargement des données serveur (FP_DATA prêt) ; sinon on réessaie au prochain appel.
-FP.migrerCartesVehVersCond = function () {
-  try {
-    const soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
-    const FLAG = 'fp_cartes_veh_mig_' + soc;
-    try { if (localStorage.getItem(FLAG) === '1') return 0; } catch (e) {}
-    const vehs = (window.FP_DATA && FP_DATA.vehicules) || []; if (!vehs.length) return 0;  // données pas prêtes
-    const s = FP.settings.get();
-    const MAP = FP.carteCondMap ? FP.carteCondMap() : (FP.CARTE_COND_MAP || {});
-    let n = 0;
-    vehs.forEach(v => {
-      const condKey = FP.condKeyDuVehicule && FP.condKeyDuVehicule(v); if (!condKey) return;
-      Object.keys(MAP).forEach(vehKey => {
-        const condMapKey = MAP[vehKey]; const raw = (s[vehKey] || {})[v.id]; if (!raw) return;
-        FP.carteParts(raw).forEach(p => {
-          // Existence = valeur BRUTE sur le conducteur (PAS FP.condNum, qui inclut le repli véhicule → faux positif).
-          const cur = FP.carteParts(((FP.settings.get()[condMapKey]) || {})[condKey] || '');
-          if (!cur.some(q => FP.normCarte(q) === FP.normCarte(p))) { if (FP.addCondNum && FP.addCondNum(condKey, condMapKey, p)) n++; }
-        });
-      });
-    });
-    try { localStorage.setItem(FLAG, '1'); } catch (e) {}
-    return n;
-  } catch (e) { return 0; }
 };
 // Lu depuis une fiche CONDUCTEUR : n° enregistré sur le conducteur, sinon repli d'affichage sur un
 // n° saisi par le passé sur un VÉHICULE qu'il conduit (pour que les deux fiches montrent la même
@@ -8198,7 +8107,7 @@ FP.reattribuerAssistant = function (mapKey, carte, ancienKey, onDone, preNouveau
     try {
       if (!(window.FP && FP.supabase)) return (txCache = null);
       const cols = 'id,date_tx,montant_ttc,carte,produit,facnum,plaque,conducteur';
-      let r; try { r = FP.selectAllPaged ? await FP.selectAllPaged('total_conso_tx', null, 'id', cols) : await FP.supabase.from('total_conso_tx').select(cols); } catch (e) { r = null; }
+      let r; try { r = await FP.selectAllPaged('total_conso_tx', null, 'id', cols); } catch (e) { r = null; }
       const rows = (r && r.data) || [];
       // Rapprochement tolérant (strip « ULYS » pour les badges + suffixe abrégé↔complet pour Total) → l'aperçu
       // retrouve les conso Ulys (« ULYS-<n°> ») ET Total (relevé abrégé « 9572 » vs n° complet de la fiche).
@@ -8545,7 +8454,7 @@ FP.newConducteurModal = function (prefillName) {
       const info = { prenom: g('fp-nc-prenom').value.trim(), nom: g('fp-nc-nom').value.trim(), tel: g('fp-nc-tel').value.trim(), email: g('fp-nc-email').value.trim(), permisNumero: g('fp-nc-permis').value.trim() };
       if (!info.prenom && !info.nom) { alert('Indique au moins un prénom ou un nom.'); return; }
       // Anti-doublon : si un conducteur du même nom existe déjà, on le réutilise.
-      const exist = FP.conducteurs.find((info.prenom + ' ' + info.nom).trim() || info.prenom);
+      const exist = FP.conducteurs.memePersonne((info.prenom + ' ' + info.nom).trim());
       if (exist) { done(exist); return; }
       FP.conducteurs.create(info).then(c => done(c));
     };
@@ -8578,7 +8487,7 @@ FP.conducteurPicker = function (input, opts) {
     function open(q) {
       const nq = norm(q);
       const list = FP.conducteurs.list().filter(c => FP.searchMatch ? FP.searchMatch(FP.conducteurs.displayName(c), q) : (!nq || norm(FP.conducteurs.displayName(c)).includes(nq))).slice(0, 40);
-      const exact = FP.conducteurs.find(q);
+      const exact = FP.conducteurs.memePersonne(q);
       let html = list.map(c => `<div class="fp-cp-it" data-k="${esc(c.key)}" style="padding:.5rem .7rem;cursor:pointer">${esc(FP.conducteurs.displayName(c))}</div>`).join('');
       if (q && q.trim() && !exact) {
         html = `<div class="fp-cp-new" style="padding:.55rem .7rem;cursor:pointer;font-weight:700;color:var(--fp-accent,#F97316);border-bottom:1px solid var(--fp-border,#E3E8F0)">➕ Créer « ${esc(q.trim())} »</div>` + html;
@@ -8595,7 +8504,7 @@ FP.conducteurPicker = function (input, opts) {
       if (e.key === 'Enter') {
         // Entrée sur un nom qui n'existe pas → proposer la création.
         const v = input.value.trim(); if (!v) return;
-        if (!FP.conducteurs.find(v)) { e.preventDefault(); close(); createFrom(v); }
+        if (!FP.conducteurs.memePersonne(v)) { e.preventDefault(); close(); createFrom(v); }
       } else if (e.key === 'Escape') { close(); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { open(input.value); } // activation clavier
     });
@@ -8627,11 +8536,8 @@ FP.cartesConnues = async function (numKey, force) {
   if (!force && FP._cartesConnuesCache[numKey]) return FP._cartesConnuesCache[numKey];
   let rows = [];
   try {
-    const soc = FP.activeSociete ? FP.activeSociete() : null;
-    const inSoc = x => !soc || soc === '__all__' || (x && (x.societe ? String(x.societe) === soc : soc === 'PXP'));
     const cols = 'carte,date_tx,montant_ttc,facnum,conducteur,societe';
-    if (FP.selectAllPaged) { const r = await FP.selectAllPaged('total_conso_tx', null, 'id', cols); rows = ((r && r.data) || []).filter(inSoc); }
-    else if (FP.supabase) { const r = await FP.supabase.from('total_conso_tx').select(cols); rows = ((r && r.data) || []).filter(inSoc); }
+    const r = await FP.selectAllPaged('total_conso_tx', null, 'id', cols); rows = (r && r.data) || [];
   } catch (e) { rows = []; }
   // cartesRegistre range chaque carte sous le numKey de SON prestataire (via facnum→prestataire) → on filtre.
   const reg = (FP.cartesRegistre ? FP.cartesRegistre(rows) : []).filter(c => c.mapKey === numKey);
@@ -8733,85 +8639,218 @@ FP.cartePicker = function (opts) {
   setTimeout(() => { try { searchEl.focus(); } catch (e) {} }, 40);
 };
 
-// === Multi-sociétés (vue admin) ===
-FP.activeSociete = () => { try { return localStorage.getItem('fp_societe') || 'PXP'; } catch (e) { return 'PXP'; } };
-FP.setActiveSociete = (s) => {
-  try {
-    const prev = localStorage.getItem('fp_societe');
-    const next = s || 'PXP';
-    localStorage.setItem('fp_societe', next);
-    // ⚠️⚠️ ISOLATION MULTI-SOCIÉTÉS (cause racine du clone PXP→autre société) : au moindre CHANGEMENT de
-    // société active, on RÉINITIALISE le contexte d'écriture des réglages — cible (_effectiveId) et
-    // instantané de fusion (_serverSnap) — sinon une sauvegarde lue dans une société « finit » dans la ligne
-    // d'une autre (ex. une sauvegarde commencée dans PXP se terminait dans ROASTLAND). Cf. FP.settings._pushSettings.
-    if (prev !== next && FP.settings) {
-      try { FP.settings._effectiveId = null; FP.settings._serverSnap = null; FP.settings._serverSnapSoc = null; } catch (e) {}
-    }
-  } catch (e) {}
-};
-// ⚠️⚠️ ISOLATION IMPORT — SOCIÉTÉ DE DESTINATION FIGÉE (consigne explicite : un import lancé dans la
-// société A doit se TERMINER dans A, même si on bascule sur B pendant le traitement). Problème réel :
-// `fp_societe` vit dans localStorage, PARTAGÉ ENTRE ONGLETS → changer de société dans un 2e onglet
-// pendant qu'un import tourne dans le 1er ferait partir les lignes/fichiers suivants dans la mauvaise
-// société (stampSociete / storageDossierSociete lisent la société EN DIRECT à chaque écriture).
-// Solution : au LANCEMENT d'un import on FIGE la société de destination (begin) ; tant que le pin est
-// posé, stampSociete ET le chemin storage utilisent CE pin (pas le localStorage live) ; end() le lève.
-// Un seul import à la fois (le pin est global au tab) — suffisant : les imports sont séquentiels.
+// === Multi-sociétés ===
+// UNE PAGE = UNE SOCIÉTÉ : décidée en tête de page (pp-depart) et FIGÉE jusqu'à la fin de la page. '' = inconnue → on
+// ne lit, n'affiche et n'enregistre rien ; jamais de société « par défaut ». Choisir une autre société = la page
+// SUIVANTE (FP.setActiveSociete, posé par supabase-client.js, puis navigation).
+FP.activeSociete = FP.activeSociete || (() => window.__fpSoc || '');
+FP.setActiveSociete = FP.setActiveSociete || (() => {});
+// Import en cours : la société de destination est celle de la page (figée) → un import lancé dans A se termine dans A,
+// même si on ouvre B dans un autre onglet. begin() refuse l'import si aucune société n'est ouverte.
 FP.importScope = {
   _pin: null,
-  // Fige la société de destination. En vue « Toutes les sociétés » (__all__) on ne sait pas où ranger
-  // → on BLOQUE (message clair) et on retourne null : l'appelant doit renoncer à l'import.
   begin(action) {
-    let s = 'PXP'; try { s = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {}
-    if (s === '__all__') { try { FP.exigeSocieteChoisie(action || "d'importer"); } catch (e) {} return null; }
-    this._pin = s; return s;
+    if (!FP.exigeSocieteChoisie(action || "d'importer")) return null;
+    this._pin = FP.activeSociete(); return this._pin;
   },
   end() { this._pin = null; },
-  // Société figée en cours (null si aucun import en cours).
-  current() { return this._pin; },
-  // Société EFFECTIVE pour une écriture : le pin s'il existe, sinon la société active.
-  effective() { if (this._pin) return this._pin; try { return (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { return 'PXP'; } }
+  current() { return this._pin; },                                  // null si aucun import en cours
+  effective() { return this._pin || FP.activeSociete(); },
 };
-// ⚠️ GARDE-FOU MULTI-SOCIÉTÉS (onboarding) : en vue « Toutes les sociétés » (__all__, réservée au CEO),
-// on ne sait pas à QUELLE société rattacher une NOUVELLE donnée → on bloque la CRÉATION (scan, ajout)
-// avec un message clair, pour ne jamais taguer un véhicule/conducteur/amende à la mauvaise société.
-// (La LECTURE et les modifs d'un enregistrement existant — qui porte déjà sa société — restent permises.)
-FP.estVueToutesSocietes = () => { try { return FP.activeSociete() === '__all__'; } catch (e) { return false; } };
+FP.estVueToutesSocietes = () => !FP.activeSociete();
+// Garde des créations (scan, ajout, import) : sans société ouverte, on ne sait pas à qui rattacher la donnée → on refuse.
 FP.exigeSocieteChoisie = (action) => {
-  if (!FP.estVueToutesSocietes()) return true;
-  const msg = '⚠️ Tu es sur « Toutes les sociétés ».\n\nChoisis d\'abord LA société du client (sélecteur en haut, ou Paramètres → Société) avant ' + (action || 'de saisir des données') + '.\n\nSinon la donnée ne serait rattachée à aucune société précise.';
-  try { alert(msg); } catch (e) {}
+  if (FP.activeSociete()) return true;
+  FP.alert('Aucune société n\'est ouverte.\n\nOuvre d\'abord la société concernée (« Mes sociétés ») avant ' + (action || 'de saisir des données') + '.');
   return false;
 };
-// Liste des sociétés = métadonnée GLOBALE de l'admin (pas par société, sinon elle se
-// réinitialiserait en changeant de société). Stockée à part ; repli sur l'ancienne liste des réglages.
+// ── Registre des sociétés ──────────────────────────────────────────────────────────────────────────
+// Un compte client ne connaît QUE la sienne : le nom des autres clients ne lui est jamais transmis. Le CEO lit la liste
+// sur le SERVEUR — 1 société = 1 ligne app_settings portant son identité (`societe`) ; la copie locale ne sert qu'à
+// l'affichage immédiat et s'efface avec le compte. Supprimer une société l'ARCHIVE dans sa propre ligne (`archivee`) :
+// ses données restent en base, elle n'est simplement plus proposée, sur aucun appareil.
 FP.SOCIETES_KEY = 'fp_societes_list';
-// ⚠️ « Tombstone » des sociétés SUPPRIMÉES : une société supprimée pouvait « revenir » via une synchro
-// (réglages serveur, compte résiduel, autre poste). On tient donc une liste des sociétés supprimées et
-// getSocietes la FILTRE toujours → une société supprimée ne réapparaît JAMAIS (sauf si on la recrée).
-FP.SOCIETES_DEL_KEY = 'fp_societes_deleted';
-FP.getSocietesDeleted = () => {
-  const set = new Set();
-  try { (JSON.parse(localStorage.getItem(FP.SOCIETES_DEL_KEY) || '[]') || []).forEach(x => set.add(String(x).trim().toLowerCase())); } catch (e) {}
-  try { (FP.settings.get().societesDeleted || []).forEach(x => set.add(String(x).trim().toLowerCase())); } catch (e) {}
-  set.delete('pxp');
-  return [...set];
-};
 FP.getSocietes = () => {
-  let arr = null;
-  try { arr = JSON.parse(localStorage.getItem(FP.SOCIETES_KEY) || 'null'); } catch (e) {}
-  if (!Array.isArray(arr) || !arr.length) { try { arr = (FP.settings.get().societes || []).slice(); } catch (e) { arr = []; } }
-  if (!Array.isArray(arr)) arr = [];
-  if (!arr.includes('PXP')) arr.unshift('PXP');
-  // Filtre les sociétés supprimées (tombstone) + dédoublonne (garde toujours PXP).
-  const del = FP.getSocietesDeleted();
-  const seen = new Set();
-  arr = arr.filter(s => {
-    const k = String(s).trim().toLowerCase();
-    if (k !== 'pxp' && del.includes(k)) return false;
-    if (seen.has(k)) return false; seen.add(k); return true;
+  const active = FP.activeSociete();
+  let L = [];
+  if (FP.isSuperAdmin()) { try { L = JSON.parse(localStorage.getItem(FP.SOCIETES_KEY) || '[]') || []; } catch (e) {} }
+  return (active && !L.includes(active)) ? [active].concat(L) : L;
+};
+// Nom à écrire dans un e-mail, un document ou un titre : celui de Paramètres, sinon celui de la société ouverte.
+FP.nomSociete = () => { const n = String((FP.settings.get().societe || {}).nom || '').trim(); return n && n !== 'Parc Pilot' ? n : FP.activeSociete(); };
+FP.societes = {
+  _nom: (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim(),
+  // Même nom (majuscules, accents, espaces et tirets mis à part), ou même dossier de fichiers.
+  _meme(a, b) { const n = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''); return n(a) === n(b) || FP.storageSlug(a) === FP.storageSlug(b); },
+  // Toutes les lignes de sociétés, archivées comprises (CEO : la base ne renvoie que la sienne à un client).
+  async _lignes() {
+    const [r, p] = await Promise.all([
+      FP.supabase.from('app_settings').select('id,identite:data->societe,archivee:data->archivee,supprimees:data->societesDeleted').order('id'),
+      FP.supabase.from('profiles').select('societe'),
+    ]);
+    if (r.error) throw r.error;
+    const L = (r.data || []).filter((x) => x && x.id !== 'global' && x.identite);
+    // Une société qui a déjà un compte mais pas encore de réglages enregistrés existe aussi.
+    [...new Set((p.data || []).map((x) => x.societe).filter(Boolean))].forEach((s) => { if (!L.some((x) => x.id === s)) L.push({ id: s }); });
+    // Suppressions faites avant l'archivage dans la ligne (liste recopiée dans les réglages d'une autre société).
+    const anciennes = new Set(); L.forEach((x) => (Array.isArray(x.supprimees) ? x.supprimees : []).forEach((s) => anciennes.add(this._nom(s).toLowerCase())));
+    return L.map((x) => ({ nom: x.id, archivee: !!x.archivee || (x.archivee === undefined || x.archivee === null) && anciennes.has(x.id.toLowerCase()) }));
+  },
+  async charger() {
+    if (!FP.isSuperAdmin()) return FP.getSocietes();
+    const L = (await this._lignes()).filter((x) => !x.archivee).map((x) => x.nom);
+    try { localStorage.setItem(FP.SOCIETES_KEY, JSON.stringify(L)); } catch (e) {}
+    return L;
+  },
+  // Modifie UNE information d'une ligne de société sans toucher au reste (relit la ligne et n'écrit que si personne
+  // ne l'a changée entre-temps).
+  async _noter(nom, champ, valeur) {
+    for (let i = 0; i < 4; i++) {
+      const r = await FP.supabase.from('app_settings').select('data,rev').eq('id', nom).maybeSingle();
+      if (r.error) throw r.error;
+      const w = r.data
+        ? await FP.supabase.from('app_settings').update({ data: { ...(r.data.data || {}), [champ]: valeur } }).eq('id', nom).eq('rev', r.data.rev).select('id')
+        : await FP.supabase.from('app_settings').insert({ id: nom, data: { societe: { nom }, [champ]: valeur } }).select('id');
+      if (w.error && String(w.error.code) === '23505') continue;
+      if (w.error) throw w.error;
+      if (w.data && w.data.length) return;
+    }
+    throw new Error('Enregistrement impossible pour le moment, réessaie.');
+  },
+  // Crée une société NEUVE : une ligne à elle, avec son seul nom. INSERT (jamais « remplacer ») : si le nom existe déjà,
+  // la base refuse et rien n'est touché. Aucune donnée ni aucun réglage d'une autre société n'est lu ni recopié.
+  // Renvoie { nom } ou { existe: nom, archivee }.
+  async creer(nom) {
+    nom = this._nom(nom);
+    if (!FP.isSuperAdmin()) throw new Error('Réservé au propriétaire de Parc Pilot.');
+    if (!/[\p{L}\p{N}]/u.test(nom) || nom.length > 80 || /^(global|__all__)$/i.test(nom)) throw new Error('Nom de société invalide.');
+    const deja = (await this._lignes()).find((x) => this._meme(x.nom, nom));
+    if (deja) return { existe: deja.nom, archivee: deja.archivee };
+    const r = await FP.supabase.from('app_settings').insert({ id: nom, data: { societe: { nom } } });
+    if (r.error) throw (String(r.error.code) === '23505' ? new Error('Ce nom est déjà utilisé.') : r.error);
+    await this.charger();
+    FP.onboardingLog(nom, 'societe_creee', 'Société créée', {});
+    return { nom };
+  },
+  async archiver(nom) { await this._noter(nom, 'archivee', { le: new Date().toISOString(), par: FP.userEmail || '' }); return this.charger(); },
+  async reactiver(nom) { await this._noter(nom, 'archivee', false); return this.charger(); },
+  // Supprimer (Paramètres, Facturation) = l'archiver et retirer ses comptes ; un compte qui gère AUSSI une autre société
+  // est seulement détaché de celle-ci. Rien n'est archivé si un compte n'a pas pu être retiré. Renvoie true si c'est fait.
+  async supprimer(nom) {
+    if (!FP.isSuperAdmin() || !nom || nom === FP.societeDe(null)) return false;
+    const r = await FP.gestionComptes({ action: 'list' });
+    if (r.error) { FP.notifyError('Les comptes de « ' + nom + ' » n\'ont pas pu être lus : ' + r.error); return false; }
+    const comptes = (r.users || []).filter((u) => !u.self && u.acces !== 'ceo' && (u.societes || [u.societe]).includes(nom));
+    const autres = (u) => (u.societes || []).filter((s) => s !== nom), partages = comptes.filter((u) => autres(u).length).length;
+    if (!await FP.confirm('Supprimer « ' + nom + ' » ?\n\n• Elle n\'apparaît plus dans tes listes.\n• ' + (comptes.length - partages) + ' compte(s) supprimé(s)' + (partages ? ', ' + partages + ' compte(s) partagé(s) seulement détaché(s)' : '') + '.\n• Ses données restent en base : si tu recrées ce nom, tu pourras la rouvrir.')) return false;
+    const echecs = [];
+    for (const u of comptes) {
+      const x = await FP.gestionComptes(autres(u).length ? { action: 'set_societes', id: u.id, societes: autres(u) } : { action: 'delete', id: u.id });
+      if (x.error) echecs.push(u.email || u.id);
+    }
+    if (echecs.length) { FP.notifyError('« ' + nom + ' » n\'a PAS été supprimée : ' + echecs.length + ' compte(s) n\'ont pas pu être retirés.\n\n• ' + echecs.join('\n• ') + '\n\nRéessaie.'); return false; }
+    try { await this.archiver(nom); } catch (e) { FP.notifyError('Les comptes sont retirés, mais « ' + nom + ' » n\'a pas pu être archivée : ' + ((e && e.message) || e)); return false; }
+    if (FP.activeSociete() === nom) { FP.setActiveSociete(''); location.href = '../mes-societes.html'; } else FP.toast('« ' + nom + ' » supprimée ✓');
+    return true;
+  },
+};
+// Comptes et accès (fonction serveur manage-users). Renvoie sa réponse, avec `error` en clair si elle a refusé.
+FP.gestionComptes = async (demande) => {
+  try {
+    const { data, error } = await FP.supabase.functions.invoke('manage-users', { body: demande });
+    return error ? { error: await FP._aiErrText(error) } : (data || {});
+  } catch (e) { return { error: (e && e.message) || 'Le serveur ne répond pas.' }; }
+};
+// ── « Nouveau client » : la société, puis le compte de son administrateur ─────────────────────────────
+// Fenêtre COMMUNE (Mes sociétés, tableau de bord, Paramètres). Elle ne s'ouvre QUE sur un clic, jamais toute seule ni
+// depuis une adresse. La société est créée NEUVE par FP.societes.creer ; si son compte est refusé, on corrige sur place
+// sans la recréer. Résout le nom de la société créée, ou null.
+FP.nouveauClient = () => new Promise((fini) => {
+  if (!FP.isSuperAdmin()) { FP.notifyError('Réservé au propriétaire de Parc Pilot.'); fini(null); return; }
+  const ancien = document.getElementById('fp-nouveau-client-modal'); if (ancien) ancien.remove();
+  const ov = document.createElement('div');
+  ov.id = 'fp-nouveau-client-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'fp-ns-titre');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);display:flex;align-items:center;justify-content:center;z-index:10001;padding:1rem';
+  ov.innerHTML = '<div style="background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e2e8f0);border-radius:1rem;max-width:460px;width:100%;max-height:90vh;overflow:auto;padding:1.5rem;box-shadow:0 20px 60px -15px rgba(15,30,61,.45)">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:.75rem"><h2 id="fp-ns-titre" style="font-size:1.15rem;font-weight:800;color:var(--fp-primary)">Nouveau client</h2>'
+    + '<button type="button" id="fp-ns-x" aria-label="Fermer" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1;min-width:32px;min-height:32px">✕</button></div>'
+    + '<p style="font-size:.88rem;color:var(--fp-muted);margin:.35rem 0 1.1rem;line-height:1.5">Son espace démarre vide : aucun véhicule, aucun document, aucun réglage repris d\'une autre société.</p>'
+    + '<label class="field-label" for="fp-ns-nom">Nom de la société</label><input class="field-input" style="width:100%" id="fp-ns-nom" maxlength="80" autocomplete="off" placeholder="ex. Transports Martin">'
+    + '<label class="field-label" for="fp-ns-email" style="margin-top:.9rem">E-mail de son administrateur</label><input class="field-input" style="width:100%" id="fp-ns-email" type="email" autocomplete="off" placeholder="ex. admin@client.fr">'
+    + '<label class="field-label" for="fp-ns-mdp" style="margin-top:.9rem">Mot de passe temporaire</label><input class="field-input" style="width:100%" id="fp-ns-mdp" type="text" autocomplete="new-password" placeholder="8 caractères minimum">'
+    + '<div id="fp-ns-err" role="alert" style="display:none;color:#B91C1C;font-size:.84rem;line-height:1.5;margin-top:.9rem"></div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.3rem"><button type="button" class="btn btn-outline" id="fp-ns-annuler" style="flex:1 1 130px;justify-content:center;min-height:44px">Annuler</button>'
+    + '<button type="button" class="btn btn-dark" id="fp-ns-ok" style="flex:1 1 180px;justify-content:center;min-height:44px">Créer la société</button></div></div>';
+  document.body.appendChild(ov);
+  const g = (id) => ov.querySelector('#fp-ns-' + id), avant = document.activeElement;
+  let creee = null, occupe = false;
+  const dire = (m, champ) => { g('err').textContent = m || ''; g('err').style.display = m ? 'block' : 'none'; if (champ) g(champ).focus(); };
+  const travailler = (v) => { occupe = v; ['nom', 'email', 'mdp', 'ok', 'annuler', 'x'].forEach((k) => { g(k).disabled = v || (k === 'nom' && !!creee); }); g('ok').textContent = v ? 'Création…' : (creee ? 'Créer le compte' : 'Créer la société'); };
+  const fermer = () => { if (occupe) return; document.removeEventListener('keydown', clavier, true); ov.remove(); try { avant && avant.focus(); } catch (e) {} fini(creee); };
+  const ouvrir = () => {
+    FP.setActiveSociete(creee);
+    try { sessionStorage.setItem('fp_onboard_new', creee); } catch (e) {}
+    location.href = (location.pathname.includes('/pages/') ? '' : 'pages/') + 'parametres.html';
+  };
+  const valider = async () => {
+    if (occupe) return;
+    const nom = FP.societes._nom(g('nom').value), email = g('email').value.trim(), mdp = g('mdp').value.trim();
+    if (!nom) return dire('Indique le nom de la société.', 'nom');
+    if (!/^\S+@\S+\.\S+$/.test(email)) return dire('Indique l\'adresse e-mail de son administrateur.', 'email');
+    if (mdp.length < 8) return dire('Le mot de passe doit faire au moins 8 caractères.', 'mdp');
+    dire(''); travailler(true);
+    try {
+      if (!creee) {
+        const r = await FP.societes.creer(nom);
+        if (r.existe && !r.archivee) { travailler(false); return dire('« ' + r.existe + ' » existe déjà : choisis un autre nom.', 'nom'); }
+        if (r.existe) {
+          if (!(await FP.confirm('« ' + r.existe + ' » existait déjà et a été supprimée.\n\nLa rouvrir avec ses données et ses réglages d\'avant ?', { okText: 'Rouvrir', danger: false }))) { travailler(false); return; }
+          await FP.societes.reactiver(r.existe);
+        }
+        creee = r.nom || r.existe; g('nom').value = creee;
+      }
+      const c = await FP.gestionComptes({ action: 'create', email, password: mdp, acces: 'admin', societe: creee });
+      if (c.error) {
+        travailler(false); g('annuler').textContent = 'Ouvrir sans ce compte';
+        return dire('« ' + creee + ' » est créée, mais pas le compte : ' + c.error, 'email');
+      }
+      ouvrir();
+    } catch (e) { travailler(false); dire((e && e.message) || 'La création n\'a pas abouti. Réessaie.'); }
+  };
+  const clavier = (e) => {
+    if (document.querySelector('.fp-dlg-backdrop')) return;            // une confirmation est ouverte par-dessus
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fermer(); }
+    else if (e.key === 'Enter' && e.target.matches && e.target.matches('#fp-nouveau-client-modal input')) { e.preventDefault(); valider(); }
+  };
+  document.addEventListener('keydown', clavier, true);
+  g('ok').onclick = valider; g('x').onclick = fermer;
+  g('annuler').onclick = () => (creee ? ouvrir() : fermer());
+  g('nom').focus();
+});
+// CEO : liste rafraîchie à chaque ouverture de page (« Mes sociétés » s'en charge elle-même). Société ouverte mais
+// supprimée ailleurs → on le dit et on sort.
+document.addEventListener('DOMContentLoaded', () => {
+  if (!FP.supabase || !FP.dbReady || window.__fpChargement || /mes-societes\.html$/.test(location.pathname)) return;
+  FP.dbReady.then(async () => {
+    if (!FP.isSuperAdmin()) return;
+    try {
+      const L = await FP.societes.charger(), s = FP.activeSociete();
+      document.dispatchEvent(new CustomEvent('fp:societes', { detail: L }));
+      if (s && !L.includes(s)) {
+        await FP.alert('« ' + s + ' » a été supprimée.\n\nChoisis une autre société.', { okText: 'Mes sociétés' });
+        FP.setActiveSociete(''); location.href = (location.pathname.includes('/pages/') ? '../' : '') + 'mes-societes.html';
+      }
+    } catch (e) { console.warn('[societes]', e); }
   });
-  return arr;
+});
+// Mail transmis par « À vérifier » à un autre écran (facture, amende, contrôle technique…). Il appartient à UNE société :
+// rouvert dans une autre, rien n'en est repris (ses pièces et ses données seraient rangées chez le mauvais client).
+FP.mailTransmis = (cle) => {
+  let info = null; try { info = JSON.parse(sessionStorage.getItem(cle) || 'null'); } catch (e) {}
+  if (!info || !info.societe || info.societe === FP.activeSociete()) return info;
+  try { sessionStorage.removeItem(cle); } catch (e) {}
+  if (FP.notifyError) FP.notifyError('Ce mail appartient à « ' + info.societe + ' ». Ouvre cette société pour le traiter.');
+  return null;
 };
 // ===== Journal d'onboarding (table onboarding_events, 1 événement = 1 ligne, isolée par société) =====
 // Secondaire/informatif : n'altère JAMAIS l'action principale (un échec n'est que journalisé en console).
@@ -8819,87 +8858,13 @@ FP.getSocietes = () => {
 FP.onboardingLog = async (societe, eventType, label, meta) => {
   try {
     if (!(window.FP && FP.supabase && eventType)) return;
-    let soc = societe || '';
-    if (!soc) { try { soc = (FP.activeSociete && FP.activeSociete()) || ''; } catch (e) {} }
-    if (!soc || soc === '__all__') return;                 // société inconnue → on ne journalise pas (pas de rattachement hasardeux)
+    const soc = societe || FP.activeSociete();
+    if (!soc) return;                                      // société inconnue → on ne journalise pas (pas de rattachement hasardeux)
     let actor = ''; try { actor = FP.userEmail || ''; } catch (e) {}
     const { error } = await FP.supabase.from('onboarding_events').insert({ societe: soc, event_type: String(eventType), label: label || '', meta: meta || {}, actor });
     if (error) console.warn('[onboardingLog]', error.message || error);  // table absente (prod avant migration) → ignoré en douceur
   } catch (e) { console.warn('[onboardingLog]', e && e.message); }
 };
-FP.addSociete = (name) => {
-  name = (name || '').trim(); if (!name) return false;
-  // Recréer une société supprimée = lever son tombstone (sinon getSocietes la re-filtrerait).
-  try { const d = (JSON.parse(localStorage.getItem(FP.SOCIETES_DEL_KEY) || '[]') || []).filter(x => String(x).trim().toLowerCase() !== name.toLowerCase()); localStorage.setItem(FP.SOCIETES_DEL_KEY, JSON.stringify(d)); } catch (e) {}
-  try { const s = FP.settings.get(); if (Array.isArray(s.societesDeleted)) { s.societesDeleted = s.societesDeleted.filter(x => String(x).trim().toLowerCase() !== name.toLowerCase()); FP.settings.save(s); } } catch (e) {}
-  const arr = FP.getSocietes();
-  if (arr.some(x => x.toLowerCase() === name.toLowerCase())) return false;
-  arr.push(name);
-  try { localStorage.setItem(FP.SOCIETES_KEY, JSON.stringify(arr)); } catch (e) {}
-  // ⚠️ SYNC MULTI-APPAREILS (règle 0-sync) : la liste des sociétés DOIT aussi vivre côté serveur
-  // (app_settings), sinon une société créée sur le PC reste invisible sur le téléphone (localStorage
-  // n'est qu'un cache local). On aligne s.societes sur removeSociete.
-  try {
-    const s = FP.settings.get();
-    s.societes = Array.isArray(s.societes) ? s.societes : [];
-    if (!s.societes.includes('PXP')) s.societes.unshift('PXP');
-    if (!s.societes.some(x => String(x).toLowerCase() === name.toLowerCase())) s.societes.push(name);
-    FP.settings.save(s);
-  } catch (e) {}
-  // ⚠️ ISOLATION MULTI-SOCIÉTÉS : la nouvelle société naît avec sa PROPRE ligne de réglages NEUTRE
-  // (identité seule + registre), pour qu'elle ne puisse JAMAIS hériter de la config ni des données de
-  // travail d'une autre société (loueurs, assureurs, groupes, tâches, alertes masquées…). Écriture
-  // ciblée sur la ligne app_settings id=<société> (jamais la société active), durable via FP.db.
-  try {
-    if (FP.db && FP.db.upsert) {
-      const regDel = (() => { try { return FP.settings.get().societesDeleted || []; } catch (e) { return []; } })();
-      FP.db.upsert('app_settings', { id: name, data: { societe: { nom: name }, societes: FP.getSocietes(), societesDeleted: regDel } });
-    }
-  } catch (e) {}
-  try { FP.onboardingLog(name, 'societe_creee', 'Société créée', {}); } catch (e) {}
-  return true;
-};
-// Retire une société de la LISTE (registre) — CEO only côté UI. La maison « PXP » est protégée.
-// ⚠️ Ne supprime PAS les données (véhicules/amendes…) déjà en base : elles restent isolées par RLS,
-// juste plus sélectionnables. Nettoie le registre local + la config partagée + pose un TOMBSTONE.
-FP.removeSociete = (name) => {
-  name = (name || '').trim();
-  if (!name || name.toLowerCase() === 'pxp') return false;
-  let arr = FP.getSocietes().filter(x => String(x).toLowerCase() !== name.toLowerCase());
-  if (!arr.includes('PXP')) arr.unshift('PXP');
-  try { localStorage.setItem(FP.SOCIETES_KEY, JSON.stringify(arr)); } catch (e) {}
-  // Tombstone local (bloque tout retour via synchro, même hors-ligne).
-  try { const d = JSON.parse(localStorage.getItem(FP.SOCIETES_DEL_KEY) || '[]') || []; if (!d.map(x => String(x).trim().toLowerCase()).includes(name.toLowerCase())) { d.push(name); localStorage.setItem(FP.SOCIETES_DEL_KEY, JSON.stringify(d)); } } catch (e) {}
-  try {
-    const s = FP.settings.get();
-    if (Array.isArray(s.societes)) { s.societes = s.societes.filter(x => String(x).toLowerCase() !== name.toLowerCase()); if (!s.societes.includes('PXP')) s.societes.unshift('PXP'); }
-    s.societesDeleted = Array.isArray(s.societesDeleted) ? s.societesDeleted : [];
-    if (!s.societesDeleted.map(x => String(x).trim().toLowerCase()).includes(name.toLowerCase())) s.societesDeleted.push(name);
-    FP.settings.save(s);
-  } catch (e) {}
-  return true;
-};
-// SÉCURITÉ MULTI-PC : `fp_societe` (société active) est stockée PAR APPAREIL. Si cette société a été
-// SUPPRIMÉE (sur un autre poste → tombstone synchronisé via settings.societesDeleted), ce poste ne
-// doit pas rester « coincé » dessus (sinon on voit une société fantôme, vide). On revient sur PXP.
-// Appelé après la synchro des réglages (fp:data-ready), quand getSocietes() reflète les suppressions.
-FP.ensureValidSociete = () => {
-  try {
-    const cur = FP.activeSociete();
-    if (cur === 'PXP' || cur === '__all__') return false;
-    const list = (FP.getSocietes ? FP.getSocietes() : ['PXP']).map(x => String(x).trim().toLowerCase());
-    if (!list.includes(String(cur).trim().toLowerCase())) { FP.setActiveSociete('PXP'); return true; }
-  } catch (e) {}
-  return false;
-};
-document.addEventListener('fp:data-ready', () => {
-  try {
-    if (FP.ensureValidSociete && FP.ensureValidSociete() && !sessionStorage.getItem('fp_soc_reset')) {
-      sessionStorage.setItem('fp_soc_reset', '1'); // anti-boucle
-      location.reload(); // recharge proprement les données de PXP
-    }
-  } catch (e) {}
-});
 // Modèles d'e-mail par défaut (amende) — source UNIQUE, réutilisée par amendes.html ET
 // pré-affichée dans Paramètres pour que l'utilisateur les voie et puisse les personnaliser.
 // Langue de communication d'un conducteur ('fr' par défaut, 'en' si sa fiche est en anglais).
@@ -9371,16 +9336,10 @@ FP.PROFIL_CHAMPS = [
   //    partent désormais via la plateforme avec un pied de page brandé (société · via Parc Pilot),
   //    plus besoin d'une signature manuelle. L'ancienne valeur settings.mailSignature est ignorée.
 ];
-// Contrat d'assurance de la société ACTIVE (assureur + n° de police), paramétrable dans Contrats.
-// Défaut PXP = SWISSLIFE (valeur historique) ; une nouvelle société démarre vide.
+// Contrat d'assurance de la société ACTIVE (assureur + n° de police), paramétrable dans Contrats. Vide tant que rien n'est saisi.
 FP.assuranceContrat = () => {
   let c = {}; try { c = (FP.settings.get().assuranceContrat) || {}; } catch (e) {}
-  const soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
-  const base = (soc === 'PXP') ? { assureur: 'SWISSLIFE', police: '011165247/0599' } : { assureur: '', police: '' };
-  return {
-    assureur: (String(c.assureur || '').trim()) || base.assureur,
-    police: (String(c.police || '').trim()) || base.police,
-  };
+  return { assureur: String(c.assureur || '').trim(), police: String(c.police || '').trim() };
 };
 // Libellé « ASSUREUR (police) » réutilisable (titre section, fiche véhicule…). Vide si non configuré.
 FP.assuranceLabel = () => { const c = FP.assuranceContrat(); return c.assureur ? (c.assureur + (c.police ? ' (' + c.police + ')' : '')) : ''; };
@@ -9389,8 +9348,7 @@ FP.assureursListe = () => {
   let s = {}; try { s = FP.settings.get() || {}; } catch (e) {}
   let list = Array.isArray(s.assureurs) ? s.assureurs.filter(a => a && (a.nom || a.police)) : null;
   if (!list || !list.length) {
-    // Repli sur le contrat unique historique AVEC le défaut PXP (SWISSLIFE) → il y a TOUJOURS au moins un
-    // assureur sélectionnable quand la société en a un (fini le « à configurer » alors que le titre affiche SWISSLIFE).
+    // Repli sur l'ancien contrat unique : il y a toujours au moins un assureur sélectionnable quand la société en a un.
     const c = (FP.assuranceContrat ? FP.assuranceContrat() : (s.assuranceContrat || {}));
     list = (c.assureur || c.police) ? [{ id: 'a1', nom: c.assureur || '', police: c.police || '' }] : [];
   }
@@ -9522,23 +9480,11 @@ FP.assuranceEcheanceOf = (v) => {
   } catch (e) { return null; }
 };
 
-// Profil de la société ACTIVE : valeurs saisies (settings.profil) par-dessus des valeurs par défaut.
-// ⚠️ PXP conserve ses valeurs historiques (rien ne change) ; une NOUVELLE société démarre vide → l'app propose de les remplir.
+// Profil de la société ACTIVE : valeurs saisies dans Paramètres → Société (settings.profil), vides sinon → l'app propose de les remplir.
 FP.societeProfil = () => {
   let p = {}; try { p = FP.settings.get().profil || {}; } catch (e) {}
-  const soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
-  const base = (soc === 'PXP')
-    ? { mailExpediteur: 'shakil.nubee@projectxparis.fr',
-        mailCopie: 'shakil.nubee@projectxparis.fr,mallaury.herembert@projectxparis.fr',
-        // ⚠️ Domaine d'envoi = le domaine VÉRIFIÉ dans Resend = projectxparis.fr (PAS le sous-domaine
-        // technique « resend.projectxparis.fr » des enregistrements DNS, qui n'est que le Return-Path).
-        mailDomaineEnvoi: 'projectxparis.fr' }
-    // ⚠️ Le loueur BPCE n'est PLUS codé en dur ici : c'est un LOUEUR COMME LES AUTRES, géré dans
-    // settings.loueurs (onglet Contrats). Avant, l'injecter dans le profil PXP créait un DOUBLON
-    // impossible à supprimer (« BPCE » de la liste + « BPCE Car Lease » du repli). La migration unique
-    // FP.normaliserLoueursPXP() l'a basculé dans settings.loueurs (prop « BPCE »).
-    : { mailExpediteur: '', mailCopie: '', mailDomaineEnvoi: '', loueurNom: '', proprietaireLeasing: '' };
-  // Seules les valeurs NON vides saisies écrasent la base (une base PXP ne se vide pas par accident).
+  // Loueurs : gérés dans settings.loueurs (onglet Contrats), jamais ici.
+  const base = { mailExpediteur: '', mailCopie: '', mailDomaineEnvoi: '', loueurNom: '', proprietaireLeasing: '' };
   const over = Object.fromEntries(Object.entries(p).filter(([, v]) => v != null && String(v).trim() !== ''));
   const merged = { ...base, ...over };
   // ⚠️ ÉTATS DES LIEUX — signataire société par DÉFAUT = celui qui envoie les amendes / le nom de la
@@ -9615,36 +9561,12 @@ FP._MODELES_AMENDE_OBSOLETES = {
 // désormais CONSERVÉS tels quels, définitivement (aucune réécriture automatique). No-op volontaire.
 // (Ne PAS réactiver de nettoyage automatique des modèles e-mail sans demande explicite.)
 FP.migrerModelesAmendeObsoletes = function () { /* no-op : ne jamais écraser les modèles e-mail enregistrés */ };
-// Le cache statique data.js ne contient que PXP : si une autre société est active,
-// on le vide au démarrage (les vraies données filtrées arriveront via Supabase),
-// sinon on verrait des données PXP sur une autre société.
-(function filterStaticCacheBySociete() {
-  try {
-    // ⚠️ data.js = instantané PXP. On ne le peint QUE si on est CERTAIN d'être PXP / super-admin :
-    // société explicitement 'PXP'/'__all__', OU profil super-admin confirmé (is_admin=true) sans société
-    // précise. Sinon — client, OU société ENCORE INCONNUE au TOUT 1er login (navigateur vierge, profil
-    // pas encore en cache) — on filtre : un nouveau client ne doit JAMAIS voir la flotte PXP, même le
-    // temps du 1er rendu (loadAll remplira ses vraies données juste après). Tradeoff : au 1er login sur
-    // un navigateur neuf, le cache statique n'est pas peint tant que la société n'est pas confirmée.
-    let raw = null; try { raw = localStorage.getItem('fp_societe'); } catch (e) {}
-    let superAdmin = false; try { const p = JSON.parse(localStorage.getItem('fp_profile') || 'null'); superAdmin = !!(p && p.is_admin === true); } catch (e) {}
-    if (raw === 'PXP' || raw === '__all__' || (superAdmin && !raw)) return;
-    const s = raw;   // société explicite du client, ou null (inconnu → tout est filtré, aucune fuite PXP)
-    const d = window.FP_DATA;
-    if (d) ['vehicules', 'amendes', 'factures', 'conducteurs'].forEach(k => {
-      const arr = d[k]; if (!Array.isArray(arr)) return;
-      for (let i = arr.length - 1; i >= 0; i--) { if (((arr[i] && arr[i].societe) || 'PXP') !== s) arr.splice(i, 1); }
-    });
-    // FP_DOCS (permis intégrés par prénom + mémos assurance par plaque) = données PXP EN DUR
-    // (fleet-docs.js). Sans filtre, un conducteur d'une autre société portant le même prénom
-    // qu'un salarié PXP hériterait de son permis. → on les neutralise hors PXP.
-    if (window.FP_DOCS) window.FP_DOCS = { assurance: {}, permis: {} };
-  } catch (e) {}
-})();
+// Mémos de documents (fleet-docs.js, vide aujourd'hui) : historiques de PXP, jamais ailleurs.
+if (window.FP_DOCS && FP.activeSociete() !== 'PXP') window.FP_DOCS = { assurance: {}, permis: {} };
 
 // (Anciennement « antiFlashCache » : on masquait le contenu jusqu'au chargement Supabase pour
-// cacher le clignotement du cache statique périmé. Désormais data.js est régénéré à jour et le
-// cache local ré-hydrate FP_DATA AVANT le rendu → le 1er affichage est déjà correct. On n'a donc
+// cacher le clignotement du cache statique périmé. Désormais le
+// cache local remplit FP_DATA AVANT le rendu → le 1er affichage est déjà correct. On n'a donc
 // plus besoin de masquer la page : on l'affiche IMMÉDIATEMENT (zéro latence à chaque onglet).
 // La mise à jour live (fp:data-ready) se fait ensuite en place, sans masquage.)
 
@@ -9818,6 +9740,7 @@ FP.haptic = (function () {
   return function (kind) {
     try {
       if (!('vibrate' in navigator)) return;                       // iPhone/desktop → ignoré proprement
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;   // refusé par le navigateur avant le 1er geste
       if ((localStorage.getItem('fp_haptics') || 'on') === 'off') return;
       navigator.vibrate(PATT[kind] || PATT.tap);
     } catch (e) {}
@@ -10054,10 +9977,7 @@ FP.push = {
     return (await this.isSubscribed()) ? 'subscribed' : 'off';
   },
   _societe() {
-    let s = 'PXP';
-    try { s = (FP.activeSociete ? FP.activeSociete() : 'PXP') || 'PXP'; } catch (e) {}
-    // '__all__' (vue CEO toutes sociétés) n'est pas une vraie société → on rattache à PXP par défaut.
-    return (s === '__all__') ? 'PXP' : s;
+    return FP.activeSociete();
   },
   // Active les notifications sur CET appareil : demande la permission, s'abonne au push,
   // et enregistre l'abonnement dans Supabase (upsert par endpoint = 1 ligne par appareil).
@@ -10082,7 +10002,21 @@ FP.push = {
       if (c) { const r = await c.from('push_subscriptions').upsert(row, { onConflict: 'endpoint' }); if (r.error) throw r.error; }
       else await FP.db.insert('push_subscriptions', row);
     } catch (e) { throw new Error("Enregistrement impossible : " + (e.message || e)); }
+    try { localStorage.setItem('fp_push_uid', window.__fpUid); } catch (e) {}
     return true;
+  },
+  // Appareil abonné par un AUTRE compte (session expirée puis connexion de quelqu'un d'autre) : il recevrait les notifications d'une autre société.
+  async verifier() {
+    try {
+      if (!this.supported() || this.permission() !== 'granted') return;
+      let qui = localStorage.getItem('fp_push_uid'); if (qui === window.__fpUid) return;
+      const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (!sub) return;
+      if (!qui) {                                                          // abonné avant cette marque : la base dit à qui il est (rien = pas à nous)
+        const r = await FP.supabase.from('push_subscriptions').select('user_id').eq('endpoint', sub.endpoint).maybeSingle(); if (r.error) return;
+        qui = (r.data && r.data.user_id) || 'autre';
+      }
+      if (qui === window.__fpUid) localStorage.setItem('fp_push_uid', qui); else await this.unsubscribe();
+    } catch (e) {}
   },
   // Désactive sur CET appareil : désabonne le navigateur + supprime la ligne Supabase.
   async unsubscribe() {
@@ -10151,6 +10085,7 @@ FP.push = {
     container.innerHTML = ''; container.appendChild(wrap);
   },
 };
+FP.quandBaseLue(() => { setTimeout(() => FP.push.verifier(), 4000); });
 
 // === Journal des SCANS du QR véhicule (lecture) =============================
 // Source unique pour lire « quand le QR d'un véhicule a été scanné » (table qr_scans,
@@ -10160,9 +10095,9 @@ FP.qrScans = {
   async recent(vehId, limit) {
     if (!vehId || !(FP.supabase && FP.supabase.from)) return [];
     try {
-      const { data, error } = await FP.supabase.from('qr_scans')
+      const { data, error } = await FP.deLaSociete(FP.supabase.from('qr_scans')
         .select('scanned_at,mode,plaque')
-        .eq('vehicule_id', vehId)
+        .eq('vehicule_id', vehId))
         .order('scanned_at', { ascending: false })
         .limit(limit || 12);
       if (error) return [];
@@ -10175,7 +10110,7 @@ FP.qrScans = {
   _recent: null,   // scans de la flotte sur les dernières 24 h (pour l'alerte, persistante)
   _unseen: 0,      // scans NON VUS < FENETRE_MS (→ pastille menu) — MÊME fenêtre que l'alerte (source unique)
   FENETRE_MS: 60 * 60 * 1000,   // ⏱️ fenêtre COURTE (1 h, demande utilisateur) commune à la pastille ET à l'alerte
-  _seenKey() { let soc = 'PXP'; try { soc = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {} return 'fp_qrscan_seen_' + soc; },
+  _seenKey() { return 'fp_qrscan_seen_' + FP.activeSociete(); },
   _readSeen() { try { return localStorage.getItem(this._seenKey()) || ''; } catch (e) { return ''; } },
   _writeSeen(iso) { try { localStorage.setItem(this._seenKey(), iso || ''); } catch (e) {} },
   // Charge les scans récents (24 h) de TOUTE la flotte (filtrés par société via la RLS) + calcule le
@@ -10185,17 +10120,12 @@ FP.qrScans = {
     try {
       if (!(FP.supabase && FP.supabase.from)) { this._recent = []; this._unseen = 0; return this._recent; }
       const since = new Date(Date.now() - (hours || 24) * 3600 * 1000).toISOString();
-      const { data, error } = await FP.supabase.from('qr_scans')
-        .select('vehicule_id,plaque,scanned_at,mode,societe')
+      const { data, error } = await FP.deLaSociete(FP.supabase.from('qr_scans').select('vehicule_id,plaque,scanned_at,mode,societe'))
         .gte('scanned_at', since)
         .order('scanned_at', { ascending: false })
         .limit(100);
       if (error) { this._recent = []; this._unseen = 0; return this._recent; }
-      // Isolation : la RLS scope pour un client, mais renvoie TOUT au CEO → on re-filtre par société
-      // active (NULL = PXP) pour que le CEO sur une société précise ne voie pas les scans des autres.
-      let _rows = data || [];
-      try { const soc = FP.activeSociete ? FP.activeSociete() : null; if (soc && soc !== '__all__') { const s = String(soc).toLowerCase(); _rows = _rows.filter(r => (r.societe ? String(r.societe).toLowerCase() : 'pxp') === s); } } catch (e) {}
-      this._recent = _rows.map(r => ({ vehiculeId: r.vehicule_id, plaque: r.plaque || '', at: r.scanned_at, mode: r.mode || 'portail' }));
+      this._recent = (data || []).map(r => ({ vehiculeId: r.vehicule_id, plaque: r.plaque || '', at: r.scanned_at, mode: r.mode || 'portail' }));
       const seen = this._readSeen();
       if (!seen) { this._writeSeen(new Date().toISOString()); this._unseen = 0; }   // init sans spammer l'historique
       // Pastille = scans NON VUS *dans la fenêtre de l'alerte* (1 h) → la pastille ne s'allume jamais sans
@@ -10490,9 +10420,10 @@ window.addEventListener('resize', () => { try { FP.clampDropdowns(); } catch (e)
 FP.backups = {
   MAX: 15,               // nombre de versions conservées
   COALESCE_MS: 90 * 1000, // rafales < 90 s → on remplace le dernier point (évite 50 points en 1 min)
-  _soc() { try { return (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { return 'PXP'; } },
+  TAILLE: 1200000,        // caractères au total : au-delà, la mémoire du navigateur déborde et les données ne tiennent plus
+  _soc() { return FP.activeSociete(); },
   _key() { return 'fp_bak_' + this._soc(); },
-  _list() { try { const a = JSON.parse(localStorage.getItem(this._key()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } },
+  _list() { if (!this._soc()) return []; try { const a = JSON.parse(localStorage.getItem(this._key()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } },
   list() { return this._list(); },
   // Résumé lisible d'une version (pour l'écran de restauration).
   summary(data) {
@@ -10509,7 +10440,7 @@ FP.backups = {
   },
   snapshot(data) {
     try {
-      if (!data || typeof data !== 'object') return;
+      if (!this._soc() || !data || typeof data !== 'object') return;
       const now = Date.now();
       const rawNew = JSON.stringify(data);
       let list = this._list();
@@ -10522,7 +10453,9 @@ FP.backups = {
       if (list.length > this.MAX) list = list.slice(0, this.MAX);
       // Écriture avec repli anti-quota : si trop volumineux, on retire les plus vieux jusqu'à ce que ça passe.
       while (list.length) {
-        try { localStorage.setItem(this._key(), JSON.stringify(list)); break; }
+        const brut = JSON.stringify(list);
+        if (brut.length > this.TAILLE && list.length > 1) { list.pop(); continue; }
+        try { localStorage.setItem(this._key(), brut); break; }
         catch (e) { if (list.length <= 1) break; list.pop(); }
       }
     } catch (e) {}
@@ -10534,19 +10467,18 @@ FP.backups = {
   // L'ARCHIVAGE est fait CÔTÉ BASE par un trigger (à chaque UPDATE de app_settings, l'ANCIENNE valeur est
   // sauvegardée) → capture TOUT changement, même si le navigateur bugue. Ici on ne fait que LIRE / RESTAURER.
   // But : même si TOUS les appareils sont nettoyés, on restaure les congés/assurances/leasing depuis le serveur.
-  _srvSoc() { try { return (FP.settings && FP.settings._soc) ? FP.settings._soc() : this._soc(); } catch (e) { return 'PXP'; } },
   SRV_MAX: 60,
   serverList() {
     try {
       if (!(window.FP && FP.supabase && FP.supabase.from)) return Promise.resolve([]);
-      return FP.supabase.from('app_settings_history').select('id,changed_at,summary').eq('societe', this._srvSoc()).order('changed_at', { ascending: false }).limit(this.SRV_MAX)
+      return FP.supabase.from('app_settings_history').select('id,changed_at,summary').eq('societe', this._soc()).order('changed_at', { ascending: false }).limit(this.SRV_MAX)
         .then((r) => (r && !r.error && Array.isArray(r.data)) ? r.data : [], () => []);
     } catch (e) { return Promise.resolve([]); }
   },
   serverGet(id) {
     try {
       if (!(window.FP && FP.supabase && FP.supabase.from)) return Promise.resolve(null);
-      return FP.supabase.from('app_settings_history').select('data').eq('id', id).maybeSingle()
+      return FP.supabase.from('app_settings_history').select('data').eq('id', id).eq('societe', this._soc()).maybeSingle()
         .then((r) => (r && !r.error && r.data) ? r.data.data : null, () => null);
     } catch (e) { return Promise.resolve(null); }
   },
@@ -10554,7 +10486,7 @@ FP.backups = {
 
 /*<fusion-reglages>*/
 // ⚠️⚠️ FUSION DES RÉGLAGES (app_settings) — SOURCE UNIQUE, sans dépendance (testée : tests/unit/fusion-reglages.mjs).
-// Utilisée par FP.settings._pushSettings (enregistrement), FP.persist.flush (renvoi d'une écriture restée en file)
+// Utilisée par FP.settings.save (affichage immédiat), FP.settings._envoyer (écriture en base, immédiate ou renvoyée)
 // et la réconciliation au chargement (supabase-client.js). Règle d'or : une écriture ne modifie QUE ce que CE poste
 // a réellement changé (par rapport à la version serveur qu'il connaissait = « base ») ; tout le reste vient du
 // serveur, y compris les suppressions et modifications faites sur un AUTRE appareil.
@@ -10622,46 +10554,163 @@ FP._fusion = (function () {
     if (!f || f.mode !== 'delta' || !Array.isArray(f.cles)) return gapFill(remote, data);
     const coll = new Set(Array.isArray(f.coll) ? f.coll : []), bases = isPlain(f.bases) ? f.bases : {};
     const out = { ...remote };
+    (Array.isArray(f.retirees) ? f.retirees : []).forEach(k => { delete out[k]; });       // réglage remis « par défaut »
     f.cles.forEach(k => {
       if (!(k in data)) return;
       if (coll.has(k)) {
-        if (collSize(data[k]) === 0 && (collSize(bases[k]) > 0 || collSize(remote[k]) > 0)) return;   // jamais de vidage total
+        // Jamais de vidage total d'un coup ; supprimer le DERNIER élément reste possible (même règle que la base).
+        if (collSize(data[k]) === 0 && collSize(bases[k]) !== 1 && !(f.videes || []).includes(k) && (collSize(bases[k]) > 0 || collSize(remote[k]) > 0)) return;
         out[k] = mergeCollection(k, remote[k], data[k], bases[k]);
       } else out[k] = data[k];
     });
     return out;
   };
-  return { isPlain, collSize, mergeMap, mergeArr, mergeCollection, gapFill, rejouer };
+  // Rang à enregistrer pour les éléments d'une liste (`ids`, dans l'ordre voulu) : on garde celui que la base connaît (`connu(id)`) tant que cet
+  // ordre le permet → supprimer le premier ne renvoie plus tous les suivants, avec leur ancien contenu. Renvoie { id: rang } des seuls éléments
+  // nouveaux ou déplacés.
+  const rangs = (ids, connu) => {
+    const r = {}; let dernier = null, strict = false;
+    ids.forEach((id, i) => {
+      const k = connu(id);
+      if (k != null && (dernier === null || k > dernier || (k === dernier && !strict))) { dernier = k; strict = false; return; }
+      const suivant = ids.slice(i + 1).map(connu).find(x => x != null && (dernier === null || x > dernier));
+      dernier = dernier === null ? (suivant == null ? 0 : suivant - 1) : dernier + 1; strict = true; r[id] = dernier;
+    });
+    return r;
+  };
+  return { isPlain, collSize, mergeMap, mergeArr, mergeCollection, gapFill, rejouer, rangs };
 })();
 /*</fusion-reglages>*/
 
+// ⚠️⚠️ CLÉS « COLLECTION » = données keyées (maps { id → … } ou tableaux) fusionnées FINEMENT
+// entre appareils (mergeMap/mergeArr), au lieu d'être écrasées EN BLOC par le cache local. TOUTE map
+// de DONNÉES doit être ici, sinon elle est réécrite en bloc → perte quand le cache est en retard
+// (bug vécu : loueurs, assurances, puis CONGÉS `condConges`). Règle permanente : une nouvelle donnée
+// keyée par conducteur / véhicule / sinistre / prestataire s'AJOUTE à cette liste. (Les objets de
+// CONFIG qui se remplacent en bloc — navOrder, sidebarLabels, tableConfigs… — n'y sont PAS.)
+const COLLECTION_KEYS = new Set([
+  // — Fiche de la société : fusion champ par champ (deux personnes peuvent la compléter en même temps, et un logo
+  //   absent d'une copie n'efface jamais celui du serveur) :
+  'profil', 'societe',
+  // — Groupes de véhicules : deux postes qui en créent un chacun gardent les deux.
+  'groupes',
+  'importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'amendeDemarche', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
+  // — Favoris d'export NOMMÉS par l'utilisateur (map keyée par module : factures/sinistres/amendes/… →
+  //   fusion fine par module, sinon un favori créé sur un appareil efface ceux d'un autre module) :
+  'ficheFavoris',
+  // — Données par CONDUCTEUR (mêmes maps que condDocs, oubliées → d'où la perte des congés) :
+  'condConges', 'condSortie', 'condArrivee', 'condLangues', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements', 'ulysBadgeVeh',
+  // — Historique & données par VÉHICULE :
+  'affectations', 'affectationsArchive', 'antiPollDates', 'leasingDocs', 'leasingNumero', 'restitutionChecklist', 'controleStatuts', 'suiviFlotte', 'suiviColsPerso', 'vehRdvGarage', 'revisionKmRef', 'revSuivi',
+  // — Données par SINISTRE :
+  'sinistreAssurance', 'sinistreDocSub', 'sinistreSous', 'sinistreEtapeIgnore', 'sinistreDocCat',
+  // — Contrats LLD (tableau ; ids stables ajoutés à la lecture) + prestataires perso (tableau à id) :
+  'localeaseContrats', 'prestatairesPerso',
+  // — Référentiel des PROPRIÉTAIRES JURIDIQUES (tableau d'entités à id : nom officiel + alias + identifiants) :
+  //   source unique du champ « Propriétaire juridique (C.1) ». Fusion fine PAR ID (un ajout concurrent
+  //   multi-appareils ne doit jamais écraser l'autre, comme prestatairesPerso / contratsCadre).
+  'proprietaires',
+  // — Accusés de lecture des alertes « ✓ Vu » (map muteKey→signature) : sans ça, un enregistrement
+  //   d'un autre appareil écrasait TOUT le « déjà vu » → les alertes réapparaissaient.
+  'alertesVues',
+  // — Cartes carburant / badges péage PAR VÉHICULE (map { vehId → n° / date / fournisseur }) : lient
+  //   badge↔véhicule (colonnes Ulys/Total) + alertes d'échéance. Miroir de condCarteTotal (déjà protégé).
+  'vehCarteCarb', 'vehBadge', 'vehCarteCarbExp', 'vehBadgeExp', 'vehFournCarb',
+  // — Saisies manuelles / historique PAR VÉHICULE : masse (champ G → stationnement Paris + checklist),
+  //   notes libres (historique, irrécupérable), restitution/EDL, dates entrée/cession, budget par véh.
+  'vehMasse', 'vehNotes', 'vehRestit', 'vehEntree', 'vehCession', 'budgets', 'vehDin', 'vehGenreFiscal', 'vehPneus',
+  // — Contre-visite CT en attente PAR VÉHICULE (posée au scan d'un PV défavorable/contre-visite) :
+  //   { immat → { date, resultat, depuis } }. Donnée de travail keyée → fusion fine (jamais écrasée en bloc).
+  'vehContreVisite',
+  // — « lecture auto du km EDL déjà tentée » (par véhicule) : évite de re-scanner un EDL illisible
+  //   sur chaque appareil (sinon gaspillage de crédits). Map keyée par vehId → doit être synchronisée.
+  'edlAutoTried',
+  // — Budget prévisionnel & objectifs (données financières keyées année/catégorie) :
+  'budget', 'objectifs',
+  // — Points de permis SAISIS À LA MAIN par conducteur (donnée perso non reconstituable) :
+  'pointsManuel',
+  // — Acquittements togglés MULTI-APPAREILS (même profil de perte que condConges) : rapprochements
+  //   « déjà traités », anomalies conso « OK », lignes ignorées du TCO, factures incohérentes « vérifiées ».
+  'rapprIgnore', 'tfAnomOk', 'ignores', 'factVerifIncoh',
+  // — Échéances de documents + surveillances/corbeilles synchronisées (jumeaux de docStatus/docTypes) :
+  'docExpire', 'assuranceIgnore', 'amendesJustifWatch', 'docTrash', 'sinistreDossiers', 'sinistreDossiersSupprimes', 'recoverHidden', 'docRequisNA',
+  // — Notes de zone libres (irrécupérables, sans miroir local), liste des prestataires (garages /
+  //   cartes carburant / badges péage), et corbeille de restauration synchronisée (filet anti-perte) :
+  //   ce sont des maps/tableaux de DONNÉES → fusion fine multi-appareils (mergeMap/mergeArr), sinon un
+  //   appareil au cache en retard les écrase EN BLOC (même profil que la perte des congés/loueurs).
+  'zoneNotes', 'prestataires', 'corbeille',
+  // — Coffre-fort de documents archivés (Contrats → Archive) : map { id → {name, categorie, annee,
+  //   url, vehicule, fileName, createdAt} }. Collection qui GROSSIT (beaucoup de dépôts) → fusion fine
+  //   par clé obligatoire, sinon un appareil en retard écraserait des documents déposés ailleurs.
+  'archiveDocs',
+  // — Correction MANUELLE « est-ce une révision ? » par facture (map { factureId → 'oui' | 'non' }) :
+  //   l'utilisateur tranche quand l'auto-détection se trompe → à protéger comme les autres maps.
+  'revisionOverride',
+  // — Checklists entrée/sortie : modèle éditable par catégorie (commun société) + état coché PAR
+  //   véhicule (map { vehId → { cat → { label → true } } }). Données de travail → fusion fine.
+  'checklistModeles', 'checklistDone',
+  // — Contrats cadre (archivage accords prestataires : carte carburant, péage, maintenance, assurance/entité…) :
+  //   tableau d'objets à id → fusion fine multi-appareils (jamais écrasé en bloc par un cache en retard).
+  'contratsCadre', 'contratCadreIgnore',
+  // — Rattachement GARAGE ↔ véhicule : règle par marque (garageParMarque = { marque → prestId }) et
+  //   exception par véhicule (vehGarage = { vehId → prestId }). Maps de données → fusion fine.
+  'garageParMarque', 'vehGarage',
+  // — Intervalle de révision PERSONNALISÉ par véhicule ({ vehId → { km, mois } }) : donnée de réglage
+  //   keyée → fusion fine multi-appareils (jamais écrasée en bloc).
+  'revisionIntervalleVeh',
+  // — Lien du DOSSIER DE VENTE par véhicule ({ vehId → URL du dossier Drive }) : rangé le Cerfa de
+  //   cession + documents de vente. Donnée keyée → fusion fine multi-appareils (jamais écrasée en bloc).
+  'vehDossierVente',
+  // — Champs personnalisés : valeurs keyées par fiche (véhicule/conducteur) → fusion fine par clé ;
+  //   et la liste des DÉFINITIONS (tableau d'objets à id) → fusion fine par id (jamais écrasée en bloc).
+  'vehCustom', 'condCustom', 'customFields',
+  // — Anti-doublon des automatisations (map { ruleId|itemKey|AAAA-MM → 1 }) et personnalisation des
+  //   colonnes de fiche ({ typeFiche → [ids] }) : maps keyées → fusion fine (jamais écrasées en bloc).
+  'automationDone', 'ficheCols', 'ficheColsOrder',
+  // — Listes de DÉFINITIONS à id (même nature que customFields) : documents obligatoires et règles
+  //   d'automatisation → fusion fine PAR ID (sinon un ajout concurrent multi-appareils écrasait l'autre).
+  'docRequis', 'automations',
+  // — AEN OFFICIEL importé du loueur (relevé fiscalité AYVENS/Localease) : map { normImmat →
+  //   { hc, ac, periode, source, maj } } = montant AEN mensuel RETENU par le loueur, source de vérité
+  //   pour FP.aenDetail. Donnée keyée par plaque → fusion fine (jamais écrasée en bloc par un cache en retard).
+  'aenOfficiel']);
+// Familles DYNAMIQUES keyées par conducteur (n° carte/badge d'un prestataire perso : condNum_<id>).
+const estCollection = (k) => COLLECTION_KEYS.has(k) || /^condNum_/.test(k);
+// État enregistré d'où vient un objet renvoyé par FP.settings.get(). Symbole : suit les copies « { ...reglages } »,
+// invisible pour Object.keys et JSON.stringify (n'est donc jamais enregistré).
+const ORIGINE = Symbol('origine');
+
 FP.settings = {
   STORAGE_KEY: 'auto_flotte_settings',
-  // Réglages (apparence : groupes, libellés, couleurs…) PROPRES À CHAQUE SOCIÉTÉ.
-  // Clé localStorage et ligne app_settings suffixées par la société. Repli sur l'ancienne
-  // clé/ligne ('global') pour PXP → la config actuelle n'est pas perdue.
-  _soc() { try { const s = (window.FP && FP.activeSociete) ? FP.activeSociete() : (localStorage.getItem('fp_societe') || 'PXP'); return (s === '__all__') ? 'PXP' : s; } catch (e) { return 'PXP'; } },
+  // Réglages ET données de travail de LA société de la page : 1 société = 1 ligne app_settings (id = son nom) = 1 copie
+  // locale, marquée société + compte. Une copie sans ces deux marques exactes est ignorée, jamais lue ni enregistrée.
+  _soc() { return FP.activeSociete(); },
   _key() { return this.STORAGE_KEY + '_' + this._soc(); },
   _dbId() { return this._soc(); },
+  _mem: null,   // mémoire du navigateur pleine : la copie vit dans la page, rien n'est perdu (l'envoi au serveur part quand même)
   _readLocal() {
+    const soc = this._soc();
+    if (!soc) return '{}';
+    if (this._mem !== null) return this._mem;
     try {
-      let raw = localStorage.getItem(this._key());
-      if (raw == null && this._soc() === 'PXP') raw = localStorage.getItem(this.STORAGE_KEY); // repli legacy
-      return raw || '{}';
+      const k = this._key();
+      return (localStorage.getItem(k + '::soc') === soc && localStorage.getItem(k + '::uid') === window.__fpUid && localStorage.getItem(k)) || '{}';
     } catch (e) { return '{}'; }
   },
+  _lire() { try { const o = JSON.parse(this._readLocal()); return FP._fusion.isPlain(o) ? o : {}; } catch (e) { return {}; } },
+  _ecrireLocal(brut) {
+    if (!this._soc() || FP._sortie || FP._perimee) return;
+    const k = this._key(), poser = () => { localStorage.setItem(k, brut); localStorage.setItem(k + '::soc', this._soc()); localStorage.setItem(k + '::uid', window.__fpUid); this._mem = null; };
+    try { poser(); } catch (e) { try { FP.allegerMemoire(); poser(); } catch (e2) { this._mem = brut; } }
+  },
   defaults: {
+    // Groupes de toute société neuve : seulement ceux que l'application utilise elle-même. Les autres sont créés par
+    // la société (Paramètres → Groupes) et enregistrés dans SES réglages.
     groupes: {
-      'siege':       { label: 'Siège',       color: '#F59E0B' },
-      'commerciaux': { label: 'Commerciaux', color: '#CA8A04' },
-      'gov':         { label: 'Gov',         color: '#10B981' },
-      'pool':        { label: 'International', color: '#84CC16' },
       'a-vendre':    { label: 'À vendre',    color: '#DC2626' },
-      'retail':      { label: 'Retail',      color: '#8B5CF6' },
-      'depot':       { label: 'Dépôt',       color: '#3B82F6' },
       'non-classe':  { label: 'Non classé',  color: '#94A3B8' },
     },
-    societe: { nom: 'Parc Pilot', siret: '', adresse: '' },
+    societe: { nom: '', siret: '', adresse: '' },
     platformColor: '#111827', // couleur de base de l'interface (sidebar/titres/boutons foncés) — noir Parc Pilot
     sidebarLabels: {}, // ex: { 'vehicules.html': 'Mes voitures', 'amendes.html': 'PV' }
     customTexts: {}, // textes éditables sur les pages (titres, sous-titres) — ex: { 'amendes.subtitle': 'Mes PV' }
@@ -10679,7 +10728,6 @@ FP.settings = {
     tableConfigs: {}, // ordre/largeurs/colonnes masquées de chaque tableau (partagés entre PC)
     contratSectionsOrder: [], // ordre des sections de la page Contrats (partagé)
     darkMode: false, // mode sombre 🌙 (partagé entre PC)
-    societes: ['PXP'], // liste des sociétés gérées (multi-flotte, partagée entre PC)
     docStatus: {}, // statut forcé des documents { docId: 'actuel' | 'archive' } (sinon auto par date)
     docTypes: {},  // types de documents personnalisés { cle: 'Libellé' } (créés par l'utilisateur)
     docColsOrder: [], // ordre des colonnes du tableau Documents (vide = ordre par défaut)
@@ -10702,59 +10750,37 @@ FP.settings = {
     automations: [],    // [ { id, nom, actif, trigger:{type,params}, groupe?, action:{type,params} } ]
     automationLog: [],  // historique borné des exécutions (50 dernières)
     automationDone: {}, // anti-doublon { 'ruleId|itemKey|AAAA-MM' : 1 } (map de données → fusion fine)
-    prestataires: undefined, // garages / prestataires PROPRES À CHAQUE SOCIÉTÉ [ {id,nom,adresse,email,tel} ] — semé une fois (PXP hérite de son garage historique, autres = vide). undefined = jamais initialisé (déclenche le semis)
+    prestataires: undefined, // garages / prestataires PROPRES À CHAQUE SOCIÉTÉ [ {id,nom,adresse,email,tel} ]
     // Profil PROPRE À CHAQUE SOCIÉTÉ (rempli à la création d'une société) : e-mails d'envoi des amendes,
-    // nom du loueur leasing, etc. Vide par défaut ; PXP a des valeurs historiques (voir FP.societeProfil).
+    // nom du loueur leasing, etc. Vide par défaut.
     profil: {},
   },
-  // ⚡ PERF (cache mémoire) : get() était rappelé des MILLIERS de fois par rendu (Suivi flotte, Contrôle,
-  // buildAlertes…), et chaque appel refaisait un JSON.parse + la reconstruction d'un objet ~40 clés →
-  // secondes de blocage du thread principal sur mobile. On mémorise le résultat, avec une clé = (chaîne
-  // brute localStorage + société active). ⚠️ ANTI-PERTE : toute écriture (save → setItem synchrone, sync
-  // serveur, autre onglet) CHANGE la chaîne brute → le prochain get() reparse tout seul. Les appelants qui
-  // MODIFIENT font get()→mutate→save() de façon synchrone (save change la chaîne → cache invalidé). On ne
-  // met donc JAMAIS en cache un état périmé et on n'écrit rien depuis ce cache : c'est de la lecture pure.
-  _gcRaw: null, _gcSoc: null, _gcVal: null,
-  get() {
-    try {
-      const _raw = this._readLocal();
-      const _soc = (FP.activeSociete ? FP.activeSociete() : 'PXP');
-      if (this._gcVal && this._gcRaw === _raw && this._gcSoc === _soc) return this._gcVal;
-      let stored = JSON.parse(_raw) || {};
-      // ⚠️⚠️ ISOLATION : un cache local appartenant à une AUTRE société (hérité d'un ancien clone) ne doit
-      // JAMAIS être lu comme les réglages de la société active → on l'IGNORE (repart neutre) et on le PURGE
-      // pour couper la perpétuation. Estampille SÉPARÉE (`<clé>::soc`, posée par save()/le load) ; un cache
-      // sans estampille (compat) est considéré comme sien.
-      try { const cs = localStorage.getItem(this._key() + '::soc'); if (cs && cs !== _soc) { localStorage.removeItem(this._key()); localStorage.removeItem(this._key() + '::soc'); stored = {}; } } catch (e) {}
-      // ⚠️⚠️ ISOLATION PAR COMPTE (incident ROASTLAND 22/12) : un cache de réglages appartient au COMPTE
-      // qui l'a écrit. S'il porte un autre uid (compte différent sur ce navigateur) OU aucune estampille
-      // d'uid (cache legacy / hérité d'un ancien clone), on l'IGNORE et on le PURGE → le serveur le remplit
-      // avec la ligne de la société active (source de vérité). Ferme la fuite inter-session indépendamment
-      // du chemin de connexion (reconnexion auto, navigation déjà authentifiée…). On NE purge QUE si l'uid
-      // courant est connu (évite de vider pendant la fenêtre pré-auth / hors-ligne au tout premier chargement).
-      try { const au = localStorage.getItem('fp_last_uid'); if (au) { const cu = localStorage.getItem(this._key() + '::uid'); if (cu !== au) { localStorage.removeItem(this._key()); localStorage.removeItem(this._key() + '::soc'); localStorage.removeItem(this._key() + '::uid'); stored = {}; } } } catch (e) {}
-      const merged = {
+  // Réglages complets à partir de ce qui est ENREGISTRÉ (valeurs neutres pour ce qui manque). Pure : sert à l'affichage
+  // (get) et à savoir ce qu'un enregistrement change vraiment (save) — une valeur par défaut n'est jamais enregistrée.
+  _completer(stored) {
+    const d = JSON.parse(JSON.stringify(this.defaults));
+    stored = FP._fusion.isPlain(stored) ? stored : {};
+    const merged = {
         // ⚠️ On REPART de tout ce qui est stocké : ainsi TOUTE nouvelle clé de réglage est
         // conservée automatiquement, même si elle n'est pas listée ci-dessous. (Sans ce spread,
         // une clé non listée serait silencieusement effacée à chaque lecture — bug déjà rencontré.)
         ...stored,
-        groupes: { ...this.defaults.groupes },
-        societe: { ...this.defaults.societe, ...(stored.societe || {}) },
+        groupes: { ...d.groupes },
+        societe: { ...d.societe, ...(stored.societe || {}) },
         vehiculesColumns: stored.vehiculesColumns && Array.isArray(stored.vehiculesColumns.order)
           ? stored.vehiculesColumns
-          : { ...this.defaults.vehiculesColumns },
+          : { ...d.vehiculesColumns },
         vehiculesRowOrder: Array.isArray(stored.vehiculesRowOrder) ? stored.vehiculesRowOrder : [],
         groupeOrder: Array.isArray(stored.groupeOrder) ? stored.groupeOrder : [],
         groupesHidden: Array.isArray(stored.groupesHidden) ? stored.groupesHidden : [],
         navOrder: Array.isArray(stored.navOrder) ? stored.navOrder : [],
         sidebarLabels: (stored.sidebarLabels && typeof stored.sidebarLabels === 'object') ? stored.sidebarLabels : {},
         customTexts: (stored.customTexts && typeof stored.customTexts === 'object') ? stored.customTexts : {},
-        platformColor: (typeof stored.platformColor === 'string' && /^#?[0-9a-fA-F]{3,6}$/.test(stored.platformColor) && stored.platformColor.replace('#', '').toUpperCase() !== '7D5E43') ? stored.platformColor : this.defaults.platformColor,
+        platformColor: (typeof stored.platformColor === 'string' && /^#?[0-9a-fA-F]{3,6}$/.test(stored.platformColor) && stored.platformColor.replace('#', '').toUpperCase() !== '7D5E43') ? stored.platformColor : d.platformColor,
         leasingContrats: (stored.leasingContrats && typeof stored.leasingContrats === 'object') ? stored.leasingContrats : {},
         tableConfigs: (stored.tableConfigs && typeof stored.tableConfigs === 'object') ? stored.tableConfigs : {},
         contratSectionsOrder: Array.isArray(stored.contratSectionsOrder) ? stored.contratSectionsOrder : [],
         darkMode: stored.darkMode === true,
-        societes: (Array.isArray(stored.societes) && stored.societes.length) ? stored.societes : ['PXP'],
         docStatus: (stored.docStatus && typeof stored.docStatus === 'object') ? stored.docStatus : {},
         docTypes: (stored.docTypes && typeof stored.docTypes === 'object') ? stored.docTypes : {},
         docColsOrder: Array.isArray(stored.docColsOrder) ? stored.docColsOrder : [],
@@ -10769,19 +10795,6 @@ FP.settings = {
         condDocs: (stored.condDocs && typeof stored.condDocs === 'object') ? stored.condDocs : {},
         profil: (stored.profil && typeof stored.profil === 'object') ? stored.profil : {},
       };
-      // Isolation multi-sociétés : les libellés de groupes de PXP (Siège, Gov, International,
-      // Retail…) ne doivent PAS « fuiter » vers une autre société. Hors PXP, on part de libellés
-      // NEUTRES ; chaque client met ensuite les siens (qui écrasent, via le merge stored ci-dessous).
-      // Même principe que FP.societeProfil / FP.assuranceContrat (PXP = historique ; autres = vierge).
-      try {
-        const soc = (FP.activeSociete ? FP.activeSociete() : 'PXP');
-        if (soc !== 'PXP' && soc !== '__all__') {
-          const NEUTRE = { siege: 'Groupe 1', commerciaux: 'Groupe 2', gov: 'Groupe 3', pool: 'Groupe 4', retail: 'Groupe 5', depot: 'Groupe 6', 'a-vendre': 'À vendre', 'non-classe': 'Non classé' };
-          Object.keys(merged.groupes).forEach(k => { if (NEUTRE[k]) merged.groupes[k] = { ...merged.groupes[k], label: NEUTRE[k] }; });
-          // Nom de société : vierge (le client saisit le sien) au lieu du « Parc Pilot » par défaut.
-          if (!(stored.societe && String(stored.societe.nom || '').trim())) merged.societe = { ...merged.societe, nom: '' };
-        }
-      } catch (e) {}
       // Merge groupes par clé (label et color individuels)
       if (stored.groupes) {
         Object.keys(merged.groupes).forEach(k => {
@@ -10797,17 +10810,22 @@ FP.settings = {
           }
         });
       }
-      this._gcRaw = _raw; this._gcSoc = _soc; this._gcVal = merged;
-      return merged;
-    } catch { return JSON.parse(JSON.stringify(this.defaults)); }
+    return merged;
   },
-  // ⚠️⚠️⚠️ ANTI-VIDAGE (protection N°1 contre la perte de données, cf. 0-perte). Liste des collections
-  // PRÉCIEUSES (données de travail keyées) qu'une sauvegarde ne doit JAMAIS ramener de « pleine » à
-  // « vide » : ce serait un vidage catastrophique (bug vécu : réglages retombés à « 1 loueur » = défauts,
-  // congés/assureurs/primes/leasing perdus). Un vidage complet en UNE sauvegarde n'est jamais une action
-  // utilisateur normale (on ne supprime pas 12 congés d'un coup) → on le BLOQUE et on RESTAURE la clé
-  // depuis la dernière valeur connue (snapshot serveur, sinon cache local). Une édition normale
-  // (12 → 11 congés) n'est pas concernée (11 > 0).
+  // ⚡ PERF : get() est appelé des MILLIERS de fois par rendu → résultat gardé tant que la copie enregistrée n'a pas changé
+  // (tout enregistrement, d'ici ou d'un autre onglet, la change). Lecture pure.
+  _gcRaw: null, _gcVal: null,
+  get() {
+    const brut = this._readLocal();
+    if (this._gcVal && this._gcRaw === brut) return this._gcVal;
+    const r = this._completer(this._lire());
+    r[ORIGINE] = brut;
+    this._gcRaw = brut; this._gcVal = r;
+    return r;
+  },
+  // ⚠️⚠️⚠️ ANTI-VIDAGE (cf. 0-perte) : collections PRÉCIEUSES qu'un enregistrement ne ramène JAMAIS d'un coup de « pleine »
+  // (≥ 2 éléments) à « vide » — ce n'est jamais une action normale, toujours une copie incomplète. Supprimer le dernier
+  // élément (1 → 0) reste possible. Même règle que le garde-fou de la base (fp_anti_vidage_reglages).
   _PRECIOUS: ['condConges', 'condSortie', 'condArrivee', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements', 'ulysBadgeVeh', 'condDocs', 'revisionKmRef',
     'affectations', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
     'leasingContrats', 'localeaseContrats', 'loueurs', 'prestatairesPerso', 'prestataires',
@@ -10824,390 +10842,97 @@ FP.settings = {
     'garageParMarque', 'vehGarage', 'archiveDocs', 'aenOfficiel', 'vehDossierVente',
     'revisionIntervalleVeh', 'revisionOverride', 'checklistDone', 'condLangues', 'leasingDocs',
     'leasingNumero', 'restitutionChecklist', 'suiviFlotte', 'vehRdvGarage', 'vehDin',
-    'vehImmobilise', 'kmSuiviExclus', 'amendesJustifWatch', 'contratsCadre', 'vehGenreFiscal', 'revSuivi'],
-  _guardWipe(obj) {
-    try {
-      if (!obj || typeof obj !== 'object') return obj;
-      let local = null; try { local = JSON.parse(this._readLocal() || 'null'); } catch (e) {}
-      const snap = (this._serverSnap && typeof this._serverSnap === 'object') ? this._serverSnap : null;
-      const sz = v => Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : 0);
-      const restored = [];
-      this._PRECIOUS.forEach(k => {
-        if (sz(obj[k]) > 0) return;                       // la sauvegarde a des données pour k → rien à protéger
-        // On ne bloque QUE les vidages MASSIFS (référence ≥ 2 éléments) : supprimer le tout dernier
-        // élément d'une liste reste une action utilisateur valide (1 → 0), mais 12 → 0 = vidage = bug.
-        let ref = null;
-        if (snap && sz(snap[k]) >= 2) ref = snap[k];        // valeur serveur connue (prioritaire)
-        else if (local && sz(local[k]) >= 2) ref = local[k]; // sinon dernier cache local non vide
-        if (ref) { obj[k] = ref; restored.push(k); }        // on RESTAURE au lieu de laisser vider
-      });
-      if (restored.length) { try { console.warn('[FP.settings] ANTI-VIDAGE — collections préservées :', restored.join(', ')); } catch (e) {} }
-    } catch (e) {}
-    return obj;
+    'vehImmobilise', 'kmSuiviExclus', 'amendesJustifWatch', 'contratsCadre', 'vehGenreFiscal', 'revSuivi', 'taches', 'checklistModeles'],
+  _sansVidage(obj, origine) {
+    const taille = FP._fusion.collSize, gardees = this._PRECIOUS.filter(k => taille(obj[k]) === 0 && taille(origine[k]) >= 2);
+    if (!gardees.length) return obj;
+    console.warn('[FP.settings] ANTI-VIDAGE — collections préservées :', gardees.join(', '));
+    if (FP.notifyError) FP.notifyError('Par sécurité, une liste ne peut pas être vidée d\'un seul coup : rien n\'a été supprimé.\n\nSupprime ses éléments un par un.');
+    const o = { ...obj }; gardees.forEach(k => { o[k] = origine[k]; });
+    return o;
   },
+  // Ce que CET enregistrement change : `obj` comparé à l'état d'où il vient. null si rien n'a changé.
+  _changements(obj, origine, suivi) {
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const ref = this._completer(origine);
+    const cles = Object.keys(obj).filter(k => obj[k] !== undefined && !same(obj[k], origine[k]) && !same(obj[k], ref[k]));
+    // Réglage retiré volontairement (« revenir aux valeurs par défaut ») ; une collection de données, elle, n'est jamais retirée.
+    const retirees = suivi ? Object.keys(origine).filter(k => obj[k] === undefined && !estCollection(k)) : [];
+    if (!cles.length && !retirees.length) return null;
+    const data = {}; cles.forEach(k => { data[k] = JSON.parse(JSON.stringify(obj[k])); });
+    // Réglages de la société encore inconnus de cette page : on ne fait que combler des trous (le serveur gagne).
+    if (!Object.keys(origine).length && !(FP.depart && FP.depart.reglages)) return { data, fusion: { mode: 'gapfill' } };
+    const coll = cles.filter(estCollection), bases = {};
+    coll.forEach(k => { if (origine[k] !== undefined) bases[k] = origine[k]; });
+    // Liste vidée exprès (ex. alertes masquées → « tout réafficher ») ; les listes précieuses, elles, ne se vident jamais d'un coup.
+    const videes = suivi ? coll.filter(k => FP._fusion.collSize(obj[k]) === 0 && !this._PRECIOUS.includes(k)) : [];
+    return { data, fusion: { mode: 'delta', cles, coll, bases, retirees, videes } };
+  },
+  origine(obj) { try { if (obj && typeof obj[ORIGINE] === 'string') return JSON.parse(obj[ORIGINE]); } catch (e) {} return this._lire(); },
+  // Enregistre ce que `obj` CHANGE, jamais la copie entière : ce qu'un autre appareil, un autre onglet ou une autre action
+  // a enregistré entre-temps est conservé. `obj` peut ne contenir que les clés à changer : save({ cle: valeur }).
   save(obj) {
-    // ⚠️ Garde anti-vidage AVANT toute écriture : une sauvegarde ne peut plus effacer en bloc une
-    //    collection précieuse déjà présente (congés, assureurs, primes, leasing, loueurs…).
-    try { obj = this._guardWipe(obj); } catch (e) {}
-    // On CAPTURE l'état local AVANT d'écraser le cache : il sert de base de « delta » quand le snapshot
-    // serveur n'est pas encore posé (→ on n'écrit alors QUE les clés que CE poste vient de changer,
-    // sans réécraser les modifs récentes d'un autre poste). Cf. _pushSettings.
-    let prevLocal = null; try { prevLocal = JSON.parse(this._readLocal() || 'null'); } catch (e) {}
-    // Collections migrées en table générique (assurances…) : envoi des éléments modifiés (cf. FP.elementsReglages).
-    try { if (FP.elementsReglages && FP.elementsReglages.apresSauvegarde) FP.elementsReglages.apresSauvegarde(obj, prevLocal); } catch (e) { try { console.error('[FP.elementsReglages]', e); } catch (_) {} }
-    localStorage.setItem(this._key(), JSON.stringify(obj));
-    // ⚠️ ISOLATION : estampille SÉPARÉE de la société propriétaire du cache (clé `<clé>::soc`) → get() ignore
-    // un cache hérité d'une autre société. Séparée du contenu (ne pollue pas la ligne serveur ni les comparaisons).
-    try { localStorage.setItem(this._key() + '::soc', this._soc()); localStorage.setItem(this._key() + '::uid', localStorage.getItem('fp_last_uid') || ''); } catch (e) {}
+    const soc = this._soc();
+    if (!soc || FP._perimee || FP._sortie) { this._gcVal = null; if (!soc && FP.notifyError) FP.notifyError('Aucune société n\'est ouverte : réglage non enregistré.'); return; }
+    if (!FP._fusion.isPlain(obj)) return;
+    const actuel = this._lire(), suivi = typeof obj[ORIGINE] === 'string', origine = this.origine(obj);
+    const c = this._changements(this._sansVidage(obj, origine), origine, suivi);
+    obj[ORIGINE] = JSON.stringify(obj);                      // un 2ᵉ enregistrement du même objet n'enverra que la suite
+    if (!c) return;
+    const item = { op: 'upsert', table: 'app_settings', row: { id: soc, data: c.data }, fusion: c.fusion, _soc: soc };
+    FP.persist._enqueue(item);                               // durable AVANT tout le reste
+    // Collections rangées en table générique (assurances, tâches, sinistres…) : envoi des éléments modifiés.
+    try { FP.elementsReglages.apresSauvegarde(c.data, origine); } catch (e) { console.error('[FP.elementsReglages]', e); }
+    const local = FP._fusion.rejouer(actuel, item);
+    this._ecrireLocal(JSON.stringify(local));
     // ⚡ Réglages modifiés (congés, cartes, affectations…) → invalide le cache de résolution clé→prénom.
     try { FP.bumpCondResolveGen && FP.bumpCondResolveGen(); } catch (e) {}
     this.applyTheme();
-    // 🛟 SAUVEGARDE AUTOMATIQUE (filet anti-perte, indépendant du serveur) : on garde un historique
-    // local des dernières versions des réglages → restaurable en 1 clic depuis Paramètres, même s'il
-    // restait un bug d'enregistrement. C'est notre « historique de versions » gratuit (cf. FP.backups).
-    try { if (FP.backups) FP.backups.snapshot(obj); } catch (e) {}
-    // (L'historique CÔTÉ SERVEUR est rempli automatiquement par un TRIGGER PostgreSQL sur app_settings —
-    //  voir supabase/app-settings-history.sql — donc rien à pousser ici : ça capte tout changement, même
-    //  hors navigateur, et ne dépend d'aucun cache local.)
-    // Partage les réglages PAR SOCIÉTÉ sur tous les postes via Supabase (ligne app_settings = la
-    // société). Écriture par FUSION « delta » anti-écrasement (voir _pushSettings) — sinon deux
-    // postes admin qui enregistrent en même temps s'écrasaient (le dernier gagnait, l'autre perdait
-    // ses ajouts). Passe par la file de sécurité : renvoyé auto si la base est momentanément injoignable.
-    this._pushSettings(obj, prevLocal);
+    // 🛟 Filet local en plus de l'historique du serveur (rempli par un déclencheur sur app_settings).
+    try { if (FP.backups) FP.backups.snapshot(local); } catch (e) {}
+    this._envoyer();
   },
-  // Réf. = ce que le serveur contenait au dernier chargement/écriture (posé par supabase-client au load).
-  // Sert à ne réécrire QUE les clés que CE poste a modifiées (le « delta »).
-  _serverSnap: null,
-  // ⚠️ ISOLATION : société à laquelle appartient _serverSnap. Un snapshot d'une AUTRE société ne doit
-  // JAMAIS servir de base de fusion (sinon ses clés seraient réécrites dans la société active). Cf. _pushSettings.
-  _serverSnapSoc: null,
-  // ⚠️⚠️ ISOLATION — cible d'écriture des réglages = TOUJOURS la société active (pur, testable).
-  // Un `_effectiveId` hérité d'un chargement d'une AUTRE société (bascule sans réinitialisation) est IGNORÉ.
-  // Renvoie { id, abort } : id === société active (garanti) ; abort=true seulement si la société est absente
-  // ou que la cible calculée ne correspond pas (on refuse alors d'écrire plutôt que risquer un clone).
-  _isoTarget(effectiveId, soc) {
-    const eff = (effectiveId && effectiveId !== soc) ? null : effectiveId;
-    const id = eff || soc || 'global';
-    return { id: id, abort: !soc || id !== soc };
+  // ⚠️ UN SEUL envoi à la fois : plusieurs enregistrements coup sur coup (cocher vite des cases) se chevauchaient. Un
+  // envoi bloqué par le réseau libère la suite au bout de 20 s (ce qui attend repart avec le prochain envoi).
+  _chaine: Promise.resolve(),
+  _serialize(fn) {
+    const garde = () => Promise.race([Promise.resolve().then(fn).catch(() => {}), new Promise(res => setTimeout(res, 20000))]);
+    this._chaine = this._chaine.then(garde, garde);
+    return this._chaine;
   },
-  // Ligne app_settings RÉELLEMENT utilisée = celle d'où les réglages ont été LUS au chargement
-  // (posée par supabase-client). Pour PXP dont la config historique vit dans la ligne 'global', on
-  // ÉCRIT donc dans 'global' (et plus dans 'PXP') → l'écriture et la lecture visent la MÊME ligne,
-  // sinon chaque sauvegarde « disparaît » au rechargement (bug systémique de perte de réglages).
-  _effectiveId: null,
-  // ⚠️ SÉRIALISATION DES ÉCRITURES app_settings PAR LIGNE (id) — correctif « des coches rapides ne sont
-  // pas comptabilisées ». Chaque enregistrement fait un « lire serveur → fusionner → écrire » asynchrone ;
-  // si on en déclenche plusieurs coup sur coup (cocher vite plusieurs cases), ils se CHEVAUCHAIENT. On les
-  // fait maintenant passer l'un APRÈS l'autre (file par id). ⚠️ DÉFENSIF : chaque maillon libère TOUJOURS
-  // la file (le `.catch` sur la chaîne stockée) → un échec ne peut JAMAIS bloquer les écritures suivantes,
-  // et le repli durable (FP.persist, déposé AVANT le réseau) garantit qu'aucune saisie n'est perdue même si
-  // ce maillon échoue. Ne change PAS ce qui est écrit (même fusion/CAS), seulement l'ORDRE (jamais parallèle).
-  _pushChains: {},
-  _serialize(id, fn) {
-    const key = String(id || 'global');
-    const prev = this._pushChains[key] || Promise.resolve();
-    // Un maillon = l'écriture `fn`, bornée par un GARDE-FOU anti-blocage : si le réseau fige, on NE
-    // bloque JAMAIS la file — on la libère après 20 s (le repli durable FP.persist réessaiera tout seul
-    // cette écriture au prochain flush). `fn` a son propre try/catch ; ici on neutralise aussi toute
-    // erreur pour que la file continue quoi qu'il arrive.
-    const guarded = () => {
-      let p; try { p = Promise.resolve(fn()); } catch (e) { p = Promise.resolve(); }
-      return Promise.race([p.catch(() => {}), new Promise(res => setTimeout(res, 20000))]);
-    };
-    const next = prev.then(guarded, guarded);
-    this._pushChains[key] = next;
-    return next;
-  },
-  _pushSettings(obj, prevLocal) {
-    const self = this;
-    // ⚠️⚠️ GARDE-FOU ISOLATION (cause racine du clone de config PXP → autre société) : la société RÉELLEMENT
-    // active est la source des réglages (obj vient de get(), keyé par _soc()). La CIBLE d'écriture doit donc
-    // être CETTE société. Un `_effectiveId` hérité d'un chargement d'une AUTRE société (bascule sans
-    // réinitialisation) est IGNORÉ → sinon une sauvegarde lue dans la société active « finit » dans la ligne
-    // d'une autre (ex. réglages PXP écrits sous ROASTLAND via gapFill). Cf. FP.setActiveSociete (qui remet
-    // _effectiveId/_serverSnap à null au changement) : ici on se protège même si ce reset n'a pas eu lieu.
+  _enAttente(it, soc) { return !!it && it.op === 'upsert' && it.table === 'app_settings' && !!it.row && it.row.id === soc; },
+  // Écrit en base TOUS les changements de réglages en attente, dans l'ordre où ils ont été faits et en UNE fois : relit la
+  // ligne, y rejoue les changements, et n'écrit que si personne ne l'a modifiée entre-temps (sinon on recommence).
+  // Si la base REFUSE le lot (garde-fou), chaque changement est renvoyé seul : un refus ne bloque pas les autres.
+  _envoyer() {
     const soc = this._soc();
-    if (this._effectiveId && this._effectiveId !== soc) { this._effectiveId = null; }   // nettoie l'état desync
-    const _t = this._isoTarget(this._effectiveId, soc);
-    // Défense en profondeur : on REFUSE d'écrire si la cible n'est pas la société active (jamais la config
-    // d'une société dans la ligne d'une autre). Avec _isoTarget, id === soc est garanti en usage normal.
-    if (_t.abort) { try { console.warn('[FP.settings] écriture bloquée (isolation) — société active ' + soc + ' ≠ cible ' + _t.id); } catch (e) {} return; }
-    const id = _t.id;
-    // `fusion` = comment rejouer cette écriture si elle reste en file (cf. FP._fusion.rejouer) : jamais un
-    // remplacement complet de la ligne par une copie locale.
-    const GAPFILL = { mode: 'gapfill' };
-    const plainUpsert = (data, fusion) => {
-      try {
-        if (FP.persist && FP.persist.upsert) FP.persist.upsert('app_settings', { id, data }, fusion || GAPFILL);
-        else if (FP.db && FP.supabase) FP.db.upsert('app_settings', { id, data });
-      } catch (e) {}
-    };
-    // Base de comparaison pour le « delta ». ⚠️⚠️ SYNCHRO SÛRE (protection #3, cause profonde de la perte
-    // des congés) : la fusion « delta » peut SUPPRIMER des clés côté serveur. On ne l'autorise donc QUE si
-    // on a un INSTANTANÉ SERVEUR FIABLE, réellement chargé cette session (`this._serverSnap`, posé par le
-    // load Supabase / refreshSettings / un push précédent). Tant que ce n'est pas confirmé, on NE prend
-    // PLUS l'ancien cache local (`prevLocal`) comme base : il peut être périmé/incomplet, et une collection
-    // « vidée » y serait prise pour une suppression volontaire → propagée au serveur (le bug vécu). Sans
-    // instantané serveur, `base` reste null → on part sur le chemin ADDITIF (gapFill : le serveur gagne, on
-    // comble seulement les trous) → un cache pas encore synchronisé ne peut JAMAIS effacer des données.
-    // (prevLocal n'est donc plus utilisé comme base ; le 1er push d'une session passe en additif, sûr.)
-    // ⚠️ ISOLATION : la base de fusion ne vaut QUE si l'instantané appartient à la société active (sinon ses
-    // clés — celles d'une autre société — seraient réécrites ici). Un snapshot d'une autre société → base null
-    // (chemin additif sûr : le serveur de CETTE société gagne, on comble seulement les trous).
-    const snapOk = (this._serverSnap && typeof this._serverSnap === 'object' && this._serverSnapSoc === soc);
-    const base = snapOk ? this._serverSnap : null;
-    // Sans Supabase : on ne peut rien lire/écrire côté serveur → file/local (comportement d'avant).
-    if (!(FP.supabase && FP.supabase.from)) { plainUpsert(obj, GAPFILL); return; }
-    // ⚠️ AUCUN repère FIABLE (ni snapshot serveur, ni état local précédent) = tout 1er enregistrement
-    // sur ce cache OU cache vidé (purge multi-sociétés / vidage navigateur) : `base` est null OU un
-    // objet VIDE `{}`. ⚠️⚠️ Un base VIDE est PIÉGEUX : en mode « delta » plus bas, CHAQUE clé de `obj`
-    // (des DÉFAUTS, puisque le cache est vide) diffère de base → on réécrirait les DÉFAUTS par-dessus la
-    // vraie config serveur (sidebar/navOrder, libellés, couleurs, groupes…) → PERTE sur tous les postes.
-    // Donc on TRAITE base-vide COMME base-absent : on lit le serveur et on COMBLE seulement les TROUS
-    // (le serveur GAGNE sur les feuilles existantes → config préservée), sans jamais réécraser.
-    // Repli file d'écriture si la lecture échoue (pas de perte).
-    if (!base || (typeof base === 'object' && Object.keys(base).length === 0)) {
-      const gapFill = FP._fusion.gapFill;
-      // Même filet anti-perte que le CAS : repli en file d'écriture AVANT le réseau, retiré à la réussite.
-      let _settleUid0 = null;
-      try { if (FP.persist && FP.persist._enqueue) _settleUid0 = FP.persist._enqueue({ op: 'upsert', table: 'app_settings', row: { id, data: obj }, fusion: GAPFILL }); } catch (e) {}
-      self._serialize(id, async () => {
-        try {
-          const r = await FP.supabase.from('app_settings').select('data').eq('id', id).maybeSingle();
-          const remote = (r && r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null;
-          const merged = remote ? gapFill(remote, obj) : obj;
-          self._serverSnap = JSON.parse(JSON.stringify(merged)); self._serverSnapSoc = soc;
-          try { localStorage.setItem(self._key(), JSON.stringify(merged)); localStorage.setItem(self._key() + '::soc', soc); localStorage.setItem(self._key() + '::uid', localStorage.getItem('fp_last_uid') || ''); } catch (_) {}
-          try { if (_settleUid0 && FP.persist && FP.persist._removeUid) FP.persist._removeUid(_settleUid0); } catch (e) {}
-          plainUpsert(merged, GAPFILL);
-        } catch (e) { try { if (_settleUid0 && FP.persist && FP.persist._removeUid) FP.persist._removeUid(_settleUid0); } catch (_) {} plainUpsert(obj, GAPFILL); }   // échec de lecture → au moins mettre en file (ne pas perdre l'écriture)
-      });
-      return;
-    }
-    // Fusion « delta » : on repart de la version FRAÎCHE du serveur et on n'y applique QUE les clés que
-    // CE poste a changées depuis son dernier sync (obj vs base). Les modifs d'un AUTRE poste sont
-    // préservées ; une suppression reste une suppression (pas de « resurrection »).
-    // Clés « collection de travail » toggées SOUVENT et depuis PLUSIEURS appareils (tâches faites,
-    // rappels cochés par période, immobilisations, montants payés d'amendes, dates de MAJ km, étapes
-    // sinistres…). Pour CELLES-CI on ne remplace PAS toute la collection (sinon un poste au cache un peu
-    // ancien écrase les coches faites ailleurs → « la tâche terminée disparaît », « le rappel se décoche »).
-    // On fusionne ENTRÉE PAR ENTRÉE sur la version FRAÎCHE du serveur : on applique seulement ce que CE
-    // poste a ajouté/modifié/supprimé (obj vs base), le reste du serveur est préservé.
-    // ⚠️⚠️ CLÉS « COLLECTION » = données keyées (maps { id → … } ou tableaux) fusionnées FINEMENT
-    // entre appareils (mergeMap/mergeArr), au lieu d'être écrasées EN BLOC par le cache local. TOUTE map
-    // de DONNÉES doit être ici, sinon elle est réécrite en bloc → perte quand le cache est en retard
-    // (bug vécu : loueurs, assurances, puis CONGÉS `condConges`). Règle permanente : une nouvelle donnée
-    // keyée par conducteur / véhicule / sinistre / prestataire s'AJOUTE à cette liste. (Les objets de
-    // CONFIG qui se remplacent en bloc — profil, societe, groupes, navOrder, sidebarLabels… — n'y sont PAS.)
-    const COLLECTION_KEYS = new Set(['importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'amendeDemarche', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
-      // — Favoris d'export NOMMÉS par l'utilisateur (map keyée par module : factures/sinistres/amendes/… →
-      //   fusion fine par module, sinon un favori créé sur un appareil efface ceux d'un autre module) :
-      'ficheFavoris',
-      // — Données par CONDUCTEUR (mêmes maps que condDocs, oubliées → d'où la perte des congés) :
-      'condConges', 'condSortie', 'condArrivee', 'condLangues', 'condCarteTotal', 'condBadgeUlys', 'cartePeriodes', 'ulysChangements', 'ulysBadgeVeh',
-      // — Historique & données par VÉHICULE :
-      'affectations', 'affectationsArchive', 'antiPollDates', 'leasingDocs', 'leasingNumero', 'restitutionChecklist', 'controleStatuts', 'suiviFlotte', 'suiviColsPerso', 'vehRdvGarage', 'revisionKmRef', 'revSuivi',
-      // — Données par SINISTRE :
-      'sinistreAssurance', 'sinistreDocSub', 'sinistreSous', 'sinistreEtapeIgnore', 'sinistreDocCat',
-      // — Contrats LLD (tableau ; ids stables ajoutés à la lecture) + prestataires perso (tableau à id) :
-      'localeaseContrats', 'prestatairesPerso',
-      // — Référentiel des PROPRIÉTAIRES JURIDIQUES (tableau d'entités à id : nom officiel + alias + identifiants) :
-      //   source unique du champ « Propriétaire juridique (C.1) ». Fusion fine PAR ID (un ajout concurrent
-      //   multi-appareils ne doit jamais écraser l'autre, comme prestatairesPerso / contratsCadre).
-      'proprietaires',
-      // — Accusés de lecture des alertes « ✓ Vu » (map muteKey→signature) : sans ça, un enregistrement
-      //   d'un autre appareil écrasait TOUT le « déjà vu » → les alertes réapparaissaient.
-      'alertesVues',
-      // — Cartes carburant / badges péage PAR VÉHICULE (map { vehId → n° / date / fournisseur }) : lient
-      //   badge↔véhicule (colonnes Ulys/Total) + alertes d'échéance. Miroir de condCarteTotal (déjà protégé).
-      'vehCarteCarb', 'vehBadge', 'vehCarteCarbExp', 'vehBadgeExp', 'vehFournCarb',
-      // — Saisies manuelles / historique PAR VÉHICULE : masse (champ G → stationnement Paris + checklist),
-      //   notes libres (historique, irrécupérable), restitution/EDL, dates entrée/cession, budget par véh.
-      'vehMasse', 'vehNotes', 'vehRestit', 'vehEntree', 'vehCession', 'budgets', 'vehDin', 'vehGenreFiscal', 'vehPneus',
-      // — Contre-visite CT en attente PAR VÉHICULE (posée au scan d'un PV défavorable/contre-visite) :
-      //   { immat → { date, resultat, depuis } }. Donnée de travail keyée → fusion fine (jamais écrasée en bloc).
-      'vehContreVisite',
-      // — « lecture auto du km EDL déjà tentée » (par véhicule) : évite de re-scanner un EDL illisible
-      //   sur chaque appareil (sinon gaspillage de crédits). Map keyée par vehId → doit être synchronisée.
-      'edlAutoTried',
-      // — Budget prévisionnel & objectifs (données financières keyées année/catégorie) :
-      'budget', 'objectifs',
-      // — Points de permis SAISIS À LA MAIN par conducteur (donnée perso non reconstituable) :
-      'pointsManuel',
-      // — Acquittements togglés MULTI-APPAREILS (même profil de perte que condConges) : rapprochements
-      //   « déjà traités », anomalies conso « OK », lignes ignorées du TCO, factures incohérentes « vérifiées ».
-      'rapprIgnore', 'tfAnomOk', 'ignores', 'factVerifIncoh',
-      // — Échéances de documents + surveillances/corbeilles synchronisées (jumeaux de docStatus/docTypes) :
-      'docExpire', 'assuranceIgnore', 'amendesJustifWatch', 'docTrash', 'sinistreDossiers', 'sinistreDossiersSupprimes', 'recoverHidden', 'docRequisNA',
-      // — Notes de zone libres (irrécupérables, sans miroir local), liste des prestataires (garages /
-      //   cartes carburant / badges péage), et corbeille de restauration synchronisée (filet anti-perte) :
-      //   ce sont des maps/tableaux de DONNÉES → fusion fine multi-appareils (mergeMap/mergeArr), sinon un
-      //   appareil au cache en retard les écrase EN BLOC (même profil que la perte des congés/loueurs).
-      'zoneNotes', 'prestataires', 'corbeille',
-      // — Coffre-fort de documents archivés (Contrats → Archive) : map { id → {name, categorie, annee,
-      //   url, vehicule, fileName, createdAt} }. Collection qui GROSSIT (beaucoup de dépôts) → fusion fine
-      //   par clé obligatoire, sinon un appareil en retard écraserait des documents déposés ailleurs.
-      'archiveDocs',
-      // — Correction MANUELLE « est-ce une révision ? » par facture (map { factureId → 'oui' | 'non' }) :
-      //   l'utilisateur tranche quand l'auto-détection se trompe → à protéger comme les autres maps.
-      'revisionOverride',
-      // — Checklists entrée/sortie : modèle éditable par catégorie (commun société) + état coché PAR
-      //   véhicule (map { vehId → { cat → { label → true } } }). Données de travail → fusion fine.
-      'checklistModeles', 'checklistDone',
-      // — Contrats cadre (archivage accords prestataires : carte carburant, péage, maintenance, assurance/entité…) :
-      //   tableau d'objets à id → fusion fine multi-appareils (jamais écrasé en bloc par un cache en retard).
-      'contratsCadre', 'contratCadreIgnore',
-      // — Rattachement GARAGE ↔ véhicule : règle par marque (garageParMarque = { marque → prestId }) et
-      //   exception par véhicule (vehGarage = { vehId → prestId }). Maps de données → fusion fine.
-      'garageParMarque', 'vehGarage',
-      // — Intervalle de révision PERSONNALISÉ par véhicule ({ vehId → { km, mois } }) : donnée de réglage
-      //   keyée → fusion fine multi-appareils (jamais écrasée en bloc).
-      'revisionIntervalleVeh',
-      // — Lien du DOSSIER DE VENTE par véhicule ({ vehId → URL du dossier Drive }) : rangé le Cerfa de
-      //   cession + documents de vente. Donnée keyée → fusion fine multi-appareils (jamais écrasée en bloc).
-      'vehDossierVente',
-      // — Champs personnalisés : valeurs keyées par fiche (véhicule/conducteur) → fusion fine par clé ;
-      //   et la liste des DÉFINITIONS (tableau d'objets à id) → fusion fine par id (jamais écrasée en bloc).
-      'vehCustom', 'condCustom', 'customFields',
-      // — Anti-doublon des automatisations (map { ruleId|itemKey|AAAA-MM → 1 }) et personnalisation des
-      //   colonnes de fiche ({ typeFiche → [ids] }) : maps keyées → fusion fine (jamais écrasées en bloc).
-      'automationDone', 'ficheCols', 'ficheColsOrder',
-      // — Listes de DÉFINITIONS à id (même nature que customFields) : documents obligatoires et règles
-      //   d'automatisation → fusion fine PAR ID (sinon un ajout concurrent multi-appareils écrasait l'autre).
-      'docRequis', 'automations',
-      // — AEN OFFICIEL importé du loueur (relevé fiscalité AYVENS/Localease) : map { normImmat →
-      //   { hc, ac, periode, source, maj } } = montant AEN mensuel RETENU par le loueur, source de vérité
-      //   pour FP.aenDetail. Donnée keyée par plaque → fusion fine (jamais écrasée en bloc par un cache en retard).
-      'aenOfficiel']);
-    // Familles DYNAMIQUES keyées par conducteur (n° carte/badge d'un prestataire perso : condNum_<id>).
-    const isCollKey = (k) => COLLECTION_KEYS.has(k) || /^condNum_/.test(k);
-    // Fonctions de fusion : source UNIQUE dans FP._fusion (bloc testé par tests/unit/fusion-reglages.mjs).
-    const { isPlain, mergeMap, mergeArr, mergeCollection } = FP._fusion;
-    const applyDelta = (remote) => {
-      const merged = { ...remote };
-      // ⚠️⚠️ ANTI-PERTE : on ne traite QUE les clés RÉELLEMENT PRÉSENTES dans le cache local (`obj`).
-      // Une clé ABSENTE d'`obj` = ce poste ne l'a jamais chargée (cache vidé/partiel) → on NE la
-      // supprime PAS du serveur, on la PRÉSERVE. Sans ça, un cache vide effaçait loueurs, assureurs,
-      // échéances/primes d'assurance, etc. (bug de perte de config vécu). Une VRAIE suppression garde
-      // la clé présente avec une valeur vide ([]/{}), qui est bien traitée ci-dessous.
-      // Compte les « feuilles » d'une collection (clés d'un map, éléments d'un tableau).
-      const _collSize = (v) => Array.isArray(v) ? v.length : (isPlain(v) ? Object.keys(v).length : ((v == null || v === '') ? 0 : 1));
-      Object.keys(obj).forEach(k => {
-        const changedHere = JSON.stringify(obj[k]) !== JSON.stringify(base[k]);
-        if (!changedHere) return;
-        if (isCollKey(k)) {
-          // ⚠️⚠️⚠️ ANTI-WIPE CATASTROPHIQUE (perte des congés vécue) : si CE poste fait passer une
-          // collection précieuse de « avait du contenu » à « COMPLÈTEMENT VIDE », c'est quasi toujours
-          // un GLITCH de cache (settings partiellement chargés) — PAS une vraie suppression de tout.
-          // On PRÉSERVE alors le serveur (merged[k] reste = remote[k]) au lieu d'effacer en bloc.
-          // La suppression d'items UN PAR UN reste honorée tant qu'il RESTE ≥ 1 item ; seul le passage
-          // à totalement vide est neutralisé (au pire : le tout dernier item « revient » — jamais une perte).
-          if (_collSize(obj[k]) === 0 && (_collSize(base[k]) > 0 || _collSize(remote[k]) > 0)) {
-            try { console.warn('[settings] wipe-total évité pour «' + k + '» (collection vidée par un cache incomplet) → serveur préservé'); } catch (e) {}
-            return; // merged[k] garde la valeur serveur (remote)
-          }
-          merged[k] = mergeCollection(k, remote[k], obj[k], base[k]); return;  // fusion fine (multi-appareils)
+    return this._serialize(() => FP.persist._verrou('reglages', async () => {
+      if (!soc || FP._perimee || FP._sortie || !(FP.supabase && FP.supabase.from)) return;
+      const attente = FP.persist._loadQ().filter(it => this._enAttente(it, soc) && !it.failed);
+      const envoyer = async (lot) => {
+        for (let essai = 0; essai < 6; essai++) {
+          // Cet envoi a pu rester bloqué longtemps : ce qui est parti entre-temps par un autre chemin ne repart pas (il écraserait plus récent que lui).
+          const file = new Set(FP.persist._loadQ().map(it => it._uid)); lot = lot.filter(it => file.has(it._uid)); if (!lot.length) return;
+          await FP.persist._session();
+          const r = await FP.supabase.from('app_settings').select('data,rev').eq('id', soc).maybeSingle();
+          if (r.error) throw r.error;
+          const data = lot.reduce((acc, it) => FP._fusion.rejouer(acc, it), r.data ? (r.data.data || {}) : null);
+          const w = r.data
+            ? await FP.supabase.from('app_settings').update({ data }).eq('id', soc).eq('rev', r.data.rev).select('id')
+            : await FP.supabase.from('app_settings').insert({ id: soc, data: { societe: { nom: soc }, ...data } }).select('id');
+          if (w.error && String(w.error.code) === '23505') continue;         // ligne créée entre-temps par un autre appareil
+          if (w.error) throw w.error;
+          if (w.data && w.data.length) { FP.persist._noter(lot); FP.persist._sortir(lot); return; }
         }
-        merged[k] = obj[k];
-      });
-      // ⚠️ FILET DE SÉCURITÉ « logo » : le logo société est un gros dataURL qui peut MANQUER dans le
-      // cache local. Une sauvegarde ne doit JAMAIS l'effacer du serveur par accident. On ne retire le
-      // logo que si CE poste l'avait ET l'a volontairement retiré (présent dans `base`, absent d'`obj`).
-      // Sinon (le poste ne l'a jamais eu localement), on RESTAURE celui du serveur.
-      try {
-        const baseHadLogo = base && base.profil && base.profil.logoDataUrl;
-        if (remote.profil && remote.profil.logoDataUrl && !baseHadLogo && (!merged.profil || !merged.profil.logoDataUrl)) {
-          merged.profil = Object.assign({}, merged.profil || {}, { logoDataUrl: remote.profil.logoDataUrl });
-        }
-        const baseHadLogoUrl = base && base.profil && base.profil.logoUrl;
-        if (remote.profil && remote.profil.logoUrl && !baseHadLogoUrl && (!merged.profil || !merged.profil.logoUrl)) {
-          merged.profil = Object.assign({}, merged.profil || {}, { logoUrl: remote.profil.logoUrl });
-        }
-      } catch (e) {}
-      return merged;
-    };
-    const commit = (merged) => {
-      self._serverSnap = JSON.parse(JSON.stringify(merged)); self._serverSnapSoc = soc;
-      // Le local se met à jour vers la fusion (il récupère aussi les changements de l'autre poste).
-      try { localStorage.setItem(self._key(), JSON.stringify(merged)); localStorage.setItem(self._key() + '::soc', soc); } catch (_) {}
-    };
-    // ⚠️ FILET ANTI-PERTE (mid-flight) : le CAS ci-dessous est un IIFE « fire-and-forget ». Si l'utilisateur
-    // QUITTE la page pendant le SELECT/UPDATE (fetch avorté), NI `commit` NI `plainUpsert` ne s'exécutent →
-    // le réglage n'est jamais persisté, et au prochain load la valeur serveur (ancienne) écrase le local →
-    // le réglage « disparaît ». On dépose donc D'ABORD un repli dans la file d'écriture durable (upsert
-    // complet de `obj`, exactement le même dernier recours que la contention), puis on le RETIRE dès que le
-    // CAS aboutit → en fonctionnement normal aucune écriture parasite ; sur abandon il repart au load suivant.
-    // Informations de rejeu : clés réellement modifiées par CE poste (obj vs base), et base des collections
-    // concernées → une écriture restée en file ne touchera QUE ces clés (cf. FP._fusion.rejouer).
-    const _cles = Object.keys(obj).filter(k => JSON.stringify(obj[k]) !== JSON.stringify(base[k]));
-    const _coll = _cles.filter(isCollKey);
-    const _bases = {}; _coll.forEach(k => { if (base[k] !== undefined) _bases[k] = base[k]; });
-    const DELTA = { mode: 'delta', cles: _cles, coll: _coll, bases: _bases };
-    let _settleUid = null;
-    try { if (FP.persist && FP.persist._enqueue) _settleUid = FP.persist._enqueue({ op: 'upsert', table: 'app_settings', row: { id, data: obj }, fusion: DELTA }); } catch (e) {}
-    const _dropSettle = () => { try { if (_settleUid && FP.persist && FP.persist._removeUid) FP.persist._removeUid(_settleUid); } catch (e) {} };
-    // (Le CAS ci-dessous est SÉRIALISÉ par id via self._serialize — voir plus bas — pour qu'il ne se
-    //  chevauche jamais avec un autre enregistrement de la même ligne.)
-    // ⚠️⚠️⚠️ REPLI SÛR (correctif anti-perte MAJEUR) : TOUS les replis d'écriture passent par ICI, et
-    // JAMAIS par un `plainUpsert(obj)` brut. Un upsert brut REMPLACE toute la colonne `data` par le cache
-    // LOCAL → si ce cache est incomplet (rechargement, autre appareil, colonne `rev` absente = SQL de
-    // concurrence pas appliqué…), TOUTES les clés qu'il ne contient pas sont EFFACÉES du serveur. C'est
-    // la cause de la perte vécue (congés `condConges`, assureurs/primes, détails leasing). Ici on RELIT
-    // la ligne (data seule → fonctionne MÊME si la colonne `rev` n'existe pas) et on FUSIONNE nos
-    // changements dessus via applyDelta (qui ne supprime JAMAIS une clé serveur absente du cache) avant
-    // d'écrire. Résultat : un enregistrement ne peut plus JAMAIS effacer une donnée qu'il ne connaît pas.
-    const safeMergeUpsert = async () => {
-      try {
-        const r2 = await FP.supabase.from('app_settings').select('data').eq('id', id).maybeSingle();
-        if (r2 && r2.error) throw r2.error;
-        const remote2 = (r2 && r2.data && r2.data.data && typeof r2.data.data === 'object') ? r2.data.data : null;
-        const merged2 = remote2 ? applyDelta(remote2) : obj;   // pas de ligne existante → insert simple d'obj
-        commit(merged2); _dropSettle(); plainUpsert(merged2, DELTA);
-      } catch (e2) {
-        // Relecture impossible (hors-ligne) : on ne peut pas fusionner maintenant → l'écriture COMPLÈTE
-        // reste dans la file durable (déjà déposée en tête de _pushSettings) et sera retentée ; le
-        // prochain chargement re-fusionnera. On ne perd donc pas la saisie, et on ne détruit rien en ligne.
-        // ⚠️ Pas d'alerte rouge alarmante ici : c'est un cas NORMAL (hors-ligne → renvoi auto). L'indicateur
-        //    discret de sauvegarde (FP._syncBadge) reflète calmement l'état « en attente » → réassurance
-        //    façon Google Docs, sans faire douter l'utilisateur. On rafraîchit juste l'indicateur.
-        try { if (FP._syncBadge) FP._syncBadge(); } catch (_) {}
+        throw new Error('Réglages modifiés ailleurs au même moment');
+      };
+      const lots = [attente];
+      while (lots.length) {
+        const lot = lots.shift(); if (!lot.length) continue;
+        try { await envoyer(lot); }
+        catch (e) { if (lot.length > 1 && FP.persist._estPermanente(e)) lot.forEach(it => lots.push([it])); else FP.persist._echec(lot, e); }
       }
-    };
-    self._serialize(id, async () => {
-      // Compare-and-swap sur la colonne `rev` (cf. supabase/app_settings-concurrence.sql) : on n'écrit
-      // QUE si personne n'a écrit depuis notre lecture. Sinon (rev a bougé) on relit + refusionne +
-      // réessaie → ferme la fenêtre de course entre le SELECT et l'UPDATE. Tout échec → écriture simple.
-      const MAX = 4;
-      try {
-        for (let attempt = 0; attempt < MAX; attempt++) {
-          const r = await FP.supabase.from('app_settings').select('data, rev').eq('id', id).maybeSingle();
-          if (r && r.error) throw r.error;
-          const remote = (r && r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null;
-          const remoteRev = (r && r.data && typeof r.data.rev === 'number') ? r.data.rev : null;
-          if (!remote) { self._serverSnap = JSON.parse(JSON.stringify(obj)); self._serverSnapSoc = soc; _dropSettle(); plainUpsert(obj, DELTA); return; } // pas encore de ligne → insert simple
-          const merged = applyDelta(remote);
-          if (remoteRev === null) { commit(merged); _dropSettle(); plainUpsert(merged, DELTA); return; } // colonne rev absente → fusion sans CAS (comme avant)
-          // Écrit seulement si rev inchangé ; .select() renvoie les lignes réellement modifiées.
-          const w = await FP.supabase.from('app_settings').update({ data: merged }).eq('id', id).eq('rev', remoteRev).select('id');
-          if (w && w.error) throw w.error;
-          if (w && Array.isArray(w.data) && w.data.length > 0) { commit(merged); _dropSettle(); return; } // CAS réussi → le repli n'est plus utile
-          // 0 ligne modifiée = un autre poste a écrit entre-temps → on reboucle (relit rev + refusionne).
-        }
-        // Contention persistante après MAX essais : repli SÛR (relit + fusionne + écrit), JAMAIS un
-        // remplacement brut par le cache local (qui pourrait effacer des clés serveur inconnues).
-        await safeMergeUpsert();
-      } catch (e) {
-        // rev absent (SQL de concurrence pas appliqué) / base injoignable / erreur : repli SÛR par
-        // FUSION (relit la ligne + applyDelta + écrit). ⚠️ Avant, ce repli faisait un `plainUpsert(obj)`
-        // brut → sur une base sans colonne `rev`, CHAQUE enregistrement remplaçait tout le serveur par
-        // le cache local et pouvait effacer congés/assurance/leasing. C'est corrigé : plus de perte.
-        await safeMergeUpsert();
-      }
-    });
-  },
-  reset() {
-    localStorage.removeItem(this._key());
-    this.applyTheme();
+    }));
   },
   // Éclaircit / assombrit une couleur hex (amt négatif = plus foncé)
   _shade(hex, amt) {
@@ -11335,30 +11060,20 @@ FP.lastTab = {
   },
 };
 
-// ⚠️ RÈGLE 0-sync — PRÉFÉRENCE UTILISATEUR SYNCHRONISÉE (tous les appareils) : stockée dans les réglages
-// (FP.settings → app_settings, par société) sous s.prefs[<clé>], avec localStorage comme simple cache
-// rapide. À utiliser pour TOUT réglage/choix d'affichage (favoris, filtres, ordres, cases, styles…).
+// PRÉFÉRENCE D'AFFICHAGE (favoris, filtres, ordres, cases, styles…), synchronisée sur tous les appareils : dans les
+// réglages de la société (s.prefs[<clé>]), qui ont déjà leur copie locale.
 FP.pref = {
   get(key, dflt) {
-    try { const p = (FP.settings.get().prefs) || {}; if (Object.prototype.hasOwnProperty.call(p, key)) return p[key]; } catch (e) {}
-    try { const v = localStorage.getItem(key); if (v != null) { try { return JSON.parse(v); } catch (e) { return v; } } } catch (e) {}
+    const p = FP.settings.get().prefs || {}; if (Object.prototype.hasOwnProperty.call(p, key)) return p[key];
+    // Préférence d'avant les réglages partagés, restée dans ce navigateur (PXP était alors la seule société).
+    try { const v = FP.activeSociete() === 'PXP' ? localStorage.getItem(key) : null; if (v != null) { try { return JSON.parse(v); } catch (e) { return v; } } } catch (e) {}
     return dflt;
   },
   set(key, val) {
-    // ⚡ PERF : valeur IDENTIQUE à celle déjà enregistrée → aucune écriture (comme FP.lastTab.set). Sans ce
-    // garde-fou, une page qui mémorise ses filtres à CHAQUE rendu (Amendes : saveFilters dans renderTable)
-    // réenregistrait toute la ligne de réglages (Supabase + journal d'audit + sauvegarde locale) à chaque
-    // ouverture d'onglet et à chaque frappe dans la recherche.
-    try {
-      const s = FP.settings.get(); s.prefs = s.prefs || {};
-      const same = Object.prototype.hasOwnProperty.call(s.prefs, key) && JSON.stringify(s.prefs[key]) === JSON.stringify(val);
-      if (!same) { s.prefs[key] = val; FP.settings.save(s); }
-    } catch (e) {}
-    try { localStorage.setItem(key, typeof val === 'string' ? val : JSON.stringify(val)); } catch (e) {}
-  },
-  remove(key) {
-    try { const s = FP.settings.get(); if (s.prefs) { delete s.prefs[key]; FP.settings.save(s); } } catch (e) {}
-    try { localStorage.removeItem(key); } catch (e) {}
+    // Valeur IDENTIQUE → aucune écriture (une page qui mémorise ses filtres à chaque frappe réenregistrait tout).
+    const s = FP.settings.get(); s.prefs = s.prefs || {};
+    if (Object.prototype.hasOwnProperty.call(s.prefs, key) && JSON.stringify(s.prefs[key]) === JSON.stringify(val)) return;
+    s.prefs[key] = val; FP.settings.save(s);
   },
 };
 
@@ -11469,7 +11184,7 @@ FP.contreVisiteInfo = (v) => {
 // purge de la page Tâches (autoTachesCT). Sert à AFFICHER LA MÊME LISTE partout : la page Tâches purge les
 // tâches auto obsolètes, mais le widget « Tâches à faire » du tableau de bord lisait la liste BRUTE → une
 // tâche périmée (CT dont la date a changé, véhicule sorti / CT ignoré, révision déjà faite) restait affichée
-// sur le TDB alors qu'elle n'était plus dans l'onglet Tâches (bug « la tâche GR-305-HP revient et part »).
+// sur le TDB alors qu'elle n'était plus dans l'onglet Tâches (bug « la tâche ZN-474-YQ revient et part »).
 // Caduque = true. Véhicule non chargé → false (on ne juge pas → anti-perte). Ne touche QUE les tâches auto.
 FP.tacheAutoObsolete = (t, vehs) => {
   try {
@@ -11527,10 +11242,10 @@ FP.archiveVehicleDocs = async (immats) => {
 // quand le focus n'est pas dans un champ éditable.
 // Normalisation pour la recherche : minuscules + SANS accents (taper « jeremy » trouve « Jérémy »).
 FP.norm = (s) => (s == null ? '' : s.toString()).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-// Version « collée » : sans accents NI espaces/tirets/ponctuation → « GA-313-PK » = « ga313pk ».
+// Version « collée » : sans accents NI espaces/tirets/ponctuation → « ZG-188-CB » = « zg188cb ».
 FP.normLoose = (s) => FP.norm(s).replace(/[^a-z0-9]/g, '');
-// Recherche TOLÉRANTE (accents, casse, espaces/tirets) : « depot » trouve « Dépôt », « GA313PK »
-// trouve « GA-313-PK ». À utiliser partout où on filtre une liste au clavier (une seule règle).
+// Recherche TOLÉRANTE (accents, casse, espaces/tirets) : « depot » trouve « Dépôt », « ZG188CB »
+// trouve « ZG-188-CB ». À utiliser partout où on filtre une liste au clavier (une seule règle).
 FP.searchMatch = (text, q) => {
   if (q == null || q === '') return true;
   const nt = FP.norm(text), nq = FP.norm(q);
@@ -12220,6 +11935,7 @@ FP.safeUrl = (u) => {
   let url = (u == null ? '' : String(u)).trim();
   if (!url) return '';
   if (!/^https?:\/\//i.test(url)) {
+    if (/^[\w-]+\.html([?#].*)?$/i.test(url)) return url;       // page de Parc Pilot
     if (/^[\w.-]+\.[a-z]{2,}/i.test(url)) url = 'https://' + url; // ressemble à un domaine → on préfixe
     else return ''; // schéma non http(s) (javascript:, data:…) ou valeur non-URL → rejeté
   }
@@ -12334,7 +12050,7 @@ FP.googleQuota = {
   async status() {
     try {
       if (!(FP.supabase && FP.supabase.functions)) return { ok: false, configured: false, cleConfiguree: false, apis: [] };
-      const { data, error } = await FP.supabase.functions.invoke('google-quota', { body: { action: 'status' } });
+      const { data, error } = await FP.supabase.functions.invoke('google-quota', { body: { action: 'status', societe: FP.activeSociete() } });
       if (error) throw error;
       return data || { ok: false, configured: false, cleConfiguree: false, apis: [] };
     } catch (e) { return { ok: false, configured: false, cleConfiguree: false, apis: [], error: String(e && e.message || e) }; }
@@ -12343,7 +12059,7 @@ FP.googleQuota = {
   async consume(api, unites) {
     try {
       if (!(FP.supabase && FP.supabase.functions)) return { ok: false, autorise: false, raison: 'hors ligne' };
-      const { data, error } = await FP.supabase.functions.invoke('google-quota', { body: { action: 'consume', api, unites: unites || 1 } });
+      const { data, error } = await FP.supabase.functions.invoke('google-quota', { body: { action: 'consume', api, unites: unites || 1, societe: FP.activeSociete() } });
       if (error) throw error;
       return data || { ok: false, autorise: false };
     } catch (e) { return { ok: false, autorise: false, raison: String(e && e.message || e) }; }
@@ -12386,7 +12102,7 @@ FP.iaQuota = {
     const out = Object.assign({ ok: false }, this.etat(0, plafond));
     try {
       if (!(FP.supabase && FP.supabase.from)) return out;
-      const soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+      const soc = FP.activeSociete();
       const { data, error } = await FP.supabase.from('ia_usage')
         .select('compteur,plafond,suspendu').eq('societe', soc).eq('periode', this._periode()).maybeSingle();
       if (error) return out;
@@ -13015,7 +12731,7 @@ FP.assistant._toolDistinct = function (input) {
 FP.assistant._toolAssurances = function () {
   const A = FP.assistant;
   let noms = [];
-  try { noms = (FP.assureurs ? FP.assureurs() : []).map(a => a && (a.nom || a.police)).filter(Boolean); } catch (e) {}
+  try { noms = (FP.settings.get().assureurs || []).map(a => a && (a.nom || a.police)).filter(Boolean); } catch (e) {}
   const setVeh = new Set(); let assures = 0;
   try { A._actifs().forEach(v => { const a = FP.assureurOf ? FP.assureurOf(v) : null; if (a && (a.nom || a.police)) { assures++; setVeh.add(A._norm(a.nom || a.police)); } }); } catch (e) {}
   const nb = noms.length ? new Set(noms.map(x => A._norm(x))).size : setVeh.size;
@@ -13160,7 +12876,7 @@ FP.assistant._execTool = async function (name, input) {
 // Système envoyé à l'IA (règles + date + société). Les outils portent déjà leurs descriptions.
 FP.assistant._system = function () {
   const A = FP.assistant;
-  const soc = (FP.activeSociete && FP.activeSociete() !== '__all__') ? FP.activeSociete() : '';
+  const soc = FP.activeSociete();
   const d = new Date(); const dateFr = ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear();
   return "Tu es l'assistant de gestion de flotte automobile Parc Pilot" + (soc ? " (société active : " + soc + ")" : "") + ". "
     + "Date du jour : " + dateFr + ". Réponds en FRANÇAIS, de façon concise et professionnelle (1 à 3 phrases).\n"
@@ -13369,7 +13085,7 @@ FP.injectAssistant = function () {
 FP.geo = {
   _invoke(body) {
     if (!(FP.supabase && FP.supabase.functions)) return Promise.resolve({ ok: false, configured: false });
-    return FP.supabase.functions.invoke('google-maps', { body }).then(r => (r && r.data) || { ok: false }).catch(e => ({ ok: false, error: String(e && e.message || e) }));
+    return FP.supabase.functions.invoke('google-maps', { body: { ...body, societe: FP.activeSociete() } }).then(r => (r && r.data) || { ok: false }).catch(e => ({ ok: false, error: String(e && e.message || e) }));
   },
   _configured: null,
   async ping() { try { const d = await this._invoke({ action: 'ping' }); this._configured = !!(d && d.configured); return this._configured; } catch (e) { return false; } },
@@ -13785,7 +13501,7 @@ FP.automations = {
   // E-mail du conducteur d'un véhicule (pour que l'action e-mail parte sur un déclencheur VÉHICULE —
   // CT, doc-véhicule : avant, l'item n'avait pas d'e-mail → envoi ignoré en silence). Source unique FP.conducteurContact.
   _emailVeh(v) { try { return (v && v.chauffeur && FP.conducteurContact) ? (FP.conducteurContact(v.chauffeur).email || '') : ''; } catch (e) { return ''; } },
-  _grpOk(v, groupe) { if (!groupe || groupe === 'all') return true; try { return (FP.poolDe ? FP.poolDe(v) : v.pool) === groupe; } catch (e) { return true; } },
+  _grpOk(v, groupe) { if (!groupe || groupe === 'all') return true; return FP.vehGroupes(v).includes(groupe); },
   // Évalue UNE règle → [{ key, label, vehId?, immat?, condKey?, email?, amendeId? }]. key = identifiant stable anti-doublon.
   // ctx.docsMap = { vehId: [documents de la table] } (chargé par run() pour le déclencheur doc-manquant).
   evaluer(rule, ctx) {
@@ -13891,16 +13607,16 @@ FP.automations = {
   },
 };
 // Exécution AUTOMATIQUE au chargement (tâches seulement, jamais d'e-mail) — 1×/jour max, après chargement des données.
-document.addEventListener('fp:data-ready', function () {
-  try {
-    if (!(FP.automations && FP.automations.rules().length)) return;
-    const key = 'fp_autorun_' + (localStorage.getItem('fp_societe') || 'PXP');
-    const today = new Date().toISOString().slice(0, 10);
-    if (localStorage.getItem(key) === today) return; // déjà passé aujourd'hui sur ce poste
-    localStorage.setItem(key, today);
-    setTimeout(() => { try { FP.automations.run({ auto: true }); } catch (e) {} }, 2500);
-  } catch (e) {}
-}, { once: true });
+FP.quandBaseLue(() => {
+  setTimeout(async () => {
+    try {
+      const cle = 'fp_autorun_' + FP.activeSociete(), jour = new Date().toISOString().slice(0, 10);
+      if (!FP.baseLue() || !FP.automations.rules().length || localStorage.getItem(cle) === jour) return;   // déjà passé aujourd'hui sur ce poste
+      await FP.automations.run({ auto: true });
+      localStorage.setItem(cle, jour);
+    } catch (e) { console.warn('[automatisations]', e); }
+  }, 2500);
+});
 
 (function guardBackspace() {
   // Empêche la touche « Retour arrière » de déclencher « page précédente » du navigateur
@@ -13937,12 +13653,11 @@ FP.cleanModele = (marque, modele) => {
   return m;
 };
 // Normalise en mémoire les noms de véhicules (idempotent) : enlève les doublons de marque
-FP.normalizeVehicleNames = () => {
-  const vs = (window.FP_DATA && window.FP_DATA.vehicules) || [];
-  vs.forEach(v => { if (v && v.modele) v.modele = FP.cleanModele(v.marque, v.modele); });
+FP.normalizeVehicleNames = (liste) => {
+  (Array.isArray(liste) ? liste : (window.FP_DATA && window.FP_DATA.vehicules) || []).forEach(v => { if (v && v.modele) v.modele = FP.cleanModele(v.marque, v.modele); });
 };
-FP.normalizeVehicleNames(); // données locales (data.js déjà chargé)
-document.addEventListener('fp:data-ready', FP.normalizeVehicleNames); // après chargement Supabase
+FP.normalizeVehicleNames();   // copie du navigateur ; supabase-client le refait sur ce que la base renvoie
+document.addEventListener('fp:data-ready', FP.normalizeVehicleNames);   // véhicules ajoutés depuis (import…)
 // ⚡ Données serveur rafraîchies (conducteurs/congés/réglages) → invalide le cache de résolution
 //    clé→prénom (mémoïsation du Contrôle) pour qu'un renommage/ajout distant soit pris en compte.
 document.addEventListener('fp:data-ready', () => { try { FP.bumpCondResolveGen && FP.bumpCondResolveGen(); } catch (e) {} });
@@ -13978,7 +13693,7 @@ FP.prenomAffiche = function (nameOrKey) {
     }
   } catch (e) {}
   // ⚠️ CORRECTIF (demande explicite : « prénom seul partout ») — beaucoup de fiches ont le NOM saisi DANS le
-  // champ prénom (« Jocelyn ROCHET », « Shakil NUBEE ») → le prénom affiché traînait le nom. On retire :
+  // champ prénom (« Regis CHASTEL », « Shakil NUBEE ») → le prénom affiché traînait le nom. On retire :
   //  1) le `nom` de la fiche s'il est présent à la fin du prénom ;
   //  2) à défaut, les mots de PATRONYME en MAJUSCULES à la fin (convention « Prénom NOM »).
   // On PRÉSERVE les prénoms composés normalement capitalisés (« Marie Claire », « Anne-Sophie »).
@@ -13997,8 +13712,6 @@ FP.prenomAffiche = function (nameOrKey) {
 // Sert à distinguer deux homonymes de prénom (« Jean Dupont » ≠ « Jean Martin ») SANS casser le
 // rapprochement historique par prénom seul (qui reste le repli quand la donnée n'a qu'un prénom).
 FP.normNomComplet = (s) => (s || '').toString().trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
-// Conducteurs connus (fichier Drive de référence) — partagé entre pages pour un comptage cohérent
-FP.DRIVE_CONDUCTEURS = new Set(["ahmed","akram","ambre","andrea","anna","bram","charles","conu","daniel","david","diana","enguerrand","eugénie","farah","frédéric","fx","gionata","guerric","halim","ilhem","jérémie","jérémy","jimmy","jocelyn","johanna","léopold","lucie","martin","maxime","mégane","mickaël","mona","monsieur","mr","nacim","nawelle","nicolas","pauline","raphaël","romuald","samira","sergio","shakil","shaohui","sofiane","thomas","xavi","yannis","youssouf"]);
 // Étiquettes de chauffeur qui ne sont PAS des personnes
 FP.NON_CHAUFFEURS = ['Siège', 'Navette', 'VENDU', 'x', 'X', 'Fenwick']; // « Dépôt » retiré : c'est un VRAI conducteur (vraie fiche) → compté comme une personne partout.
 // ⚠️ NOTION D'EMPLACEMENT RETIRÉE (décision utilisateur, 17/11/2026) — « Dépôt », « Siège », « Navette »
@@ -14378,8 +14091,8 @@ FP.groupeLabel = (key) => {
   return (FP.settings.get().groupes[k] || FP.settings.defaults.groupes['non-classe']).label;
 };
 FP.groupeColor = (key) => {
-  const k = key || 'non-classe';
-  return (FP.settings.get().groupes[k] || FP.settings.defaults.groupes['non-classe']).color;
+  const c = (FP.settings.get().groupes[key || 'non-classe'] || {}).color;
+  return /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : FP.settings.defaults.groupes['non-classe'].color;   // une couleur, jamais du code
 };
 FP.groupeKeys = () => {
   // Toutes les clés = 8 défauts + groupes PERSO (créés dans Paramètres). « non-classe » reste en dernier.
@@ -14954,7 +14667,7 @@ try { window.addEventListener('fp:data-ready', () => { if (FP.refreshProspectsBa
 // pastille du menu (rendue sur TOUTES les pages) affiche le MÊME nombre que les onglets du haut. Le cache se
 // remet à jour dès qu'on ouvre « Suivi & alertes » ; `relances` reste toujours frais (composante principale).
 FP.notifCountsCache = {
-  _key() { let s = '__all__'; try { s = (FP.activeSociete && FP.activeSociete()) || '__all__'; } catch (e) {} return 'fp_notifcounts_' + s; },
+  _key() { return 'fp_notifcounts_' + FP.activeSociete(); },
   get() { try { return JSON.parse(localStorage.getItem(this._key()) || 'null') || {}; } catch (e) { return {}; } },
   // Écrit les composantes fournies (aCompleter / aVerifier / relances) et rafraîchit la pastille du menu.
   set(obj) {
@@ -15045,7 +14758,7 @@ FP.support = {
   async nouvelleDemande(d) {
     d = d || {};
     const rec = { sujet: (d.sujet || '').trim() || null, body: (d.body || '').trim(), categorie: d.categorie || null,
-      societe: (FP.activeSociete && FP.activeSociete() !== '__all__') ? FP.activeSociete() : null,
+      societe: FP.activeSociete() || null,
       email: this._monEmail() };
     return FP.supabase.from('messages').insert(rec).select().single();
   },
@@ -15109,9 +14822,7 @@ FP.declCondCount = 0; FP.declCondSinCount = 0; FP.declCondEdlCount = 0; FP.declC
 FP.refreshDeclCondBadge = async () => {
   try {
     if (!FP.supabase) return;
-    // Portée société : la RLS renvoie TOUTES les sociétés au CEO → on filtre explicitement sur la
-    // société active (comme filterSociete ailleurs), sinon le badge/alerte additionne toutes les sociétés.
-    let _soc = '__all__'; try { _soc = (FP.activeSociete && FP.activeSociete()) || '__all__'; } catch (e) {}
+    if (!FP.activeSociete()) return;
     // On lit id+type (uniquement les 'nouveau', peu nombreux) pour distinguer sinistres/problèmes des
     // envois d'état des lieux → deux alertes distinctes, un seul badge (total).
     // ⚠️ La lecture des demandes conducteur ne doit JAMAIS bloquer le reste du badge : si cette requête
@@ -15119,9 +14830,7 @@ FP.refreshDeclCondBadge = async () => {
     // (sinon la pastille « état des lieux signé » ne s'affichait jamais quand cette 1re requête ratait).
     let _rows = [];
     try {
-      let _q = FP.supabase.from('declarations_conducteur').select('id,type').eq('statut', 'nouveau');
-      if (_soc && _soc !== '__all__') _q = _q.eq('societe', _soc);
-      const r = await _q;
+      const r = await FP.deLaSociete(FP.supabase.from('declarations_conducteur').select('id,type').eq('statut', 'nouveau'));
       if (!r.error) _rows = r.data || [];
     } catch (e) { /* on continue : signatures EDL + scans QR restent comptés */ }
     const count = _rows.length;
@@ -15640,7 +15349,7 @@ FP.totalFleetAnomaliesTx = function (tx, opts) {
     .sort((a, b) => (Number(b.montant_ttc) || 0) - (Number(a.montant_ttc) || 0))
     .forEach(t => { const p = String(t.produit || 'Achat').replace(/\s+/g, ' ').trim(); anom.push({ t: 'warn', mois: t.mois, facnum: t.facnum, key: 'autre|' + (t.conducteur || '—') + '|' + (t.date_tx || '') + '|' + (Number(t.montant_ttc) || 0) + '|' + (t.facnum || ''), conducteur: t.conducteur || '—', date: t.date_tx, montant: Number(t.montant_ttc) || 0, categorie: 'autre', produit: p, motif: p, txt: `${t.conducteur || '—'} · ${dnum(t.date_tx)} : ${p} à ${eur(t.montant_ttc)} (payé avec la carte carburant) → à vérifier` }); });
   // Clé ROBUSTE (keyN) : nom du conducteur normalisé (prénom) → une trouvaille classée reste classée
-  // même si le relevé est réimporté avec le nom écrit autrement (« Romuald » vs « Romuald LAMARQUE-
+  // même si le relevé est réimporté avec le nom écrit autrement (« Fabien » vs « Fabien BELLERIVE-
   // BRUNET »), cause n°1 des « alertes déjà traitées qui réapparaissent ». On EXCLUT 'diesel' (sa clé
   // ne porte QUE le nom, sans date/montant/facnum → normaliser risquerait de confondre 2 homonymes) ;
   // les autres (pleins/repas/autre) contiennent date+montant+facnum → aucune collision possible.
@@ -15945,22 +15654,14 @@ FP.coutParPeriode = function (opts) {
 // =====================================================================
 // === Leasing BPCE : forfait km contractuel + suivi de dépassement =====
 // =====================================================================
-// Termes issus des contrats signés BPCE Car Lease (dossier Drive flotte).
-// Statique en code = partagé via git, durable, survit au chargement Supabase.
-// Pour un nouveau véhicule en leasing : ajouter une ligne (immat → forfait).
-// ⚠️ Forfaits leasing codés en dur = PROPRES À PXP (immatriculations PXP). Ils ne servent
-// de base QUE pour la société PXP (voir FP.leasingContrat) ; une autre société part de zéro
-// et saisit ses forfaits via l'éditeur (settings.leasingContrats).
+// Les forfaits sont rangés par société (table lease_overrides, saisis dans Contrats). Restent ici six forfaits de PXP dont la date de
+// début et le prix du km en plus ne sont pas encore dans sa table : ils complètent ce qui est saisi, pour PXP seulement
+// (voir FP.leasingContrat). Ne rien ajouter ici : ce fichier est public.
 FP.LEASING_CONTRATS = {
-  'HG-763-VP': { kmContrat: 75000,  dureeMois: 36, debut: '2025-11-25', kmSupp: 0.0707 }, // BYD Atto 3
   'HE-739-WP': { kmContrat: 150000, dureeMois: 36, debut: '2025-07-25', kmSupp: 0.0888 }, // Toyota C-HR
   'HJ-285-FL': { kmContrat: 60000,  dureeMois: 36, debut: '2026-02-18', kmSupp: 0.0990 }, // BMW X1
-  'HJ-181-RN': { kmContrat: 60000,  dureeMois: 36, debut: '2026-03-16', kmSupp: 0.0979 }, // Nissan X-Trail (contrat 62166024 : 9,79 x100)
   'HG-709-CH': { kmContrat: 60000,  dureeMois: 36, debut: '2025-10-15', kmSupp: 0.0814 }, // BYD Seal U Boost (62150450 : 8,14 x100)
   'HF-749-VD': { kmContrat: 75000,  dureeMois: 36, debut: '2025-09-26', kmSupp: 0.0707 }, // Toyota Yaris Cross (62148102 : 7,07 x100)
-  'HH-613-KE': { kmContrat: 60000,  dureeMois: 36, debut: '2025-12-24', kmSupp: 0.0814 }, // BYD Seal U (62182784 : 8,14 x100)
-  'HH-464-LQ': { kmContrat: 60000,  dureeMois: 36, debut: '2025-12-29', kmSupp: 0.0814 }, // BYD Seal U (62184020 : 8,14 x100)
-  'HH-458-LQ': { kmContrat: 120000, dureeMois: 36, debut: '2025-12-29', kmSupp: 0.0993 }, // BYD Seal U avenant 120000km (62184022 : 9,93 x100)
   'HF-477-XW': { kmContrat: 165000, dureeMois: 36, debut: '2025-10-01', kmSupp: 0.1157 }, // Hyundai Tucson
   'HJ-804-VM': { kmContrat: 21000,  dureeMois: 36, debut: '2026-03-23', kmSupp: 0.0881 }, // Renault Trafic (62181976 : 8,81 x100)
 };
@@ -16011,13 +15712,12 @@ FP.forfaitsLeasingTable.charger = async (client, soc) => {
   return rows;
 };
 // Projection : remplace shared.leasingContrats par la table (+ file). `rows` null (lecture échouée) → inchangé.
-FP.forfaitsLeasingTable.projeter = (shared, rows, soc) => {
+FP.forfaitsLeasingTable.projeter = (shared, rows, soc, q) => {
   if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
-  let q = []; try { q = (FP.persist && FP.persist._loadQ) ? FP.persist._loadQ() : []; } catch (e) {}
   shared.leasingContrats = FP.forfaitsLeasingTable.appliquerFile(FP.forfaitsLeasingTable.versMap(rows), q, FP.forfaitsLeasingTable._soc(soc));
   return shared;
 };
-FP.forfaitsLeasingTable._soc = (soc) => soc || (FP._condSocForDb ? FP._condSocForDb() : 'PXP');
+FP.forfaitsLeasingTable._soc = (soc) => soc || FP.activeSociete();
 FP.forfaitsLeasingTable.enregistrer = (cle, forfait) => {
   if (!cle || !forfait || typeof forfait !== 'object' || !(FP.persist && FP.persist.rpc)) return;
   const soc = FP.forfaitsLeasingTable._soc();
@@ -16031,29 +15731,10 @@ FP.forfaitsLeasingTable.archiver = (cle) => {
     { table: 'lease_overrides', remplace: 'forfait:' + soc + ':' + cle });
 };
 FP.projections.ajouter(FP.forfaitsLeasingTable);
-FP.LEASING_OVERRIDES_KEY = 'auto_flotte_leasing_contrats'; // ancien stockage local (migration)
-FP.getLeasingOverrides = () => {
-  const obj = (FP.settings && FP.settings.get()) || {};
-  let shared = (obj.leasingContrats && typeof obj.leasingContrats === 'object') ? obj.leasingContrats : null;
-  // Migration unique : remonte d'éventuels anciens forfaits locaux vers les réglages partagés.
-  // ⚠️ RÉSERVÉE À PXP : la clé legacy `auto_flotte_leasing_contrats` n'est PAS suffixée par société →
-  // sans cette garde, une autre société au leasingContrats vide hériterait des forfaits leasing PXP.
-  // ⚠️ Écrit seulement une fois la table lue dans la page (jamais depuis un cache périmé, règle ⑤).
-  if ((!shared || !Object.keys(shared).length) && FP.settings && (!FP.activeSociete || FP.activeSociete() === 'PXP') && FP.forfaitsLeasingTable && FP.forfaitsLeasingTable._charge) {
-    let local = {};
-    try { local = JSON.parse(localStorage.getItem(FP.LEASING_OVERRIDES_KEY) || '{}'); } catch (e) {}
-    if (Object.keys(local).length) {
-      const o = FP.settings.get(); o.leasingContrats = local; FP.settings.save(o);
-      Object.keys(local).forEach(k => FP.forfaitsLeasingTable.enregistrer(k, local[k]));
-      try { localStorage.removeItem(FP.LEASING_OVERRIDES_KEY); } catch (e) {}
-      return local;
-    }
-  }
-  return shared || {};
-};
+FP.getLeasingOverrides = () => { const l = FP.settings.get().leasingContrats; return (l && typeof l === 'object') ? l : {}; };
 // ⚠️ CLÉ TOLÉRANTE pour les overrides de leasing (settings.leasingContrats, keyé par PLAQUE) : les
-// plaques ont été saisies en formats MIXTES (saisie manuelle « HG-763-VP » ; import de facture de
-// leasing « HG763VP » sans tirets). Lire/écrire en BRUT ratait l'override → faux « loyer manquant »
+// plaques ont été saisies en formats MIXTES (saisie manuelle « ZV-742-QS » ; import de facture de
+// leasing « ZV742QS » sans tirets). Lire/écrire en BRUT ratait l'override → faux « loyer manquant »
 // alors qu'il est bien saisi. Règle 0-plaques : on NE réécrit PAS les clés existantes (orphelinage),
 // mais on RÉUTILISE la clé déjà présente qui correspond à la plaque normalisée (sinon forme canonique MAJ).
 FP._leaseKey = (immat) => {
@@ -16118,36 +15799,20 @@ FP.resetLeasingOverride = (immat) => {
 
 // ===== GARAGES / PRESTATAIRES (par société, partagés entre postes via app_settings) =====
 // Chaque société gère SA propre liste de garages/prestataires (page Entretiens → « Contacter un
-// garage »). Rien n'est codé en dur : PXP hérite UNE FOIS de son garage historique (CWCF), toute
-// autre société part d'une liste vide et ajoute les siens. Même logique que le leasing (semis unique
-// pour PXP, sinon []), pour ne jamais faire hériter une nouvelle société des prestataires de PXP.
-FP.PRESTATAIRE_DEFAUT_PXP = [
-  { id: 'cwcf', nom: 'CAR WORLD CONSULTING FRANCE', sigle: 'CWCF', adresse: '13 Villa des Sorbiers, 95500 Gonesse — France', email: 'carworldconsultingfrance@gmail.com', tel: '+33 7 44 97 96 90' },
-];
+// garage »). Rien n'est codé en dur : une société part d'une liste vide et ajoute les siens.
 FP.getPrestataires = () => {
-  if (!FP.settings) return [];
-  let obj = FP.settings.get();
-  // 1) Semis unique si jamais initialisé (PXP = garage historique ; autres sociétés = vide).
-  if (!Array.isArray(obj.prestataires)) {
-    const estPXP = (((FP.activeSociete && FP.activeSociete()) || 'PXP') === 'PXP');
-    obj.prestataires = estPXP ? FP.PRESTATAIRE_DEFAUT_PXP.map(d => ({ ...d })) : [];
-    FP.settings.save(obj); obj = FP.settings.get();
-  }
-  // 2) Migration de l'ANCIEN annuaire garages (page Sinistres, settings.garages) vers le
-  //    référentiel UNIQUE prestataires → une seule liste partagée Entretiens + Sinistres.
+  const obj = FP.settings.get(), liste = (Array.isArray(obj.prestataires) ? obj.prestataires : []).filter(Boolean);
+  // Reprise de l'ANCIEN annuaire (settings.garages, page Sinistres) : une seule liste pour tous les écrans. Enregistrée une
+  // fois la base lue (la copie locale peut dater d'avant une reprise déjà faite ailleurs).
   if (Array.isArray(obj.garages) && obj.garages.length) {
-    const list = obj.prestataires.slice();
-    const key = s => String(s || '').trim().toLowerCase();
-    const seen = new Set(list.map(p => key(p.nom)));
+    const cle = (s) => String(s || '').trim().toLowerCase(), vus = new Set(liste.map(p => cle(p.nom)));
     obj.garages.forEach(g => {
-      if (!g || !g.nom || seen.has(key(g.nom))) return;
-      seen.add(key(g.nom));
-      list.push({ id: 'g' + Date.now().toString(36) + Math.floor(Math.random() * 1000), nom: g.nom, ville: g.ville || '', tel: g.tel || '', rdv: g.rdv || '', adresse: '', email: '' });
+      if (!g || !g.nom || vus.has(cle(g.nom))) return;
+      vus.add(cle(g.nom)); liste.push({ id: 'g-' + FP.storageSlug(g.nom), nom: g.nom, ville: g.ville || '', tel: g.tel || '', rdv: g.rdv || '', adresse: '', email: '' });
     });
-    obj.prestataires = list; delete obj.garages;
-    FP.settings.save(obj); obj = FP.settings.get();
+    if (FP.baseLue()) { obj.prestataires = liste; delete obj.garages; FP.settings.save(obj); }
   }
-  return obj.prestataires.map(d => ({ ...d }));
+  return liste.map(d => ({ ...d }));
 };
 FP.savePrestataire = (rec) => {
   if (!FP.settings || !rec) return null;
@@ -16311,9 +15976,9 @@ else FP.notes.init();
 FP.leasingContrat = (immat) => {
   const key = (immat || '').trim().toUpperCase(); if (!key) return null;
   // Base PXP en dur → uniquement pour PXP. Les autres sociétés n'utilisent que leurs overrides.
-  const base = (((FP.activeSociete && FP.activeSociete()) || 'PXP') === 'PXP') ? (FP.LEASING_CONTRATS[key] || null) : null;
-  // Override lu TOLÉRANT au format de plaque (tiret/espace/casse) → un loyer saisi « HG763VP » est bien
-  // retrouvé pour « HG-763-VP » (sinon faux « loyer manquant » alors qu'il est saisi).
+  const base = FP.activeSociete() === 'PXP' ? (FP.LEASING_CONTRATS[key] || null) : null;
+  // Override lu TOLÉRANT au format de plaque (tiret/espace/casse) → un loyer saisi « ZV742QS » est bien
+  // retrouvé pour « ZV-742-QS » (sinon faux « loyer manquant » alors qu'il est saisi).
   const _ovObj = FP.leasingOverride ? FP.leasingOverride(immat) : (FP.getLeasingOverrides()[key] || {});
   const ov = (_ovObj && Object.keys(_ovObj).length) ? _ovObj : null;
   if (!base && !ov) return null;
@@ -16471,12 +16136,31 @@ FP.affectationsTable = {
     });
     return m;
   },
+  normaliser(a) {
+    const { conducteur, debut, fin, kmDebut, kmFin, kmDebutManuel, kmFinManuel, debutManuel, ...extra } = a;
+    const tri = {}; Object.keys(extra).sort().forEach(k => { if (extra[k] !== undefined) tri[k] = extra[k]; });
+    return this.versPeriode({ conducteur, debut, fin, km_debut: kmDebut, km_fin: kmFin, km_debut_manuel: kmDebutManuel, km_fin_manuel: kmFinManuel, debut_manuel: debutManuel, extra: tri });
+  },
+  // Même règle que les congés : on n'applique que ce qui a été changé ici.
+  fusionner3(frais, avant, apres) {
+    const n = l => (Array.isArray(l) ? l : []).filter(a => a && a.conducteur).map(a => this.normaliser(a));
+    const F = n(frais), A = n(avant), P = n(apres);
+    if (JSON.stringify(F) === JSON.stringify(A)) return P;                          // personne n'y a touché entre-temps
+    return FP._fusion.mergeArr(F, P, A).sort((x, y) => String(x.debut || '').localeCompare(String(y.debut || '')));
+  },
+  async relire(client, args) {
+    const r = await client.from('vehicle_assignments').select('id,veh_id,ordre,conducteur,debut,fin,km_debut,km_fin,km_debut_manuel,km_fin_manuel,debut_manuel,extra')
+      .eq('societe', args.p_societe).eq('veh_id', args.p_veh_id).is('deleted_at', null).order('id');
+    if (r.error) throw r.error;
+    return this.versMap(r.data)[args.p_veh_id] || [];
+  },
+  ARG_LISTE: 'p_periodes',
   // Écritures encore EN FILE (pas encore confirmées) ré-appliquées dans l'ordre, pour la société lue.
   appliquerFile(map, q, soc) {
     map = (map && typeof map === 'object') ? map : {};
     (Array.isArray(q) ? q : []).forEach(it => {
       if (!it || it.op !== 'rpc' || it.fn !== this.FN_REMPLACER || !it.args || it.args.p_societe !== soc || it.args.p_veh_id == null) return;
-      const liste = Array.isArray(it.args.p_periodes) ? it.args.p_periodes.filter(a => a && a.conducteur) : [];
+      const liste = it.avant ? this.fusionner3(map[it.args.p_veh_id], it.avant, it.args.p_periodes) : (Array.isArray(it.args.p_periodes) ? it.args.p_periodes : []).filter(a => a && a.conducteur);
       if (liste.length) map[it.args.p_veh_id] = JSON.parse(JSON.stringify(liste)); else delete map[it.args.p_veh_id];
     });
     return map;
@@ -16495,19 +16179,18 @@ FP.affectationsTable.charger = async (client, soc) => {
   }
   return rows;
 };
-FP.affectationsTable.projeter = (shared, rows, soc) => {
+FP.affectationsTable.projeter = (shared, rows, soc, q) => {
   if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
-  let q = []; try { q = (FP.persist && FP.persist._loadQ) ? FP.persist._loadQ() : []; } catch (e) {}
   shared.affectations = FP.affectationsTable.appliquerFile(FP.affectationsTable.versMap(rows), q, soc);
   return shared;
 };
 // Envoie les périodes d'UN véhicule à la table (remplacement atomique), via la file durable.
-FP.affectationsTable.enregistrer = (vehId, liste) => {
-  if (vehId == null || !(FP.persist && FP.persist.rpc)) return;
-  const soc = FP._condSocForDb ? FP._condSocForDb() : 'PXP';
+FP.affectationsTable.enregistrer = (vehId, liste, avant) => {
+  const soc = FP.activeSociete();
+  if (vehId == null || !soc || !(FP.persist && FP.persist.rpc)) return;
   const periodes = JSON.parse(JSON.stringify((Array.isArray(liste) ? liste : []).filter(a => a && a.conducteur)));
   FP.persist.rpc(FP.affectationsTable.FN_REMPLACER, { p_societe: soc, p_veh_id: String(vehId), p_periodes: periodes },
-    { table: 'vehicle_assignments', remplace: 'affect:' + soc + ':' + vehId });
+    { table: 'vehicle_assignments', remplace: 'affect:' + soc + ':' + vehId, avant: Array.isArray(avant) ? avant : [] });
 };
 FP.projections.ajouter(FP.affectationsTable);
 // ================= CONTRATS LLD (page Contrats → « Leasing (LLD) ») =========
@@ -16515,7 +16198,7 @@ FP.projections.ajouter(FP.affectationsTable);
 // stable `id`, isolée par société, RLS). L'application lit toujours `settings.localeaseContrats` = [contrats] :
 // c'est une PROJECTION de la table (+ écritures encore en file), posée par supabase-client au chargement.
 // ÉCRITURE : modifier la liste puis appeler **FP.contratsLLD.sauver(s)** — JAMAIS `FP.settings.save` seul.
-// sauver compare la liste à celle AFFICHÉE avant la modification (`_ref`) et n'envoie que les contrats
+// sauver compare la liste à l'état d'où elle vient (FP.settings.origine) et n'envoie que les contrats
 // changés (RPC fp_contrat_lld_enregistrer) ou retirés (fp_contrat_lld_archiver : archivage, jamais
 // d'effacement), via la file durable. Une copie de transition reste dans les réglages.
 /*<contrats-lld-table>*/
@@ -16523,7 +16206,6 @@ FP.contratsLLDTable = {
   cle: 'localeaseContrats',
   FN_ENREGISTRER: 'fp_contrat_lld_enregistrer',
   FN_ARCHIVER: 'fp_contrat_lld_archiver',
-  _ref: null,   // { id: empreinte } de la liste telle qu'affichée (dernière projection ou dernier enregistrement)
   // Lignes de la table → liste de contrats, dans l'ordre enregistré.
   versListe(rows) {
     return (Array.isArray(rows) ? rows : [])
@@ -16540,25 +16222,21 @@ FP.contratsLLDTable = {
       if (it.fn === this.FN_ENREGISTRER && it.args.p_contrat && typeof it.args.p_contrat === 'object') {
         const c = JSON.parse(JSON.stringify(it.args.p_contrat));
         const i = l.findIndex(x => x && x.id === id);
-        if (i >= 0) l[i] = c; else l.splice(Math.min(Math.max(+it.args.p_ordre || 0, 0), l.length), 0, c);
+        if (i >= 0) l[i] = c; else l.splice(it.args.p_ordre == null ? l.length : Math.min(Math.max(+it.args.p_ordre, 0), l.length), 0, c);
       } else if (it.fn === this.FN_ARCHIVER) {
         l = l.filter(x => !(x && x.id === id));
       }
     });
     return l;
   },
-  // Empreinte de chaque contrat (position + contenu) : sert à repérer ce qui a changé.
-  empreintes(liste) {
-    const m = {};
-    (Array.isArray(liste) ? liste : []).forEach((c, i) => { if (c && c.id) m[c.id] = i + '|' + JSON.stringify(c); });
-    return m;
-  },
-  // Différence entre la liste affichée avant (ref) et la liste à enregistrer → écritures à envoyer.
-  ecarts(ref, liste) {
-    ref = ref || {};
-    const now = this.empreintes(liste), out = [];
-    (Array.isArray(liste) ? liste : []).forEach((c, i) => { if (c && c.id && ref[c.id] !== now[c.id] && now[c.id] === i + '|' + JSON.stringify(c)) out.push({ op: 'enregistrer', id: c.id, ordre: i, contrat: c }); });
-    Object.keys(ref).forEach(id => { if (!(id in now)) out.push({ op: 'archiver', id }); });
+  _rangs: {},   // rangs connus de la base
+  // Différence entre la liste affichée avant (ref) et la liste à enregistrer → écritures à envoyer. Un contrat dont seule la position a glissé
+  // n'est pas renvoyé (même règle que FP.elementsReglages.ecarts) ; ordre null = la base garde le sien.
+  ecarts(ref, liste, rangs) {
+    const parId = l => new Map((Array.isArray(l) ? l : []).map((c, i) => [c && c.id, { i, c }]).filter(([id]) => id));
+    const A = parId(ref), B = parId(liste), out = [], places = FP._fusion.rangs([...B.keys()], id => (A.has(id) ? (rangs && rangs[id] != null ? rangs[id] : A.get(id).i) : null));
+    B.forEach(({ c }, id) => { const a = A.get(id); if (!a || id in places || JSON.stringify(a.c) !== JSON.stringify(c)) out.push({ op: 'enregistrer', id, ordre: id in places ? places[id] : null, contrat: c }); });
+    A.forEach((_, id) => { if (!B.has(id)) out.push({ op: 'archiver', id }); });
     return out;
   },
 };
@@ -16574,16 +16252,12 @@ FP.contratsLLDTable.charger = async (client, soc) => {
   }
   return rows;
 };
-// Projection : remplace shared.localeaseContrats par la table (+ file). Lecture échouée (rows null) → liste
-// inchangée. Dans les deux cas, la liste affichée devient la référence des prochains enregistrements.
-FP.contratsLLDTable.projeter = (shared, rows, soc) => {
+// Projection : remplace shared.localeaseContrats par la table (+ file). Lecture échouée (rows null) → liste inchangée.
+FP.contratsLLDTable.projeter = (shared, rows, soc, q) => {
   const T = FP.contratsLLDTable;
-  if (!shared || typeof shared !== 'object') return shared;
-  if (Array.isArray(rows)) {
-    let q = []; try { q = (FP.persist && FP.persist._loadQ) ? FP.persist._loadQ() : []; } catch (e) {}
-    shared.localeaseContrats = T.appliquerFile(T.versListe(rows), q, soc);
-  }
-  T._ref = T.empreintes(shared.localeaseContrats);
+  if (!shared || typeof shared !== 'object' || !Array.isArray(rows)) return shared;
+  T._rangs = Object.fromEntries(rows.map(r => [r.contrat_id, +r.ordre || 0]));
+  shared.localeaseContrats = T.appliquerFile(T.versListe(rows), q, soc);
   return shared;
 };
 FP.projections.ajouter(FP.contratsLLDTable);
@@ -16597,22 +16271,17 @@ FP.contratsLLD = {
     const liste = Array.isArray(s.localeaseContrats) ? s.localeaseContrats : [];
     liste.forEach(c => { if (c && typeof c === 'object' && !c.id) c.id = this._nouvelId(); });
     s.localeaseContrats = liste;
+    const soc = FP.activeSociete(), avant = FP.settings.origine(s).localeaseContrats;
     FP.settings.save(s);
-    if (!(FP.persist && FP.persist.rpc)) return;
-    const soc = FP._condSocForDb ? FP._condSocForDb() : 'PXP';
-    T.ecarts(T._ref, liste).forEach(e => {
+    if (!soc) return;
+    T.ecarts(avant, liste, T._rangs).forEach(e => {
+      if (e.op === 'archiver') delete T._rangs[e.id]; else if (e.ordre != null) T._rangs[e.id] = e.ordre;
       const meta = { table: 'lease_contracts', remplace: 'lld:' + soc + ':' + e.id };
       if (e.op === 'enregistrer') FP.persist.rpc(T.FN_ENREGISTRER, { p_societe: soc, p_id: e.id, p_ordre: e.ordre, p_contrat: JSON.parse(JSON.stringify(e.contrat)) }, meta);
       else FP.persist.rpc(T.FN_ARCHIVER, { p_societe: soc, p_id: e.id }, meta);
     });
-    T._ref = T.empreintes(liste);
   },
 };
-// Référence initiale = liste affichée depuis le cache local (avant la lecture serveur), pour qu'une modification
-// faite dans la toute première seconde n'envoie que ce que l'utilisateur a réellement changé.
-document.addEventListener('DOMContentLoaded', () => {
-  try { if (!FP.contratsLLDTable._ref && FP.settings) FP.contratsLLDTable._ref = FP.contratsLLDTable.empreintes(FP.settings.get().localeaseContrats); } catch (e) {}
-});
 // ================= RESTAURATION D'UNE VERSION DES RÉGLAGES (données en tables) =========
 // Les écrans « Historique automatique » (versions locales et serveur), l'import d'un fichier de paramètres et la
 // récupération d'anciens réglages passent TOUS par FP.restaurerReglages(data). Sans cela, une version restaurée
@@ -16664,6 +16333,14 @@ FP.restauration = {
     return { valeur: out, changes, ignores };
   },
   // Ensemble de textes (plaques ignorées…) : les éléments de la version sont rajoutés, aucun n'est retiré.
+  // Toute autre liste de données : la version reprend la main sur ce qu'elle contient, ce qui a été ajouté depuis est conservé (à tous les niveaux).
+  union(actuel, version) {
+    if (version === undefined || version === null) return actuel;
+    if (this._plain(actuel) && this._plain(version)) { const o = Object.assign({}, version); Object.keys(actuel).forEach(k => { o[k] = this.union(actuel[k], version[k]); }); return o; }
+    if (!Array.isArray(actuel) || !Array.isArray(version)) return version;
+    const v = version, cle = x => (x && typeof x === 'object' && x.id != null ? 'id:' + x.id : JSON.stringify(x)), la = new Set(v.map(cle));
+    return v.concat(actuel.filter(x => !la.has(cle(x))));
+  },
   ensemble(actuel, version) {
     const out = Array.isArray(actuel) ? actuel.slice() : [];
     const vus = new Set(out.map(String)), changes = [];
@@ -16695,14 +16372,13 @@ FP.restaurerReglages = (data) => {
     const r = (forme === 'map') ? R.parCle(avant[col], data[col]) : (forme === 'liste-id') ? R.parId(avant[col], data[col]) : R.ensemble(avant[col], data[col]);
     data[col] = r.valeur; nElements += r.changes.length;
   });
+  const faites = new Set(['condConges', 'affectations', 'localeaseContrats', 'leasingContrats', 'proprietaires'].concat(Object.keys(FP.elementsReglages.COLLECTIONS)));
+  Object.keys(avant).filter(k => estCollection(k) && !faites.has(k) && FP._fusion.collSize(avant[k])).forEach(k => { data[k] = R.union(avant[k], data[k]); });
   // Réglages + contrats LLD (n'envoie que les contrats changés depuis l'affichage ; aucun archivage : liste ⊇ actuelle).
+  const conges = R._copie(avant.condConges || {}), affectations = R._copie(avant.affectations || {});
   if (FP.contratsLLD) FP.contratsLLD.sauver(data); else FP.settings.save(data);
-  const soc = FP._condSocForDb ? FP._condSocForDb() : 'PXP';
-  if (FP.persist && FP.persist.rpc) {
-    c.changes.forEach(k => FP.persist.rpc(FP.congesTable.FN_REMPLACER, { p_societe: soc, p_cond_key: k, p_conges: data.condConges[k] },
-      { table: 'driver_absences', remplace: 'conges:' + soc + ':' + k }));
-  }
-  a.changes.forEach(v => FP.affectationsTable.enregistrer(v, data.affectations[v]));
+  c.changes.forEach(k => FP.congesTable.enregistrer(k, data.condConges[k], conges[k]));
+  a.changes.forEach(v => FP.affectationsTable.enregistrer(v, data.affectations[v], affectations[v]));
   f.changes.forEach(k => FP.forfaitsLeasingTable.enregistrer(k, data.leasingContrats[k]));
   bilan.conges = c.changes.length; bilan.affectations = a.changes.length;
   bilan.contrats = l.changes.length; bilan.contratsIgnores = l.ignores; bilan.forfaits = f.changes.length; bilan.assurances = nElements;
@@ -16731,9 +16407,10 @@ FP.affectations = {
   },
   // Enregistre : réglages (affichage immédiat + copie de transition) PUIS table (source), véhicule par véhicule.
   _sauver(s, vehIds) {
+    const avant = FP.settings.origine(s).affectations || {};
     FP.settings.save(s);
     const map = (s && s.affectations && typeof s.affectations === 'object') ? s.affectations : {};
-    Array.from(new Set((vehIds || []).filter(v => v != null).map(String))).forEach(v => FP.affectationsTable.enregistrer(v, map[v] || []));
+    Array.from(new Set((vehIds || []).filter(v => v != null).map(String))).forEach(v => FP.affectationsTable.enregistrer(v, map[v] || [], avant[v]));
   },
   // Les traitements AUTOMATIQUES (création/raccord au chargement) n'écrivent que si la table a été lue dans
   // cette page : sinon ils partiraient d'un cache possiblement périmé et remplaceraient les vraies périodes.
@@ -16841,7 +16518,7 @@ FP.affectations = {
     if (!ch || ch === '—') return null;
     // ⚠️ NE JAMAIS auto-créer de période pour un EMPLACEMENT (Dépôt/Siège/Navette) : ce n'est pas un
     // conducteur mais un ÉTAT PAR DÉFAUT. Créer une période « Dépôt » à chaque AFFICHAGE empilait des
-    // doublons (bug vécu HJ-804-VM : 5 périodes « Dépôt » le même jour) et viole « une lecture ne crée
+    // doublons (bug vécu ZY-970-MG : 5 périodes « Dépôt » le même jour) et viole « une lecture ne crée
     // jamais de période » (consigne utilisateur). On renvoie la période ouverte si elle existe, sinon null —
     // l'emplacement reste affiché depuis la colonne chauffeur. Les vrais conducteurs (personnes) gardent,
     // eux, leur période de suivi auto créée ci-dessous.
@@ -18352,6 +18029,7 @@ FP.rappelsRecurrents = {
     try { const s = FP.settings.get(); rappels = Array.isArray(s.rappelsPerso) ? s.rappelsPerso : []; faits = (s.rappelsFaits && typeof s.rappelsFaits === 'object') ? s.rappelsFaits : {}; } catch (e) { return out; }
     rappels.forEach(r => {
       if (!r || r.actif === false || !r.id) return;
+      if ((r.id === 'km' && !(FP_DATA.vehicules || []).length) || (r.id === 'conges' && !(FP_DATA.conducteurs || []).length)) return;   // rien à relever
       const pk = this.periodKey(r.freq, now);
       if (faits[r.id] && faits[r.id][pk]) return;             // fait pour la période courante → aucune alerte
       const anchor = this._iso(r.dateDebut);
@@ -19297,7 +18975,7 @@ FP.buildAlertes = (data) => {
       const dispOf = c => { try { return FP.conducteurs.displayName ? FP.conducteurs.displayName(c) : ([c.prenom, c.nom].filter(Boolean).join(' ') || c.name || c.key || ''); } catch (e) { return ([c.prenom, c.nom].filter(Boolean).join(' ') || c.name || ''); } };
       // Résolution, la MÊME que FP.condKeyParNom mais sur les données LIVE : (1) nom complet exact,
       // (2) recoupement fort de mots ≥2 → tolère l'ordre inversé « Nom Prénom » et un mot en trop
-      // (ex. « Jérémie DEPAUX » ⇄ fiche « Depaux Jérémie »), (3) repli prénom seul s'il est unique.
+      // (ex. « Jérémie RIVAULT » ⇄ fiche « Rivault Jérémie »), (3) repli prénom seul s'il est unique.
       const resolve = (name) => {
         try {
           const f = nfull(name);
@@ -19548,7 +19226,7 @@ FP.buildEcheances = (data) => {
 FP.rapportDirection = (data) => {
   data = data || (window.FP_DATA || {});
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let soc = 'PXP'; try { soc = localStorage.getItem('fp_societe') || 'PXP'; if (soc === '__all__') soc = 'Toutes sociétés'; } catch (e) {}
+  const soc = FP.activeSociete();
   const now = new Date();
   const moisLabel = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
   const ym = FP.ymLocal(now);
@@ -19571,8 +19249,8 @@ FP.rapportDirection = (data) => {
   // 12 mois glissants = coût d'EXPLOITATION (même filtre que coutMois) — sinon gonflé par un achat de véhicule/sinistre.
   const cout12 = facts.filter(f => (f.date || '').slice(0, 7) >= y12 && FP.coutFactureExploit(f)).reduce((s, f) => s + (+f.montantTTC || 0), 0);
 
-  // Top coûts par véhicule : regroupement par plaque NORMALISÉE (FP.normImmat) — sinon « HL-724-CD » et
-  // « HL724CD » (formats mixtes en base) comptaient comme 2 véhicules (règle 0-plaques). Libellé = plaque
+  // Top coûts par véhicule : regroupement par plaque NORMALISÉE (FP.normImmat) — sinon « ZZ-124-PJ » et
+  // « ZZ124PJ » (formats mixtes en base) comptaient comme 2 véhicules (règle 0-plaques). Libellé = plaque
   // de la fiche (canonique) si trouvée, sinon le 1er format lisible rencontré.
   const byVeh = {};
   facts.filter(f => (f.date || '').slice(0, 7) >= y12 && FP.coutFactureExploit(f)).forEach(f => {
@@ -19706,7 +19384,7 @@ FP.rapportDirection = (data) => {
 FP.rapportRSE = (data) => {
   data = data || (window.FP_DATA || {});
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let soc = 'PXP'; try { soc = localStorage.getItem('fp_societe') || 'PXP'; if (soc === '__all__') soc = 'Toutes sociétés'; } catch (e) {}
+  const soc = FP.activeSociete();
   const today = new Date().toLocaleDateString('fr-FR');
   const KM_AN = (FP.KM_AN_DEFAUT || 15000);
   const kmAnOf = (v) => (FP.kmAnnuel ? FP.kmAnnuel(v) : KM_AN);   // km annuel RÉEL par véhicule (source unique)
@@ -20259,7 +19937,7 @@ FP.ulysApi = (function () {
 
   async function call(action, extra) {
     if (!available()) throw new Error("Connexion Supabase indisponible.");
-    const { data, error } = await FP.supabase.functions.invoke('ulys-sync', { body: Object.assign({ action }, extra || {}) });
+    const { data, error } = await FP.supabase.functions.invoke('ulys-sync', { body: Object.assign({ action, societe: FP.activeSociete() }, extra || {}) });
     // functions.invoke ne remonte pas toujours le corps JSON d'erreur → on récupère le message serveur si présent.
     if (error) {
       let msg = error.message || 'Erreur Ulys.';
@@ -20406,7 +20084,8 @@ FP.ulysApi = (function () {
     // transaction = palier suivant (nécessite un vrai CSV pour écrire le parseur au bon format).
     importInvoices: async function () {
       const list = await call('invoices');
-      const soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+      if (!FP.baseLue()) throw new Error('Données pas encore chargées — réessaie dans un instant.');
+      const soc = FP.activeSociete();
       const facts = (window.FP_DATA && Array.isArray(FP_DATA.factures)) ? FP_DATA.factures : [];
       const have = new Set(facts.map(f => String(f.numeroFacture || '').toUpperCase()).filter(Boolean));
       let added = 0, skipped = 0;
@@ -20440,7 +20119,8 @@ FP.ulysApi = (function () {
         // Anti-doublon : SOURCE UNIQUE `FP.dupe` (règle d'identité facture = n° + TTC, sinon fournisseur+TTC+date),
         // en plus du garde rapide par invoiceId → attrape aussi une même facture déjà entrée par une autre voie.
         try { if (FP.dupe && FP.dupe.find('factures', rec, facts)) { skipped++; continue; } } catch (e) {}
-        try { await FP.persist.insert('factures', rec); facts.push(rec); have.add(idn); added++; } catch (e) { skipped++; }
+        if ((await FP.persist.insert('factures', rec)) === false) { skipped++; continue; }
+        facts.push(rec); have.add(idn); added++;
       }
       // ⚠️ ALERTE (consigne utilisateur) : prévenir dès qu'une facture Ulys est déposée par la clé API.
       // Notification locale (si les notifs sont activées) + toast — pour toutes les voies d'import (auto/manuel).
@@ -20465,12 +20145,18 @@ FP.ulysApi = (function () {
     if (typeof window.__ulysImportConsoCsv !== 'function') return out; // panneau Ulys pas encore monté
     const CUT = Date.now() - 400 * 24 * 3600 * 1000; // fenêtre élargie (~13 mois) : « Synchroniser » récupère AUTO le détail des mois passés que l'API renvoie encore (les plus anciens, sans détail API, sont réessayés 3× puis abandonnés — anti-rafale ; les mois hors API se complètent par import PDF).
     let done = {};
-    try { done = JSON.parse(localStorage.getItem('fp_ulys_conso_done') || '{}') || {}; } catch (e) {}
+    try { done = JSON.parse(localStorage.getItem('fp_ulys_conso_done_' + FP.activeSociete()) || '{}') || {}; } catch (e) {}
+    // Détail déjà en base (lu depuis un autre appareil, ou avant une déconnexion) : jamais relu. Si un badge a changé de porteur
+    // depuis, ses anciens péages seraient enregistrés une 2e fois, au nom du nouveau.
+    const lus = await Promise.all([FP.selectAllPaged('ulys_conso', null, 'id', 'id,societe,numero_facture'), FP.selectAllPaged('total_conso_tx', q => q.ilike('carte', 'ULYS%'), 'id', 'id,societe,facnum')]);
+    if (lus.some(r => r.error)) return out;
+    const enBase = new Set(lus.flatMap(r => r.data.map(l => String(l.numero_facture || l.facnum || '').trim().toUpperCase())));
     for (const inv of (Array.isArray(invList) ? invList : [])) {
       const id = String(inv.invoiceId || '').trim(); if (!id) continue;
       // « Traité » = SUCCÈS réel ('ok') OU 3 tentatives infructueuses (on abandonne pour ne pas spammer le
       // quota). ⚠️ Correctif : avant, on marquait traité dès que l'APPEL réussissait, même si le parse
       // n'écrivait AUCUN trajet → un mois (ex. octobre) restait vide pour toujours, jamais réessayé.
+      if (enBase.has(id.toUpperCase())) done[id] = 'ok';
       const st = done[id];
       if (st === 'ok' || (typeof st === 'number' && st >= 3)) continue;
       const d = String(inv.invoiceDate || '').slice(0, 10);
@@ -20487,7 +20173,7 @@ FP.ulysApi = (function () {
         else { done[id] = (typeof st === 'number' ? st : 0) + 1; if (r && r.error) console.warn('[ulys tx parse] ' + id + ' : ' + r.error); } // rien écrit → on réessaiera (max 3)
       } catch (e) { done[id] = (typeof st === 'number' ? st : 0) + 1; console.warn('[ulys conso import] ' + id, e); }
     }
-    try { localStorage.setItem('fp_ulys_conso_done', JSON.stringify(done)); } catch (e) {}
+    try { localStorage.setItem('fp_ulys_conso_done_' + FP.activeSociete(), JSON.stringify(done)); } catch (e) {}
     return out;
   }
 })();
@@ -20503,14 +20189,14 @@ FP.ulysApi = (function () {
 // tard un compte Ulys propre à un nouveau client. Défaut : activé pour la société propriétaire (PXP).
 FP.ulysApiEnabled = function () {
   try { const v = FP.settings.get().ulysApiEnabled; if (typeof v === 'boolean') return v; } catch (e) {}
-  return ((FP.activeSociete && FP.activeSociete()) || 'PXP') === 'PXP';
+  return FP.activeSociete() === 'PXP';
 };
 FP.ulysRenderPanel = function (el) {
   if (!el) return;
   // Société non propriétaire du compte Ulys → pas de panneau API (l'onglet péage manuel reste identique).
   if (FP.ulysApiEnabled && !FP.ulysApiEnabled()) { el.innerHTML = ''; return; }
   const esc = FP.esc || (s => String(s == null ? '' : s));
-  const CK = 'ulysPanelCollapsed_' + ((FP.activeSociete && FP.activeSociete()) || 'PXP');
+  const CK = 'ulysPanelCollapsed_' + FP.activeSociete();
   const isCollapsed = () => { try { return localStorage.getItem(CK) === '1'; } catch (e) { return false; } };
   const setCollapsed = (v) => { try { localStorage.setItem(CK, v ? '1' : '0'); } catch (e) {} };
   function draw() {
@@ -20518,7 +20204,7 @@ FP.ulysRenderPanel = function (el) {
     const when = at ? (() => { try { return FP.date(at.slice(0, 10)); } catch (e) { return at.slice(0, 10); } })() : null;
     // Récap de la dernière synchro (persisté) + nb de factures Ulys SANS PDF attaché (toujours à jour)
     // → on sait d'un coup d'œil si tout est bien récupéré (demande client « synchro fiable »).
-    const _soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+    const _soc = FP.activeSociete();
     let syncSum = null; try { syncSum = JSON.parse(localStorage.getItem('fp_ulys_sync_sum_' + _soc) || 'null'); } catch (e) {}
     let pdfMiss = 0; try { pdfMiss = (window.FP_DATA && FP_DATA.factures || []).filter(f => { const t = (f.type || '').toLowerCase(); return (t === 'ulys' || /ulys/i.test(f.fournisseur || '')) && !(f.url || f.fileId); }).length; } catch (e) {}
     const anos = FP.ulysApi.anomalies(badges);
@@ -20619,7 +20305,7 @@ FP.ulysRenderPanel = function (el) {
         // Synchroniser importe AUSSI les factures (un seul geste, plus besoin du bouton dédié).
         try { const r = await FP.ulysApi.importInvoices(); const _c = r && r.conso; if (r && (r.added || (_c && (_c.cond || _c.tx)))) { if (r.added) msg += ' · ' + r.added + ' facture(s) importée(s)'; if (_c && (_c.cond || _c.tx)) msg += ' · détail conso (' + _c.cond + ' conducteur' + (_c.cond > 1 ? 's' : '') + ')'; try { if (window.renderUlys) window.renderUlys(); } catch (e) {} }
           // Récap persisté de la dernière synchro (affiché sous l'entête ; demande « synchro fiable »).
-          try { const soc = (FP.activeSociete && FP.activeSociete()) || 'PXP'; localStorage.setItem('fp_ulys_sync_sum_' + soc, JSON.stringify({ at: new Date().toISOString(), factAdded: (r && r.added) || 0, factSkipped: (r && r.skipped) || 0, condCount: (_c && _c.cond) || 0, txCount: (_c && _c.tx) || 0 })); } catch (e) {}
+          try { localStorage.setItem('fp_ulys_sync_sum_' + FP.activeSociete(), JSON.stringify({ at: new Date().toISOString(), factAdded: (r && r.added) || 0, factSkipped: (r && r.skipped) || 0, condCount: (_c && _c.cond) || 0, txCount: (_c && _c.tx) || 0 })); } catch (e) {}
         } catch (e) {}
         FP.toast && FP.toast(msg); draw();
       } catch (e) { (FP.alert || alert)('Ulys : ' + (e && e.message || e)); btn.disabled = false; btn.innerHTML = old; }
@@ -20730,19 +20416,17 @@ FP.ulysRenderPanel = function (el) {
   // À l'ouverture de l'onglet, si la dernière synchro date de + de 18 h, on rafraîchit badges +
   // factures TOUT SEUL, une seule fois par session (respecte le quota d'appels journalier Ulys).
   // Silencieux : toute erreur (secrets manquants, quota, hors-ligne) est ignorée — aucun message.
-  (function autoSync() {
+  if (!FP._ulysAutoDone) FP.quandBaseLue(() => {
     try {
-      if (FP._ulysAutoDone) return;
       const at = (FP.ulysApi.cache() || {}).at;
-      const stale = !at || (Date.now() - new Date(at).getTime() > 18 * 3600 * 1000);
-      if (!stale) return;
+      if (FP._ulysAutoDone || (at && Date.now() - new Date(at).getTime() <= 18 * 3600 * 1000)) return;
       FP._ulysAutoDone = true;
       FP.ulysApi.sync()
         .then(() => FP.ulysApi.importInvoices().catch(() => null))
         .then((r) => { try { const _c = r && r.conso; if (r && (r.added || (_c && (_c.cond || _c.tx))) && window.renderUlys) window.renderUlys(); } catch (e) {} try { draw(); } catch (e) {} })
         .catch(() => {});
     } catch (e) {}
-  })();
+  });
 };
 
 // ── Piège de focus (focus-trap) global — garde la tabulation DANS la fenêtre ouverte ──
@@ -20968,7 +20652,7 @@ FP.lienConducteur = function (name, label, key) {
   if (excl.includes(raw)) return txt;
   // HOMONYMES : si l'appelant connaît la CLÉ unique du conducteur, on cible cette fiche précise. Sinon on
   // RÉSOUT le nom complet vers la bonne clé via FP.condKeyParNom (source unique « nom → clé », qui départage
-  // deux homonymes de prénom par le NOM de famille — ex. « Daniel DIKOUME » ≠ « Daniel CALVO »). On ne retombe
+  // deux homonymes de prénom par le NOM de famille — ex. « Daniel TOURAINE » ≠ « Daniel BERNIER »). On ne retombe
   // sur le 1er mot (prénom seul) QUE si la résolution échoue (nom inconnu / conducteurs pas encore chargés).
   let target = (key != null && String(key).trim()) ? String(key).trim() : '';
   if (!target) { try { target = (FP.condKeyParNom && FP.condKeyParNom(raw)) || ''; } catch (e) {} }
@@ -21399,7 +21083,7 @@ FP.datePicker = (function () {
 // (FP.settings → app_settings) + cache local rapide (relu par l'IIFE applyDensity au 1er paint).
 FP.getDensity = () => { try { return FP.pref.get('fp_density', 'confort') === 'compact' ? 'compact' : 'confort'; } catch (e) { return 'confort'; } };
 FP.setDensity = (compact) => {
-  try { FP.pref.set('fp_density', compact ? 'compact' : 'confort'); } catch (e) {}
+  const d = compact ? 'compact' : 'confort'; FP.pref.set('fp_density', d); try { localStorage.setItem('fp_density', d); } catch (e) {}
   document.documentElement.classList.toggle('fp-compact', !!compact);
 };
 // Ré-applique la densité quand les réglages arrivent d'un autre appareil (fp:data-ready / fp:settings-synced).
@@ -21407,26 +21091,19 @@ FP.applyDensity = () => { try { document.documentElement.classList.toggle('fp-co
 try { window.addEventListener('fp:data-ready', function () { FP.applyDensity(); if (FP.settings && FP.settings.applyTheme) FP.settings.applyTheme(); }); } catch (e) {}
 
 // ===== CORBEILLE — restaurer un élément supprimé (véhicule, amende, conducteur, contrat leasing…) =====
-// Chaque suppression peut déposer une COPIE ici (via FP.persist.delete(table,id,record) ou FP.trash.add
-// direct). Stockée par société dans les réglages (settings.corbeille) → SYNCHRONISÉE sur tous les appareils.
-// Restaurer = ré-insérer l'élément dans sa table (ou dans les contrats leasing). Plafonné à 300 entrées.
+// Chaque suppression y dépose une COPIE (FP.persist.delete(table, id, record) ou FP.trash.add), dans les réglages de la
+// société (settings.corbeille) → visible sur tous ses appareils, et durable (file d'envoi). Restaurer = remettre
+// l'élément dans sa table. Au bout de 30 jours, ou sur demande, il est supprimé pour de bon, fichiers compris.
 FP.trash = {
   MAX: 300,
+  MAX_AGE_DAYS: 30,
   // Libellés lisibles par table (pour l'affichage dans Paramètres → Corbeille).
   typeLabel(t) { return ({ vehicules:'Véhicule', amendes:'Amende', conducteurs:'Conducteur', factures:'Facture', documents:'Document', emprunts:'Emprunt', leasing:'Contrat leasing', sinistres:'Sinistre' })[t] || t; },
-  // ⚠️ FILET DE SÉCURITÉ LOCAL (par société) : la corbeille synchronisée (app_settings) est écrite en
-  // ASYNCHRONE ; si on recharge juste après une suppression, la synchro peut ne pas être partie → l'élément
-  // serait perdu. On garde donc EN PLUS une copie locale IMMÉDIATE (localStorage), qui survit au rechargement.
-  // La liste affichée = fusion des deux (dédup par id) → une suppression est TOUJOURS récupérable.
-  _lkey() { try { return 'fp_trash_' + (((FP.activeSociete && FP.activeSociete()) || 'default') + '').toLowerCase(); } catch (e) { return 'fp_trash_default'; } },
-  _local() { try { const a = JSON.parse(localStorage.getItem(this._lkey())); return Array.isArray(a) ? a : []; } catch (e) { return []; } },
-  _saveLocal(arr) { try { localStorage.setItem(this._lkey(), JSON.stringify((arr || []).slice(0, this.MAX))); } catch (e) {} },
-  _synced() { try { const a = FP.settings.get().corbeille; return Array.isArray(a) ? a : []; } catch (e) { return []; } },
-  _all() {
-    const byId = {}; const out = [];
-    [].concat(this._synced(), this._local()).forEach(e => { if (e && e.id && !byId[e.id]) { byId[e.id] = 1; out.push(e); } });
-    return out.sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, this.MAX);
-  },
+  list() { const a = FP.settings.get().corbeille; return (Array.isArray(a) ? a : []).filter(e => e && e.id).sort((a, b) => (b.ts || 0) - (a.ts || 0)); },
+  _changer(fn) { const s = FP.settings.get(); s.corbeille = fn(this.list()); FP.settings.save(s); },
+  // L'élément a-t-il été supprimé dans la société ouverte ? (Une corbeille recopiée d'une autre société ne donne aucun
+  // droit sur ses éléments ni sur ses fichiers.)
+  _aNous(e) { return (e.soc || FP.societeDe(e.rec)) === FP.activeSociete(); },
   // Fabrique un libellé court à partir de l'enregistrement (immat, prénom, n° d'avis…).
   _label(type, rec) {
     try {
@@ -21441,300 +21118,320 @@ FP.trash = {
   },
   add(type, rec, label) {
     if (!rec) return;
-    const entry = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), type: String(type), rec: JSON.parse(JSON.stringify(rec)), label: String(label || this._label(type, rec) || ''), ts: Date.now() };
-    // 1) Copie locale IMMÉDIATE (garantie même si on recharge tout de suite).
-    try { const l = this._local(); l.unshift(entry); this._saveLocal(l); } catch (e) {}
-    // 2) Copie synchronisée (cross-appareils) — asynchrone, best effort.
-    try { const s = FP.settings.get(); const list = Array.isArray(s.corbeille) ? s.corbeille : []; list.unshift(entry); s.corbeille = list.slice(0, this.MAX); FP.settings.save(s); } catch (e) {}
+    const entry = { id: FP.nouvelId('t'), type: String(type), soc: FP.activeSociete(), rec: JSON.parse(JSON.stringify(rec)), label: String(label || this._label(type, rec) || ''), ts: Date.now() };
+    this._changer(l => [entry, ...l].slice(0, this.MAX));
   },
-  list() { return this._all(); },
-  remove(id) {
-    try { this._saveLocal(this._local().filter(x => x.id !== id)); } catch (e) {}
-    try { const s = FP.settings.get(); s.corbeille = this._synced().filter(x => x.id !== id); FP.settings.save(s); } catch (e) {}
+  remove(id) { this._retirer([id]); },
+  _retirer(ids) {
+    const reste = this.list().filter(e => !ids.includes(e.id));
+    // Le garde-fou anti-vidage (ici et dans la base) refuse qu'une liste passe d'un coup de « pleine » à « vide ».
+    if (!reste.length && this.list().length > 1) this._changer(l => l.slice(0, 1));
+    this._changer(l => l.filter(e => !ids.includes(e.id)));
   },
-  clear() {
-    try { this._saveLocal([]); } catch (e) {}
-    try { const s = FP.settings.get(); s.corbeille = []; FP.settings.save(s); } catch (e) {}
-  },
-  // Restaure l'élément dans sa table (ou dans les contrats leasing) puis le retire de la Corbeille.
+  // Remet l'élément dans sa table (ou dans les contrats leasing) puis le retire de la Corbeille.
   async restore(id) {
-    const e = this._all().find(x => x.id === id); if (!e) return false;
-    try {
-      if (e.type === 'leasing') {
-        const s = FP.settings.get(); const list = Array.isArray(s.localeaseContrats) ? s.localeaseContrats : [];
-        list.push(e.rec); s.localeaseContrats = list; FP.contratsLLD.sauver(s);
-      } else {
-        if (FP.persist && FP.persist.insert) FP.persist.insert(e.type, e.rec);
-        else if (FP.db && FP.db.insert) await FP.db.insert(e.type, e.rec);
-      }
-      this.remove(id);
-      return true;
-    } catch (err) { console.warn('[trash restore]', err); return false; }
-  },
-  // ===== Suppression DÉFINITIVE (retire de la corbeille ET efface les fichiers du serveur) =====
-  MAX_AGE_DAYS: 30,   // au-delà, purge automatique (le fichier quitte vraiment le stockage)
-  // Récupère TOUTES les URL de fichiers stockées dans un enregistrement (facture PDF, documents,
-  // docs de contrat leasing, photos de sinistre…) — parcours récursif, robuste quel que soit le champ.
-  _fileUrls(entry) {
-    const urls = new Set();
-    const isStore = (u) => typeof u === 'string' && /\/storage\/v1\/object\//.test(u);
-    const scan = (v) => {
-      if (!v) return;
-      if (typeof v === 'string') { if (isStore(v)) urls.add(v); return; }
-      if (Array.isArray(v)) { v.forEach(scan); return; }
-      if (typeof v === 'object') { try { Object.values(v).forEach(scan); } catch (e) {} }
-    };
-    try { scan(entry && entry.rec); } catch (e) {}
-    return [...urls];
-  },
-  // Efface du stockage tous les fichiers d'un élément de corbeille (best effort).
-  async purgeFiles(entry) {
-    const urls = this._fileUrls(entry);
-    for (const u of urls) {
-      try { const ref = FP._storageRef ? FP._storageRef(u) : null; if (ref && FP.supabase && FP.supabase.storage) await FP.supabase.storage.from(ref.bucket).remove([ref.path]); }
-      catch (e) { console.warn('[trash purgeFiles]', e); }
-    }
-    return urls.length;
-  },
-  // Suppression DÉFINITIVE d'un élément : efface ses fichiers serveur puis le retire de la corbeille.
-  async purge(id) {
-    const e = this._all().find(x => x.id === id);
-    if (e) await this.purgeFiles(e);
+    const e = this.list().find(x => x.id === id); if (!e) return false;
+    if (!this._aNous(e)) { if (FP.notifyError) FP.notifyError('Cet élément vient d\'une autre société : il ne peut pas être restauré ici.'); return false; }
+    if (e.type === 'leasing') { const s = FP.settings.get(); s.localeaseContrats = (Array.isArray(s.localeaseContrats) ? s.localeaseContrats : []).concat(e.rec); FP.contratsLLD.sauver(s); }
+    else if ((await FP.persist.insert(e.type, e.rec)) === false) return false;
     this.remove(id);
     return true;
   },
-  // Vider TOUTE la corbeille EN supprimant aussi les fichiers serveur.
-  async clearWithFiles() {
-    const all = this._all();
-    for (const e of all) { try { await this.purgeFiles(e); } catch (x) {} }
-    this.clear();
-    return all.length;
+  // ----- Suppression DÉFINITIVE (retire de la corbeille ET efface les fichiers du serveur) -----
+  // TOUTES les adresses de fichiers contenues dans un enregistrement (facture PDF, documents, photos de sinistre…).
+  _fileUrls(entry) {
+    const urls = new Set();
+    const scan = (v) => {
+      if (typeof v === 'string') { if (/\/storage\/v1\/object\//.test(v)) urls.add(v); }
+      else if (v && typeof v === 'object') Object.values(v).forEach(scan);
+    };
+    scan(entry && entry.rec);
+    return [...urls];
   },
-  // Purge AUTOMATIQUE des éléments de plus de MAX_AGE_DAYS jours (fichiers serveur compris).
-  // La corbeille est un filet de 30 j : passé ce délai, la suppression devient définitive.
+  // Efface les fichiers d'un élément — sauf ceux dont quelque chose se sert encore (élément restauré depuis, même fichier
+  // classé ailleurs) ou ceux d'une autre société. Au moindre doute (base injoignable) : erreur, rien n'est effacé.
+  async purgeFiles(entry) {
+    const refs = this._aNous(entry) ? this._fileUrls(entry).map(u => ({ url: u, ref: FP._storageRef(u) })).filter(x => x.ref) : [];
+    if (!refs.length) return 0;
+    if (!FP.baseLue()) throw new Error('base non lue');
+    if (entry.type !== 'leasing') {
+      const l = await FP.db.ligne(entry.type, entry.rec);
+      if (l.error) throw l.error;
+      if (l.data) return 0;                                               // l'élément existe de nouveau
+    }
+    const ailleurs = JSON.stringify([window.FP_DATA, { ...FP.settings.get(), corbeille: this.list().filter(x => x.id !== entry.id) }]);
+    let n = 0;
+    for (const { url, ref } of refs) {
+      const nom = url.split(/[?#]/)[0].split('/').pop();
+      if (ailleurs.includes(nom) || ailleurs.includes(ref.path)) continue;
+      const d = await FP.supabase.from('documents').select('id').ilike('url', '%' + nom + '%').limit(1);   // pp-allow:toutes-societes (le fichier sert-il encore à QUELQU'UN ?)
+      if (d.error) throw d.error;
+      if (d.data && d.data.length) continue;
+      const r = await FP.supabase.storage.from(ref.bucket).remove([ref.path]);
+      if (r.error) throw r.error;
+      n++;
+    }
+    return n;
+  },
+  async _purger(liste) {
+    const faits = [];
+    for (const e of liste) { try { await this.purgeFiles(e); faits.push(e.id); } catch (x) { console.warn('[corbeille] suppression définitive reportée :', x && (x.message || x)); } }
+    if (faits.length) this._retirer(faits);
+    if (faits.length < liste.length && FP.notifyError) FP.notifyError('Certains éléments n\'ont pas pu être supprimés définitivement. Réessaie.');
+    return faits.length;
+  },
+  async purge(id) { return (await this._purger(this.list().filter(x => x.id === id))) > 0; },
+  clearWithFiles() { return this._purger(this.list()); },
+  // Éléments de plus de 30 jours. À appeler une fois la base lue (FP.quandBaseLue).
   async purgeExpired() {
-    try {
-      const cutoff = Date.now() - this.MAX_AGE_DAYS * 864e5;
-      const old = this._all().filter(e => (e.ts || 0) && (e.ts || 0) < cutoff);
-      for (const e of old) { try { await this.purgeFiles(e); } catch (x) {} this.remove(e.id); }
-      return old.length;
-    } catch (e) { return 0; }
+    if (!FP.baseLue()) return 0;
+    const cutoff = Date.now() - this.MAX_AGE_DAYS * 864e5;
+    return this._purger(this.list().filter(e => (e.ts || 0) && e.ts < cutoff));
   },
 };
+// Ancienne copie locale de la corbeille (d'avant la file durable) : ce qui n'avait pas pu être partagé est repris une fois.
+FP.quandBaseLue(() => {
+  const k = 'fp_trash_' + FP.activeSociete().toLowerCase();
+  try {
+    const vus = new Set(FP.trash.list().map(e => e.id)), l = (JSON.parse(localStorage.getItem(k) || '[]') || []).filter(e => e && e.id && !vus.has(e.id) && FP.trash._aNous(e) && Date.now() - (e.ts || 0) < 30 * 864e5);
+    if (l.length) FP.trash._changer(a => a.concat(l));
+    localStorage.removeItem(k);
+  } catch (e) {}
+});
 
 /*<persist-file>*/
+// ===== ENREGISTREMENTS — FILE DURABLE (une par société : celle de la page) =====
+// Chaque saisie entre dans la file AVANT l'appel réseau et n'en sort qu'une fois confirmée par la base : page quittée
+// pendant l'envoi, coupure, session expirée → elle repart toute seule à la prochaine page ouverte dans la MÊME société.
+// Une seule règle, que ce soit le premier envoi ou un renvoi (_executer) : un AJOUT n'écrase jamais une ligne existante,
+// une modification n'envoie que ses champs, et deux écritures sur la même ligne partent l'une après l'autre (_pomper).
+// Couvert par tests/unit/persist-file.mjs.
 FP.persist = {
-  // ⚠️ File d'écriture SUFFIXÉE PAR SOCIÉTÉ : une écriture créée hors-ligne en société A ne doit pas être
-  // « flushée » (et estampillée) sous la société B après une bascule. On ne flush que la file de la société
-  // active → l'insert part bien avec la BONNE société. Migration unique de l'ancienne file globale.
-  _QKEY: 'fp_pending_writes',   // legacy (migré vers la clé suffixée)
-  _qkey() { try { let s = (FP.activeSociete && FP.activeSociete()) || 'PXP'; if (s === '__all__') s = 'PXP'; return 'fp_pending_writes_' + String(s).toLowerCase(); } catch (e) { return 'fp_pending_writes_pxp'; } },
-  available() { return !!(FP.db && FP.supabase); },
+  _qkey() { return 'fp_pending_writes_' + FP.activeSociete().toLowerCase(); },
+  _memQ: null,   // mémoire du navigateur pleine : la file vit dans la page (l'envoi part quand même)
+  available() { return !!(FP.db && FP.supabase && FP.activeSociete()) && !FP._perimee && !FP._sortie; },
   _loadQ() {
-    try {
-      let q = JSON.parse(localStorage.getItem(this._qkey())) || [];
-      if (!Array.isArray(q)) q = [];
-      // Migration unique : l'ancienne file globale non suffixée → société courante (best-effort, pas de perte).
-      try { const legacy = JSON.parse(localStorage.getItem(this._QKEY) || 'null'); if (Array.isArray(legacy) && legacy.length) { q = q.concat(legacy); localStorage.removeItem(this._QKEY); localStorage.setItem(this._qkey(), JSON.stringify(q)); } } catch (e) {}
-      return q;
-    } catch (e) { return []; }
+    if (!FP.activeSociete()) return [];
+    try { const q = JSON.parse((this._memQ !== null ? this._memQ : localStorage.getItem(this._qkey())) || '[]'); return Array.isArray(q) ? q.filter(Boolean) : []; } catch (e) { return []; }
   },
-  _saveQ(q) { try { localStorage.setItem(this._qkey(), JSON.stringify(q)); } catch (e) {} if (FP._syncBadge) FP._syncBadge(); },
+  _saveQ(q) {
+    if (!FP.activeSociete()) return;
+    const brut = JSON.stringify(q), poser = () => { localStorage.setItem(this._qkey(), brut); this._memQ = null; };
+    // Mémoire pleine : on libère d'abord les copies d'autres sociétés, puis celle des listes de celle-ci (elles se relisent) — une saisie, elle, n'existe nulle part ailleurs.
+    try { poser(); } catch (e) { try { FP.allegerMemoire(); poser(); } catch (e2) { try { FP.allegerMemoire(true); poser(); } catch (e3) { this._memQ = brut; } } }
+    if (FP._syncBadge) FP._syncBadge();
+  },
   pendingCount() { return this._loadQ().length; },
-  // « Bloqué » = ce que la pastille doit signaler : échec définitif, OU déjà retenté, OU en attente
-  // depuis > 8 s (donc PAS un simple envoi optimiste en cours). Évite que la pastille clignote à
-  // CHAQUE enregistrement (l'item optimiste vit quelques ms dans la file puis en sort à la réussite).
+  enAttentePour(soc) { try { return JSON.parse(localStorage.getItem('fp_pending_writes_' + String(soc).toLowerCase()) || '[]').length; } catch (e) { return 0; } },   // « Mes sociétés »
+  // « Bloqué » = ce que la pastille doit signaler : échec, déjà retenté, ou en attente depuis > 8 s (donc PAS un simple
+  // envoi en cours : la pastille ne clignote pas à chaque enregistrement).
   stuckCount() { const now = Date.now(); return this._loadQ().filter(it => it.failed || (it.tries || 0) > 0 || (now - (it.ts || 0)) > 8000).length; },
-  // Nombre de modifs en échec DÉFINITIF (erreur base, pas un simple souci réseau)
-  failedCount() { return this._loadQ().filter(it => it.failed).length; },
+  failedCount() { return this._loadQ().filter(it => it.failed).length; },   // refusées par la base (pas un souci de réseau)
   _uid() { return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
-  _enqueue(item) { const q = this._loadQ(); item.ts = Date.now(); item.tries = 0; if (!item._uid) item._uid = this._uid(); q.push(item); this._saveQ(q); return item._uid; },
-  // Retire un item précis de la file (par son _uid) — appelé quand SON écriture réseau a réussi.
-  _removeUid(uid) { if (!uid) return; const q = this._loadQ(); const n = q.filter(it => it._uid !== uid); if (n.length !== q.length) this._saveQ(n); },
-  // ⚠️ RÉCONCILIATION DONNÉES ⇄ FILE D'ATTENTE (anti « revenant » — M1) : applique à des données
-  // FRAÎCHES du serveur les écritures locales PAS ENCORE synchronisées (suppressions/ajouts/éditions
-  // en file). Sinon un `loadAll` déclenché juste après une suppression (avant que la file soit vidée)
-  // ré-écrase l'élément supprimé avec la version serveur → il « revient » jusqu'à un F5. Même principe
-  // que _reconcileServerSettings pour les réglages. Appelé par loadAll avant la signature/cache.
-  applyTo(data, q) {
-    if (!data) return data;
-    try {
-      q = q || this._loadQ();
-      const TABLES = ['vehicules', 'amendes', 'factures', 'conducteurs'];
-      for (const it of q) {
-        if (!it || TABLES.indexOf(it.table) < 0 || !Array.isArray(data[it.table])) continue;
-        const arr = data[it.table];
-        if (it.op === 'delete') { const i = arr.findIndex(r => r && r.id === it.id); if (i >= 0) arr.splice(i, 1); }
-        else if (it.op === 'insert') { if (it.row && !arr.some(r => r && r.id === it.row.id)) arr.push(it.row); }
-        else if (it.op === 'update') { const r = arr.find(x => x && x.id === it.id); if (r) Object.assign(r, it.fields || {}); }
-        else if (it.op === 'upsert') { if (it.row) { const r = arr.find(x => x && x.id === it.row.id); if (r) Object.assign(r, it.row); else arr.push(it.row); } }
-      }
-    } catch (e) {}
-    return data;
+  saisies: 0,   // nombre d'enregistrements demandés par cette page
+  _enqueue(item) { this.saisies++; Object.assign(item, { _uid: this._uid(), ts: Date.now(), tries: 0, _soc: FP.activeSociete() }); this._saveQ(this._loadQ().concat(item)); return item._uid; },
+  // Saisies CONFIRMÉES par la base, d'ici ou d'un autre onglet (FP._faites, tenu par supabase-client) : une lecture commencée avant ne les
+  // contient pas. aRejouer(debut) = ce qu'il faut remettre sur une lecture commencée à `debut` : le confirmé depuis, puis ce qui attend encore.
+  _noter(lot) { const le = Date.now(); FP._faites = (FP._faites || []).slice(-5000).concat(lot.map(it => ({ ...it, _le: le }))); },
+  aRejouer(debut) { return (FP._faites || []).filter(it => it._le >= (debut || 0)).concat(this._loadQ()); },
+  // Un seul onglet à la fois envoie une même ligne (ils partagent la file) : sinon une valeur plus ancienne, partie de l'autre onglet, peut
+  // arriver la dernière. Onglet figé qui garde le verrou : on n'attend pas plus de 15 s.
+  async _verrou(nom, fn) {
+    const L = typeof navigator !== 'undefined' && navigator.locks; if (!L || !L.request) return fn();
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 15000); let pris = false;
+    try { return await L.request('pp:' + FP.activeSociete() + ':' + nom, { signal: c.signal }, () => { pris = true; clearTimeout(t); return fn(); }); }
+    catch (e) { if (!pris) return fn(); throw e; }
   },
-  // ⚠️ FILE OPTIMISTE (anti-perte des écritures « en vol ») : on met l'écriture dans la file locale
-  // AVANT l'appel réseau, puis on la retire à la réussite. Si la page est quittée / l'onglet tué
-  // pendant l'envoi (fetch avorté → le catch ne s'exécute jamais), l'item RESTE dans la file et
-  // repart tout seul au prochain flush (fp:data-ready / online / 30 s / pagehide). Sans ça, un Save
-  // suivi d'une navigation immédiate perdait l'écriture en silence (bug data-loss audité).
-  async _write(item, fn) {
-    if (FP.refreshDataCache) FP.refreshDataCache(); // cache frais tout de suite (source unique inter-pages)
-    const uid = this._enqueue(item);                // présent dans la file AVANT l'await
-    if (!this.available()) return;                  // hors-ligne → reste en file, flush plus tard
-    try { const r = await fn(); if (r && r.error) throw r.error; this._removeUid(uid); this.flush(); }
-    catch (e) {
-      this._err(e);
-      // L'item est DÉJÀ en file (il repartira au prochain flush). On marque juste l'échec DÉFINITIF
-      // si l'erreur vient de la base — et seulement si l'item est encore là (un flush concurrent a
-      // pu le traiter/retirer entre-temps → pas de fausse alerte).
-      if (this._estPermanente(e)) {
-        const q = this._loadQ(); const it = q.find(x => x._uid === uid);
-        if (it) { it.failed = true; it.error = (e && (e.message || e)) || 'erreur'; this._saveQ(q); if (FP.notifyError) FP.notifyError(); }
-      }
-      // Dans TOUS les cas (définitif OU transitoire), l'écriture reste en file ET on force l'affichage
-      // de la pastille de synchro cliquable (récupération manuelle garantie) — pas seulement un toast
-      // de 5 s qu'on peut rater. Anti-perte : l'utilisateur voit toujours qu'il reste qqc à renvoyer.
-      try { if (FP._syncBadge) FP._syncBadge(); } catch (_) {}
-    }
+  // Une modification plus récente vient d'être acceptée : ce qu'une plus ancienne, REFUSÉE, voulait mettre dans les mêmes champs est dépassé.
+  // Sans ça l'ancienne valeur revenait à l'écran, et « Réessayer » la remettait dans la base.
+  _depasser(it) {
+    if (it.op !== 'update' && it.op !== 'upsert') return;
+    const l = this._ligne(it), neufs = it.fields || it.row || {}, q = this._loadQ();
+    const vieille = x => x.failed && this._ligne(x) === l && (x.ts || 0) <= (it.ts || 0) && (x.op === 'update' || x.op === it.op); if (!q.some(vieille)) return;
+    this._saveQ(q.filter(x => { if (!vieille(x)) return true; if (x.op === 'upsert') return false; Object.keys(neufs).forEach(k => { delete x.fields[k]; }); return Object.keys(x.fields).length > 0; }));
   },
-  _err(e) { console.error('[FP.persist] enregistrement différé :', e && (e.message || e)); },
-  // Une erreur RENVOYÉE PAR LA BASE (code défini : colonne absente, contrainte…) est
-  // définitive : inutile de la rejouer en boucle. Un souci réseau (pas de code) est
-  // transitoire : on retentera plus tard.
+  _sortir(lot) { const u = new Set(lot.map(it => it._uid)); this._saveQ(this._loadQ().filter(it => !u.has(it._uid))); },
+  // L'envoi a échoué : la saisie RESTE dans la file (pastille visible, cliquable). Refusée par la base → signalée, plus
+  // renvoyée toute seule ; souci de réseau ou de session → elle repartira d'elle-même.
+  _echec(lot, e) {
+    const u = new Set(lot.map(it => it._uid)), refus = this._estPermanente(e), q = this._loadQ();
+    let nouveau = false;
+    console.error('[FP.persist] pas encore enregistré :', (e && (e.message || e)) || e);
+    q.forEach(it => {
+      if (!u.has(it._uid)) return;
+      it.tries = (it.tries || 0) + 1; it.error = (e && (e.message || e.code)) || 'erreur inconnue';
+      if (refus && !it.failed) { it.failed = true; nouveau = true; }
+    });
+    this._saveQ(q);
+    if (nouveau && FP.notifyError) FP.notifyError();
+  },
+  // Une erreur RENVOYÉE PAR LA BASE (droit refusé, contrainte, garde-fou…) est définitive : la rejouer ne changerait
+  // rien. Réseau coupé, base momentanément indisponible, session expirée : passager, on retente.
   _estPermanente(e) {
     if (!e) return false;
-    const msg = (e.message || '').toLowerCase();
-    const code = String(e.code || '').toUpperCase();
-    // Réseau → TRANSITOIRE (on retentera automatiquement).
+    const msg = (e.message || '').toLowerCase(), code = String(e.code || '').toUpperCase();
     if (/failed to fetch|networkerror|network error|load failed|timeout|fetch/.test(msg)) return false;
-    // Erreur STRUCTURELLE de base (colonne absente, contrainte, violation RLS, doublon de clé,
-    // valeur invalide…) → DÉFINITIVE : retenter n'aide pas, on garde en file + pastille (récupérable).
     if (code === '42501' || code === '23505' || code === '42703'
         || /row-level security|violates row-level|does not exist|duplicate key|violates .*constraint|invalid input syntax/.test(msg)) return true;
-    // ⚠️ Session / jeton expiré → TRANSITOIRE (anti-perte) : supabase-js rafraîchit le jeton et la
-    // file repart toute seule au prochain flush (online / focus / 30 s). Avant, un simple jeton périmé
-    // marquait l'écriture « définitive » → l'amende semblait PERDUE alors qu'elle attendait en file.
-    // Borné : flush() plafonne à 5 essais puis marque l'échec (pas de boucle infinie).
+    if (/^(08|40|53|57)...$/.test(code) || /^PGRST00/.test(code) || e.status >= 500 || e.status === 429) return false;
     if (e.status === 401 || e.status === 403 || code === 'PGRST301' || code === 'PGRST302' || code === 'PGRST303'
         || /jwt expired|jwt is expired|invalid jwt|token.*expir|expired.*token|not authenticated|auth session missing|no api key|refresh token/.test(msg)) return false;
     return !!(e.code || e.status >= 400);
   },
-  // Résumé lisible des échecs définitifs (pour le message à l'utilisateur)
+  // Résumé lisible des refus (pour le message à l'utilisateur).
   _resumeEchecs() {
-    const noms = { vehicules: 'véhicule', amendes: 'amende', factures: 'facture', conducteurs: 'conducteur', driver_absences: 'congés', vehicle_assignments: 'affectations', lease_contracts: 'contrat LLD', lease_overrides: 'forfait leasing', settings_items: 'réglage (assurance, tâche, sinistre…)' };
+    const noms = { vehicules: 'véhicule', amendes: 'amende', factures: 'facture', conducteurs: 'conducteur', documents: 'document', emprunts: 'emprunt', interventions: 'entretien', driver_absences: 'congés', vehicle_assignments: 'affectations', lease_contracts: 'contrat LLD', lease_overrides: 'forfait leasing', settings_items: 'réglage (assurance, tâche, sinistre…)', app_settings: 'réglage' };
     return this._loadQ().filter(it => it.failed).map(it => {
-      const quoi = noms[it.table] || it.table;
-      const act = it.op === 'delete' ? 'suppression' : ((it.op === 'update' || it.op === 'rpc') ? 'modification' : 'ajout');
-      return `• ${act} ${quoi} : ${it.error || 'erreur inconnue'}`;
+      const act = it.op === 'delete' ? 'suppression' : ((it.op === 'update' || it.op === 'rpc' || it.table === 'app_settings') ? 'modification' : 'ajout');
+      return `• ${act} ${noms[it.table] || it.table} : ${it.error || 'erreur inconnue'}`;
     }).join('\n');
   },
-  // Oublie les modifs en échec définitif (l'utilisateur a choisi d'abandonner)
-  _abandonnerEchecs() { this._saveQ(this._loadQ().filter(it => !it.failed)); },
-  // Chaque écriture : on tente la base ; si ça échoue, on garde en file locale
-  // (filet de sécurité) et on renverra automatiquement plus tard.
-  // ⚠️ ISOLATION — société DÉCIDÉE à l'enfilement (pas au flush) : si l'utilisateur bascule de société
-  // avant que la file hors-ligne ne reparte, l'écriture doit rester rattachée à la société où elle a été
-  // SAISIE. Même décision que stampSociete : import figé > société active ≠ PXP > null (= PXP, pas d'étiquette).
-  _captureSoc() {
-    try { if (FP.importScope && FP.importScope.current && FP.importScope.current()) { const p = FP.importScope.current(); if (p && p !== '__all__') return p; } } catch (e) {}
-    try { const s = FP.activeSociete && FP.activeSociete(); if (s && s !== 'PXP' && s !== '__all__') return s; } catch (e) {}
-    return null;   // PXP / __all__ / inconnu → null (aucune étiquette, comportement PXP inchangé)
+  // Abandonne les saisies refusées (choix de l'utilisateur) — avec ce qui suivait un ajout refusé, qui n'existe pas en base.
+  _abandonnerEchecs() {
+    const q = this._loadQ(), sansLigne = new Set(q.filter(it => it.failed && it.op === 'insert').map(it => this._ligne(it)));
+    this._saveQ(q.filter(it => !it.failed && !sansLigne.has(this._ligne(it))));
   },
-  async insert(table, row) { FP._syncDataCacheSoon(table); return this._write({ op: 'insert', table, row, _soc: this._captureSoc() }, () => FP.db.insert(table, row)); },
-  async upsert(table, row, fusion) { FP._syncDataCacheSoon(table); const _soc = this._captureSoc(); return this._write(fusion ? { op: 'upsert', table, row, fusion, _soc } : { op: 'upsert', table, row, _soc }, () => FP.db.upsert(table, row)); },
-  // ⚠️ Renvoi d'une écriture de RÉGLAGES restée en file : relit la ligne serveur et FUSIONNE (FP._fusion.rejouer),
-  // au lieu de remplacer toute la ligne par la copie en file (cause de vidages complets vécus le 17/10/2026).
-  async _rejouerReglages(it) {
-    const id = it.row && it.row.id;
-    if (!id) return { error: null };
-    if (id === 'global') { try { console.warn('[FP.persist] écriture obsolète vers la ligne « global » (gelée) abandonnée'); } catch (e) {} return { error: null };}
-    const r = await FP.supabase.from('app_settings').select('data').eq('id', id).maybeSingle();
-    if (r && r.error) return r;
-    const remote = (r && r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null;
-    return FP.db.upsert('app_settings', { id, data: FP._fusion.rejouer(remote, it) });
+  // ⚠️ DONNÉES FRAÎCHES ⇄ FILE : ré-applique à ce que la base vient d'envoyer les saisies pas encore confirmées. Sinon un
+  // élément supprimé à l'instant « revient » jusqu'au rechargement suivant.
+  applyTo(data, q) {
+    (q || this._loadQ()).forEach(it => {
+      const arr = data && data[it.table]; if (!Array.isArray(arr)) return;
+      const cle = it.table === 'conducteurs' ? 'key' : 'id', nouvelle = it.op === 'insert' || it.op === 'upsert', id = nouvelle ? (it.row || {})[cle] : it.id;
+      const i = arr.findIndex(r => r && r[cle] === id);
+      if (it.op === 'delete') { if (i >= 0) arr.splice(i, 1); }
+      else if (it.op === 'update') { if (i >= 0) Object.assign(arr[i], this._listes(it.fields || {}, it.avant, arr[i])); }
+      else if (nouvelle && it.row) { if (i < 0) arr.push(it.row); else if (it.op === 'upsert') Object.assign(arr[i], it.row); }
+    });
+    return data;
   },
-  async update(table, id, fields) { FP._syncDataCacheSoon(table); return this._write({ op: 'update', table, id, fields }, () => FP.db.update(table, id, fields)); },
-  // Appel d'une fonction serveur (RPC) avec la MÊME garantie que les autres écritures (file durable, retente,
-  // erreur visible). `meta.remplace` : clé d'une écriture « remplace tout » (ex. tous les congés d'un conducteur) —
-  // une écriture plus récente de même clé REMPLACE la précédente encore en file (sinon l'ancienne, renvoyée après
-  // coup, écraserait la nouvelle).
-  async rpc(fn, args, meta) {
-    meta = meta || {};
-    if (meta.remplace) {
-      const q = this._loadQ(); const n = q.filter(it => !(it && it.op === 'rpc' && it.remplace === meta.remplace));
-      if (n.length !== q.length) this._saveQ(n);
+
+  // ----- Envoi -----
+  // Ligne de la base concernée par une saisie : l'unité d'envoi (dans l'ordre, une écriture à la fois).
+  _ligne(it) { return it.table + '|' + ((it.op === 'rpc' ? it.remplace : (it.op === 'update' || it.op === 'delete') ? it.id : (it.row || {})[it.table === 'conducteurs' ? 'key' : 'id']) || it._uid); },
+  _pompes: new Map(),
+  // Envoie, dans l'ordre, tout ce qui attend pour UNE ligne. S'arrête au premier échec : la suite attend son tour.
+  _pomper(ligne) {
+    if (!this._pompes.has(ligne)) this._pompes.set(ligne, this._verrou(ligne, async () => {
+      await null;                                                         // la ligne est d'abord notée « en cours »
+      try {
+        for (;;) {
+          if (!this.available()) return;
+          const file = this._loadQ().filter(x => this._ligne(x) === ligne);
+          // Ajout REFUSÉ : l'élément n'existe pas en base. Ce qui suit attend avec lui ; une suppression annule le tout
+          // (jamais toucher à la ligne de quelqu'un d'autre qui porterait le même identifiant).
+          if (file.some(x => x.op === 'insert' && x.failed)) { if (file.some(x => x.op === 'delete')) this._sortir(file); return; }
+          const it = file.find(x => !x.failed); if (!it) return;
+          try { await this._session(); const r = await this._executer(it); if (r && r.error) throw r.error; this._noter([it]); this._sortir([it]); this._depasser(it); }
+          catch (e) { this._echec([it], e); if (!this._estPermanente(e)) return; }
+        }
+      } finally { this._pompes.delete(ligne); }
+    }));
+    return this._pompes.get(ligne);
+  },
+  // Sans session valable (jeton pas encore renouvelé), la base répond comme à un inconnu : « introuvable ». Ce n'est pas un refus : la saisie attend.
+  async _session() { if (FP.auth && !(await FP.auth.getUser())) throw { message: 'auth session missing' }; },
+  async _executer(it) {
+    if (it.table === 'app_settings') return this._reglagesPlateforme(it);
+    if (it.op === 'insert') return this._ajouter(it);
+    if (it.op === 'upsert') return FP.db.upsert(it.table, it.row, it._soc);
+    if (it.op === 'update') return this._modifier(it);
+    if (it.op === 'delete') return FP.db.delete(it.table, it.id);
+    if (it.op === 'rpc') return this._rpc(it);
+    return { error: { code: 'PP004', message: 'écriture inconnue (' + it.op + ')' } };
+  },
+  // Un AJOUT n'écrase jamais rien. Déjà en base : c'est notre envoi dont la confirmation s'est perdue (→ enregistré), ou
+  // l'élément de quelqu'un d'autre qui porte le même identifiant (→ refus visible).
+  async _ajouter(it) {
+    const r = await FP.db.insert(it.table, it.row, it._soc);
+    if (!r || !r.error || String(r.error.code) !== '23505') return r;
+    const l = await FP.db.ligne(it.table, it.row);
+    if (l.error || !l.data) return l.error ? l : r;
+    return FP.societeDe(l.data) === (it._soc || FP.activeSociete()) && this._memeElement(it.table, l.data, it.row) ? { error: null } : { error: { code: 'PP003', message: 'un autre élément porte déjà le même identifiant dans la base' } };
+  },
+  _memeElement(table, a, b) {
+    const n = x => String(x == null ? '' : x).normalize('NFD').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    if (table === 'vehicules') return n(a.immat) === n(b.immat);
+    if (table === 'conducteurs') return n(a.name) === n(b.name);
+    if (table === 'factures') return n(a.numeroFacture) === n(b.numeroFacture) && Math.abs((+a.montantTTC || 0) - (+b.montantTTC || 0)) < 0.01;
+    return true;
+  },
+  // Liste rangée dans un champ : on n'applique que le changement fait ici à la liste ACTUELLE de la base, pour garder ce qu'un autre appareil y a ajouté.
+  _listes(champs, avant, ligne) { return avant && ligne ? { ...champs, ...Object.fromEntries(Object.keys(avant).map(k => [k, FP._fusion.mergeArr(ligne[k], champs[k], avant[k])])) } : champs; },
+  async _modifier(it) {
+    const l = it.avant ? await FP.db.ligne(it.table, { [it.table === 'conducteurs' ? 'key' : 'id']: it.id }) : {};
+    return l.error ? l : FP.db.update(it.table, it.id, this._listes(it.fields, it.avant, l.data));
+  },
+  // Lignes de réglages AUTRES que celle de la société de la page (la sienne passe par FP.settings) : seules celles de la
+  // plateforme (« jis_… », CEO). L'ancienne ligne commune « global » est gelée : on l'oublie.
+  _reglagesPlateforme(it) {
+    const id = String((it.row && it.row.id) || '');
+    if (id === 'global') return { error: null };
+    return /^jis_/.test(id) ? FP.db.upsert('app_settings', it.row) : { error: { code: 'PP002', message: 'réglages d\'une autre société' } };
+  },
+  // Fonction du serveur. Liste « remplace tout » (it.avant = ce qui était affiché) : on n'applique que le changement fait ici à la
+  // liste ACTUELLE de la base, pour garder ce qu'un autre appareil a saisi.
+  async _rpc(it) {
+    const args = { ...it.args };
+    if (it.avant) {
+      const T = FP.projections.liste.find(p => p.FN_REMPLACER === it.fn);
+      args[T.ARG_LISTE] = T.fusionner3(await T.relire(FP.supabase, args), it.avant, args[T.ARG_LISTE]);
     }
-    return this._write({ op: 'rpc', fn, args, table: meta.table || fn, remplace: meta.remplace || null }, () => FP.supabase.rpc(fn, args));
+    return FP.supabase.rpc(it.fn, args);
   },
-  // record (optionnel) = copie complète de l'élément supprimé → déposée dans la Corbeille (FP.trash)
-  // pour pouvoir le RESTAURER depuis Paramètres. Rétro-compatible : sans record, aucune capture.
+
+  // ----- Ce qu'appellent les écrans -----
+  // Renvoie true (enregistré), false (refusé par la base, signalé) ou undefined (en attente : ça partira tout seul).
+  async _write(item) {
+    if (!FP.activeSociete()) { if (FP.notifyError) FP.notifyError('Aucune société n\'est ouverte : rien n\'a été enregistré.'); return false; }
+    if (FP.refreshDataCache) FP.refreshDataCache();                       // la page suivante part de la valeur à jour
+    const uid = this._enqueue(item);
+    await this._pomper(this._ligne(item));
+    const q = this._loadQ(), it = q.find(x => x._uid === uid);
+    if (it) return it.failed ? false : undefined;
+    if (q.some(x => !x.failed && !this._pompes.has(this._ligne(x)))) this.flush();   // le réseau répond : le reste part aussi
+    return true;
+  },
+  async insert(table, row) { FP._syncDataCacheSoon(table); return this._write({ op: 'insert', table, row }); },
+  async upsert(table, row) { FP._syncDataCacheSoon(table); return this._write({ op: 'upsert', table, row }); },
+  // `avant` (facultatif) : { champ: liste affichée avant } pour un champ qui est une liste (documents d'une amende) — voir _modifier.
+  async update(table, id, fields, avant) { FP._syncDataCacheSoon(table); return this._write({ op: 'update', table, id, fields, ...(avant ? { avant } : {}) }); },
+  // record (optionnel) = copie complète de l'élément supprimé → Corbeille (Paramètres), pour pouvoir le restaurer.
   async delete(table, id, record) {
     try { if (record && FP.trash) FP.trash.add(table, record); } catch (e) {}
     FP._syncDataCacheSoon(table);
-    return this._write({ op: 'delete', table, id }, () => FP.db.delete(table, id));
+    return this._write({ op: 'delete', table, id });
+  },
+  // Fonction du serveur, avec la même garantie. `meta.remplace` : clé d'une écriture « remplace tout » (ex. tous les
+  // congés d'un conducteur) — la plus récente REMPLACE celle qui attend encore, et garde son point de départ (`avant`).
+  async rpc(fn, args, meta) {
+    meta = meta || {};
+    const item = { op: 'rpc', fn, args, table: meta.table || fn, remplace: meta.remplace || null, avant: meta.avant || null };
+    const vieux = meta.remplace ? this._loadQ().filter(x => x.op === 'rpc' && x.remplace === meta.remplace && !x.avant === !item.avant) : [];
+    if (vieux.length) { if (item.avant) item.avant = vieux[0].avant; this._sortir(vieux); }
+    return this._write(item);
   },
   _flushing: false,
-  // Renvoie tout ce qui est en attente. Les insert sont rejoués en upsert
-  // (clé = id) pour éviter les doublons si une partie était déjà passée.
-  // ⚠️ La file peut CHANGER pendant l'envoi (enregistrement fait entre-temps, autre onglet, écriture plus récente
-  // qui remplace une ancienne — `meta.remplace`). Donc : (1) avant d'envoyer un élément, on vérifie qu'il est
-  // TOUJOURS dans la file (sinon il a été remplacé ou déjà envoyé → le renvoyer écraserait la version récente) ;
-  // (2) à la fin, on relit la file et on n'y retire QUE les éléments envoyés avec succès. Avant, la file
-  // relue au début était réenregistrée telle quelle → un élément ajouté pendant l'envoi disparaissait sans
-  // avoir été envoyé (perte silencieuse). Couvert par tests/unit/persist-file.mjs.
+  // Renvoie tout ce qui attend. opts.force (clic sur la pastille) redonne aussi sa chance à ce que la base a refusé.
   async flush(opts) {
-    const force = !!(opts && opts.force); // clic manuel = retente même les échecs définitifs
     if (this._flushing || !this.available()) return;
-    const q = this._loadQ();
+    const force = !!(opts && opts.force), q = this._loadQ();
     if (!q.length) { if (FP._syncBadge) FP._syncBadge(); return; }
     this._flushing = true;
-    const bilan = new Map();   // _uid → null (envoyé) | élément mis à jour (reste en file)
-    let out = null;
     try {
-      // Anciennes files : un identifiant par élément, pour pouvoir le retrouver dans la file relue.
-      let sansUid = false;
-      for (const it of q) if (it && !it._uid) { it._uid = this._uid(); sansUid = true; }
-      if (sansUid) this._saveQ(q);
-      for (const it of q) {
-        if (!it) continue;
-        // Ne pas reboucler automatiquement sur un échec définitif (sauf retente manuelle)
-        if (it.failed && !force) continue;
-        // Retiré ou remplacé depuis le début de l'envoi → ne pas renvoyer une version périmée.
-        if (!this._loadQ().some(x => x && x._uid === it._uid)) continue;
-        if (force) { it.failed = false; } // on redonne sa chance (ex. colonne ajoutée entre-temps)
-        try {
-          let r;
-          if (it.op === 'rpc') r = await FP.supabase.rpc(it.fn, it.args);
-          else if ((it.op === 'insert' || it.op === 'upsert') && it.table === 'app_settings') r = await this._rejouerReglages(it);
-          else if (it.op === 'insert' || it.op === 'upsert') r = await FP.db.upsert(it.table, it.row, it._soc);   // société DÉCIDÉE à l'enfilement (it._soc), pas la société active du moment
-          else if (it.op === 'update') r = await FP.db.update(it.table, it.id, it.fields);
-          else if (it.op === 'delete') r = await FP.db.delete(it.table, it.id);
-          if (r && r.error) throw r.error;
-          bilan.set(it._uid, null);
-        } catch (e) {
-          it.tries = (it.tries || 0) + 1;
-          it.error = (e && (e.message || e.code)) || 'erreur inconnue';
-          // Erreur base (définitive) OU trop d'échecs réseau d'affilée → on arrête de boucler
-          if (this._estPermanente(e) || it.tries >= 5) it.failed = true;
-          bilan.set(it._uid, it);
-        }
-      }
-    } finally {
-      // Fusion avec la file ACTUELLE : tout ce qui y a été ajouté pendant l'envoi est conservé.
-      out = [];
-      for (const x of this._loadQ()) {
-        if (!x) continue;
-        if (!bilan.has(x._uid)) { out.push(x); continue; }
-        const maj = bilan.get(x._uid);
-        if (maj) out.push(maj);
-      }
-      this._saveQ(out);
-      this._flushing = false;
-    }
-    if (FP._syncBadge) FP._syncBadge(out.length === 0 && q.length > 0);
+      if (force || q.some(it => !it._uid)) { q.forEach(it => { it._uid = it._uid || this._uid(); if (force) it.failed = false; }); this._saveQ(q); }
+      const reglage = it => FP.settings._enAttente(it, FP.activeSociete()), reste = q.filter(it => !it.failed);
+      if (reste.some(reglage)) await FP.settings._envoyer();
+      for (const l of new Set(reste.filter(it => !reglage(it)).map(it => this._ligne(it)))) await Promise.race([this._pomper(l), new Promise(r => setTimeout(r, 20000))]);
+    } finally { this._flushing = false; }
+    if (FP._syncBadge) FP._syncBadge(!this._loadQ().length);
   },
 };
 /*</persist-file>*/
+// Ancienne file unique, d'avant le rangement par société (PXP était alors la seule).
+try {
+  const l = FP.activeSociete() === 'PXP' ? JSON.parse(localStorage.getItem('fp_pending_writes') || '[]') : [];
+  if (l.length) { FP.persist._saveQ(l.concat(FP.persist._loadQ())); localStorage.removeItem('fp_pending_writes'); }
+} catch (e) {}
 
 // --- Indicateur de synchro (pastille en bas à droite) ---
 // Jaune = des modifs ne sont pas encore enregistrées dans la base (cliquer = réessayer).
@@ -21769,16 +21466,13 @@ FP._ensureSyncBadge = function () {
   b.addEventListener('click', async () => {
     // Cliquable UNIQUEMENT en cas de souci (bloqué / échec) → sinon simple indicateur passif.
     const echecs = FP.persist.failedCount();
+    if (!echecs && FP._chargement === 'echec') { location.reload(); return; }   // données non chargées → on relance
     if (echecs > 0) {
       const detail = FP.persist._resumeEchecs();
-      const ok = await FP.confirm(
-        `${echecs} modification(s) n'ont PAS pu être enregistrées dans la base :\n\n${detail}\n\n`
-        + `Ce sont souvent des erreurs de structure (colonne manquante) qui ne se résoudront pas toutes seules.\n\n`
-        + `• OK = réessayer maintenant\n• Annuler = abandonner ces modifications`,
-        { okText: 'Réessayer', cancelText: 'Abandonner' }
-      );
-      if (ok) FP.persist.flush({ force: true });
-      else { FP.persist._abandonnerEchecs(); if (FP._syncBadge) FP._syncBadge(); }
+      const choix = await FP.confirm(`${echecs} modification(s) n'ont PAS pu être enregistrées dans la base :\n\n${detail}`,
+        { okText: 'Réessayer', extraText: 'Abandonner', extraValue: 'abandonner', cancelText: 'Plus tard' });
+      if (choix === true) FP.persist.flush({ force: true });
+      else if (choix === 'abandonner') { FP.persist._abandonnerEchecs(); location.reload(); }   // l'écran repart de ce que la base contient vraiment
     } else {
       FP.persist.flush();
     }
@@ -21791,6 +21485,8 @@ FP._ensureSyncBadge = function () {
 //   • bloqué > 8 s (réseau) → ambre calme « Synchronisation… », cliquable ;
 //   • en cours d'envoi     → gris « Enregistrement… » + spinner (rassure sans alarmer) ;
 //   • vient d'être enregistré → vert « ✓ Enregistré » qui s'efface tout seul (~1,6 s) ;
+//   • premier chargement sans aucune donnée en mémoire → « Chargement… », puis rouge cliquable si la base ne
+//     répond pas (FP._chargement, posé par etatChargement plus bas) ;
 //   • rien en attente      → masqué.
 // ⚠️ On ne touche PAS à la logique de synchro (FP.persist) : uniquement l'AFFICHAGE.
 FP._syncBadge = function (justSynced) {
@@ -21805,7 +21501,7 @@ FP._syncBadge = function (justSynced) {
     if (p > 0) FP._wasSaving = true; // pour afficher « ✓ Enregistré » quand la synchro aboutira au retour du réseau
     const txt = p > 0
       ? `📴 Hors ligne · ${p} modif${p > 1 ? 's' : ''} en attente de synchro`
-      : `📴 Hors ligne · consultation`;
+      : (FP._chargement ? '📴 Hors ligne · données non disponibles sur cet appareil' : '📴 Hors ligne · consultation');
     b.innerHTML = txt;
     b.style.background = 'rgba(241,245,249,.97)'; b.style.color = '#334155';
     b.classList.remove('clickable');
@@ -21830,6 +21526,11 @@ FP._syncBadge = function (justSynced) {
     FP._wasSaving = false;
     set(`⚠️ ${echecs} modif${echecs > 1 ? 's' : ''} non enregistrée${echecs > 1 ? 's' : ''} — appuie pour réessayer`, 'rgba(254,226,226,.96)', '#991B1B', true);
     b.title = 'Cliquer pour réessayer ou voir le détail';
+  } else if (FP._chargement === 'echec') {
+    // Avant « Synchronisation… / Enregistrement… » : même panne, mais c'est CE message qui explique les zéros
+    // à l'écran. Les écritures en attente ne risquent rien (file durable, rejouée au rechargement).
+    set('⚠️ Données non chargées — appuie pour réessayer', 'rgba(254,226,226,.96)', '#991B1B', true);
+    b.title = 'La base ne répond pas : les zéros affichés ne sont pas tes vrais chiffres';
   } else if (stuck > 0) {
     FP._wasSaving = true;
     set(`<span class="fp-sync-dot"></span>Synchronisation…`, 'rgba(254,243,199,.96)', '#92400E', true);
@@ -21846,12 +21547,29 @@ FP._syncBadge = function (justSynced) {
     requestAnimationFrame(() => b.classList.add('fp-sync-ok'));   // petit « pop » de confirmation
     b.title = '';
     FP._syncBadgeT = setTimeout(hide, 2200);
+  } else if (FP._chargement === 'en-cours') {
+    set(`<span class="fp-sync-dot"></span>Chargement de tes données…`, 'rgba(255,255,255,.94)', '#475569', false);
+    b.title = '';
   } else {
     hide();
   }
 };
-// Renvoi automatique : au chargement des données, au retour en ligne, et régulièrement.
-document.addEventListener('fp:data-ready', () => { FP.persist.flush(); });
+// PREMIER AFFICHAGE SANS AUCUNE DONNÉE EN MÉMOIRE (navigateur neuf, juste après la connexion, cache vidé) : on
+// DIT que ça charge et, si la base ne répond pas, on propose de réessayer — jamais une flotte « à zéro » sans
+// explication. (data.js est vide volontairement : plus aucun instantané de flotte dans un fichier public.)
+(function etatChargement() {
+  if (!FP.activeSociete() || window.__fpChargement || !FP.dbReady) return;
+  const absent = () => (FP._listesAbsentes || []).length > 0;             // listes jamais reçues par ce navigateur
+  if (!absent()) return;
+  const poser = (etat) => { FP._chargement = etat; FP._syncBadge(); };
+  const attente = setTimeout(() => poser('en-cours'), 600);       // base rapide → rien ne clignote
+  const fini = (echec) => { clearTimeout(attente); poser(echec && absent() ? 'echec' : null); };
+  // Écouteur posé AVANT ceux des pages : elles lisent FP._chargement déjà à jour dans leur propre écouteur.
+  document.addEventListener('fp:data-ready', (e) => fini(!!(e.detail && e.detail.error)));
+  FP.dbReady.then((d) => fini(!d), () => fini(true));             // rien n'a changé (société vierge) → pas d'événement
+})();
+// Renvoi automatique : une fois la base lue, au retour en ligne, et régulièrement.
+FP.quandBaseLue(() => { FP.persist.flush(); });
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => { FP.persist.flush(); if (FP._syncBadge) FP._syncBadge(); });
   window.addEventListener('offline', () => { if (FP._syncBadge) FP._syncBadge(); });
@@ -21860,7 +21578,7 @@ if (typeof window !== 'undefined') {
   // Dernier filet avant que la page parte (navigation, fermeture, mise en arrière-plan mobile) :
   // on tente un flush de ce qui reste en file. La file étant DÉJÀ écrite (file optimiste), rien
   // n'est perdu même si ce flush n'a pas le temps d'aboutir — il repartira à la page suivante.
-  const _flushOnLeave = () => { try { if (FP.persist.pendingCount() > 0) FP.persist.flush(); } catch (e) {} try { clearTimeout(FP.__dcTimer); FP.refreshDataCache(); } catch (e) {} };
+  const _flushOnLeave = () => { if (FP._sortie) return; try { if (FP.persist.pendingCount() > 0) FP.persist.flush(); } catch (e) {} try { clearTimeout(FP.__dcTimer); FP.refreshDataCache(); } catch (e) {} };
   window.addEventListener('pagehide', _flushOnLeave);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _flushOnLeave(); });
 }
@@ -21879,11 +21597,8 @@ FP.SCAN_BUCKET = 'scans';
 // supabase/migrations/20261017090000_storage_cloisonnement_societes.sql) et à fpSlug (Edge Functions).
 FP.storageSlug = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'societe';
 FP.storageDossierSociete = (soc) => {
-  // Argument explicite > société FIGÉE d'un import en cours (FP.importScope) > société active.
-  // → une pièce jointe importée dans la société A reste rangée dans societes/<A>/ même si on
-  //   bascule sur B pendant l'import (cf. FP.importScope).
-  if (!soc) { try { soc = (FP.importScope && FP.importScope.effective && FP.importScope.effective()) || (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { soc = 'PXP'; } }
-  if (soc === '__all__') soc = 'PXP';   // CEO en vue « toutes sociétés » : rangé chez PXP (sa société)
+  soc = soc || FP.activeSociete();
+  if (!soc) throw new Error('Aucune société n\'est ouverte : le fichier n\'a pas été enregistré.');
   return 'societes/' + FP.storageSlug(soc);
 };
 
@@ -21939,8 +21654,8 @@ FP.SCAN_PROMPT = [
   "En cas de doute entre entretien et reparation : operation planifiee/kilometrique/pneus -> entretien ; depannage/remplacement d une piece tombee en panne -> reparation. Choisis TOUJOURS un type ; si vraiment indeterminable, mets 'autre' (jamais null pour une facture).",
   "AMENDE / AVIS DE CONTRAVENTION / PV - repere precisement :",
   "- numeroAvis : le numero de l avis, libelle 'Numero de l avis de contravention', en general EN HAUT A GAUCHE, ~10 chiffres. Recopie CHAQUE chiffre exactement (ne confonds pas 3 et 8, 0 et 6, 1 et 7).",
-  "- CAS PARTICULIER FPS (Forfait de Post-Stationnement = 'Avis de paiement / Forfait de post-stationnement (FPS)', amende de stationnement) : le numero est sur la ligne 'Numero de l avis de paiement' sous la forme [longue reference 14 chiffres en bloc] [numero d avis en cases groupees NN N NNN NNN NNN] [Cle 2 chiffres]. Ex : '21590350100017  26 1 163 072 245  Cle 37'. Pour numeroAvis, prends le bloc en cases groupees SUIVI de la Cle, en CONSERVANT LES ESPACES tels quels -> '26 1 163 072 245 37' (mais SANS le long prefixe '21590350100017'). Mets aussi la Cle seule ('37') dans le champ cle. Pour un FPS : motif = 'Stationnement', points = 0 (un FPS ne retire jamais de point), et montant = 'Le montant du FPS du est egal a : XX euros'.",
-  "- CAS FPS — numeroTelepaiement : un FPS N A PAS de 'n° de telepaiement' separe commencant par 333. Le numero pour PAYER (sur stationnement.gouv.fr) = la ligne 'Numero de l avis de paiement' ENTIERE = le long prefixe 14 chiffres SUIVI du bloc en cases groupees (12 chiffres), soit 26 chiffres AU TOTAL, chiffres COLLES sans espaces. Ex pour '21590350100017  26 1 163 072 245  Cle 37' -> numeroTelepaiement = '21590350100017261163072245'. LIS le prefixe 14 chiffres chiffre par chiffre (il apparait 2 fois : dans la case en haut ET en bas de l avis, verifie qu ils concordent). NE prends JAMAIS un code-barres ni la longue reference verticale sur le bord : UNIQUEMENT la ligne 'Numero de l avis de paiement'.",
+  "- CAS PARTICULIER FPS (Forfait de Post-Stationnement = 'Avis de paiement / Forfait de post-stationnement (FPS)', amende de stationnement) : le numero est sur la ligne 'Numero de l avis de paiement' sous la forme [longue reference 14 chiffres en bloc] [numero d avis en cases groupees NN N NNN NNN NNN] [Cle 2 chiffres]. Ex : '21590350100017  26 1 000 000 245  Cle 37'. Pour numeroAvis, prends le bloc en cases groupees SUIVI de la Cle, en CONSERVANT LES ESPACES tels quels -> '26 1 000 000 245 37' (mais SANS le long prefixe '21590350100017'). Mets aussi la Cle seule ('37') dans le champ cle. Pour un FPS : motif = 'Stationnement', points = 0 (un FPS ne retire jamais de point), et montant = 'Le montant du FPS du est egal a : XX euros'.",
+  "- CAS FPS — numeroTelepaiement : un FPS N A PAS de 'n° de telepaiement' separe commencant par 333. Le numero pour PAYER (sur stationnement.gouv.fr) = la ligne 'Numero de l avis de paiement' ENTIERE = le long prefixe 14 chiffres SUIVI du bloc en cases groupees (12 chiffres), soit 26 chiffres AU TOTAL, chiffres COLLES sans espaces. Ex pour '21590350100017  26 1 000 000 245  Cle 37' -> numeroTelepaiement = '21590350100017261163072245'. LIS le prefixe 14 chiffres chiffre par chiffre (il apparait 2 fois : dans la case en haut ET en bas de l avis, verifie qu ils concordent). NE prends JAMAIS un code-barres ni la longue reference verticale sur le bord : UNIQUEMENT la ligne 'Numero de l avis de paiement'.",
   "- motif : nature de l infraction (ex Exces de vitesse, Stationnement, Feu rouge, Telephone au volant, Ceinture).",
   "- points : nombre de points que l infraction RETIRE selon le BAREME LEGAL du code de la route (c est le nombre de points perdus par le CONDUCTEUR responsable). C est une propriete de l INFRACTION, PAS une question de savoir qui paie. ⚠️ NE renvoie PAS 0 a cause des mentions legales d un avis adresse a une SOCIETE / personne morale du type 'seul le paiement par le conducteur permet le retrait des points' ou 'vous devez designer le conducteur' : ces phrases disent seulement QUI perdra les points (le conducteur designe), PAS que l infraction ne retire aucun point. Bareme : exces de vitesse selon le depassement de la vitesse RETENUE (retenue moins limite autorisee) : <20 km/h=1, 20 a 29=2, 30 a 39=3, 40 a 49=4, >=50=6 ; telephone tenu en main=3 ; feu rouge=4 ; stop=4 ; refus de priorite=4 ; ceinture=3 ; distance de securite=3 ; sens interdit=4 ; stationnement / voie de bus / arret = 0. Renvoie 0 UNIQUEMENT si l avis ecrit NOIR SUR BLANC 'cette infraction n entraine pas de retrait de point' (cas rare). Pour un exces de vitesse, renseigne AUSSI vitesseRetenue et vitesseLimite (ci-dessous) : le calcul fait foi. En dernier recours seulement, null.",
   "- vitesseRetenue : la VITESSE RETENUE apres marge technique, souvent ecrite 'la vitesse retenue est de : XX km/h' EN BAS de la description. C est ELLE qui compte, PAS la vitesse mesuree par le radar. vitesseLimite : la vitesse maximale autorisee. Ex : radar 96 km/h, 'vitesse retenue est de 91 km/h', limite 90 -> vitesseRetenue 91, vitesseLimite 90. Nombres sans 'km/h'.",
@@ -21949,7 +21664,7 @@ FP.SCAN_PROMPT = [
   "- dateLimiteMinore : date limite pour payer au tarif MINORE. dateLimiteForfaitaire : date limite du tarif FORFAITAIRE (au-dela = majore). Format AAAA-MM-JJ, null si absentes (souvent au dos / sur la notice de paiement).",
   "- montantTTC : le montant A PAYER = le MINORE s il existe, sinon le FORFAITAIRE. NE mets JAMAIS le montant MAJORE dans montantTTC : le majore ne s applique que si les dates limites sont DEPASSEES, et c est l APPLICATION (qui connait la date du jour) qui le determinera, PAS toi. En cas de doute, prends le plus petit des montants, JAMAIS le plus gros. C est un PETIT montant (11 a 1500 euros). NE prends JAMAIS comme montant un numero d avis, de telepaiement, de telephone, une reference, un code, une annee ou un code postal.",
   "- vehiculeImmat : la plaque.",
-  "- numeroTelepaiement (AVIS DE CONTRAVENTION ANTAI uniquement — pour un FPS applique la regle FPS ci-dessus, pas celle-ci) : le numero de telepaiement pour payer en ligne. Sur un avis/notice ANTAI il apparait SOUVENT DEUX FOIS et A L'IDENTIQUE : (1) dans le bloc 'Paiement par carte bancaire avec le n° de telepaiement suivant' (case a case), et (2) sur le coupon 'CARTE DE PAIEMENT' en bas, sous 'N° de Telepaiement'. LIS LES DEUX et VERIFIE qu'ils sont IDENTIQUES, chiffre par chiffre : s'ils different, RELIS attentivement (tu as sans doute lache un chiffre). C'est en general 14 chiffres, presentes en groupes 4-4-4-2 (ex '3336 6005 2814 91'). COMPTE les chiffres et n'en OUBLIE AUCUN (erreur frequente : sauter un chiffre au milieu). Donne UNIQUEMENT les chiffres, sans espaces. Ne le CONFONDS PAS avec le numero d'avis de contravention (en haut a gauche, ~10 chiffres) ni avec la longue reference code-barres du bas.",
+  "- numeroTelepaiement (AVIS DE CONTRAVENTION ANTAI uniquement — pour un FPS applique la regle FPS ci-dessus, pas celle-ci) : le numero de telepaiement pour payer en ligne. Sur un avis/notice ANTAI il apparait SOUVENT DEUX FOIS et A L'IDENTIQUE : (1) dans le bloc 'Paiement par carte bancaire avec le n° de telepaiement suivant' (case a case), et (2) sur le coupon 'CARTE DE PAIEMENT' en bas, sous 'N° de Telepaiement'. LIS LES DEUX et VERIFIE qu'ils sont IDENTIQUES, chiffre par chiffre : s'ils different, RELIS attentivement (tu as sans doute lache un chiffre). C'est en general 14 chiffres, presentes en groupes 4-4-4-2 (ex '3330 0000 0004 91'). COMPTE les chiffres et n'en OUBLIE AUCUN (erreur frequente : sauter un chiffre au milieu). Donne UNIQUEMENT les chiffres, sans espaces. Ne le CONFONDS PAS avec le numero d'avis de contravention (en haut a gauche, ~10 chiffres) ni avec la longue reference code-barres du bas.",
   "- cle : la 'Cle' (de telepaiement) associee, EXACTEMENT 2 chiffres, juste a cote (case 'Cle') du numero de telepaiement, presente elle aussi aux DEUX endroits (bloc paiement + coupon) : verifie qu'elle est identique aux deux.",
   "CONTROLE TECHNIQUE (proces-verbal de controle technique automobile) :",
   "- controleTechniqueProchain : la date du PROCHAIN controle technique / fin de validite (souvent 'Prochain controle technique avant le JJ/MM/AAAA', 'visite a effectuer avant le', 'valable jusqu au'). Format AAAA-MM-JJ. C est une date FUTURE.",
@@ -22207,7 +21922,7 @@ FP.scanIA = async function (file, docType, promptOverride, opts) {
     // Société de DESTINATION (plafond IA par société) : société FIGÉE d'un import en cours (FP.importScope),
     // sinon société active. Le serveur ne l'honore que pour un CEO ; un gestionnaire compte dans la sienne.
     let destSoc = '';
-    try { destSoc = (FP.importScope && FP.importScope.effective && FP.importScope.effective()) || (FP.activeSociete && FP.activeSociete()) || ''; } catch (e) {}
+    try { destSoc = FP.activeSociete(); } catch (e) {}
     const payload = { fileBase64: b64, mediaType, docType: docType || 'facture', prompt: promptStr, societe: destSoc };
     // Jetons de sortie : défaut RELEVÉ à 2048 (le repli serveur était 1024 → un JSON un peu long,
     // ou un modèle qui ajoute du texte, était TRONQUÉ → JSON invalide → « lecture impossible »).
@@ -22456,8 +22171,7 @@ FP.aiContext = function (data) {
   data = data || (window.FP_DATA || {});
   const euro = (n) => (FP.euro ? FP.euro(n) : (Math.round(Number(n) || 0) + ' €'));
   const lines = [];
-  let soc = 'PXP';
-  try { soc = localStorage.getItem('fp_societe') || 'PXP'; if (soc === '__all__') soc = 'Toutes sociétés'; } catch (e) {}
+  const soc = FP.activeSociete();
   const now = new Date();
   const ym = FP.ymLocal(now);
   lines.push('SOCIÉTÉ : ' + soc);
@@ -22701,50 +22415,30 @@ FP.uploadScan = async function (file, folder, opts) {
   return (data && data.publicUrl) || null;
 };
 
-// === Sauvegarde complète : exporte TOUTES les données en un fichier JSON (anti-perte) ===
-// Récupère chaque table en direct (l'admin voit tout via la RLS) + les réglages, et télécharge
-// un fichier daté. À garder précieusement (Drive, disque…). Réimportable si besoin.
-FP.exportBackup = async function () {
-  // ⚠️ Sauvegarde complète RÉSERVÉE AU CEO (consigne explicite) — verrou côté fonction,
-  // en plus du masquage de l'interface. Personne d'autre ne peut sauvegarder les données.
-  if (!(FP.isCEO && FP.isCEO())) { alert('La sauvegarde complète est réservée au CEO.'); return; }
-  if (!(FP.supabase && FP.db)) { alert('Connexion requise pour exporter.'); return; }
-  // Toutes les tables de données (RLS → seules les lignes de ta/tes société(s) sont renvoyées).
-  // total_conso_tx = détail daté des consommations (indispensable à une VRAIE sauvegarde complète).
-  const tables = ['vehicules', 'amendes', 'factures', 'conducteurs', 'documents', 'emprunts', 'total_conso', 'total_conso_tx', 'ulys_conso', 'app_settings'];
-  const out = { app: 'Parc Pilot', type: 'sauvegarde-complete', exportedAt: new Date().toISOString(), counts: {} };
-  // ⚠️ ANTI-PERTE (audit V2027 — P0) : une sauvegarde PARTIELLE ne doit JAMAIS passer pour complète.
-  // Avant, une table en erreur renvoyait [] EN SILENCE (faux filet), et au-delà de 1000 lignes une table
-  // était SILENCIEUSEMENT tronquée (pas de pagination). On PAGINE (helper canonique FP.selectAllPaged
-  // qui boucle par pages de 1000) ET on PROPAGE l'erreur ; toute table en échec est signalée au CEO.
-  const errs = [];
-  for (const t of tables) {
-    try {
-      const r = (FP.selectAllPaged
-        ? await FP.selectAllPaged(t, null, null)       // paginé + { data, error }
-        : await FP.supabase.from(t).select('*'));
-      if (r && r.error) errs.push(t + ' : ' + ((r.error && r.error.message) || r.error));
-      out[t] = (r && r.data) || [];
-      out.counts[t] = out[t].length;
-    } catch (e) { errs.push(t + ' : ' + ((e && (e.message || e)) || 'erreur')); out[t] = []; out.counts[t] = 0; }
-  }
-  try { out.reglages = FP.settings.get(); } catch (e) { errs.push('reglages : ' + ((e && (e.message || e)) || 'erreur')); }
+// === Sauvegarde complète en un fichier JSON (CEO) ===
+// Sans option : TOUTES les sociétés (fichier à garder pour soi, son nom le dit). `{ societe }` : la société ouverte
+// seulement — c'est ce fichier-là qu'on peut remettre à un client. Une table illisible n'est jamais passée sous silence.
+FP.exportBackup = async function (opts) {
+  if (!FP.isSuperAdmin()) { FP.alert('La sauvegarde complète est réservée au CEO.'); return null; }
+  const seule = !!(opts && opts.societe), soc = FP.activeSociete();
+  if (seule && !soc) return null;
+  const tables = ['vehicules', 'amendes', 'factures', 'conducteurs', 'documents', 'emprunts', 'interventions', 'total_conso', 'total_conso_tx', 'ulys_conso', 'gmail_a_verifier',
+    'driver_absences', 'vehicle_assignments', 'lease_contracts', 'lease_overrides', 'settings_items'];
+  const out = { app: 'Parc Pilot', type: 'sauvegarde-complete', perimetre: seule ? soc : 'toutes les sociétés', exportedAt: new Date().toISOString(), counts: {} };
+  const errs = [], lire = async (t, f) => {
+    try { const r = await FP.selectAllPaged(t, f, null, null, { toutes: !seule }); if (r.error) throw r.error; out[t] = r.data; }
+    catch (e) { errs.push(t + ' : ' + ((e && e.message) || e)); out[t] = []; }
+    out.counts[t] = out[t].length;
+  };
+  await Promise.all(tables.map(t => lire(t)).concat(lire('app_settings', seule ? q => q.eq('id', soc) : null)));
+  if (seule) out.app_settings.forEach(l => { if (l.data) { delete l.data.societes; delete l.data.societesDeleted; } });   // jamais le nom des autres clients
   if (errs.length) {
-    // Sauvegarde incomplète : on PRÉVIENT, on marque le fichier « INCOMPLET » et on demande confirmation.
     out.incomplete = true; out.errors = errs;
-    const liste = errs.join('\n');
-    let go = true;
-    try {
-      if (FP.confirm) go = await FP.confirm('⚠️ Sauvegarde INCOMPLÈTE — ' + errs.length + ' table(s) n\'ont pas pu être lues :\n\n' + liste + '\n\nTélécharger quand même le fichier partiel (il sera marqué « INCOMPLET ») ?');
-      else { alert('⚠️ Sauvegarde incomplète :\n' + liste); }
-    } catch (e) {}
-    if (!go) { try { if (FP.notifyError) FP.notifyError('Sauvegarde annulée (incomplète).'); } catch (e) {} return null; }
-    try { if (FP.notifyError) FP.notifyError('⚠️ Sauvegarde téléchargée mais INCOMPLÈTE (' + errs.length + ' table(s) en erreur).'); } catch (e) {}
+    if (!await FP.confirm('⚠️ Sauvegarde INCOMPLÈTE : ' + errs.length + ' liste(s) n\'ont pas pu être lues.\n\n' + errs.join('\n') + '\n\nTélécharger quand même ce qui a été lu (le fichier sera marqué « INCOMPLET ») ?', { okText: 'Télécharger', danger: false })) return null;
   }
-  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `parc-pilot-sauvegarde${out.incomplete ? '-INCOMPLET' : ''}-${new Date().toISOString().slice(0, 10)}.json`;
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+  a.download = 'parc-pilot-sauvegarde-' + (seule ? FP.storageSlug(soc) : 'toutes-societes') + (out.incomplete ? '-INCOMPLET' : '') + '-' + out.exportedAt.slice(0, 10) + '.json';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   return out;
@@ -22923,7 +22617,7 @@ FP.openPdf = function (ref, emptyMsg) {
 };
 
 // ═══ NOMMAGE AUTOMATIQUE DES DOCUMENTS TÉLÉCHARGÉS — SOURCE UNIQUE ════════════════════════════════════
-// But : un document téléchargé depuis Parc Pilot reçoit un nom clair (ex. « CARTE GRISE HB-733-DE.pdf »),
+// But : un document téléchargé depuis Parc Pilot reçoit un nom clair (ex. « CARTE GRISE ZT-627-KF.pdf »),
 // construit à partir du TYPE + des métadonnées DÉJÀ connues (jamais inventées). On NE renomme PAS les
 // fichiers du stockage ni les URLs : on impose seulement le nom AU MOMENT du téléchargement (attribut
 // `download`). L'aperçu (openScan/openPdf) n'est pas modifié.
@@ -23842,7 +23536,7 @@ FP.edl = {
         if (smode === 'integree' && data.to && FP.db && FP.db.insert) {
           try {
             const token = FP.secureToken('sig-');   // jeton CSPRNG non devinable (isolation inter-société)
-            let soc = 'PXP'; try { soc = (FP.activeSociete ? FP.activeSociete() : 'PXP') || 'PXP'; } catch (e) {} if (soc === '__all__') soc = 'PXP';
+            const soc = FP.activeSociete();
             const base = FP.edl.SIGN_BASE || 'https://parc-pilot.fr/signer.html';
             // Logo de la société dans l'e-mail : on l'HÉBERGE (upload + cache par société) car les clients
             // mail (Gmail…) ne rendent pas les data: URI. Chaque société a ainsi SON propre logo, jamais codé
@@ -24263,7 +23957,7 @@ FP.edlSign = {
   // ⚠️ Le marqueur « signatures vues » est un état PAR APPAREIL (comme l'onglet ouvert) → localStorage
   // UNIQUEMENT, JAMAIS FP.settings (qui se synchronise). Écrire dans FP.settings au chargement pouvait
   // écraser les réglages partagés d'un poste au cache incomplet — régression corrigée (ne pas refaire).
-  _seenKey() { let soc = 'PXP'; try { soc = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {} return 'fp_edlseen_' + soc; },
+  _seenKey() { return 'fp_edlseen_' + FP.activeSociete(); },
   _readSeen() { try { const v = JSON.parse(localStorage.getItem(this._seenKey()) || 'null'); return (v && typeof v === 'object') ? v : null; } catch (e) { return null; } },
   _writeSeen(m) { try { localStorage.setItem(this._seenKey(), JSON.stringify(m || {})); } catch (e) {} },
   async load() {
@@ -24282,7 +23976,7 @@ FP.edlSign = {
         })
         .filter(x => x.manque.length);   // il reste au moins un signataire à signer
       // ⚠️ DÉDOUBLONNAGE : un même état des lieux (même véhicule + sens + date) renvoyé plusieurs fois pour
-      // signature créait AUTANT de lignes → l'alerte affichait 9× « HB-733-DE ». On regroupe en UNE ligne,
+      // signature créait AUTANT de lignes → l'alerte affichait 9× « ZT-627-KF ». On regroupe en UNE ligne,
       // en gardant TOUS les tokens (`tokens`) pour pouvoir tout annuler d'un coup (cf. cancel).
       const _byEdl = {};
       _rawPending.forEach(p => {
@@ -24430,16 +24124,14 @@ FP.offreAchat = {
   _submissions: null,   // demandes REMPLIES (statut ≠ 'lien')
   _unseen: 0,           // nouvelles demandes non vues sur CET appareil (→ pastille)
   _tokenCache: {},      // vehId → token (cache de session, évite de recréer un lien)
-  _seenKey() { let soc = 'PXP'; try { soc = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {} return 'fp_offreseen_' + soc; },
+  _seenKey() { return 'fp_offreseen_' + FP.activeSociete(); },
   _readSeen() { try { const v = JSON.parse(localStorage.getItem(this._seenKey()) || 'null'); return (v && typeof v === 'object') ? v : {}; } catch (e) { return {}; } },
   _writeSeen(m) { try { localStorage.setItem(this._seenKey(), JSON.stringify(m || {})); } catch (e) {} },
   // Lien public du formulaire acheteur pour un véhicule (réutilise la ligne 'lien' si elle existe, sinon la crée).
   async linkFor(veh) {
     if (!veh || !veh.id) return '';
     if (this._tokenCache[veh.id]) return this.BASE + '?t=' + encodeURIComponent(this._tokenCache[veh.id]);
-    // Société du véhicule (jamais '__all__' : en vue CEO « toutes sociétés », on prend la société du véhicule)
-    // → sinon la demande serait rangée sous PXP par défaut et invisible pour la vraie société de l'acheteur.
-    const soc = (function () { let s = String(veh.societe || '').trim(); if (!s) { try { s = (FP.activeSociete && FP.activeSociete()) || ''; } catch (e) {} } return (s && s !== '__all__') ? s : ''; })();
+    const soc = FP.activeSociete();
     const prix = (veh.prixVente || (FP.valeurRevente ? FP.valeurRevente(veh) : null)) || null;
     let token = '', existing = null;
     try {
@@ -24528,8 +24220,6 @@ FP.offreAchat = {
         acheteur: acheteur || {}, notes: note || '', statut: 'recu',
         receivedAt: new Date().toISOString(),
       };
-      // Société du véhicule (jamais '__all__') → la demande manuelle est rangée dans la bonne société.
-      try { let s = String((veh && veh.societe) || '').trim(); if (!s) s = (FP.activeSociete && FP.activeSociete()) || ''; if (s && s !== '__all__') rec.societe = s; } catch (e) {}
       const res = await FP.db.insert('offres_achat', rec);
       await this.load();
       return { error: (res && res.error) || null };
@@ -24561,7 +24251,7 @@ FP.reservations = {
   _rows: null,       // toutes les lignes (non supprimées) de la société
   _pending: null,    // demandes à traiter (statut 'en_attente')
   _unseen: 0,        // nouvelles demandes non vues sur CET appareil (→ pastille)
-  _soc() { try { let s = (FP.settings && FP.settings._soc) ? FP.settings._soc() : ((FP.activeSociete && FP.activeSociete()) || 'PXP'); return (s === '__all__') ? 'PXP' : s; } catch (e) { return 'PXP'; } },
+  _soc() { return FP.activeSociete(); },
   _seenKey() { return 'fp_resaseen_' + this._soc(); },
   _readSeen() { try { const v = JSON.parse(localStorage.getItem(this._seenKey()) || 'null'); return (v && typeof v === 'object') ? v : {}; } catch (e) { return {}; } },
   _writeSeen(m) { try { localStorage.setItem(this._seenKey(), JSON.stringify(m || {})); } catch (e) {} },
@@ -24571,7 +24261,7 @@ FP.reservations = {
   link() { const t = this.token(); return t ? (this.BASE + '?t=' + encodeURIComponent(t)) : ''; },
   async ensureToken() {
     let t = this.token();
-    if (t) return t;
+    if (t || !FP.baseLue()) return t;                     // base pas encore lue : un lien existe peut-être déjà
     t = FP.secureToken('res-');
     try { const s = FP.settings.get(); s.reservationToken = t; await FP.settings.save(s); } catch (e) { return ''; }
     return t;
@@ -24649,7 +24339,7 @@ FP.reservations = {
     try {
       if (!(FP.sendEmail && row && row.demandeurEmail)) return;
       let nomSoc = '', logo = '';
-      try { const s = FP.settings.get(); nomSoc = (s.societe && s.societe.nom) || ''; logo = (s.profil && s.profil.logoUrl) || ''; } catch (e) {}
+      try { const s = FP.settings.get(); nomSoc = FP.nomSociete(); logo = (s.profil && s.profil.logoUrl) || ''; } catch (e) {}
       const esc = FP.esc || (x => String(x == null ? '' : x));
       const vehLbl = this._vehLbl(row);
       const per = this._period(row);
@@ -25175,7 +24865,7 @@ FP.ulys = {
   },
   // Enregistrements prêts pour la base — MÊMES ids/formats que l'import de la page Factures.
   factureRecord(p, prev){ return { id:'ULYS-'+p.numero, date:p.date||null, vehiculeImmat:(prev && prev.vehiculeImmat) || null, fournisseur:'Ulys', numeroFacture:p.numero, description:'Péages Ulys — '+this.moisLabel(p.mois), type:'peage', montantHT:p.ht, montantTVA:p.tva, montantTTC:p.ttc }; },
-  consoRecord(c, societe){ return { id:'ULYSC-'+c.mois+'-'+this.slug(c.conducteur), mois:c.mois, conducteur:c.conducteur, nbTrajets:c.nb, km:c.km, totalTtc:c.ttc, numeroFacture:c.numero, societe: societe||'PXP' }; },
+  consoRecord(c, societe){ return { id:'ULYSC-'+c.mois+'-'+this.slug(c.conducteur), mois:c.mois, conducteur:c.conducteur, nbTrajets:c.nb, km:c.km, totalTtc:c.ttc, numeroFacture:c.numero, societe: societe||FP.activeSociete() }; },
   // Détection d'un relevé Ulys à partir du texte extrait (couche texte propre, péage VINCI/ASF).
   detect(t){ const s = String(t||''); return /\bULYS\b/i.test(s) && (/Badge\s*n[°ºo]/i.test(s) || /NET\s*A\s*PAYER\s*TTC/i.test(s) || /R[ée]partition\s+TVA/i.test(s)); },
   // Adaptateur au format prestataire ({facture, tx}) → branché sur FP.presta pour l'import Contrôle / mail.
@@ -25675,67 +25365,42 @@ FP.detectDoc = function (rawText, vehicules) {
 // =====================================================================
 // === Journal des modifications (qui / quoi / quand) ===================
 // =====================================================================
-// Enregistre chaque écriture en base (ajout / modification / suppression)
-// avec l'utilisateur connecté et l'horodatage. Stocké en localStorage.
+// Enregistre chaque écriture en base (ajout / modification / suppression) avec l'utilisateur connecté et l'horodatage.
+// Rangé dans la base (table audit_log), par société ; rien n'est gardé dans le navigateur.
 FP.audit = {
-  KEY: 'auto_flotte_audit_log',
-  TABLE: 'audit_log',      // historique PARTAGÉ (Supabase) — cf. supabase/audit-log.sql
+  TABLE: 'audit_log',
   MAX: 800,
-  _remote: null,           // cache mémoire de l'historique partagé (null = pas encore chargé)
+  _lignes: [],             // journal de la société ouverte : lu dans la base, puis complété par les actions de cette page
   TABLE_LABEL: { vehicules: 'Véhicule', amendes: 'Amende', factures: 'Facture', conducteurs: 'Conducteur', emprunts: 'Emprunt', documents: 'Document' },
-  get() { try { return JSON.parse(localStorage.getItem(this.KEY) || '[]'); } catch (e) { return []; } },
-  // Source AFFICHÉE : l'historique partagé s'il est chargé, sinon le cache local (hors-ligne).
-  list() { return Array.isArray(this._remote) ? this._remote : this.get(); },
-  _save(arr) { try { localStorage.setItem(this.KEY, JSON.stringify(arr.slice(0, this.MAX))); } catch (e) {} },
+  list() { return this._lignes; },
   log(entry) {
-    const full = { ts: new Date().toISOString(), user: FP._userEmail || (function () { try { return localStorage.getItem('auto_flotte_last_user'); } catch (e) { return null; } })() || 'inconnu', ...entry };
-    const arr = this.get(); arr.unshift(full); this._save(arr);
-    if (Array.isArray(this._remote)) this._remote.unshift(full);
+    const societe = FP.activeSociete(); if (!societe) return;
+    const l = { ts: new Date().toISOString(), user: FP._userEmail || FP.userEmail || 'inconnu', ...entry, societe };
+    this._lignes = [l, ...this._lignes].slice(0, this.MAX);
     try { document.dispatchEvent(new CustomEvent('fp:audit')); } catch (e) {}
-    this._remoteInsert(full); // fire-and-forget → historique partagé entre tous les postes
-  },
-  // Écriture dans Supabase EN DIRECT (client brut, PAS via FP.db pour éviter de se journaliser soi-même).
-  _remoteInsert(full) {
+    // Client brut, PAS FP.db : le journal ne doit pas se journaliser lui-même. Sans effet sur l'action si ça échoue.
     try {
-      if (!(FP.supabase && FP.supabase.from)) return;
-      let soc = (FP.activeSociete ? FP.activeSociete() : 'PXP') || 'PXP';
-      if (soc === '__all__') soc = 'PXP';
-      FP.supabase.from(this.TABLE).insert({
-        user_email: full.user || null,
-        action: full.action || null,
-        entity: full.table || null,
-        rec_id: (full.id != null && full.id !== '') ? String(full.id) : null,
-        label: full.label || null,
-        champs: full.champs || null,
-        societe: soc,
-      }).then(function () {}, function () {}); // silencieux : le local reste la source de secours
+      if (FP.supabase && FP.supabase.from) FP.supabase.from(this.TABLE).insert({
+        user_email: l.user, action: l.action || null, entity: l.table || null,
+        rec_id: (l.id != null && l.id !== '') ? String(l.id) : null, label: l.label || null, champs: l.champs || null, societe,
+      }).then(function () {}, function () {});
     } catch (e) {}
   },
-  // Charge l'historique partagé (filtré par la RLS selon la société) → alimente l'affichage.
   async loadRemote(limit) {
     try {
-      if (!(FP.supabase && FP.supabase.from)) return this.get();
-      const { data, error } = await FP.supabase.from(this.TABLE).select('*').order('ts', { ascending: false }).limit(limit || this.MAX);
-      if (error || !Array.isArray(data)) return this.get();
-      // Isolation : la RLS renvoie tout au CEO ; sur une société PRÉCISE on filtre côté client
-      // (NULL société = PXP, comme partout) → l'historique n'affiche que la société consultée.
-      let rows = data;
-      try { const soc = FP.activeSociete ? FP.activeSociete() : null; if (soc && soc !== '__all__') { const s = String(soc).toLowerCase(); rows = data.filter(r => (r.societe ? String(r.societe).toLowerCase() : 'pxp') === s); } } catch (e) {}
-      this._remote = rows.map(r => ({ ts: r.ts, user: r.user_email, action: r.action, table: r.entity, id: r.rec_id, label: r.label, champs: r.champs, societe: r.societe }));
+      if (!(FP.supabase && FP.supabase.from) || !FP.activeSociete()) return this._lignes;
+      const { data, error } = await FP.deLaSociete(FP.supabase.from(this.TABLE).select('*')).order('ts', { ascending: false }).limit(limit || this.MAX);
+      if (error || !Array.isArray(data)) return this._lignes;
+      this._lignes = data.map(r => ({ ts: r.ts, user: r.user_email, action: r.action, table: r.entity, id: r.rec_id, label: r.label, champs: r.champs, societe: r.societe }));
       try { document.dispatchEvent(new CustomEvent('fp:audit')); } catch (e) {}
-      return this._remote;
-    } catch (e) { return this.get(); }
-  },
-  async clear() {
-    try { localStorage.removeItem(this.KEY); } catch (e) {}
-    // Efface aussi l'historique partagé de la société active (la RLS n'autorise que les admins/CEO).
-    try {
-      if (FP.supabase && FP.supabase.from) {
-        const soc = (FP.activeSociete ? FP.activeSociete() : 'PXP');
-        if (soc && soc !== '__all__') await FP.supabase.from(this.TABLE).delete().eq('societe', soc);
-      }
     } catch (e) {}
-    if (Array.isArray(this._remote)) this._remote = [];
+    return this._lignes;
+  },
+  // Efface le journal de la société ouverte (la base n'y autorise que les administrateurs).
+  async clear() {
+    if (!FP.activeSociete()) return;
+    try { const r = await FP.deLaSociete(FP.supabase.from(this.TABLE).delete()); if (r.error) throw r.error; } catch (e) { if (FP.notifyError) FP.notifyError('Le journal n\'a pas pu être effacé.'); return; }
+    this._lignes = [];
     try { document.dispatchEvent(new CustomEvent('fp:audit')); } catch (e) {}
   },
   _describeRow(table, row) {
@@ -25930,170 +25595,152 @@ FP.startNavEdit = (aEl) => {
   input.addEventListener('mousedown', (e) => e.stopPropagation());
 };
 
-// === Overrides véhicule (modifications utilisateur persistées en localStorage) ===
-FP.VEH_OVERRIDES_KEY = 'auto_flotte_vehicle_overrides';
-FP.getVehicleOverrides = () => {
-  try { return JSON.parse(localStorage.getItem(FP.VEH_OVERRIDES_KEY) || '{}'); }
-  catch { return {}; }
-};
-FP.saveVehicleOverride = (vehId, updates) => {
+// Anciennes corrections de véhicules gardées dans le navigateur en attendant la base (avant la file durable
+// FP.persist, qui fait aujourd'hui ce travail pour tout) : renvoyées une fois, puis oubliées. PXP était la seule société.
+FP.quandBaseLue(() => {
+  const k = 'auto_flotte_vehicle_overrides';
   try {
-    const all = FP.getVehicleOverrides();
-    all[vehId] = { ...(all[vehId] || {}), ...updates };
-    localStorage.setItem(FP.VEH_OVERRIDES_KEY, JSON.stringify(all));
-  } catch (e) { console.warn('Save override failed', e); }
-};
-FP.clearVehicleOverrides = () => {
-  localStorage.removeItem(FP.VEH_OVERRIDES_KEY);
-};
-// Retire un champ (ou tout le véhicule) de l'override local — utilisé quand la base
-// Supabase a bien enregistré la valeur (la base devient la source de vérité, partagée).
-FP.removeVehicleOverride = (vehId, field) => {
-  try {
-    const all = FP.getVehicleOverrides();
-    if (!all[vehId]) return;
-    if (field == null) { delete all[vehId]; }
-    else { delete all[vehId][field]; if (!Object.keys(all[vehId]).length) delete all[vehId]; }
-    localStorage.setItem(FP.VEH_OVERRIDES_KEY, JSON.stringify(all));
+    if (FP.activeSociete() !== 'PXP' || !localStorage.getItem(k)) return;
+    const l = JSON.parse(localStorage.getItem(k)) || {};
+    (window.FP_DATA.vehicules || []).forEach(v => { if (l[v.id] && Object.keys(l[v.id]).length) { Object.assign(v, l[v.id]); FP.persist.update('vehicules', v.id, l[v.id]); } });
+    localStorage.removeItem(k);
   } catch (e) {}
-};
-// Applique les overrides sauvegardés sur FP_DATA.vehicules (à appeler au chargement de la page)
-FP.loadVehicleOverrides = () => {
-  if (!window.FP_DATA || !window.FP_DATA.vehicules) return;
-  const overrides = FP.getVehicleOverrides();
-  window.FP_DATA.vehicules.forEach(v => {
-    if (overrides[v.id]) Object.assign(v, overrides[v.id]);
-  });
-  if (FP.normalizeVehicleNames) FP.normalizeVehicleNames();
-};
-// Applique les modifs locales dès le 1er affichage (avant le chargement Supabase),
-// pour que toute modif se voie immédiatement sur toutes les pages.
-try { FP.loadVehicleOverrides(); } catch (e) {}
-
-// Synchro automatique : pousse vers Supabase les modifs restées en local (hors-ligne
-// ou faites avant l'ajout d'une colonne), champ par champ, puis nettoie l'override.
-// Aucune action de l'utilisateur requise — fonctionne sur 2 PC sans bouton.
-FP.autoSyncOverrides = async () => {
-  if (!(FP.db && FP.supabase)) return;
-  let all = {};
-  try { all = FP.getVehicleOverrides() || {}; } catch (e) { return; }
-  let rejets = 0; // écritures REFUSÉES par le serveur (≠ hors-ligne) : à signaler, sinon perte silencieuse (règle ③)
-  for (const id of Object.keys(all)) {
-    const fields = all[id] || {};
-    for (const [k, val] of Object.entries(fields)) {
-      try {
-        const res = await FP.db.update('vehicules', id, { [k]: val });
-        if (!(res && res.error)) FP.removeVehicleOverride(id, k); // synchronisé → la base fait foi
-        else if (!/column|colonne|does not exist|schema cache|PGRST204/i.test(String(res.error.message || res.error))) rejets++; // vrai refus serveur (pas colonne absente)
-      } catch (e) { /* hors-ligne : on garde en local, réessai au prochain fp:data-ready */ }
-    }
-  }
-  if (rejets > 0 && FP.notifyError) FP.notifyError('Des modifications locales de véhicule n\'ont pas pu être enregistrées sur le serveur — réessaie ou préviens le support.');
-};
-document.addEventListener('fp:data-ready', (e) => {
-  if (e.detail && e.detail.source === 'supabase') FP.autoSyncOverrides();
 });
 
-// === Historique Undo/Redo ===
-// Snapshote l'état complet (settings + overrides + vehicules in-memory) avant chaque mutation.
+// === Annuler / Rétablir (Ctrl+Z, Ctrl+Y) ===
+// Une photo est prise AVANT chaque action (commit) ; l'action est finie au geste suivant, et on n'en garde que ce qu'ELLE a changé (réglages,
+// véhicules, amendes), avant et après. Annuler = remettre ces valeurs-là, et seulement si elles n'ont pas changé depuis : une note, un congé ou un
+// contrat saisi ensuite — ici, dans un autre onglet, sur un autre appareil — n'est jamais défait. Couvert par tests/annuler.spec.js.
 FP.history = {
   past: [],
   future: [],
   capacity: 30,
-  renderAll: () => {}, // callback à définir par chaque page utilisant l'historique
-
-  snapshot() {
-    const fpData = {};
-    if (window.FP_DATA) {
-      if (window.FP_DATA.vehicules) fpData.vehicules = JSON.parse(JSON.stringify(window.FP_DATA.vehicules));
-      if (window.FP_DATA.amendes)   fpData.amendes   = JSON.parse(JSON.stringify(window.FP_DATA.amendes));
-    }
-    return {
-      settings: JSON.parse(FP.settings._readLocal()),
-      overrides: JSON.parse(localStorage.getItem(FP.VEH_OVERRIDES_KEY) || '{}'),
-      fpData,
+  _action: null,       // photo d'avant l'action en cours
+  renderAll: () => {},
+  // Branche les boutons et les raccourcis (Ctrl+Z, Ctrl+Y ou Ctrl+Maj+Z) d'une page. `rendre` redessine sa liste ; `fiche`
+  // ({ id, existe, ouvrir, fermer }) remet aussi à jour la fiche ouverte, ou la ferme si son élément n'existe plus.
+  brancher(rendre, fiche) {
+    this.renderAll = () => {
+      rendre(); const d = fiche && document.getElementById('drawer'); if (!d || !d.classList.contains('open')) return;
+      const id = fiche.id(); if (fiche.existe(id)) fiche.ouvrir(id); else fiche.fermer();
     };
+    document.querySelectorAll('[data-history-undo]').forEach(b => b.addEventListener('click', () => this.undo()));
+    document.querySelectorAll('[data-history-redo]').forEach(b => b.addEventListener('click', () => this.redo()));
+    document.addEventListener('keydown', (e) => {
+      if (e.target.matches('input, textarea, [contenteditable]') || !(e.ctrlKey || e.metaKey)) return;
+      const k = String(e.key).toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); this.undo(); } else if (k === 'y' || k === 'z') { e.preventDefault(); this.redo(); }
+    });
+    this.updateUI();
   },
 
   // À appeler AVANT chaque mutation utilisateur
-  commit() {
-    this.past.push(this.snapshot());
+  commit() { this._finir(); this._action = this._photo(); this.future.length = 0; this.updateUI(); },
+  undo() { return this._aller(this.past, this.future, 'apres', 'avant'); },
+  redo() { return this._aller(this.future, this.past, 'avant', 'apres'); },
+  // Des données plus fraîches arrivent (base, autre onglet) : elles ne font pas partie de l'action en cours.
+  horsAction(ranger) { this._finir(); const r = ranger(); if (this._action) this._action = this._photo(); return r; },
+
+  _photo(reglages) {
+    const D = window.FP_DATA || {}, lignes = l => new Map((l || []).map((x, rang) => [x.id, { rang, brut: JSON.stringify(x) }]));
+    return { n: FP.persist.saisies, reglages: reglages || FP.settings._readLocal(), vehicules: lignes(D.vehicules), amendes: lignes(D.amendes) };
+  },
+  // Rien d'enregistré depuis la photo : l'action est peut-être encore en route (import, envoi de fichier), on attend.
+  _finir(reglages) {
+    const a = this._action; if (!a || a.n === FP.persist.saisies) return;
+    const e = this._ecarts(a, this._photo(reglages));
+    this._action = null;
+    if (e.reglages.length + e.lignes.length) this.past.push(e);
     if (this.past.length > this.capacity) this.past.shift();
-    this.future = [];
     this.updateUI();
   },
-
-  undo() {
-    if (this.past.length === 0) return;
-    this.future.push(this.snapshot());
-    if (this.future.length > this.capacity) this.future.shift();
-    this.restore(this.past.pop());
+  // La base renvoie null là où l'écran avait mis « rien », un nombre là où il avait mis du texte, et range les champs dans un autre ordre.
+  _egal(a, b) { const n = v => v == null || v === '' ? '' : typeof v === 'object' ? FP.elementsReglages.canon(v) : String(v); return n(a) === n(b); },
+  _ecarts(a, b) {
+    const lignes = [];
+    ['vehicules', 'amendes'].forEach(table => new Set([...a[table].keys(), ...b[table].keys()]).forEach(id => {
+      const x = a[table].get(id), y = b[table].get(id); if (x && y && x.brut === y.brut) return;
+      const e = { table, id, rang: (x || y).rang }, avant = x && JSON.parse(x.brut), apres = y && JSON.parse(y.brut);
+      if (!avant || !apres) { lignes.push({ ...e, avant, apres }); return; }                           // ligne ajoutée ou supprimée
+      const champs = [...new Set([...Object.keys(avant), ...Object.keys(apres)])].filter(k => k[0] !== '_' && !this._egal(avant[k], apres[k]));
+      if (champs.length) lignes.push({ ...e, champs: champs.map(k => ({ k, avant: avant[k], apres: apres[k] })) });
+    }));
+    return { lignes, reglages: a.reglages === b.reglages ? [] : this._differences(JSON.parse(a.reglages), JSON.parse(b.reglages)) };
   },
-
-  redo() {
-    if (this.future.length === 0) return;
-    this.past.push(this.snapshot());
-    if (this.past.length > this.capacity) this.past.shift();
-    this.restore(this.future.pop());
-  },
-
-  restore(snap) {
-    // État AVANT restauration (en mémoire) → sert à RÉCONCILIER la base : on ne pousse
-    // que ce qui change réellement (aucune écriture inutile).
-    const snapArr = (a) => (Array.isArray(a) ? JSON.parse(JSON.stringify(a)) : []);
-    const before = {
-      vehicules: (window.FP_DATA && window.FP_DATA.vehicules) ? snapArr(window.FP_DATA.vehicules) : [],
-      amendes:   (window.FP_DATA && window.FP_DATA.amendes)   ? snapArr(window.FP_DATA.amendes)   : [],
+  // Réglages : objets comparés champ par champ, listes élément par élément (par identifiant). `chemin` : noms de champs, ou { id } dans une liste.
+  _differences(avant, apres) {
+    const out = [], plain = FP._fusion.isPlain, liste = l => Array.isArray(l) && l.every(x => plain(x) && x.id != null);
+    const voir = (a, b, chemin, rang) => {
+      if (this._egal(a, b)) return;
+      if (plain(a) && plain(b)) { new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => voir(a[k], b[k], chemin.concat(k))); return; }
+      if (liste(a) && liste(b)) { new Set(a.concat(b).map(x => x.id)).forEach(id => { const i = a.findIndex(x => x.id === id), j = b.findIndex(x => x.id === id); voir(a[i], b[j], chemin.concat({ id }), i < 0 ? j : i); }); return; }
+      out.push({ chemin, avant: a, apres: b, rang });
     };
-    localStorage.setItem(FP.settings._key(), JSON.stringify(snap.settings));
-    localStorage.setItem(FP.VEH_OVERRIDES_KEY, JSON.stringify(snap.overrides));
-    if (snap.fpData && window.FP_DATA) {
-      // Remplacement EN PLACE (même référence de tableau) — sinon les pages qui ont capté
-      // data.vehicules au chargement gardent l'ancien tableau et affichent des données périmées.
-      const replace = (arr, src) => { if (Array.isArray(arr) && Array.isArray(src)) { arr.length = 0; JSON.parse(JSON.stringify(src)).forEach(x => arr.push(x)); } };
-      if (snap.fpData.vehicules) replace(window.FP_DATA.vehicules, snap.fpData.vehicules);
-      if (snap.fpData.amendes)   replace(window.FP_DATA.amendes,   snap.fpData.amendes);
-    }
-    FP.settings.applyTheme();
+    new Set([...Object.keys(avant), ...Object.keys(apres)]).forEach(k => {
+      if (k === 'corbeille') return;                                                                   // jamais défaite : c'est le filet
+      const vide = v => (estCollection(k) ? (Array.isArray(v) ? [] : plain(v) ? {} : undefined) : undefined);
+      voir(avant[k] === undefined ? vide(apres[k]) : avant[k], apres[k] === undefined ? vide(avant[k]) : apres[k], [k]);
+    });
+    return out;
+  },
+  async _aller(pile, autre, de, vers) {
+    this._finir(); this._action = null;
+    const e = pile[pile.length - 1]; if (!e) { this.updateUI(); return; }
+    const D = window.FP_DATA || {}, n = e.lignes.filter(l => !l.champs && !l[vers] && (D[l.table] || []).some(x => x && x.id === l.id)).length;
+    if (n > 3 && !(await FP.confirm('Cette annulation va retirer ' + n + ' lignes (elles iront dans la Corbeille). Continuer ?', { okText: 'Retirer', cancelText: 'Garder' }))) return;
+    const i = pile.indexOf(e); if (i < 0) return;
+    pile.splice(i, 1); autre.push(e);
+    const gardees = this._lignes(e.lignes, de, vers) + this._reglages(e.reglages, de, vers);
+    if (gardees && FP.toast) FP.toast(gardees > 1 ? gardees + ' valeurs ont été modifiées depuis : elles sont gardées.' : 'Une valeur a été modifiée depuis : elle est gardée.');
     this.renderAll();
     this.updateUI();
-    // ⚠️ PERSISTER l'annulation/rétablissement DANS SUPABASE (sinon la modif « annulée »
-    // revient au rechargement / sur les autres postes). On pousse les réglages (delta) et on
-    // réconcilie les tables suivies (véhicules, amendes) : upsert des lignes restaurées/modifiées,
-    // suppression des lignes que l'annulation retire. Rien n'est envoyé si Supabase est absent
-    // (mode hors-ligne) — la file FP.persist rejouera plus tard.
-    try { if (FP.settings && FP.settings._pushSettings) FP.settings._pushSettings(snap.settings); } catch (e) {}
-    try { this._persistRestore(before, (snap.fpData || {})); } catch (e) { console.warn('[history._persistRestore]', e); }
   },
-
-  // Aligne Supabase sur l'état restauré, table par table, SANS écriture inutile :
-  // - ligne présente après mais absente/différente avant → upsert (l'upsert ne touche
-  //   que les colonnes fournies, il n'efface pas les colonnes non mappées) ;
-  // - ligne présente avant mais absente après → delete (annulation d'un ajout).
-  _persistRestore(before, after) {
-    if (!(FP.persist && FP.persist.upsert && FP.persist.delete)) return;
-    const idMap = (arr) => { const m = {}; (arr || []).forEach(x => { if (x && x.id != null) m[x.id] = x; }); return m; };
-    ['vehicules', 'amendes'].forEach((tbl) => {
-      const bMap = idMap(before[tbl]);
-      const aArr = Array.isArray(after[tbl]) ? after[tbl] : null;
-      if (!aArr) return; // table non incluse dans ce snapshot → on n'y touche pas
-      const aMap = idMap(aArr);
-      // Ajouts / modifications à repousser
-      aArr.forEach((row) => {
-        if (!row || row.id == null) return;
-        const prev = bMap[row.id];
-        if (!prev || JSON.stringify(prev) !== JSON.stringify(row)) {
-          try { FP.persist.upsert(tbl, row); } catch (e) {}
-        }
-      });
-      // Lignes retirées par l'annulation → suppression (sans dépôt Corbeille : c'est un undo)
-      Object.keys(bMap).forEach((id) => {
-        if (!aMap[id]) { try { FP.persist.delete(tbl, id); } catch (e) {} }
-      });
+  // Remet les valeurs `vers` là où l'on trouve encore les valeurs `de`, par les mêmes chemins que les saisies. Renvoie le nombre de valeurs laissées telles quelles.
+  _lignes(lignes, de, vers) {
+    const D = window.FP_DATA || {}, copie = x => (x === undefined ? null : JSON.parse(JSON.stringify(x)));
+    let gardees = 0;
+    lignes.forEach(l => {
+      const T = D[l.table]; if (!Array.isArray(T)) return;
+      const i = T.findIndex(x => x && x.id === l.id), la = T[i];
+      if (l.champs) {
+        const ok = la ? l.champs.filter(c => this._egal(la[c.k], c[de])) : [], champs = Object.fromEntries(ok.map(c => [c.k, copie(c[vers])]));
+        const listes = ok.filter(c => Array.isArray(la[c.k]) || Array.isArray(c[vers])).map(c => [c.k, la[c.k] || []]);
+        gardees += l.champs.length - ok.length;
+        if (ok.length) { Object.assign(la, champs); FP.persist.update(l.table, l.id, champs, listes.length ? Object.fromEntries(listes) : null); }
+      } else if (!l[vers]) { if (la) { T.splice(i, 1); FP.persist.delete(l.table, l.id, la); } }        // ajoutée par l'action → Corbeille
+      else if (la) gardees++;
+      else { const x = copie(l[vers]); T.splice(Math.min(l.rang, T.length), 0, x); FP.persist.insert(l.table, x); }   // supprimée → remise
     });
+    return gardees;
+  },
+  _reglages(ecarts, de, vers) {
+    if (!ecarts.length) return 0;
+    const brut = FP.settings._readLocal(), actuel = JSON.parse(brut), R = JSON.parse(brut);
+    const dans = (o, c) => (o == null ? undefined : typeof c === 'object' ? (Array.isArray(o) ? o.find(x => x && x.id === c.id) : undefined) : o[c]);
+    let gardees = 0;
+    ecarts.forEach(e => {
+      const c = e.chemin[e.chemin.length - 1], v = e[vers] === undefined ? undefined : JSON.parse(JSON.stringify(e[vers]));
+      let o = e.chemin.slice(0, -1).reduce(dans, R);
+      if (o == null && e.chemin.length === 2) o = R[e.chemin[0]] = typeof c === 'object' ? [] : {};     // liste disparue une fois vidée
+      if (o == null || !this._egal(dans(o, c), e[de])) { gardees++; return; }
+      if (typeof c !== 'object') { if (v === undefined) delete o[c]; else o[c] = v; return; }
+      const i = o.findIndex(x => x && x.id === c.id);
+      if (v === undefined) o.splice(i, 1); else if (i >= 0) o[i] = v; else o.splice(Math.min(e.rang, o.length), 0, v);
+    });
+    if (gardees === ecarts.length) return gardees;
+    // Liste vide avant l'action : le garde-fou anti-vidage (ici et dans la base) refuse « pleine → vide » d'un coup, on passe par un élément.
+    const n = FP._fusion.collSize, videes = FP.settings._PRECIOUS.filter(k => n(R[k]) === 0 && n(actuel[k]) >= 2);
+    if (videes.length) FP.settings.save(Object.fromEntries(videes.map(k => [k, Array.isArray(actuel[k]) ? actuel[k].slice(0, 1) : Object.fromEntries(Object.entries(actuel[k]).slice(0, 1))])));
+    const change = k => { const a = actuel[k] || {}, b = R[k] || {}; return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(x => JSON.stringify(a[x]) !== JSON.stringify(b[x])); };
+    R[ORIGINE] = videes.length ? FP.settings._readLocal() : brut;
+    if (JSON.stringify(actuel.localeaseContrats) !== JSON.stringify(R.localeaseContrats)) FP.contratsLLD.sauver(R); else FP.settings.save(R);
+    change('condConges').forEach(k => FP.congesTable.enregistrer(k, (R.condConges || {})[k], (actuel.condConges || {})[k]));
+    change('affectations').forEach(v => FP.affectationsTable.enregistrer(v, (R.affectations || {})[v], (actuel.affectations || {})[v]));
+    change('leasingContrats').forEach(k => { const x = (R.leasingContrats || {})[k]; if (x) FP.forfaitsLeasingTable.enregistrer(k, x); else FP.forfaitsLeasingTable.archiver(k); });
+    return gardees;
   },
 
-  canUndo() { return this.past.length > 0; },
+  canUndo() { return this.past.length > 0 || !!this._action; },
   canRedo() { return this.future.length > 0; },
 
   updateUI() {
@@ -26109,6 +25756,9 @@ FP.history = {
     });
   },
 };
+['pointerdown', 'keydown', 'click'].forEach(ev => window.addEventListener(ev, () => FP.history._finir(), { capture: true, passive: true }));   // click : lecteurs d'écran
+// Réglages enregistrés dans un autre onglet (la copie du navigateur est commune) : `oldValue` = l'état juste après notre dernière action.
+window.addEventListener('storage', e => { if (e.key !== FP.settings._key()) return; FP.history._finir(e.oldValue || '{}'); FP.history.horsAction(() => {}); });
 // Retourne TOUJOURS un array de clés de groupes pour un véhicule, peu importe le format stocké
 FP.vehGroupes = (v) => {
   if (!v) return ['non-classe'];
@@ -26132,23 +25782,13 @@ FP.vehGroupes = (v) => {
 FP.makeColumnEditor = (config) => {
   const { pageKey, columns, tableEl, hiddenBtnContainer, onChange } = config;
   const editable = (window.FP && FP.canPersonnaliser) ? FP.canPersonnaliser() : true; // perso. colonnes (admin + gestionnaire)
-  const storageKey = `fp_table_${pageKey}`;
   const allKeys = columns.map(c => c.key);
   const defaultOrder = config.defaultOrder || allKeys.slice();
 
   // Config stockée dans les réglages PARTAGÉS (app_settings) -> identique sur tous les PC.
   function getCfg() {
     try {
-      let stored = null;
-      if (window.FP && FP.settings) {
-        const all = FP.settings.get().tableConfigs || {};
-        stored = all[pageKey] || null;
-      }
-      // Migration depuis l'ancien stockage local (une seule fois)
-      if (!stored) {
-        try { const legacy = JSON.parse(localStorage.getItem(storageKey) || 'null'); if (legacy) { stored = legacy; saveCfg(legacy); localStorage.removeItem(storageKey); } } catch (e) {}
-      }
-      stored = stored || {};
+      const stored = (FP.settings.get().tableConfigs || {})[pageKey] || {};
       const order = Array.isArray(stored.order) ? stored.order.filter(k => allKeys.includes(k)) : null;
       return {
         order: (order && order.length) ? order : defaultOrder.slice(),
@@ -26158,12 +25798,10 @@ FP.makeColumnEditor = (config) => {
     } catch { return { order: defaultOrder.slice(), hidden: [], labels: {} }; }
   }
   function saveCfg(cfg) {
-    if (window.FP && FP.settings) {
-      const s = FP.settings.get();
-      s.tableConfigs = (s.tableConfigs && typeof s.tableConfigs === 'object') ? s.tableConfigs : {};
-      s.tableConfigs[pageKey] = cfg;
-      FP.settings.save(s); // localStorage + app_settings (partagé)
-    } else { try { localStorage.setItem(storageKey, JSON.stringify(cfg)); } catch (e) {} }
+    const s = FP.settings.get();
+    s.tableConfigs = (s.tableConfigs && typeof s.tableConfigs === 'object') ? s.tableConfigs : {};
+    s.tableConfigs[pageKey] = cfg;
+    FP.settings.save(s);
   }
   function getLabel(key) {
     const cfg = getCfg();
@@ -26498,22 +26136,15 @@ FP.searchAll = (q) => {
   const pref = inPagesFolder ? '' : 'pages/';
   const D = window.FP_DATA || {};
   const out = [];
-  // ⚠️ FILTRE SOCIÉTÉ DÉFENSIF (isolation multi-sociétés) : FP_DATA est normalement déjà filtré par société,
-  // mais au moment où le CEO BASCULE de société, le cache peut être momentanément celui de l'ancienne. On
-  // exclut donc toute donnée explicitement taguée à une AUTRE société que la société active. SÛR / anti-régression :
-  // une donnée SANS société (legacy) est GARDÉE (jamais supprimée) ; « Toutes les sociétés » (__all__) ne filtre rien.
-  const _soc = (FP.activeSociete ? FP.activeSociete() : 'PXP');
-  const inSoc = (x) => { if (_soc === '__all__') return true; const xs = (x && x.societe != null) ? String(x.societe).trim() : ''; return !xs || xs === _soc; };
   // texte de date « cherchable » : ISO + format FR (12/07/2026) → tape « 07/2026 » ou « 2026 »
   const dstr = (d) => d ? (d + ' ' + (FP.date ? FP.date(d) : '')) : '';
   const clip = (s, n) => (s && s.length > n) ? s.slice(0, n) + '…' : (s || '');
-  // Recherche insensible aux tirets/espaces : « ff777xk » trouve « FF-777-XK ».
+  // Recherche insensible aux tirets/espaces : « zc457vj » trouve « ZC-457-VJ ».
   const qc = q.replace(/[^a-z0-9]/g, '');
   const hit = (text) => text.includes(q) || (qc.length >= 2 && text.replace(/[^a-z0-9]/g, '').includes(qc));
 
   // Véhicules — plaque, marque, modèle, conducteur, VIN, ASSURANCE, propriétaire, catégorie, carburant, version
   (D.vehicules || []).forEach(v => {
-    if (!inSoc(v)) return;
     const text = FP.norm([v.immat, v.marque, v.modele, v.chauffeur, v.vin, v.assurance, v.proprietaire, v.categorie, v.carburant, v.version].filter(Boolean).join(' '));
     if (hit(text)) {
       out.push({ type: 'véh.', icon: '🚗', label: `${v.immat || ''} · ${v.marque || ''} ${v.modele || ''}`.trim(), sub: [v.chauffeur, v.assurance].filter(x => x && x !== '—').join(' · '), url: pref + 'vehicules.html?veh=' + encodeURIComponent(v.id) });
@@ -26521,7 +26152,6 @@ FP.searchAll = (q) => {
   });
   // Conducteurs (fiche) — nom complet, e-mail, téléphone
   (D.conducteurs || []).forEach(c => {
-    if (!inSoc(c)) return;
     const nom = [c.prenom || c.name, c.nom].filter(Boolean).join(' ').trim() || c.name || c.key || '';
     const text = FP.norm([nom, c.email, c.telephone, c.tel, c.societe].filter(Boolean).join(' '));
     if (nom && hit(text)) {
@@ -26530,7 +26160,6 @@ FP.searchAll = (q) => {
   });
   // Amendes — conducteur, motif, n° avis, DATE
   (D.amendes || []).forEach(a => {
-    if (!inSoc(a)) return;
     const text = FP.norm([a.prenom, a.motif, a.numeroAvis, dstr(a.date)].filter(Boolean).join(' '));
     if (hit(text)) {
       out.push({ type: 'amende', icon: '🎫', label: `${a.prenom || ''} · ${a.motif || ''}`.trim(), sub: `${a.montant ? FP.euroPrecis(a.montant) : ''} · ${FP.date(a.date)}`, url: pref + 'amendes.html?amende=' + encodeURIComponent(a.id) });
@@ -26538,7 +26167,6 @@ FP.searchAll = (q) => {
   });
   // Factures / sinistres — véhicule, GARAGE (fournisseur), description, n° facture, DATE
   (D.factures || []).forEach(f => {
-    if (!inSoc(f)) return;
     const text = FP.norm([f.vehiculeImmat, f.fournisseur, f.description, f.numeroFacture, f.type, dstr(f.date)].filter(Boolean).join(' '));
     if (hit(text)) {
       const isSin = f.type === 'sinistre';
@@ -26626,7 +26254,7 @@ FP.smartAnswers = (q) => {
 // fourni via opts.title) ; ligne 3 = date d'export. Utilisé par FP.csv.build et FP.xlsx.build.
 FP._exportBrandLines = function (title) {
   let soc = ''; try { soc = ((FP.settings && FP.settings.get().profil) || {}).nom || ''; } catch (e) {}
-  if (!soc) { try { soc = (FP.activeSociete && FP.activeSociete() !== '__all__') ? FP.activeSociete() : ''; } catch (e) {} }
+  if (!soc) soc = FP.activeSociete();
   const d = (function () { try { return FP.dateNum ? FP.dateNum(new Date().toISOString().slice(0, 10)) : new Date().toISOString().slice(0, 10); } catch (e) { return new Date().toISOString().slice(0, 10); } })();
   const lines = ['Parc Pilot — Gestion de flotte'];
   const l2 = [soc, title].filter(Boolean).join(' — '); if (l2) lines.push(l2);
@@ -27110,13 +26738,13 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
   // `explicitC` (optionnel) = contexte déjà construit (par FP.exportCenter) au lieu de lire la modale.
   function doExport(kind, explicitC) {
     const c = explicitC || ctx(); if (!c) return;
-    const cols = c.cols.map(col => ({ label: col.label, value: (r) => (col.num ? col.num(r) : col.get(r)), number: !!col.num }));
+    const cols = c.cols.map(col => ({ label: col.label, value: (r) => (typeof col.num === 'function' ? col.num(r) : col.get(r)), number: !!col.num }));
     const base = (clean(c.title).replace(/[^\wÀ-ÿ \-]+/g, '').trim().replace(/\s+/g, '-') || 'export') + '_' + c.today.split('/').reverse().join('-');
     try {
       if (kind === 'xlsx') {
         FP.xlsx.download(base + '.xlsx', cols, c.rows, { title: c.title, sheetName: clean(c.title).slice(0, 28) || 'Export' });
       } else {
-        const ccols = c.cols.map((col, i) => ({ key: '_' + i, label: col.label, format: (_, r) => (col.num ? col.num(r) : col.get(r)) }));
+        const ccols = c.cols.map((col, i) => ({ key: '_' + i, label: col.label, format: (_, r) => (typeof col.num === 'function' ? col.num(r) : col.get(r)) }));
         FP.csv.download(base + '.csv', ccols, c.rows, { title: c.title });
       }
     } catch (e) { alert('Export impossible : ' + (e && e.message || e)); }
@@ -27743,8 +27371,7 @@ FP.exportSel = {
   function groupDims() {
     const out = (cur.groupBy || []).filter(d => d && d.k && typeof d.keyOf === 'function').map(d => ({ k: d.k, label: d.label || d.k, keyOf: d.keyOf, labelOf: d.labelOf || d.keyOf }));
     if (typeof cur.date === 'function' && !out.some(d => d.k === 'mois')) {
-      const moisLbl = (ym) => (FP.moisLabel ? FP.moisLabel(ym) : ym);
-      out.push({ k: 'mois', label: 'Mois', keyOf: r => String(cur.date(r) || '').slice(0, 7), labelOf: r => { const ym = String(cur.date(r) || '').slice(0, 7); return ym ? moisLbl(ym) : '(sans date)'; } });
+            out.push({ k: 'mois', label: 'Mois', keyOf: r => String(cur.date(r) || '').slice(0, 7), labelOf: r => { const ym = String(cur.date(r) || '').slice(0, 7); return ym ? FP.moisLabelFr(ym) : '(sans date)'; } });
       out.push({ k: 'annee', label: 'Année', keyOf: r => String(cur.date(r) || '').slice(0, 4), labelOf: r => String(cur.date(r) || '').slice(0, 4) || '(sans date)' });
     }
     return out;
@@ -28339,19 +27966,19 @@ FP.injectDataIO = function (cfg) {
   //   Une page peut surcharger via la config colonne (c.required / c.hint / c.example / c.choices).
   //   Sert à construire l'onglet « Instructions », les menus déroulants et le repérage des champs obligatoires.
   const _TPL_HELP = {
-    immat: { oblig: true, hint: "Plaque d'immatriculation du véhicule", ex: 'HL-724-CD' },
+    immat: { oblig: true, hint: "Plaque d'immatriculation du véhicule", ex: 'ZZ-123-ZZ' },
     marque: { hint: 'Marque du véhicule', ex: 'Peugeot' },
     modele: { hint: 'Modèle', ex: '308' },
     groupes: { hint: 'Groupe(s) ; sépare par « | » si plusieurs', ex: 'Commerciaux' },
     categorie: { hint: 'Catégorie (texte libre)', ex: 'Berline' },
     km: { hint: 'Kilométrage actuel — un nombre, sans « km »', ex: '45000' },
-    chauffeur: { hint: 'Nom du conducteur attribué', ex: 'Nicolas Riou' },
+    chauffeur: { hint: 'Nom du conducteur attribué', ex: 'Camille Martin' },
     statut: { hint: 'État du véhicule — à choisir dans la liste', ex: 'Actif', choices: ['Actif', 'En entretien', 'À vendre', 'Vendu', 'Sinistre', 'Hors service'] },
     prochainct: { hint: 'Date du prochain contrôle technique (JJ/MM/AAAA)', ex: '15/03/2027' },
     datemiseencirculation: { hint: '1re mise en circulation (JJ/MM/AAAA)', ex: '12/06/2022' },
     vin: { hint: 'N° de série / VIN — carte grise, champ E', ex: 'VF3ABCDE1234567' },
     carburant: { hint: "Type d'énergie — à choisir dans la liste", ex: 'Diesel', choices: ['Essence', 'Diesel', 'Électrique', 'Hybride', 'Hybride rechargeable', 'GPL', 'Hydrogène', 'Micro-hybride'] },
-    proprietaire: { hint: 'Propriétaire ou loueur (leasing)', ex: 'TJMAX' },
+    proprietaire: { hint: 'Propriétaire ou loueur (leasing)', ex: 'Loueur Exemple' },
     valeurdachat: { hint: "Prix d'achat TTC (€) — un nombre", ex: '28000' },
     valeurachat: { hint: "Prix d'achat TTC (€) — un nombre", ex: '28000' },
     co2: { hint: 'Émissions CO₂ en g/km — carte grise, champ V.7', ex: '118' },
@@ -28524,8 +28151,8 @@ FP.injectDataIO = function (cfg) {
           : '<div style="color:#B91C1C;font-size:13px">Aucune colonne reconnue. Vérifie que la 1re ligne contient bien les en-têtes (ex. « Immat. », « Marque »…).</div>');
     }
     const imp = ov.querySelector('#fp-io-import');
-    let _all = false; try { _all = (FP.activeSociete && FP.activeSociete() === '__all__'); } catch (e) {}
-    imp.disabled = !nMap || !nRec || _all;              // __all__ : destination inconnue → import bloqué
+    const _all = !FP.activeSociete();                   // aucune société ouverte → import bloqué
+    imp.disabled = !nMap || !nRec || _all;
     imp.style.opacity = imp.disabled ? '.5' : '';
     imp.textContent = _all ? 'Choisis une société d\'abord' : (nRec && nMap ? ('Importer ' + nRec + ' ligne(s)') : 'Importer');
   }
@@ -28575,20 +28202,14 @@ FP.injectDataIO = function (cfg) {
       });
       ov.querySelector('#fp-io-import').onclick = async () => {
         if (!parsed.records.length) return;
-        // ⚠️ ISOLATION — on FIGE la société de destination AVANT d'écrire quoi que ce soit. Si on est
-        // en vue « Toutes les sociétés », begin() retourne null + affiche le message : on renonce (rien
-        // n'est importé). La société figée est transmise à onImport (opts.societe) ET respectée par
-        // stampSociete / storageDossierSociete jusqu'à end() — immunise contre un changement de société
-        // en cours de traitement (autre onglet).
-        const soc0 = FP.importScope ? FP.importScope.begin("d'importer") : ((FP.activeSociete && FP.activeSociete()) || 'PXP');
-        if (soc0 === null) return;                      // __all__ : import bloqué (message déjà affiché)
+        const soc0 = FP.importScope.begin("d'importer"); if (soc0 === null) return;   // aucune société ouverte (message affiché)
         const imp = ov.querySelector('#fp-io-import');
         imp.disabled = true; imp.style.opacity = '.6';
         const attEl = ov.querySelector('#fp-io-attendu');
         const attendu = (attEl && attEl.value !== '') ? Math.max(0, parseInt(attEl.value, 10) || 0) : null;
         try { await cfg.onImport(parsed.records.slice(), { attendu: attendu, fichier: _fichier, societe: soc0 }); }
         catch (err) { console.error('[injectDataIO onImport]', err); if (FP.toast) FP.toast('Import : une erreur est survenue (voir console).'); }
-        finally { if (FP.importScope) FP.importScope.end(); }  // on lève TOUJOURS le pin (même en cas d'erreur)
+        finally { FP.importScope.end(); }
         close();
         ta.value = ''; parsed = { records: [], mapped: [], ignored: [] };
       };
@@ -28599,9 +28220,9 @@ FP.injectDataIO = function (cfg) {
     // En vue « Toutes les sociétés » : message bloquant + bouton Importer désactivé (on ne sait pas où ranger).
     try {
       const dest = ov.querySelector('#fp-io-dest');
-      let sa = 'PXP'; try { sa = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {}
+      const sa = FP.activeSociete();
       if (dest) {
-        if (sa === '__all__') {
+        if (!sa) {
           dest.style.borderColor = '#FECACA'; dest.style.background = '#FEF2F2'; dest.style.color = '#991B1B';
           dest.innerHTML = '⚠️ Tu es sur « <b>Toutes les sociétés</b> » — choisis d\'abord LA société du client (sélecteur en haut) avant d\'importer, sinon la donnée ne serait rattachée à aucune société.';
         } else {
@@ -29396,10 +29017,7 @@ FP.releveKmInbox = (function () {
   async function setStatut(id, statut) {
     const row = _rows.find(d => d.id === id); if (row) row.statut = statut;
     render(); if (FP.refreshDeclCondBadge) FP.refreshDeclCondBadge();
-    try {
-      if (FP.persist && FP.persist.update) await FP.persist.update('declarations_conducteur', id, { statut });
-      else { const r = await FP.supabase.from('declarations_conducteur').update({ statut }).eq('id', id); if (r && r.error) throw r.error; }
-    } catch (e) { if (FP.notifyError) FP.notifyError('Statut non enregistré — vérifie la connexion et réessaie'); }
+    await FP.persist.update('declarations_conducteur', id, { statut });
   }
   return {
     async mount(box) {
@@ -29421,10 +29039,9 @@ FP.releveKmInbox = (function () {
         } catch (e) {}
       };
       try {
-        const r = await FP.supabase.from('declarations_conducteur').select('*').eq('type', 'km').order('created_at', { ascending: false });
+        const r = await FP.deLaSociete(FP.supabase.from('declarations_conducteur').select('*').eq('type', 'km')).order('created_at', { ascending: false });
         if (r.error) { showErr(); return; }
-        let soc = '__all__'; try { soc = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) {}
-        _rows = (r.data || []).filter(d => soc === '__all__' ? true : ((d.societe || 'PXP') === soc));
+        _rows = r.data || [];
         render();
       } catch (e) { showErr(); }
     }
@@ -29597,7 +29214,7 @@ FP.podiumTop5Chip = function (n) {
   FP.collapseCards = function (root) {
     try {
       root = root || document;
-      const soc = (FP.activeSociete ? (FP.activeSociete() || '') : '') || 'PXP';
+      const soc = FP.activeSociete();
       const page = ((typeof location !== 'undefined' ? location.pathname.split('/').pop() : '') || 'index').replace(/\.html$/, '');
       const norm = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 70);
       root.querySelectorAll('.card, [data-collapsible]').forEach(card => {
@@ -29693,7 +29310,7 @@ FP.podiumTop5Chip = function (n) {
 // aux clients de NE PAS inverser → l'e-mail s'affiche avec NOS couleurs, IDENTIQUE en clair comme en
 // sombre. Tout e-mail passe par ce wrapper (mailBrand / mailShell le font déjà).
 // ⚠️ SOURCE UNIQUE — « une date / une plaque ne doit JAMAIS se couper en 2 lignes » (consigne
-// explicite). Dans un e-mail, « 07 oct 2026 » ou une plaque « HH-613-KE » pouvaient passer à la ligne
+// explicite). Dans un e-mail, « 07 oct 2026 » ou une plaque « ZX-217-XF » pouvaient passer à la ligne
 // (moche). On entoure ces valeurs d'un <span style="white-space:nowrap"> → elles restent d'un seul bloc.
 // On ne touche QUE le TEXTE hors balises (entre « > » et « < ») : jamais un attribut/URL/style.
 FP.mailNoWrap = function (html) {
@@ -29854,7 +29471,7 @@ FP.mailAmende = function (o) {
   const LBL = _en
     ? { dest: 'Recipient', montant: 'Amount', avis: 'Notice no.' }
     : { dest: 'Destinataire', montant: 'Montant', avis: "N° d'avis" };
-  const nomSoc = o.nomSoc || '';
+  const nomSoc = o.nomSoc || FP.nomSociete();
   const logoUrl = /^https?:\/\//.test(String(o.logoUrl || '')) ? String(o.logoUrl) : '';
   const prenom = String(o.prenom || '').trim().split(/\s+/)[0] || '';
   // Marque expéditeur : LOGO société hébergé si dispo, sinon le NOM de la société — jamais « Parc Pilot »
@@ -30058,7 +29675,7 @@ FP.registerMail = function (def) {
 FP.buildMail = async function (key, data) {
   const def = FP.mails[key]; if (!def) return null;
   let logo = ''; try { if (FP.hostSocieteLogo) logo = await FP.hostSocieteLogo(); } catch (e) {}
-  let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+  let soc = FP.nomSociete();
   const base = def.sample ? def.sample() : {};
   const d = Object.assign({ nomSoc: soc, logoUrl: logo }, base, data || {});
   const r = def.build(d) || {};
@@ -30295,7 +29912,7 @@ FP.sendMailTest = async function (key, to, lang) {
   var euro = function (v) { try { return (typeof FP.euro === 'function') ? FP.euro(v) : (Math.round((Number(v) || 0) * 100) / 100) + ' €'; } catch (e) { return ''; } };
   var dfr = function (x) { try { return (FP.date ? FP.date(x) : (x || '')); } catch (e) { return x || ''; } };
   var bodyText = function (t) { return '<div style="white-space:pre-wrap;line-height:1.55">' + esc(t).replace(/\n/g, '<br>') + '</div>'; };
-  var socNom = function () { try { return (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) { return ''; } };
+  var socNom = FP.nomSociete;
   var socMail = function () { try { var p = FP.societeProfil ? FP.societeProfil() : {}; return (p && p.mailExpediteur) || ''; } catch (e) { return ''; } };
 
   // ---- MOTIFS DE CONTESTATION — chacun génère un paragraphe d'argumentaire ANCRÉ sur les données (jamais inventé). ----
@@ -30728,8 +30345,8 @@ FP.tachesLiees = function (filter) {
   const vehId = filter.vehId != null ? String(filter.vehId) : null;
   const cond = filter.conducteur ? nrm(filter.conducteur) : '';
   const condFirst = cond ? cond.split(' ')[0] : '';
-  // P2-3 : rattachement par CLÉ STABLE (FP.condGroupKey) → « Charles » et « Charles LENNON » se rejoignent,
-  // mais deux homonymes (Charles DUPONT ≠ Charles LENNON) ne se mélangent PLUS. Repli prénom uniquement si
+  // P2-3 : rattachement par CLÉ STABLE (FP.condGroupKey) → « Charles » et « Charles FAVREAU » se rejoignent,
+  // mais deux homonymes (Charles DUPONT ≠ Charles FAVREAU) ne se mélangent PLUS. Repli prénom uniquement si
   // le helper de clé est indisponible (compat), jamais quand on a pu résoudre une clé des deux côtés.
   const kCond = (cond && FP.condGroupKey) ? String(FP.condGroupKey(filter.conducteur) || '') : '';
   const out = list.filter(t => {
@@ -31259,7 +30876,7 @@ FP.injectTour = (force) => {
     const KEY = 'fp_tour_v1_done';
     if (!force) {
       if (!/dashboard/i.test(location.pathname)) return;
-      if (localStorage.getItem(KEY) === '1') return;
+      if (localStorage.getItem(KEY) === '1' || FP.isSuperAdmin()) return;      // (le CEO entre chez un client : pas pour lui)
       // ⚠️ Le tour est réservé à un compte NEUF. Un compte qui a déjà des véhicules = utilisateur établi →
       // on ne l'affiche JAMAIS (évite aussi qu'il surgisse pendant la fenêtre de chargement, où le compte
       // paraît vide un instant). Le déclencheur (plus bas) n'appelle de toute façon ceci qu'après fp:data-ready.
@@ -31351,8 +30968,7 @@ FP.featureTip = () => {
 // une navigation fraîche depuis la sidebar. SOURCE UNIQUE réutilisée par toutes les pages de liste.
 FP.viewState = (function () {
   let _reg = null;
-  const soc = () => { try { return (FP.activeSociete && FP.activeSociete()) || localStorage.getItem('fp_societe') || 'PXP'; } catch (e) { return 'PXP'; } };
-  const KEY = pk => 'fp_vs_' + pk + '_' + soc();
+  const KEY = pk => 'fp_vs_' + pk + '_' + FP.activeSociete();
   function save() {
     if (!_reg) return;
     try { const snap = _reg.snapshot ? (_reg.snapshot() || {}) : {}; sessionStorage.setItem(KEY(_reg.pageKey), JSON.stringify({ snap: snap, t: Date.now() })); } catch (e) {}
@@ -31396,8 +31012,8 @@ FP.viewState = (function () {
 // (la copie sert aussi bien à la racine qu'à /pages/). Purgée à la déconnexion (FP.purgeTenantCache).
 FP.NAV_SNAP_KEY = 'fp_nav_snap';
 FP.navSnapKey = () => {
-  const g = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  return (g('fp_last_uid') || '') + '|' + (g('fp_societe') || 'PXP') + '|' + (g('fp_profile') || '');
+  let profil = ''; try { profil = localStorage.getItem('fp_profile') || ''; } catch (e) {}
+  return (window.__fpUid || '') + '|' + FP.activeSociete() + '|' + profil;
 };
 FP.saveNavSnapshot = () => {
   try {
@@ -31424,7 +31040,7 @@ FP.saveNavSnapshot = () => {
 
 FP.injectBackButton = () => {
   try {
-    if (!document.body || document.getElementById('fp-back')) return;
+    if (!document.body || document.getElementById('fp-back') || window.__fpChargement) return;
     // Pas de « Retour » sur les pages « racine »/accueil (le tableau de bord notamment) ni sur les
     // pages publiques : le retour n'y mène nulle part d'utile.
     if (/dashboard|index|login|brochure|prix|logos|carte|avis|ecran|demo/i.test(location.pathname)) return;
@@ -31571,8 +31187,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const stale = !iso || (Date.now() - new Date(iso).getTime()) > 30 * 86400000;
       if (!stale) return;
       sessionStorage.setItem('fp_backup_reminded', '1');
-      setTimeout(() => {
-        if (!FP.toast) return;
+      setTimeout(function dire() {
+        if (!(FP_DATA.vehicules || []).length) return;      // rien à sauvegarder pour l'instant
+        if (document.getElementById('fp-toast')) { setTimeout(dire, 3000); return; }      // ne pas prendre la place d'un « Annuler »
         FP.toast('💾 Pense à télécharger une sauvegarde de tes données', {
           actionLabel: 'Sauvegarder', onAction: () => { location.href = (FP._pagePrefix ? FP._pagePrefix() : '') + 'parametres.html'; }
         });

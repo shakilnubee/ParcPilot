@@ -3,18 +3,10 @@
 // On charge la vraie page, on injecte une intervention incluse dans FP_DATA, on redéclenche le rendu
 // (fp:data-ready) et on vérifie le compteur (+1), le coût (inchangé) et l'étiquette « inclus leasing ».
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 test('intervention incluse au leasing : comptée dans la page Entretiens, exclue du coût', async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/entretiens.html', { waitUntil: 'commit', timeout: 25000 });
   await page.waitForFunction(() => window.FP && window.FP_DATA && typeof window.FP.interventions === 'object', { timeout: 20000 });
   // Attendre que les KPI soient rendus (pas un délai fixe : on attend le vrai élément).

@@ -14,20 +14,20 @@ function check(label, cond, got) {
 
 // Contexte flotte fictif
 const ctx = {
-  vehicules: [{ immat: 'HL-724-CD' }, { immat: 'GP-333-QJ' }, { immat: 'AA-123-BB' }],
-  amendes: [{ numeroAvis: '2612744314620' }, { numeroAvis: '9988776655443' }],
+  vehicules: [{ immat: 'ZZ-124-PJ' }, { immat: 'ZM-862-PY' }, { immat: 'AA-123-BB' }],
+  amendes: [{ numeroAvis: '2610000000001' }, { numeroAvis: '9988776655443' }],
   sinistres: [
     { key: 'sin-aa123-01', plaque: 'AA-123-BB' },
     { key: 'sin-aa123-02', plaque: 'AA-123-BB' }, // 2 dossiers sur la même plaque → ambigu
-    { key: 'sin-gp333-01', plaque: 'GP-333-QJ' },
+    { key: 'sin-zm862-01', plaque: 'ZM-862-PY' },
   ],
 };
 
 // 1) Mail de flotte NON libellé — confirmation de RDV garage (véhicule connu)
 let r = T.classify({
   id: 'm1', from: 'Garage Martin <contact@garage-martin.fr>',
-  subject: 'Confirmation rendez-vous révision HL-724-CD',
-  snippet: 'Bonjour, nous confirmons votre rendez-vous pour la révision du véhicule HL-724-CD le 2 décembre à 9h.',
+  subject: 'Confirmation rendez-vous révision ZZ-124-PJ',
+  snippet: 'Bonjour, nous confirmons votre rendez-vous pour la révision du véhicule ZZ-124-PJ le 2 décembre à 9h.',
 }, ctx);
 check('1. flotte non libellé → maintenance rdv_update confirme', r.domaine === 'maintenance' && r.action === 'rdv_update' && r.statutRdv === 'confirme' && !r.bloque, r);
 
@@ -41,8 +41,8 @@ check('2. archivé + libellé Parc Pilot → jamais ignoré (à vérifier)', r.a
 
 // 3) Même mail vu dans la boîte ET sous le libellé (même messageId) → traité une seule fois
 const sim3 = T.simuler([
-  { id: 'dup1', subject: 'RDV révision HL-724-CD confirmé', snippet: 'Nous confirmons le rendez-vous.' },
-  { id: 'dup1', subject: 'RDV révision HL-724-CD confirmé', snippet: 'Nous confirmons le rendez-vous.', labels: ['Parc Pilot'] },
+  { id: 'dup1', subject: 'RDV révision ZZ-124-PJ confirmé', snippet: 'Nous confirmons le rendez-vous.' },
+  { id: 'dup1', subject: 'RDV révision ZZ-124-PJ confirmé', snippet: 'Nous confirmons le rendez-vous.', labels: ['Parc Pilot'] },
 ], ctx);
 check('3. vu dans les 2 sources → 2e occurrence ignorée (idempotence)', sim3[0].skip === false && sim3[1].skip === true, sim3);
 
@@ -61,16 +61,16 @@ check('5. mail RH → horsflotte, ignore, besoinIA=false', r.domaine === 'horsfl
 
 // 6) Reçu valide : justificatif de paiement d'une amende (n° d'avis connu + PDF)
 r = T.classify({
-  id: 'm6', from: 'noreply@antai.gouv.fr', subject: 'Paiement de votre avis 2612 744 314 620',
+  id: 'm6', from: 'noreply@antai.gouv.fr', subject: 'Paiement de votre avis 2610 000 000 001',
   snippet: 'Votre paiement a bien été enregistré. Reçu en pièce jointe.',
   hasPdf: true, pdfs: [{ filename: 'recu.pdf', attachmentId: 'A6' }],
 }, ctx);
-check('6. reçu valide amende (avis connu) → amende_payee non bloqué', r.domaine === 'amende' && r.action === 'amende_payee' && !r.bloque && r.refs.numeroAvis === '2612744314620', r);
+check('6. reçu valide amende (avis connu) → amende_payee non bloqué', r.domaine === 'amende' && r.action === 'amende_payee' && !r.bloque && r.refs.numeroAvis === '2610000000001', r);
 
 // 7) RDV reporté (véhicule connu)
 r = T.classify({
   id: 'm7', from: 'Garage Martin <contact@garage-martin.fr>',
-  subject: 'Report du rendez-vous GP-333-QJ',
+  subject: 'Report du rendez-vous ZM-862-PY',
   snippet: 'Bonjour, nous devons reporter le rendez-vous de révision à une nouvelle date : le 5 décembre.',
 }, ctx);
 check('7. RDV reporté → maintenance rdv_update reporte non bloqué', r.domaine === 'maintenance' && r.action === 'rdv_update' && r.statutRdv === 'reporte' && !r.bloque, r);
@@ -84,7 +84,7 @@ check('8. plaque ambiguë (2 sinistres) → à vérifier, bloqué', r.domaine ==
 
 // Bonus : proposition de créneau (pas une confirmation) → à vérifier, jamais de MAJ auto
 r = T.classify({
-  id: 'm9', from: 'garage@x.fr', subject: 'Révision HL-724-CD',
+  id: 'm9', from: 'garage@x.fr', subject: 'Révision ZZ-124-PJ',
   snippet: 'Je vous propose un créneau le mardi, êtes-vous disponible ?',
 }, ctx);
 check('bonus. proposition de créneau → a_verifier (pas de MAJ auto)', r.domaine === 'maintenance' && r.action === 'a_verifier' && r.bloque === true, r);
@@ -93,28 +93,28 @@ check('bonus. proposition de créneau → a_verifier (pas de MAJ auto)', r.domai
 r = T.classify({
   id: 'm10', from: 'gestion@assureur.fr', subject: 'Re: Sinistre',
   snippet: 'Nous accusons réception de votre constat.',
-  headers: { references: '<pp-sinistre-sin-gp333-01@parc-pilot.fr>' },
+  headers: { references: '<pp-sinistre-sin-zm862-01@parc-pilot.fr>' },
 }, ctx);
-check('bonus. ancre de fil PP → sinistre rattaché par fil', r.domaine === 'sinistre' && r.refs.sinistreKey === 'sin-gp333-01' && r.confidence === 'haute', r);
+check('bonus. ancre de fil PP → sinistre rattaché par fil', r.domaine === 'sinistre' && r.refs.sinistreKey === 'sin-zm862-01' && r.confidence === 'haute', r);
 
 // 9) buildProposal : ligne gmail_a_verifier déterministe et complète (pour la file « À vérifier »)
-const msg6 = { id: 'm6', fromEmail: 'noreply@antai.gouv.fr', subject: 'Paiement avis 2612 744 314 620', snippet: 'Reçu joint.', threadId: 't6', dateISO: '2026-11-25T09:00:00Z', hasPdf: true, pdfs: [{ filename: 'recu.pdf', attachmentId: 'A6' }] };
+const msg6 = { id: 'm6', fromEmail: 'noreply@antai.gouv.fr', subject: 'Paiement avis 2610 000 000 001', snippet: 'Reçu joint.', threadId: 't6', dateISO: '2026-11-25T09:00:00Z', hasPdf: true, pdfs: [{ filename: 'recu.pdf', attachmentId: 'A6' }] };
 const dec6 = T.classify(msg6, ctx);
 const prop = T.buildProposal(msg6, dec6, 'PXP');
 check('9. buildProposal : id déterministe + société + action + ref avis',
   prop.id === 'AV-m6' && prop.societe === 'PXP' && prop.domaine === 'amende' && prop.action === 'amende_payee'
-  && prop.dossier_ref.numeroAvis === '2612744314620' && prop.statut === 'a_verifier' && Array.isArray(prop.pieces) && prop.pieces.length === 1,
+  && prop.dossier_ref.numeroAvis === '2610000000001' && prop.statut === 'a_verifier' && Array.isArray(prop.pieces) && prop.pieces.length === 1,
   prop);
 check('9b. buildProposal : pas d’ancres bruitées dans dossier_ref', prop.dossier_ref.ancres === undefined, prop.dossier_ref);
 
 // 10) FACTURE : « facture » + plaque reconnue → domaine facture, oriente vers le formulaire, PAS d'IA au tri
 r = T.classify({
   id: 'm11', from: 'CAR WORLD CONSULTING <compta@carworld.fr>',
-  subject: 'FACTURE MG 4 / HL-724-CD', snippet: 'Bonjour, voici votre facture. Cordialement.',
+  subject: 'FACTURE MG 4 / ZZ-124-PJ', snippet: 'Bonjour, voici votre facture. Cordialement.',
   hasPdf: true, pdfs: [{ filename: 'Facture-F-2026-627.pdf', attachmentId: 'A11' }],
 }, ctx);
 check('10. facture + plaque → domaine facture, facture_saisir, véhicule proposé, besoinIA=false',
-  r.domaine === 'facture' && r.action === 'facture_saisir' && r.refs.plaque === 'HL724CD' && r.besoinIA === false && r.bloque === true, r);
+  r.domaine === 'facture' && r.action === 'facture_saisir' && r.refs.plaque === 'ZZ124PJ' && r.besoinIA === false && r.bloque === true, r);
 
 // 10b) DURCI : un PDF nommé « Facture » SANS aucun indice flotte ne suffit PLUS → écarté.
 r = T.classify({ id: 'm11b', from: 'compta@x.fr', subject: 'Votre facture', snippet: 'Facture en pièce jointe.', hasPdf: true, pdfs: [{ filename: 'Facture-2026-044.pdf', attachmentId: 'B' }] }, ctx);
@@ -133,7 +133,7 @@ check('11. libellé surveillé par ID → forcé (jamais ignoré)', r.action ===
 
 // 12) Exclusion PRIORITAIRE : mail en Promotions MÊME avec le libellé surveillé → ignoré
 r = T.classify({
-  id: 'm13', from: 'promo@shop.fr', subject: 'Facture -70% Black Friday HL-724-CD',
+  id: 'm13', from: 'promo@shop.fr', subject: 'Facture -70% Black Friday ZZ-124-PJ',
   snippet: 'Votre facture promotionnelle, profitez-en !',
   labels: ['Label_42', 'CATEGORY_PROMOTIONS'], hasPdf: true, pdfs: [{ filename: 'promo.pdf', attachmentId: 'C' }],
 }, { ...ctx, watchLabelId: 'Label_42' });
@@ -187,22 +187,22 @@ check('14e. « facture » seule, inconnu, zéro contexte auto → ignore', r.act
 //  (« facture » + PDF + nom de société ne suffisent pas). Carburant/péage sans plaque = retenu.
 // ========================================================================================
 // F1) Babilou (crèche) — facture + PDF « FACTURE » + société TJMAX, AUCUN lien flotte → ignore
-r = T.classify({ id: 'f-babilou', from: 'facturation@babilou.com', subject: 'Fwd: BABILOU - TJMAX - FACTURE N°EVA-2125022',
+r = T.classify({ id: 'f-babilou', from: 'facturation@creche-exemple.fr', subject: 'Fwd: BABILOU - TJMAX - FACTURE N°EVA-2125022',
   snippet: 'Veuillez trouver votre facture en pièce jointe.', hasPdf: true, pdfs: [{ filename: 'BABILOU-FACTURE-EVA-2125022.pdf', attachmentId: 'B1' }] }, ctx);
 check('F1. Babilou (crèche, facture+PDF, aucun lien flotte) → ignore', r.action === 'ignore', r);
 
 // F2) SCI (loyer immobilier) → ignore
-r = T.classify({ id: 'f-sci', from: 'frederic.beun@projectxparis.fr', subject: 'Fwd: reference I17/AF249 : SCi FIVE STARS 5888 / CO TJ MAX',
+r = T.classify({ id: 'f-sci', from: 'paul.exemple@societe-exemple.fr', subject: 'Fwd: reference I17/AF249 : SCi FIVE STARS 5888 / CO TJ MAX',
   snippet: 'Facture de loyer trimestriel SCI.', hasPdf: true, pdfs: [{ filename: 'Facture-SCI-FIVE-STARS.pdf', attachmentId: 'S1' }] }, ctx);
 check('F2. SCI (loyer immobilier) → ignore', r.action === 'ignore', r);
 
 // F3) Restaurant (Westfield) → ignore
-r = T.classify({ id: 'f-resto', from: 'compta@zhao.fr', subject: 'Facture n°2026/1000001233 - SAS ZHAO PARLY - WESTFIELD PARLY 2',
+r = T.classify({ id: 'f-resto', from: 'compta@fournisseur-y.fr', subject: 'Facture n°2026/1000001233 - SAS ZHAO PARLY - WESTFIELD PARLY 2',
   snippet: 'Votre facture restaurant du mois.', hasPdf: true, pdfs: [{ filename: 'facture-zhao-parly.pdf', attachmentId: 'R1' }] }, ctx);
 check('F3. Restaurant (Westfield) → ignore', r.action === 'ignore', r);
 
 // F4) DKV SANS plaque — fournisseur carburant reconnu par son CONTENU → retenu facture (société)
-r = T.classify({ id: 'f-dkv', from: 'admin@projectxparis.fr', subject: 'Fwd: Facture électronique 23.11.2026, Votre numéro client DKV4302800060',
+r = T.classify({ id: 'f-dkv', from: 'admin@societe-exemple.fr', subject: 'Fwd: Facture électronique 23.11.2026, Votre numéro client DKV4302800060',
   snippet: 'Facture DKV EURO SERVICE — cartes carburant de la flotte.', hasPdf: true, pdfs: [{ filename: 'DKV_FR_E-INVOICE_26-656273356-001.pdf', attachmentId: 'D1' }] }, ctx);
 check('F4. DKV (carburant, sans plaque) → retenu facture (société)', r.domaine === 'facture' && r.action !== 'ignore', r);
 
@@ -223,24 +223,24 @@ check('F7. Garage (contexte auto ; plaque dans le PDF) → retenu (à préciser)
 
 // ========================================================================================
 //  FAUX POSITIF « factures orange » (27/11/2026) — un expéditeur INTERNE connu NE SUFFIT PAS
-//  Cause réelle (prod) : les ~50 conducteurs PXP partagent le domaine @projectxparis.fr → tout
+//  Cause réelle (prod) : les ~50 conducteurs PXP partagent le domaine @societe-exemple.fr → tout
 //  expéditeur interne est « connu » ; « facture » + PDF + expéditeur connu passait la garde.
 // ========================================================================================
-const ctxInterne = { ...ctx, knownSenders: ['projectxparis.fr', 'garage-dupont.fr'] };
+const ctxInterne = { ...ctx, knownSenders: ['societe-exemple.fr', 'garage-dupont.fr'] };
 
 // O1) Le cas EXACT : interne (conducteur) + « facture » + PDF, AUCUN contexte auto → ignore
-r = T.classify({ id: 'o-orange', from: 'Frederic BEUN <frederic.beun@projectxparis.fr>', fromEmail: 'frederic.beun@projectxparis.fr',
-  subject: 'factures orange', snippet: 'il manque beaucoup de factures orange', bodyText: 'il manque beaucoup de factures orange -- Frederic BEUN Directeur Administratif',
+r = T.classify({ id: 'o-orange', from: 'Paul EXEMPLE <paul.exemple@societe-exemple.fr>', fromEmail: 'paul.exemple@societe-exemple.fr',
+  subject: 'factures orange', snippet: 'il manque beaucoup de factures orange', bodyText: 'il manque beaucoup de factures orange -- Paul EXEMPLE Directeur Administratif',
   hasPdf: true, pdfs: [{ filename: 'orange.pdf', attachmentId: 'O1' }] }, ctxInterne);
 check('O1. « factures orange » (interne connu, sans contexte auto) → ignore', r.action === 'ignore' && r.domaine !== 'facture', r);
 
 // O2) GÉNÉRAL (pas juste « Orange ») : interne + « facture » + PDF, autre sujet hors flotte → ignore
-r = T.classify({ id: 'o-tel', from: 'compta@projectxparis.fr', fromEmail: 'compta@projectxparis.fr',
+r = T.classify({ id: 'o-tel', from: 'compta@societe-exemple.fr', fromEmail: 'compta@societe-exemple.fr',
   subject: 'factures téléphonie', snippet: 'Les factures de téléphonie du trimestre.', hasPdf: true, pdfs: [{ filename: 'telephonie.pdf', attachmentId: 'O2' }] }, ctxInterne);
 check('O2. interne + « facture » + PDF (hors flotte, cas général) → ignore', r.action === 'ignore', r);
 
 // O3) Même mail SOUS le libellé « 09. Voiture » (force) : ne devient PAS une facture à saisir (PDF présélectionné)
-r = T.classify({ id: 'o-orange-lbl', from: 'frederic.beun@projectxparis.fr', fromEmail: 'frederic.beun@projectxparis.fr',
+r = T.classify({ id: 'o-orange-lbl', from: 'paul.exemple@societe-exemple.fr', fromEmail: 'paul.exemple@societe-exemple.fr',
   subject: 'factures orange', snippet: 'il manque beaucoup de factures orange', hasPdf: true, pdfs: [{ filename: 'orange.pdf', attachmentId: 'O3' }],
   labels: ['Label_09', 'INBOX'] }, { ...ctxInterne, watchLabelId: 'Label_09' });
 check('O3. « factures orange » SOUS le libellé → pas de facture_saisir (nature à préciser)', r.domaine !== 'facture' && r.action !== 'facture_saisir', r);
@@ -251,13 +251,13 @@ r = T.classify({ id: 'o-garage', from: 'Garage Dupont <compta@garage-dupont.fr>'
 check('O4. garage connu + contexte véhicule (plaque dans le PDF) → retenu facture', r.domaine === 'facture' && r.action !== 'ignore', r);
 
 // O5) RÉGRESSION — DKV sans plaque → retenu facture (société), « véhicule à préciser »
-r = T.classify({ id: 'o-dkv', from: 'admin@projectxparis.fr', fromEmail: 'admin@projectxparis.fr',
+r = T.classify({ id: 'o-dkv', from: 'admin@societe-exemple.fr', fromEmail: 'admin@societe-exemple.fr',
   subject: 'Facture DKV — cartes carburant', snippet: 'Relevé DKV des cartes carburant de la flotte.', hasPdf: true, pdfs: [{ filename: 'DKV.pdf', attachmentId: 'O5' }] }, ctxInterne);
 check('O5. DKV (carburant) sans plaque → retenu facture', r.domaine === 'facture' && r.action !== 'ignore', r);
 
 // O6) RÉGRESSION — réponse à une relance de révision (fil PP entretien) → retenu maintenance
-r = T.classify({ id: 'o-rev', from: 'jean@projectxparis.fr', fromEmail: 'jean@projectxparis.fr', subject: 'Re: Révision à planifier',
-  snippet: "D'accord pour le 14 mars à 9h30 au garage.", headers: { references: '<pp-entretien-HL724CD@parc-pilot.fr>' } }, ctxInterne);
+r = T.classify({ id: 'o-rev', from: 'jean@societe-exemple.fr', fromEmail: 'jean@societe-exemple.fr', subject: 'Re: Révision à planifier',
+  snippet: "D'accord pour le 14 mars à 9h30 au garage.", headers: { references: '<pp-entretien-ZZ124PJ@parc-pilot.fr>' } }, ctxInterne);
 check('O6. réponse à une relance de révision (fil PP) → retenu maintenance', r.domaine === 'maintenance' && r.action !== 'ignore', r);
 
 // ========================================================================================
@@ -265,14 +265,14 @@ check('O6. réponse à une relance de révision (fil PP) → retenu maintenance'
 //  Un PDF (= l'avis) dans un fil PP amende ne doit PAS passer l'amende « payée ».
 // ========================================================================================
 // B3a) Fil PP amende + PDF + texte « à régler » → amende a_verifier (PAS amende_payee)
-r = T.classify({ id: 'b3a', from: 'contraventions@parc-pilot.fr', subject: 'CONTRAVENTION 13 2 334 760 657 57',
+r = T.classify({ id: 'b3a', from: 'contraventions@parc-pilot.fr', subject: 'CONTRAVENTION 13 2 000 000 007 57',
   snippet: 'Contravention a regler. Merci d en effectuer le reglement, puis de transmettre le justificatif.',
-  hasPdf: true, pdfs: [{ filename: 'avis-13 2 334 760 657 57.pdf', attachmentId: 'A' }],
+  hasPdf: true, pdfs: [{ filename: 'avis-13 2 000 000 007 57.pdf', attachmentId: 'A' }],
   headers: { references: '<pp-amende-AM-x1@parc-pilot.fr>' } }, ctx);
 check('B3a. avis à régler (fil PP + PDF) → amende a_verifier, PAS payee', r.domaine === 'amende' && r.action === 'a_verifier', r);
 
 // B3b) N° d'avis CONNU + PDF mais demande « à régler » → a_verifier (pas payee)
-r = T.classify({ id: 'b3b', from: 'noreply@antai.gouv.fr', subject: 'Avis de paiement 2612 744 314 620',
+r = T.classify({ id: 'b3b', from: 'noreply@antai.gouv.fr', subject: 'Avis de paiement 2610 000 000 001',
   snippet: 'Votre avis de paiement : montant à régler. Avis de contravention en pièce jointe.',
   hasPdf: true, pdfs: [{ filename: 'avis.pdf', attachmentId: 'B' }] }, ctx);
 check('B3b. avis connu « à régler » + PDF → a_verifier (pas payee)', r.domaine === 'amende' && r.action === 'a_verifier', r);
@@ -288,24 +288,24 @@ check('B3c. vrai justificatif (paiement effectué, fil PP) → amende_payee', r.
 //  SINISTRE vs FACTURE (bug Verspieren 02/12/2026) + exclusion des sorties Parc Pilot
 // ─────────────────────────────────────────────────────────────────────────────
 const ctxV = {
-  vehicules: [{ immat: 'HL-832-TL' }, { immat: 'GP-333-QJ' }],
+  vehicules: [{ immat: 'ZZ-216-ZE' }, { immat: 'ZM-862-PY' }],
   amendes: [],
   sinistres: [
-    { key: 'sin-hl832-AGH', plaque: 'HL-832-TL', refAssureur: 'AGH 30703900' },
-    { key: 'sin-gp333-01', plaque: 'GP-333-QJ' },
+    { key: 'sin-zz216-AGH', plaque: 'ZZ-216-ZE', refAssureur: 'AGH 10000001' },
+    { key: 'sin-zm862-01', plaque: 'ZM-862-PY' },
   ],
 };
 const verspieren = {
-  id: 'vsp1', from: 'Verspieren <ghaese@verspieren.com>', fromEmail: 'ghaese@verspieren.com',
-  subject: 'prise en charge avec expertise photos a distance - HL-832-TL N°AGH 30703900',
+  id: 'vsp1', from: 'Verspieren <gestion@courtier-exemple.fr>', fromEmail: 'gestion@courtier-exemple.fr',
+  subject: 'prise en charge avec expertise photos a distance - ZZ-216-ZE N°AGH 10000001',
   snippet: "Bonjour, Veuillez trouver ci-joint notre prise en charge avec expertise photos a distance. De plus, nous vous invitons à libeller la future facture des réparations au nom du client, nous transmettre un état estimatif.",
   hasPdf: true, pdfs: [{ filename: 'DEVIS.pdf', attachmentId: 'V1' }, { filename: 'PEC AVEC EAD.PDF', attachmentId: 'V2' }],
 };
 
-// V1) Le cas EXACT : classé SINISTRE (jamais facture), rattaché au dossier par la référence AGH 30703900
+// V1) Le cas EXACT : classé SINISTRE (jamais facture), rattaché au dossier par la référence AGH 10000001
 r = T.classify(verspieren, ctxV);
 check('V1. Verspieren prise en charge → sinistre (pas facture)', r.domaine === 'sinistre' && r.domaine !== 'facture' && r.action !== 'facture_saisir', r);
-check('V1b. Verspieren rattaché au dossier par référence AGH', r.refs && r.refs.sinistreKey === 'sin-hl832-AGH', r);
+check('V1b. Verspieren rattaché au dossier par référence AGH', r.refs && r.refs.sinistreKey === 'sin-zz216-AGH', r);
 
 // V2) Type suggéré PAR PIÈCE : DEVIS.pdf → devis ; PEC AVEC EAD.PDF → prise en charge
 const tDevis = (r.pieces || []).find((p) => p.filename === 'DEVIS.pdf');
@@ -320,7 +320,7 @@ check('V3. Verspieren sans dossier → sinistre à vérifier (pas facture)', r.d
 // V4) RÉGRESSION — une VRAIE facture de garage (pièce « facture.pdf ») reste bien une facture
 r = T.classify({
   id: 'fact1', from: 'Garage <compta@garage-dupont.fr>', fromEmail: 'compta@garage-dupont.fr',
-  subject: 'Facture n°2026-114 — HL-832-TL', snippet: 'Veuillez trouver ci-joint la facture de la révision de votre véhicule HL-832-TL.',
+  subject: 'Facture n°2026-114 — ZZ-216-ZE', snippet: 'Veuillez trouver ci-joint la facture de la révision de votre véhicule ZZ-216-ZE.',
   hasPdf: true, pdfs: [{ filename: 'facture-2026-114.pdf', attachmentId: 'F1' }],
 }, ctxV);
 check('V4. vraie facture (n° + facture.pdf) → facture_saisir', r.domaine === 'facture' && r.action === 'facture_saisir', r);
@@ -328,24 +328,24 @@ check('V4. vraie facture (n° + facture.pdf) → facture_saisir', r.domaine === 
 // V5) « future facture » SEULE (sans signal sinistre fort) → PAS le parcours facture
 r = T.classify({
   id: 'ff1', from: 'client@exemple.fr', fromEmail: 'client@exemple.fr',
-  subject: 'Réparations HL-832-TL', snippet: 'Merci de libeller la future facture des réparations au nom du client.',
+  subject: 'Réparations ZZ-216-ZE', snippet: 'Merci de libeller la future facture des réparations au nom du client.',
   hasPdf: true, pdfs: [{ filename: 'note.pdf', attachmentId: 'FF1' }],
 }, ctxV);
 check('V5. « future facture » seule → pas de facture_saisir', r.action !== 'facture_saisir', r);
 
 // V6) E-MAIL SORTANT Parc Pilot (copie reçue) → IGNORÉ (ne crée pas d'entrée « à qualifier »)
 r = T.classify({
-  id: 'out1', from: 'PXP <shakil.nubee@projectxparis.fr>', fromEmail: 'shakil.nubee@projectxparis.fr',
-  subject: 'Relevé kilométrique — GT-565-XR', snippet: 'Bonjour, merci d’indiquer le kilométrage actuel de ton véhicule GT-565-XR.',
+  id: 'out1', from: 'PXP <gestion@societe-exemple.fr>', fromEmail: 'gestion@societe-exemple.fr',
+  subject: 'Relevé kilométrique — ZP-356-GS', snippet: 'Bonjour, merci d’indiquer le kilométrage actuel de ton véhicule ZP-356-GS.',
   ppOutgoing: true,
-}, { vehicules: [{ immat: 'GT-565-XR' }], amendes: [], sinistres: [] });
+}, { vehicules: [{ immat: 'ZP-356-GS' }], amendes: [], sinistres: [] });
 check('V6. e-mail sortant Parc Pilot (ppOutgoing) → ignore', r.action === 'ignore' && r.domaine === 'horsflotte', r);
 
 // V6b) Une VRAIE réponse d'un salarié dans le même fil (sans ppOutgoing) reste éligible
 r = T.classify({
-  id: 'rep1', from: 'Lucie <lucie@projectxparis.fr>', fromEmail: 'lucie@projectxparis.fr',
-  subject: 'Re: Relevé kilométrique — GT-565-XR', snippet: 'Bonjour, le compteur affiche 45200 km pour GT-565-XR.',
-}, { vehicules: [{ immat: 'GT-565-XR' }], amendes: [], sinistres: [] });
+  id: 'rep1', from: 'Lucie <lucie@societe-exemple.fr>', fromEmail: 'lucie@societe-exemple.fr',
+  subject: 'Re: Relevé kilométrique — ZP-356-GS', snippet: 'Bonjour, le compteur affiche 45200 km pour ZP-356-GS.',
+}, { vehicules: [{ immat: 'ZP-356-GS' }], amendes: [], sinistres: [] });
 check('V6b. réponse salarié (sans ppOutgoing) → PAS ignorée', r.action !== 'ignore' || r.domaine !== 'horsflotte', r);
 
 // V7) sinistre fort, 2 dossiers sur la plaque, pas de référence → à vérifier (choix)
@@ -359,7 +359,7 @@ check('V7. sinistre fort + 2 dossiers plaque → a_verifier', r.domaine === 'sin
 r = T.classify({
   id: 'ulys1', from: 'Facturation Vinci Autoroutes <noreply@vinci-autoroutes.com>', fromEmail: 'noreply@vinci-autoroutes.com',
   subject: 'Votre facture de télépéage', snippet: 'Veuillez trouver votre facture ci-jointe.',
-  pdfs: [{ filename: 'Facture_MK02654543.pdf', attachmentId: 'a1' }], hasPdf: true,
+  pdfs: [{ filename: 'Facture_MK01000001.pdf', attachmentId: 'a1' }], hasPdf: true,
 }, ctx);
 check('V8. facture Vinci Autoroutes (domaine) + PDF → facture_saisir, fournisseur Ulys', r.domaine === 'facture' && r.action === 'facture_saisir' && r.refs.fournisseur === 'Ulys', r);
 
@@ -382,7 +382,7 @@ check('V8c. pub Ulys sans PDF → ignorée (pas facture)', r.action === 'ignore'
 r = T.classify({
   id: 'ulys4', from: 'ULYS <noreply@ulys.com>', fromEmail: 'noreply@ulys.com',
   subject: 'ULYS', snippet: 'Bonjour, votre document est disponible.',
-  pdfs: [{ filename: 'MK02654543_633443376.pdf', attachmentId: 'a4' }], hasPdf: true,
+  pdfs: [{ filename: 'MK01000001_633443376.pdf', attachmentId: 'a4' }], hasPdf: true,
 }, ctx);
 check('V8d. « ULYS » + PDF (sans mot-clé) → facture Ulys', r.domaine === 'facture' && r.action === 'facture_saisir' && r.refs && r.refs.fournisseur === 'Ulys', r);
 
@@ -399,11 +399,11 @@ check('V8e. Ulys en Promotions + PDF → écartée (promo prime)', r.action === 
 //     nommés « TF…FAC…_OC.pdf » → doit être reconnu facture Total (le NOM du PDF est le marqueur fiable ;
 //     avant : « Pas de lien flotte fiable » → écarté à tort).
 r = T.classify({
-  id: 'tot1', from: 'Mallaury HEREMBERT <mallaury.herembert@projectxparis.fr>', fromEmail: 'mallaury.herembert@projectxparis.fr',
+  id: 'tot1', from: 'Lea EXEMPLE <lea.exemple@societe-exemple.fr>', fromEmail: 'lea.exemple@societe-exemple.fr',
   subject: 'Factures Total 30/11/2026', snippet: 'Voici les factures Total. Bien à toi.', bodyText: 'Voici les factures Total. Bien à toi.',
   hasPdf: true, pdfs: [
-    { filename: 'TF87289510_20260131FAC000664_F6441963_OC.pdf', attachmentId: 'a1' },
-    { filename: 'TF87289510_20261115FAC004592_K6030405_OC.pdf', attachmentId: 'a2' }]
+    { filename: 'TF10000001_20260131FAC000664_F1000004_OC.pdf', attachmentId: 'a1' },
+    { filename: 'TF10000001_20261115FAC004592_K1000003_OC.pdf', attachmentId: 'a2' }]
 }, ctx);
 check('V9a. facture carburant Total (nom PDF TF…FAC…_OC) → facture, fournisseur TotalEnergies', r.domaine === 'facture' && r.action === 'facture_saisir' && r.refs && r.refs.fournisseur === 'TotalEnergies', r);
 check('V9b. … NON écartée (plus « pas de lien flotte »)', r.action !== 'ignore', r);
@@ -446,7 +446,7 @@ const vgp = { id: 'cw2', from: 'Car World <carworld@gmail.com>', fromEmail: 'car
 r = T.classify(vgp, ctx);
 check('P4a. VGP IVECO sans plaque → ignore', r.action === 'ignore', r);
 check('P4b. … candidat à la lecture IA du PDF', T.besoinLecturePdf(vgp, r) === true);
-r = T.classify(Object.assign({}, vgp, { bodyText: vgp.bodyText + ' [plaque] GP-333-QJ' }), ctx);
+r = T.classify(Object.assign({}, vgp, { bodyText: vgp.bodyText + ' [plaque] ZM-862-PY' }), ctx);
 check('P4c. plaque PDF réinjectée → remonte (nature à préciser / véhicule)', r.action !== 'ignore', r);
 
 // P5) HORS FLOTTE : newsletter RH avec un PDF → PAS candidat à la lecture IA (on ne dépense pas l'IA).
@@ -482,8 +482,8 @@ check('P7. sans PDF → besoinLecturePdf = false', T.besoinLecturePdf(noPdf, r) 
 // ── TÉLÉCOM / INTERNET hors flotte (14/12/2026) : un expéditeur INTERNE connu + un mot générique
 //    (« RDV », « facture », « commande ») sur un contenu TÉLÉCOM ne doit PAS remonter, même sous le libellé.
 (() => {
-  const interne = 'enguerrand.lechevalier@projectxparis.fr';
-  const ctxT = { vehicules: [{ immat: 'GA-313-PK' }], amendes: [], sinistres: [],
+  const interne = 'marc.exemple@societe-exemple.fr';
+  const ctxT = { vehicules: [{ immat: 'ZG-188-CB' }], amendes: [], sinistres: [],
     knownSenders: { emails: [interne], domaines: [] }, watchLabelId: 'Label_9' };
   const forced = ['INBOX', 'Label_9'];   // libellé surveillé appliqué
   const cl = (o) => T.classify(Object.assign({ id: o.id || 't', fromEmail: o.from, labels: forced, pdfs: o.pdfs || [], hasPdf: !!(o.pdfs && o.pdfs.length) }, o), ctxT);
@@ -503,7 +503,7 @@ check('P7. sans PDF → besoinLecturePdf = false', T.besoinLecturePdf(noPdf, r) 
   check('T4. « RDV » générique interne (ni auto ni télécom) → PAS maintenance', d.domaine !== 'maintenance', d);
 
   // DOIVENT REMONTER : un vrai RDV garage (plaque ou contexte auto) reste retenu.
-  d = cl({ from: 'garage@ex.fr', subject: 'RDV révision GA-313-PK', bodyText: 'Rendez-vous révision du véhicule GA-313-PK mardi.' });
+  d = cl({ from: 'garage@ex.fr', subject: 'RDV révision ZG-188-CB', bodyText: 'Rendez-vous révision du véhicule ZG-188-CB mardi.' });
   check('T5. RDV garage + plaque → maintenance (retenu)', d.domaine === 'maintenance', d);
   d = cl({ from: 'garage@ex.fr', subject: 'RDV pour votre véhicule', bodyText: 'Rendez-vous pour la révision de votre véhicule au garage.' });
   check('T6. RDV + contexte auto (véhicule/garage) → maintenance (retenu)', d.domaine === 'maintenance', d);
@@ -524,8 +524,8 @@ check('P7. sans PDF → besoinLecturePdf = false', T.besoinLecturePdf(noPdf, r) 
 //  « sinistre ». Un SINISTRE (expertise / prise en charge / accident / constat) reste sinistre.
 //  Cause : « assurance »/« assureur » étaient des signaux de RE_SINISTRE → contrat classé Sinistre.
 // ════════════════════════════════════════════════════════════════════════════════════════
-const ctxAssur = { vehicules: [{ immat: 'HL-724-CD' }], amendes: [],
-  sinistres: [{ key: 'sin-hl724-01', plaque: 'HL-724-CD' }] };
+const ctxAssur = { vehicules: [{ immat: 'ZZ-124-PJ' }], amendes: [],
+  sinistres: [{ key: 'sin-zz124-01', plaque: 'ZZ-124-PJ' }] };
 
 // A1) LE CAS EXACT (capture) : « Assurance automobile » — contrat d'assurance → domaine assurance (pas sinistre)
 r = T.classify({ id: 'as1', from: 'Courtier <contact@assur-pro.fr>', fromEmail: 'contact@assur-pro.fr',
@@ -536,9 +536,9 @@ check('A1b. … à vérifier + besoin de lecture IA (nature/montants à confirme
 
 // A2) Attestation d'assurance (carte verte) → assurance
 r = T.classify({ id: 'as2', from: 'noreply@assureur.fr', subject: 'Votre attestation d\u2019assurance',
-  snippet: 'Bonjour, voici votre attestation d\u2019assurance (carte verte) pour le véhicule HL-724-CD.',
+  snippet: 'Bonjour, voici votre attestation d\u2019assurance (carte verte) pour le véhicule ZZ-124-PJ.',
   hasPdf: true, pdfs: [{ filename: 'attestation.pdf', attachmentId: 'AS2' }] }, ctxAssur);
-check('A2. attestation d\u2019assurance (carte verte) + plaque → assurance, véhicule proposé', r.domaine === 'assurance' && r.refs && r.refs.plaque === 'HL724CD', r);
+check('A2. attestation d\u2019assurance (carte verte) + plaque → assurance, véhicule proposé', r.domaine === 'assurance' && r.refs && r.refs.plaque === 'ZZ124PJ', r);
 
 // A3) Avis d'échéance de prime → assurance (surtout pas un paiement / une facture à saisir)
 r = T.classify({ id: 'as3', from: 'gestion@mutuelle-auto.fr', subject: 'Avis d\u2019échéance — prime annuelle',
@@ -547,13 +547,13 @@ r = T.classify({ id: 'as3', from: 'gestion@mutuelle-auto.fr', subject: 'Avis d\u
 check('A3. avis d\u2019échéance / prime / avenant → assurance (pas facture_saisir)', r.domaine === 'assurance' && r.action !== 'facture_saisir', r);
 
 // A4) RÉGRESSION — un SINISTRE FORT prime, même si le mail cite « contrat d'assurance »
-r = T.classify({ id: 'as4', from: 'expert@cabinet.fr', subject: 'Expertise suite sinistre HL-724-CD',
+r = T.classify({ id: 'as4', from: 'expert@cabinet.fr', subject: 'Expertise suite sinistre ZZ-124-PJ',
   snippet: 'Suite au sinistre, prise en charge et expertise programmées ; voir aussi les conditions particulières de votre contrat d\u2019assurance.',
 }, ctxAssur);
 check('A4. sinistre fort (expertise/prise en charge) prime sur « contrat d\u2019assurance » → sinistre', r.domaine === 'sinistre', r);
 
 // A5) RÉGRESSION — un sinistre « simple » (sans terme assurance) reste bien sinistre
-r = T.classify({ id: 'as5', from: 'assureur@axa.fr', subject: 'Déclaration de sinistre HL-724-CD',
+r = T.classify({ id: 'as5', from: 'assureur@axa.fr', subject: 'Déclaration de sinistre ZZ-124-PJ',
   snippet: 'Nous accusons réception de votre constat ; une expertise fait suite à l\u2019accident.' }, ctxAssur);
 check('A5. sinistre simple (constat/accident/expertise) → sinistre (inchangé)', r.domaine === 'sinistre', r);
 
@@ -562,14 +562,14 @@ check('A5. sinistre simple (constat/accident/expertise) → sinistre (inchangé)
 //  de l'assurance (« avenant » seul matche RE_ASSURANCE → le leasing est testé AVANT). Une facture
 //  de loyer RÉELLE reste une facture ; un sinistre fort reste un sinistre.
 // ════════════════════════════════════════════════════════════════════════════════════════
-const ctxLease = { vehicules: [{ immat: 'HL-724-CD' }], amendes: [], sinistres: [] };
+const ctxLease = { vehicules: [{ immat: 'ZZ-124-PJ' }], amendes: [], sinistres: [] };
 
 // L1) Contrat de leasing (loueur connu) → domaine leasing
-r = T.classify({ id: 'l1', from: 'contrats@ayvens.com', subject: 'Votre contrat de leasing (LLD) — HL-724-CD',
-  snippet: 'Veuillez trouver votre contrat de location longue durée pour le véhicule HL-724-CD.',
+r = T.classify({ id: 'l1', from: 'contrats@ayvens.com', subject: 'Votre contrat de leasing (LLD) — ZZ-124-PJ',
+  snippet: 'Veuillez trouver votre contrat de location longue durée pour le véhicule ZZ-124-PJ.',
   hasPdf: true, pdfs: [{ filename: 'Contrat-LLD-Ayvens.pdf', attachmentId: 'L1' }] }, ctxLease);
 check('L1. contrat de leasing (LLD, Ayvens) → domaine leasing', r.domaine === 'leasing' && r.action === 'a_verifier' && r.bloque === true, r);
-check('L1b. … plaque proposée', r.refs && r.refs.plaque === 'HL724CD', r);
+check('L1b. … plaque proposée', r.refs && r.refs.plaque === 'ZZ124PJ', r);
 
 // L2) Avenant de LEASING (termes leasing présents) → leasing, PAS assurance
 r = T.classify({ id: 'l2', from: 'gestion@arval.fr', subject: 'Avenant à votre contrat de leasing',
@@ -583,13 +583,13 @@ r = T.classify({ id: 'l3', from: 'gestion@assureur.fr', subject: 'Avenant à vot
 check('L3. avenant d’assurance (sans terme leasing) → assurance', r.domaine === 'assurance', r);
 
 // L4) RÉGRESSION — une facture de loyer RÉELLE + PDF → reste facture (pas leasing)
-r = T.classify({ id: 'l4', from: 'facturation@ayvens.com', subject: 'Facture de loyer n°2026-114 — HL-724-CD',
-  snippet: 'Veuillez trouver la facture de loyer mensuel de votre leasing pour HL-724-CD.',
+r = T.classify({ id: 'l4', from: 'facturation@ayvens.com', subject: 'Facture de loyer n°2026-114 — ZZ-124-PJ',
+  snippet: 'Veuillez trouver la facture de loyer mensuel de votre leasing pour ZZ-124-PJ.',
   hasPdf: true, pdfs: [{ filename: 'facture-loyer-2026-114.pdf', attachmentId: 'L4' }] }, ctxLease);
 check('L4. facture de loyer réelle → facture (pas leasing)', r.domaine === 'facture', r);
 
 // L5) RÉGRESSION — un sinistre fort cité avec « leasing » reste sinistre
-r = T.classify({ id: 'l5', from: 'expert@cabinet.fr', subject: 'Expertise sinistre — véhicule en leasing HL-724-CD',
+r = T.classify({ id: 'l5', from: 'expert@cabinet.fr', subject: 'Expertise sinistre — véhicule en leasing ZZ-124-PJ',
   snippet: 'Prise en charge et expertise suite au sinistre du véhicule en LLD.' }, ctxLease);
 check('L5. sinistre fort (avec « leasing ») → sinistre', r.domaine === 'sinistre', r);
 
@@ -597,23 +597,23 @@ check('L5. sinistre fort (avec « leasing ») → sinistre', r.domaine === 'sini
 //  DOCUMENTS VÉHICULE (Phase 3.4) — carte grise / certificat de cession → domaine « vehdoc »
 //  (à archiver dans la fiche). Après assurance/leasing (déjà consommés). Une facture reste facture.
 // ════════════════════════════════════════════════════════════════════════════════════════
-const ctxVD = { vehicules: [{ immat: 'HL-724-CD' }], amendes: [], sinistres: [] };
+const ctxVD = { vehicules: [{ immat: 'ZZ-124-PJ' }], amendes: [], sinistres: [] };
 
 // D1) Carte grise → vehdoc + plaque
-r = T.classify({ id: 'd1', from: 'ants@interieur.gouv.fr', subject: 'Votre carte grise — HL-724-CD',
-  snippet: 'Veuillez trouver le certificat d’immatriculation (carte grise) du véhicule HL-724-CD.',
+r = T.classify({ id: 'd1', from: 'ants@interieur.gouv.fr', subject: 'Votre carte grise — ZZ-124-PJ',
+  snippet: 'Veuillez trouver le certificat d’immatriculation (carte grise) du véhicule ZZ-124-PJ.',
   hasPdf: true, pdfs: [{ filename: 'carte-grise.pdf', attachmentId: 'D1' }] }, ctxVD);
-check('D1. carte grise → vehdoc (+ plaque)', r.domaine === 'vehdoc' && r.action === 'a_verifier' && r.refs && r.refs.plaque === 'HL724CD', r);
+check('D1. carte grise → vehdoc (+ plaque)', r.domaine === 'vehdoc' && r.action === 'a_verifier' && r.refs && r.refs.plaque === 'ZZ124PJ', r);
 
 // D2) Certificat de cession → vehdoc
-r = T.classify({ id: 'd2', from: 'vendeur@ex.fr', subject: 'Certificat de cession HL-724-CD',
+r = T.classify({ id: 'd2', from: 'vendeur@ex.fr', subject: 'Certificat de cession ZZ-124-PJ',
   snippet: 'Déclaration de cession du véhicule signée en pièce jointe.',
   hasPdf: true, pdfs: [{ filename: 'cession.pdf', attachmentId: 'D2' }] }, ctxVD);
 check('D2. certificat de cession → vehdoc', r.domaine === 'vehdoc', r);
 
 // D3) RÉGRESSION — une facture de garage reste facture (pas vehdoc)
-r = T.classify({ id: 'd3', from: 'compta@garage-dupont.fr', subject: 'Facture n°2026-114 — HL-724-CD',
-  snippet: 'Veuillez trouver la facture de la révision de votre véhicule HL-724-CD.',
+r = T.classify({ id: 'd3', from: 'compta@garage-dupont.fr', subject: 'Facture n°2026-114 — ZZ-124-PJ',
+  snippet: 'Veuillez trouver la facture de la révision de votre véhicule ZZ-124-PJ.',
   hasPdf: true, pdfs: [{ filename: 'facture-2026-114.pdf', attachmentId: 'D3' }] }, ctxVD);
 check('D3. facture garage → facture (pas vehdoc)', r.domaine === 'facture', r);
 
@@ -621,7 +621,7 @@ check('D3. facture garage → facture (pas vehdoc)', r.domaine === 'facture', r)
 //  DOCUMENTS CONDUCTEUR (Phase 3.6) — permis / CI / titre de séjour → domaine « conddoc »
 //  (à classer dans une fiche conducteur). Un sinistre fort / une facture restent prioritaires.
 // ════════════════════════════════════════════════════════════════════════════════════════
-const ctxCD = { vehicules: [{ immat: 'HL-724-CD' }], amendes: [], sinistres: [] };
+const ctxCD = { vehicules: [{ immat: 'ZZ-124-PJ' }], amendes: [], sinistres: [] };
 
 // C1) Permis de conduire → conddoc
 r = T.classify({ id: 'c1', from: 'rh@tjmax.fr', subject: 'Permis de conduire de Charles',
@@ -636,9 +636,17 @@ r = T.classify({ id: 'c2', from: 'x@y.fr', subject: 'Titre de séjour',
 check('C2. titre de séjour → conddoc', r.domaine === 'conddoc', r);
 
 // C3) RÉGRESSION — « permis » cité dans un sinistre fort reste sinistre
-r = T.classify({ id: 'c3', from: 'assureur@axa.fr', subject: 'Sinistre HL-724-CD',
+r = T.classify({ id: 'c3', from: 'assureur@axa.fr', subject: 'Sinistre ZZ-124-PJ',
   snippet: 'Suite au sinistre, merci de nous transmettre le permis de conduire du conducteur ; expertise en cours.' }, ctxCD);
 check('C3. permis dans un sinistre fort → sinistre (pas conddoc)', r.domaine === 'sinistre', r);
+
+// S1) Dossiers sinistres d'une société autre que la première : ses factures portent « @société » en base, ses réglages non.
+const regl = { sinistreGroupes: { F2: 'F1' }, sinistreAssurance: { F1: { numeroDossier: 'REF-1' } } };
+r = T.dossiersSinistres([{ id: 'F1@SOC-B', vehicule_immat: 'ZZ-124-PJ' }, { id: 'F2@SOC-B', vehicule_immat: 'ZZ-124-PJ' }], regl, 'SOC-B');
+check('S1. dossier retrouvé malgré le suffixe, factures regroupées', JSON.stringify(r) === '[{"key":"F1","plaque":"ZZ-124-PJ","refAssureur":"REF-1"}]', r);
+r = T.dossiersSinistres([{ id: 'F1@SOC-C' }], regl, 'SOC-B');
+check('S2. identifiant d\'une autre société → jamais sa référence', r[0].refAssureur === '', r);
+check('S3. réglages absents → liste sans erreur', T.dossiersSinistres([{ id: 'F9' }], null, 'SOC-A').length === 1 && T.dossiersSinistres(null, null, 'SOC-A').length === 0);
 
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

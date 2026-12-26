@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Sinistres & incidents — Parc Pilot</title>
@@ -21,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   /* Dossier assurance (mobile) : les grilles à 3 colonnes contiennent des champs date/select dont la
      largeur minimale ne rentre pas sur un petit écran → débordement. On autorise le rétrécissement
@@ -286,19 +339,6 @@
   @keyframes sin-goto-pulse { 0%,100% { background: transparent; } 15%,55% { background: color-mix(in srgb, var(--fp-accent) 16%, transparent); } }
   .sin-goto-flash { animation: sin-goto-pulse 1.7s ease; border-radius: 8px; }
 </style>
-<script>
-(function(){
-  // Si "Se souvenir de moi" décoché ET nouvelle session browser : on nettoie le token
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  // Bloque l'affichage si pas connecté
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -347,15 +387,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -588,7 +628,7 @@
       <div class="p-3 rounded-lg" style="background:#F8FAFC;border:1px solid var(--fp-border)">
         <div class="text-sm font-semibold text-slate-800 mb-2">Ajouter un garage / concessionnaire</div>
         <div class="grid gap-2" style="grid-template-columns:repeat(2,minmax(0,1fr));max-width:640px">
-          <input id="gar-nom" class="field-input text-sm" placeholder="Nom (ex. Hyundai Paris 15)" autocomplete="off">
+          <input id="gar-nom" class="field-input text-sm" placeholder="Nom (ex. Garage du Pont)" autocomplete="off">
           <input id="gar-ville" class="field-input text-sm" placeholder="Localisation (ville / adresse)" autocomplete="off">
           <input id="gar-tel" class="field-input text-sm" placeholder="Téléphone (optionnel)" autocomplete="off">
           <input id="gar-rdv" class="field-input text-sm" placeholder="Lien pour prendre RDV (https://…)" autocomplete="off">
@@ -681,29 +721,11 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261223i" defer></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261226a" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -770,6 +792,10 @@
     } catch (e) {}
   }
   applyVehFromUrl();
+  FP.quandBaseLue(() => {
+    applyVehFromUrl(); const v = new URLSearchParams(location.search).get('veh');
+    if (v && !_vehUrlDone) FP.toast('Aucun sinistre pour ' + v + ' dans « ' + FP.activeSociete() + ' » : tous les dossiers sont affichés.');
+  });
 
   // Onglet de suivi via ?remb=<action|attente|regles|clotures|all> (ex. depuis la carte « Sinistres à
   // rembourser » du tableau de bord → « Remb. en attente »). Appliqué UNE fois ; la puce active est
@@ -809,7 +835,7 @@
     if (state.assureur !== 'all' && FP.norm(assureurOfSin(s)) !== FP.norm(state.assureur)) return false;
     if (q) {
       // Recherche élargie : on retrouve aussi un sinistre par CONDUCTEUR, n° de dossier assureur et tiers
-      // (avant : seulement plaque/description/fournisseur → « le sinistre de Charles » ne remontait pas).
+      // (pas seulement par plaque, description ou fournisseur).
       const _st = FP.settings.get();
       const _gk = (_st.sinistreGroupes || {})[s.id] || s.id;
       const _d = (_st.sinistreAssurance || {})[_gk] || {};
@@ -863,7 +889,7 @@
       const src = nonDevis.length ? nonDevis : lines;   // représentant de l'incident (inchangé)
       // COÛT — ⚠️ ne compter QUE les lignes AVEC un montant (> 0). La ligne de DÉCLARATION (photo du
       // signalement QR, sans montant, stade non-devis) ne doit PAS « occuper » le calcul et masquer le devis
-      // (bug vécu : chiffrage « à faire » + coût estimé vide alors qu'un devis de 949,81 € était déposé).
+      // (sinon : chiffrage « à faire » + coût estimé vide alors qu'un devis est déposé).
       // S'il existe une FACTURE payée → somme des factures (coût facturé) ; sinon le DEVIS le + élevé (coût
       // estimé prévisionnel — jamais la somme de plusieurs devis, pour ne pas compter deux fois un doublon).
       const facturePaid = lines.filter(l => stageOf(l.id) !== 'devis' && Number(l.montantTTC) > 0);
@@ -1160,7 +1186,7 @@
   const sinDossOpen = new Set();
   // Incidents RÉDUITS (minimisés) par l'utilisateur : il ne veut voir que l'en-tête (plaque/date/montant),
   // et déplie d'un clic. Mémorisé par société (localStorage = préférence d'affichage par appareil).
-  const SIN_COLLAPSE_KEY = 'fp_sin_collapsed_' + (((window.FP && FP.activeSociete) ? FP.activeSociete() : '') || 'PXP');
+  const SIN_COLLAPSE_KEY = 'fp_sin_collapsed_' + FP.activeSociete();
   let sinCollapsed = new Set();
   try { sinCollapsed = new Set(JSON.parse(localStorage.getItem(SIN_COLLAPSE_KEY) || '[]')); } catch (e) {}
   // Fiche détail plein écran d'UN incident (design « maquette B ») : clé de l'incident ouvert (null = liste).
@@ -1171,7 +1197,7 @@
   let sinListScrollY = 0;     // position de défilement de la LISTE, mémorisée à l'ouverture d'une fiche → restaurée au retour
   // Mode d'affichage de la liste : 'apercu' (maquette B — liste compacte + aperçu latéral, défaut) ou
   // 'tableau' (maquette A — 1 ligne/dossier). Mémorisé par société (préférence d'affichage par appareil).
-  const SIN_MODE_KEY = 'fp_sin_listmode_' + (((window.FP && FP.activeSociete) ? FP.activeSociete() : '') || 'PXP');
+  const SIN_MODE_KEY = 'fp_sin_listmode_' + FP.activeSociete();
   let sinListMode = 'apercu';
   try { const _m = localStorage.getItem(SIN_MODE_KEY); if (_m === 'tableau' || _m === 'apercu') sinListMode = _m; } catch (e) {}
   let sinSelKey = null;       // incident sélectionné pour l'aperçu latéral (mode B)
@@ -1355,12 +1381,12 @@
     //    montant d'exemple n'est jamais injecté comme valeur. PEC = Prise en charge.
     const TIP = {
       coutEstime: 'Montant prévisionnel des réparations, généralement indiqué sur le devis. Il peut évoluer après expertise ou démontage.',
-      coutFacture: 'Montant total TTC de la facture définitive du garage. Ce montant ne signifie pas que l’entreprise l’a payé.\n\nExemple : le garage facture 3 634,27 € TTC — c’est le coût des réparations, quel que soit celui qui règle la facture.',
+      coutFacture: 'Montant total TTC de la facture définitive du garage. Ce montant ne signifie pas que l’entreprise l’a payé.\n\nExemple : le garage facture 2 000 € TTC — c’est le coût des réparations, quel que soit celui qui règle la facture.',
       franchiseContractuelle: 'Montant de franchise prévu dans le contrat d’assurance. Il peut différer du montant finalement appliqué.',
-      franchiseAppliquee: 'Montant de franchise effectivement retenu par l’assurance pour ce sinistre. À renseigner lorsqu’il est confirmé.\n\nExemple : l’assurance confirme une franchise de 300 €. Tu renseignes 300 €, même si la facture du garage est de 3 634,27 €.',
+      franchiseAppliquee: 'Montant de franchise effectivement retenu par l’assurance pour ce sinistre. À renseigner lorsqu’il est confirmé.\n\nExemple : l’assurance confirme une franchise de 300 €. Tu renseignes 300 €, même si la facture du garage est de 2 000 €.',
       pecAnnoncee: 'Montant de prise en charge (PEC) annoncé par l’assurance, mais pas encore définitivement validé. Ne pas confondre avec la franchise.',
       pecConfirmee: 'Montant de réparation que l’assurance a officiellement accepté de prendre en charge. Ce montant n’est pas nécessairement déjà payé.',
-      pecGarage: 'Montant réellement versé par l’assureur DIRECTEMENT au réparateur. Il ne transite pas par l’entreprise et ne doit pas être compté comme un remboursement encaissé.\n\nExemple : l’assureur verse directement 3 334,27 € au garage. Tu renseignes ce montant uniquement quand le paiement est confirmé.',
+      pecGarage: 'Montant réellement versé par l’assureur DIRECTEMENT au réparateur. Il ne transite pas par l’entreprise et ne doit pas être compté comme un remboursement encaissé.\n\nExemple : l’assureur verse directement 1 700 € au garage. Tu renseignes ce montant uniquement quand le paiement est confirmé.',
       remboursements: 'Sommes réellement reçues par l’entreprise de la part de l’assurance. Ne pas saisir ici les paiements directs au garage.',
       decision: 'Indique si l’assurance a accepté, refusé ou accepté sous conditions la prise en charge du sinistre.',
       resteARecevoir: 'Montant encore attendu par l’entreprise de la part de l’assurance, selon les informations financières disponibles.',
@@ -2189,6 +2215,7 @@
     const assur = s.sinistreAssurance = s.sinistreAssurance || {}; // ⚠️ migrer le dossier assurance comme le statut
     const key = grp[lineId]; if (!key) return;
     delete grp[lineId];
+    FP.settings.save(s);   // d'abord cette ligne seule : l'anti-vidage refuse qu'une liste passe de 2 à 0 d'un coup (dernier incident groupé)
     const remaining = Object.keys(grp).filter(id => grp[id] === key);
     if (remaining.length <= 1) {
       if (remaining.length === 1) { const last = remaining[0]; delete grp[last]; if (st[key]) st[last] = st[key]; if (assur[key]) assur[last] = assur[key]; }
@@ -2208,6 +2235,7 @@
     const key = grp[id];
     delete grp[id]; delete stg[id];
     if (key) {
+      FP.settings.save(s);   // en deux temps, comme detach()
       const remaining = Object.keys(grp).filter(x => grp[x] === key);
       if (remaining.length <= 1) {
         if (remaining.length === 1) { const last = remaining[0]; delete grp[last]; if (st[key]) st[last] = st[key]; if (assur[key]) assur[last] = assur[key]; }
@@ -2350,7 +2378,6 @@
   async function uploadSinistrePhotos(fileList, key, immat) {
     const files = Array.from(fileList || []).filter(f => f && /^image\//i.test(f.type));
     if (!files.length) return;
-    if (!(window.FP && FP.uploadScan && FP.persist)) { if (FP.notifyError) FP.notifyError("L'ajout de photos nécessite d'être connecté."); return; }
     const busy = FP.busy ? FP.busy('Ajout des photos… 0/' + files.length) : null;
     let ok = 0, ko = 0;
     for (let i = 0; i < files.length; i++) {
@@ -2358,9 +2385,9 @@
       try {
         const url = await FP.uploadScan(files[i], 'sinistres/' + normPl(immat));
         if (!url) { ko++; continue; }
-        const doc = { id: 'SDP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), vehiculeId: immat, type: 'sinistre-doc', label: files[i].name || 'Photo du sinistre', url, driveId: null, meta: { source: 'ajout-fiche', auteur: (FP.userEmail || '').trim() || 'inconnu', ajouteLe: new Date().toISOString() } };
-        sinDocs.push(doc);                       // affichage immédiat (anti-race)
-        await FP.persist.insert('documents', doc);
+        const doc = { id: FP.nouvelId('SDP'), vehiculeId: immat, type: 'sinistre-doc', label: files[i].name || 'Photo du sinistre', url, driveId: null, meta: { source: 'ajout-fiche', auteur: (FP.userEmail || '').trim() || 'inconnu', ajouteLe: new Date().toISOString() } };
+        if (await FP.persist.insert('documents', doc) === false) { ko++; continue; }
+        sinDocs.push(doc);
         setDocSub(doc.id, 'sin:' + key);         // rattaché à CET incident
         ok++;
       } catch (e) { ko++; }
@@ -2419,23 +2446,15 @@
     setSt(`🔍 <b>IA propose : ${labels[val]}</b>${just}. <button type="button" class="sin-constat-ok btn-mini" data-key="${key}" data-val="${val}" style="margin-left:4px;background:#047857;padding:2px 8px">✓ Enregistrer</button> <span style="color:#94A3B8">ou corrige le menu ci-dessus.</span>`, '#0F766E');
   }
 
-  // Supprime un fichier du stockage UNIQUEMENT s'il n'est plus référencé par aucun dossier (anti fichier
-  // orphelin ET anti suppression d'un fichier partagé). Les liens externes (Drive) ne sont jamais touchés.
-  function sinFileReferencedElsewhere(url) {
-    try {
-      if (!url) return true;
-      const doss = FP.settings.get().sinistreAssurance || {};
-      let n = 0; Object.keys(doss).forEach(k => { const d = doss[k] || {}; if (sinDocUrls(d, 'courrier').indexOf(url) >= 0) n++; if (sinDocUrls(d, 'constat').indexOf(url) >= 0) n++; });
-      return n > 0;
-    } catch (e) { return true; }
-  }
+  // Efface du stockage le fichier d'un document retiré du dossier — seulement s'il est rangé chez la société ouverte
+  // et que plus rien ne s'en sert (autre dossier, « Associer comme facture »…). Au moindre doute, il est gardé.
+  // Les liens externes (Drive) ne sont jamais touchés.
   async function sinDeleteStorageFile(url) {
-    try {
-      if (!url || !/\/scans\//.test(String(url))) return;        // externe → on ne supprime pas
-      if (sinFileReferencedElsewhere(url)) return;               // encore utilisé ailleurs → on garde le fichier
-      const ref = FP._storageRef ? FP._storageRef(url) : null;
-      if (ref && FP.supabase && FP.supabase.storage) await FP.supabase.storage.from(ref.bucket).remove([ref.path]);
-    } catch (e) {}
+    const ref = FP._storageRef(url); if (!ref) return;
+    const historique = FP.activeSociete() === 'PXP' && !ref.path.startsWith('societes/');   // fichiers d'avant le rangement par société
+    if (!historique && !ref.path.startsWith(FP.storageDossierSociete() + '/')) return;
+    try { await FP.trash.purgeFiles({ type: 'documents', rec: { url }, soc: FP.activeSociete() }); }
+    catch (e) { console.warn('[sinistres] fichier conservé', e); }
   }
 
   // ─── Actions sur un document du dossier (source unique, appelées par « Voir » et le menu « ⋯ ») ───
@@ -2473,12 +2492,12 @@
   // n'est plus référencé ailleurs. Les infos déjà enregistrées (n° dossier, franchise…) sont conservées.
   async function sinDocDelete(key, kind, url) {
     const lbl = kind === 'constat' ? 'ce constat amiable' : 'ce courrier de l\'assureur';
-    const ok = FP.confirm ? await FP.confirm('Supprimer ' + lbl + ' de ce dossier ?\n\nLe document sera retiré. Les autres documents du dossier et les informations déjà enregistrées (n° dossier, franchise, responsabilité…) sont conservés.') : confirm('Supprimer ' + lbl + ' ?');
-    if (!ok) return;
+    if (!await FP.confirm('Supprimer ' + lbl + ' de ce dossier ?\n\nLe document sera retiré. Les autres documents du dossier et les informations déjà enregistrées (n° dossier, franchise, responsabilité…) sont conservés.')) return;
     const s = FP.settings.get(); s.sinistreAssurance = s.sinistreAssurance || {};
     const o = s.sinistreAssurance[key] = s.sinistreAssurance[key] || {};
     sinSetDocUrls(o, kind, sinDocUrls(o, kind).filter(u => u !== url));   // retire CE document, garde les autres
     if (!Object.keys(o).length) delete s.sinistreAssurance[key];
+    if ((s.sinistreDocCat || {})[key]) delete s.sinistreDocCat[key][url];   // et son étiquette
     FP.settings.save(s);
     await sinDeleteStorageFile(url);
     if (FP.toast) FP.toast('Document supprimé'); refreshAll();
@@ -2864,7 +2883,7 @@
         const doc = (sinDocs || []).find(d => d && d.id === id);
         if (doc && FP.docTrash) { try { FP.docTrash.add(doc); } catch (_) {} }
         sinDocs = (sinDocs || []).filter(d => d && d.id !== id);
-        if (FP.persist) FP.persist.delete('documents', id);
+        FP.persist.delete('documents', id);
         setDocSub(id, null);
       } catch (_) {}
       renderTimeline();
@@ -2883,7 +2902,7 @@
         const doc = (sinDocs || []).find(d => d && d.id === id);
         if (doc && FP.docTrash) { try { FP.docTrash.add(doc); } catch (_) {} }
         sinDocs = (sinDocs || []).filter(d => d && d.id !== id);
-        if (FP.persist) FP.persist.delete('documents', id);
+        FP.persist.delete('documents', id);
         setDocSub(id, null);
       } catch (_) {}
       renderTimeline();
@@ -2971,7 +2990,7 @@
       if (!(await FP.confirm('Retirer « ' + (fdel.dataset.lbl || 'cette ligne') + ' » de ce dossier ?\n\n(La ligne va en corbeille, elle est restaurable. Son montant ne compte plus dans le sinistre.)'))) return;
       (async () => {
         const _rec = (data.factures || []).find(x => x.id === id) || undefined;
-        try { if (FP.persist && FP.persist.delete) await FP.persist.delete('factures', id, _rec); } catch (err) { if (FP.notifyError) FP.notifyError('Suppression impossible — réessaie.'); return; }
+        if (await FP.persist.delete('factures', id, _rec) === false) return;   // refusée par la base (déjà signalé) : la ligne reste
         try { data.factures = (data.factures || []).filter(x => x.id !== id); sinistres = (data.factures || []).filter(x => x.type === 'sinistre'); } catch (err) {}
         try { const ss = FP.settings.get(); if (ss.sinistreGroupes) delete ss.sinistreGroupes[id]; if (ss.sinistreStage) delete ss.sinistreStage[id]; FP.settings.save(ss); } catch (err) {}
         if (FP.toast) FP.toast('✓ Ligne retirée du dossier (corbeille).');
@@ -3074,10 +3093,10 @@
       forgetSinistre(id);
       let _sinRec = null; if (data.factures) { const i = data.factures.findIndex(f => f.id === id); if (i !== -1) { _sinRec = data.factures[i]; data.factures.splice(i, 1); } }
       sinistres = sinistres.filter(x => x.id !== id);
-      if (FP.persist) FP.persist.delete('factures', id, _sinRec || undefined); // record → Corbeille (restaurable)
+      FP.persist.delete('factures', id, _sinRec || undefined); // record → Corbeille (restaurable)
       // ⚠️ km fantôme (symétrie avec l'ajout qui applique le km au véhicule) : on recale la fiche du
       // véhicule sur les factures RESTANTES, comme factures.html (source unique FP.recomputeVehiculeFromFactures).
-      try { if (_sinRec && _sinRec.vehiculeImmat && FP.recomputeVehiculeFromFactures) { const _v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(_sinRec.vehiculeImmat)); if (_v) FP.recomputeVehiculeFromFactures(_v, data.factures); } } catch (e) {}
+      try { if (_sinRec && _sinRec.vehiculeImmat && FP.recomputeVehiculeFromFactures) { const _v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(_sinRec.vehiculeImmat)); if (_v) FP.recomputeVehiculeFromFactures(_v, data.factures, [_sinRec]); } } catch (e) {}
       refreshAll();
       return;
     }
@@ -3091,19 +3110,19 @@
     if (field === 'description' && !type) type = 'textarea';
     FP.cellEditor(el, s[field] != null ? s[field] : '', type || 'text', {
       onSave: (nv) => {
-        const _oldImmat = s.vehiculeImmat; // pour recaler l'ANCIEN véhicule si la plaque change (km fantôme)
+        const _avant = { ...s }, _oldImmat = s.vehiculeImmat; // pour recaler l'ANCIEN véhicule si la plaque change (km fantôme)
         const patch = {};
         if (type === 'number') { const num = (nv == null || nv === '') ? null : nv; s[field] = num; patch[field] = num; }
         else if (type === 'date') { const v = nv || null; s[field] = v; patch[field] = v; }
         else { let v = (nv == null ? '' : String(nv)).trim(); if (field === 'vehiculeImmat') v = v.toUpperCase(); s[field] = v || null; patch[field] = v || null; }
         const df = (data.factures || []).find(x => x.id === id); if (df) df[field] = s[field];
-        if (FP.persist) FP.persist.update('factures', id, patch);
+        FP.persist.update('factures', id, patch);
         // ⚠️ km fantôme : si le km ou la plaque change, recaler le(s) véhicule(s) concerné(s) (nouveau ET ancien
         // si la plaque a changé) sur les factures restantes — symétrie avec l'ajout (comme factures.html).
         try {
           if ((field === 'km' || field === 'vehiculeImmat') && FP.recomputeVehiculeFromFactures && FP.normImmat) {
             const _immats = new Set([s.vehiculeImmat, _oldImmat].filter(Boolean).map(p => FP.normImmat(p)));
-            _immats.forEach(nk => { const _v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === nk); if (_v) FP.recomputeVehiculeFromFactures(_v, data.factures); });
+            _immats.forEach(nk => { const _v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === nk); if (_v) FP.recomputeVehiculeFromFactures(_v, data.factures, [_avant]); });
           }
         } catch (e) {}
         refreshAll();
@@ -3120,15 +3139,15 @@
   //  • Incident à PLUSIEURS lignes (déjà des factures réelles) → on AJOUTE une ligne et on la rattache
   //    (la somme de plusieurs vraies factures est légitime : carrosserie + pare-brise, etc.).
   // Le document est toujours enregistré (consultable via « Voir le document », la section Photos et le Rapport PDF).
-  // Fournisseur déduit du NOM de fichier d'un devis/facture (ex. « Devis-TJMAX-CAR WORLD CONSULTING FRANCE-
-  // D-2026-452.pdf » → « CAR WORLD CONSULTING FRANCE ») : retire le type, la référence et le nom du client.
+  // Fournisseur déduit du NOM de fichier d'un devis/facture (ex. « Devis-MA SOCIETE-GARAGE DU PONT-D-2026-001.pdf »
+  // → « GARAGE DU PONT ») : retire le type, la référence et le nom du client = la société ouverte et les
+  // propriétaires de ses véhicules, même abrégés (« MA SOCIETE » pour « Ma Société France »).
   function _fournDeNom(fn) {
-    try {
-      const parts = String(fn || '').replace(/\.[a-z0-9]+$/i, '').split('-').map(x => x.trim()).filter(Boolean);
-      const mid = parts.slice(1).filter(p => !/^\d{1,6}$/.test(p) && !/^[A-Z]{0,2}$/.test(p) && !/^(tjmax|pxp|pxpr|project\s*x|bpce)$/i.test(p));
-      const s = mid.join(' ').replace(/\s+/g, ' ').trim();
-      return s.length >= 3 ? s : '';
-    } catch (e) { return ''; }
+    const nous = [FP.activeSociete(), (FP.settings.get().societe || {}).nom].concat(data.vehicules.map(v => v.proprietaire), ...FP.proprietaires().map(FP._proprioLabels)).filter(Boolean).map(n => ' ' + FP.normProprio(n).replace(/-/g, ' ') + ' ');
+    const parts = String(fn || '').replace(/\.[a-z0-9]+$/i, '').split('-').map(x => x.trim()).filter(Boolean);
+    const mid = parts.slice(1).filter(p => !/^\d{1,6}$/.test(p) && !/^[A-Z]{0,2}$/.test(p) && !nous.some(n => n.includes(' ' + FP.normProprio(p) + ' ')));
+    const s = mid.join(' ').replace(/\s+/g, ' ').trim();
+    return s.length >= 3 ? s : '';
   }
   // Formulaire ÉDITABLE de dépôt d'un devis/une facture dans un dossier sinistre — SOURCE UNIQUE utilisée par
   // le bouton « Déposer un devis / une facture » ET par le rattachement Gmail. prefill = {type,ref,fournisseur,
@@ -3138,7 +3157,6 @@
   // (type sinistre, fileId=PDF) rattachée au dossier + stade devis/facture → un DEVIS alimente le coût ESTIMÉ
   // (g.cost → étape « Chiffrage »), jamais le coût facturé / la facture définitive / les remboursements / la PEC.
   function openDepositDevisForm(g, file, prefill, onSaved) {
-    if (!(window.FP && FP.uploadScan && FP.persist)) { try { alert('Connexion requise pour enregistrer.'); } catch (e) {} return; }
     prefill = prefill || {};
     const rep = (g && g.rep) || {};
     const immat = rep.vehiculeImmat || prefill.immat || '';
@@ -3187,10 +3205,10 @@
       let url = prefill.existingUrl || '';
       if (!url) { try { url = await FP.uploadScan(file, 'documents'); } catch (e) {} }
       if (!url) { statusEl.innerHTML = '<span style="color:#b91c1c">Échec de l\'envoi du document — réessaie.</span>'; saveBtn._busy = false; saveBtn.disabled = false; return; }
-      const nid = 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const nid = FP.nouvelId('F-SIN');
       const fact = { id: nid, date: dt || null, vehiculeImmat: immat || null, fournisseur: four || null, numeroFacture: ref || null, description: (t === 'devis' ? 'Devis' : 'Facture') + (ref ? (' ' + ref) : '') + (four ? (' — ' + four) : ''), type: 'sinistre', montantHT: ht, montantTVA: tva, montantTTC: ttc, fileId: url, fileName: (file && file.name) || prefill.fileName || null };
-      try { await FP.persist.insert('factures', fact); (data.factures = data.factures || []).push(fact); sinistres = (data.factures || []).filter(x => x.type === 'sinistre'); }
-      catch (e) { statusEl.innerHTML = '<span style="color:#b91c1c">Enregistrement impossible — réessaie.</span>'; saveBtn._busy = false; saveBtn.disabled = false; return; }
+      if (await FP.persist.insert('factures', fact) === false) { statusEl.innerHTML = '<span style="color:#b91c1c">Enregistrement impossible — réessaie.</span>'; saveBtn._busy = false; saveBtn.disabled = false; return; }
+      data.factures.push(fact); sinistres = data.factures.filter(x => x.type === 'sinistre');
       try { if (g && g.key) associate(g.key, nid); } catch (e) {}
       try { const ss = FP.settings.get(); ss.sinistreStage = ss.sinistreStage || {}; ss.sinistreStage[nid] = t; FP.settings.save(ss); } catch (e) {}
       try { if (typeof loadSinDocs === 'function') loadSinDocs(); } catch (e) {}
@@ -3222,7 +3240,6 @@
   // Bouton « Déposer un devis / une facture » (parcours & lignes) : choisit un fichier, le lit (IA) puis ouvre
   // le FORMULAIRE éditable prérempli → l'utilisateur complète fournisseur / montant si l'IA a raté quelque chose.
   async function deposeFactureSinistre(repId, groupKey) {
-    if (!(window.FP && FP.uploadScan && FP.persist)) { alert('Connexion requise pour déposer une facture.'); return; }
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf,.pdf'; inp.style.display = 'none';
     document.body.appendChild(inp);
     inp.addEventListener('change', async () => {
@@ -3387,10 +3404,8 @@
     const inp = $('sin-facture-file'); if (!inp) return;
     const el = $('sin-facture-status');
     const setStatus = (html, kind) => { el.classList.remove('hidden'); el.innerHTML = html; el.style.background = kind==='ok'?'#ECFDF5':kind==='err'?'#FEF2F2':'#F1F5F9'; el.style.color = kind==='ok'?'#047857':kind==='err'?'#B91C1C':'#334155'; };
-    const newId = () => 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2,5);
     inp.addEventListener('change', async () => {
       const files = [...(inp.files || [])]; inp.value = ''; if (!files.length) return;
-      if (!(window.FP && FP.uploadScan && FP.persist)) { setStatus('Connexion requise pour enregistrer en ligne.', 'err'); return; }
       setStatus((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('des constats', 'Lecture de ' + files.length + ' fichier(s)') : '<span class="inline-flex items-center gap-2">⏳ Lecture de ' + files.length + ' fichier(s)…</span>', 'working');
       let ok = 0, dup = 0, fail = 0, noDoc = 0;
       for (const f of files) {
@@ -3400,7 +3415,7 @@
           const url = await FP.uploadScan(f, 'documents');
           if (!url) noDoc++;   // facture lue mais document non stocké → à signaler
           const fact = {
-            id: newId(), date: det.date || null, vehiculeImmat: det.vehiculeImmat || null,
+            id: FP.nouvelId('F-SIN'), date: det.date || null, vehiculeImmat: det.vehiculeImmat || null,
             fournisseur: det.fournisseur || null, numeroFacture: det.numeroFacture || null,
             description: f.name || 'Facture sinistre', type: 'sinistre',
             montantHT: Number.isFinite(det.montantHT) ? det.montantHT : null,
@@ -3410,8 +3425,8 @@
             fileId: url, fileName: f.name || null,
           };
           if (FP.dupe && FP.dupe.find('factures', fact, data.factures || [])) { dup++; continue; }
-          await FP.persist.insert('factures', fact);
-          (data.factures = data.factures || []).push(fact);
+          if (await FP.persist.insert('factures', fact) === false) { fail++; continue; }
+          data.factures.push(fact);
           // ⚠️ Source unique : un relevé km lu sur la facture sinistre remonte aussi au véhicule (à la hausse).
           if (FP.applyFactureToVehicule) FP.applyFactureToVehicule(fact, data.vehicules);
           const s = FP.settings.get(); s.sinistreStatut = s.sinistreStatut || {}; s.sinistreStatut[fact.id] = 'attente'; FP.settings.save(s);
@@ -3558,7 +3573,6 @@
     if ($('sin-declare-ok')) $('sin-declare-ok').addEventListener('click', async () => {
       const immat = $('sd-veh') ? $('sd-veh').value.trim() : '';
       if (!immat) { setSt('⚠️ Choisis un véhicule.', '#B91C1C'); return; }
-      if (!(window.FP && FP.persist)) { setSt('⚠️ Connexion requise pour enregistrer.', '#B91C1C'); return; }
       const date = ($('sd-date') && $('sd-date').value) || new Date().toISOString().slice(0, 10);
       const lieu = $('sd-lieu') ? $('sd-lieu').value.trim() : '';
       const desc = $('sd-desc') ? $('sd-desc').value.trim() : '';
@@ -3590,16 +3604,16 @@
             const url = await FP.uploadScan(f, 'documents');
             if (url) {
               if (!firstUrl) firstUrl = url;
-              const doc = { id: 'SD' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), vehiculeId: immat, type: 'sinistre-doc', label: f.name, url, driveId: null };
-              await FP.persist.insert('documents', doc);
+              const doc = { id: FP.nouvelId('SD'), vehiculeId: immat, type: 'sinistre-doc', label: f.name, url, driveId: null };
+              if (await FP.persist.insert('documents', doc) === false) { nbFail++; continue; }
               newDocs.push(doc);
               nbPhotos++;
             } else { nbFail++; }   // upload échoué → ne PAS le compter comme rattaché
           } catch (_) { nbFail++; }
         }
-        const fact = { id: 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date, vehiculeImmat: immat, description: descFull, type: 'sinistre', montantTTC: null, fileId: firstUrl, fileName: files[0] ? files[0].name : null };
-        await FP.persist.insert('factures', fact);
-        (data.factures = data.factures || []).push(fact);
+        const fact = { id: FP.nouvelId('F-SIN'), date, vehiculeImmat: immat, description: descFull, type: 'sinistre', montantTTC: null, fileId: firstUrl, fileName: files[0] ? files[0].name : null };
+        if (await FP.persist.insert('factures', fact) === false) throw new Error('dossier refusé par la base');
+        data.factures.push(fact);
         const s = FP.settings.get(); s.sinistreStatut = s.sinistreStatut || {}; s.sinistreStatut[fact.id] = 'attente';
         // Dossier : lieu + tiers structurés (chaque info dans son champ)
         s.sinistreAssurance = s.sinistreAssurance || {};
@@ -3631,8 +3645,8 @@
               // même image était stockée 2× et comptée/affichée en double — « Voir la facture » + « Voir
               // Photo… »). Elle reste visible dans « Constats, photos & documents » et reprise au rapport PDF.
               try {
-                const doc = { id: 'SDP' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), vehiculeId: immat, type: 'sinistre-doc', label: 'Photo déclaration conducteur', url: u, driveId: null };
-                await FP.persist.insert('documents', doc); newDocs.push(doc); nbPhotos++;
+                const doc = { id: FP.nouvelId('SDP'), vehiculeId: immat, type: 'sinistre-doc', label: 'Photo déclaration conducteur', url: u, driveId: null };
+                if (await FP.persist.insert('documents', doc) === false) nbFail++; else { newDocs.push(doc); nbPhotos++; }
               } catch (_) { nbFail++; }   // ⚠️ échec NON silencieux : compté → alerte « N photo(s) non envoyées »
             }
           } catch (e) { console.warn('[sin decl photos]', e); }
@@ -3644,8 +3658,7 @@
         try { newDocs.forEach(d => { if (d && d.id) setDocSub(d.id, 'sin:' + fact.id); }); } catch (e) {}
         refreshAll();
         // Les docs tout juste insérés sont poussés LOCALEMENT → ils apparaissent IMMÉDIATEMENT dans
-        // « Constats, photos & documents » (sans dépendre du délai de propagation en base). loadSinDocs
-        // fait ensuite un merge (ne les écrase plus). Crée aussi le dossier véhicule s'il n'existe pas.
+        // « Constats, photos & documents ». Le dossier du véhicule redevient visible s'il avait été supprimé.
         try { if (newDocs.length && typeof sinDocs !== 'undefined') { newDocs.forEach(d => { if (!sinDocs.some(x => x.id === d.id)) sinDocs.push(d); }); } } catch (e) {}
         try { if (newDocs.length && typeof addDossier === 'function') addDossier(immat); } catch (e) {}
         // Recharge la liste des documents sinistre depuis la base → les photos (déclaration OU jointes
@@ -3711,7 +3724,7 @@
           + (dd.description ? '<br>' + esc(declCatDisplay(dd.description)).replace(/\n/g, '<br>') + '<br>' : '')
           + '<br><a href="' + esc(lien) + '" style="color:#F97316;font-weight:700">Ouvrir le dossier dans Parc Pilot</a>'
           + (pdf ? '<br><br><i>Le rapport PDF du sinistre est joint à cet e-mail.</i>' : '<br><br><i>(Le rapport PDF n\'a pas pu être généré — tu peux le régénérer via « Rapport PDF » sur le dossier.)</i>');
-        let soc = ''; try { soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
+        let soc = FP.nomSociete();
         const html = FP.mailBrand ? FP.mailBrand({ lang: 'fr', title: 'Dossier sinistre créé', plaque: plaque, vehicule: vehTxt, numeroAvis: ref, nomSoc: soc, bodyHtml: body }) : body;
         const msg = { to: to.join(', '), subject: 'Dossier sinistre créé — ' + plaqueFmt + ' (' + ref + ')', html: html, text: 'Dossier sinistre ' + ref + ' créé pour ' + plaque + '. Ouvrir : ' + lien };
         if (pdf && pdf.base64) msg.attachments = [{ filename: pdf.filename || (ref + '.pdf'), content: pdf.base64 }];
@@ -3738,28 +3751,26 @@
       const keySet = new Set(keys.map(String));
       const removed = sinistres.filter(s => keySet.has(String(groupKeyOf(s.id))));
       const lineIds = removed.map(s => s.id);
-      // Snapshot des réglages liés (groupes, statut, dossier assurance) pour un vrai « Annuler ».
-      const s0 = FP.settings.get();
-      const snap = JSON.parse(JSON.stringify({ sinistreGroupes: s0.sinistreGroupes || {}, sinistreStage: s0.sinistreStage || {}, sinistreStatut: s0.sinistreStatut || {}, sinistreAssurance: s0.sinistreAssurance || {} }));
+      // Réglages liés AVANT suppression (groupes, stade, statut, dossier assurance), pour un vrai « Annuler » : ceux des
+      // lignes et des incidents supprimés, jamais les collections entières (les autres dossiers peuvent changer d'ici là).
+      const s0 = FP.settings.get(), liees = [...new Set(lineIds.concat(keys).map(String))], snap = {};
+      ['sinistreGroupes', 'sinistreStage', 'sinistreStatut', 'sinistreAssurance'].forEach(c => { snap[c] = {}; liees.forEach(k => { const v = (s0[c] || {})[k]; if (v !== undefined) snap[c][k] = JSON.parse(JSON.stringify(v)); }); });
       const _touchedImmats = new Set();
       lineIds.forEach(id => {
         forgetSinistre(id);
         let _rec = null; if (data.factures) { const i = data.factures.findIndex(f => f.id === id); if (i !== -1) { _rec = data.factures[i]; data.factures.splice(i, 1); } }
         if (_rec && _rec.vehiculeImmat && FP.normImmat) _touchedImmats.add(FP.normImmat(_rec.vehiculeImmat));
-        if (FP.persist) FP.persist.delete('factures', id, _rec || undefined); // record → Corbeille
+        FP.persist.delete('factures', id, _rec || undefined); // record → Corbeille
       });
       // ⚠️ km fantôme : recaler les véhicules des sinistres supprimés (symétrie, comme factures.html).
-      try { if (FP.recomputeVehiculeFromFactures) _touchedImmats.forEach(nk => { const _v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === nk); if (_v) FP.recomputeVehiculeFromFactures(_v, data.factures); }); } catch (e) {}
+      try { if (FP.recomputeVehiculeFromFactures) _touchedImmats.forEach(nk => { const _v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === nk); if (_v) FP.recomputeVehiculeFromFactures(_v, data.factures, removed); }); } catch (e) {}
       const rm = new Set(lineIds.map(String));
       sinistres = sinistres.filter(s => !rm.has(String(s.id)));
       refreshAll();
       return () => { // Annuler : ré-insère les sinistres + restaure les réglages liés
-        removed.forEach(f => { data.factures.push(f); if (FP.persist) FP.persist.insert('factures', f); });
+        removed.forEach(f => { data.factures.push(f); FP.persist.insert('factures', f); });
         const s = FP.settings.get();
-        s.sinistreGroupes = Object.assign(s.sinistreGroupes || {}, snap.sinistreGroupes);
-        s.sinistreStage = Object.assign(s.sinistreStage || {}, snap.sinistreStage);
-        s.sinistreStatut = Object.assign(s.sinistreStatut || {}, snap.sinistreStatut);
-        s.sinistreAssurance = Object.assign(s.sinistreAssurance || {}, snap.sinistreAssurance);
+        Object.keys(snap).forEach(c => { s[c] = s[c] || {}; liees.forEach(k => { if (k in snap[c]) s[c][k] = snap[c][k]; else delete s[c][k]; }); });
         FP.settings.save(s);
         sinistres = (data.factures || []).filter(f => f.type === 'sinistre');
         refreshAll();
@@ -3777,7 +3788,7 @@
     yearsEl: 'cp-years', fromEl: 'cp-from', toEl: 'cp-to', totalEl: 'cp-range-total', clearEl: 'cp-clear', exportEl: 'cp-export', fileLabel: 'cout-sinistres-par-annee',
   });
   coutPeriode.render();
-  // Rafraîchit quand Supabase a chargé (sinon on reste sur le cache data.js)
+  // Rafraîchit quand Supabase a chargé (d'ici là, on affiche la copie du navigateur)
   document.addEventListener('fp:data-ready', () => {
     sinistres = (data.factures || []).filter(f => f.type === 'sinistre');
     rebuildFiltres();
@@ -3793,7 +3804,6 @@
   // ---------- Drive sinistres : dossiers par véhicule + fichiers (photos/PDF) ----------
   let sinDocs = [];        // documents type 'sinistre-doc' : { id, vehiculeId(=plaque), label, url }
   let driveFolder = null;  // plaque du dossier ouvert, ou null (vue dossiers)
-  let driveDossiers = null; // liste des dossiers créés (plaques), persistée dans settings.sinistreDossiers
   let driveSearch = '';     // filtre de recherche (barre d'outils)
   let driveSort = 'plaque'; // tri : plaque | plaque-desc | modele | fichiers
   let driveSub = null;      // (ancien modèle, conservé pour compat des helpers ; nav réelle = drivePath)
@@ -3848,7 +3858,7 @@
     const files = sinDocs.filter(d => normPl(d.vehiculeId) === normPl(pl) && docSub(d.id) === name);
     if (files.length){
       if (!await FP.confirm('Le sous-dossier « ' + name + ' » contient ' + files.length + ' fichier(s). Supprimer le sous-dossier ET ces fichiers ?')) return;
-      files.forEach(d => { if (FP.persist) FP.persist.delete('documents', d.id); setDocSub(d.id, null); });
+      files.forEach(d => { FP.persist.delete('documents', d.id); setDocSub(d.id, null); });
       sinDocs = sinDocs.filter(d => !(normPl(d.vehiculeId) === normPl(pl) && files.some(x => x.id === d.id)));
     } else {
       if (!await FP.confirm('Supprimer le sous-dossier « ' + name + ' » ?')) return;
@@ -3859,52 +3869,23 @@
   }
   const normPl = s => (FP.normImmat ? FP.normImmat(s) : String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); // source unique FP.normImmat
   const isImg = u => /\.(jpe?g|png|gif|webp|heic|bmp)(\?|$)/i.test(u || '');
-  function loadSinDocs(){
-    if (!(window.FP && FP.db && FP.supabase)) { renderDrive(); return; }
-    FP.db.select('documents').then(r => {
-      if (!r.error) {
-        const fresh = (r.data || []).filter(d => d.type === 'sinistre-doc');
-        // ⚠️ MERGE (anti-race) : la base fait foi pour ce qu'elle renvoie, mais on CONSERVE les docs
-        // locaux tout juste insérés que la base n'a pas encore renvoyés (sinon les photos d'un dossier
-        // qu'on vient de créer « disparaissent » le temps que l'écriture se propage). Dédoublonné par id.
-        const byId = new Map(fresh.map(d => [d.id, d]));
-        (sinDocs || []).forEach(d => { if (d && d.id && !byId.has(d.id)) byId.set(d.id, d); });
-        sinDocs = Array.from(byId.values());
-        renderDrive();
-      }
-      else { console.warn('[sinistres documents]', r.error); renderDrive(); }   // erreur → rendu honnête (pas de panneau figé/vide muet)
-    }).catch((e) => { console.warn('[sinistres documents]', e); renderDrive(); });
-  }
-  function saveDossiers(){
-    try { const s = FP.settings.get(); s.sinistreDossiers = (driveDossiers || []).slice(); FP.settings.save(s); } catch (e) {}
-  }
-  // Charge la liste des dossiers ; à la 1re ouverture, en crée UN PAR VÉHICULE (pré-prêt).
-  // Plaques dont le dossier a été VOLONTAIREMENT supprimé → on ne le recrée pas automatiquement.
-  function dossiersSupprimes(){ try { const d = FP.settings.get().sinistreDossiersSupprimes; return Array.isArray(d) ? d : []; } catch (e) { return []; } }
-  function ensureDossiers(){
-    // 1) Charger la liste enregistrée (une seule fois).
-    if (driveDossiers === null){
-      let stored = null; try { stored = FP.settings.get().sinistreDossiers; } catch (e) {}
-      driveDossiers = Array.isArray(stored) ? stored.slice() : [];
+  async function loadSinDocs(){
+    const avant = new Set(sinDocs.map(d => d.id)), r = await FP.db.select('documents');
+    if (r.error) console.warn('[sinistres documents]', r.error);   // on garde ce qui est affiché
+    else {
+      const lus = FP.persist.applyTo({ documents: r.data }).documents.filter(d => d.type === 'sinistre-doc'), ids = new Set(lus.map(d => d.id));
+      sinDocs = lus.concat(sinDocs.filter(d => !avant.has(d.id) && !ids.has(d.id)));   // + ce qui a été déposé ici pendant la lecture
     }
-    if (!Array.isArray(driveDossiers)) driveDossiers = [];
-    // 2) AUTO : CHAQUE véhicule de la flotte a son dossier — y compris un véhicule tout juste créé (ex. la
-    //    Xpeng). On ajoute automatiquement les plaques manquantes, SAUF celles que l'utilisateur a
-    //    explicitement supprimées (sinon elles réapparaîtraient). → plus besoin de « Nouveau dossier » à la main.
-    const deleted = dossiersSupprimes();
-    const has = (pl) => (driveDossiers || []).some(p => normPl(p) === normPl(pl));
-    const isDeleted = (pl) => deleted.some(p => normPl(p) === normPl(pl));
-    let changed = false;
-    (data.vehicules || []).forEach(v => { if (v.immat && !has(v.immat) && !isDeleted(v.immat)) { driveDossiers.push(v.immat); changed = true; } });
-    (sinistres || []).forEach(x => { if (x.vehiculeImmat && !has(x.vehiculeImmat) && !isDeleted(x.vehiculeImmat)) { driveDossiers.push(x.vehiculeImmat); changed = true; } });
-    if (changed) saveDossiers();
+    renderDrive();
   }
+  // Un dossier par véhicule et par sinistre : CALCULÉ à l'affichage (driveFolders), rien à enregistrer. On ne retient que
+  // les dossiers supprimés à la main, pour ne pas les refaire apparaître.
+  const dossiersSupprimes = () => FP.settings.get().sinistreDossiersSupprimes || [];
+  // Dossier supprimé puis redemandé.
   function addDossier(pl){
-    if (!pl) return;
-    ensureDossiers();
-    // Re-créer un dossier qu'on avait supprimé → on le retire de la liste des « supprimés ».
-    try { const s = FP.settings.get(); if (Array.isArray(s.sinistreDossiersSupprimes) && s.sinistreDossiersSupprimes.some(p => normPl(p) === normPl(pl))) { s.sinistreDossiersSupprimes = s.sinistreDossiersSupprimes.filter(p => normPl(p) !== normPl(pl)); FP.settings.save(s); } } catch (e) {}
-    if (!(driveDossiers || []).some(p => normPl(p) === normPl(pl))){ driveDossiers.push(pl); saveDossiers(); }
+    const reste = dossiersSupprimes().filter(p => normPl(p) !== normPl(pl));
+    if (reste.length === dossiersSupprimes().length) return;
+    const s = FP.settings.get(); s.sinistreDossiersSupprimes = reste; FP.settings.save(s);
   }
   async function delDossier(pl){
     const files = sinDocs.filter(d => normPl(d.vehiculeId) === normPl(pl));
@@ -3912,25 +3893,23 @@
     const nom = pl + (veh ? (' — ' + veh.marque + ' ' + veh.modele) : '');
     if (files.length){
       if (!await FP.confirm('Le dossier « ' + nom + ' » contient ' + files.length + ' fichier(s). Supprimer le dossier ET ces fichiers ?')) return;
-      files.forEach(d => { if (FP.persist) FP.persist.delete('documents', d.id); });
+      files.forEach(d => { FP.persist.delete('documents', d.id); });
       sinDocs = sinDocs.filter(d => normPl(d.vehiculeId) !== normPl(pl));
     } else {
       if (!await FP.confirm('Supprimer le dossier « ' + nom + ' » ?')) return;
     }
-    driveDossiers = (driveDossiers || []).filter(p => normPl(p) !== normPl(pl));
-    // Mémorise la suppression → le dossier ne sera PAS recréé automatiquement au prochain chargement.
-    try { const s = FP.settings.get(); s.sinistreDossiersSupprimes = Array.isArray(s.sinistreDossiersSupprimes) ? s.sinistreDossiersSupprimes : []; if (!s.sinistreDossiersSupprimes.some(p => normPl(p) === normPl(pl))) { s.sinistreDossiersSupprimes.push(pl); FP.settings.save(s); } } catch (e) {}
-    saveDossiers();
+    if (!dossiersSupprimes().some(p => normPl(p) === normPl(pl))) { const s = FP.settings.get(); s.sinistreDossiersSupprimes = dossiersSupprimes().concat(pl); FP.settings.save(s); }
     if (driveFolder && normPl(driveFolder) === normPl(pl)) driveFolder = null;
     renderDrive();
     if (FP.toast) FP.toast('Dossier supprimé');
   }
   function driveFolders(){
-    ensureDossiers();
-    const map = new Map(); // normPl -> plaque affichée
-    (driveDossiers || []).forEach(pl => { if (pl) map.set(normPl(pl), pl); });
+    const map = new Map(), supprimes = new Set(dossiersSupprimes().map(normPl)); // normPl -> plaque affichée
+    const ajouter = pl => { if (pl && !map.has(normPl(pl))) map.set(normPl(pl), pl); };
+    // (settings.sinistreDossiers : dossiers enregistrés avant qu'ils soient calculés, ex. véhicule sorti de la flotte.)
+    (FP.settings.get().sinistreDossiers || []).concat(data.vehicules.map(v => v.immat), sinistres.map(x => x.vehiculeImmat)).forEach(pl => { if (!supprimes.has(normPl(pl))) ajouter(pl); });
     // Sécurité : un dossier qui contient des fichiers reste toujours visible.
-    sinDocs.forEach(d => { if (d.vehiculeId && !map.has(normPl(d.vehiculeId))) map.set(normPl(d.vehiculeId), d.vehiculeId); });
+    sinDocs.forEach(d => ajouter(d.vehiculeId));
     return [...map.values()].sort((a, b) => a.localeCompare(b)).map(pl => {
       const veh = (data.vehicules || []).find(v => normPl(v.immat) === normPl(pl));
       const n = sinDocs.filter(d => normPl(d.vehiculeId) === normPl(pl)).length;
@@ -4121,7 +4100,6 @@
   }
   async function uploadDrive(fileList){
     const files = Array.from(fileList || []); if (!files.length) return;
-    if (!(window.FP && FP.supabase && FP.uploadScan)){ alert("L'ajout de fichiers nécessite d'être connecté à internet."); return; }
     const pl = driveFolder; let ok = 0;
     // On n'ajoute des fichiers QUE dans un sinistre précis (vue incident) → rangés sous "sin:<clé>" pour
     // rester attachés à CE sinistre. (Repli de sécurité : l'année courante.)
@@ -4130,8 +4108,8 @@
     for (const f of files){
       try {
         const url = await FP.uploadScan(f, 'sinistres/' + normPl(pl));
-        if (url){ const doc = { id: 'SD' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), vehiculeId: pl, type: 'sinistre-doc', label: f.name, url, driveId: null };
-          sinDocs.push(doc); if (FP.persist) FP.persist.insert('documents', doc); if (sub) setDocSub(doc.id, sub); ok++; }
+        const doc = { id: FP.nouvelId('SD'), vehiculeId: pl, type: 'sinistre-doc', label: f.name, url, driveId: null };
+        if (url && await FP.persist.insert('documents', doc) !== false) { sinDocs.push(doc); setDocSub(doc.id, sub); ok++; }
       } catch (e) { console.error('[drive sinistre upload]', e); }
     }
     renderDrive();
@@ -4140,7 +4118,7 @@
   async function delDriveDoc(id){
     if (!await FP.confirm('Supprimer ce fichier ?')) return;
     sinDocs = sinDocs.filter(d => d.id !== id);
-    if (FP.persist) FP.persist.delete('documents', id);
+    FP.persist.delete('documents', id);
     setDocSub(id, null); // nettoie le rattachement sous-dossier
     renderDrive();
   }
@@ -4220,18 +4198,14 @@
   const DeclCond = {
     rows: [], showTraites: false, search: '',
     async load() {
-      if (!(window.FP && FP.supabase)) return;
-      try {
-        const r = await FP.supabase.from('declarations_conducteur').select('*').order('created_at', { ascending: false });
-        if (r.error) { return; } // table pas encore créée → silencieux
-        const soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
-        // Les relevés KM (type 'km') ne sont PLUS traités ici : ils sont déplacés vers « Contrôle des
-        // consommations → Suivi des relevés » (14/12). On les exclut de l'inbox Sinistres ET de ses compteurs.
-        // Les déclarations de SINISTRE (et autres types) restent, elles, sur cette page.
-        this.rows = (r.data || []).filter(d => (d.type || '') !== 'km').filter(d => soc === '__all__' ? true : ((d.societe || 'PXP') === soc));
-        this.render();
-        if (window.FP && FP.refreshDeclCondBadge) FP.refreshDeclCondBadge();
-      } catch (e) {}
+      const r = await FP.selectAllPaged('declarations_conducteur');
+      if (r.error) return;
+      // Les relevés KM (type 'km') se traitent dans « Contrôle des consommations → Suivi des relevés » : exclus de cette
+      // liste ET de ses compteurs. Les déclarations de SINISTRE (et autres types) restent, elles, sur cette page.
+      this.rows = FP.persist.applyTo({ declarations_conducteur: r.data }).declarations_conducteur.filter(d => d.type !== 'km')
+        .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+      this.render();
+      if (FP.refreshDeclCondBadge) FP.refreshDeclCondBadge();
     },
     photosHTML(d) {
       let ph = []; try { ph = Array.isArray(d.photos) ? d.photos : JSON.parse(d.photos || '[]'); } catch (e) { ph = []; }
@@ -4412,14 +4386,10 @@
       this.signPhotos(listEl);
     },
     async setStatut(id, statut) {
-      // UI optimiste PUIS écriture DURABLE (file FP.persist → retente + pastille de sync ; plus d'échec
-      // silencieux avalé par un catch vide : une déclaration marquée « traité » ne peut plus « revenir »).
+      // UI optimiste PUIS écriture DURABLE (file FP.persist → retente + pastille de sync ; un refus est signalé).
       const row = this.rows.find(d => d.id === id); if (row) row.statut = statut;
       this.render(); if (FP.refreshDeclCondBadge) FP.refreshDeclCondBadge();
-      try {
-        if (FP.persist && FP.persist.update) await FP.persist.update('declarations_conducteur', id, { statut });
-        else { const r = await FP.supabase.from('declarations_conducteur').update({ statut }).eq('id', id); if (r && r.error) throw r.error; }
-      } catch (e) { if (FP.notifyError) FP.notifyError('Statut non enregistré — vérifie la connexion et réessaie'); }
+      await FP.persist.update('declarations_conducteur', id, { statut });
     },
     // ===== Réponse ÉCRITE au conducteur (facultative) =====
     // Stockée sur la déclaration (reponse/reponse_at) → visible côté conducteur dans « Mes signalements »
@@ -4439,11 +4409,8 @@
       // UI optimiste
       d.reponse = reponse; d.reponse_at = reponse_at || '';
       this.render();
-      // Écriture DURABLE (file de persistance → retente + pastille de sync ; pas d'échec silencieux).
-      try {
-        if (FP.persist && FP.persist.update) await FP.persist.update('declarations_conducteur', id, { reponse: reponse, reponse_at: reponse_at });
-        else { const r = await FP.supabase.from('declarations_conducteur').update({ reponse: reponse, reponse_at: reponse_at }).eq('id', id); if (r && r.error) throw r.error; }
-      } catch (e) { if (FP.notifyError) FP.notifyError('Réponse non enregistrée — vérifie la connexion et réessaie'); return; }
+      // Écriture DURABLE (file de persistance). Refusée par la base (déjà signalé) → aucun e-mail ne part.
+      if (await FP.persist.update('declarations_conducteur', id, { reponse: reponse, reponse_at: reponse_at }) === false) return;
       if (!reponse) { if (FP.toast) FP.toast('Réponse effacée.'); return; }
       await this.emailReply(d, reponse);
     },
@@ -4457,7 +4424,7 @@
         if (!FP.sendEmail) { if (FP.toast) FP.toast('Réponse enregistrée (envoi e-mail indisponible ici).'); return; }
         const prof = FP.societeProfil ? FP.societeProfil() : {};
         let socNom = String((prof && prof.nom) || '').trim();
-        if (!socNom || /^parc\s*pilot$/i.test(socNom)) { try { const k = (FP.activeSociete && FP.activeSociete()) || ''; if (k && k !== '__all__') socNom = k; } catch (e) {} }
+        if (!socNom || /^parc\s*pilot$/i.test(socNom)) socNom = FP.activeSociete();
         // Logo e-mail : MÊME source que tous les autres mails (profil.logoDataUrl || logoUrl ; hébergement
         // via FP.hostSocieteLogo) — pas prof.mailLogo (souvent vide → logo manquant dans la réponse).
         try { if (FP.hostSocieteLogo) await FP.hostSocieteLogo(); } catch (e) {}
@@ -4486,10 +4453,7 @@
       if (!(await FP.confirm('Supprimer définitivement cette demande du conducteur ?'))) return;
       this.rows = this.rows.filter(d => d.id !== id);
       this.render(); if (FP.refreshDeclCondBadge) FP.refreshDeclCondBadge();
-      try {
-        if (FP.persist && FP.persist.delete) await FP.persist.delete('declarations_conducteur', id);
-        else { const r = await FP.supabase.from('declarations_conducteur').delete().eq('id', id); if (r && r.error) throw r.error; }
-      } catch (e) { if (FP.notifyError) FP.notifyError('Suppression non enregistrée — vérifie la connexion et réessaie'); }
+      FP.persist.delete('declarations_conducteur', id);
     },
     // Rapport PDF (à envoyer à l'assurance) — identité Parc Pilot + société déclarante, véhicule
     // complet (VIN, conducteur, assureur du véhicule), circonstances et photos intégrées.
@@ -4517,7 +4481,7 @@
         // ⚠️ « Parc Pilot » est le nom PLATEFORME (valeur par défaut / sentinelle) — jamais le nom d'un
         // client. S'il n'a pas été renseigné (Paramètres → Société), on retombe sur la société active.
         let socNom = String(soc.nom || '').trim();
-        if (!socNom || /^parc\s*pilot$/i.test(socNom)) { try { const k = (FP.activeSociete && FP.activeSociete()) || ''; if (k && k !== '__all__') socNom = k; } catch (e) {} }
+        if (!socNom || /^parc\s*pilot$/i.test(socNom)) socNom = FP.activeSociete();
         let contact = ''; try { contact = (FP.societeProfil ? (FP.societeProfil().mailExpediteur || '') : ''); } catch (e) {}
         const veh = ((window.FP_DATA && FP_DATA.vehicules) || []).find(v => FP.normImmat(v.immat) === FP.normImmat(d.plaque || '')) || null;
         const conducteur = String(d.conducteur || (veh && veh.chauffeur && veh.chauffeur !== '—' ? veh.chauffeur : '') || '').trim();
@@ -4879,7 +4843,7 @@
     var _vsDo = function(){ try { FP.viewState.restore(); } catch(e){} };
     document.addEventListener('fp:data-ready', _vsDo); setTimeout(_vsDo, 350);
   })();
-  if (window.FP && FP.supabase) DeclCond.load();
+  DeclCond.load();
 
   (function initGarages(){
     const $g = id => document.getElementById(id);
@@ -5061,13 +5025,13 @@
   // fenêtre de VALIDATION des infos lues : PEC/franchise/responsabilité). ⚠️ AUCUN versement n'est créé.
   // Le mail passe « traité » une fois la pièce rattachée au dossier.
   (function openSinFromGmail() {
-    const avId = new URLSearchParams(location.search).get('gmailsin');
+    const u = new URL(location.href), avId = u.searchParams.get('gmailsin');
     if (!avId) return;
-    let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailsin') || 'null'); } catch (e) {}
-    const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailsin'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
-    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { cleanUrl(); try { FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); } catch (e) {} return; }
-    try { sessionStorage.removeItem('fp_gmailsin'); } catch (e) {}
-    const markApplique = () => { try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function () {}, function () {}); } catch (e) {} if (FP.toast) FP.toast('✓ Pièce rattachée au dossier sinistre — mail marqué traité.'); };
+    u.searchParams.delete('gmailsin'); history.replaceState(null, '', u.pathname + u.search);   // un rechargement ne rejoue pas l'import
+    const absent = !sessionStorage.getItem('fp_gmailsin'), info = FP.mailTransmis('fp_gmailsin');   // mail d'une autre société : FP.mailTransmis l'a déjà dit
+    sessionStorage.removeItem('fp_gmailsin');
+    if (!info || info.avId !== avId) { if (info || absent) FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); return; }
+    const markApplique = () => { FP.persist.update('gmail_a_verifier', info.avId, { statut: 'applique', traite_le: new Date().toISOString() }); if (FP.toast) FP.toast('✓ Pièce rattachée au dossier sinistre — mail marqué traité.'); };
     const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     // Rattachement selon le TYPE de pièce :
     //  • DEVIS / FACTURE → formulaire de dépôt (vérification + enregistrement comme devis/facture dans le
@@ -5075,16 +5039,16 @@
     //  • autres (courrier assureur, PEC, expertise, constat) → parcours courrier existant (lecture IA des
     //    infos d'assurance, AUCUN versement créé). Le mail ne passe « traité » qu'après enregistrement réel.
     // Liste NORMALISÉE des pièces à importer. La modale « Corriger le type et le rattachement » transmet
-    // info.pieces=[{attachmentId,filename,pieceType,pieceRef,fournisseur}] (PLUSIEURS pièces possibles :
+    // info.pieces=[{attachmentId,filename,pieceType,pieceRef}] (PLUSIEURS pièces possibles :
     // ex. DEVIS + PRISE EN CHARGE). Repli (ancien flux 1 pièce) : liste à 1 élément depuis les champs historiques.
     const pieceList = () => {
       if (Array.isArray(info.pieces) && info.pieces.length) {
         return info.pieces.filter(p => p && p.attachmentId).map(p => ({
           attachmentId: p.attachmentId, filename: p.filename || 'piece.pdf',
-          pieceType: p.pieceType || '', pieceRef: p.pieceRef || '', fournisseur: p.fournisseur || info.fournisseur || ''
+          pieceType: p.pieceType || '', pieceRef: p.pieceRef || '', fournisseur: _fournDeNom(p.filename)
         }));
       }
-      return info.attachmentId ? [{ attachmentId: info.attachmentId, filename: info.filename || 'courrier-assureur.pdf', pieceType: info.pieceType || '', pieceRef: info.pieceRef || '', fournisseur: info.fournisseur || '' }] : [];
+      return info.attachmentId ? [{ attachmentId: info.attachmentId, filename: info.filename || 'courrier-assureur.pdf', pieceType: info.pieceType || '', pieceRef: info.pieceRef || '', fournisseur: _fournDeNom(info.filename) }] : [];
     };
     // Télécharge le PDF d'UNE pièce (jeton serveur gmail-read).
     const dlPiece = (p) => FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: p.attachmentId, societe: info.societe } })
@@ -5129,20 +5093,17 @@
       const num = v => (v != null && isFinite(Number(v))) ? Number(v) : null;
       const _sb = (window.FP && FP.scanBusy) ? FP.scanBusy('du document', 'Lecture par IA') : null;
       let det = {}; try { const ia = await FP.scanIA(file, 'facture'); if (ia) det = ia; } catch (e) {} finally { if (_sb) _sb.close(); }
-      let four = det.fournisseur || p.fournisseur || '';
-      if (!four && typeof _fournDeNom === 'function') four = _fournDeNom(p.filename || '');
       // Formulaire ÉDITABLE partagé (source unique avec le bouton « Déposer un devis / une facture »).
       openDepositDevisForm(g, file, {
         type: (p.pieceType === 'Facture') ? 'facture' : 'devis',
-        ref: p.pieceRef || det.numeroFacture || '', fournisseur: four,
+        ref: p.pieceRef || det.numeroFacture || '', fournisseur: det.fournisseur || p.fournisseur,
         date: det.date || '', ttc: num(det.montantTTC), ht: num(det.montantHT), tva: num(det.montantTVA),
         refMail: info.refMail || '',
       }, function () { onDone && onDone(true); });
     }
     const run = async () => {
       const list = pieceList();
-      if (!list.length) { try { FP.notifyError('Aucune pièce à importer pour ce mail.'); } catch (e) {} cleanUrl(); return; }
-      cleanUrl();
+      if (!list.length) { FP.notifyError('Aucune pièce à importer pour ce mail.'); return; }
       let groups = []; try { groups = (typeof allGroups === 'function') ? allGroups() : []; } catch (e) { groups = []; }
       // Clôturé = date de clôture renseignée (source unique) → on PRIORISE les dossiers OUVERTS.
       const estClos = (g) => { try { return !!(((FP.settings.get().sinistreAssurance || {})[g.key]) || {}).dateCloture; } catch (e) { return false; } };
@@ -5209,7 +5170,7 @@
       const NR = '<span style="color:var(--fp-muted,#94a3b8)">Non renseigné</span>';
       const normRef = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       const infos = cands.map(_dossierData);
-      // Référence du mail (« AGH 30703900 ») → si elle correspond EXACTEMENT à UN seul dossier, on le met en
+      // Référence du mail (« ABC 12345678 ») → si elle correspond EXACTEMENT à UN seul dossier, on le met en
       // 1er + badge + pré-sélection. Sinon (plaque seul lien, ou aucun match) : l'utilisateur compare et choisit.
       const refM = normRef(info.refMail);
       let matchIdx = -1;
@@ -5235,7 +5196,7 @@
           + (_pl.length > 1
               ? ('<div style="font-size:12.5px;margin-top:3px;display:flex;flex-direction:column;gap:2px">' + _pl.map(pp => '<div>• <b>' + escapeHtml(pp.pieceType || 'Document') + '</b> — ' + escapeHtml(pp.filename || '') + '</div>').join('') + '</div>')
               : ('<div style="font-weight:700;margin-top:3px">' + escapeHtml(info.pieceType || 'Pièce') + (info.pieceRef ? (' · ' + escapeHtml(info.pieceRef)) : '') + '</div>'))
-          + '<div style="font-size:12.5px;color:var(--fp-muted,#475569);margin-top:2px">Véhicule <b>' + escapeHtml(vehLabel) + '</b>' + (info.fournisseur ? (' · ' + escapeHtml(info.fournisseur)) : '') + '</div>'
+          + '<div style="font-size:12.5px;color:var(--fp-muted,#475569);margin-top:2px">Véhicule <b>' + escapeHtml(vehLabel) + '</b>' + (_pl[0].fournisseur ? (' · ' + escapeHtml(_pl[0].fournisseur)) : '') + '</div>'
           + (info.refMail ? ('<div style="font-size:12.5px;margin-top:2px">Réf. repérée dans le mail : <b>' + escapeHtml(info.refMail) + '</b></div>') : '')
           + (_pl.length > 1 ? '' : ('<div style="font-size:11.5px;color:var(--fp-muted,#94a3b8);margin-top:3px;word-break:break-all">' + escapeHtml(info.filename || '') + '</div>'))
           + '</div>'
@@ -5282,8 +5243,7 @@
         const card = e.target.closest('.sp-card'); if (card) { sel = +card.dataset.i; render(); return; }
       });
     }
-    if (window.FP && FP.supabase && typeof allGroups === 'function' && allGroups().length) run();
-    else document.addEventListener('fp:data-ready', run, { once: true });
+    FP.quandBaseLue(run);   // le dossier se cherche dans la liste À JOUR, pas dans la copie du navigateur
   })();
 </script>
 </body>

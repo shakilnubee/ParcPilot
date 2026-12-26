@@ -6,7 +6,7 @@
    • NAVIGATIONS HTML → NETWORK-FIRST (en ligne = toujours la version fraîche ; le cache ne
      sert qu'en secours hors-ligne). Évite toute « page périmée ».
    On NE touche PAS aux autres origines (Supabase, Google Fonts, CDN) : réseau direct. */
-const CACHE = 'parcpilot-v20261223i';
+const CACHE = 'parcpilot-v20261226a';
 
 // PRÉ-CHARGEMENT hors ligne : à l'installation du SW (après un déploiement), on met en cache les
 // pages principales pour qu'elles soient consultables SANS réseau MÊME si l'utilisateur ne les a
@@ -14,7 +14,7 @@ const CACHE = 'parcpilot-v20261223i';
 // (ils sont partagés par toutes les pages et déjà mis en cache dès la 1ʳᵉ navigation en ligne).
 // allSettled + cache:'reload' : un échec (page absente / réseau) ne bloque JAMAIS l'installation.
 const PRECACHE = [
-  './dashboard.html',
+  './dashboard.html', './chargement.html',
   './pages/vehicules.html', './pages/amendes.html', './pages/factures.html',
   './pages/conducteurs.html', './pages/notifications.html', './pages/contrats.html',
   './pages/statistiques.html', './pages/entretiens.html', './pages/sinistres.html',

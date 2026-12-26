@@ -18,7 +18,7 @@ const MK = FP.exportSel.multiKeep;
 
 const ROWS = [
   { id: 1, cond: 'Pauline', statut: 'payée', an: '2026' },
-  { id: 2, cond: 'Guangyue', statut: 'à payer', an: '2026' },
+  { id: 2, cond: 'Nolwenn', statut: 'à payer', an: '2026' },
   { id: 3, cond: 'Nicolas', statut: 'payée', an: '2026' },
   { id: 4, cond: 'Pauline', statut: 'payée', an: '2025' },
   { id: 5, cond: 'Akram', statut: 'payée', an: '2026' },
@@ -36,7 +36,7 @@ test('aucune valeur cochée → toutes les lignes', () => assert.deepEqual(ids(M
 test('1 conducteur → ses lignes (OU)', () => assert.deepEqual(ids(MK(ROWS, filters, { conducteur: new Set(['Pauline']) })), [1, 4]));
 test('plusieurs conducteurs → union', () => assert.deepEqual(ids(MK(ROWS, filters, { conducteur: new Set(['Pauline', 'Nicolas']) })), [1, 3, 4]));
 test('combinaison ET : conducteurs + année + statut (ton exemple)', () =>
-  assert.deepEqual(ids(MK(ROWS, filters, { conducteur: new Set(['Pauline', 'Guangyue', 'Nicolas']), annee: new Set(['2026']), statut: new Set(['payée']) })), [1, 3]));
+  assert.deepEqual(ids(MK(ROWS, filters, { conducteur: new Set(['Pauline', 'Nolwenn', 'Nicolas']), annee: new Set(['2026']), statut: new Set(['payée']) })), [1, 3]));
 test('statut seul', () => assert.deepEqual(ids(MK(ROWS, filters, { statut: new Set(['à payer']) })), [2]));
 test('année seule', () => assert.deepEqual(ids(MK(ROWS, filters, { annee: new Set(['2025']) })), [4]));
 test('Set vide = pas de filtre', () => assert.deepEqual(ids(MK(ROWS, filters, { conducteur: new Set() })), [1, 2, 3, 4, 5]));

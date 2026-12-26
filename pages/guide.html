@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Guide — Parc Pilot</title>
@@ -21,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .guide-hero { background: radial-gradient(120% 130% at 92% -45%, rgba(249,115,22,.10), transparent 55%), linear-gradient(180deg, #FFFFFF 0%, #F3F6FB 100%); color: var(--fp-text); border: 1px solid var(--fp-border); border-radius: 1.1rem; padding: 2rem; position: relative; overflow: hidden; box-shadow: var(--fp-shadow); }
   .guide-hero h1 { color: var(--fp-primary); }
@@ -57,18 +110,10 @@
   .callout-warn { background: #FEF3C7; color: #78350F; }
   .callout-info { background: #DBEAFE; color: #1E3A8A; }
   .callout-ok { background: #DCFCE7; color: #14532D; }
+  /* Propre à PXP (documents internes, règles de l'entreprise) : masqué d'office, montré à PXP seulement. */
+  html:not(.soc-pxp) [data-pxp] { display: none; }
 </style>
-<script>
-(function(){
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
+<script>if(window.__fpSoc==='PXP')document.documentElement.classList.add('soc-pxp');</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -117,15 +162,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -169,8 +214,8 @@
       <button class="quick-tile" data-goto="acc-elec"><span class="quick-ico" style="background:#CCFBF1"><i data-lucide="zap" class="w-5 h-5" style="color:#0F766E"></i></span><div><div class="font-bold text-slate-900 text-sm">Véhicule électrique</div><div class="text-xs text-slate-500">Recharge en confiance</div></div></button>
     </div>
 
-    <!-- Documents officiels (lien Notion PXP — masqué pour les autres sociétés) -->
-    <div id="guide-docs-pxp" class="card p-5 mb-8 flex flex-wrap items-center gap-4" style="border-left:4px solid var(--fp-accent)">
+    <!-- Documents officiels -->
+    <div data-pxp class="card p-5 mb-8 flex flex-wrap items-center gap-4" style="border-left:4px solid var(--fp-accent)">
       <i data-lucide="folder-open" class="w-6 h-6" style="color:var(--fp-accent)"></i>
       <div class="flex-1 min-w-[200px]">
         <div class="font-bold text-slate-900">Documents officiels (PDF)</div>
@@ -186,7 +231,7 @@
       <summary><i data-lucide="clipboard-check" class="w-5 h-5"></i> À la prise du véhicule : l'état des lieux <i data-lucide="chevron-down" class="w-5 h-5 chev"></i></summary>
       <div class="acc-body">
         <div class="callout callout-warn"><i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i><div><strong>Important :</strong> remplis l'état des lieux dès que tu récupères ton véhicule de fonction. Ça protège tout le monde (toi comme l'entreprise) en cas de litige sur l'état du véhicule.</div></div>
-        <p>Le document à compléter est disponible dans les <strong>Documents officiels</strong> ci-dessus. Prends quelques photos du véhicule (carrosserie, intérieur, pneus, compteur) et conserve-les.</p>
+        <p><span data-pxp>Le document à compléter est disponible dans les <strong>Documents officiels</strong> ci-dessus. </span>Prends quelques photos du véhicule (carrosserie, intérieur, pneus, compteur) et conserve-les.</p>
       </div>
     </details>
 
@@ -202,7 +247,7 @@
         </ul>
         <p><strong>2. Propreté & entretien</strong></p>
         <ul>
-          <li><strong>Nettoyage</strong> régulier attendu (des frais peuvent être pris en charge dans certaines limites).</li>
+          <li><strong>Nettoyage</strong> régulier attendu<span data-pxp> (des frais peuvent être pris en charge dans certaines limites)</span>.</li>
           <li><strong>Avant un long trajet</strong> : vérifie les niveaux (huile, liquide de refroidissement, lave-glace).</li>
         </ul>
         <p><strong>3. Stationnement & sécurité</strong></p>
@@ -213,8 +258,8 @@
         <p><strong>4. Usage du véhicule</strong></p>
         <ul>
           <li>Usage <strong>professionnel</strong> avant tout. L'usage privé peut être autorisé selon ton contrat / la politique entreprise.</li>
-          <li>Aucun frais n'est remboursé pendant les congés.</li>
-          <li>Les infractions (excès de vitesse, stationnement interdit…) restent <strong>à la charge du conducteur</strong>.</li>
+          <li data-pxp>Aucun frais n'est remboursé pendant les congés.</li>
+          <li data-pxp>Les infractions (excès de vitesse, stationnement interdit…) restent <strong>à la charge du conducteur</strong>.</li>
         </ul>
         <p><strong>5. Suivi & maintenance</strong></p>
         <ul>
@@ -231,7 +276,7 @@
         <div class="step"><span class="step-num">1</span><div><strong>Appelle directement l'assistance</strong> aux numéros indiqués dans la notice (accessible 24h/24 et 7j/7).</div></div>
         <div class="step"><span class="step-num">2</span><div><strong>Obtiens l'accord préalable</strong> de l'assurance avant toute intervention — c'est indispensable pour la prise en charge et le remboursement.</div></div>
         <div class="step"><span class="step-num">3</span><div><strong>Signale-nous tout sinistre ou dommage, même mineur</strong> (une simple rayure compte) : envoie-nous un mail décrivant les faits, avec le constat rempli et des photos.</div></div>
-        <div class="callout callout-warn"><i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i><div>La notice <strong>« Assistance »</strong> détaillée (numéros + démarches) est dans les <strong>Documents officiels</strong> ci-dessus. Garde-la à portée de main.</div></div>
+        <div data-pxp class="callout callout-warn"><i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i><div>La notice <strong>« Assistance »</strong> détaillée (numéros + démarches) est dans les <strong>Documents officiels</strong> ci-dessus. Garde-la à portée de main.</div></div>
         <div class="callout callout-info"><i data-lucide="info" class="w-5 h-5 flex-shrink-0"></i><div>Une fois déclaré, le sinistre est suivi dans l'app, page <a href="sinistres.html" class="underline font-semibold">Sinistres</a>.</div></div>
       </div>
     </details>
@@ -243,7 +288,7 @@
           <li><strong>Imprime-le</strong> et garde-le en permanence dans la <strong>boîte à gants</strong> du véhicule.</li>
           <li>En cas d'accident, remplis-le sur place avec l'autre conducteur, puis transmets-le nous rapidement.</li>
         </ul>
-        <div class="callout callout-ok"><i data-lucide="download" class="w-5 h-5 flex-shrink-0"></i><div>Le modèle de constat est téléchargeable dans les <strong>Documents officiels</strong>.</div></div>
+        <div data-pxp class="callout callout-ok"><i data-lucide="download" class="w-5 h-5 flex-shrink-0"></i><div>Le modèle de constat est téléchargeable dans les <strong>Documents officiels</strong>.</div></div>
       </div>
     </details>
 
@@ -259,7 +304,7 @@
       <summary><i data-lucide="zap" class="w-5 h-5"></i> Véhicules électriques — la recharge <i data-lucide="chevron-down" class="w-5 h-5 chev"></i></summary>
       <div class="acc-body">
         <p>La recharge, simplifiée ! Branche, attends le bip/voyant, et laisse charger. En cas de doute, rapproche-toi de ton gestionnaire de flotte.</p>
-        <a id="guide-elec-pxp" href="https://www.notion.so/31a421dbe34480d7b545d3d6740ae63c" target="_blank" rel="noopener" class="btn btn-outline text-sm mt-2"><i data-lucide="external-link" class="w-4 h-4"></i> Guide recharge électrique</a>
+        <a data-pxp href="https://www.notion.so/31a421dbe34480d7b545d3d6740ae63c" target="_blank" rel="noopener" class="btn btn-outline text-sm mt-2"><i data-lucide="external-link" class="w-4 h-4"></i> Guide recharge électrique</a>
       </div>
     </details>
 
@@ -288,7 +333,7 @@
         <p><strong>Ajouter un véhicule</strong> (page <a href="vehicules.html" class="underline font-semibold">Véhicules</a>) :</p>
         <div class="step"><span class="step-num">1</span><div>Clique sur <strong>« Nouveau véhicule »</strong> (en haut à droite).</div></div>
         <div class="step"><span class="step-num">2</span><div>Clique sur <strong>« Importer une ou plusieurs cartes grises »</strong> et choisis la photo/PDF → l'immatriculation, la marque, le modèle, la date de 1ère immat., le VIN, le CO₂, la puissance fiscale et le carburant <strong>se remplissent tout seuls</strong>. Vérifie les valeurs.</div></div>
-        <div class="step"><span class="step-num">3</span><div>Complète le <strong>kilométrage</strong>, le <strong>chauffeur</strong>, les <strong>groupes</strong> (Siège, Commerciaux…) et le <strong>statut</strong>.</div></div>
+        <div class="step"><span class="step-num">3</span><div>Complète le <strong>kilométrage</strong>, le <strong>chauffeur</strong>, les <strong>groupes</strong> et le <strong>statut</strong>.</div></div>
         <div class="step"><span class="step-num">4</span><div><strong>Enregistrer</strong>. Le véhicule apparaît immédiatement dans la liste.</div></div>
         <div class="callout callout-info"><i data-lucide="layers" class="w-5 h-5 flex-shrink-0"></i><div><strong>Plusieurs d'un coup ?</strong> Sélectionne plusieurs cartes grises en une fois : un tableau s'ouvre, corrige si besoin, puis <strong>« Créer les X véhicules »</strong>.</div></div>
         <div class="callout callout-ok"><i data-lucide="mouse-pointer-click" class="w-5 h-5 flex-shrink-0"></i><div><strong>Modifier après coup :</strong> ouvre la fiche du véhicule et <strong>double-clique</strong> sur n'importe quelle valeur (version, autonomie, pneus, dates de révision/CT, valeur d'achat…). C'est sauvegardé aussitôt.</div></div>
@@ -435,36 +480,11 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
 <script>
   lucide.createIcons();
-  // Documents Notion internes = SPÉCIFIQUES À PXP → masqués pour les autres sociétés.
-  (function(){
-    try {
-      var soc = (localStorage.getItem('fp_societe') || 'PXP'); if (soc === '__all__') soc = 'PXP';
-      if (soc !== 'PXP') { ['guide-docs-pxp','guide-elec-pxp'].forEach(function(id){ var el = document.getElementById(id); if (el) el.style.display = 'none'; }); }
-    } catch (e) {}
-  })();
   // Accès rapide : ouvre la section et défile jusqu'à elle
   document.querySelectorAll('[data-goto]').forEach(b => {
     b.addEventListener('click', () => {

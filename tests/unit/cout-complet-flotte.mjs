@@ -18,15 +18,15 @@ FP.coutFactureExploit = (f) => !['leasing', 'sinistre', 'achat', 'cession'].incl
 FP.coutMois = (data, ym, ded) => (ded || data.factures || []).filter((f) => (f.date || '').slice(0, 7) === ym && FP.coutFactureExploit(f)).reduce((s, f) => s + (Number(f.montantTTC) || 0), 0);
 FP.montantDu = (a) => Number(a.montant) || 0;
 // Leasing : seul OF-PX-101 est en leasing, loyer mensuel 500. Un 2ᵉ leasing SANS loyer saisi (manquant).
-FP.estLeasing = (v) => ['OFPX101', 'GR745LR'].includes(FP.normImmat(v && v.immat));
+FP.estLeasing = (v) => ['OFPX101', 'ZP198DE'].includes(FP.normImmat(v && v.immat));
 FP.leasingInfo = (v) => {
   const k = FP.normImmat(v && v.immat);
   if (k === 'OFPX101') return { loyer: 500 };
-  if (k === 'GR745LR') return { loyer: null };   // leasing sans loyer saisi → manquant, 0 €
+  if (k === 'ZP198DE') return { loyer: null };   // leasing sans loyer saisi → manquant, 0 €
   return null;
 };
 FP.assuranceAnnuelle = () => 2400;                 // ÷ 12 = 200
-FP.tvsDetail = (v) => (FP.normImmat(v && v.immat) === 'GR745LR' ? { applicable: true, total: 1200 } : { applicable: false });  // 1200 ÷ 12 = 100
+FP.tvsDetail = (v) => (FP.normImmat(v && v.immat) === 'ZP198DE' ? { applicable: true, total: 1200 } : { applicable: false });  // 1200 ÷ 12 = 100
 FP._sinistreEstDevis = (f) => f && f.id === 'sD';  // le devis est exclu
 FP.sinistreFin = (k) => (k === 'sA' ? { resteChargePrev: 300 } : { resteChargePrev: null });  // sB = accord sans montant → à déterminer
 
@@ -36,8 +36,8 @@ FP.sinistreFin = (k) => (k === 'sA' ? { resteChargePrev: 300 } : { resteChargePr
 const DATA = {
   vehicules: [
     { id: 'v1', immat: 'OF-PX-101', statut: '' },   // leasing, loyer 500
-    { id: 'v2', immat: 'GR-745-LR', statut: '' },   // leasing sans loyer + TVS 1200/an
-    { id: 'v3', immat: 'HL-724-CD', statut: '' },   // ni leasing ni TVS
+    { id: 'v2', immat: 'ZP-198-DE', statut: '' },   // leasing sans loyer + TVS 1200/an
+    { id: 'v3', immat: 'ZZ-124-PJ', statut: '' },   // ni leasing ni TVS
     { id: 'v4', immat: 'AA-000-ZZ', statut: 'vendu' }, // hors flotte (exclu)
   ],
   factures: [

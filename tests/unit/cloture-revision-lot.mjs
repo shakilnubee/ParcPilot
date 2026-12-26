@@ -29,8 +29,8 @@ let ok = 0, ko = 0;
 const test = (n, fn) => { try { fn(); ok++; } catch (e) { ko++; console.error('  ❌ ' + n + '\n     ' + (e.message || e)); } };
 
 test('Révision du lot = dernière révision du véhicule → clôture', () => {
-  const v = { id: 'V1', immat: 'GE-529-RT', derniereRevision: '2026-12-10' };
-  const rows = [{ vehiculeImmat: 'GE529RT', date: '2026-12-10', estRev: true }];
+  const v = { id: 'V1', immat: 'ZK-614-BJ', derniereRevision: '2026-12-10' };
+  const rows = [{ vehiculeImmat: 'ZK614BJ', date: '2026-12-10', estRev: true }];
   const { res, closed } = run(v, rows);
   assert.strictEqual(res && res.date, '2026-12-10');
   assert.strictEqual(closed.length, 1);
@@ -38,26 +38,26 @@ test('Révision du lot = dernière révision du véhicule → clôture', () => {
 });
 
 test('Vieux justificatif (pas la dernière révision) → ne clôture RIEN', () => {
-  const v = { id: 'V1', immat: 'GE-529-RT', derniereRevision: '2026-12-10' };  // déjà plus récente ailleurs
-  const rows = [{ vehiculeImmat: 'ge 529 rt', date: '2026-06-01', estRev: true }];
+  const v = { id: 'V1', immat: 'ZK-614-BJ', derniereRevision: '2026-12-10' };  // déjà plus récente ailleurs
+  const rows = [{ vehiculeImmat: 'zk 614 bj', date: '2026-06-01', estRev: true }];
   const { res, closed } = run(v, rows);
   assert.strictEqual(res, null);
   assert.strictEqual(closed.length, 0);
 });
 
 test('Lot sans facture de révision (carburant seul) → ne clôture RIEN', () => {
-  const v = { id: 'V1', immat: 'GE-529-RT', derniereRevision: '2026-12-10' };
-  const rows = [{ vehiculeImmat: 'GE529RT', date: '2026-12-10', estRev: false }];
+  const v = { id: 'V1', immat: 'ZK-614-BJ', derniereRevision: '2026-12-10' };
+  const rows = [{ vehiculeImmat: 'ZK614BJ', date: '2026-12-10', estRev: false }];
   const { res, closed } = run(v, rows);
   assert.strictEqual(res, null);
   assert.strictEqual(closed.length, 0);
 });
 
 test('Deux révisions dans le lot → clôture sur la PLUS RÉCENTE', () => {
-  const v = { id: 'V1', immat: 'GE-529-RT', derniereRevision: '2026-12-10' };
+  const v = { id: 'V1', immat: 'ZK-614-BJ', derniereRevision: '2026-12-10' };
   const rows = [
-    { vehiculeImmat: 'GE529RT', date: '2026-03-01', estRev: true },
-    { vehiculeImmat: 'GE-529-RT', date: '2026-12-10', estRev: true },
+    { vehiculeImmat: 'ZK614BJ', date: '2026-03-01', estRev: true },
+    { vehiculeImmat: 'ZK-614-BJ', date: '2026-12-10', estRev: true },
   ];
   const { res, closed } = run(v, rows);
   assert.strictEqual(res && res.date, '2026-12-10');
@@ -66,7 +66,7 @@ test('Deux révisions dans le lot → clôture sur la PLUS RÉCENTE', () => {
 });
 
 test('Facture d\'un AUTRE véhicule → ignorée (pas de clôture)', () => {
-  const v = { id: 'V1', immat: 'GE-529-RT', derniereRevision: '2026-12-10' };
+  const v = { id: 'V1', immat: 'ZK-614-BJ', derniereRevision: '2026-12-10' };
   const rows = [{ vehiculeImmat: 'AA-111-BB', date: '2026-12-10', estRev: true }];
   const { res, closed } = run(v, rows);
   assert.strictEqual(res, null);

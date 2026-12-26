@@ -3,7 +3,7 @@
 //  Parc Pilot — Test : une LECTURE ne crée JAMAIS de période pour un EMPLACEMENT
 //  (FP.affectations.ensureCourante, assets/js/app.js)
 // ============================================================================
-//  Régression du bug HJ-804-VM : ensureCourante, appelée à CHAQUE rendu, créait une période
+//  Régression du bug ZY-970-MG : ensureCourante, appelée à CHAQUE rendu, créait une période
 //  « Dépôt » quand le véhicule n'avait pas de période ouverte → empilement de doublons « Dépôt »
 //  le même jour (5 périodes vides). Un EMPLACEMENT (Dépôt/Siège/Navette) ne doit JAMAIS déclencher
 //  de création de période (ce n'est pas un conducteur). Un vrai conducteur (personne), lui, garde

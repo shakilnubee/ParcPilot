@@ -17,6 +17,7 @@ const src = fs.readFileSync(new URL('../../assets/js/app.js', import.meta.url), 
 const m = src.match(/\/\*<contrats-lld-table>\*\/([\s\S]*?)\/\*<\/contrats-lld-table>\*\//);
 if (!m) { console.error('❌ Bloc <contrats-lld-table> introuvable dans app.js'); process.exit(1); }
 const FP = {};
+new Function('FP', src.match(/\/\*<fusion-reglages>\*\/([\s\S]*?)\/\*<\/fusion-reglages>\*\//)[1])(FP);
 new Function('FP', m[1])(FP);
 const T = FP.contratsLLDTable;
 
@@ -65,7 +66,7 @@ test('écriture d\'une autre société ou d\'une autre donnée ignorée', () => 
 });
 
 console.log('\nCe qui est envoyé après une modification');
-const ref = T.empreintes([A, B]);
+const ref = [A, B];
 test('rien de changé → rien envoyé', () => {
   assert.deepEqual(T.ecarts(ref, copie([A, B])), []);
 });
@@ -80,15 +81,14 @@ test('un contrat ajouté → envoyé avec sa position', () => {
 });
 test('un contrat supprimé → archivé (jamais effacé) ; les suivants gardent leur contenu', () => {
   const e = T.ecarts(ref, copie([B]));
-  assert.ok(e.some(x => x.op === 'archiver' && x.id === 'lld-a'));
-  assert.ok(e.every(x => x.op !== 'archiver' || x.id === 'lld-a'));
+  assert.deepEqual(e, [{ op: 'archiver', id: 'lld-a' }]);   // B n'est pas renvoyé : un collègue a pu le modifier
 });
 test('pas de référence (première seconde) → tout est envoyé, rien n\'est archivé', () => {
   const e = T.ecarts(null, copie([A, B]));
   assert.deepEqual(e.map(x => x.op), ['enregistrer', 'enregistrer']);
 });
 test('identifiant en double → une seule écriture (la dernière occurrence)', () => {
-  const e = T.ecarts({}, [{ id: 'd', v: 1 }, { id: 'd', v: 2 }]);
+  const e = T.ecarts([], [{ id: 'd', v: 1 }, { id: 'd', v: 2 }]);
   assert.equal(e.length, 1); assert.equal(e[0].contrat.v, 2);
 });
 

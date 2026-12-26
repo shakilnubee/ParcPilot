@@ -5,16 +5,7 @@
 //  • lecture impossible → bandeau « indisponible »
 // LECTURE SEULE : page locale, FP.googleQuota.status stubbé (aucun appel réseau).
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-    localStorage.setItem('fp_profile', JSON.stringify({ is_admin: true, role: 'ceo', societe: 'PXP' }));
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 const APIS = [
   { api: 'geocoding', label: 'Geocoding (adresse → GPS)', palier: 'Essentials', plafond: 10000, compteur: 0, pct: 0, alerte: false, suspendu: false },
@@ -39,7 +30,7 @@ async function renderWith(page, state) {
 }
 
 test('Intégrations Google : les 3 états s\'affichent correctement', async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/parametres.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForTimeout(2800);
   await page.evaluate(async () => { for (let i = 0; i < 60 && !(window.FP && window.FP.googleQuota); i++) await new Promise(r => setTimeout(r, 50)); });

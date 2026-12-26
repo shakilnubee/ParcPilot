@@ -7,12 +7,14 @@
 //   1. Syntaxe JS de assets/js/*.js (node --check)
 //   2. Cohérence du cache-busting : un seul ?v= partout
 //   3. Liens/assets internes cassés (href/src vers un fichier absent)
-//   4. RGPD : aucune donnée personnelle dans data.js (repo public)
+//   4. Données publiques : data.js reste VIDE (aucune donnée de société dans un fichier public)
 //   5. Anti « contrôle piégé » : pas de masquage d'ancêtre via .closest().style.display
+//   … et, plus bas : cohérence de l'interface, manuel ↔ assistant, isolation des sociétés, fonctions FP.xxx existantes.
 // Sort en code 1 si un problème est trouvé (→ bloque le déploiement).
 // ============================================================
 import { readFileSync, readdirSync, existsSync, statSync, writeFileSync, unlinkSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { Script } from 'node:vm';
 import { dirname, resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { TARGETS, srcHash, HASH_RE } from './min-common.mjs';
@@ -55,12 +57,12 @@ for (const h of htmlFiles()) {
     const type = (attrVal(attrs, 'type') || '').toLowerCase();
     if (!JS_TYPES.has(type)) continue;                              // JSON / speculationrules / template → pas du JS
     if (!body.trim()) continue;
-    const tmp = join(tmpdir(), `pp-inline-${process.pid}-${blk}.${type === 'module' ? 'mjs' : 'js'}`);
-    try { writeFileSync(tmp, body); execSync(`node --check "${tmp}"`, { stdio: 'pipe' }); }
+    const tmp = join(tmpdir(), `pp-inline-${process.pid}-${blk}.mjs`);
+    try { if (type === 'module') { writeFileSync(tmp, body); execSync(`node --check "${tmp}"`, { stdio: 'pipe' }); } else new Script(body); }   // (Script : compile sans exécuter)
     catch (e) {
       const line = txt.slice(0, m.index).split('\n').length;        // n° de ligne du <script> dans le HTML
       errors.push(`Script inline invalide dans ${h.replace(ROOT + '/', '')} (bloc #${blk}, ~ligne ${line}) :\n   ${String(e.stderr || e).split('\n').slice(0, 3).join('\n   ')}`);
-    } finally { try { unlinkSync(tmp); } catch (_) {} }
+    } finally { if (type === 'module') try { unlinkSync(tmp); } catch (_) {} }
   }
 }
 
@@ -151,13 +153,16 @@ for (const h of htmlFiles()) {
   }
 }
 
-// 4) RGPD — aucune donnée personnelle dans data.js (repo public)
+// 4) DONNÉES PUBLIQUES — data.js est servi à tout le monde, SANS connexion : il doit rester VIDE.
+//    « Anonymisé » ne suffit pas (une plaque, une facture ou un montant identifient un client) → VIDE, et assez
+//    court pour qu'aucune donnée ne se cache dans un commentaire.
+//    Besoin de données dans un test ? tests/fixtures/flotte-fictive.js (jeu 100 % inventé), jamais ce fichier.
+const DATA_VIDE = 'window.FP_DATA = { vehicules: [], amendes: [], factures: [], conducteurs: [] };';
 const dataPath = join(ROOT, 'assets/js/data.js');
 if (existsSync(dataPath)) {
-  const d = readFileSync(dataPath, 'utf8');
-  const re = /"(email|adresse|dateNaissance|tel|nom|prenom|name|poste|permisNumero|permisUrl|permisFileId|chauffeur|vin|cgUrl|avisUrl|justifUrl)"\s*:\s*"[^"]+"/g;
-  const hits = (d.match(re) || []).filter(s => !/:\s*""/.test(s));
-  if (hits.length) errors.push(`RGPD : ${hits.length} champ(s) personnel(s) NON vidé(s) dans data.js (ex. ${hits[0].slice(0, 60)}…). Strippe l'identité avant commit.`);
+  const brut = readFileSync(dataPath, 'utf8');
+  const code = brut.split('\n').filter(l => l.trim() && !/^\s*\/\//.test(l)).join('\n').trim();
+  if (code !== DATA_VIDE || brut.length > 1500) errors.push(`Données publiques : assets/js/data.js doit contenir UNIQUEMENT « ${DATA_VIDE} » et un court commentaire (fichier lisible par tous sans connexion). Retire toute donnée, même anonymisée.`);
 }
 
 // 5) Anti « contrôle piégé » : ne jamais masquer un conteneur ANCÊTRE via .closest(...).style.display
@@ -321,6 +326,73 @@ try {
   }
 } catch (e) { warn.push('Garde KB assistant non exécuté (' + String(e).slice(0, 80) + ').'); }
 
+// 13) UNE PAGE = UN COMPTE + UNE SOCIÉTÉ : chaque page connectée à la base porte la copie à jour de
+//     scripts/depart-page.inline.js, juste après « pp-build » (sans elle, la page ne sait pas de quelle société elle est).
+try {
+  const { template, estPageApp } = await import('./sync-depart-page.mjs');
+  const tpl = template();
+  for (const h of htmlFiles()) {
+    const txt = readFileSync(h, 'utf8'); if (!estPageApp(txt)) continue;
+    const i = txt.indexOf(tpl), autres = (i < 0 ? '' : txt.slice(0, i)).match(/<script\b/g) || [];
+    if (i < 0 || autres.length > 1) errors.push(`Société de la page : ${h.replace(ROOT + '/', '')} n'a pas la copie à jour de scripts/depart-page.inline.js avant ses autres scripts → lance : node scripts/sync-depart-page.mjs`);
+  }
+} catch (e) { errors.push('Contrôle du script de départ impossible : ' + e.message); }
+
+// 14) ISOLATION DES SOCIÉTÉS dans le code du site (incident « société clonée », 12/2026) :
+//     a) jamais de société « par défaut » : société inconnue = rien n'est lu ni écrit. Le nom de la première société ne sert
+//        donc qu'à une COMPARAISON (=== / !==), pour ses données d'avant ; partout ailleurs il est refusé ;
+//     b) la société ouverte se demande à FP.activeSociete(), jamais à la mémoire du navigateur (un autre onglet la change) ;
+//     c) une requête DIRECTE sur une table de données nomme sa société (FP.deLaSociete, .eq('societe'…) ou societe dans la
+//        ligne) : le CEO a le droit de tout lire et écrire, la base seule ne l'arrêterait pas.
+//     Exception voulue → « pp-allow:toutes-societes » sur la ligne, avec la raison.
+{
+  const TABLES = 'vehicules|amendes|factures|conducteurs|documents|emprunts|interventions|total_conso|total_conso_tx|ulys_conso|ulys_lignes|km_requests|km_qr|qr_scans|gmail_a_verifier|edl_signatures|declarations_conducteur|controle_findings|settings_items|driver_absences|vehicle_assignments|lease_contracts|lease_overrides|ia_usage|google_api_usage|audit_log|onboarding_events|email_log';
+  const DIRECT = new RegExp("(?<!storage)\\.from\\(\\s*['\"`](" + TABLES + ")['\"`]\\s*\\)", 'g'), DEFAUT = /(?<![=!]==?\s*)['"`]PXP['"`]/, NOYAU = /supabase-client\.js$/;
+  const jsDir = join(ROOT, 'assets/js'), fichiers = htmlFiles().concat(readdirSync(jsDir).filter((f) => f.endsWith('.js') && !f.endsWith('.min.js')).map((f) => join(jsDir, f)));
+  for (const f of fichiers) {
+    const txt = readFileSync(f, 'utf8'), nom = f.replace(ROOT + '/', ''), corps = txt.replace(/<script>\/\* pp-depart [\s\S]*?<\/script>/, (m) => m.replace(/[^\n]/g, ' '));
+    const L = corps.split('\n'), ligne = (i) => corps.slice(0, i).split('\n').length;
+    L.forEach((l, i) => {
+      if (/^\s*(\/\/|\*|<!--)/.test(l) || /pp-allow:toutes-societes/.test(l)) return;
+      if (DEFAUT.test(l) && !/const HISTORIQUE = /.test(l)) errors.push(`Société par défaut interdite dans ${nom}:${i + 1} (« PXP » de secours) : société inconnue = ne rien lire ni écrire.`);
+      if (!NOYAU.test(f) && /(local|session)Storage(\.getItem\(|\[|\.)\s*['"`]?fp_societe\b/.test(l)) errors.push(`${nom}:${i + 1} lit la société dans la mémoire du navigateur (un autre onglet la change) → FP.activeSociete().`);
+    });
+    if (NOYAU.test(f)) continue;
+    for (const m of corps.matchAll(DIRECT)) {
+      const i = m.index, suite = corps.slice(i, i + 700).split(/;\s*(?:\n|\})/)[0], avant = corps.slice(Math.max(0, i - 90), i), ajout = /\.(insert|upsert)\(/.test(suite.slice(0, 120));
+      if (/deLaSociete\([^;]*$/.test(avant) || /\.eq\(\s*'societe'/.test(suite) || (ajout && /\bsociete\b/.test(corps.slice(Math.max(0, i - 1600), i) + suite)) || /pp-allow:toutes-societes/.test(L[ligne(i) - 1])) continue;
+      errors.push(`Requête sans société dans ${nom}:${ligne(i)} (table « ${m[1]} ») → FP.deLaSociete(requête), FP.selectAllPaged ou FP.persist.`);
+    }
+  }
+}
+
+// 15) UNE FONCTION « FP.xxx » UTILISÉE DOIT EXISTER. Un bloc effacé par erreur, ou un nom mal écrit gardé par
+//     « FP.x ? FP.x() : … », ne se voyait qu'à l'écran : la fonctionnalité disparaissait sans aucune erreur.
+{
+  const jsDir = join(ROOT, 'assets/js'), textes = Object.fromEntries(htmlFiles().concat(readdirSync(jsDir).filter((f) => f.endsWith('.js') && !f.endsWith('.min.js')).map((f) => join(jsDir, f))).map((f) => [f, readFileSync(f, 'utf8')]));
+  const blanc = (m) => m.replace(/[^\n]/g, ' '), sansCommentaires = (s) => s.replace(/\/\*[\s\S]*?\*\//g, blanc).replace(/<!--[\s\S]*?-->/g, blanc).replace(/(^|[^:'"`\\])(\/\/[^\n]*)/g, (m, a, c) => a + blanc(c));
+  const app = textes[join(jsDir, 'app.js')], d = app.indexOf('\nconst FP = {'), socle = app.slice(d, app.indexOf('\n};', d));
+  const connues = new Set([...socle.matchAll(/^  (?:async\s+)?(\w+)\s*[:(]/gm)].map((m) => m[1]));
+  for (const t of Object.values(textes)) for (const m of t.matchAll(/\bFP\.(\w+)\s*(?:\|\||\?\?)?=(?!=)/g)) connues.add(m[1]);
+  if (connues.size < 500) errors.push('Contrôle des fonctions FP.xxx : définitions introuvables dans app.js (le contrôle est à réparer).');
+  for (const [f, t] of Object.entries(textes)) sansCommentaires(t).split('\n').forEach((l, i) => {
+    for (const nom of new Set([...l.matchAll(/\bFP\.(\w+)/g)].map((m) => m[1]))) if (!connues.has(nom)) errors.push(`FP.${nom} n'existe pas — utilisé dans ${f.replace(ROOT + '/', '')}:${i + 1}.`);
+  });
+}
+
+// 16) EXEMPLES INVENTÉS SEULEMENT (dépôt public) : une plaque écrite dans le code, un test ou une doc désigne un vrai véhicule,
+//     donc un vrai client. Exemples admis : série « Z… » (jamais attribuée) ou plaques d'exemple évidentes (AB-123-CD, AA-111-AA).
+{
+  const EXEMPLE = /^(?:Z.*|([A-Z])\1-\d{3}-([A-Z])\2|AB-123-CD|AA-123-BC|CD-456-EF|TA-001-AA|TB-001-BB|AA-000-ZZ|FA-999-ZZ|VE-000-ND)$/;
+  // Dette connue : trois tables techniques de PXP (masses, forfaits), à déplacer dans SES réglages — aucune autre ligne n'est admise.
+  const DETTE = (f, l) => /(assets\/js\/app\.js|functions\/km-collect\/index\.ts)$/.test(f) && /^\s*['"][A-Z]{2}-\d{3}-[A-Z]{2}['"]\s*:/.test(l);
+  const parcourir = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => /^(\.git|\.claude|node_modules|vendor|historique|test-results|playwright-report)$/.test(e.name) ? [] : e.isDirectory() ? parcourir(join(d, e.name)) : /\.(html|js|mjs|ts|sql|md|txt|json)$/.test(e.name) && !/\.min\.js$|package-lock/.test(e.name) ? [join(d, e.name)] : []);
+  for (const f of parcourir(ROOT)) readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
+    if (DETTE(f, l)) return;
+    for (const m of l.matchAll(/(?<![A-Za-z0-9_#-])(?:([A-HJ-NP-TV-Z]{2})[- ]?(\d{3})[- ]?([A-HJ-NP-TV-Z]{2})|([a-hj-np-tv-z]{2})-(\d{3})-([a-hj-np-tv-z]{2}))(?![A-Za-z0-9])/g)) if (!EXEMPLE.test(m.slice(1).filter(Boolean).join('-').toUpperCase())) errors.push(`Plaque peut-être réelle dans ${f.replace(ROOT + '/', '')}:${i + 1} (${m[0]}) → utilise une plaque inventée « Z… » (ex. ZA-101-FB).`);
+  });
+}
+
 // -- rapport --
 if (warn.length) for (const w of warn) console.log(`⚠️  ${w}`);
 if (errors.length) {
@@ -329,4 +401,4 @@ if (errors.length) {
   console.error('\nCorrige avant de déployer.');
   process.exit(1);
 }
-console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, RGPD data.js, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro).');
+console.log('✅ check-bugs : RAS (syntaxe JS, cache ?v=, liens internes, data.js vide, identité 2 champs, Voir-tout, confirm natif, KB assistant synchro, isolation des sociétés, fonctions existantes, plaques inventées).');

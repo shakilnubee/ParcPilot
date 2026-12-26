@@ -3,7 +3,7 @@
 //  Parc Pilot — DÉTECTION « carte non reliée portant plusieurs noms » (FP.cartesAmbigues, app.js)
 // ----------------------------------------------------------------------------
 //  Signale (sans jamais fusionner en silence) une carte/badge qui porte DEUX noms différents dans les
-//  relevés alors qu'elle n'est reliée à aucune fiche (ex. « CONU » puis « Guangyue » sur la carte 9574).
+//  relevés alors qu'elle n'est reliée à aucune fiche (ex. « DEPOT » puis « Nolwenn » sur la carte 9574).
 //  Bloc extrait tel quel (<cartesambigues>).  Usage : node tests/unit/cartes-ambigues.mjs
 // ============================================================================
 import fs from 'node:fs';
@@ -22,10 +22,10 @@ const test = (n, fn) => { try { fn(); ok++; console.log('  ✅ ' + n); } catch (
 
 console.log('\nDétection cartes ambiguës (non reliées, 2 noms)');
 
-test('carte 9574 avec « CONU » et « Guangyue » (non reliée) → signalée', () => {
+test('carte 9574 avec « DEPOT » et « Nolwenn » (non reliée) → signalée', () => {
   const tx = [
-    { carte: '9574', conducteur: 'CONU', montantTtc: 100 },
-    { carte: '9574', conducteur: 'Guangyue', montantTtc: 50 },
+    { carte: '9574', conducteur: 'DEPOT', montantTtc: 100 },
+    { carte: '9574', conducteur: 'Nolwenn', montantTtc: 50 },
   ];
   const r = FP.cartesAmbigues(tx, jamais);
   assert.equal(r.length, 1);
@@ -37,8 +37,8 @@ test('carte 9574 avec « CONU » et « Guangyue » (non reliée) → signalée',
 
 test('même carte reliée à une fiche → NON signalée', () => {
   const tx = [
-    { carte: '9574', conducteur: 'CONU', montantTtc: 100 },
-    { carte: '9574', conducteur: 'Guangyue', montantTtc: 50 },
+    { carte: '9574', conducteur: 'DEPOT', montantTtc: 100 },
+    { carte: '9574', conducteur: 'Nolwenn', montantTtc: 50 },
   ];
   const r = FP.cartesAmbigues(tx, (c) => c === '9574');   // 9574 est reliée
   assert.equal(r.length, 0);
@@ -46,12 +46,12 @@ test('même carte reliée à une fiche → NON signalée', () => {
 
 test('un seul nom (variantes de casse/format) → NON signalée', () => {
   const tx = [
-    { carte: '0030', conducteur: 'Guerric', montantTtc: 10 },
-    { carte: '0030 2', conducteur: 'GUERRIC', montantTtc: 20 },  // même carte nettoyée? non, mais même nom
-    { carte: '0030', conducteur: 'Guerric LENOIR', montantTtc: 5 }, // 1er mot = guerric
+    { carte: '0030', conducteur: 'Aurele', montantTtc: 10 },
+    { carte: '0030 2', conducteur: 'AURELE', montantTtc: 20 },  // même carte nettoyée? non, mais même nom
+    { carte: '0030', conducteur: 'Aurele CLERVAL', montantTtc: 5 }, // 1er mot = aurele
   ];
   const r = FP.cartesAmbigues(tx, jamais);
-  // '0030' : un seul nom normalisé (guerric) → rien ; '00302' : un seul nom (guerric) → rien
+  // '0030' : un seul nom normalisé (aurele) → rien ; '00302' : un seul nom (aurele) → rien
   assert.equal(r.length, 0);
 });
 

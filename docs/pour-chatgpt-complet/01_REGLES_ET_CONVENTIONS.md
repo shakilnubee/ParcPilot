@@ -34,7 +34,7 @@
 Lire/calculer **toujours** via le helper canonique (cf. `03`/`08`) : plaque (`FP.normImmat`/`immatEq`/`vehByImmat`), prénom/clé conducteur (`FP.normPrenom`/`prenomDeCle`/`condKeyParNom`/`migrateCondKey`), « vendu » (`FP.estVendu`), montant dû amende (`FP.montantDu`/`estAPayer`), leasing (`FP.leasingContrat`/`leasingInfo`), loueur (`FP.loueurOf`), TVS (`FP.tvsDetail`), échéances (`FP.buildEcheances`/`joursRestants`/`echeanceStatut`), coût mois (`FP.coutMois`/`dedupeFactures`/`coutFactureExploit`), QR (`renderQrCard`).
 
 ## 4. Plaques & conducteurs (classes de bugs récurrentes)
-- **Plaque** : formats mixtes en base (`HL-724-CD`, `HL724CD`, minuscules…). Toujours `FP.normImmat`/`immatEq`/`vehByImmat`, jamais comparer en brut. Exception : **clés de réglages déjà keyées par `v.immat`** → ne pas changer la clé (lire de façon tolérante).
+- **Plaque** : formats mixtes en base (`ZZ-124-PJ`, `ZZ124PJ`, minuscules…). Toujours `FP.normImmat`/`immatEq`/`vehByImmat`, jamais comparer en brut. Exception : **clés de réglages déjà keyées par `v.immat`** → ne pas changer la clé (lire de façon tolérante).
 - **Clé conducteur** (`c.key`) : aucun format garanti. Jamais déduire le prénom en découpant la clé → `FP.prenomDeCle`. Rapprocher une conso d'un congé via `FP.congeKeysPourPrenom`/`condKeyDeConso`. Renommage/suppression/fusion → `FP.migrateCondKey`/`purgeCondKey`.
 
 ## 5. Documents / IA — « lire, jamais deviner » (prioritaire sur tout scan)

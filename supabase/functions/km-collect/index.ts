@@ -15,6 +15,7 @@
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 //    SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont injectés automatiquement.
 // ============================================================================
+import { cleSeule } from "../_shared/triage.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
@@ -157,6 +158,8 @@ async function signUrl(db: ReturnType<typeof createClient>, url: string) {
   } catch { return url; }
 }
 
+// Clé d'une fiche conducteur telle que l'application la connaît. Pour une société autre que PXP, la base la range sous
+// « clé@société » (un identifiant est unique dans toute la base) ; les réglages (langue…), eux, gardent la clé seule.
 // Conducteur (prénom / nom / poste) rattaché au véhicule, retrouvé par le nom « chauffeur » du véhicule.
 function _norm(s: string) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, ""); }
 async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: string, societe: string) {
@@ -182,22 +185,14 @@ async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: str
   let prenom = String(hit.prenom || ""), nom = String(hit.nom || "");
   const full = String(hit.name || "").trim();
   if (!prenom && !nom && full) { const parts = full.split(/\s+/); prenom = parts[0] || ""; nom = parts.slice(1).join(" "); }
-  return { prenom, nom, poste: String(hit.poste || ""), name: full || (prenom + " " + nom).trim(), key: String(hit.key || ""), tel: String(hit.tel || "") };
+  return { prenom, nom, poste: String(hit.poste || ""), name: full || (prenom + " " + nom).trim(), key: cleSeule(hit.key, societe), tel: String(hit.tel || "") };
 }
 
 // ⚠️ Masses en service (champ G, kg) lues sur les cartes grises de la flotte — MÊME source que
 // `FP.MASSE_CG` dans assets/js/app.js (la fiche véhicule). Sert au badge « stationnement Paris » du
 // portail pour qu'il affiche EXACTEMENT le même verdict que la fiche. ⚠️ À garder en phase avec app.js.
 const MASSE_CG: Record<string, number> = {
-  "GC-885-LB": 2395, "GT-565-XR": 1885, "GD-056-CR": 2040, "GE-349-FZ": 2040, "HG-763-VP": 1825,
-  "GR-745-LR": 1012, "FF-304-GL": 2215, "FF-777-XK": 2139, "GP-795-YL": 1505, "GW-075-EZ": 1505,
-  "GW-087-EZ": 1505, "GW-173-JV": 1505, "FJ-607-QH": 1505, "FZ-301-YZ": 1505, "GY-860-FG": 1815,
-  "GP-333-QJ": 1505, "HH-464-LQ": 2015, "GT-818-LC": 1710, "HB-844-DE": 2015, "HB-733-DE": 2015,
-  "GA-313-PK": 2990, "FR-141-MP": 1760, "GA-333-PZ": 1639, "FS-224-PB": 1390, "FZ-501-YZ": 1416,
-  "HH-458-LQ": 2015, "GR-585-HP": 1358, "GR-302-HP": 1358, "HF-477-XW": 1650, "HJ-804-VM": 2117,
-  "GH-994-AR": 1395, "ET-095-LV": 1621, "ED-160-TZ": 1758, "FT-338-AJ": 1395, "GE-948-WY": 1446,
-  "GR-019-ZG": 1358, "GR-467-HP": 1358, "HE-739-WP": 1505, "GP-232-WF": 1505, "HJ-285-FL": 1625,
-  "HJ-181-RN": 1782, "HG-709-CH": 2015, "HF-749-VD": 1265, "HH-613-KE": 2015, "GM-548-QA": 1395,
+  "GP-232-WF": 1505,
 };
 
 // Amendes DU CONDUCTEUR (pour le portail « Mes amendes ») : montant + n° d'avis + date + motif,
@@ -397,7 +392,7 @@ async function condLangueDe(db: ReturnType<typeof createClient>, societe: string
     ? (st.data as Record<string, Record<string, unknown>>).condLangues : {};
   const key = _norm(name);
   const hit = (cs || []).find((c: Record<string, unknown>) => _norm(String(c.prenom || "") + String(c.nom || "")) === key || _norm(String(c.name || "")) === key);
-  const ck = hit && (hit as Record<string, unknown>).key;
+  const ck = hit && cleSeule((hit as Record<string, unknown>).key, soc);
   const lv = ck ? String((map as Record<string, unknown>)[ck as string] || "").toLowerCase() : "";
   return (lv === "en" || lv === "english" || lv === "anglais") ? "en" : "fr";
 }
@@ -516,9 +511,8 @@ async function portalConfig(db: ReturnType<typeof createClient>, societe: string
   const ass = (s.assuranceContrat && typeof s.assuranceContrat === "object") ? s.assuranceContrat as Record<string, unknown> : {};
   const prof = (s.profil && typeof s.profil === "object") ? s.profil as Record<string, unknown> : {};
   const socObj = (s.societe && typeof s.societe === "object") ? s.societe as Record<string, unknown> : {};
-  // Défauts globaux (rétro-compat) — PXP : valeurs historiques (comme FP.assuranceContrat côté client).
-  const defAssureur = String(ass.assureur || (soc === "PXP" ? "SWISSLIFE" : "")).trim();
-  const defPolice = String(ass.police || (soc === "PXP" ? "011165247/0599" : "")).trim();
+  const defAssureur = String(ass.assureur || "").trim();
+  const defPolice = String(ass.police || "").trim();
   const gAssist = String(p.assistanceNumero || "").trim();
   const gNotice = String(p.assistanceNotice || "").trim();
   // Assureur DU véhicule (rattachement par plaque) → prime sur le défaut global.
@@ -547,8 +541,7 @@ async function portalConfig(db: ReturnType<typeof createClient>, societe: string
     assistanceNotice: (picked && String(picked.notice || "").trim()) || gNotice,
     constatUrl: String(p.constatUrl || "").trim(),
     // Téléphone de contact affiché sur l'annonce de vente (QR vente). Réglable dans Paramètres → Société.
-    // Défaut PXP historique (même logique que defAssureur/defPolice) ; les autres sociétés partent vide.
-    venteTel: String(p.venteTel || (soc === "PXP" ? "0661779753" : "")).trim(),
+    venteTel: String(p.venteTel || "").trim(),
     reglesTexte: String(p.reglesTexte || "").trim(),
     reglesLien: String(p.reglesLien || "").trim(),
     logo: String(prof.logoDataUrl || "").trim(),          // logo société (data URL) pour l'en-tête du portail
@@ -690,9 +683,8 @@ async function societeMail(db: ReturnType<typeof createClient>, societe: string)
     const s = (data && data.data && typeof data.data === "object") ? data.data as Record<string, unknown> : {};
     const prof = (s.profil && typeof s.profil === "object") ? s.profil as Record<string, unknown> : {};
     const socObj = (s.societe && typeof s.societe === "object") ? s.societe as Record<string, unknown> : {};
-    // Repli historique PXP (mêmes valeurs que le client), sinon ce qui est configuré.
-    const exp = String(prof.mailExpediteur || (soc === "PXP" ? "shakil.nubee@projectxparis.fr" : "")).trim();
-    const copie = String(prof.mailCopie || (soc === "PXP" ? "shakil.nubee@projectxparis.fr,mallaury.herembert@projectxparis.fr" : "")).trim();
+    const exp = String(prof.mailExpediteur || "").trim();
+    const copie = String(prof.mailCopie || "").trim();
     return { expediteur: exp, copie, nom: String(socObj.nom || "").trim() };
   } catch { return { expediteur: "", copie: "", nom: "" }; }
 }

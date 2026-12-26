@@ -3,18 +3,10 @@
 // d'impression) ET qu'il n'interrompt JAMAIS une opération en cours (surcouche « chargement »).
 // LECTURE SEULE : page chargée en local, aucun appel de prod (les appels Supabase échouent en silence).
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 test('Échap ferme le centre d\'export et la fiche, mais PAS la surcouche de chargement', async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/statistiques.html', { waitUntil: 'commit', timeout: 20000 });
   // Même cadence que les tests de fumée (fiable en CI) : on laisse le JS s'initialiser (FP prêt) avant
   // d'agir, sans attendre une éventuelle revalidation de session (qui, avec un jeton factice, finirait

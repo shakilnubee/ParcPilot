@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Conducteurs — Parc Pilot</title>
@@ -21,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -96,7 +149,7 @@
   .cc-stat span { font-size:.56rem; text-transform:uppercase; letter-spacing:.05em; color:var(--fp-faint,#94A3B8); font-weight:800; }
   /* Vraie plaque d'immatriculation FR (même design que la fiche) dans les bulles */
   /* ⚠️ Les cartes/galerie conducteurs sont rendues dans #drivers-grid (pas .cond-cartes) → sans ce
-     sélecteur, le <span class="eu">F</span> de la plaque s'affichait en texte brut (« FGD-056-CR »)
+     sélecteur, le <span class="eu">F</span> de la plaque s'affichait en texte brut (« FZZ-000-ZZ »)
      au lieu du bandeau bleu UE. On style donc la plaque dans LES DEUX conteneurs. */
   .cond-cartes .plate, #drivers-grid .plate { display:inline-flex; align-items:stretch; font-family:'Inter',system-ui,sans-serif; font-weight:800; letter-spacing:1px; color:#0b0b0b; background:#fff; border:2px solid #0b0b0b; border-radius:6px; overflow:hidden; line-height:1; box-shadow:0 3px 8px -5px rgba(0,0,0,.5); }
   .cond-cartes .plate .eu, #drivers-grid .plate .eu { background:#1B48C4; color:#fff; font-size:.5rem; font-weight:800; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:0 .35rem; }
@@ -262,7 +315,7 @@
   .fiche-cell .cf-val.is-empty { border: none; padding: 0; background: none; }
   .fiche-cell.col-span-2 { grid-column: span 2; }
   /* Valeurs longues (e-mail, adresse) : reviennent à la ligne SEULEMENT si nécessaire. ⚠️ PAS de
-     word-break:break-word (il coupait les mots en plein milieu : « SITOUA / H », « 28 / mars »). */
+     word-break:break-word (il coupait les mots en plein milieu : « MART / IN », « 28 / mars »). */
   .fiche-cell .cf-val { overflow-wrap: anywhere; min-width: 0; }
   /* Mobile/tablette : UNE seule colonne (les valeurs — nom, téléphone, e-mail — ne se coupent plus
      mot par mot dans des cases trop étroites). Seuil GÉNÉREUX à 820px : couvre TOUS les téléphones,
@@ -272,7 +325,7 @@
   @media (max-width: 820px) {
     .fiche-grid { grid-template-columns: 1fr; }
     /* ⚠️ En 1 colonne, une cellule Adresse en `grid-column: span 2` FORÇAIT le grid à recréer une
-       2e colonne implicite → la fiche restait en 2 colonnes serrées (« LENNO/N », tél coupé) sur
+       2e colonne implicite → la fiche restait en 2 colonnes serrées (« MARTI/N », tél coupé) sur
        mobile MALGRÉ le passage à 1fr. On annule le span pour vraiment obtenir 1 seule colonne. */
     .fiche-grid .fiche-cell.col-span-2 { grid-column: auto; }
   }
@@ -285,19 +338,6 @@
   .fiche-ccard .cf-row:last-child { border-bottom: 0; }
   .fiche-ccard .fiche-line { border-bottom-color: rgba(148,163,184,.18); }
 </style>
-<script>
-(function(){
-  // Si "Se souvenir de moi" décoché ET nouvelle session browser : on nettoie le token
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  // Bloque l'affichage si pas connecté
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -346,15 +386,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -453,7 +493,7 @@
       <div class="fp-empty">
         <div class="fp-empty-ic"><i data-lucide="users"></i></div>
         <div class="fp-empty-title" id="cond-empty-title">Aucun conducteur</div>
-        <div class="fp-empty-text" id="cond-empty-text">Ajoute un conducteur ou importe-les depuis le fichier source.</div>
+        <div class="fp-empty-text" id="cond-empty-text">Ajoute un conducteur ou importe ta liste depuis Excel.</div>
         <button type="button" id="cond-empty-reset" class="btn btn-outline hidden" style="margin-top:12px"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Réinitialiser les filtres</button>
       </div>
     </div>
@@ -703,29 +743,11 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261223i"></script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
+<script src="../assets/js/fleet-docs.js?v=20261226a"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -736,187 +758,43 @@
 
   function escapeHtml(s){ return (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-  // Normalisation des prénoms : "Maxime ", "Maxime T", "Maxime THOMPSON" → "Maxime"
+  // Normalisation des prénoms : « Zoé », « Zoé M », « Zoé MARTIN » → le prénom seul
   const normPrenom = (s) => FP.normPrenom(s);
 
-  // ====== Conducteurs / permis : table Supabase 'conducteurs' (cache mémoire) ======
-  // Chaque ligne : { key, name, tel, email, note, permisUrl, permisFileId, masque, manuel }
-  const COND_KEY = 'fp_conducteurs';   // fallback local
-  const PERMIS_KEY = 'fp_permis';      // fallback local
-  // Cache PAR SOCIÉTÉ (sinon les conducteurs d'une société s'afficheraient sur une autre)
-  const COND_CACHE_KEY = 'fp_cond_cache_v2_' + (function(){ try { return localStorage.getItem('fp_societe') || 'PXP'; } catch(e){ return 'PXP'; } })();
-  try { localStorage.removeItem('fp_cond_cache_' + ((localStorage.getItem('fp_societe')) || 'PXP')); } catch(e) {} // purge l'ancien cache (états masqués périmés)
-  // 1er affichage : on part du CACHE LOCAL (rafraîchi automatiquement à chaque visite ET à chaque
-  // modif via cacheCond) → on voit tout de suite le dernier état réel connu (permis, infos…), sans
-  // attendre le serveur ni dépendre du vieux data.js. Repli sur data.js tant qu'il n'y a pas encore
-  // de cache (toute 1ʳᵉ ouverture). La base fait ensuite foi (loadConducteurs réécrit le cache).
-  let condCache = (() => {
-    try { const c = JSON.parse(localStorage.getItem(COND_CACHE_KEY) || 'null'); if (Array.isArray(c) && c.length) return c; } catch {}
-    try { if (window.FP_DATA && Array.isArray(window.FP_DATA.conducteurs)) return window.FP_DATA.conducteurs.slice(); } catch {}
-    return [];
-  })();
-
-  function cacheCond() { try { localStorage.setItem(COND_CACHE_KEY, JSON.stringify(condCache)); } catch {} }
-  // Pendant le chargement initial, on bloque les rendus intermédiaires (véhicules OU conducteurs
-  // arrivant séparément) pour éviter le "flash" du nombre (ex. 43 → 46). Le rendu final est groupé.
-  let suppressRender = true;
-  function condRow(key) { return condCache.find(r => r.key === key) || null; }
-  function toCondDb(r) {
-    return { key: r.key, name: r.name || null, nom: r.nom || null, prenom: r.prenom || null,
-             adresse: r.adresse || null, dateNaissance: r.dateNaissance || null, poste: r.poste || null,
-             tel: r.tel || null, email: r.email || null, note: r.note || null,
-             permisType: r.permisType || null, permisNumero: r.permisNumero || null,
-             permisObtention: r.permisObtention || null, permisExpiration: r.permisExpiration || null,
-             permisUrl: r.permisUrl || null, permisFileId: r.permisFileId || null, masque: !!r.masque, manuel: !!r.manuel };
-  }
-  // Champs "fiche collaborateur" conservés dans le store local
-  const COND_FICHE_FIELDS = ['name', 'nom', 'prenom', 'poste', 'adresse', 'dateNaissance', 'tel', 'email', 'note',
-                             'permisType', 'permisNumero', 'permisObtention', 'permisExpiration'];
-  const pickFiche = (r) => { const o = {}; COND_FICHE_FIELDS.forEach(f => { if (r[f] != null) o[f] = r[f]; }); return o; };
-  // Crée/fusionne une ligne et persiste (Supabase si dispo, sinon localStorage)
+  // ====== Conducteurs et permis : data.conducteurs = table `conducteurs` de la société (lue par supabase-client) ======
+  // Fiches et permis laissés dans ce navigateur par d'anciennes versions (données personnelles) : effacés, la base fait foi.
+  try { Object.keys(localStorage).filter(k => /^fp_(conducteurs$|permis$|cond_cache)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  function condRow(key) { return data.conducteurs.find(r => r.key === key) || null; }
+  // Enregistre les champs donnés, et EUX SEULS : le reste de la fiche a pu changer sur un autre poste. Conducteur connu
+  // seulement par un véhicule ou une amende → sa fiche est créée (jamais par-dessus une fiche existante).
   function upsertCond(key, changes) {
-    let row = condRow(key);
-    const isNew = !row;
-    if (!row) { row = { key }; condCache.push(row); }
-    Object.assign(row, changes);
-    cacheCond();
-    if (FP.persist.available()) {
-      if (isNew) {
-        // Fiche inexistante en base (ex. conducteur issu d'une amende) → insertion complète.
-        FP.persist.upsert('conducteurs', toCondDb(row));
-      } else {
-        // ⚠️ SÉCURITÉ DONNÉES (perte d'infos) : on n'envoie QUE les champs réellement modifiés, PAS
-        // la ligne entière. Un upsert de toute la ligne écrasait avec des `null` les champs ABSENTS
-        // de la copie en mémoire (tél/email/permis pas encore synchronisés, cache partiel, purge…) →
-        // toutes les infos « déjà remplies » disparaissaient dès qu'on modifiait un seul champ.
-        const patch = {}; Object.keys(changes).forEach(k => { patch[k] = row[k]; });
-        FP.persist.update('conducteurs', key, patch);
-      }
-    }
-    else persistCondToLS();
+    const row = condRow(key);
+    if (!(row && row.name) && !changes.name) changes = { name: (drivers.find(d => d.key === key) || {}).name || key, ...changes };
+    FP.bumpCondResolveGen();   // la clé garde le même conducteur, mais son prénom a pu changer (rattachement congés, dépenses)
+    if (row) { Object.assign(row, changes); return FP.persist.update('conducteurs', key, changes); }
+    const neuve = { key, ...changes };
+    data.conducteurs.push(neuve);
+    return FP.persist.insert('conducteurs', neuve);
   }
   function deleteCondRow(key) {
-    const _delRow = condCache.find(r => r.key === key); // copie pour la Corbeille (restaurable)
-    condCache = condCache.filter(r => r.key !== key);
-    cacheCond();
-    // Purge AUSSI l'ancien stockage local (sinon la fiche manuelle est ré-injectée au prochain chargement)
-    try {
-      const store = JSON.parse(localStorage.getItem(COND_KEY) || '{}');
-      if (Array.isArray(store.manuels)) store.manuels = store.manuels.filter(m => normPrenom(m.name) !== key);
-      if (Array.isArray(store.masques)) store.masques = store.masques.filter(k => k !== key);
-      localStorage.setItem(COND_KEY, JSON.stringify(store));
-      const permis = JSON.parse(localStorage.getItem(PERMIS_KEY) || '{}'); if (permis[key]) { delete permis[key]; localStorage.setItem(PERMIS_KEY, JSON.stringify(permis)); }
-    } catch (e) {}
-    if (FP.persist.available()) FP.persist.delete('conducteurs', key, (_delRow && typeof toCondDb === 'function') ? toCondDb(_delRow) : _delRow);
-    else persistCondToLS();
-  }
-  // Dérive les anciennes structures depuis le cache (utilisé par buildDrivers / permis)
-  function getCondStore() {
-    return {
-      manuels: condCache.filter(r => r.manuel).map(pickFiche),
-      masques: condCache.filter(r => r.masque).map(r => r.key),
-    };
+    const i = data.conducteurs.findIndex(r => r.key === key);
+    if (i >= 0) FP.persist.delete('conducteurs', key, data.conducteurs.splice(i, 1)[0]);   // avec copie dans la Corbeille
   }
   function getManualPermis() {
     const out = {};
-    condCache.forEach(r => { if (r.permisUrl) out[r.key] = { url: r.permisUrl, fileId: r.permisFileId, name: 'Permis (ajouté manuellement)' }; });
+    data.conducteurs.forEach(r => { if (r.permisUrl) out[r.key] = { url: r.permisUrl, fileId: r.permisFileId, name: 'Permis (ajouté manuellement)' }; });
     return out;
   }
-
-  // --- Fallback localStorage (si Supabase indisponible) ---
-  function persistCondToLS() {
-    // Le store local legacy (COND_KEY/PERMIS_KEY, non suffixés) est réservé à PXP : une autre
-    // société ne doit PAS y écrire (sinon ses conducteurs polluent la clé partagée hors-ligne).
-    if ((window.FP && FP.activeSociete ? FP.activeSociete() : 'PXP') !== 'PXP') return;
-    const store = { manuels: condCache.filter(r => r.manuel).map(pickFiche), masques: condCache.filter(r => r.masque).map(r => r.key) };
-    const permis = {}; condCache.forEach(r => { if (r.permisUrl) permis[r.key] = { url: r.permisUrl, fileId: r.permisFileId }; });
-    localStorage.setItem(COND_KEY, JSON.stringify(store));
-    localStorage.setItem(PERMIS_KEY, JSON.stringify(permis));
-  }
-  function seedCondCacheFromLS() {
-    // ⚠️ Les clés localStorage legacy (COND_KEY/PERMIS_KEY) contiennent UNIQUEMENT les données PXP
-    // d'origine. Pour toute AUTRE société, ne rien réinjecter (sinon les conducteurs PXP
-    // apparaîtraient — et pourraient être réécrits — sur une société qui doit rester vierge).
-    const soc = (window.FP && FP.activeSociete) ? FP.activeSociete() : 'PXP';
-    if (soc !== 'PXP') { condCache = []; return; }
-    const store = (() => { try { return JSON.parse(localStorage.getItem(COND_KEY) || '{}'); } catch { return {}; } })();
-    const permis = (() => { try { return JSON.parse(localStorage.getItem(PERMIS_KEY) || '{}'); } catch { return {}; } })();
-    const map = {};
-    (store.manuels || []).forEach(m => { const k = normPrenom(m.name); if (!k) return; map[k] = { key: k, ...m, manuel: true }; });
-    (store.masques || []).forEach(k => { map[k] = map[k] || { key: k }; map[k].masque = true; });
-    Object.entries(permis).forEach(([k, p]) => { map[k] = map[k] || { key: k }; map[k].permisUrl = p.url; map[k].permisFileId = p.fileId; });
-    condCache = Object.values(map);
-  }
-  // Charge depuis Supabase ; migre le localStorage existant si la table est vide
-  // ⚠️ RGPD — purge AUTOMATIQUE : à chaque chargement, on efface les données personnelles RÉSIDUELLES
-  // de toute personne DÉJÀ sortie des effectifs (présente dans settings.condSortie). Auto-réparation :
-  // si une donnée perso « revenait » (édition, autre poste…), elle est re-purgée toute seule. Sûr : ne
-  // touche QUE les gens explicitement marqués comme partis, jamais un salarié actif.
+  // ⚠️ RGPD : données personnelles revenues (autre poste…) sur la fiche ARCHIVÉE d'une personne sortie des effectifs →
+  // effacées d'office, une fois la base lue. Jamais sur une fiche active : ce peut être un homonyme ou une personne revenue.
   const _PII_FIELDS = ['adresse', 'dateNaissance', 'tel', 'email', 'permisType', 'permisNumero', 'permisObtention', 'permisExpiration', 'permisUrl', 'permisFileId'];
   function purgeDepartedPII() {
-    try {
-      const sorties = (FP.settings.get().condSortie) || {};
-      Object.keys(sorties).forEach(k => {
-        const row = condRow(k); if (!row) return;
-        if (_PII_FIELDS.some(f => row[f] != null && row[f] !== '')) {
-          const patch = { masque: true }; _PII_FIELDS.forEach(f => patch[f] = null);
-          upsertCond(k, patch);
-        }
-      });
-    } catch (e) {}
-  }
-  function loadConducteurs() {
-    const done = () => { purgeDepartedPII(); drivers = buildDrivers(); if (!suppressRender) { renderKPIs(); renderGrid(); } if (currentDriverKey && $('drawer').classList.contains('open')) openDrawer(currentDriverKey); };
-    if (!(window.FP && FP.db && FP.supabase)) { seedCondCacheFromLS(); done(); return Promise.resolve(); }
-    return FP.db.select('conducteurs').then(r => {
-      // ⚠️ Lecture en erreur OU vide : on NE VIDE PAS ce qui est déjà affiché (cache local / data.js).
-      // Sinon, si le serveur renvoie 0 (souci réseau, droits…), toutes les infos (âge, contact…)
-      // disparaissaient. On ne (re)migre depuis le local QUE si on n'a vraiment aucun conducteur.
-      if (r.error || (r.data || []).length === 0) {
-        if (!condCache.length) {
-          seedCondCacheFromLS(); // (renvoie [] hors PXP)
-          const soc = (window.FP && FP.activeSociete) ? FP.activeSociete() : 'PXP';
-          if (soc === 'PXP' && !r.error) condCache.forEach(row => FP.persist.upsert('conducteurs', toCondDb(row)));
-        }
-        done(); return;
-      }
-      {
-        condCache = r.data;
-        cacheCond();
-        // Fusionne les fiches saisies localement (hors-ligne) SANS écraser les valeurs du serveur,
-        // puis renvoie au serveur ce qui manquait → reprise automatique entre postes.
-        try {
-          // ⚠️ ISOLATION MULTI-SOCIÉTÉS : les fiches locales legacy (COND_KEY, clé NON suffixée)
-          // contiennent UNIQUEMENT les données PXP d'origine (avec PII : permis, adresse, tél…).
-          // Ne JAMAIS les fusionner/réécrire sur une AUTRE société (sinon un salarié PXP au même
-          // prénom qu'un conducteur de la société B verrait ses infos copiées dans la table B).
-          const _soc = (window.FP && FP.activeSociete) ? FP.activeSociete() : 'PXP';
-          const store = _soc === 'PXP' ? JSON.parse(localStorage.getItem(COND_KEY) || '{}') : {};
-          const byKey = {}; condCache.forEach(row => { byKey[row.key] = row; });
-          const fiche = ['name', 'nom', 'prenom', 'poste', 'dateNaissance', 'adresse', 'tel', 'email', 'note',
-                         'permisType', 'permisNumero', 'permisObtention', 'permisExpiration'];
-          (store.manuels || []).forEach(m => {
-            const k = normPrenom(m.name); if (!k) return;
-            let row = byKey[k], changed = false;
-            // La base fait foi : on ne RECRÉE PAS une fiche locale absente de la base
-            // (sinon une fiche supprimée — ex. Xavier — réapparaît à chaque chargement).
-            if (!row) return;
-            // ⚠️ RGPD : un conducteur ARCHIVÉ (masqué, ex. sorti des effectifs) ne doit JAMAIS
-            // être ré-hydraté depuis le store local — sinon la purge de ses données perso (permis,
-            // adresse, tél…) serait annulée à chaque rechargement (et sur les autres postes).
-            if (row.masque) return;
-            fiche.forEach(f => { if (m[f] && !row[f]) { row[f] = m[f]; changed = true; } });
-            if (changed && FP.persist.available()) FP.persist.upsert('conducteurs', toCondDb(row));
-          });
-        } catch (e) { console.warn('[merge conducteurs local]', e); }
-      }
-      done();
-    });
+    const sorties = FP.settings.get().condSortie || {};
+    data.conducteurs.filter(r => r.masque && sorties[r.key] && _PII_FIELDS.some(f => r[f]))
+      .forEach(r => upsertCond(r.key, Object.fromEntries(_PII_FIELDS.map(f => [f, null]))));
   }
   // Clé permis = prénom normalisé sans accents (cohérent avec FP_DOCS)
   function permisKeyOf(d){ return d.key.normalize('NFD').replace(/[̀-ͯ]/g, ''); }
-  // (Bouton « Synchroniser » retiré : chaque modification de fiche conducteur est déjà
-  //  enregistrée automatiquement sur le serveur via upsertCond → FP.persist.upsert.)
   // ⚠️ Source unique : délègue au helper canonique FP.safeUrl (app.js). Repli local si FP pas chargé.
   function sanitizeUrl(u){
     if (window.FP && FP.safeUrl) return FP.safeUrl(u);
@@ -936,7 +814,7 @@
     // Clé canonique du conducteur (AVEC accents) : sert pour le scan manuel, l'upload,
     // la suppression et le masquage. La clé sans accents ne sert QU'À retrouver un permis
     // intégré dans FP_DOCS (dont les clés sont sans accents). ⚠️ Ne pas confondre les deux,
-    // sinon l'upload crée un doublon (« mégane » vs « megane »).
+    // sinon l'upload crée un doublon (« zoé » et « zoe »).
     const key = d.key;
     const builtinKey = permisKeyOf(d);
     const manual = getManualPermis()[key];
@@ -1045,34 +923,19 @@
       </div>`;
   }
 
-  // Conducteurs de référence = ceux présents dans le fichier Drive (véhicules + contraventions).
-  // Une amende d'une personne hors de cette liste (ex : emprunteur ponctuel) reste visible
-  // dans la page Amendes mais ne crée PAS de fiche conducteur ici.
-  const DRIVE_CONDUCTEURS = FP.DRIVE_CONDUCTEURS;
-
   // Construit la liste des conducteurs depuis vehicules + amendes
   function buildDrivers() {
-    // ⚠️ SOURCE UNIQUE : FP.condGroupKey (via condKeyParNom) lit FP_DATA.conducteurs, alors que cette page
-    // met à jour condCache (rename, suppression, upsert). Sans synchro, la résolution nom→clé travaillait
-    // sur l'état PRÉCÉDENT → doublons transitoires. On recopie donc condCache (à jour) dans FP_DATA avant
-    // de résoudre les clés. (On ne touche pas FP_DATA tant que condCache est vide = avant chargement.)
-    try {
-      if (Array.isArray(condCache) && condCache.length && window.FP_DATA && Array.isArray(FP_DATA.conducteurs)) {
-        FP_DATA.conducteurs.length = 0;
-        condCache.forEach(r => FP_DATA.conducteurs.push(r));
-      }
-    } catch (e) {}
     const map = new Map();
     // Clé de REGROUPEMENT canonique (source UNIQUE : FP.condGroupKey) : résout un nom brut vers la VRAIE
-    // clé du conducteur enregistré. ⚠️ Indispensable pour les HOMONYMES : deux « Mégane » de noms de
-    // famille différents ont des clés prénom+nom (« megane-da-costa ») ; un simple normPrenom (premier
-    // mot → « megane ») ne correspond alors PAS à la clé de la fiche → le véhicule apparaissait sur une
+    // clé du conducteur enregistré. ⚠️ Indispensable pour les HOMONYMES : deux « Zoé » de noms de
+    // famille différents ont des clés prénom+nom (« zoe-martin ») ; un simple normPrenom (premier
+    // mot → « zoe ») ne correspond alors PAS à la clé de la fiche → le véhicule apparaissait sur une
     // carte à part et la fiche affichait « 0 véhicule ». On aligne donc véhicules/affectations/amendes
     // sur la même clé que la table conducteurs. Repli automatique sur normPrenom si aucun conducteur.
     // Clés de conducteurs MASQUÉS (supprimés/archivés). On ne doit JAMAIS rattacher un véhicule ou une
     // amende ACTIFS à une clé masquée (sinon la carte réapparaît, ou pire, disparaît quand le filtre la
     // retire). Si la clé canonique tombe sur une fiche masquée, on retombe sur le prénom normalisé.
-    const maskedKeys = new Set((condCache || []).filter(r => r && r.masque && r.key).map(r => r.key));
+    const maskedKeys = new Set(data.conducteurs.filter(r => r.masque).map(r => r.key));
     const rawKey = (name) => (FP.condGroupKey ? FP.condGroupKey(name) : normPrenom(name));
     // gkey (véhicules/affectations ACTIFS) : si la clé canonique tombe sur une fiche masquée, on retombe
     // sur le prénom → un conducteur qui roule encore n'est jamais avalé par un doublon masqué.
@@ -1107,17 +970,16 @@
       });
     }
     // Depuis amendes : clé canonique BRUTE (pas de repli anti-masquage) — une amende HISTORIQUE ne doit
-    // JAMAIS faire réapparaître un conducteur supprimé/archivé (ex. Mona partie de l'entreprise) : sa clé
-    // reste la clé masquée → elle sera filtrée plus bas. On n'attache qu'aux conducteurs connus ou Drive.
+    // JAMAIS faire réapparaître un conducteur supprimé/archivé (personne partie de l'entreprise) : sa clé
+    // reste la clé masquée → elle sera filtrée plus bas.
     (data.amendes || []).forEach(a => {
       const key = rawKey(a.prenom);
       if (!key) return;
       if (!map.has(key)) {
         if (maskedKeys.has(key)) return;                            // conducteur masqué → pas de carte
-        // ⚠️ Le fichier Drive (DRIVE_CONDUCTEURS = prénoms PXP) ne filtre QUE PXP. Pour une autre société,
-        // une amende crée bien une fiche conducteur (ses amendes = ses conducteurs) — sinon aucune fiche
-        // ne serait créée, et on n'appliquerait pas la liste de salariés PXP à un autre client.
-        if ((!FP.activeSociete || FP.activeSociete() === 'PXP') && !DRIVE_CONDUCTEURS.has(normPrenom(a.prenom))) return;
+        // Propre à PXP : une personne sans fiche précise (emprunteur ponctuel, prénom porté par plusieurs fiches) reste dans
+        // Amendes, sans carte ici. Dans toute autre société, une amende suffit à faire connaître un conducteur.
+        if (FP.activeSociete() === 'PXP' && !FP.condKeyParNom(a.prenom)) return;
         map.set(key, { name: (a.prenom || '').trim(), key, vehicules: [], amendes: [] });
       }
       map.get(key).amendes.push(a);
@@ -1128,7 +990,7 @@
     const FICHE_F = ['tel', 'email', 'note', 'nom', 'prenom', 'poste', 'adresse', 'dateNaissance',
                      'permisType', 'permisNumero', 'permisObtention', 'permisExpiration', 'permisUrl', 'permisFileId'];
     const masques = [];
-    condCache.forEach(r => {
+    data.conducteurs.forEach(r => {
       if (!r.key) return;
       if (r.masque) { masques.push(r.key); return; }
       let key = r.key;
@@ -1142,15 +1004,15 @@
     });
 
     // Masqués : TOUJOURS retirés (supprimer/archiver un conducteur doit marcher, même s'il garde des
-    // amendes historiques — ex. Mona, partie de l'entreprise). Un véhicule ACTIF ne peut plus rejoindre
+    // amendes historiques). Un véhicule ACTIF ne peut plus rejoindre
     // une clé masquée (cf. gkey ci-dessus) → un conducteur qui roule encore n'est jamais masqué par erreur.
     let list = Array.from(map.values()).filter(d => !masques.includes(d.key));
 
     // ⚠️ FUSION DES PROFILS ÉCLATÉS (même personne apparue 2× sous des clés différentes — ex. une
-    // fiche « megane-da-costa » + un reliquat « megane » créés par un ancien renommage de prénom).
+    // fiche « zoe-martin » + un reliquat « zoe » créés par un ancien renommage de prénom).
     // On regroupe par PRÉNOM normalisé et on fusionne, SAUF quand 2 noms de famille DISTINCTS existent
-    // (vrais homonymes → on garde séparé, cas ambigu laissé tel quel). Répare l'existant + évite que
-    // Mégane s'affiche en double « 0 véhicule ».
+    // (vrais homonymes → on garde séparé, cas ambigu laissé tel quel). Répare l'existant + évite
+    // une carte en double « 0 véhicule ».
     (function coalesce() {
       const groups = new Map();
       const out = [];
@@ -1194,16 +1056,10 @@
     if (!d || !newName) return;
     (d.vehicules || []).forEach(v => {
       const ch = (v.chauffeur || '').trim();
-      if (ch && ch !== '—' && ch !== newName) {
-        v.chauffeur = newName;
-        try { if (FP.persist.available()) FP.persist.update('vehicules', v.id, { chauffeur: newName }); } catch (e) {}
-      }
+      if (ch && ch !== '—' && ch !== newName) { v.chauffeur = newName; FP.persist.update('vehicules', v.id, { chauffeur: newName }); }
     });
     (d.amendes || []).forEach(a => {
-      if ((a.prenom || '').trim() && a.prenom !== newName) {
-        a.prenom = newName;
-        try { if (FP.persist.available()) FP.persist.update('amendes', a.id, { prenom: newName }); } catch (e) {}
-      }
+      if ((a.prenom || '').trim() && a.prenom !== newName) { a.prenom = newName; FP.persist.update('amendes', a.id, { prenom: newName }); }
     });
     try { if (FP.affectations && d.name && d.name !== newName) FP.affectations.rename(d.name, newName); } catch (e) {}
   }
@@ -1218,9 +1074,9 @@
     return Math.max(0, 12 - lost);
   }
 
-  // Si on n'a pas déjà le dernier état serveur en cache, on retombe sur l'ancien store local.
-  if (!condCache.length) seedCondCacheFromLS();
-  let drivers = buildDrivers();
+  let drivers = [];   // construite par rafraichir(), en fin de script
+  // Nom de famille répété à la fin du prénom (« Zoé MARTIN » + « MARTIN ») → retiré, sinon « Zoé MARTIN MARTIN ».
+  const sansNom = (prenom, nom) => (prenom && nom && prenom.toLowerCase().endsWith(' ' + nom.toLowerCase())) ? prenom.slice(0, -nom.length).trim() : prenom;
 
   function initials(name) {
     return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
@@ -1268,7 +1124,7 @@
   }
   function driverColor(d) {
     const k = driverGroupKey(d);
-    if (k) return FP.groupeColor(k);
+    if (k) return escapeHtml(FP.groupeColor(k));
     let h = 0; const s = d.name || ''; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
     return `hsl(${h} 55% 50%)`;
   }
@@ -1311,32 +1167,6 @@
     return plates.slice(0, max).map(p => `<span class="plate-badge">${escapeHtml(p)}</span>`).join('')
       + (plates.length > max ? `<span class="plate-badge" style="background:#fff">+${plates.length - max}</span>` : '');
   }
-  function cardHtml(d) {
-    const { nbAmendes, points, dus } = driverStats(d);
-    const col = driverColor(d), grp = driverGroupLabel(d);
-    const sante = FP.santeConducteur ? FP.santeConducteur(d, data) : null;
-    const sCol = sante ? FP.santeConducteurColor(sante.niveau) : '';
-    const sLbl = sante ? FP.santeConducteurLabel(sante.niveau) : '';
-    return `
-      <div class="driver-card ${state.selected.has(d.key) ? 'selected' : ''}" data-key="${d.key}" style="border-left-color:${col}">
-        <input type="checkbox" class="driver-cb" data-key="${d.key}" ${state.selected.has(d.key) ? 'checked' : ''} title="Sélectionner pour suppression" />
-        <div class="flex items-center gap-3 pr-6">
-          <div class="driver-avatar" style="background:${avatarColor(d)}">${initials(d.name)}</div>
-          <div class="min-w-0 flex-1">
-            <div class="font-bold text-slate-900 truncate">${escapeHtml(FP.conducteurs.displayName(d))}</div>
-            <div class="text-xs text-slate-500 truncate">${grp ? `<span style="color:${col}">●</span> ${grp} · ` : ''}${d.vehicules.length} véhicule${d.vehicules.length > 1 ? 's' : ''}</div>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-1 mt-2.5">${platesBadges(d, 3)}</div>
-        <div class="dc-divider"></div>
-        <div class="flex items-center justify-between">
-          ${sante ? `<span class="dc-stat" style="color:${sCol};font-weight:800" title="Score de suivi : ${sLbl}${sante.raisons.length ? ' — ' + escapeHtml(sante.raisons.join(', ')) : ''}"><i data-lucide="heart-pulse" class="dc-ico"></i>${sante.score}</span>` : ''}
-          <span class="dc-stat ${nbAmendes > 0 ? (nbAmendes >= 5 ? 'danger' : 'warn') : 'ok'}"><i data-lucide="ticket" class="dc-ico"></i>${nbAmendes}</span>
-          <span class="dc-stat ${points > 0 ? 'danger' : 'muted'}"><i data-lucide="alert-triangle" class="dc-ico"></i>${points} pt${points > 1 ? 's' : ''}</span>
-          <span class="dc-stat ${dus > 0 ? 'danger' : 'muted'}"><i data-lucide="euro" class="dc-ico"></i>${dus > 0 ? FP.euro(dus) : '0'}</span>
-        </div>
-      </div>`;
-  }
   // ===== Vue « Cartes » façon App Store (bulles + étagères par groupe qui défilent) =====
   // Conducteur EN CONGÉ aujourd'hui ? (source unique FP.getConges, comme la fiche/drawer)
   function enCongeAuj(d) {
@@ -1363,11 +1193,11 @@
     const posteTxt = d.poste ? escapeHtml(d.poste) : (grp ? escapeHtml(grp) : 'Poste non renseigné');
     const amLvl = nbAmendes > 0 ? (nbAmendes >= 5 ? 'danger' : 'warn') : 'ok';
     return `
-      <div class="cc-card driver-appcard" data-key="${d.key}" data-nav-href="conducteurs.html?cond=${encodeURIComponent(d.key)}">
+      <div class="cc-card driver-appcard" data-key="${escapeHtml(d.key)}" data-nav-href="conducteurs.html?cond=${encodeURIComponent(d.key)}">
         <div class="cc-accent" style="background:linear-gradient(90deg,${col},${c2})"></div>
         <div class="cc-body" style="${bodyTint}">
           <div class="cc-head">
-            <div class="cc-av" style="background:${avatarColor(d)}">${initials(d.name)}</div>
+            <div class="cc-av" style="background:${avatarColor(d)}">${escapeHtml(initials(d.name))}</div>
             <div class="cc-headtxt">
               <div class="cc-name">${escapeHtml(FP.conducteurs.displayName(d))}</div>
               <div class="cc-role">${posteTxt}</div>
@@ -1387,11 +1217,11 @@
     const byG = {}, none = [];
     drivers.forEach(d => { const k = driverGroupKey(d); if (k) (byG[k] = byG[k] || []).push(d); else none.push(d); });
     const tileEl = (k, label, color, list) => {
-      const avs = list.slice(0, 3).map(d => `<span class="a" style="background:${driverColor(d)}">${initials(d.name)}</span>`).join('');
+      const avs = list.slice(0, 3).map(d => `<span class="a" style="background:${driverColor(d)}">${escapeHtml(initials(d.name))}</span>`).join('');
       return `<div class="cc-tile ${state.cardGroup === k ? 'on' : ''}" data-cardgroup="${k}"><div class="cl">${avs}</div><div><div class="nm">${escapeHtml(label)}</div><div class="ct">${list.length} conducteur${list.length > 1 ? 's' : ''}</div></div></div>`;
     };
     let tiles = '';
-    FP.groupeKeys().forEach(k => { if (byG[k] && byG[k].length) tiles += tileEl(k, FP.groupeLabel(k), FP.groupeColor(k), byG[k]); });
+    FP.groupeKeys().forEach(k => { if (byG[k] && byG[k].length) tiles += tileEl(k, FP.groupeLabel(k), escapeHtml(FP.groupeColor(k)), byG[k]); });
     if (none.length) tiles += tileEl('__none__', 'Sans groupe', '#94A3B8', none);
     // Tuile « + Ajouter un groupe » → modale COMMUNE (FP.newGroupeModal) + helper COMMUN (FP.groupes.create).
     // Le groupe créé est GLOBAL (partagé avec Véhicules/Paramètres) ; côté Conducteurs il apparaît dès qu'un
@@ -1418,11 +1248,11 @@
     const sCol = sante ? FP.santeConducteurColor(sante.niveau) : '';
     const sLbl = sante ? FP.santeConducteurLabel(sante.niveau) : '';
     return `
-      <tr class="driver-row ${state.selected.has(d.key) ? 'selected' : ''}" data-key="${d.key}">
-        <td style="border-left:4px solid ${col};width:34px"><input type="checkbox" class="driver-cb" data-key="${d.key}" ${state.selected.has(d.key) ? 'checked' : ''} /></td>
+      <tr class="driver-row ${state.selected.has(d.key) ? 'selected' : ''}" data-key="${escapeHtml(d.key)}">
+        <td style="border-left:4px solid ${col};width:34px"><input type="checkbox" class="driver-cb" data-key="${escapeHtml(d.key)}" ${state.selected.has(d.key) ? 'checked' : ''} /></td>
         <td>
           <div class="flex items-center gap-2.5">
-            <div class="driver-avatar" style="width:34px;height:34px;font-size:.8rem;background:${avatarColor(d)}">${initials(d.name)}</div>
+            <div class="driver-avatar" style="width:34px;height:34px;font-size:.8rem;background:${avatarColor(d)}">${escapeHtml(initials(d.name))}</div>
             <div class="min-w-0">
               <div class="font-semibold text-slate-900">${escapeHtml(d.name)}</div>
               ${showGroup && grp ? `<div class="text-xs text-slate-500"><span style="color:${col}">●</span> ${escapeHtml(grp)}</div>` : ''}
@@ -1440,7 +1270,7 @@
     const rows = filtered.map(d => driverTr(d, true)).join('');
     return `<div class="card overflow-hidden"><div class="scrollable"><table class="fp-table">
       <thead><tr><th style="width:34px"></th><th>Conducteur</th><th>Véhicules</th><th class="text-center">Santé</th><th class="text-center">Amendes</th><th class="text-center">Points</th><th class="text-right">Dû</th></tr></thead>
-      <tbody>${rows || `<tr><td colspan="7" class="py-4">${FP.emptyHTML ? FP.emptyHTML({ icon: 'users', title: 'Aucun conducteur', text: 'Ajoute un conducteur ou importe-les depuis le fichier source.' }) : 'Aucun conducteur'}</td></tr>`}</tbody>
+      <tbody>${rows || `<tr><td colspan="7" class="py-4">${FP.emptyHTML ? FP.emptyHTML({ icon: 'users', title: 'Aucun conducteur', text: 'Ajoute un conducteur ou importe ta liste depuis Excel.' }) : 'Aucun conducteur'}</td></tr>`}</tbody>
     </table></div></div>`;
   }
   // Vue groupée : une section par groupe (bandeau coloré), conducteurs listés dessous
@@ -1456,7 +1286,7 @@
         <div class="card overflow-hidden mt-2"><div class="scrollable"><table class="fp-table"><tbody>${list.map(d => driverTr(d, false)).join('')}</tbody></table></div></div>
       </div>`;
     let html = '';
-    FP.groupeKeys().forEach(k => { if (byGroup[k]) html += section(FP.groupeLabel(k), FP.groupeColor(k), byGroup[k]); });
+    FP.groupeKeys().forEach(k => { if (byGroup[k]) html += section(FP.groupeLabel(k), escapeHtml(FP.groupeColor(k)), byGroup[k]); });
     if (noGroup.length) html += section('Sans groupe', '#94A3B8', noGroup);
     return html || '<p class="text-slate-400 text-center py-8">Aucun conducteur</p>';
   }
@@ -1518,7 +1348,7 @@
         if (et) et.textContent = hasF ? 'Aucun conducteur ne correspond' : 'Aucun conducteur';
         if (ex) ex.textContent = hasF
           ? (bits.length + ' filtre' + (bits.length > 1 ? 's' : '') + ' actif' + (bits.length > 1 ? 's' : '') + ' : ' + bits.join(' · ') + '.')
-          : 'Ajoute un conducteur ou importe-les depuis le fichier source.';
+          : 'Ajoute un conducteur ou importe ta liste depuis Excel.';
         if (er) er.classList.toggle('hidden', !hasF);
         emptyBox.classList.remove('hidden');
         $('view-cards')?.classList.toggle('active', state.view === 'cards');
@@ -1571,7 +1401,7 @@
         if (btn) { e.preventDefault(); reintegrerConducteur(btn.dataset.reintegrer); }
       });
     }
-    const arch = (condCache || []).filter(r => r && r.masque && r.key)
+    const arch = data.conducteurs.filter(r => r.masque)
       .map(r => ({ key: r.key, name: r.name || r.key }))
       .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     if (!arch.length) { box.innerHTML = ''; return; }
@@ -1638,18 +1468,11 @@
       if (d.vehicules.length + d.amendes.length > 0) {
         // Archive + PURGE RGPD (même traitement que « Sortie des effectifs »).
         upsertCond(d.key, {
-          masque: true, manuel: false, name: condRow(d.key) ? condRow(d.key).name : d.name,
+          masque: true, manuel: false,
           adresse: null, dateNaissance: null, tel: null, email: null,
           permisType: null, permisNumero: null, permisObtention: null, permisExpiration: null, permisUrl: null, permisFileId: null,
         });
         try { const s = FP.settings.get(); s.condSortie = (s.condSortie && typeof s.condSortie === 'object') ? s.condSortie : {}; if (!s.condSortie[d.key]) s.condSortie[d.key] = _date; FP.settings.save(s); } catch (e) {}
-        try {
-          const store = JSON.parse(localStorage.getItem(COND_KEY) || '{}');
-          if (Array.isArray(store.manuels)) store.manuels = store.manuels.filter(m => normPrenom(m.name) !== d.key);
-          store.masques = Array.isArray(store.masques) ? store.masques : []; if (!store.masques.includes(d.key)) store.masques.push(d.key);
-          localStorage.setItem(COND_KEY, JSON.stringify(store));
-          const permis = JSON.parse(localStorage.getItem(PERMIS_KEY) || '{}'); if (permis[d.key]) { delete permis[d.key]; localStorage.setItem(PERMIS_KEY, JSON.stringify(permis)); }
-        } catch (e) {}
       } else {
         deleteCondRow(d.key);
         // ⚠️ Suppression DÉFINITIVE en lot : purger les données keyées (congés, carte carburant, badge
@@ -1668,6 +1491,7 @@
   }
 
   let currentDriverKey = null;
+  let _congesAffiches = [];   // congés tels qu'affichés dans la fiche ouverte (FP.rangActuel)
   // États des lieux (table `documents`) — chargés UNE fois, en cache, pour la carte « États des lieux »
   // de la fiche conducteur. Rattachés à ses périodes d'affectation via FP.edlHisto (jointure par date).
   let _edlDocs = null, _edlDocsLoading = false;
@@ -1678,7 +1502,7 @@
       _edlDocsLoading = false;
       if (r && r.error) return;
       _edlDocs = ((r && r.data) || []).filter(x => x && x.type === 'etat-des-lieux');
-      if (currentDriverKey && document.getElementById('drawer') && document.getElementById('drawer').classList.contains('open')) { try { openDrawer(currentDriverKey); } catch (e) {} }
+      redessinerFiche();
     }).catch(() => { _edlDocsLoading = false; });
   }
   // Re-render de la fiche quand un document obligatoire est marqué « N/A » / rétabli (événement global app.js).
@@ -1709,7 +1533,7 @@
     avEl.textContent = initials(d.name);
     avEl.style.background = avatarColor(d);
     // Nom complet : « prénom (d.name) + nom de famille ». ⚠️ On n'ajoute le nom QUE s'il n'est pas DÉJÀ
-    // contenu dans d.name (sinon « Shakil NUBEE » + nom « NUBEE » → « Shakil NUBEE NUBEE »). Robuste aux
+    // contenu dans d.name (sinon « Zoé MARTIN » + nom « MARTIN » → « Zoé MARTIN MARTIN »). Robuste aux
     // accents/casse via FP.norm.
     // Titre de la fiche = PRÉNOM seul (source unique FP.conducteurs.displayName) — le nom de famille
     // reste visible dans la section « Informations » (champ NOM), pas dans le titre.
@@ -1789,13 +1613,14 @@
     // câblée par FP.wireBadgeChips($('drawer-body')) plus bas.
     // Congés / absences du conducteur → détection d'une conso pendant un congé (interdit).
     const _conges = (FP.getConges ? FP.getConges(d.key) : []);
+    _congesAffiches = JSON.parse(JSON.stringify(_conges));
     const _inpD = 'border:1px solid var(--fp-border);border-radius:6px;padding:3px 7px;font-size:.85rem';
     const _congeLines = _conges.length
       ? _conges.map((c, i) => `<div class="flex justify-between items-center gap-2 py-1"><span>📅 ${FP.date(c.debut)} → ${FP.date(c.fin)}${c.motif ? ' · <span class="text-slate-500">' + escapeHtml(c.motif) + '</span>' : ''}</span><button type="button" class="text-red-500 hover:text-red-700 font-bold px-1" data-conge-del="${i}" data-key="${escapeHtml(d.key)}" title="Retirer ce congé">✕</button></div>`).join('')
       : '<p class="text-slate-400">Aucun congé enregistré.</p>';
     const carteInner = `<div class="text-sm space-y-2">
         ${(FP.prestatairesActifs ? FP.prestatairesActifs() : (FP.prestataires ? FP.prestataires() : [])).map(p => { const lbl = (p.type === 'peage' ? 'Badge télépéage' : 'Carte carburant'); return `<div class="flex flex-col gap-1.5"><span class="text-slate-600">${lbl} <b>${escapeHtml(p.nom)}</b> (n°)</span>${FP.badgeChipsHTML({ scope: 'cond', numkey: p.numKey, key: d.key, placeholder: (p.type === 'peage' ? 'N° de badge…' : 'N° de carte…') })}</div>`; }).join('')}
-        <p class="text-xs text-slate-400" style="line-height:1.45">🔗 <b>Le n° est rattaché au CONDUCTEUR</b> (le badge/la carte suit la personne). Tu peux l'<b>ajouter / retirer</b> ici, et c'est <b>la même donnée</b> que dans <b>Contrôle → 💳 Cartes &amp; badges</b> et sur la fiche du véhicule qu'il conduit : le modifier à un endroit le change <b>partout</b>. C'est ce numéro qui rattache la conso <b>Total Fleet / Ulys</b> au bon conducteur.</p>
+        <p class="text-xs text-slate-400" style="line-height:1.45">🔗 <b>Le n° est rattaché au CONDUCTEUR</b> (le badge/la carte suit la personne). Tu peux l'<b>ajouter / retirer</b> ici, et c'est <b>la même donnée</b> que dans <b>Contrôle → 💳 Cartes &amp; badges</b> et sur la fiche du véhicule qu'il conduit : le modifier à un endroit le change <b>partout</b>. C'est ce numéro qui rattache les dépenses de carburant et de péage au bon conducteur.</p>
         <div class="pt-1 mt-1 border-t border-slate-100">
           <button type="button" class="btn btn-outline text-xs" data-cartes-periodes data-key="${escapeHtml(d.key)}"><i data-lucide="history" class="w-3.5 h-3.5"></i> Changement de titulaire (périodes)</button>
           <p class="text-xs text-slate-400 mt-1" style="line-height:1.45">Une carte/un badge a <b>changé de titulaire</b> ? Indique <b>qui l'avait et quand</b> → chaque dépense est attribuée au bon conducteur <b>à sa date</b>, sans réécrire l'historique.</p>
@@ -1864,7 +1689,7 @@
       // 2) Repli par nom, UNIQUEMENT les enregistrements SANS clé (anciens).
       //    ⚠️ HOMONYMES : si ce prénom est PARTAGÉ par 2+ conducteurs, une période au PRÉNOM SEUL (sans
       //    nom de famille) est AMBIGUË → on ne l'attribue à AUCUN des homonymes (sinon le mauvais la
-      //    récupère, ex. « Daniel CALVO » qui voyait la voiture de « Daniel DIKOUME »). Pour la rattacher,
+      //    récupère, ex. « Zoé MARTIN » qui voit la voiture de « Zoé DUPONT »). Pour la rattacher,
       //    il faut la ré-attribuer depuis la fiche véhicule (« Corriger les dates / km » → choisir la
       //    bonne personne → pose la CLÉ). Un nom COMPLET (prénom + nom) reste, lui, bien rattaché.
       let _prenomPartage = false;
@@ -1984,7 +1809,7 @@
         let emailHtml = '';
         if (email && FP.mailBrand) {
           let _logo = ''; try { const lu = (FP.settings.get().profil || {}).logoUrl; if (/^https?:\/\//.test(String(lu || ''))) _logo = String(lu); } catch (er) {}
-          let _soc = ''; try { _soc = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (er) {}
+          let _soc = FP.nomSociete();
           const body = `<div style="white-space:pre-wrap;line-height:1.55">${FP.esc(msg).replace(/\n/g, '<br>')}</div>`;
           const btn = portail ? `<a href="${FP.esc(portail)}" style="display:inline-block;background:#F97316;color:#0B1220;text-decoration:none;padding:14px 26px;border-radius:10px;font-weight:800;font-size:15px">Accéder à mon espace →</a>` : '';
           const _vehLbl = veh ? ((veh.marque || '') + ' ' + (veh.modele || '')).trim() : '';
@@ -2208,15 +2033,14 @@
       const debut = b.getAttribute('data-debut') || '';
       const fin = b.getAttribute('data-fin') || '';
       const cond = b.getAttribute('data-cond') || '';
-      const list = FP.affectations.forVeh(vehId);   // ordre stocké = index de removeEntry
-      const idx = list.findIndex(a => String(a.debut || '') === debut && String(a.fin || '') === fin && String(a.conducteur || '') === cond);
-      if (idx < 0) { if (FP.toast) FP.toast('Ligne déjà supprimée.'); return; }
+      const rang = () => FP.affectations.forVeh(vehId).findIndex(a => String(a.debut || '') === debut && String(a.fin || '') === fin && String(a.conducteur || '') === cond);   // ordre stocké = index de removeEntry
+      if (rang() < 0) { if (FP.toast) FP.toast('Ligne déjà supprimée.'); return; }
       const v = ((window.FP_DATA && FP_DATA.vehicules) || []).find(x => x.id === vehId);
       const lbl = v ? v.immat : vehId;
       const per = (FP.dateNum ? FP.dateNum(debut) : debut) + ' → ' + (fin ? (FP.dateNum ? FP.dateNum(fin) : fin) : 'en cours');
-      const ok = FP.confirm ? await FP.confirm(`Supprimer cette ligne de l'historique d'affectation ?\n\n${lbl} · ${per}\n\nLa période est retirée de l'historique. L'état des lieux et les photos du véhicule ne sont pas supprimés.`) : window.confirm('Supprimer cette ligne ?');
+      const ok = await FP.confirm(`Supprimer cette ligne de l'historique d'affectation ?\n\n${lbl} · ${per}\n\nLa période est retirée de l'historique. L'état des lieux et les photos du véhicule ne sont pas supprimés.`);
       if (!ok) return;
-      FP.affectations.removeEntry(vehId, idx);
+      FP.affectations.removeEntry(vehId, rang());   // relu : la liste a pu changer pendant la question
       if (FP.toast) FP.toast('🗑 Ligne d’historique supprimée');
       if (currentDriverKey) openDrawer(currentDriverKey);   // re-render de la fiche
     } catch (err) { console.warn('[cond-aff-del]', err); if (FP.notifyError) FP.notifyError('Suppression impossible — réessaie.'); }
@@ -2224,7 +2048,7 @@
 
   // Retire un conducteur de tous ses véhicules (vide le champ « chauffeur ») + clôt ses affectations.
   // ⚠️ On itère les véhicules RÉELLEMENT liés (driver.vehicules calculé par buildDrivers via la clé
-  // canonique) — sinon un conducteur à clé composée (homonyme « megane-da-costa ») n'était pas détecté
+  // canonique) — sinon un conducteur à clé composée (homonyme « zoe-martin ») n'était pas détecté
   // par un simple normPrenom(chauffeur)===key, son véhicule n'était pas libéré, et la carte réapparaissait.
   // Repli (sans driver) : match par clé de regroupement canonique, jamais le seul prénom.
   function unassignVehiclesOf(key, driver) {
@@ -2236,7 +2060,7 @@
       const oldName = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
       if (oldName) {
         v.chauffeur = '';
-        if (FP.persist && FP.persist.available && FP.persist.available()) FP.persist.update('vehicules', v.id, { chauffeur: '' });
+        FP.persist.update('vehicules', v.id, { chauffeur: '' });
         n++;
       }
       // Clôt l'affectation en cours ET garantit que le SORTANT reste dans l'historique du véhicule :
@@ -2275,7 +2099,7 @@
       // ⚠️ Retrait MASQUÉ = réversible : on GARDE la clé ET ses données (congés, cartes, DOCUMENTS perso,
       // masquage du permis). Bug corrigé : condDocsRemove tournait ici aussi → effaçait les pièces d'identité
       // d'un conducteur juste masqué (et dé-masquait son n° de permis). On ne purge plus en cas de masquage.
-      upsertCond(key, { masque: true, manuel: false, name: (condRow(key) && condRow(key).name) || d.name });
+      upsertCond(key, { masque: true, manuel: false });
     }
     unassignVehiclesOf(key, d); // ← retire le conducteur de son/ses véhicule(s)
     drivers = buildDrivers();
@@ -2301,67 +2125,27 @@
     if (!d) { $('rename-backdrop').classList.remove('open'); return; }
     const newName = ($('rename-input').value || '').trim();
     if (!newName || newName === d.name) { $('rename-backdrop').classList.remove('open'); return; }
-    // ⚠️ ANTI-FUSION (bug « deux Daniel ») : on BLOQUE le renommage si un AUTRE conducteur de la société
+    // ⚠️ ANTI-FUSION : on BLOQUE le renommage si un AUTRE conducteur de la société
     // porte déjà ce nom affiché (accents/casse/espaces ignorés). Sinon les deux partageraient la même clé et
     // l'un écraserait l'autre. On garde la fenêtre ouverte avec une alerte pour que l'utilisateur distingue.
-    const clash = FP.nomConducteurEnDoublon ? FP.nomConducteurEnDoublon(newName, key, condCache)
-      : condCache.find(r => r.key !== key && String(r.name || '').trim().toLowerCase() === newName.toLowerCase());
+    const clash = FP.nomConducteurEnDoublon(newName, key, data.conducteurs);
     if (clash) {
       const al = $('rename-alert');
       if (al) { al.textContent = 'Un autre conducteur utilise déjà le nom « ' + newName + ' ». Ajoutez le nom de famille ou une initiale pour distinguer les deux profils.'; al.style.display = ''; }
       const inp = $('rename-input'); if (inp) { inp.focus(); try { inp.select(); } catch (e) {} }
       return;   // on NE renomme PAS, on NE ferme PAS
     }
-    // Nouvelle clé = prénom seul (rétro-compat), SAUF si un AUTRE conducteur porte déjà cette clé prénom
-    // → clé prénom-nom (comme FP.conducteurs.create) pour NE PAS écraser/fusionner deux personnes.
-    let newKey = normPrenom(newName);
-    if (newKey !== key) {
-      const other = condCache.find(r => r.key === newKey && r.key !== key);
-      if (other) { const kf = (FP.normNomComplet ? FP.normNomComplet(newName) : newName.toLowerCase()).replace(/\s+/g, '-'); if (kf && kf !== newKey) newKey = kf; }
-    }
     FP.history && FP.history.commit && FP.history.commit();
-    let nbVeh = 0, nbAm = 0;
-    // 1) Véhicules RÉELLEMENT liés à ce conducteur (driver.vehicules via la clé canonique) — couvre les
-    // clés composées (homonymes) qu'un simple normPrenom(chauffeur)===key ratait → plus de doublon.
-    (d.vehicules || []).forEach(v => {
-      if (v.chauffeur && v.chauffeur !== '—' && v.chauffeur !== newName) { v.chauffeur = newName; nbVeh++; if (FP.persist.available()) FP.persist.update('vehicules', v.id, { chauffeur: newName }); }
-    });
-    // Historique d'affectation : suit le renommage (garde les périodes cohérentes)
-    try { if (FP.affectations) FP.affectations.rename(d.name, newName); } catch (e) {}
-    // 2) Amendes RÉELLEMENT liées à ce conducteur (driver.amendes) — idem, couvre les clés composées.
-    (d.amendes || []).forEach(a => {
-      if ((a.prenom || '').trim() && a.prenom !== newName) { a.prenom = newName; nbAm++; if (FP.persist.available()) FP.persist.update('amendes', a.id, { prenom: newName }); }
-    });
-    // 3) Fiche conducteur : on garde toutes les infos ; si la clé change, on migre la ligne
-    const row = condRow(key);
-    if (newKey !== key) {
-      // Migre TOUS les réglages keyés par la clé conducteur (congés, cartes carburant, badges péage,
-      // date de sortie, documents…) → sinon ils deviennent orphelins sous l'ancienne clé.
-      try { if (FP.migrateCondKey) FP.migrateCondKey(key, newKey); } catch (e) {}
-      const base = row ? { ...row } : { key: newKey };
-      base.key = newKey; base.name = newName;
-      condCache = condCache.filter(r => r.key !== key);
-      const exist = condCache.find(r => r.key === newKey);
-      if (exist) Object.assign(exist, base); else condCache.push(base);
-      cacheCond();
-      if (FP.persist.available()) {
-        // ⚠️ SÉCURITÉ DONNÉES : on migre la ligne SANS écrire de champs vides. toCondDb remplit tout
-        // avec `|| null` ; si la copie en mémoire était incomplète, on inscrirait des null avant de
-        // supprimer l'ancienne clé → perte. On ne garde donc que les champs réellement renseignés.
-        const full = toCondDb(condCache.find(r => r.key === newKey));
-        const clean = {}; Object.keys(full).forEach(k => { const v = full[k]; if (v != null && v !== '') clean[k] = v; });
-        clean.key = newKey; clean.name = newName;
-        FP.persist.upsert('conducteurs', clean); FP.persist.delete('conducteurs', key);
-      }
-    } else {
-      upsertCond(key, { name: newName });
-    }
+    // La clé interne ne change pas (comme avec « Modifier ») : congés, cartes, badges et documents restent reliés, et la
+    // fiche est modifiée sur place, jamais recréée puis supprimée (une seule des deux écritures refusée la ferait perdre).
+    cascadeName(key, newName);
+    const row = condRow(key) || {};
+    upsertCond(key, row.prenom ? { name: newName, prenom: sansNom(newName, row.nom) } : { name: newName });   // le prénom est ce qui s'affiche partout
     $('rename-backdrop').classList.remove('open');
     _renameKey = null;
     drivers = buildDrivers();
     renderKPIs(); renderGrid();
-    if ($('drawer').classList.contains('open')) { currentDriverKey = newKey; openDrawer(newKey); }
-    if (typeof showToast === 'function') showToast(`Renommé en « ${newName} »` + (nbVeh + nbAm ? ` (${nbVeh} véhicule(s), ${nbAm} amende(s))` : ''));
+    if ($('drawer').classList.contains('open')) openDrawer(key);
   }
   // Crayon « Renommer » à côté du nom (en-tête du drawer)
   $('drawer-rename-top').addEventListener('click', () => { if (currentDriverKey) renameDriver(currentDriverKey); });
@@ -2397,50 +2181,18 @@
     e.preventDefault();
     const prenom = ($('f-prenom') ? $('f-prenom').value : '').trim();
     const nom = ($('f-nom') ? $('f-nom').value : '').trim();
-    // ⚠️ NOM AFFICHÉ = PRÉNOM SEUL. `name` (libellé affiché partout) = le prénom ; le nom de famille
-    // reste séparé dans `nom`. Le nom COMPLET ne sert qu'à la clé / l'anti-homonymes.
-    const fullName = (prenom + ' ' + nom).trim();
-    const name = prenom || fullName;
+    const val = id => ($(id) ? $(id).value.trim() : ''), fullName = (prenom + ' ' + nom).trim(), name = prenom || fullName;
     if (!name) { FP.notifyError('Indique au moins un prénom.'); return; }
-    let key = normPrenom(fullName);
-    // ⚠️ ANTI-FUSION D'HOMONYMES (même logique que FP.conducteurs.create) : si un conducteur
-    // EXISTANT partage ce prénom mais porte un nom complet DIFFÉRENT, on lui donne une clé
-    // prénom-nom distincte — sinon upsertCond écraserait/fusionnerait deux personnes différentes
-    // (ex. « Julien Martin » et « Julien Bernard » deviendraient un seul « julien »).
-    try {
-      const full = FP.normNomComplet ? FP.normNomComplet(fullName) : fullName.toLowerCase().trim();
-      if (full && full.indexOf(' ') !== -1) {
-        const list = (FP.conducteurs && FP.conducteurs.list) ? FP.conducteurs.list() : [];
-        const homonymeDiff = list.some(c => {
-          if (normPrenom(c.name || c.prenom || c.key) !== key) return false;
-          const cf = FP.normNomComplet ? FP.normNomComplet(c.name || c.key) : '';
-          return cf && cf !== full;
-        });
-        if (homonymeDiff) { const kf = full.replace(/\s+/g, '-'); if (kf) key = kf; }
-      }
-    } catch (e) {}
-    // ⚠️ ANTI-DOUBLON (CLAUDE.md) : si ce conducteur EXISTE DÉJÀ (même clé) et porte des infos, on
-    // prévient AVANT d'écraser — et on n'écrase JAMAIS un champ déjà rempli avec une case laissée vide.
-    const _existing = condRow(key);
-    if (_existing && !_existing.masque && (_existing.tel || _existing.email || _existing.permisNumero || _existing.poste)) {
-      const ok = await FP.confirm(`Un conducteur « ${_existing.name || name} » existe déjà avec des informations enregistrées.\n\nContinuer va COMPLÉTER sa fiche (les champs déjà remplis ne seront pas effacés). Voulez-vous continuer ?`);
-      if (!ok) return;
-    }
-    // 1) Crée (ou complète) le conducteur. On n'inclut QUE les champs réellement saisis → une case vide
-    // ne vient jamais effacer une info existante (tel/email/permis déjà connus).
-    const _ch = { name, manuel: true, masque: false };
-    const _put = (k, val) => { const v = (val == null ? '' : String(val)).trim(); if (v) _ch[k] = v; };
-    // SOURCE UNIQUE : on stocke prénom ET nom séparément (même forme que FP.conducteurs.create) → la fiche,
-    // l'édition et les rapprochements lisent les bons champs (plus de « tout dans le prénom »).
-    _put('prenom', prenom);
-    _put('nom', nom);
-    _put('poste', $('f-poste') ? $('f-poste').value : '');
-    _put('tel', $('f-tel').value);
-    _put('email', $('f-email').value);
-    _put('permisNumero', $('f-permis-num') ? $('f-permis-num').value : '');
-    if ($('f-permis-exp') && $('f-permis-exp').value) _ch.permisExpiration = $('f-permis-exp').value;
-    _put('note', $('f-note').value);
-    upsertCond(key, _ch);
+    // Cette personne a déjà une fiche remplie → on prévient avant de la compléter.
+    const ex = FP.conducteurs.memePersonne(fullName);
+    if (ex && (ex.tel || ex.email || ex.permisNumero || ex.poste)
+        && !await FP.confirm(`Un conducteur « ${ex.name || name} » existe déjà avec des informations enregistrées.\n\nContinuer va COMPLÉTER sa fiche (les champs laissés vides ne changent rien). Voulez-vous continuer ?`)) return;
+    // 1) Crée la fiche, ou complète la sienne (clé, homonymes, fiche archivée : FP.conducteurs.create).
+    const btn = e.submitter; if (btn) btn.disabled = true;
+    const fiche = await FP.conducteurs.create({ prenom, nom, poste: val('f-poste'), tel: val('f-tel'), email: val('f-email'), permisNumero: val('f-permis-num'), permisExpiration: val('f-permis-exp'), note: val('f-note') });
+    if (btn) btn.disabled = false;
+    if (!fiche) return;                                   // refusée par la base : déjà signalé
+    const key = fiche.key;
     // 2) Date d'arrivée (réglages société, pas de colonne DB).
     const arrivee = ($('f-arrivee') && $('f-arrivee').value) || '';
     if (arrivee) { try { const s = FP.settings.get(); s.condArrivee = (s.condArrivee && typeof s.condArrivee === 'object') ? s.condArrivee : {}; s.condArrivee[key] = arrivee; FP.settings.save(s); } catch (e) {} }
@@ -2449,7 +2201,7 @@
     const vid = $('f-vehicule') ? $('f-vehicule').value : '';
     if (vid) {
       const v = ((window.FP_DATA && FP_DATA.vehicules) || []).find(x => String(x.id) === String(vid));
-      if (v) { v.chauffeur = name; vehLabel = v.immat || ''; if (FP.persist && FP.persist.available()) FP.persist.update('vehicules', v.id, { chauffeur: name }); }
+      if (v) { v.chauffeur = name; vehLabel = v.immat || ''; FP.persist.update('vehicules', v.id, { chauffeur: name }); }
     }
     drivers = buildDrivers();
     closeModal();
@@ -2555,25 +2307,24 @@
     const cur = (r[field] != null ? r[field] : (d && d[field] != null ? d[field] : '')) || '';
     const apply = (nv) => {
       if (FP.history && FP.history.commit) FP.history.commit();
+      const r = condRow(key) || {};   // relue : la base a pu arriver pendant la saisie
       const changes = { [field]: nv, manuel: true };
       if (field === 'prenom' || field === 'nom') {
         // On édite le prénom OU le nom de famille → on recompose le nom affiché « Prénom Nom »
         // pour que le changement se reflète PARTOUT (en-tête, relevés Ulys, recherches). Si le
         // prénom séparé n'existe pas encore, on le dérive du nom affiché (moins le nom de famille)
-        // pour ne PAS perdre « Eugénie » quand on ajoute juste « TRAN ».
+        // pour ne PAS perdre « Zoé » quand on ajoute juste « MARTIN ».
         const prenomCur = ((r.prenom != null ? r.prenom : (d && d.prenom)) || '');
         const nomCur = ((r.nom != null ? r.nom : (d && d.nom)) || '');
         const nameCur = ((r.name != null ? r.name : (d && d.name)) || '');
         const nom = field === 'nom' ? nv : nomCur;
         // Prénom effectif : le champ prénom s'il existe, sinon on le dérive du nom affiché en lui
-        // retirant le nom de famille (celui qu'on est en train de poser OU l'ancien) — évite « TRAN TRAN ».
+        // retirant le nom de famille (celui qu'on est en train de poser OU l'ancien) — évite « MARTIN MARTIN ».
         let baseP = prenomCur;
         if (!baseP) { let b = String(nameCur).trim(); const stripN = nom || nomCur; if (stripN && b.toLowerCase().endsWith(stripN.toLowerCase())) b = b.slice(0, b.length - stripN.length).trim(); baseP = b; }
         const prenom = field === 'prenom' ? nv : baseP;
         if (prenom && changes.prenom == null) changes.prenom = prenom; // normalise la fiche (prénom séparé rempli)
         changes.name = [prenom, nom].filter(Boolean).join(' ').trim() || nameCur || key;
-      } else if (field !== 'name') {
-        changes.name = r.name || (d && d.name) || key;
       }
       // Le nom affiché change → on répercute sur véhicules/amendes/affectations (évite le doublon).
       if ((field === 'prenom' || field === 'nom' || field === 'name') && changes.name) cascadeName(key, changes.name);
@@ -2754,23 +2505,13 @@
     const date = ($('sortie-date') && $('sortie-date').value) || new Date().toISOString().slice(0, 10);
     // 1) Archive + PURGE RGPD des données perso (on garde le nom pour l'historique).
     upsertCond(key, {
-      masque: true, manuel: false, name: (condRow(key) && condRow(key).name) || (d && d.name),
+      masque: true, manuel: false,
       adresse: null, dateNaissance: null, tel: null, email: null,
       permisType: null, permisNumero: null, permisObtention: null, permisExpiration: null, permisUrl: null, permisFileId: null,
     });
     // 2) Libère les véhicules + purge les documents perso scannés (permis, CI…).
     unassignVehiclesOf(key, d);
     condDocsRemove(key);
-    // 2bis) Purge AUSSI le store local legacy (PXP) : sa fiche « manuelle » et son permis scanné y
-    // vivent encore et seraient ré-injectés au rechargement → on les retire pour que la purge RGPD tienne.
-    try {
-      const store = JSON.parse(localStorage.getItem(COND_KEY) || '{}');
-      if (Array.isArray(store.manuels)) store.manuels = store.manuels.filter(m => normPrenom(m.name) !== key);
-      store.masques = Array.isArray(store.masques) ? store.masques : [];
-      if (!store.masques.includes(key)) store.masques.push(key);
-      localStorage.setItem(COND_KEY, JSON.stringify(store));
-      const permis = JSON.parse(localStorage.getItem(PERMIS_KEY) || '{}'); if (permis[key]) { delete permis[key]; localStorage.setItem(PERMIS_KEY, JSON.stringify(permis)); }
-    } catch (e) {}
     // 3) Note la date de sortie (réglages par société, pas de colonne DB).
     try { const s = FP.settings.get(); s.condSortie = (s.condSortie && typeof s.condSortie === 'object') ? s.condSortie : {}; s.condSortie[key] = date; FP.settings.save(s); } catch (e) {}
     $('sortie-backdrop').classList.remove('open');
@@ -2788,8 +2529,8 @@
     const d = drivers.find(x => x.key === key);
     if (!d) return;
     const iso = v => v ? String(v).slice(0, 10) : '';
-    // Pré-remplissage du prénom : un conducteur créé depuis un relevé (Ulys, amende…) n'a souvent
-    // QUE son « nom affiché » (d.name = « Eugénie »), sans champ prénom séparé. On part alors du nom
+    // Pré-remplissage du prénom : un conducteur créé depuis un relevé (péage, amende…) n'a souvent
+    // QUE son « nom affiché » (d.name = « Zoé »), sans champ prénom séparé. On part alors du nom
     // affiché pour que le champ ne soit pas vide — l'utilisateur n'a plus qu'à AJOUTER le nom de famille.
     let _preP = d.prenom || '';
     const _preN = d.nom || '';
@@ -2818,11 +2559,21 @@
     $('e-note').value = d.note || '';
     const pm = pointsManuelMap()[key];
     $('e-points').value = (pm != null && pm !== '') ? pm : '';
+    _editAvant = { ...lireEdition(), prenom: d.prenom || null };   // un prénom seulement déduit du nom affiché reste à enregistrer
     $('edit-backdrop').dataset.key = key;
     $('edit-backdrop').classList.add('open');
     setTimeout(() => { const el = $('e-prenom'); if (el) el.focus(); }, 60);
   }
   function closeEditModal() { $('edit-backdrop').classList.remove('open'); }
+  const EDIT_CHAMPS = ['prenom', 'nom', 'dateNaissance', 'poste', 'tel', 'email', 'adresse', 'permisNumero', 'permisType', 'permisObtention', 'permisExpiration', 'note'];
+  let _editAvant = {};   // contenu du formulaire à son ouverture
+  function lireEdition() {
+    const v = id => ($(id).value || '').trim(), f = { points: v('e-points'), langue: v('e-langue') };
+    const rue = [v('e-adr-num'), v('e-adr-rue')].filter(Boolean).join(' ');
+    EDIT_CHAMPS.forEach(k => { f[k] = (k === 'adresse' ? FP.addr.compose({ rue, cp: v('e-adr-cp'), ville: v('e-adr-ville') }) : v('e-' + k)) || null; });
+    f.prenom = sansNom(f.prenom, f.nom);
+    return f;
+  }
   $('edit-close').addEventListener('click', closeEditModal);
   $('edit-cancel').addEventListener('click', closeEditModal);
   $('edit-backdrop').addEventListener('click', e => { if (e.target === $('edit-backdrop')) closeEditModal(); });
@@ -2830,44 +2581,27 @@
     e.preventDefault();
     const key = $('edit-backdrop').dataset.key;
     if (!key) return;
-    const v = id => ($(id).value || '').trim();
-    const patch = {
-      prenom: v('e-prenom') || null,
-      nom: v('e-nom') || null,
-      dateNaissance: v('e-dateNaissance') || null,
-      poste: v('e-poste') || null,
-      tel: v('e-tel') || null,
-      email: v('e-email') || null,
-      adresse: ((window.FP && FP.addr) ? FP.addr.compose({ rue: [v('e-adr-num'), v('e-adr-rue')].filter(Boolean).join(' '), cp: v('e-adr-cp'), ville: v('e-adr-ville') }) : [v('e-adr-num'), v('e-adr-rue')].filter(Boolean).join(' ')) || null,
-      permisNumero: v('e-permisNumero') || null,
-      permisType: v('e-permisType') || null,
-      permisObtention: v('e-permisObtention') || null,
-      permisExpiration: v('e-permisExpiration') || null,
-      note: v('e-note') || null,
-    };
-    // Nom affiché : on RECOMPOSE toujours « Prénom Nom » dès qu'au moins le prénom est renseigné
-    // (avant, il fallait prénom ET nom → un nom de famille ajouté seul n'apparaissait nulle part :
-    // ni dans l'en-tête, ni dans les relevés Ulys, ni dans les recherches). La clé interne du
-    // conducteur, elle, ne change pas → aucun lien amende/véhicule cassé.
-    let _p = patch.prenom || '';
-    const _n = patch.nom || '';
-    // Si le prénom saisi contient déjà le nom de famille en fin (ex. « Eugénie TRAN » + nom « TRAN »),
-    // on le retire pour ne pas écrire « Eugénie TRAN TRAN ».
-    if (_p && _n && _p.toLowerCase().endsWith(' ' + _n.toLowerCase())) { _p = _p.slice(0, _p.length - _n.length).trim(); patch.prenom = _p || patch.prenom; }
-    const _full = [_p, _n].filter(Boolean).join(' ').trim();
-    if (_full) patch.name = _full;
+    // Seuls les champs changés dans le formulaire partent : la fiche affichée peut dater d'avant la saisie d'un collègue.
+    const f = lireEdition(), change = k => f[k] !== _editAvant[k];
+    const patch = {};
+    EDIT_CHAMPS.filter(change).forEach(k => { patch[k] = f[k]; });
     if (FP.history && FP.history.commit) FP.history.commit();
-    // Le nom affiché change → répercuter sur véhicules/amendes/affectations (évite le doublon).
-    if (patch.name) cascadeName(key, patch.name);
-    upsertCond(key, patch);
+    // Le nom affiché « Prénom Nom » suit, sur la fiche comme sur ses véhicules, amendes et affectations. La clé interne du
+    // conducteur, elle, ne change pas → aucun lien cassé.
+    if (change('prenom') || change('nom')) {
+      const nomAffiche = [f.prenom, f.nom].filter(Boolean).join(' ');
+      if (nomAffiche) { patch.name = nomAffiche; cascadeName(key, nomAffiche); }
+    }
+    if (Object.keys(patch).length) upsertCond(key, patch);
+    const s = FP.settings.get();
     // Points de permis : override manuel dans les réglages (vide = calcul automatique).
-    const pv = v('e-points');
-    const s = FP.settings.get(); s.pointsManuel = s.pointsManuel || {};
-    if (pv === '') delete s.pointsManuel[key];
-    else { const n = Math.max(0, Math.min(12, Math.round(Number(pv)))); if (!isNaN(n)) s.pointsManuel[key] = n; }
+    if (change('points')) {
+      s.pointsManuel = s.pointsManuel || {};
+      const n = Math.max(0, Math.min(12, Math.round(Number(f.points))));
+      if (f.points === '') delete s.pointsManuel[key]; else if (!isNaN(n)) s.pointsManuel[key] = n;
+    }
     // Langue des e-mails du conducteur (synchronisée, sert au relevé km et aux amendes).
-    s.condLangues = s.condLangues || {};
-    s.condLangues[key] = (window.FP && FP.okLangCode) ? FP.okLangCode(v('e-langue')) : (v('e-langue') || 'fr');
+    if (change('langue')) { s.condLangues = s.condLangues || {}; s.condLangues[key] = FP.okLangCode(f.langue); }
     FP.settings.save(s);
     drivers = buildDrivers();
     renderKPIs(); renderGrid();
@@ -3080,7 +2814,7 @@
   });
   $('drawer-body').addEventListener('click', (e) => {
     const del = e.target.closest('[data-conge-del]');
-    if (del) { const key = del.dataset.key, idx = parseInt(del.dataset.congeDel, 10); if (key && FP.removeConge) { FP.removeConge(key, idx); if (currentDriverKey) openDrawer(currentDriverKey); } return; }
+    if (del) { const key = del.dataset.key, i = FP.rangActuel(_congesAffiches, +del.dataset.congeDel, FP.getConges(key)); if (i >= 0) FP.removeConge(key, i); if (currentDriverKey) openDrawer(currentDriverKey); return; }
     // Boutons rapides : aujourd'hui / demain (1 jour) ; cette semaine (lun→dim de la semaine en cours)
     const q = e.target.closest('[data-conge-quick]');
     if (q) {
@@ -3146,7 +2880,7 @@
         if (ia.permisObtention && !cur.permisObtention) { ch.permisObtention = ia.permisObtention; lus.push("date d'obtention"); }
         if (ia.permisExpiration && !cur.permisExpiration) { ch.permisExpiration = ia.permisExpiration; lus.push("date d'expiration"); }
         if (numero) lus.push('n° du document');
-        if (Object.keys(ch).length) { ch.name = cur.name || (drivers.find(x => x.key === meta.key) || {}).name || meta.key; upsertCond(meta.key, ch); drivers = buildDrivers(); }
+        if (Object.keys(ch).length) { upsertCond(meta.key, ch); drivers = buildDrivers(); }
       }
       openDrawer(currentDriverKey);
       const st2 = $('conddoc-status');
@@ -3189,7 +2923,7 @@
         return nd;
       });
       condDocsSave(r.key, docs);
-      if (Object.keys(ch).length) { ch.name = cur.name || (drivers.find(x => x.key === r.key) || {}).name || r.key; upsertCond(r.key, ch); drivers = buildDrivers(); }
+      if (Object.keys(ch).length) { upsertCond(r.key, ch); drivers = buildDrivers(); }
       openDrawer(currentDriverKey);
       const st2 = $('conddoc-status');
       if (st2) {
@@ -3396,7 +3130,7 @@
 
   async function rereadAllPermis() {
     // On ne peut relire QUE les scans hébergés sur la plateforme (les liens Drive ne sont pas relisibles)
-    const cibles = condCache.filter(r => r.permisUrl && /\/storage\/v1\/object\//.test(r.permisUrl));
+    const cibles = data.conducteurs.filter(r => r.permisUrl && /\/storage\/v1\/object\//.test(r.permisUrl));
     if (!cibles.length) { openReread('<p class="text-sm text-slate-600">Aucun permis téléversé sur la plateforme à relire. (Les anciens liens Drive ne peuvent pas être relus automatiquement.)</p>'); return; }
     _rereadResults = [];
     for (let i = 0; i < cibles.length; i++) {
@@ -3470,7 +3204,7 @@
       const url = await FP.uploadScan(file, 'permis');
       if (!url) throw new Error('URL vide');
       // 3) Enregistrement : URL + champs lus (on ne remplit que les champs encore vides)
-      const changes = { permisUrl: url, permisFileId: null, name: (condRow(k) && condRow(k).name) || (d && d.name) || k };
+      const changes = { permisUrl: url, permisFileId: null };
       const cur = condRow(k) || {};
       const lus = [];
       if (parsed.type && !cur.permisType) { changes.permisType = parsed.type; lus.push('type'); }
@@ -3514,30 +3248,18 @@
   // Modal nouveau conducteur
   $('btn-new').addEventListener('click', openModal);
   // (« Tous les QR (PDF) » a été déplacé dans l'onglet Véhicules — liste complète de la flotte.)
+  // Lit un paramètre de l'adresse et le retire : recharger la page ne rouvre pas la fenêtre.
+  function prendreParametre(nom) {
+    const u = new URL(location.href), v = u.searchParams.get(nom);
+    if (v !== null) { u.searchParams.delete(nom); history.replaceState(history.state, '', u); }
+    return v;
+  }
   // Ouverture auto via ?new=1 (bouton « Ajouter un conducteur » du tableau de bord)
-  if (new URLSearchParams(location.search).get('new')) setTimeout(openModal, 60);
+  if (prendreParametre('new')) setTimeout(openModal, 60);
   $('modal-close').addEventListener('click', closeModal);
   $('modal-cancel').addEventListener('click', closeModal);
   $('modal-backdrop').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
   $('driver-form').addEventListener('submit', addDriver);
-
-  // Anti-flash : le nombre de conducteurs dépend des VÉHICULES + AMENDES (pas de la table
-  // conducteurs). app.js a déjà réinjecté ces données depuis le cache `fp_data_cache` AVANT ce
-  // script. Donc si ce cache existe, on affiche TOUT DE SUITE le bon nombre (visites suivantes =
-  // 0 clignotement). Sinon on attend les vraies données pour faire UN SEUL rendu (jamais "43 → 46").
-  let _condParamDone = false, _condTries = 0, _condOpenedViaUrl = false; // (déclarés AVANT firstRender qui appelle openCondFromUrl → évite l'erreur de portée / TDZ)
-  function firstRender() { drivers = buildDrivers(); renderKPIs(); renderGrid(); openCondFromUrl(); }
-  // data.js (+ cache) contient véhicules, amendes ET conducteurs à jour → on affiche le bon
-  // nombre TOUT DE SUITE. La requête live qui suit ne fait que confirmer (mêmes chiffres).
-  if (condCache.length) { suppressRender = false; firstRender(); suppressRender = true; }
-  lucide.createIcons();
-  const dbReady = (window.FP && FP.dbReady && typeof FP.dbReady.then === 'function') ? FP.dbReady : Promise.resolve();
-  // charge conducteurs + permis depuis Supabase (et migre le local si besoin)
-  Promise.allSettled([dbReady, loadConducteurs()]).then(() => {
-    suppressRender = false;
-    firstRender();
-    lucide.createIcons();
-  });
 
   // ---------- Import / Export CSV ----------
   FP.injectDataIO({
@@ -3633,9 +3355,7 @@
         if (res === 'cree') cree++; else if (res === 'maj') maj++; else dejaAJour++;
       });
       drivers = buildDrivers(); renderKPIs(); renderGrid();
-      // Société du bilan = celle FIGÉE au lancement (opts.societe), pas une relecture tardive de la société active.
-      let societe = opts.societe || ''; try { if (!societe) { societe = (FP.activeSociete && FP.activeSociete()) || ''; } if (societe === '__all__') societe = ''; } catch (e) {}
-      const bilan = { type: 'conducteurs', societe, fichier: opts.fichier || '', date: new Date().toISOString(), lu, cree, maj, dejaAJour, aCorriger, remplaces: nEcr, attendu: (opts.attendu != null ? opts.attendu : null), present: (drivers || []).length, lignes: lignesACorriger };
+      const bilan = { type: 'conducteurs', societe: FP.activeSociete(), fichier: opts.fichier || '', date: new Date().toISOString(), lu, cree, maj, dejaAJour, aCorriger, remplaces: nEcr, attendu: (opts.attendu != null ? opts.attendu : null), present: (drivers || []).length, lignes: lignesACorriger };
       try { if (FP.bilanImport) { FP.bilanImport.save(bilan); FP.bilanImport.show(bilan); } } catch (e) {}
       FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}.`);
     },
@@ -3690,8 +3410,7 @@
     // Sélection fine des lignes (centre d'export) : choisir les conducteurs à exporter (recherche par nom).
     // Groupes = les POOLS/GROUPES de véhicules (Siège, Commerciaux, Gov, International…) déduits des véhicules
     // du conducteur — MÊME source que les groupes de l'onglet Véhicules (FP.vehGroupes/FP.groupeLabel) → tu
-    // peux cocher « tous les conducteurs du pool Commerciaux » puis décocher un nom. (+ société s'il y en a
-    // plusieurs.) Un conducteur sans véhicule rattaché n'a pas de groupe (section « Autres » si tu sépares).
+    // peux cocher « tous les conducteurs du pool Commerciaux » puis décocher un nom. Un conducteur sans véhicule rattaché n'a pas de groupe (section « Autres » si tu sépares).
     selection: {
       idOf: d => String(d.key || (FP.normPrenom ? FP.normPrenom(d.name) : d.name) || ''),
       labelOf: d => (FP.conducteurs && FP.conducteurs.displayName ? FP.conducteurs.displayName(d) : (d.name || d.key || '—')),
@@ -3699,13 +3418,11 @@
       groups: () => {
         const out = [], seen = new Set();
         try { (drivers || []).forEach(d => (d.vehicules || []).forEach(v => (FP.vehGroupes(v) || []).forEach(k => { const key = 'g:' + k; if (!seen.has(key)) { seen.add(key); out.push({ key, label: FP.groupeLabel(k) }); } }))); } catch (e) {}
-        // Sociétés (utile seulement en multi-sociétés) — ajoutées après les pools.
-        try { const soc = new Set(); (drivers || []).forEach(d => (d.vehicules || []).forEach(v => { const s = (v.societe || '').trim(); if (s) soc.add(s); })); if (soc.size > 1) [...soc].sort((a, b) => a.localeCompare(b, 'fr')).forEach(s => { const key = 's:' + s; if (!seen.has(key)) { seen.add(key); out.push({ key, label: s }); } }); } catch (e) {}
         return out;
       },
       groupOf: d => {
         const ks = new Set();
-        try { (d.vehicules || []).forEach(v => { (FP.vehGroupes(v) || []).forEach(k => ks.add('g:' + k)); const s = (v.societe || '').trim(); if (s) ks.add('s:' + s); }); } catch (e) {}
+        try { (d.vehicules || []).forEach(v => (FP.vehGroupes(v) || []).forEach(k => ks.add('g:' + k))); } catch (e) {}
         return [...ks];
       },
     },
@@ -3737,20 +3454,18 @@
     }
     return d || null;
   }
-  // Ouverture directe d'une fiche conducteur via l'URL (?cond=clé), ex : podium amendes / fiche véhicule.
+  // Ouverture directe d'une fiche conducteur via l'URL (?cond=clé), ex : podium amendes / fiche véhicule. Rappelée à
+  // chaque rafraichir() tant que la fiche n'est pas trouvée (elle peut n'arriver qu'avec la base).
+  let _condParamDone = false, _condOpenedViaUrl = false;
   function openCondFromUrl() {
     if (_condParamDone) return;
     const raw = new URLSearchParams(window.location.search).get('cond');
     if (!raw) { _condParamDone = true; return; }
-    // HOMONYMES : on tente d'abord la CLÉ EXACTE (lien qui porte la clé de l'affectation en cours)
-    // AVANT de retomber sur la résolution par prénom (qui, elle, prendrait le 1er homonyme trouvé).
-    let d = (drivers || []).find(x => x && x.key === raw);
-    if (!d) { const want = (FP.normPrenom ? FP.normPrenom(raw) : String(raw).trim().toLowerCase()); d = resolveCondDriver(want); }
-    if (d) { _condParamDone = true; _condOpenedViaUrl = true; openDrawer(d.key); return; }
-    // Rien encore (données live pas prêtes) → on reconstruit et on réessaie un court moment.
-    if (_condTries++ < 25) { try { drivers = buildDrivers(); } catch (e) {} setTimeout(openCondFromUrl, 300); }
+    // HOMONYMES : la CLÉ EXACTE d'abord (lien qui porte la clé de l'affectation en cours), AVANT de retomber sur la
+    // résolution par prénom (qui, elle, prendrait le 1er homonyme trouvé).
+    const d = drivers.find(x => x.key === raw) || resolveCondDriver(FP.normPrenom(raw));
+    if (d) { _condParamDone = true; _condOpenedViaUrl = true; openDrawer(d.key); }
   }
-  openCondFromUrl();
   // Revenir à sa place (défilement de la LISTE conducteurs) en fermant une fiche — helper commun FP.viewState.
   (function(){ if (!(window.FP && FP.viewState)) return; let _vsY = 0, _vsR = false;
     try { window.addEventListener('scroll', function(){ _vsY = (window.scrollY || window.pageYOffset || 0); }, { passive: true }); } catch(e){}
@@ -3759,30 +3474,38 @@
     document.addEventListener('fp:data-ready', _vsDo); setTimeout(_vsDo, 350);
   })();
 
-  // Lien profond depuis une ALERTE « changement de titulaire Ulys » : ?reattr=mapKey|carte|ancienKey
-  // → ouvre directement l'assistant de réattribution. Déclenché une seule fois (quand FP est prêt).
-  let _reattrDone = false, _reattrTries = 0;
-  function openReattrFromUrl() {
-    if (_reattrDone) return;
-    const raw = new URLSearchParams(window.location.search).get('reattr');
-    if (!raw) { _reattrDone = true; return; }
-    if (!(window.FP && FP.reattribuerAssistant && FP.conducteursTous)) { if (_reattrTries++ < 25) setTimeout(openReattrFromUrl, 300); return; }
-    const parts = String(raw).split('|');
-    const mapKey = parts[0] || 'condBadgeUlys', carte = parts[1] || '', ancienKey = parts[2] || null;
-    if (!carte) { _reattrDone = true; return; }
-    _reattrDone = true;
-    try { FP.reattribuerAssistant(mapKey, carte, ancienKey, () => { try { drivers = buildDrivers(); renderGrid(); } catch (e) {} }); } catch (e) {}
-  }
-  openReattrFromUrl();
+  // Lien d'une ALERTE « changement de titulaire » (?reattr=type|badge|ancien) → assistant de réattribution. On repart du
+  // changement EN ATTENTE dans la société ouverte, jamais de l'adresse seule : un lien venu d'ailleurs n'attribue rien ici.
+  const _reattr = prendreParametre('reattr');
+  if (_reattr) FP.quandBaseLue(() => {
+    const badge = FP.normCarte(_reattr.split('|')[1]), ch = FP.ulysChangementsPending().find(c => FP.normCarte(c.badge) === badge);
+    if (ch) FP.reattribuerAssistant(ch.mapKey, ch.badge, ch.ancienKey, () => { drivers = buildDrivers(); renderGrid(); });
+    else FP.toast('Ce changement de titulaire est déjà traité, ou il concerne une autre société.');
+  });
 
-  // Quand les véhicules/amendes Supabase arrivent : on reconstruit, ET si une fiche est ouverte
-  // via ?cond=, on la RÉOUVRE pour afficher les amendes live (sinon elle resterait vide).
-  document.addEventListener('fp:data-ready', () => {
-    if (suppressRender) return;
+  const ficheOuverte = () => currentDriverKey && $('drawer').classList.contains('open');
+  // Des données sont arrivées : la fiche ouverte est redessinée, SAUF pendant une saisie dedans (le texte serait coupé net,
+  // et enregistré tel quel). Elle le sera à la fin de la saisie.
+  function redessinerFiche() {
+    if (!ficheOuverte() || $('drawer').querySelector('input:focus, select:focus, textarea:focus')) return;
+    resolveCondDriver(currentDriverKey); openDrawer(currentDriverKey);
+  }
+  // Affiche la liste et remet à jour la fiche ouverte. Liste jamais reçue par ce navigateur → rien : la pastille dit
+  // « Chargement… », il ne faut surtout pas annoncer « Aucun conducteur ».
+  function rafraichir() {
+    if (FP._listesAbsentes.includes('conducteurs')) return;
     drivers = buildDrivers(); renderKPIs(); renderGrid();
-    if (currentDriverKey && $('drawer').classList.contains('open')) { resolveCondDriver(currentDriverKey); openDrawer(currentDriverKey); }
-    else openCondFromUrl();
-    openReattrFromUrl();
+    if (ficheOuverte()) redessinerFiche(); else openCondFromUrl();
+  }
+  rafraichir();
+  document.addEventListener('fp:data-ready', rafraichir);
+  // Toujours refait une fois la base lue, même sans changement annoncé : les listes viennent d'être remplacées par des
+  // lignes neuves, et une fiche ouverte sur les anciennes modifierait des copies qui ne servent plus.
+  FP.quandBaseLue(() => {
+    purgeDepartedPII(); rafraichir();
+    if (_condParamDone) return;
+    _condParamDone = true;
+    FP.notifyError('Conducteur introuvable dans « ' + FP.activeSociete() + ' » : il a été archivé ou supprimé, ou il appartient à une autre société.');
   });
 
   // ===== Classement d'un DOCUMENT CONDUCTEUR reçu par mail (À vérifier → Gmail) : ?gmailconddoc=<avId> =====
@@ -3791,24 +3514,21 @@
   // conducteur (condDocs, NON destructif — on AJOUTE un document). Le mail passe « traité » après succès.
   // Document personnel sensible : même stockage privé que le dépôt manuel, aucune nouvelle exposition.
   (function openCondDocFromGmail(){
-    const avId = new URLSearchParams(location.search).get('gmailconddoc');
+    const avId = prendreParametre('gmailconddoc');
     if (!avId) return;
-    let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmailconddoc') || 'null'); } catch (e) {}
-    const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmailconddoc'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
-    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { cleanUrl(); return; }
+    const absent = !sessionStorage.getItem('fp_gmailconddoc'), info = FP.mailTransmis('fp_gmailconddoc');   // mail d'une autre société : FP.mailTransmis l'a déjà dit
+    if (!info || info.avId !== avId || !info.messageId || !info.attachmentId) { if (info || absent) FP.notifyError('Le mail à vérifier n’est plus disponible — rouvre-le depuis « À vérifier ».'); return; }
     try { sessionStorage.removeItem('fp_gmailconddoc'); } catch (e) {}
-    const markTreated = () => { try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', info.avId).then(function(){}, function(){}); } catch (e) {} };
-    const esc = (window.FP && FP.esc) ? FP.esc : (s => String(s == null ? '' : s));
-    let started = false;
-    const run = async () => {
-      if (started) return; started = true;
+    const markTreated = () => { FP.deLaSociete(FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() })).eq('id', info.avId).then(function(){}, function(){}); };
+    const esc = FP.esc;
+    FP.quandBaseLue(async () => {
       let file = null;
       try {
-        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: info.societe } });
+        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: FP.activeSociete() } });
         const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
         const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         file = new File([bytes], info.filename || 'document.pdf', { type: d.mimeType || 'application/pdf' });
-      } catch (e) { try { FP.notifyError('Document indisponible : ' + (e.message || e)); } catch (_) {} cleanUrl(); return; }
+      } catch (e) { try { FP.notifyError('Document indisponible : ' + (e.message || e)); } catch (_) {} return; }
       const TYPES = [{ key: 'permis', label: 'Permis de conduire' }].concat(COND_DOC_TYPES);
       const defType = (info.docType && TYPES.some(t => t.key === info.docType)) ? info.docType : 'autre';
       const ov = document.createElement('div');
@@ -3826,7 +3546,7 @@
         + '</div>';
       document.body.appendChild(ov);
       let chosenKey = null, chosenCond = null;
-      const close = () => { try { ov.remove(); } catch (e) {} cleanUrl(); };
+      const close = () => ov.remove();
       ov.querySelector('#gcd-x').addEventListener('click', close);
       ov.querySelector('#gcd-cancel').addEventListener('click', close);
       ov.addEventListener('click', e => { if (e.target === ov) close(); });
@@ -3834,7 +3554,7 @@
       if (window.FP && FP.conducteurPicker) FP.conducteurPicker(inp, { onPick: (c) => { chosenCond = c; chosenKey = c && c.key; } });
       ov.querySelector('#gcd-save').addEventListener('click', async () => {
         let key = chosenKey;
-        if (!key) { const nm = (inp.value || '').trim(); if (nm && FP.conducteurs && FP.conducteurs.find) { const f = FP.conducteurs.find(nm); if (f) { key = f.key; chosenCond = f; } } }
+        if (!key) { const nm = (inp.value || '').trim(); const f = FP.conducteurs.memePersonne(nm); if (f) { key = f.key; chosenCond = f; } }
         if (!key) { try { FP.notifyError('Choisis ou crée un conducteur dans la liste.'); } catch (e) {} return; }
         const type = ov.querySelector('#gcd-type').value || 'autre';
         const btn = ov.querySelector('#gcd-save'); btn.disabled = true; const lbl = btn.textContent; btn.textContent = 'Enregistrement…';
@@ -3850,17 +3570,14 @@
           condDocsSave(key, [...condDocsGet(key), doc]);
           markTreated();
           if (busy && busy.done) busy.done('✓ Document classé dans la fiche');
-          try { ov.remove(); } catch (e) {}
-          cleanUrl();
+          close();
           if (FP.toast) { try { FP.toast('✓ Document ajouté à ' + ((FP.conducteurs && FP.conducteurs.displayName && chosenCond) ? FP.conducteurs.displayName(chosenCond) : 'la fiche')); } catch (e) {} }
           try { drivers = buildDrivers(); renderGrid(); } catch (e) {}
           try { openDrawer(key); } catch (e) {}
         } catch (e) { btn.disabled = false; btn.textContent = lbl; if (busy && busy.fail) busy.fail('Échec : ' + (e.message || e)); else { try { FP.notifyError('Échec : ' + (e.message || e)); } catch (_) {} } }
       });
       setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
-    };
-    document.addEventListener('fp:data-ready', run, { once: true });
-    setTimeout(run, 1500);   // repli si les données étaient déjà prêtes (pas de nouvel événement)
+    });
   })();
 </script>
 </body>

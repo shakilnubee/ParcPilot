@@ -5,19 +5,11 @@
 //          (2) dépôt d'un dossier (nom + nb fichiers + société figée), fichier refusé pré-signalé ;
 //          (3) bilan « N archivés · M non importés » + Relancer les échecs SANS dupliquer les réussis.
 import { test, expect } from '@playwright/test';
-
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-  } catch (e) {}
-};
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
 // Prépare la page : droits d'édition + upload stubbé (échec ciblé) + archiveDocs vide.
 async function setup(page) {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/contrats.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForFunction(() => window.FP && FP._arcdocTest && FP.settings && FP.importScope, null, { timeout: 15000 });
   await page.evaluate(() => {

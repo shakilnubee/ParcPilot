@@ -37,8 +37,8 @@ const test = (nom, fn) => { try { fn(); ok++; console.log('  ✅ ' + nom); } cat
 //  - TEMSYS : 1 unité LLD nommée      (source 'lld',  loueurRaw 'TEMSYS')
 //  - « Leasing (LLD) » : 1 unité LLD sans loueur nommé (source 'lld', loueurRaw '')
 const UNITES = [
-  { source: 'bpce', immat: 'HH-464-LQ', marque: 'BYD',    modele: 'SEAL U', chauffeur: 'Jocelyn', loueurRaw: 'BPCE' },
-  { source: 'bpce', immat: 'HJ-181-RN', marque: 'NISSAN', modele: 'X-TRAIL', chauffeur: 'Daniel',  loueurRaw: 'BPCE' },
+  { source: 'bpce', immat: 'ZX-100-PQ', marque: 'BYD',    modele: 'SEAL U', chauffeur: 'Regis', loueurRaw: 'BPCE' },
+  { source: 'bpce', immat: 'ZX-303-DY', marque: 'NISSAN', modele: 'X-TRAIL', chauffeur: 'Daniel',  loueurRaw: 'BPCE' },
   { source: 'lld',  immat: 'AA-111-AA', marque: 'RENAULT', modele: 'CLIO',  chauffeur: 'Chloé',    loueurRaw: 'TEMSYS' },
   { source: 'lld',  immat: 'BB-222-BB', marque: 'PEUGEOT', modele: '208',   chauffeur: 'Karim',    loueurRaw: '' },
 ];
@@ -56,7 +56,7 @@ function exporte(leasingLoueurFilter, recherche) {
 
 console.log('\nComportement du filtre loueur (source unique loueurFiltrePasse)');
 test('1) Leasing filtré sur BPCE → seulement les 2 BPCE', () => {
-  assert.deepEqual(exporte('BPCE', '').map(u => u.immat), ['HH-464-LQ', 'HJ-181-RN']);
+  assert.deepEqual(exporte('BPCE', '').map(u => u.immat), ['ZX-100-PQ', 'ZX-303-DY']);
 });
 test('2) Leasing filtré sur TEMSYS → seulement l\'unité TEMSYS', () => {
   assert.deepEqual(exporte('TEMSYS', '').map(u => u.immat), ['AA-111-AA']);
@@ -68,10 +68,10 @@ test('4) « Leasing (LLD) » (bac sans loueur nommé) → seulement l\'unité LL
   assert.deepEqual(exporte(LOCALEASE_VAL, '').map(u => u.immat), ['BB-222-BB']);
 });
 test('5) Loueur BPCE + recherche immatriculation → l\'intersection', () => {
-  assert.deepEqual(exporte('BPCE', 'HJ-181').map(u => u.immat), ['HJ-181-RN']);
+  assert.deepEqual(exporte('BPCE', 'ZX-303').map(u => u.immat), ['ZX-303-DY']);
 });
 test('6) Loueur BPCE + recherche conducteur → l\'intersection', () => {
-  assert.deepEqual(exporte('BPCE', 'jocelyn').map(u => u.immat), ['HH-464-LQ']);
+  assert.deepEqual(exporte('BPCE', 'regis').map(u => u.immat), ['ZX-100-PQ']);
 });
 test('7) Filtre ne retournant aucun résultat (loueur inexistant)', () => {
   assert.equal(exporte('INCONNU', '').length, 0);

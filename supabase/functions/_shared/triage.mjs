@@ -18,6 +18,21 @@
 
 export const T = {};
 
+// Identifiant d'une ligne tel que l'application le connaît : la base ajoute « @société » aux identifiants fabriqués (conducteurs, factures, consommations)
+// des sociétés autres que la première ; les réglages (dossiers, congés, cartes…) sont rangés SANS ce suffixe.
+export const cleSeule = (k, soc) => { const s = String(k || ''), x = '@' + soc; return s.endsWith(x) ? s.slice(0, -x.length) : s; };
+
+// DOSSIERS SINISTRES d'une société, pour rattacher un mail par référence assureur ou par plaque (même règle que le site) : une facture « sinistre » = un
+// sinistre ; clé du dossier = sinistreGroupes[facture] ou la facture ; référence = sinistreAssurance[clé].numeroDossier.
+T.dossiersSinistres = (factures, reglages, soc) => {
+  const objet = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}), d = objet(reglages), grp = objet(d.sinistreGroupes), assur = objet(d.sinistreAssurance), vus = new Set(), out = [];
+  (factures || []).forEach((f) => {
+    const id = cleSeule(f && f.id, soc), key = String(grp[id] || id); if (!key || vus.has(key)) return;
+    vus.add(key); out.push({ key, plaque: String(f.vehicule_immat || ''), refAssureur: String(objet(assur[key]).numeroDossier || '') });
+  });
+  return out;
+};
+
 T.norm = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 T.normImmat = (s) => String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
 T.normAvis = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -60,7 +75,7 @@ T.RE_FACTURE_REELLE = /(facture\s*n[°o]|facture\s+(?:jointe|ci-?jointe|acquitt|
 // mot « sinistre ») PRIME sur « facture » → une prise en charge d'assurance ne part JAMAIS en saisie de facture.
 // (On exclut « assurance »/« franchise » seuls, trop faibles, qui peuvent apparaître sur une vraie facture.)
 T.RE_SINISTRE_FORT = /(sinistre|prise en charge|\bpec\b|expertise|\bexpert\b|\bconstat\b|indemnisation|indemnit[eé]|[eé]tat estimatif|r[eé]paration[s]? (?:à|a) pr[eé]voir)/i;
-// Référence de dossier type assureur (ex. « N°AGH 30703900 », « dossier 2026-00123 ») — 6 chiffres ou plus.
+// Référence de dossier type assureur (ex. « N°AGH 10000001 », « dossier 2026-00123 ») — 6 chiffres ou plus.
 T.RE_REF_DOSSIER = /\b(?:n[°o]\s*)?([A-Z]{2,4}\s?\d{6,}|\d{4}[-\/]?\d{4,})\b/i;
 // Mails CLAIREMENT hors flotte (bâtiment, commission de sécurité, informatique) : écartés si aucun
 // indice fiable ne les rattache à la flotte. Ces termes priment sur un mot générique (« intervention »…).
@@ -202,7 +217,7 @@ T.collectPieces = (payload, out) => {
 };
 
 // Dossiers sinistres dont la RÉFÉRENCE ASSUREUR (ou la clé) apparaît dans le texte du mail. Prioritaire sur la
-// plaque : « N°AGH 30703900 » identifie un dossier précis même si la plaque porte plusieurs sinistres.
+// plaque : « N°AGH 10000001 » identifie un dossier précis même si la plaque porte plusieurs sinistres.
 T.refSinistreTrouve = (texte, sinistres) => {
   const hay = T.normAvis(texte); // minuscule + alphanum (tolère espaces/tirets dans la réf)
   const out = [];
@@ -447,7 +462,7 @@ T.classify = (msg, ctx) => {
 
   // ⚠️ SINISTRE PRIORITAIRE sur FACTURE : un signal sinistre FORT (prise en charge, expertise, constat,
   // indemnisation, « sinistre ») route vers le DOSSIER SINISTRE, jamais vers la saisie de facture — même si
-  // le mail mentionne une « future facture ». On privilégie la RÉFÉRENCE ASSUREUR du dossier (ex. AGH 30703900)
+  // le mail mentionne une « future facture ». On privilégie la RÉFÉRENCE ASSUREUR du dossier (ex. AGH 10000001)
   // quand elle identifie un dossier de la société ; sinon la plaque ; sinon « à vérifier » (dossier à préciser).
   if (sinistreFort) {
     const byRef = T.refSinistreTrouve(texte, ctx.sinistres);

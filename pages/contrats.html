@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Contrats — Parc Pilot</title>
@@ -21,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .filter-chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .filter-chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -98,19 +151,6 @@
   .cc-dropzone { border:1px dashed transparent; border-radius:10px; transition:border-color .12s, background .12s; }
   .cc-dropzone-over { border-color:#0EA5A0; background:#ECFEFF; }
 </style>
-<script>
-(function(){
-  // Si "Se souvenir de moi" décoché ET nouvelle session browser : on nettoie le token
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  // Bloque l'affichage si pas connecté
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -159,15 +199,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -382,9 +422,9 @@
           <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2"><i data-lucide="folder-plus" class="w-5 h-5"></i> Classer <span id="arcdoc-nfiles"></span></h3>
           <button type="button" id="arcdoc-close" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
         </div>
-        <!-- Société de destination FIGÉE au lancement (ne change pas si on bascule de société pendant le dépôt) -->
-        <div id="arcdoc-soc" class="arcdoc-soc" style="display:none"><i data-lucide="building-2" class="w-4 h-4"></i> <span>Dépôt dans <b id="arcdoc-soc-name"></b></span></div>
-        <div id="arcdoc-soc-note" class="text-xs mb-3" style="display:none;color:var(--fp-muted)">La société vient de <b>ton espace actif</b> — jamais du nom du dossier. Elle reste la même même si tu changes de société pendant le dépôt.</div>
+        <!-- Société de destination : celle de la page (figée) -->
+        <div class="arcdoc-soc"><i data-lucide="building-2" class="w-4 h-4"></i> <span>Dépôt dans <b id="arcdoc-soc-name"></b></span></div>
+        <div class="text-xs mb-3" style="color:var(--fp-muted)">C'est la société <b>ouverte sur cette page</b>, jamais celle que pourrait suggérer le nom du dossier.</div>
         <!-- Nom du dossier ÉDITABLE (prérempli avec le nom d'origine) quand on importe un dossier entier -->
         <div id="arcdoc-folderinfo" class="mb-3" style="display:none">
           <label class="block text-xs font-semibold text-slate-600 mb-1"><i data-lucide="folder" class="w-3.5 h-3.5 inline" style="color:var(--fp-accent)"></i> Nom du dossier <span class="text-slate-400 font-normal">(modifiable)</span></label>
@@ -415,7 +455,7 @@
         <i data-lucide="banknote" class="w-5 h-5"></i> Leasing — <span id="leasing-loueur-nom">Leasing</span>
         <button id="leasing-import-btn" type="button" class="btn btn-outline text-xs ml-2" style="padding:3px 10px"><i data-lucide="file-down" class="w-3.5 h-3.5"></i> Importer les loyers (facture)</button>
         <button id="leasing-restit-btn" type="button" class="btn btn-outline text-xs ml-1" style="padding:3px 10px" title="Dossier de restitution (PDF) : km, dépassement projeté et pénalité estimée"><i data-lucide="file-text" class="w-3.5 h-3.5"></i> Fiche restitution</button>
-        <button id="leasing-add-contrat" type="button" class="btn btn-dark text-xs ml-1" style="padding:3px 10px" title="Ajouter un contrat de leasing pour n'importe quel loueur (BPCE, Ayvens…)"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Ajouter un contrat</button>
+        <button id="leasing-add-contrat" type="button" class="btn btn-dark text-xs ml-1" style="padding:3px 10px" title="Ajouter un contrat de leasing pour n'importe quel loueur (Arval, Ayvens…)"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Ajouter un contrat</button>
         <button id="leasing-edit" type="button" class="btn btn-outline text-xs ml-1" style="padding:3px 10px" title="Gérer les loueurs (renommer, supprimer, reconstruire depuis les véhicules)"><i data-lucide="settings" class="w-3.5 h-3.5"></i> Gérer les loueurs</button>
         <input id="leasing-import-file" type="file" accept="application/pdf" class="hidden">
       </div>
@@ -729,7 +769,7 @@
       </div>
       <div class="space-y-3">
         <label class="block"><span class="field-label">Loyer de base — offre (TTC/mois)</span>
-          <input id="lease-loyer" type="number" min="0" step="0.01" class="field-input w-full mt-1" placeholder="ex. 587.03"></label>
+          <input id="lease-loyer" type="number" min="0" step="0.01" class="field-input w-full mt-1" placeholder="ex. 450.50"></label>
         <label class="block"><span class="field-label">Forfait kilométrique total (km)</span>
           <input id="lease-km" type="number" min="0" step="1000" class="field-input w-full mt-1" placeholder="ex. 60000"></label>
         <label class="block"><span class="field-label">Durée du contrat (mois)</span>
@@ -746,7 +786,7 @@
             <input id="lease-tol" type="number" min="0" step="500" class="field-input w-full mt-1" placeholder="ex. 2000"></label>
         </div>
         <label class="block"><span class="field-label">Malus écologique (€ TTC) <span class="text-slate-400">— opt., s'il figure sur l'offre</span></span>
-          <input id="lease-malus" type="number" min="0" step="1" class="field-input w-full mt-1" placeholder="ex. 2240"></label>
+          <input id="lease-malus" type="number" min="0" step="1" class="field-input w-full mt-1" placeholder="ex. 2000"></label>
         <div style="border-top:1px solid var(--fp-border);padding-top:10px">
           <div class="text-sm font-medium text-slate-700 mb-2">Fiscalité &amp; fin de contrat <span class="text-slate-400 text-xs">— optionnel</span></div>
           <div class="grid grid-cols-2 gap-3">
@@ -760,7 +800,7 @@
               <input id="lease-optionachat" type="number" min="0" step="0.01" class="field-input w-full mt-1" placeholder="ex. 12000"></label>
           </div>
           <label class="block mt-3"><span class="field-label">Part de loyer NON déductible / an (€) <span class="text-slate-400">— indiquée par le loueur sur le relevé fiscalité</span></span>
-            <input id="lease-loyernondeduct" type="number" min="0" step="0.01" class="field-input w-full mt-1" placeholder="ex. 1180"></label>
+            <input id="lease-loyernondeduct" type="number" min="0" step="0.01" class="field-input w-full mt-1" placeholder="ex. 1000"></label>
           <p class="text-xs text-slate-400 mt-1">Ces champs alimentent la rubrique <b>Fiscalité &amp; TCO</b> de la fiche véhicule et le simulateur. Ils ne changent pas le loyer.</p>
         </div>
         <div>
@@ -906,28 +946,10 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -992,9 +1014,8 @@
   function ficheContratDocs(immat){ const k = String(immat || '').toUpperCase(); return Array.isArray(_ficheContratDocs[k]) ? _ficheContratDocs[k] : []; }
   async function loadFicheContratDocs(){
     try {
-      if (!(FP.db && FP.db.select)) return;
-      const res = await FP.db.select('documents');
-      const rows = (res && res.data) ? res.data : [];
+      const { data: rows, error } = await FP.db.select('documents');
+      if (error) return;                                   // lecture en échec ≠ aucun document : on garde l'affichage
       const map = {};
       rows.forEach(d => {
         if (!d || d.type !== 'contrat' || !d.url) return;
@@ -1007,68 +1028,39 @@
       if (typeof renderLeasing === 'function') renderLeasing();
     } catch (e) { /* best-effort */ }
   }
-  // Liste FUSIONNÉE des contrats d'un véhicule (Contrats + fiche), dédupliquée par URL. On garde l'index
-  // d'origine des docs « leasing » (settings.leasingDocs) pour que leur suppression reste correcte.
+  // Liste FUSIONNÉE des contrats d'un véhicule (Contrats + fiche), dédupliquée par URL.
   function allContratDocs(immat){
     const out = [], seen = new Set();
-    bpceDocs(immat).forEach((d, i) => { if (d && d.url && !seen.has(d.url)) { seen.add(d.url); out.push({ url: d.url, name: d.name || 'Contrat', src: 'leasing', idx: i }); } });
+    bpceDocs(immat).forEach(d => { if (d && d.url && !seen.has(d.url)) { seen.add(d.url); out.push({ url: d.url, name: d.name || 'Contrat', src: 'leasing' }); } });
     ficheContratDocs(immat).forEach(d => { if (d && d.url && !seen.has(d.url)) { seen.add(d.url); out.push({ url: d.url, name: d.name || 'Contrat', src: 'doc', docId: d.docId }); } });
     return out;
   }
   // Affecter / changer le conducteur d'un véhicule EN LEASING dérivé (BPCE) directement depuis la table :
   // le « conducteur » d'une ligne BPCE = le CHAUFFEUR du véhicule (≠ Ayvens où c'est un champ du contrat).
   // On écrit donc dans la fiche véhicule + on trace l'historique d'affectation (mêmes helpers que la fiche,
-  // source unique) + on met à jour le cache local. Parité avec « + affecter » des lignes Ayvens.
+  // source unique). Parité avec « + affecter » des lignes Ayvens.
   function setVehChauffeur(immat, name){
     const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(immat)); if (!v) return false;
     const old = v.chauffeur; const val = (name && String(name).trim()) || '—';
     if (FP.normNomComplet && FP.normNomComplet(old || '') === FP.normNomComplet(val === '—' ? '' : val)) return false; // pas de changement réel
     v.chauffeur = val;
-    // ⚠️ UPDATE (pas upsert) — même correctif que setVehLoueur : un upsert partiel { id, chauffeur } tente
-    // un INSERT qui échoue (colonnes NOT NULL immat/société + RLS) → l'affectation « prenait » à l'écran
-    // puis REVENAIT à « Dépôt » au rechargement (écriture serveur jamais passée). L'UPDATE ne touche que
-    // la colonne chauffeur de la ligne véhicule déjà présente.
-    // ⚠️ ÉCRITURE VÉRIFIÉE — ANTI-ÉCHEC SILENCIEUX (consigne ③) : on écrit la colonne chauffeur ET on
-    // CONTRÔLE le retour serveur. Avant, l'écriture était « fire-and-forget » : si le serveur la REFUSAIT
-    // (règle d'accès RLS, 0 ligne modifiée), aucun message n'apparaissait → le conducteur « revenait » à
-    // Dépôt au rechargement sans explication (bug vécu HJ-804-VM, N tentatives). Désormais, si ça ne passe
-    // pas, on PRÉVIENT à l'écran avec la vraie raison, et on bascule sur la file durable (rien n'est perdu).
-    if (FP.supabase) {
-      FP.supabase.from('vehicules').update({ chauffeur: v.chauffeur }).eq('id', v.id).select('id,chauffeur').then(r => {
-        if (r && r.error) {
-          (FP.notifyError || window.alert)('⚠️ Conducteur NON enregistré — le serveur a refusé : ' + r.error.message + '. Rien n\'est perdu, préviens le support.');
-          try { if (FP.persist && FP.persist.update) FP.persist.update('vehicules', v.id, { chauffeur: v.chauffeur }); } catch (e) {}
-        } else if (!r || !r.data || !r.data.length) {
-          (FP.notifyError || window.alert)('⚠️ Conducteur NON enregistré : le serveur n\'a modifié aucune ligne (probable règle d\'accès sur ce véhicule). Rien n\'est perdu — préviens le support avec la plaque ' + (v.immat || '') + '.');
-        }
-      }).catch(e => {
-        (FP.notifyError || window.alert)('⚠️ Conducteur : écriture mise en attente (réseau) — ' + ((e && e.message) || e));
-        try { if (FP.persist && FP.persist.update) FP.persist.update('vehicules', v.id, { chauffeur: v.chauffeur }); } catch (e2) {}
-      });
-    } else {
-      try { if (FP.persist && FP.persist.update) FP.persist.update('vehicules', v.id, { chauffeur: v.chauffeur }); else if (FP.db && FP.db.update) FP.db.update('vehicules', v.id, { chauffeur: v.chauffeur }); } catch (e) { console.warn('[set chauffeur]', e); }
-    }
+    FP.persist.update('vehicules', v.id, { chauffeur: v.chauffeur });
     try { if (FP.affectations && FP.affectations.record) FP.affectations.record(v.id, v.chauffeur, null, old, v.km); } catch (e) {}
-    try { const CK = window.FP_CACHE_KEY; const c = CK && JSON.parse(localStorage.getItem(CK) || 'null'); if (c && Array.isArray(c.vehicules)) { const cv = c.vehicules.find(x => x.id === v.id); if (cv) { cv.chauffeur = v.chauffeur; localStorage.setItem(CK, JSON.stringify(c)); } } } catch (e) {}
     return true;
   }
   // Change le LOUEUR d'un véhicule = écrit son champ « propriétaire » (= étiquette du loueur, ce qui
-  // détermine le rattachement leasing). Persiste sur le véhicule (base + cache), même schéma que le
+  // détermine le rattachement leasing). Même schéma que le
   // chauffeur. `prop` = l'étiquette propriétaire du loueur cible (ex. « TEMSYS »).
   function setVehLoueur(immat, prop){
     const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(immat)); if (!v) return false;
     const val = String(prop || '').trim();
     if (String(v.proprietaire || '').trim() === val) return false; // pas de changement réel
     v.proprietaire = val;
-    // ⚠️ UPDATE (pas upsert) : on ne modifie qu'UN champ d'un véhicule EXISTANT. Un upsert partiel
-    // tenterait un INSERT { id, proprietaire } qui échoue (colonnes NOT NULL immat/société, RLS) →
-    // « échec ». L'UPDATE ne touche que la colonne visée sur la ligne déjà présente.
-    try { if (FP.persist && FP.persist.update) FP.persist.update('vehicules', v.id, { proprietaire: v.proprietaire }); else if (FP.db && FP.db.update) FP.db.update('vehicules', v.id, { proprietaire: v.proprietaire }); } catch (e) { console.warn('[set loueur]', e); }
-    try { const CK = window.FP_CACHE_KEY; const c = CK && JSON.parse(localStorage.getItem(CK) || 'null'); if (c && Array.isArray(c.vehicules)) { const cv = c.vehicules.find(x => x.id === v.id); if (cv) { cv.proprietaire = v.proprietaire; localStorage.setItem(CK, JSON.stringify(c)); } } } catch (e) {}
+    FP.persist.update('vehicules', v.id, { proprietaire: v.proprietaire });
     return true;
   }
   // ⚠️ NOM PROPRE d'un document de contrat (source unique, BPCE + Localease) : un fichier televerse garde
-  // parfois son nom brut (« 5528091_TJMAX___Completez_avec_Docusign… ») → on affiche « Contrat de leasing.pdf »
+  // parfois son nom brut (« 1234567_SOCIETE___Completez_avec_Docusign… ») → on affiche « Contrat de leasing.pdf »
   // pour un nom manifestement technique/long, sinon on garde le nom s'il est deja court et lisible. Le vrai
   // nom de fichier reste au survol (title).
   function cleanContratDocName(nm){
@@ -1080,7 +1072,7 @@
   function bpceDocsHtml(immat){
     const docs = allContratDocs(immat); // Contrats + fiche véhicule fusionnés (source unique)
     const links = docs.map(d => {
-      const delAttr = d.src === 'doc' ? `data-fiche-doc-del="${escC(d.docId)}"` : `data-bpce-doc-del="${escC(immat)}::${d.idx}"`;
+      const delAttr = d.src === 'doc' ? `data-fiche-doc-del="${escC(d.docId)}"` : `data-bpce-doc-del="${escC(immat)}" data-url="${escC(d.url)}"`;
       return `<div class="flex items-center gap-1" style="margin-bottom:2px;max-width:170px">
         <button type="button" data-bpce-doc="${escC(d.url)}" data-doc-url="${escC(d.url)}" class="hover:underline" style="background:none;border:none;padding:0;cursor:pointer;color:var(--fp-accent);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left" title="${escC(d.name || 'Contrat')}"><i data-lucide="file-text" class="w-3 h-3 inline"></i> ${escC(cleanContratDocName(d.name))}</button>
         <button type="button" ${delAttr} class="text-slate-300 hover:text-red-600 flex-shrink-0" title="Supprimer ce document" style="font-size:12px;line-height:1">✕</button>
@@ -1162,8 +1154,8 @@
     leasingFactures = (data.factures || []).filter(f => f.type === 'leasing');
     leasingByVeh = {};
     leasingFactures.forEach(f => {
-      // ⚠️ Clé NORMALISÉE (règle 0-plaques) : les factures scannées sont en « HL724CD », les fiches en
-      // « HL-724-CD » → sans normImmat, un même véhicule était compté 2 fois et ses loyers tombaient à 0.
+      // ⚠️ Clé NORMALISÉE (règle 0-plaques) : les factures scannées sont en « ZZ123ZZ », les fiches en
+      // « ZZ-123-ZZ » → sans normImmat, un même véhicule était compté 2 fois et ses loyers tombaient à 0.
       const k = f.vehiculeImmat ? (FP.normImmat ? FP.normImmat(f.vehiculeImmat) : f.vehiculeImmat) : '';
       if (!k) return;
       if (!leasingByVeh[k]) leasingByVeh[k] = { count: 0, total: 0, lastDate: '', lastFile: null, amounts: [] };
@@ -1190,11 +1182,8 @@
     if (!v) { FP.notifyError('Véhicule introuvable dans la flotte.'); return false; }
     // Archive ses documents (sous-dossier « OUT » du dossier plaque, dans Sinistres) avant suppression.
     if (v.immat && FP.archiveVehicleDocs) FP.archiveVehicleDocs(v.immat);
-    // ⚠️ Corbeille + purge cache : on passe par FP.persist.delete(record) (capture restaurable),
-    // pas FP.db.delete direct (qui était irréversible et laissait le cache réafficher le véhicule).
-    try { if (FP.persist && FP.persist.delete) FP.persist.delete('vehicules', v.id, v); else if (FP.db && FP.db.delete) FP.db.delete('vehicules', v.id); } catch (e) { console.warn('[del veh]', e); }
-    try { const CK = window.FP_CACHE_KEY; const c = CK && JSON.parse(localStorage.getItem(CK) || 'null'); if (c && Array.isArray(c.vehicules)) { c.vehicules = c.vehicules.filter(x => x.id !== v.id); localStorage.setItem(CK, JSON.stringify(c)); } } catch (e) {}
-    const idx = data.vehicules.findIndex(x => x.id === v.id); if (idx >= 0) data.vehicules.splice(idx, 1);
+    data.vehicules.splice(data.vehicules.indexOf(v), 1);
+    FP.persist.delete('vehicules', v.id, v);   // avec sa copie dans la Corbeille (restaurable)
     return true;
   }
   function refreshAllContrats() {
@@ -1277,7 +1266,7 @@
     const s = arr.slice().sort((a, b) => a - b); const m = Math.floor(s.length / 2);
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   }
-  // Tolérant au format de plaque (leasingByVeh est keyé en normImmat) : marche avec « HL-724-CD » OU « HL724CD ».
+  // Tolérant au format de plaque (leasingByVeh est keyé en normImmat) : marche avec « ZZ-123-ZZ » OU « ZZ123ZZ ».
   function mensualiteFixe(immat) { const a = leasingByVeh[FP.normImmat ? FP.normImmat(immat || '') : immat]; return a ? median(a.amounts) : null; }
   // Détail des frais de pénalité de dépassement km : km projetés hors forfait × coût du km sup.
   // Affiché sous le badge « Risque de dépassement / À surveiller ». Renvoie '' si pas de dépassement.
@@ -1375,13 +1364,7 @@
   // Liste d'assureurs { id, nom, police } dans settings.assureurs ; rattachement par véhicule dans
   // settings.assureurVeh[plaque] = id. Le 1er assureur reste stocké aussi dans settings.assuranceContrat
   // (rétro-compat : FP.assuranceLabel + export). Les TOTAUX ne changent pas (prime = somme par véhicule).
-  function getAssureurs(){
-    if (FP.assureursListe) return FP.assureursListe();   // ⚠️ source unique (inclut assistance + notice + défaut PXP)
-    const s = (FP.settings && FP.settings.get) ? FP.settings.get() : {};
-    let list = Array.isArray(s.assureurs) ? s.assureurs.filter(a => a && (a.nom || a.police)) : null;
-    if (!list || !list.length) { const c = s.assuranceContrat || {}; list = (c.assureur || c.police) ? [{ id: 'a1', nom: c.assureur || '', police: c.police || '' }] : []; }
-    return list.map((a, i) => ({ id: a.id || ('a' + (i + 1)), nom: String(a.nom || '').trim(), police: String(a.police || '').trim(), assistance: String(a.assistance || '').trim(), notice: String(a.notice || '').trim() }));
-  }
+  function getAssureurs(){ return FP.assureursListe(); }   // source unique (assistance et notice comprises)
   function assureurVehMap(){ const s = (FP.settings && FP.settings.get) ? FP.settings.get() : {}; return (s.assureurVeh && typeof s.assureurVeh === 'object') ? s.assureurVeh : {}; }
   function assureurIdOf(v){ const m = assureurVehMap(); const k = normPlaque(v.immat); for (const key in m) { if (normPlaque(key) === k) return m[key]; } return null; }
   // Délègue au helper canonique FP.assureurOf (source unique lue AUSSI par la fiche véhicule / PDF /
@@ -1403,7 +1386,10 @@
       <span class="flex items-center gap-1" data-a-notice-cell>${assurNoticeChipHTML(notice)}</span>
       <button type="button" class="text-red-500 hover:text-red-700" data-a-del title="Retirer cet assureur"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
     </div>`; }
-  function renderAssureursRows(){ const box = $('assureurs-rows'); if (!box) return; const list = getAssureurs(); box.innerHTML = (list.length ? list : [{}]).map(a => assureurRowHTML(a)).join(''); if (window.lucide) try { lucide.createIcons(); } catch (e) {} }
+  // Réglages tels qu'à l'ouverture du formulaire : l'enregistrement n'envoie que ce qui a changé DEPUIS cet affichage (un
+  // assureur ajouté entre-temps sur un autre appareil n'est pas pris pour une suppression).
+  let _assurReglages = null;
+  function renderAssureursRows(){ const box = $('assureurs-rows'); if (!box) return; _assurReglages = FP.settings.get(); const list = getAssureurs(); box.innerHTML = (list.length ? list : [{}]).map(a => assureurRowHTML(a)).join(''); if (window.lucide) try { lucide.createIcons(); } catch (e) {} }
   let assurFilter = 'all';     // assureur (dropdown) : 'all' | <id> | '__none__'
   let assurSearch = '';        // recherche texte
   let assurCouv = 'all';       // couverture (puces) : 'all' | 'couvert' | 'none'
@@ -1679,8 +1665,8 @@
       // ⚠️⚠️ La prime du véhicule = les 2 PREMIERS montants € APRÈS sa plaque (colonnes HT puis TTC,
       // dans cet ordre). SURTOUT PAS les 2 derniers : pour le DERNIER véhicule d'une section, la tranche
       // « plaque → plaque suivante » englobe le bloc des TOTAUX (« Sous-total Cotisation annuelle »,
-      // « … pour l'assistance ») → prendre les derniers ramassait le montant de l'ASSISTANCE (ex. 4 697,84 €)
-      // au lieu de la vraie prime → montants « au hasard » sur GZ-103-JN, GR-467-HP… (bug vécu, corrigé).
+      // « … pour l'assistance ») → prendre les derniers ramassait le montant de l'ASSISTANCE
+      // au lieu de la vraie prime → montants « au hasard » (bug vécu, corrigé).
       // La FRANCHISE (300/500/1500, sans « € » ni décimales) est déjà exclue par le format « ,dd € ».
       // Prouvé sur un vrai état de parc : somme des primes lues = total du PDF au centime près.
       if (eurs.length >= 2) {
@@ -1729,7 +1715,7 @@
     "IMPORTANT sur les montants : la prime est le montant suivi d'un signe euro. Une ligne a souvent DEUX montants prime : 'Prime annuelle HT' (le plus petit) PUIS 'Prime annuelle TTC' (le plus grand). Toujours ht <= ttc ; le ratio ttc/ht vaut environ 1,1 a 1,4 (taxe d'assurance). Mets le plus grand dans ttc, le plus petit dans ht.",
     "NE JAMAIS confondre la prime avec la FRANCHISE : la franchise est un montant rond (ex. 300, 500, 1500), souvent SANS decimales, SANS signe euro, parfois suivi de 'Neant' ou dans une colonne 'Franchise'. La franchise n'est NI ht NI ttc — ignore-la.",
     "Ignore aussi : l'annee (ex. 2016, 2021), le type (VP, CTTE), les cases cochees 'X' des garanties, et les codes courts (ex. VL3). Ce ne sont PAS des montants.",
-    "Les montants peuvent avoir un espace comme separateur de milliers (ex. '1 442,76 €' = 1442.76) et une virgule decimale.",
+    "Les montants peuvent avoir un espace comme separateur de milliers (ex. '1 234,50 €' = 1234.50) et une virgule decimale.",
     "S'il n'y a qu'un seul montant de prime par vehicule, mets-le dans ttc et laisse ht a null.",
     "Inclure TOUTES les lignes de TOUTES les pages. Ne recopie QUE ce qui est ecrit : n'invente aucun vehicule, aucun montant, aucun VIN.",
   ].join("\n");
@@ -2767,7 +2753,7 @@
     if (bNum) {
       const immat = bNum.getAttribute('data-contrat-num');
       const cur = ((FP.settings.get().leasingNumero) || {})[FP.normImmat(immat)] || '';
-      let v; try { v = FP.prompt ? await FP.prompt('N° de contrat de leasing :', cur) : prompt('N° de contrat de leasing :', cur); } catch (e2) { v = null; }
+      let v; try { v = await FP.prompt('N° de contrat de leasing :', cur); } catch (e2) { v = null; }
       if (v == null) return;
       setContratNumero(immat, v); renderLeasing();
       if (FP.toast) FP.toast(String(v).trim() ? 'N° de contrat enregistré ✓' : 'N° de contrat effacé');
@@ -2814,9 +2800,9 @@
     if (bDoc) { const u = bDoc.getAttribute('data-bpce-doc'); if (u) { if (window.FP && FP.openScan) FP.openScan(u); else window.open(u, '_blank', 'noopener'); } return; }
     const bDel = e.target.closest('[data-bpce-doc-del]');
     if (bDel) {
-      const [immat, di] = bDel.dataset.bpceDocDel.split('::'); const idx = +di;
+      const immat = bDel.dataset.bpceDocDel, url = bDel.dataset.url;       // désigné par son adresse : la liste peut changer pendant la question
       if (!(await FP.confirm('Supprimer ce document de contrat ?'))) return;
-      const list = bpceDocs(immat).slice(); list.splice(idx, 1); setBpceDocs(immat, list); renderLeasing();
+      setBpceDocs(immat, bpceDocs(immat).filter(d => d.url !== url)); renderLeasing();
       if (FP.toast) FP.toast('Document supprimé'); return;
     }
     // Suppression d'un contrat venu de la FICHE VÉHICULE (table documents) → retiré des deux côtés.
@@ -2824,7 +2810,7 @@
     if (fDel) {
       const id = fDel.getAttribute('data-fiche-doc-del');
       if (!(await FP.confirm('Supprimer ce contrat de leasing ?\n(Il sera aussi retiré de la fiche véhicule.)'))) return;
-      try { if (FP.persist && FP.persist.delete) await FP.persist.delete('documents', id); else if (FP.db && FP.db.delete) await FP.db.delete('documents', id); } catch (err) { console.warn('[del contrat fiche]', err); }
+      if ((await FP.persist.delete('documents', id)) === false) return;      // refusé par la base (déjà signalé)
       for (const k in _ficheContratDocs) { _ficheContratDocs[k] = (_ficheContratDocs[k] || []).filter(d => d.docId !== id); }
       renderLeasing();
       if (FP.toast) FP.toast('Document supprimé'); return;
@@ -2898,7 +2884,7 @@
 
   // ---------- Lecture AUTO d'une offre de leasing (PDF) → pré-remplit le forfait (malus, loyer, km, durée) ----------
   // Le malus écologique, le loyer, le forfait km et la durée figurent sur le PDF de l'offre du loueur
-  // (ex. BPCE : « Malus écologique à percevoir de 2240 € »). On lit le texte du PDF et on extrait ces
+  // (ex. BPCE : « Malus écologique à percevoir de 2000 € »). On lit le texte du PDF et on extrait ces
   // valeurs par motif, puis on remplit les champs de la fenêtre (l'utilisateur vérifie avant d'enregistrer).
   function parseOfferText(text){
     const t = String(text || '').replace(/ /g, ' ');
@@ -2911,13 +2897,13 @@
     if (m) { const v = parseFR(m[1]); if (v != null && v >= 0 && v < 100000) out.malus = v; }
     // Loyer TTC MENSUEL : on n'accepte QUE des montants clairement étiquetés « mensuel » (ou « /mois »).
     // ⚠️ On NE prend PAS le mot « loyer » seul ni un « Montant TTC » isolé : ils apparaissent aussi sur
-    // les lignes de TOTAL du contrat → risque de ramasser un gros nombre faux (ex. 2688 au lieu du loyer).
+    // les lignes de TOTAL du contrat → risque de ramasser un gros nombre faux (le total au lieu du loyer).
     // Le « ,dd » (2 décimales) écarte le kilométrage. Premier motif qui matche gagne.
     const loyerPats = [
-      /(?:loyer\s*mensuel|total\s*mensuel(?:\s*ttc)?|redevance\s*mensuelle|mensualit[ée]\s*(?:ttc)?|loyer\s*ttc\s*\/?\s*mois)\s*[:=]?\s*([\d][\d\s.]*,\d{2})\s*€?/i, // « Loyer mensuel : 414,71 € »
-      /(?:loyer|mensuel|redevance|mensualit[ée])[^€\n]{0,40}?([\d][\d\s.]*,\d{2})\s*€?\s*montant\s*ttc/i,  // « Loyer … 414,71 Montant TTC » (mot mensuel à proximité)
-      /([\d][\d\s.]*,\d{2})\s*€?\s*(?:ttc\s*)?(?:\/\s*mois|par\s*mois)/i,                                  // « 414,71 € TTC / mois »
-      // ⚠️ REPLI « loyer » SIMPLE : beaucoup de contrats écrivent juste « Loyer : 587,03 € » (sans le
+      /(?:loyer\s*mensuel|total\s*mensuel(?:\s*ttc)?|redevance\s*mensuelle|mensualit[ée]\s*(?:ttc)?|loyer\s*ttc\s*\/?\s*mois)\s*[:=]?\s*([\d][\d\s.]*,\d{2})\s*€?/i, // « Loyer mensuel : 450,50 € »
+      /(?:loyer|mensuel|redevance|mensualit[ée])[^€\n]{0,40}?([\d][\d\s.]*,\d{2})\s*€?\s*montant\s*ttc/i,  // « Loyer … 450,50 Montant TTC » (mot mensuel à proximité)
+      /([\d][\d\s.]*,\d{2})\s*€?\s*(?:ttc\s*)?(?:\/\s*mois|par\s*mois)/i,                                  // « 450,50 € TTC / mois »
+      // ⚠️ REPLI « loyer » SIMPLE : beaucoup de contrats écrivent juste « Loyer : 450,50 € » (sans le
       // mot « mensuel »). On l'accepte MAIS le lookahead écarte « loyerS » (pluriel, souvent « total des
       // loyers ») et « loyer total/global », et le garde-fou < 2 500 €/mois plus bas rejette de toute
       // façon un TOTAL de contrat (bien au-dessus d'un loyer mensuel).
@@ -2927,8 +2913,8 @@
     for (const p of loyerPats) { const mm = p.exec(t); if (mm) { const v = parseFR(mm[1]); if (v != null && v > 0 && v < 2500) { out.loyer = v; break; } } }
     // Repli « Loyer <montant> » SIMPLE — mais SÛR : on refuse tout contexte où « loyer » ne désigne PAS
     // le loyer mensuel : « compris dans le loyer », « options », « accessoires », « loyer financier »
-    // (sous-poste sans montant), « total ». (Bug réel : sur une offre Ayvens le seul « loyer … 31,67 »
-    // était un accessoire — le vrai loyer est « Échéance mensuelle », lu par parseLocaleaseOffer.)
+    // (sous-poste sans montant), « total ». (Bug réel : sur une offre Ayvens le seul « loyer … »
+    // chiffré était un accessoire — le vrai loyer est « Échéance mensuelle », lu par parseLocaleaseOffer.)
     if (out.loyer == null) {
       const re = /loyer(?!s)([^€\n\d]{0,20}?)([\d][\d\s.]*,\d{2})/gi; let mm;
       while ((mm = re.exec(t))) {
@@ -2981,12 +2967,12 @@
         const isPdf = /pdf/i.test(file.type || '') || /\.pdf$/i.test(file.name || '');
         const isImg = /^image\//.test(file.type || '') || /\.(jpe?g|png|heic|heif|webp)$/i.test(file.name || '');
         if (leaseEditImmat && FP.uploadScan && (isPdf || isImg)) {
-          const exist = bpceDocs(leaseEditImmat);
-          if (exist.some(d => d && d.name === (file.name || ''))) { docMsg = '📎 Ce document est déjà rangé dans le contrat.'; }
+          const immat = leaseEditImmat;                                       // la fenêtre peut être fermée pendant l'envoi
+          if (bpceDocs(immat).some(d => d && d.name === (file.name || ''))) { docMsg = '📎 Ce document est déjà rangé dans le contrat.'; }
           else {
             show(lu + '📎 Enregistrement du document…', '#475569');
             const url = await FP.uploadScan(file, 'contrats-leasing');
-            if (url) { const list = exist.slice(); list.push({ url, name: file.name || (isPdf ? 'Offre de leasing.pdf' : 'Offre de leasing') }); setBpceDocs(leaseEditImmat, list); try { renderLeasing(); } catch (e) {} docMsg = '📎 Document rangé dans le contrat.'; }
+            if (url) { setBpceDocs(immat, bpceDocs(immat).concat({ url, name: file.name || (isPdf ? 'Offre de leasing.pdf' : 'Offre de leasing') })); try { renderLeasing(); } catch (e) {} docMsg = '📎 Document rangé dans le contrat.'; }
             else docMsg = '⚠️ document non enregistré (réessaie)';
           }
         }
@@ -3176,8 +3162,7 @@
     if (!leaseEditImmat) return;
     // Base d'origine (contrat signé) bornée à PXP — évite d'annoncer « contrat d'origine » sur une
     // autre société dont la plaque coïnciderait avec une plaque de la base PXP en dur.
-    const _soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
-    const _hasOrig = _soc === 'PXP' && !!FP.LEASING_CONTRATS[(leaseEditImmat || '').toUpperCase()];
+    const _hasOrig = FP.activeSociete() === 'PXP' && !!FP.LEASING_CONTRATS[(leaseEditImmat || '').toUpperCase()];
     if (!_hasOrig) {
       if (!await FP.confirm('Aucun contrat d\'origine pour ce véhicule. Effacer les valeurs saisies ?')) return;
     } else if (!await FP.confirm('Réinitialiser ce contrat aux valeurs d\'origine (issues du contrat signé) ?')) return;
@@ -3197,21 +3182,13 @@
   } });
 
   // ---------- Réordonnancement des sections (glisser-déposer + mémorisation) ----------
-  const SECTIONS_KEY = 'auto_flotte_contrat_sections_order';
   const sectionsEl = $('contrat-sections');
   function applySectionOrder() {
-    let order = null;
-    if (window.FP && FP.settings) order = FP.settings.get().contratSectionsOrder;
-    if (!Array.isArray(order) || !order.length) {                 // migration depuis l'ancien stockage local
-      try { order = JSON.parse(localStorage.getItem(SECTIONS_KEY) || 'null'); } catch (e) {}
-    }
-    if (!Array.isArray(order)) return;
-    order.forEach(key => { const el = sectionsEl.querySelector(`.contrat-section[data-section="${key}"]`); if (el) sectionsEl.appendChild(el); });
+    FP.settings.get().contratSectionsOrder.forEach(key => { const el = sectionsEl.querySelector(`.contrat-section[data-section="${key}"]`); if (el) sectionsEl.appendChild(el); });
   }
   function saveSectionOrder() {
     const order = [...sectionsEl.querySelectorAll('.contrat-section')].map(el => el.dataset.section);
-    if (window.FP && FP.settings) { const s = FP.settings.get(); s.contratSectionsOrder = order; FP.settings.save(s); } // partagé tous PC
-    else localStorage.setItem(SECTIONS_KEY, JSON.stringify(order));
+    FP.settings.save({ contratSectionsOrder: order });   // partagé tous PC
   }
   function sectionAfter(y) {
     const els = [...sectionsEl.querySelectorAll('.contrat-section:not(.dragging)')];
@@ -3254,7 +3231,7 @@
   // ===== Onglets Leasing / Assurance : chaque onglet n'affiche QUE ses sections (séparation nette). =====
   // Leasing = sections leasing (BPCE) + localease (Ayvens/LLD). Assurance = section assurance.
   const CONTRAT_TABS = { leasing: ['leasing', 'localease'], assurance: ['assurance'], cadre: ['cadre'], archive: ['archive'] };
-  function switchContratTab(name){
+  function switchContratTab(name, choisi){
     if (!CONTRAT_TABS[name]) name = 'leasing';
     // ⚠️ On pilote la séparation par un ATTRIBUT sur le conteneur + CSS `!important` : les fonctions
     // de rendu (renderLocalease/renderAssurance…) remettent `section.style.display=''` à chaque
@@ -3287,10 +3264,10 @@
     setDisp('cadre-add-quick', name === 'cadre');
     // « Comparer des devis » : leasing ou assurance uniquement (pas de sens pour cadre / archive).
     setDisp('cmp-open', name === 'leasing' || name === 'assurance');
-    try { if (FP.lastTab) FP.lastTab.set('contrats', name); } catch (e) {}
+    if (choisi) FP.lastTab.set('contrats', name);
     if (window.lucide) lucide.createIcons();
   }
-  window.__fpSetTab = switchContratTab; // aiguilleur pour le menu déroulant sidebar (bascule en place)
+  window.__fpSetTab = (name) => switchContratTab(name, true); // aiguilleur pour le menu déroulant sidebar (bascule en place)
 
   // ============================================================================
   //  CONTRATS CADRE — archivage par prestataire, KPI FILTRE-CONSCIENTS, alertes d'échéance.
@@ -3457,8 +3434,8 @@
     }
     // Normalise une entrée document (rétro-compatible : anciens { name, url } sans catégorie → devinée).
     const normDoc = (p) => (p && p.url) ? { name: p.name || 'Document', url: p.url, cat: (p.cat && KNOWN_DOC_CATS.has(p.cat)) ? p.cat : detectDocCat(p.name) } : null;
-    // Sous-classement « façon Drive » : ANNÉE (20xx dans le nom) + ENTITÉ (pour les appels de prime :
-    // TJMAX, PXPRETAIL…). On s'ancre sur le nom du fichier, jamais au hasard.
+    // Sous-classement « façon Drive » : ANNÉE (20xx dans le nom) + ENTITÉ (pour les appels de prime).
+    // On s'ancre sur le nom du fichier, jamais au hasard.
     const _ENTITE_STOP = new Set(['APPEL','COTISATION','FLOTTE','PERIODE','PRIME','PRIMES','AVIS','ECHEANCE','DECHEANCE','CARTE','VERTE','CONTRAT','CONTRATS','ETAT','PARC','ASSISTANCE','NOTICE','CLAUSE','FORMULE','EQUILIBRE','PRIVILEGE','FACTURE','DOCUMENT','SCAN','COPIE','FINAL','SIGNE','VOITURE','ASSURANCE','POLICE','RGPD','IPID','AUTO','AUTOS','FLEET','EASYFLEET']);
     function detectDocYear(name){ const m = String(name || '').match(/\b(20\d{2})\b/); return m ? m[1] : ''; }
     function detectDocEntite(name){
@@ -3699,7 +3676,7 @@
           <label class="text-xs font-semibold text-slate-600">Plafond mensuel (€) <span class="font-normal text-slate-400">(carte carburant)</span>
             <input id="cc-plafond" inputmode="decimal" class="field-input !py-2 mt-1" style="width:100%" value="${c.plafond!=null?esc(c.plafond):''}"></label>
           <label class="text-xs font-semibold text-slate-600">Pays / entité (si plusieurs structures)
-            <input id="cc-zone" class="field-input !py-2 mt-1" style="width:100%" placeholder="ex. France, Italie, PXP Retail…" value="${esc(c.paysEntite||'')}"></label>
+            <input id="cc-zone" class="field-input !py-2 mt-1" style="width:100%" placeholder="ex. France, Italie, Filiale Sud…" value="${esc(c.paysEntite||'')}"></label>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
             <label class="text-xs font-semibold text-slate-600">Interlocuteur
               <input id="cc-int-nom" class="field-input !py-2 mt-1" style="width:100%" placeholder="nom" value="${esc(c.interlocuteurNom||'')}"></label>
@@ -3899,7 +3876,7 @@
           vehicules: vehChips.slice(), notes: val('#cc-notes'), pdf: pdfs.slice()
         };
         const btn = ov.querySelector('#cc-save'); btn.disabled = true;
-        try { if (id) FP.contratsCadre.update(id, rec); else FP.contratsCadre.add(rec); } catch (e) { btn.disabled = false; err.style.display = 'block'; err.textContent = 'Erreur d\'enregistrement.'; return; }
+        if (!(id ? FP.contratsCadre.update(id, rec) : FP.contratsCadre.add(rec))) { btn.disabled = false; err.style.display = 'block'; err.textContent = 'Ce contrat n\'existe plus : il a été supprimé entre-temps.'; return; }
         close();
         render();
         if (FP.toast) FP.toast(id ? '✓ Contrat modifié' : '✓ Contrat ajouté');
@@ -3963,7 +3940,7 @@
           const cur = rn.getAttribute('data-cc-rename') || '';
           const label = field === 'paysEntite' ? 'pays / entité' : 'prestataire';
           let nv = null;
-          try { nv = FP.prompt ? await FP.prompt(`Nouveau nom du ${label} :`, cur) : prompt(`Nouveau nom du ${label} :`, cur); } catch (e2) { nv = null; }
+          try { nv = await FP.prompt(`Nouveau nom du ${label} :`, cur); } catch (e2) { nv = null; }
           if (nv == null) return;
           nv = String(nv).trim();
           if (nv === cur) return;
@@ -3978,7 +3955,7 @@
         }
         const del = e.target.closest('[data-cc-del]'); if (del) {
           const cid = del.getAttribute('data-cc-del'); const c = FP.contratsCadre.get(cid);
-          const ok = FP.confirm ? await FP.confirm(`Supprimer le contrat ${c && c.prestataire ? '« ' + c.prestataire + ' »' : ''} ?`) : confirm('Supprimer ce contrat ?');
+          const ok = await FP.confirm(`Supprimer le contrat ${c && c.prestataire ? '« ' + c.prestataire + ' »' : ''} ?`);
           if (!ok) return; FP.contratsCadre.remove(cid); render(); if (FP.toast) FP.toast('Contrat supprimé');
         }
       });
@@ -4000,7 +3977,6 @@
     const canEdit = () => (FP.isAdmin && FP.isAdmin()) || (FP.isGestionnaire && FP.isGestionnaire());
     const st = { search: '', cat: 'all', year: 'all', open: {} };   // open: dossiers dépliés dans la liste (par nom)
     let pending = [];           // lot en cours de dépôt (voir openDeposit)
-    let depositSoc = '';        // société FIGÉE au lancement du dépôt (FP.importScope) — immunise contre un switch
     let folderLabel = '';       // nom du dossier importé (vide = fichiers libres)
     let folderId = '';          // id stable du lot d'import de dossier
 
@@ -4118,10 +4094,7 @@
     function renderDepositModal(defYear) {
       const nValid = pending.filter(p => p.status !== 'ko' || !/non pris en charge|trop lourd|vide|système/.test(p.reason || '')).length;
       $('arcdoc-nfiles').textContent = pending.length + ' fichier' + (pending.length > 1 ? 's' : '');
-      // Bannière société de destination (figée au dépôt ; ici on AFFICHE la société active comme destination prévue)
-      let socPrev = depositSoc; if (!socPrev) { try { socPrev = (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { socPrev = 'PXP'; } }
-      const socBox = $('arcdoc-soc'); if (socBox) { if (socPrev === '__all__') { socBox.style.display = ''; $('arcdoc-soc-name').textContent = '⚠️ choisis une société'; } else { socBox.style.display = ''; $('arcdoc-soc-name').textContent = socPrev; } }
-      const socNote = $('arcdoc-soc-note'); if (socNote) socNote.style.display = (socPrev && socPrev !== '__all__') ? '' : 'none';
+      $('arcdoc-soc-name').textContent = FP.activeSociete();
       const fi = $('arcdoc-folderinfo');
       if (fi) {
         if (folderLabel) {
@@ -4185,39 +4158,31 @@
         if (p.indexOf(folderLabel + '/') === 0) return folderFinal + p.slice(folderLabel.length);
         return p;
       };
-      // ⚠️ ISOLATION : on FIGE la société de destination au lancement (FP.importScope). Tant que le pin est posé,
-      // le chemin storage ET l'écriture app_settings visent CETTE société, même si on bascule de société pendant le dépôt.
-      const soc0 = FP.importScope ? FP.importScope.begin('de déposer') : ((FP.activeSociete && FP.activeSociete()) || 'PXP');
-      if (!soc0) return;   // vue « Toutes les sociétés » → begin a déjà expliqué, on renonce
-      depositSoc = soc0;
-      { const b = $('arcdoc-soc'); if (b) { b.style.display = ''; $('arcdoc-soc-name').textContent = soc0; } }
       const saveBtn = $('arcdoc-save'); if (saveBtn) saveBtn.disabled = true;
       const retryBtn = $('arcdoc-retry'); if (retryBtn) retryBtn.disabled = true;
       // On ne (re)traite que ce qui n'est pas déjà archivé ; les formats refusés restent 'ko' (non réessayables).
       const todo = pending.filter(p => p.status !== 'done' && !(p.status === 'ko' && /non pris en charge|trop lourd|vide|système/.test(p.reason || '')));
       const bz = FP.busy ? FP.busy('Dépôt… 0/' + todo.length) : null;
       let ok = 0, done = 0; const added = {};
-      try {
-        for (let k = 0; k < todo.length; k++) {
-          const p = todo[k];
-          if (bz) bz.update('Dépôt… ' + k + '/' + todo.length);
-          if (alreadyArchived(p)) { p.status = 'done'; p.reason = ''; continue; }   // anti-doublon (reprise / re-dépôt)
-          try {
-            const url = await FP.uploadScan(p.file, 'archives');
-            if (!url) throw new Error('upload vide');
-            const id = 'ARCH-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
-            added[id] = { id, name: p.name || String(p.file.name || 'Document').replace(/\.[a-z0-9]+$/i, ''), categorie: p.cat || 'Autre', annee: parseInt(p.year, 10) || new Date().getFullYear(), vehicule, url, fileName: (p.file && p.file.name) || '', size: (p.file && p.file.size) || null, folder: folderFinal || '', path: rewritePath(p.path) || '', folderId: folderId || '', createdAt: new Date().toISOString() };
-            p.status = 'done'; p.id = id; p.reason = ''; ok++;
-          } catch (e) {
-            console.error('[archiveDocs]', e);
-            const m = String((e && (e.message || e.error)) || e || '').toLowerCase();
-            p.status = 'ko'; p.reason = /fetch|network|timeout|connexion|gateway|temporar|500|502|503/.test(m) ? 'erreur réseau — réessaie' : 'échec du dépôt — réessaie';
-          }
+      for (let k = 0; k < todo.length; k++) {
+        const p = todo[k];
+        if (bz) bz.update('Dépôt… ' + k + '/' + todo.length);
+        if (alreadyArchived(p)) { p.status = 'done'; p.reason = ''; continue; }   // anti-doublon (reprise / re-dépôt)
+        try {
+          const url = await FP.uploadScan(p.file, 'archives');
+          if (!url) throw new Error('upload vide');
+          const id = 'ARCH-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+          added[id] = { id, name: p.name || String(p.file.name || 'Document').replace(/\.[a-z0-9]+$/i, ''), categorie: p.cat || 'Autre', annee: parseInt(p.year, 10) || new Date().getFullYear(), vehicule, url, fileName: (p.file && p.file.name) || '', size: (p.file && p.file.size) || null, folder: folderFinal || '', path: rewritePath(p.path) || '', folderId: folderId || '', createdAt: new Date().toISOString() };
+          p.status = 'done'; p.id = id; p.reason = ''; ok++;
+        } catch (e) {
+          console.error('[archiveDocs]', e);
+          const m = String((e && (e.message || e.error)) || e || '').toLowerCase();
+          p.status = 'ko'; p.reason = /fetch|network|timeout|connexion|gateway|temporar|500|502|503/.test(m) ? 'erreur réseau — réessaie' : 'échec du dépôt — réessaie';
         }
-        // Une seule écriture pour tout le lot (évite N courses CAS) — ciblée sur la société FIGÉE.
-        const addedCount = Object.keys(added).length;
-        if (addedCount) { const s = FP.settings.get(); s.archiveDocs = (s.archiveDocs && typeof s.archiveDocs === 'object') ? s.archiveDocs : {}; Object.assign(s.archiveDocs, added); FP.settings.save(s); }
-      } finally { if (FP.importScope) FP.importScope.end(); }   // on lève TOUJOURS le pin
+      }
+      // Une seule écriture pour tout le lot.
+      const addedCount = Object.keys(added).length;
+      if (addedCount) { const s = FP.settings.get(); s.archiveDocs = (s.archiveDocs && typeof s.archiveDocs === 'object') ? s.archiveDocs : {}; Object.assign(s.archiveDocs, added); FP.settings.save(s); }
       done = pending.filter(p => p.status === 'done').length;
       const ko = pending.filter(p => p.status === 'ko').length;
       const resume = '📂 ' + done + ' archivé' + (done > 1 ? 's' : '') + (ko ? ' · ⚠️ ' + ko + ' non importé' + (ko > 1 ? 's' : '') : '');
@@ -4230,7 +4195,7 @@
         if (retryBtn) { const retriable = pending.some(p => p.status === 'ko' && !/non pris en charge|trop lourd|vide|système/.test(p.reason || '')); retryBtn.style.display = retriable ? '' : 'none'; retryBtn.disabled = false; }
         if (saveBtn) saveBtn.style.display = 'none';
       } else {
-        pending = []; depositSoc = ''; folderLabel = ''; folderId = '';
+        pending = []; folderLabel = ''; folderId = '';
         $('arcdoc-ov').classList.remove('open');
       }
     }
@@ -4257,7 +4222,7 @@
     }
     async function renameDoc(id) {
       const d = findDoc(id); if (!d) return;
-      const nv = FP.prompt ? await FP.prompt('Nouveau nom du document :', d.name || '') : window.prompt('Nouveau nom :', d.name || '');
+      const nv = await FP.prompt('Nouveau nom du document :', d.name || '');
       if (nv == null) return; const name = String(nv).trim(); if (!name) return;
       const s = FP.settings.get(); if (s.archiveDocs && s.archiveDocs[id]) { s.archiveDocs[id].name = name; FP.settings.save(s); render(); }
     }
@@ -4268,7 +4233,7 @@
       if (!canEdit()) { FP.notifyError && FP.notifyError("Seuls l'administrateur et le gestionnaire peuvent renommer un dossier."); return; }
       if (!oldName) return;
       let nv = forcedName;   // forcedName : chemin de test (saute l'invite). Sinon on demande à l'utilisateur.
-      if (nv == null) nv = FP.prompt ? await FP.prompt('Nouveau nom du dossier :', oldName) : window.prompt('Nouveau nom du dossier :', oldName);
+      if (nv == null) nv = await FP.prompt('Nouveau nom du dossier :', oldName);
       if (nv == null) return; const name = String(nv).trim(); if (!name || name === oldName) return;
       const s = FP.settings.get(); const map = s.archiveDocs; if (!map || typeof map !== 'object') return;
       let n = 0;
@@ -4289,10 +4254,11 @@
     }
     async function delDoc(id) {
       const d = findDoc(id); if (!d) return;
-      if (FP.confirm && !(await FP.confirm('Supprimer « ' + (d.name || 'ce document') + ' » ?\n\nLe fichier sera retiré définitivement des archives.'))) return;
-      try { const r = FP._storageRef ? FP._storageRef(d.url) : null; if (r && FP.supabase && FP.supabase.storage) await FP.supabase.storage.from(r.bucket).remove([r.path]); } catch (e) { console.warn('[archiveDocs del storage]', e); }
+      if (!(await FP.confirm('Supprimer « ' + (d.name || 'ce document') + ' » ?\n\nLe fichier sera retiré définitivement des archives.'))) return;
       const s = FP.settings.get(); if (s.archiveDocs) { delete s.archiveDocs[id]; FP.settings.save(s); }
-      if (FP.toast) FP.toast('Document supprimé'); render();
+      FP.toast('Document supprimé'); render();
+      // Le fichier n'est effacé que s'il est à cette société et que plus rien ne s'en sert.
+      FP.trash.purgeFiles({ type: 'documents', soc: FP.activeSociete(), rec: d }).catch(e => console.warn('[archiveDocs del storage]', e));
     }
 
     // ---- Drag-drop : parcourt les DOSSIERS déposés (webkitGetAsEntry), chemin relatif conservé dans _relPath ----
@@ -4372,8 +4338,8 @@
     { const c = $('arcdoc-close'); if (c) c.addEventListener('click', () => $('arcdoc-ov').classList.remove('open')); }
     { const c = $('arcdoc-cancel'); if (c) c.addEventListener('click', () => $('arcdoc-ov').classList.remove('open')); }
     { const ov = $('arcdoc-ov'); if (ov) ov.addEventListener('click', (e) => { if (e.target === ov) ov.classList.remove('open'); }); }
-    { const b = $('arcdoc-save'); if (b) b.addEventListener('click', () => doDeposit().catch(e => { console.error(e); FP.notifyError('Erreur pendant le dépôt.'); if (FP.importScope) FP.importScope.end(); const sb = $('arcdoc-save'); if (sb) sb.disabled = false; })); }
-    { const b = $('arcdoc-retry'); if (b) b.addEventListener('click', () => doDeposit().catch(e => { console.error(e); FP.notifyError('Erreur pendant la reprise.'); if (FP.importScope) FP.importScope.end(); const rb = $('arcdoc-retry'); if (rb) rb.disabled = false; })); }
+    { const b = $('arcdoc-save'); if (b) b.addEventListener('click', () => doDeposit().catch(e => { console.error(e); FP.notifyError('Erreur pendant le dépôt.'); const sb = $('arcdoc-save'); if (sb) sb.disabled = false; })); }
+    { const b = $('arcdoc-retry'); if (b) b.addEventListener('click', () => doDeposit().catch(e => { console.error(e); FP.notifyError('Erreur pendant la reprise.'); const rb = $('arcdoc-retry'); if (rb) rb.disabled = false; })); }
     { const c = $('arcdoc-cat'); if (c) c.addEventListener('change', (e) => applyGlobalCat(e.target.value)); }
     { const y = $('arcdoc-year'); if (y) y.addEventListener('change', (e) => applyGlobalYear(e.target.value)); }
     { const s = $('arcdoc-search'); if (s) s.addEventListener('input', (e) => { st.search = e.target.value || ''; render(); }); }
@@ -4395,21 +4361,21 @@
     }); }
     window.renderArchiveDocs = render;
     // Point d'entrée de test (non-régression e2e) : piloter le dépôt sans vrai drag-drop de dossier.
-    try { FP._arcdocTest = { openDeposit, doDeposit, render, renameFolder, setFolderName: (v) => { const el = $('arcdoc-foldername'); if (el) el.value = v; }, pending: () => pending, setFolder: (l) => { folderLabel = l; }, state: () => ({ folderLabel, folderId, depositSoc }) }; } catch (e) {}
+    try { FP._arcdocTest = { openDeposit, doDeposit, render, renameFolder, setFolderName: (v) => { const el = $('arcdoc-foldername'); if (el) el.value = v; }, pending: () => pending, setFolder: (l) => { folderLabel = l; }, state: () => ({ folderLabel, folderId }) }; } catch (e) {}
     document.addEventListener('fp:data-ready', () => { try { render(); } catch (e) {} });
     try { render(); } catch (e) {}
   })();
 
   { const bl = document.getElementById('ctab-leasing'), ba = document.getElementById('ctab-assurance');
-    if (bl) bl.addEventListener('click', () => switchContratTab('leasing'));
-    if (ba) ba.addEventListener('click', () => switchContratTab('assurance'));
-    { const bc = document.getElementById('ctab-cadre'); if (bc) bc.addEventListener('click', () => switchContratTab('cadre')); }
-    { const bar = document.getElementById('ctab-archive'); if (bar) bar.addEventListener('click', () => switchContratTab('archive')); }
+    if (bl) bl.addEventListener('click', () => switchContratTab('leasing', true));
+    if (ba) ba.addEventListener('click', () => switchContratTab('assurance', true));
+    { const bc = document.getElementById('ctab-cadre'); if (bc) bc.addEventListener('click', () => switchContratTab('cadre', true)); }
+    { const bar = document.getElementById('ctab-archive'); if (bar) bar.addEventListener('click', () => switchContratTab('archive', true)); }
     // Ouverture : 1) ?tab= / ?ctab= (lien direct sidebar ou alerte) ; 2) dernier onglet ; 3) Leasing.
     let _ct = ''; try { const _q = new URLSearchParams(location.search); _ct = _q.get('tab') || _q.get('ctab') || ''; } catch (e) {}
     if (_ct === 'localease') _ct = 'leasing';
-    if (!CONTRAT_TABS[_ct]) { try { _ct = (FP.lastTab && FP.lastTab.get('contrats', 'leasing')) || 'leasing'; } catch (e) { _ct = 'leasing'; } }
-    switchContratTab(CONTRAT_TABS[_ct] ? _ct : 'leasing');
+    const _choisi = !!CONTRAT_TABS[_ct]; if (!_choisi) _ct = FP.lastTab.get('contrats', 'leasing');
+    switchContratTab(_ct, _choisi);
     // Compat anciens liens « demande d'achat reçue » : ?ctab=archive&offre=<id>. Les demandes d'achat ont
     // migré vers Achat & vente → on redirige vers le nouvel onglet (sans perte du lien profond).
     try { const _of = new URLSearchParams(location.search).get('offre'); if (_of && _ct === 'archive') location.replace('a-vendre.html?tab=demandes&offre=' + encodeURIComponent(_of)); } catch (e) {} }
@@ -4419,14 +4385,14 @@
   const LOCALEASE_PROMPT = [
     "Lis ce contrat / offre de Location Longue Duree (LLD) de vehicule.",
     "Renvoie UNIQUEMENT un objet JSON valide, sans texte autour, avec ces cles (mets null si absent) :",
-    "loyerTTC : le LOYER MENSUEL total TTC (par mois), nombre a point decimal (ex 414.71). C'est le loyer global incluant services, PAS le seul loyer financier. Cherche les libelles 'Loyer mensuel', 'Total mensuel TTC', 'Redevance mensuelle', 'Mensualite TTC', 'Loyer TTC/mois', et meme un simple 'Loyer' suivi d'un montant. Si tu vois un loyer financier ET des services separes, ADDITIONNE-les pour donner le loyer mensuel TOTAL. Prends TOUJOURS le montant PAR MOIS (JAMAIS le total du contrat ni la somme 'total des loyers').",
+    "loyerTTC : le LOYER MENSUEL total TTC (par mois), nombre a point decimal (ex 450.50). C'est le loyer global incluant services, PAS le seul loyer financier. Cherche les libelles 'Loyer mensuel', 'Total mensuel TTC', 'Redevance mensuelle', 'Mensualite TTC', 'Loyer TTC/mois', et meme un simple 'Loyer' suivi d'un montant. Si tu vois un loyer financier ET des services separes, ADDITIONNE-les pour donner le loyer mensuel TOTAL. Prends TOUJOURS le montant PAR MOIS (JAMAIS le total du contrat ni la somme 'total des loyers').",
     "dateDebut : la date de DEBUT / de prise d'effet / de livraison du contrat, au format AAAA-MM-JJ (ex 2024-03-15). Cherche 'Date de debut', 'Date d'effet', 'Prise d'effet', 'Date de livraison', 'Debut de location', 'Date de mise a disposition'. null si absente.",
     "dateFin : la date de FIN / d'echeance / de restitution prevue du contrat, au format AAAA-MM-JJ. null si absente.",
     "dureeMois : la duree du contrat en mois (ex 25).",
     "kmTotal : le kilometrage TOTAL du contrat (ex 50000 ; '50.000 km' -> 50000).",
     "co2 : les grammes de CO2 par km (ex 126).",
-    "malus : le malus ecologique en euros TTC s'il est present (ex 1130), sinon 0.",
-    "offre : le numero d'offre (souvent 'Offre N°', ex 26AV048026).",
+    "malus : le malus ecologique en euros TTC s'il est present (ex 1200), sinon 0.",
+    "offre : le numero d'offre (souvent 'Offre N°', ex 99ZZ000123).",
     "conducteur : le prenom ou nom du conducteur/societe s'il est indique.",
     "kmSupp : le cout du kilometre supplementaire en euros/km s'il est indique (ex 0.16 ; 'Cout pour 1 kilometre supplementaire (TTC)'), sinon null.",
     "kmTolerance : la tolerance kilometrique offerte en km si indiquee (ex 2000 ; 'Tolerance Kilometrique : 2000 km'), sinon null."
@@ -4484,7 +4450,7 @@
     m = /co2\s*:?\s*(\d{1,3})\s*g/i.exec(text);
     if (m){ const v = +m[1]; if (v >= 0 && v < 600) out.co2 = v; }
     // 7) Malus — ancrage sur le LIBELLÉ (jamais un chiffre au hasard). Priorité : BPCE « Malus écologique à
-    //    percevoir de X€ » ; Ayvens « Malus Ecologique TTC … 1.356,00 » (⚠️ exiger le format montant `,dd`
+    //    percevoir de X€ » ; Ayvens « Malus Ecologique TTC … 1.200,00 » (⚠️ exiger le format montant `,dd`
     //    pour ne pas ramasser un renvoi de note « (2) ») ; puis repli générique avec décimales.
     m = /malus[^\d]{0,40}?percevoir\s*de\s*(\d[\d\s.  ]*(?:,\d+)?)\s*€/i.exec(text)
       || /malus[^\n]*?ttc[^\n]*?(\d[\d\s.  ]*,\d{2})/i.exec(text)
@@ -4516,28 +4482,19 @@
     }
     return text;
   }
-  // ⚠️ CONFIG IDENTIQUE POUR TOUTES LES SOCIÉTÉS : aucun contrat n'est codé en dur. Chaque société
-  // (PXP incluse) démarre avec une liste VIDE ; les vrais contrats vivent dans Supabase
-  // (localeaseContrats, isolé par société) et se saisissent dans l'app. Un nouvel import ne récupère
-  // donc jamais de données d'une autre société.
-  function getLocalease(){
-    const s = FP.settings.get();
-    let changed = false;
-    // La liste enregistrée FAIT AUTORITÉ (pas de réinjection → pas de doublons). Base vide pour tous.
-    let list = Array.isArray(s.localeaseContrats) ? s.localeaseContrats : null;
-    if (list === null) {
-      list = [];
-      changed = true;
-    }
-    // Migration : un seul PDF (pdfUrl) -> liste de documents (docs[]) pour pouvoir en attacher plusieurs
-    list.forEach(c => { if (!Array.isArray(c.docs)) { c.docs = c.pdfUrl ? [{ url: c.pdfUrl, name: 'Contrat' }] : []; changed = true; } });
-    // ⚠️ ID STABLE par contrat : indispensable pour la fusion multi-appareils par id (mergeArr) —
-    // sinon localeaseContrats était écrasé EN BLOC à chaque enregistrement (même risque de perte que
-    // les congés). Avec un id, chaque contrat est ajouté/modifié/supprimé individuellement, sans perte.
-    list.forEach(c => { if (c && !c.id) { c.id = 'lld-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); changed = true; } });
-    if (changed) { s.localeaseContrats = list; FP.contratsLLD.sauver(s); }
-    return list;
+  // Contrats LLD de la société (table lease_contracts, projetée dans les réglages). Lecture pure : n'enregistre jamais rien.
+  function getLocalease(){ const l = FP.settings.get().localeaseContrats; return Array.isArray(l) ? l : []; }
+  function contratLLD(id){ return getLocalease().find(c => c && c.id === id); }
+  // Change UN contrat, désigné par son IDENTIFIANT (jamais sa position) et repris dans la liste du moment : elle a pu
+  // changer pendant une saisie, un envoi ou une lecture. Renvoie le contrat, ou null s'il n'existe plus.
+  function majContratLLD(id, changer){
+    const s = FP.settings.get(), c = (s.localeaseContrats || []).find(x => x && x.id === id);
+    if (!c) { FP.notifyError('Ce contrat n\'existe plus : il a été supprimé entre-temps.'); return null; }
+    changer(c); FP.contratsLLD.sauver(s); return c;
   }
+  // Documents d'un contrat (anciens contrats : un seul PDF, pdfUrl ; il reste égal au 1er document).
+  function docsLLD(c){ return Array.isArray(c.docs) ? c.docs : (c.pdfUrl ? [{ url: c.pdfUrl, name: 'Contrat' }] : []); }
+  function poserDocsLLD(c, docs){ c.docs = docs; c.pdfUrl = docs[0] ? docs[0].url : null; }
   function escC(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
   function addMonths(iso, n){ const d=new Date(iso); if(isNaN(d)) return null; d.setMonth(d.getMonth()+(+n||0)); return d; }
   function monthsBetween(aIso, bIso){ const d1=new Date(aIso), d2=new Date(bIso); if(isNaN(d1)||isNaN(d2)) return null; let m=(d2.getFullYear()-d1.getFullYear())*12+(d2.getMonth()-d1.getMonth()); if(d2.getDate()<d1.getDate()) m--; return m; }
@@ -4597,13 +4554,12 @@
     const matchLoueur = (c) => loueurFiltrePasse((c.loueur || '').toString().trim(), true);   // SOURCE UNIQUE d'interprétation (= tableau BPCE + export)
     const tit = $('loc-title'); if (tit) tit.textContent = (leasingLoueurFilter !== 'all' && leasingLoueurFilter !== LOCALEASE_VAL) ? ('Contrats saisis — ' + leasingLoueurFilter) : 'Leasing (LLD)';
     const desc = $('loc-desc'); if (desc) desc.textContent = 'Contrats de leasing — loyers mensuels, échéances et documents.';
-    // « Retrouver les PDF » : masqué hors PXP — il liste un dossier de stockage PARTAGÉ (isolation
-    // des données entre sociétés). Ce n'est pas un libellé de config, c'est une garde de sécurité.
-    { const rec = $('loc-recover-pdf'); if (rec) rec.style.display = ((((FP.activeSociete && FP.activeSociete()) || 'PXP') === 'PXP')) ? '' : 'none'; }
+    // « Retrouver les PDF » : propre à PXP (contrats déposés dans l'ancien dossier commun, avant le rangement par société).
+    { const rec = $('loc-recover-pdf'); if (rec) rec.style.display = FP.activeSociete() === 'PXP' ? '' : 'none'; }
     const list = getLocalease();
     const tbody = $('tbody-leasing'); if (!tbody) return { nb: 0, mens: 0, eng: 0, nbAvecLoyer: 0 };
-    // On garde l'INDEX d'origine (les actions data-loc-* pointent dessus) tout en filtrant par loueur.
-    const matched = list.map((c, i) => ({ c, i })).filter(x => matchLoueur(x.c));
+    // i = identifiant du contrat : c'est lui que portent les boutons data-loc-*.
+    const matched = list.filter(matchLoueur).map(c => ({ c, i: escC(c.id) }));
     // ⚠️ SOURCE UNIQUE des KPIs section = MÊME calcul que le loyer affiché sur la ligne (loyerCourant)
     // ET que la carte du haut (locMens) : loyer d'offre + avenant courant + override facture (par immat),
     // et un contrat TERMINÉ ne compte plus de loyer mensuel. Avant, le total additionnait le loyerTTC
@@ -4699,11 +4655,11 @@
         ? FP.leasingTotalVerse({ debut: effDebut, dureeMois: durEff || c.dureeMois, loyer: _baseLoyer, avenants: c.avenants })
         : null;
       const totalVerseEst = debutSource === 'mec' || debutSource === 'histo';   // date de début déduite (pas saisie) → total estimé
-      const docs = Array.isArray(c.docs) ? c.docs : (c.pdfUrl ? [{ url: c.pdfUrl, name: 'Contrat' }] : []);
-      const docsHtml = docs.map((d, di) => `<div class="flex items-center gap-1" style="margin-bottom:2px;max-width:170px">
+      const docs = docsLLD(c);
+      const docsHtml = docs.map(d => `<div class="flex items-center gap-1" style="margin-bottom:2px;max-width:170px">
           <a href="${escC((window.FP && FP.safeUrl) ? FP.safeUrl(d.url) : d.url)}" target="_blank" rel="noopener" class="hover:underline" style="color:var(--fp-accent);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escC(d.name || 'Document')}"><i data-lucide="file-text" class="w-3 h-3 inline"></i> ${escC(cleanContratDocName(d.name))}</a>
-          <button type="button" data-loc-doc-assur="${i}:${di}" class="text-slate-300 hover:text-teal-600 flex-shrink-0" title="Déplacer vers l'Assurance de la fiche véhicule (mémo assurance)" style="font-size:12px;line-height:1">🛡</button>
-          <button type="button" data-loc-doc-del="${i}:${di}" class="text-slate-300 hover:text-red-600 flex-shrink-0" title="Supprimer ce document" style="font-size:12px;line-height:1">✕</button>
+          <button type="button" data-loc-doc-assur="${i}" data-url="${escC(d.url)}" class="text-slate-300 hover:text-teal-600 flex-shrink-0" title="Déplacer vers l'Assurance de la fiche véhicule (mémo assurance)" style="font-size:12px;line-height:1">🛡</button>
+          <button type="button" data-loc-doc-del="${i}" data-url="${escC(d.url)}" class="text-slate-300 hover:text-red-600 flex-shrink-0" title="Supprimer ce document" style="font-size:12px;line-height:1">✕</button>
         </div>`).join('');
       // Bouton « Restitution » (comme BPCE) si la plaque du contrat est un véhicule de la flotte :
       // ouvre la même checklist 120/90/60/30 j (FP.leasingInfo gère aussi les contrats LLD).
@@ -4803,7 +4759,7 @@
   function renderLocalease(){ return renderLeasing(); }
 
   // ----- Ajouter UN contrat de leasing (LLD) : dépôt du contrat + lecture auto + total mis à jour -----
-  let _locAddDoc = null, _locAddScan = null, _locEditIdx = null;
+  let _locAddDoc = null, _locAddScan = null, _locEditId = null;
   // Enregistrement d'un contrat de leasing reçu PAR MAIL (À vérifier → Gmail) : on retient l'id du mail
   // pendant que l'utilisateur VÉRIFIE le formulaire prérempli ; le mail n'est marqué « traité » qu'au
   // moment de l'ENREGISTREMENT réel (saveLocAdd). Annuler / fermer sans enregistrer → le mail reste à vérifier.
@@ -4811,10 +4767,10 @@
   function markLeaseGmailTreated(){
     const id = _leaseGmailAvId; _leaseGmailAvId = null;
     if (!id) return;
-    try { if (window.FP && FP.supabase) FP.supabase.from('gmail_a_verifier').update({ statut: 'applique', traite_le: new Date().toISOString() }).eq('id', id).then(function(){}, function(){}); } catch (e) {}
+    FP.persist.update('gmail_a_verifier', id, { statut: 'applique', traite_le: new Date().toISOString() });
   }
   function openLocAddModal(){
-    _locAddDoc = null; _locAddScan = null; _locEditIdx = null;
+    _locAddDoc = null; _locAddScan = null; _locEditId = null;
     { const t = $('locadd-title'); if (t) t.textContent = 'Ajouter un contrat de leasing'; }
     { const b = $('locadd-save'); if (b) b.textContent = 'Ajouter'; }
     const sel = $('locadd-veh');
@@ -4840,12 +4796,12 @@
     const m = $('locadd-modal'); m.classList.remove('hidden'); m.classList.add('flex');
     if (window.lucide) lucide.createIcons();
   }
-  function closeLocAddModal(){ const m = $('locadd-modal'); m.classList.add('hidden'); m.classList.remove('flex'); _locAddDoc = null; _locAddScan = null; _locEditIdx = null; _leaseGmailAvId = null; }
+  function closeLocAddModal(){ const m = $('locadd-modal'); m.classList.add('hidden'); m.classList.remove('flex'); _locAddDoc = null; _locAddScan = null; _locEditId = null; _leaseGmailAvId = null; }
   // Édition d'un contrat existant : on réutilise la MÊME fenêtre (forfait km, durée, loyer, dates…).
-  function openLocEditModal(i){
-    const list = getLocalease(); const c = list[i]; if (!c) return;
+  function openLocEditModal(id){
+    const c = contratLLD(id); if (!c) return;
     openLocAddModal();                 // construit les listes déroulantes + réinitialise
-    _locEditIdx = i;
+    _locEditId = id;
     { const t = $('locadd-title'); if (t) t.textContent = 'Modifier le contrat de leasing'; }
     { const b = $('locadd-save'); if (b) b.textContent = 'Enregistrer'; }
     const lsel = $('locadd-loueur'); if (lsel) { const want = (c.loueur || '').toString().trim() || LOCALEASE_VAL; if ([...lsel.options].some(o => o.value === want)) lsel.value = want; }
@@ -4952,13 +4908,11 @@
       const immat = ((rec && rec.immat) || '').trim();
       if (!immat) return false;
       if ((data.vehicules || []).some(x => normPlaque(x.immat) === normPlaque(immat))) return false; // déjà dans la flotte
-      let maxN = 0; (data.vehicules || []).forEach(x => { const m = String(x.id || '').match(/(\d+)/); if (m) { const n = +m[1]; if (n > maxN) maxN = n; } });
-      const id = 'V-' + String(maxN + 1).padStart(3, '0');
       const loueur = ((rec.loueur || '').toString().trim()) || (FP.societeProfil && FP.societeProfil().loueurNom) || '';
-      const veh = { id, immat, marque: rec.marque || '', modele: rec.modele || '', categorie: '', carburant: '', km: (rec.kmActuel != null ? rec.kmActuel : 0), statut: 'actif', proprietaire: loueur, chauffeur: rec.conducteur || '', groupes: ['non-classe'] };
+      const veh = { id: FP.nouvelId('V'), immat, marque: rec.marque || '', modele: rec.modele || '', categorie: '', carburant: '', km: (rec.kmActuel != null ? rec.kmActuel : 0), statut: 'actif', proprietaire: loueur, chauffeur: rec.conducteur || '', groupes: ['non-classe'] };
       if (rec.co2 != null) veh.co2 = rec.co2;
       data.vehicules.push(veh);
-      try { if (FP.persist && FP.persist.insert) FP.persist.insert('vehicules', veh); else if (FP.db && FP.db.insert) FP.db.insert('vehicules', veh); } catch (e) { console.warn('[autoCreateVeh persist]', e); }
+      FP.persist.insert('vehicules', veh);
       try { rebuildLeasingData(); } catch (e) {}
       return true;
     } catch (e) { console.warn('[autoCreateVehFromContrat]', e); return false; }
@@ -4979,9 +4933,8 @@
     if (finV && debutV) { const mb = monthsBetween(debutV, finV); if (mb && mb > 0) dureeV = mb; }             // début + fin → durée
     else if (finV && !debutV && dureeV) { const d = addMonths(finV, -dureeV); if (d) debutV = d.toISOString().slice(0, 10); } // fin + durée → on déduit le DÉBUT
     // --- Mode ÉDITION : on met à jour le contrat existant (on préserve docs, km actuel, avenants…) ---
-    if (_locEditIdx != null) {
-      const s = FP.settings.get(); const list = getLocalease(); const c = list[_locEditIdx];
-      if (c) {
+    if (_locEditId) {
+      const fait = majContratLLD(_locEditId, (c) => {
         c.conducteur = ($('locadd-cond').value || '').trim();
         if (immat) c.immat = immat;                       // ne pas effacer la plaque si le champ est vide
         c.marque = marque; c.modele = modele;
@@ -4996,16 +4949,15 @@
         { const ks = locNum($('locadd-kmsupp').value); if (ks != null && ks > 0) c.kmSupp = ks; else delete c.kmSupp; }
         { const tl = parseInt($('locadd-tol').value, 10); if (Number.isFinite(tl) && tl > 0) c.kmTolerance = tl; else delete c.kmTolerance; }
         { const avs = collectLocAvenants(); if (avs.length) c.avenants = avs; else delete c.avenants; }
-        if (_locAddDoc) { if (!Array.isArray(c.docs)) c.docs = []; c.docs.push({ url: _locAddDoc.url, name: _locAddDoc.name }); c.pdfUrl = c.docs[0].url; }
-        s.localeaseContrats = list; FP.contratsLLD.sauver(s);
-        var createdE = autoCreateVehFromContrat(c);   // crée le véhicule si la plaque vient d'être ajoutée
-      }
+        if (_locAddDoc) poserDocsLLD(c, docsLLD(c).concat({ url: _locAddDoc.url, name: _locAddDoc.name }));
+      });
+      if (!fait) return;
+      const createdE = autoCreateVehFromContrat(fait);   // crée le véhicule si la plaque vient d'être ajoutée
       markLeaseGmailTreated(); closeLocAddModal(); renderLocalease(); renderKPIs();
       if (FP.toast) FP.toast(createdE ? '✓ Contrat modifié · véhicule ajouté à la flotte' : '✓ Contrat modifié — coûts mis à jour');
       return;
     }
     const rec = {
-      id: 'lld-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), // id stable → fusion par id (anti-perte multi-appareils)
       conducteur: ($('locadd-cond').value || '').trim(), immat: immat || '', marque, modele,
       loueur: (loueurSel === LOCALEASE_VAL) ? '' : loueurSel, // '' = « Leasing (LLD) » générique (sans loueur nommé)
       loyerTTC: loyer, dureeMois: dureeV, kmTotal: parseInt($('locadd-km').value, 10) || null,
@@ -5017,7 +4969,7 @@
     { const tl = parseInt($('locadd-tol').value, 10); if (Number.isFinite(tl) && tl > 0) rec.kmTolerance = tl; }
     { const avs = collectLocAvenants(); if (avs.length) rec.avenants = avs; }
     if (_locAddScan) { const c = locNum(_locAddScan.co2); if (c != null) rec.co2 = Math.round(c); const ml = locNum(_locAddScan.malus); if (ml != null && ml > 0) rec.malus = ml; }
-    const s = FP.settings.get(); const list = getLocalease(); list.push(rec); s.localeaseContrats = list; FP.contratsLLD.sauver(s);
+    const s = FP.settings.get(); s.localeaseContrats = getLocalease().concat(rec); FP.contratsLLD.sauver(s);
     const created = autoCreateVehFromContrat(rec);   // ANTI-DOUBLON : crée le véhicule s'il n'existe pas
     closeLocAddModal(); renderLocalease(); renderKPIs();
     if (FP.toast) FP.toast(created ? '✓ Contrat ajouté · véhicule créé dans la flotte' : '✓ Contrat de leasing ajouté — coûts mis à jour');
@@ -5048,56 +5000,54 @@
   if ($('locadd-file')) $('locadd-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) locAddFileSelected(f); });
   if ($('locadd-save')) $('locadd-save').addEventListener('click', saveLocAdd);
 
-  let _locUpIdx = null;
+  let _locUpId = null;
   const locAction = async (e)=>{
-    const list = getLocalease();
-    const save = () => { const s=FP.settings.get(); s.localeaseContrats=list; FP.contratsLLD.sauver(s); renderLocalease(); };
-    const ed=e.target.closest('[data-loc-edit]'); if(ed){ openLocEditModal(+ed.dataset.locEdit); return; }
+    const contrat = id => contratLLD(id) || {};
+    const changer = (id, fn) => { majContratLLD(id, fn); renderLocalease(); };
+    const ed=e.target.closest('[data-loc-edit]'); if(ed){ openLocEditModal(ed.dataset.locEdit); return; }
     // ➕ flotte : crée le VÉHICULE dans la liste Véhicules à partir du contrat leasing
     // (un véhicule en leasing n'était enregistré que comme contrat, pas dans la table vehicules).
     const tf=e.target.closest('[data-loc-tofleet]'); if(tf){
-      const i=+tf.dataset.locTofleet; const c=list[i]||{}; const immat=(c.immat||(typeof autoImmatLoc==='function'?autoImmatLoc(c):'')||'').trim();
+      const c=contrat(tf.dataset.locTofleet); const immat=(c.immat||(typeof autoImmatLoc==='function'?autoImmatLoc(c):'')||'').trim();
       if(!immat){ FP.notifyError('Ajoute d\'abord une plaque à ce contrat.'); return; }
       if((data.vehicules||[]).some(v=>normPlaque(v.immat)===normPlaque(immat))){ FP.notifyError('Ce véhicule est déjà dans la flotte.'); renderLocalease(); return; }
       if(!await FP.confirm(`Ajouter le véhicule « ${immat} »${c.marque||c.modele?` (${(c.marque||'')} ${(c.modele||'')})`.trim():''} à la liste des véhicules ?`)) return;
-      // id V-NNN suivant
-      let maxN=0; (data.vehicules||[]).forEach(v=>{ const m=String(v.id||'').match(/(\d+)/); if(m){ const n=+m[1]; if(n>maxN)maxN=n; } });
-      const id='V-'+String(maxN+1).padStart(3,'0');
       // Loueur du véhicule créé = celui du CONTRAT (donnée), sinon le loueur du profil société.
       // Aucun nom de loueur codé en dur : générique pour toutes les sociétés.
       const loueur=((c.loueur||'').toString().trim())||(FP.societeProfil&&FP.societeProfil().loueurNom)||'';
-      const veh={ id, immat, marque:c.marque||'', modele:c.modele||'', categorie:'', carburant:'', km:(c.kmActuel!=null?c.kmActuel:0), statut:'actif', proprietaire:loueur, groupes:['non-classe'] };
+      const veh={ id:FP.nouvelId('V'), immat, marque:c.marque||'', modele:c.modele||'', categorie:'', carburant:'', km:(c.kmActuel!=null?c.kmActuel:0), statut:'actif', proprietaire:loueur, groupes:['non-classe'] };
       if(c.co2!=null) veh.co2=c.co2;
       data.vehicules.push(veh);
-      try{ if(FP.persist&&FP.persist.insert) FP.persist.insert('vehicules', veh); else if(FP.db&&FP.db.insert) FP.db.insert('vehicules', veh); }catch(err){ console.error('[tofleet]',err); }
+      FP.persist.insert('vehicules', veh);
       rebuildLeasingData(); refreshAllContrats();
-      if(FP.toast)FP.toast(`✓ « ${immat} » ajouté à la flotte`); else alert(`Véhicule ${immat} ajouté à la liste Véhicules.`);
+      FP.toast(`✓ « ${immat} » ajouté à la flotte`);
       return;
     }
-    const up=e.target.closest('[data-loc-up]'); if(up){ _locUpIdx=+up.dataset.locUp; const inp=$('loc-upload-file'); inp.value=''; inp.click(); return; }
-    const db=e.target.closest('[data-loc-debut]'); if(db){ openLocEditModal(+db.dataset.locDebut); return; }
-    const fn=e.target.closest('[data-loc-fin]'); if(fn){ openLocEditModal(+fn.dataset.locFin); return; }
-    const km=e.target.closest('[data-loc-km]'); if(km){ const i=+km.dataset.locKm; const u=await FP.prompt('Kilométrage actuel du véhicule :', list[i].kmActuel!=null?list[i].kmActuel:''); if(u==null)return; const n=parseInt(String(u).replace(/\D/g,''),10); list[i].kmActuel=Number.isFinite(n)?n:null; save(); return; }
-    const ks=e.target.closest('[data-loc-kmsupp]'); if(ks){ const i=+ks.dataset.locKmsupp; const u=await FP.prompt('Coût du km supplémentaire (€/km) — ex. 0,099 :', list[i].kmSupp!=null?String(list[i].kmSupp).replace('.',','):''); if(u==null)return; const n=parseFloat(String(u).replace(/[\s€]/g,'').replace(',','.')); list[i].kmSupp=Number.isFinite(n)&&n>0?n:null; save(); return; }
-    const im=e.target.closest('[data-loc-immat]'); if(im){ const i=+im.dataset.locImmat; const u=await FP.prompt('Immatriculation du véhicule :', list[i].immat||''); if(u==null)return; const plaque=u.trim().toUpperCase()||null; list[i].immat=plaque;
-      // Auto-affectation du conducteur depuis la fiche véhicule (si la plaque correspond et que le contrat n'a pas encore de conducteur).
-      if(plaque){ const v=(data.vehicules||[]).find(x=>FP.normImmat(x.immat)===FP.normImmat(plaque)); if(v && v.chauffeur && v.chauffeur!=='—' && !String(list[i].conducteur||'').trim()){ list[i].conducteur=v.chauffeur; } }
-      save(); return; }
-    const cd=e.target.closest('[data-loc-cond]'); if(cd){ const i=+cd.dataset.locCond; const td=cd.closest('td'); if(!td) return;
+    const up=e.target.closest('[data-loc-up]'); if(up){ _locUpId=up.dataset.locUp; const inp=$('loc-upload-file'); inp.value=''; inp.click(); return; }
+    const db=e.target.closest('[data-loc-debut]'); if(db){ openLocEditModal(db.dataset.locDebut); return; }
+    const fn=e.target.closest('[data-loc-fin]'); if(fn){ openLocEditModal(fn.dataset.locFin); return; }
+    const km=e.target.closest('[data-loc-km]'); if(km){ const id=km.dataset.locKm, v0=contrat(id).kmActuel; const u=await FP.prompt('Kilométrage actuel du véhicule :', v0!=null?v0:''); if(u==null)return; const n=parseInt(String(u).replace(/\D/g,''),10); changer(id, c=>{ c.kmActuel=Number.isFinite(n)?n:null; }); return; }
+    const ks=e.target.closest('[data-loc-kmsupp]'); if(ks){ const id=ks.dataset.locKmsupp, v0=contrat(id).kmSupp; const u=await FP.prompt('Coût du km supplémentaire (€/km) — ex. 0,099 :', v0!=null?String(v0).replace('.',','):''); if(u==null)return; const n=parseFloat(String(u).replace(/[\s€]/g,'').replace(',','.')); changer(id, c=>{ c.kmSupp=Number.isFinite(n)&&n>0?n:null; }); return; }
+    const im=e.target.closest('[data-loc-immat]'); if(im){ const id=im.dataset.locImmat; const u=await FP.prompt('Immatriculation du véhicule :', contrat(id).immat||''); if(u==null)return; const plaque=u.trim().toUpperCase()||null;
+      changer(id, c=>{ c.immat=plaque;
+        // Auto-affectation du conducteur depuis la fiche véhicule (si la plaque correspond et que le contrat n'a pas encore de conducteur).
+        if(plaque){ const v=(data.vehicules||[]).find(x=>FP.normImmat(x.immat)===FP.normImmat(plaque)); if(v && v.chauffeur && v.chauffeur!=='—' && !String(c.conducteur||'').trim()) c.conducteur=v.chauffeur; } });
+      return; }
+    const cd=e.target.closest('[data-loc-cond]'); if(cd){ const id=cd.dataset.locCond, c0=contrat(id); const td=cd.closest('td'); if(!td) return;
       // ⚠️ SOURCE UNIQUE : si le contrat est lié à un véhicule de la flotte, éditer le conducteur ICI écrit le
       // CHAUFFEUR du VÉHICULE (via setVehChauffeur → UPDATE + historique d'affectation, comme la fiche et les
       // lignes BPCE) et PAS le champ figé du contrat (qui « restait » à Dépôt après un changement sur la fiche).
       // Hors flotte (pas de véhicule lié) : on édite le champ conducteur du contrat.
-      const _plq = list[i].immat || (typeof autoImmatLoc==='function'?autoImmatLoc(list[i]):'') || '';
+      const _plq = c0.immat || autoImmatLoc(c0) || '';
       const _lv = _plq ? (data.vehicules||[]).find(x=>FP.normImmat(x.immat)===FP.normImmat(_plq)) : null;
       // Démarrer VIDE si le conducteur actuel est un EMPLACEMENT (Dépôt/Siège/Navette) → on saisit une PERSONNE
       // (ne pas repartir de « Dépôt », qui re-validé par un clic ailleurs re-remettait le véhicule au dépôt).
-      const _curBrut = _lv ? (_lv.chauffeur||'') : (list[i].conducteur||'');
+      const _curBrut = _lv ? (_lv.chauffeur||'') : (c0.conducteur||'');
       const _curVal = (_curBrut && _curBrut!=='—' && !(FP.estEmplacement && FP.estEmplacement(_curBrut))) ? _curBrut : '';
       let _done=false;
       const _commit=(name)=>{ if(_done) return; _done=true; const val=(name||'').trim();
         if(_lv){ try{ if(typeof setVehChauffeur==='function') setVehChauffeur(_plq, val); }catch(e){ console.warn('[loc-cond veh]',e); } refreshAllContrats(); }
-        else { list[i].conducteur=val||null; save(); } };
+        else changer(id, c=>{ c.conducteur=val||null; }); };
       const _cancel=()=>{ if(_done) return; _done=true; refreshAllContrats(); };
       td.innerHTML=`<input class="field-input" style="font-size:.9rem;padding:.4rem .6rem;width:100%;min-width:150px;border:1px solid var(--fp-accent);border-radius:.5rem" id="loc-cond-edit" autocomplete="off" placeholder="Rechercher ou créer…" value="${escC(_curVal)}">`;
       const inp=document.getElementById('loc-cond-edit'); if(!inp) return; inp.focus(); inp.select();
@@ -5105,18 +5055,21 @@
       // ⚠️ Blur SÛR : écrire seulement si valeur NON VIDE ; champ vide = annuler (pas de désaffectation accidentelle).
       inp.addEventListener('blur',()=>setTimeout(()=>{ if(document.getElementById('loc-cond-edit')!==inp) return; const val=inp.value.trim(); if(val) _commit(val); else _cancel(); },200));
       return; }
-    const da=e.target.closest('[data-loc-doc-assur]'); if(da){ const [i,di]=da.dataset.locDocAssur.split(':').map(Number); const c=list[i]||{}; const immat=String(c.immat||(typeof autoImmatLoc==='function'?autoImmatLoc(c):'')||'').toUpperCase(); const doc=(c.docs||[])[di]; if(!doc) return;
+    const da=e.target.closest('[data-loc-doc-assur]'); if(da){ const id=da.dataset.locDocAssur, c=contrat(id); const immat=String(c.immat||autoImmatLoc(c)||'').toUpperCase(); const doc=docsLLD(c).find(d=>d.url===da.dataset.url); if(!doc) return;
       if(!immat){ FP.notifyError('Lie d\'abord la plaque du contrat (colonne Immatriculation) pour savoir sur quel véhicule ranger le mémo assurance.'); return; }
       const v=(data.vehicules||[]).find(x=>FP.normImmat(x.immat)===FP.normImmat(immat)); if(!v){ FP.notifyError('Aucun véhicule de la flotte avec la plaque '+immat+'.'); return; }
       if(!await FP.confirm(`Déplacer « ${doc.name||'Document'} » vers l'Assurance de la fiche véhicule ${immat} ?`)) return;
       const newDoc={ id:'D'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36), vehiculeId:v.id, type:'assurance', label:(doc.name&&/assur/i.test(doc.name))?doc.name:'Mémo assurance', url:doc.url, driveId:null };
-      try{ if(FP.persist&&FP.persist.insert) FP.persist.insert('documents', newDoc); }catch(err){ console.warn('[move assur]',err); }
-      c.docs.splice(di,1); c.pdfUrl=c.docs[0]?c.docs[0].url:null; save();
-      if(FP.toast)FP.toast(`Mémo assurance déplacé vers ${immat} ✓`); else alert(`Déplacé vers l'assurance du véhicule ${immat}.`);
+      if((await FP.persist.insert('documents', newDoc))===false) return;      // refusé par la base (déjà signalé) : le document reste sur le contrat
+      changer(id, x=>poserDocsLLD(x, docsLLD(x).filter(d=>d.url!==doc.url)));
+      FP.toast(`Mémo assurance déplacé vers ${immat} ✓`);
       return; }
     const rs=e.target.closest('[data-loc-restit]'); if(rs){ if(typeof openRestit==='function') openRestit(rs.dataset.locRestit); return; }
-    const dd=e.target.closest('[data-loc-doc-del]'); if(dd){ const [i,di]=dd.dataset.locDocDel.split(':').map(Number); if(Array.isArray(list[i].docs)){ list[i].docs.splice(di,1); list[i].pdfUrl=list[i].docs[0]?list[i].docs[0].url:null; save(); } return; }
-    const del=e.target.closest('[data-loc-del]'); if(del){ const i=+del.dataset.locDel; const c=list[i]||{}; const immat=c.immat||(typeof autoImmatLoc==='function'?autoImmatLoc(c):''); if(!await FP.confirm(`Supprimer ce contrat Localease${c.conducteur?' de '+c.conducteur:''}${immat?' ('+immat+')':''} ?`)) return; try{ if(FP.trash) FP.trash.add('leasing', c); }catch(_){} list.splice(i,1); save(); if(immat && (data.vehicules||[]).some(x=>FP.normImmat(x.immat)===FP.normImmat(immat))){ if(await FP.confirm(`Supprimer AUSSI le véhicule « ${immat} » de TOUTE la flotte ?\n\n⚠️ Irréversible (leasing, assurance, liste véhicules…).`)){ if(deleteVehiculeFlotte(immat)) refreshAllContrats(); } } if(FP.toast)FP.toast('Contrat supprimé'); return; }
+    const dd=e.target.closest('[data-loc-doc-del]'); if(dd){ changer(dd.dataset.locDocDel, c=>poserDocsLLD(c, docsLLD(c).filter(d=>d.url!==dd.dataset.url))); return; }
+    const del=e.target.closest('[data-loc-del]'); if(del){ const id=del.dataset.locDel, c=contrat(id); const immat=c.immat||autoImmatLoc(c); if(!await FP.confirm(`Supprimer ce contrat de leasing${c.conducteur?' de '+c.conducteur:''}${immat?' ('+immat+')':''} ?`)) return;
+      if(contratLLD(id)) FP.trash.add('leasing', contratLLD(id));
+      const s=FP.settings.get(); s.localeaseContrats=getLocalease().filter(x=>x&&x.id!==id); FP.contratsLLD.sauver(s); renderLocalease();
+      if(immat && (data.vehicules||[]).some(x=>FP.normImmat(x.immat)===FP.normImmat(immat))){ if(await FP.confirm(`Supprimer AUSSI le véhicule « ${immat} » de TOUTE la flotte ?\n\n⚠️ Irréversible (leasing, assurance, liste véhicules…).`)){ if(deleteVehiculeFlotte(immat)) refreshAllContrats(); } } if(FP.toast)FP.toast('Contrat supprimé'); return; }
   };
   // Mêmes actions en vue Tableau ET en vue Cartes.
   // ⚠️ FUSION : les contrats LLD sont désormais dans la même table (tbody-leasing / ls-cards). On y
@@ -5126,18 +5079,16 @@
   // Téléversement du PDF du contrat vers Supabase (bucket scans, comme les cartes grises)
   $('loc-upload-file').addEventListener('change', async (e)=>{
     const file = e.target.files && e.target.files[0]; e.target.value='';
-    if (!file || _locUpIdx==null) return;
-    const i = _locUpIdx; _locUpIdx=null;
+    const id = _locUpId; _locUpId = null;
+    if (!file || !id) return;
     if (!FP.uploadScan){ alert('Stockage indisponible — recharge la page (Ctrl+Maj+R).'); return; }
     try {
       const url = await FP.uploadScan(file, 'contrats-leasing');
       if (!url) throw new Error('upload vide');
-      const list = getLocalease(); const s = FP.settings.get(); s.localeaseContrats = list;
-      if (!Array.isArray(list[i].docs)) list[i].docs = list[i].pdfUrl ? [{ url: list[i].pdfUrl, name: 'Contrat' }] : [];
-      list[i].docs.push({ url, name: (file.name || 'Document').replace(/\.[a-z0-9]+$/i, '') });
-      list[i].pdfUrl = list[i].docs[0].url; // compat : 1er doc = principal
-      const premier = list[i].docs.length === 1;
-      FP.contratsLLD.sauver(s); renderLocalease();
+      const fait = majContratLLD(id, c => poserDocsLLD(c, docsLLD(c).concat({ url, name: (file.name || 'Document').replace(/\.[a-z0-9]+$/i, '') })));
+      if (!fait) return;
+      const premier = fait.docs.length === 1;
+      renderLocalease();
       // Lecture automatique UNIQUEMENT pour le 1er document (le contrat) — pas pour les courriers ajoutés ensuite
       if (premier && FP.scanIA) {
         if (FP.toast) FP.toast('📄 Lecture du contrat en cours…');
@@ -5145,14 +5096,16 @@
           const fields = await FP.scanIA(file, 'leasing', LOCALEASE_PROMPT);
           if (fields) {
             const num = v => { if (v == null) return null; const n = parseFloat(String(v).replace(/[\s ]/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
-            const c = list[i]; let maj = [];
-            if (num(fields.loyerTTC) != null) { c.loyerTTC = num(fields.loyerTTC); maj.push('loyer'); }
-            if (num(fields.dureeMois) != null) { c.dureeMois = Math.round(num(fields.dureeMois)); maj.push('durée'); }
-            if (num(fields.kmTotal) != null) { c.kmTotal = Math.round(num(fields.kmTotal)); maj.push('km'); }
-            if (num(fields.co2) != null) { c.co2 = Math.round(num(fields.co2)); maj.push('CO2'); }
-            if (num(fields.malus) != null) { c.malus = num(fields.malus); }
-            if (fields.offre) { c.offre = String(fields.offre).trim(); }
-            const s2 = FP.settings.get(); s2.localeaseContrats = list; FP.contratsLLD.sauver(s2); renderLocalease();
+            const maj = [];
+            majContratLLD(id, (c) => {
+              if (num(fields.loyerTTC) != null) { c.loyerTTC = num(fields.loyerTTC); maj.push('loyer'); }
+              if (num(fields.dureeMois) != null) { c.dureeMois = Math.round(num(fields.dureeMois)); maj.push('durée'); }
+              if (num(fields.kmTotal) != null) { c.kmTotal = Math.round(num(fields.kmTotal)); maj.push('km'); }
+              if (num(fields.co2) != null) { c.co2 = Math.round(num(fields.co2)); maj.push('CO2'); }
+              if (num(fields.malus) != null) { c.malus = num(fields.malus); }
+              if (fields.offre) { c.offre = String(fields.offre).trim(); }
+            });
+            renderLocalease();
             if (FP.toast) FP.toast(maj.length ? ('✓ Contrat lu : ' + maj.join(', ') + ' mis à jour') : '✓ Contrat enregistré (rien à mettre à jour)');
           } else if (FP.toast) { FP.toast('✓ Contrat enregistré (lecture auto indisponible)'); }
         } catch (e2) { console.warn('[localease scan]', e2); }
@@ -5169,15 +5122,10 @@
   function recoverHiddenSet() { try { const h = FP.settings.get().recoverHidden; return new Set(Array.isArray(h) ? h : []); } catch (e) { return new Set(); } }
   async function listContratPdfs() {
     try {
-      // ⚠️ ISOLATION : le stockage n'est pas encore cloisonné par société → lister le dossier partagé
-      // exposerait les PDF de TOUTES les sociétés. Tant que le cloisonnement storage n'est pas en place,
-      // on réserve cette récupération de PDF orphelins au CEO (qui voit déjà tout). Un compte client ne
-      // liste donc jamais les fichiers d'un autre client.
-      if (!(window.FP && FP.isCEO && FP.isCEO())) return [];
-      // Deux emplacements : l'ancien dossier partagé (fichiers d'avant le 17/10/2026, tous PXP) et le
-      // dossier de la société active (cloisonnement storage, cf. FP.storageDossierSociete).
+      // L'ancien dossier commun ne contient que des contrats PXP : jamais listé dans une autre société. Réservé au CEO.
+      if (FP.activeSociete() !== 'PXP' || !FP.isCEO()) return [];
       const bucket = FP.supabase.storage.from(FP.SCAN_BUCKET || 'scans');
-      const dossiers = ['contrats-leasing', (FP.storageDossierSociete ? FP.storageDossierSociete() : 'societes/pxp') + '/contrats-leasing'];
+      const dossiers = ['contrats-leasing', FP.storageDossierSociete() + '/contrats-leasing'];
       const hidden = recoverHiddenSet();
       const out = [];
       for (const dir of dossiers) {
@@ -5198,10 +5146,10 @@
   function recoverTargets() {
     const targets = [];
     const seen = new Set();
-    getLocalease().forEach((c, i) => {
+    getLocalease().forEach(c => {
       const immat = c.immat || (typeof autoImmatLoc === 'function' ? autoImmatLoc(c) : '') || '';
       if (immat) seen.add(FP.normImmat(immat));
-      targets.push({ key: 'lld:' + i, label: ((c.conducteur || '?') + ' — ' + (immat || '?') + ' — ' + ((c.marque || '') + ' ' + (c.modele || '')).trim()).trim() });
+      targets.push({ key: 'lld:' + c.id, label: ((c.conducteur || '?') + ' — ' + (immat || '?') + ' — ' + ((c.marque || '') + ' ' + (c.modele || '')).trim()).trim() });
     });
     try {
       [...(leasingImmats || [])].forEach(immat => {
@@ -5218,9 +5166,13 @@
   // Carte des PDF déjà reliés (contrat LLD c.docs OU véhicule BPCE app_settings.leasingDocs) → « Détacher ».
   function linkedDocMap() {
     const map = {};
-    getLocalease().forEach((c, ci) => { (Array.isArray(c.docs) ? c.docs : []).forEach(d => { if (d && d.url) map[d.url] = { type: 'lld', ci: ci, label: ((c.conducteur || '?') + ' ' + (c.immat || '')).trim() }; }); });
+    getLocalease().forEach(c => { docsLLD(c).forEach(d => { if (d && d.url) map[d.url] = { type: 'lld', id: c.id, label: ((c.conducteur || '?') + ' ' + (c.immat || '')).trim() }; }); });
     try { const ld = FP.settings.get().leasingDocs || {}; Object.keys(ld).forEach(immat => { (Array.isArray(ld[immat]) ? ld[immat] : []).forEach(d => { if (d && d.url) map[d.url] = { type: 'bpce', immat: immat, label: immat }; }); }); } catch (e) {}
     return map;
+  }
+  function detacherPdf(lk, url) {
+    if (lk.type === 'lld') majContratLLD(lk.id, c => poserDocsLLD(c, docsLLD(c).filter(d => d.url !== url)));
+    else setBpceDocs(lk.immat, bpceDocs(lk.immat).filter(d => d.url !== url));
   }
   // Applique les champs lus par l'IA à la cible — UNIQUEMENT les champs encore vides (on ne clobber
   // jamais une valeur déjà saisie). LLD → l'objet contrat ; BPCE → override leasing (FP.saveLeasingOverride).
@@ -5229,17 +5181,17 @@
     const filled = [];
     const num = v => (v != null && v !== '' && !isNaN(Number(v))) ? Number(v) : null;
     if (lk.type === 'lld') {
-      const list = getLocalease(); const c = list[lk.ci]; if (!c) return [];
-      const setIf = (key, val, lbl) => { if (val != null && (c[key] == null || c[key] === '')) { c[key] = val; filled.push(lbl); } };
-      setIf('loyerTTC', num(f.loyerTTC), 'loyer');
-      setIf('dureeMois', num(f.dureeMois), 'durée');
-      setIf('kmTotal', num(f.kmTotal), 'forfait km');
-      setIf('co2', num(f.co2), 'CO₂');
-      setIf('malus', num(f.malus), 'malus');
-      setIf('kmSupp', num(f.kmSupp), 'km sup.');
-      setIf('kmTolerance', num(f.kmTolerance), 'tolérance km');
-      if (f.offre && !(String(c.offre || '')).trim()) { c.offre = String(f.offre); filled.push('offre'); }
-      if (filled.length) { const s = FP.settings.get(); s.localeaseContrats = list; FP.contratsLLD.sauver(s); }
+      majContratLLD(lk.id, (c) => {
+        const setIf = (key, val, lbl) => { if (val != null && (c[key] == null || c[key] === '')) { c[key] = val; filled.push(lbl); } };
+        setIf('loyerTTC', num(f.loyerTTC), 'loyer');
+        setIf('dureeMois', num(f.dureeMois), 'durée');
+        setIf('kmTotal', num(f.kmTotal), 'forfait km');
+        setIf('co2', num(f.co2), 'CO₂');
+        setIf('malus', num(f.malus), 'malus');
+        setIf('kmSupp', num(f.kmSupp), 'km sup.');
+        setIf('kmTolerance', num(f.kmTolerance), 'tolérance km');
+        if (f.offre && !(String(c.offre || '')).trim()) { c.offre = String(f.offre); filled.push('offre'); }
+      });
     } else if (lk.type === 'bpce') {
       const immat = lk.immat;
       const cur = (FP.leasingOverride ? FP.leasingOverride(immat) : {});   // lecture tolérante à la plaque
@@ -5264,7 +5216,7 @@
     // la date de début que si le véhicule n'en a AUCUNE (ni saisie, ni mise en circulation).
     const miseEnCirc = (immat) => { try { const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(immat || '')); return (v && v.dateMiseEnCirculation) || ''; } catch (e) { return ''; } };
     if (lk.type === 'lld') {
-      const c = getLocalease()[lk.ci] || {};
+      const c = contratLLD(lk.id) || {};
       const immat = c.immat || (typeof autoImmatLoc === 'function' ? autoImmatLoc(c) : '') || '';
       if (!c.debut && !miseEnCirc(immat)) miss.push('date de début');
       if (!c.kmTotal) miss.push('forfait km');
@@ -5388,8 +5340,7 @@
       if (!(await FP.confirm('Retirer ce PDF de la liste ?' + warn + '\n\nJe tente de le supprimer définitivement du stockage ; si les droits ne le permettent pas, il sera simplement masqué de cette liste (mais conservé dans le stockage).'))) return;
       try {
         // 1) détacher d'abord si relié
-        if (lk && lk.type === 'lld') { const list = getLocalease(); const c = list[lk.ci]; if (c && Array.isArray(c.docs)) { c.docs = c.docs.filter(d => d.url !== f.url); c.pdfUrl = c.docs[0] ? c.docs[0].url : null; const s = FP.settings.get(); s.localeaseContrats = list; FP.contratsLLD.sauver(s); } }
-        else if (lk && lk.type === 'bpce') { setBpceDocs(lk.immat, bpceDocs(lk.immat).filter(d => d.url !== f.url)); }
+        if (lk) detacherPdf(lk, f.url);
         // 2) tenter la vraie suppression du fichier du stockage. On utilise le CHEMIN RÉEL du stockage
         //    (f.path) plutôt que de le déduire de l'URL (fragile si espaces/caractères spéciaux).
         const bucket = (FP.SCAN_BUCKET || 'scans');
@@ -5428,11 +5379,9 @@
       const row = b.closest('[data-rec]'); const sel = row && row.querySelector('[data-rec-sel]'); const key = sel ? sel.value : '';
       if (!key) { FP.notifyError('Choisis d\'abord le véhicule / contrat dans la liste.'); return; }
       if (key.slice(0, 4) === 'lld:') {
-        const ci = +key.slice(4); const list = getLocalease(); if (!list[ci]) return;
-        if (!Array.isArray(list[ci].docs)) list[ci].docs = list[ci].pdfUrl ? [{ url: list[ci].pdfUrl, name: 'Contrat' }] : [];
-        if (list[ci].docs.some(d => d.url === f.url)) { FP.notifyError('Ce PDF est déjà lié à ce contrat.'); return; }
-        list[ci].docs.push({ url: f.url, name: 'Contrat' }); list[ci].pdfUrl = list[ci].docs[0].url;
-        const s = FP.settings.get(); s.localeaseContrats = list; FP.contratsLLD.sauver(s);
+        const c0 = contratLLD(key.slice(4)); if (!c0) return;
+        if (docsLLD(c0).some(d => d.url === f.url)) { FP.notifyError('Ce PDF est déjà lié à ce contrat.'); return; }
+        majContratLLD(c0.id, c => poserDocsLLD(c, docsLLD(c).concat({ url: f.url, name: 'Contrat' })));
       } else if (key.slice(0, 5) === 'bpce:') {
         const immat = key.slice(5); const list = bpceDocs(immat).slice();
         if (list.some(d => d.url === f.url)) { FP.notifyError('Ce PDF est déjà lié à ce véhicule.'); return; }
@@ -5486,12 +5435,7 @@
       const f = files[+u.dataset.recUnlink]; if (!f) return;
       if (!(await FP.confirm('Détacher ce PDF de son contrat / véhicule ?'))) return;
       const lk = linkedDocMap()[f.url];
-      if (lk && lk.type === 'lld') {
-        const list = getLocalease(); const c = list[lk.ci];
-        if (c && Array.isArray(c.docs)) { c.docs = c.docs.filter(d => d.url !== f.url); c.pdfUrl = c.docs[0] ? c.docs[0].url : null; const s = FP.settings.get(); s.localeaseContrats = list; FP.contratsLLD.sauver(s); }
-      } else if (lk && lk.type === 'bpce') {
-        setBpceDocs(lk.immat, bpceDocs(lk.immat).filter(d => d.url !== f.url));
-      }
+      if (lk) detacherPdf(lk, f.url);
       renderLeasing(); renderRecoverPanel(files);
       if (FP.toast) FP.toast('PDF détaché');
       return;
@@ -5543,10 +5487,11 @@
   });
   if ($('assur-config-save')) $('assur-config-save').addEventListener('click', async () => {
     const rows = Array.from(document.querySelectorAll('#assureurs-rows [data-assureur-row]'));
-    const list = rows.map((r, i) => {
+    const list = rows.map((r) => {
       const g = sel => { const el = r.querySelector(sel); return el ? el.value.trim() : ''; };
+      if (!r.dataset.aid) r.dataset.aid = FP.nouvelId('a');       // gardé sur la ligne : un 2ᵉ « Enregistrer » ne la double pas
       return {
-        id: r.getAttribute('data-aid') || ('a' + (i + 1)),
+        id: r.dataset.aid,
         nom: g('[data-a-nom]'),
         police: g('[data-a-police]'),
         assistance: g('[data-a-assist]'),               // n° d'assistance 24/7 propre à cet assureur
@@ -5562,7 +5507,7 @@
       const okDup = await FP.confirm(`⚠️ N° de police en double : ${dupsPol.join(', ')}.\n\nDeux assureurs avec le MÊME n° de police est inhabituel (plusieurs polices DIFFÉRENTES pour un même assureur, elles, sont normales). Enregistrer quand même ?`);
       if (!okDup) return;
     }
-    const s = FP.settings.get();
+    const s = _assurReglages;
     s.assureurs = list;
     // Rétro-compat : le 1er assureur reste dans assuranceContrat (FP.assuranceLabel, export, titre).
     s.assuranceContrat = list.length ? { assureur: list[0].nom, police: list[0].police } : { assureur: '', police: '' };
@@ -5609,8 +5554,10 @@
     + `<input class="field-input" data-l-nom style="width:200px" placeholder="Nom du loueur (ex. Arval)" value="${String(nom || '').replace(/"/g, '&quot;')}" />`
     + `<input class="field-input" data-l-prop style="width:180px" placeholder="Étiquette propriétaire (ex. ARVAL)" value="${String(prop || '').replace(/"/g, '&quot;')}" />`
     + `<button type="button" class="btn btn-outline text-xs !px-2" data-l-del title="Retirer ce loueur"><i data-lucide="trash-2" class="w-4 h-4 text-red-600"></i></button></div>`;
+  let _loueursReglages = null;   // réglages à l'ouverture du formulaire (même règle que les assureurs)
   function renderLoueursRows() {
     const box = $('loueurs-rows'); if (!box) return;
+    _loueursReglages = FP.settings.get();
     const list = getLoueurs();
     box.innerHTML = (list.length ? list : [{ nom: '', prop: '' }]).map(l => loueurRowHTML(l.nom, l.prop)).join('');
     lucide.createIcons();
@@ -5643,7 +5590,7 @@
       if (p && !props.has(p.toLowerCase())) props.set(p.toLowerCase(), p);
     });
     if (!props.size) { FP.notifyError("Aucun « propriétaire » n'est renseigné sur tes véhicules → rien à reconstruire. Ajoute les loueurs à la main."); return; }
-    // ⚠️ Le champ « propriétaire » contient AUSSI les propriétaires (ex. TJMAX, PXP), pas seulement les
+    // ⚠️ Le champ « propriétaire » contient AUSSI les sociétés propriétaires, pas seulement les
     // loueurs. On ne peut donc PAS tout ajouter : on laisse l'utilisateur COCHER ses vrais loueurs.
     // Pré-cochage heuristique = noms qui « ressemblent » à un loueur (lease, LLD, Ayvens, Arval…).
     const RE_LOUEUR = /lease|leasing|lld|ayvens|arval|\bald\b|alphabet|leaseplan|temsys|diac|\blocation\b|bpce|athlon|leasys|financement/i;
@@ -5656,7 +5603,7 @@
     ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
     ov.innerHTML = `<div style="background:#fff;border-radius:14px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden">
         <div style="padding:16px 18px 8px"><div style="font-size:15px;font-weight:800;color:#0f1e3d">🪄 Choisis tes loueurs</div>
-          <div style="font-size:12.5px;color:#64748b;margin-top:3px">Coche uniquement les vrais loueurs de leasing (pas les propriétaires comme TJMAX). Les cases sont pré-cochées au mieux — ajuste si besoin.</div></div>
+          <div style="font-size:12.5px;color:#64748b;margin-top:3px">Coche uniquement les vrais loueurs de leasing (pas les sociétés propriétaires). Les cases sont pré-cochées au mieux — ajuste si besoin.</div></div>
         <div style="max-height:46vh;overflow:auto;padding:4px 18px">${rows}</div>
         <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;background:#f8fafc">
           <button type="button" data-lr-cancel class="btn btn-outline text-sm">Annuler</button>
@@ -5698,7 +5645,7 @@
       nom: (r.querySelector('[data-l-nom]') ? r.querySelector('[data-l-nom]').value : '').trim(),
       prop: (r.querySelector('[data-l-prop]') ? r.querySelector('[data-l-prop]').value : '').trim(),
     })).filter(l => l.nom || l.prop);
-    const s = FP.settings.get(); s.loueurs = list;
+    const s = _loueursReglages; s.loueurs = list;
     // ⚠️ La liste enregistrée fait AUTORITÉ : si l'ancien loueur « de repli » du profil
     // (proprietaireLeasing / loueurNom) n'y figure plus, on le retire du profil — sinon getLoueurs
     // le ré-injecte et un loueur qu'on vient de supprimer « revient » (cause des doublons impossibles
@@ -5714,7 +5661,6 @@
     rebuildLeasingData(); renderKPIs(); renderLeasing(); if (typeof renderLocalease === 'function') renderLocalease();
   });
 
-  // Rafraîchit quand Supabase a chargé (sinon on reste sur le cache data.js)
   // Import de l'état de parc (assurance)
   if ($('assur-import')) $('assur-import').addEventListener('click', () => { const inp = $('assur-import-file'); if (inp) { inp.value = ''; inp.click(); } });
   if ($('assur-import-file')) $('assur-import-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) importEtatParc(f); });
@@ -5782,8 +5728,8 @@
       const val = parseFloat(((inp && inp.value) || '').replace(/[^\d,.\-]/g, '').replace(',', '.'));
       if (!Number.isFinite(val) || val <= 0) { if (inp) inp.focus(); return; }
       const s = FP.settings.get(); s.assurancePrimes = (s.assurancePrimes && typeof s.assurancePrimes === 'object') ? s.assurancePrimes : {};
-      // ⚠️ Réutiliser la clé plaque DÉJÀ enregistrée (tout format) au lieu d'en créer une 2e (HL-724-CD vs
-      // HL724CD) → pas de prime en double. On ne change pas le format de la clé existante (règle 0-plaques).
+      // ⚠️ Réutiliser la clé plaque DÉJÀ enregistrée (tout format) au lieu d'en créer une 2e (ZZ-123-ZZ vs
+      // ZZ123ZZ) → pas de prime en double. On ne change pas le format de la clé existante (règle 0-plaques).
       const _k = normPlaque(immat); let _ek = immat; for (const key in s.assurancePrimes) { if (normPlaque(key) === _k) { _ek = key; break; } }
       s.assurancePrimes[_ek] = { ht: null, ttc: val }; FP.settings.save(s);
       renderAssurance(); renderKPIs();
@@ -5824,22 +5770,21 @@
   (function openLeaseFromGmail(){
     const avId = new URLSearchParams(location.search).get('gmaillease');
     if (!avId) return;
-    let info = null; try { info = JSON.parse(sessionStorage.getItem('fp_gmaillease') || 'null'); } catch (e) {}
+    let info = FP.mailTransmis('fp_gmaillease');
     const cleanUrl = () => { try { const u = new URL(location.href); u.searchParams.delete('gmaillease'); history.replaceState(null, '', u.pathname + (u.search || '')); } catch (e) {} };
     if (!info || info.avId !== avId || !info.messageId || !info.attachmentId || !info.plaque) { cleanUrl(); return; }
     try { sessionStorage.removeItem('fp_gmaillease'); } catch (e) {}
     const run = async () => {
       const busy = FP.scanBusy ? FP.scanBusy('du contrat de leasing', 'Lecture du loyer, de la durée et du forfait km') : (FP.busy ? FP.busy('Lecture du contrat de leasing…') : null);
       try {
-        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: info.societe } });
+        const r = await FP.supabase.functions.invoke('gmail-read', { body: { action: 'attachment', messageId: info.messageId, attachmentId: info.attachmentId, societe: FP.activeSociete() } });
         const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
         const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         const file = new File([bytes], info.filename || 'contrat-leasing.pdf', { type: d.mimeType || 'application/pdf' });
         if (busy && busy.done) busy.done('✓ Contrat récupéré');
         // Contrat EXISTANT pour cette plaque → édition (anti-doublon) ; sinon ajout, véhicule présélectionné.
-        const list = (typeof getLocalease === 'function') ? getLocalease() : [];
-        const idx = list.findIndex(c => c && c.immat && FP.immatEq && FP.immatEq(c.immat, info.plaque));
-        if (idx >= 0) { openLocEditModal(idx); }
+        const deja = getLocalease().find(c => c && c.immat && FP.immatEq(c.immat, info.plaque));
+        if (deja) openLocEditModal(deja.id);
         else {
           openLocAddModal();
           const vsel = $('locadd-veh');
@@ -5852,8 +5797,7 @@
       }
       cleanUrl();
     };
-    if (window.FP && FP.supabase && data && Array.isArray(data.vehicules)) run();
-    else document.addEventListener('fp:data-ready', run, { once: true });
+    FP.quandBaseLue(run);   // pas sur une copie locale : l'anti-doublon doit voir les contrats saisis ailleurs
   })();
 </script>
 
@@ -5903,7 +5847,7 @@
     assurance: {
       cols: 2,
       fields: [
-        { key: 'nom',      label: 'Assureur / offre',        type: 'text', ph: 'ex. AXA, Swisslife…' },
+        { key: 'nom',      label: 'Assureur / offre',        type: 'text', ph: 'ex. AXA, Allianz…' },
         { key: 'prime',    label: 'Prime annuelle TTC',      type: 'num',  unit: '€/an' },
         { key: 'nbveh',    label: 'Véhicules couverts',      type: 'num',  unit: 'véh.' },
         { key: 'franchise',label: 'Franchise dommages',      type: 'num',  unit: '€' },
@@ -5956,7 +5900,7 @@
       'Tu lis un DEVIS ou CONTRAT d\'ASSURANCE de flotte / automobile. Extrais les informations et',
       'réponds STRICTEMENT en JSON (aucun texte autour), au format :',
       '{',
-      '  "nom": "<nom de l\'assureur, ex. AXA, Swisslife, Allianz, Generali>",',
+      '  "nom": "<nom de l\'assureur, ex. AXA, Allianz, Generali>",',
       '  "prime": <prime annuelle TTC en euros, nombre ; si mensuelle, multiplie par 12>,',
       '  "nbveh": <nombre de véhicules couverts, 1 si non précisé>,',
       '  "franchise": <montant de la franchise dommages en euros, 0 si absente>,',

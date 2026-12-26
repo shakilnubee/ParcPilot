@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>Dashboard — Parc Pilot</title>
@@ -21,24 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261223i">
-<script>
-(function(){
-  // Si "Se souvenir de moi" décoché ET nouvelle session browser : on nettoie le token
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  // Bloque l'affichage si pas connecté
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; }
-})();
-</script>
+<link rel="stylesheet" href="assets/css/styles.css?v=20261226a">
 <style>
   .dash-widget { position: relative; margin-bottom: 1.5rem; }
   .dash-widget.dragging { opacity: .5; }
@@ -75,19 +115,6 @@
   }
   /* Titres de section renommables (clic pour éditer) */
   .dash-widget [data-edit-key]:hover { cursor: text; box-shadow: inset 0 -2px 0 0 var(--fp-accent); border-radius: 3px; }
-  /* Spinner du scan de document */
-  .cg-spin { display: inline-block; width: 26px; height: 26px; border: 3px solid var(--fp-accent, #F97316); border-right-color: transparent; border-radius: 50%; animation: cg-spin .7s linear infinite; }
-  @keyframes cg-spin { to { transform: rotate(360deg); } }
-  /* Menus déroulants du scanner : look « maison » (chevron custom, focus orange) */
-  #scan-modal select.field-input {
-    -webkit-appearance: none; -moz-appearance: none; appearance: none;
-    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    background-repeat: no-repeat; background-position: right 12px center; background-size: 15px;
-    padding-right: 38px; cursor: pointer; font-weight: 600; color: var(--fp-primary, #1E293B);
-    border-radius: 10px; line-height: 1.3;
-  }
-  #scan-modal select.field-input:hover { border-color: var(--fp-accent, #F97316); }
-  #scan-modal select.field-input:focus { outline: none; border-color: var(--fp-accent, #F97316); box-shadow: 0 0 0 3px rgba(249,115,22,.15); }
 
   /* === Icônes KPI en relief (3D) === */
   .kpi-ic {
@@ -226,15 +253,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -294,8 +321,8 @@
           </div>
         </div>
         <div class="flex items-center gap-2.5 flex-wrap justify-end">
-          <div class="relative" id="soc-switch">
-            <button id="soc-btn" class="btn btn-outline text-sm"><i data-lucide="building-2" class="w-4 h-4"></i> <span id="soc-current">PXP</span> <i data-lucide="chevron-down" class="w-4 h-4"></i></button>
+          <div class="relative" id="soc-switch" hidden>
+            <button id="soc-btn" class="btn btn-outline text-sm"><i data-lucide="building-2" class="w-4 h-4"></i> <span id="soc-current"></span> <i data-lucide="chevron-down" class="w-4 h-4"></i></button>
             <div id="soc-menu" class="hidden absolute right-0 mt-1 w-60 bg-white border border-slate-200 rounded-lg shadow-xl z-50 py-1 text-sm"></div>
           </div>
           <a href="pages/ecran.html" class="btn btn-outline text-sm dash-hd-hide" title="Affichage plein écran pour l'agence (TV)" onclick="event.preventDefault();var h=this.href;try{FP.warp&&FP.warp('Mode écran');}catch(_){}setTimeout(function(){location.href=h;},1200);"><i data-lucide="monitor" class="w-4 h-4"></i> Mode écran</a>
@@ -682,29 +709,11 @@
   </main>
 </div>
 
-<script src="assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
-<script src="assets/js/app.min.js?v=20261223i"></script>
+<script src="assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="assets/js/supabase-client.js?v=20261226a"></script>
+<script src="assets/js/app.min.js?v=20261226a"></script>
 <!-- Carte « Mails à vérifier » du Tableau de bord : SOURCE UNIQUE = module « À vérifier » (FP_AVERIFIER.loadPending). -->
-<script src="assets/js/gmail-a-verifier.js?v=20261223i"></script>
+<script src="assets/js/gmail-a-verifier.js?v=20261226a"></script>
 <!-- Upsell gestion déléguée : visible uniquement pour les ADMINS clients (ni CEO, ni gestionnaire, ni salarié), masquable -->
 <script>
 (function(){
@@ -734,7 +743,7 @@
   document.addEventListener('DOMContentLoaded', function(){ setTimeout(initUpsell, 500); });
 })();
 </script>
-<script src="assets/js/vendor/chart.umd.min.js?v=20261223i" defer></script>
+<script src="assets/js/vendor/chart.umd.min.js?v=20261226a" defer></script>
 <script>
   lucide.createIcons();
 
@@ -746,47 +755,29 @@
   const flotteActive = data.vehicules.filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)));   // parc possédé : exclut vendu/cédé/restitué/HS/archivé — MÊME règle que Statistiques/Budget/Contrats
   document.getElementById('kpi-vehicules').textContent = flotteActive.length;
 
-  // Nombre de conducteurs — conducteurs enregistrés (avec véhicule attribué)
-  // + conducteurs ajoutés manuellement sans véhicule attitré (table conducteurs, manuel=true).
-  const baseDriverKeys = FP.driverKeysFromData(data);
-  // Compte = conducteurs avec véhicule + manuels (table conducteurs) − masqués.
-  function condCount(rows) {
-    const keys = new Set(baseDriverKeys);
-    // + conducteurs présents uniquement via une amende ET listés dans le fichier Drive
-    //   (même logique que la page Conducteurs → les deux compteurs concordent)
-    // Cohérent avec la page Conducteurs : le fichier Drive (prénoms PXP) ne filtre QUE PXP ; pour une
-    // autre société, toute amende compte comme un conducteur (ses amendes = ses conducteurs).
-    const _pxpOnly = (!FP.activeSociete || FP.activeSociete() === 'PXP');
-    (data.amendes || []).forEach(a => { const np = FP.normPrenom(a.prenom); if (np && (!_pxpOnly || FP.DRIVE_CONDUCTEURS.has(np))) keys.add(FP.condGroupKey ? FP.condGroupKey(a.prenom) : np); });
-    (rows || []).forEach(r => {
+  // Nombre de conducteurs = avec véhicule attribué + connus par une amende + ajoutés à la main (sans véhicule) − masqués.
+  // Même logique que la page Conducteurs → les deux compteurs concordent.
+  function condCount() {
+    const keys = FP.driverKeysFromData(data);
+    // PXP : une amende ne compte que si elle désigne UNE fiche précise (pas un prénom porté par plusieurs) ; dans une autre société, toute amende compte comme un conducteur.
+    const pxp = FP.activeSociete() === 'PXP';
+    (data.amendes || []).forEach(a => { const np = FP.normPrenom(a.prenom); if (np && (!pxp || FP.condKeyParNom(a.prenom))) keys.add(FP.condGroupKey ? FP.condGroupKey(a.prenom) : np); });
+    (data.conducteurs || []).forEach(r => {
       if (!r.key) return;
       if (r.masque) { keys.delete(r.key); return; }   // masqué → retiré du comptage
       if (r.manuel) keys.add(r.key);                  // manuel (sans véhicule) → compté
     });
     return keys.size;
   }
-  // Premier affichage : on utilise la table conducteurs DÉJÀ présente dans data.js (ou le cache),
-  // donc le bon nombre tout de suite — plus de "43 → 46". La requête live ne fait que confirmer.
-  document.getElementById('kpi-conducteurs').textContent = condCount(data.conducteurs);
-  if (FP.db && FP.db.select) {
-    FP.db.select('conducteurs').then(res => {
-      // ⚠️ ANTI-PERTE (audit V2027 — P0) : si la requête échoue, NE PAS écraser le cache avec []
-      // (sinon compteur « 0 » + les alertes « permis qui expire » disparaissent). On garde l'affichage
-      // du 1er rendu (data.js / cache) et on réessaiera à la prochaine visite.
-      if (res && res.error) { console.warn('[dashboard conducteurs]', res.error); return; }
-      const rows = (res && res.data) || [];
-      document.getElementById('kpi-conducteurs').textContent = condCount(rows);
-      data.conducteurs = rows;       // pour les alertes "permis qui expire"
-      if (typeof refreshAlertes === 'function') refreshAlertes();
-    }).catch((e) => { console.warn('[dashboard conducteurs]', e); });
-  }
+  document.getElementById('kpi-conducteurs').textContent = condCount();
 
   // Widget « Véhicules empruntés en ce moment » — les emprunts ne sont pas dans loadAll → requête dédiée.
   function empruntsEnCours(){
     const box = document.getElementById('emprunts-encours-list'); if (!box) return;
     if (!(FP.db && FP.db.select)) { box.textContent = 'Indisponible hors connexion.'; return; }
     FP.db.select('emprunts').then(res => {
-      const rows = ((res && res.data) || []).filter(e => !e.dateRetour);
+      if (res.error) throw res.error;
+      const rows = res.data.filter(e => !e.dateRetour);
       if (!rows.length) { box.innerHTML = '<span class="text-slate-500">Aucun véhicule emprunté actuellement.</span>'; return; }
       const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
       const jours = d => { if (!d) return null; const ms = Date.now() - new Date(d).getTime(); return isFinite(ms) ? Math.max(0, Math.floor(ms / 86400000)) : null; };
@@ -809,24 +800,10 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) empruntsEnCours(); });
 
   // Widget « Tâches à faire » — résumé des tâches non terminées (settings.taches, même règle « fait » que la page Tâches).
-  // Surface aussi les tâches créées automatiquement par les Automatisations. Re-rendu sur fp:data-ready (réglages async).
-  // ⚠️ ANTI-« tâche qui s'affiche puis part » : au tout 1er affichage, les réglages (état « fait ») et les
-  // véhicules (pour écarter les tâches auto caduques) ne sont PAS encore chargés → une liste provisoire
-  // montrerait une tâche déjà faite / obsolète qui disparaîtrait juste après. On attend donc la 1re
-  // « fp:data-ready » (données + réglages authentiques) avant d'afficher la vraie liste.
-  let _dashTachesReady = false;
-  // Données déjà disponibles ? (cache peuplé synchroniquement). Dans ce cas on affiche TOUT DE SUITE,
-  // sans attendre « fp:data-ready » — qui n'est PAS ré-émis quand rien n'a changé (→ sinon blocage sur
-  // « Chargement… »). On n'attend que lors d'un vrai démarrage à froid (aucune donnée encore chargée).
-  const _dashDataReady = () => { try { return !!(window.FP_DATA && Array.isArray(FP_DATA.vehicules) && FP_DATA.vehicules.length); } catch (e) { return false; } };
+  // Surface aussi les tâches créées automatiquement par les Automatisations. Re-rendu sur fp:data-ready.
   function renderDashTaches() {
     const box = document.getElementById('dash-taches-list'), cnt = document.getElementById('dash-taches-count');
     if (!box) return;
-    if (!_dashTachesReady && !_dashDataReady()) {
-      if (box._lastHtml !== '__wait') { box.innerHTML = '<span class="text-slate-400">Chargement des tâches…</span>'; box._lastHtml = '__wait'; if (cnt) cnt.textContent = ''; }
-      return;
-    }
-    _dashTachesReady = true;
     const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
     let taches = []; try { const t = FP.settings.get().taches; if (Array.isArray(t)) taches = t; } catch (e) {}
     const isDone = t => t.statut === 'done' || (t.statut == null && !!t.fait); // MÊME règle que pages/taches.html
@@ -870,10 +847,7 @@
     box.innerHTML = html;
   }
   renderDashTaches();
-  window.addEventListener('fp:data-ready', function () { _dashTachesReady = true; renderDashTaches(); });
-  // Filet de sécurité : si « fp:data-ready » n'arrive jamais (hors-ligne, cache vide, aucune donnée à
-  // charger), on débloque quand même l'affichage pour ne jamais rester figé sur « Chargement… ».
-  setTimeout(function () { _dashTachesReady = true; renderDashTaches(); }, 1500);
+  window.addEventListener('fp:data-ready', renderDashTaches);
 
   // ===== Carte « Mails à vérifier » — APERÇU cliquable (SOURCE UNIQUE = onglet « À vérifier », FP_AVERIFIER) =====
   // Réservée CEO/Admin (mêmes droits que l'onglet, cf. gateAVerifierTab). Le compteur = TOTAL de la file (même
@@ -965,7 +939,7 @@
       // même chiffre que la page Sinistres (avant : montantTTC brut + statut par clé de groupe seule).
       // MÊME PÉRIMÈTRE que la page Sinistres « Remb. en attente » (rembEnAttente, sinistres.html) : on EXCLUT
       // les dossiers dont l'étape Remboursements est « sans objet » (sinistreEtapeIgnore[key].reglements) —
-      // sinon un reste à charge DÉFINITIF (ex. GM-548-QA, 495,05 €) restait compté ici alors qu'il a déjà
+      // sinon un reste à charge DÉFINITIF restait compté ici alors qu'il a déjà
       // quitté la page. Même clé de groupe (grp[f.id]||f.id) que le statut et que la page.
       (D.factures || []).forEach(f => { if (f.type !== 'sinistre') return; const key = grp[f.id] || f.id; const stt = FP.sinistreStatutOf ? FP.sinistreStatutOf(f) : (st[key] || st[f.id]); if (stt !== 'attente') return; if ((ign[key] || {}).reglements) return; rem += (FP.coutSinistre ? FP.coutSinistre(f) : (Number(f.montantTTC) || 0)); if (!seenK.has(key)) { seenK.add(key); rem -= (Number((doss[key] || {}).rembourse) || 0); } });
       const el2 = document.getElementById('kpi-sin-rembours'); if (el2) el2.textContent = FP.euro(Math.max(0, rem));
@@ -975,7 +949,16 @@
   // Indicateurs détaillés (section repliable) — sur la flotte active (hors vendus)
   const kmTotal = flotteActive.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0);   // km RÉEL (max km / dernier relevé) — même source que les fiches
   document.getElementById('kpi-km').textContent = FP.num(kmTotal) + ' km';
-  try { if (window.FP && FP.suivi) FP.suivi.ctx().then(ctx => { const c = FP.suivi.counts(flotteActive, ctx); const el = document.getElementById('kpi-suivi'); if (el) { el.textContent = c.complets + ' / ' + c.total; el.style.color = (c.incomplets === 0 && c.total > 0) ? '#16a34a' : (c.incomplets > 0 ? 'var(--fp-warn)' : ''); } const d = document.getElementById('kpi-suivi-delta'); if (d) d.textContent = c.incomplets > 0 ? (c.incomplets + ' à compléter →') : 'flotte à jour ✓'; }).catch(() => {}); } catch (e) {}
+  // Tuile « Suivi flotte » : fiches complètes / véhicules suivis (redessinée aux nouvelles données et après un km saisi).
+  function peindreSuivi() {
+    FP.suivi.ctx().then(ctx => {
+      const c = FP.suivi.counts(data.vehicules, ctx), el = document.getElementById('kpi-suivi');
+      el.textContent = c.total ? c.complets + ' / ' + c.total : '—';
+      el.style.color = c.incomplets ? 'var(--fp-warn)' : (c.total ? '#16a34a' : '');
+      document.getElementById('kpi-suivi-delta').textContent = c.incomplets ? c.incomplets + ' à compléter →' : (c.total ? 'flotte à jour ✓' : 'aucun véhicule');
+    }).catch(() => {});
+  }
+  peindreSuivi();
   document.getElementById('kpi-valeur').textContent = FP.euro(flotteActive.reduce((s, v) => s + (Number(v.valeurAchat) || 0), 0));
   // F4 : signaler les véhicules SANS valeur d'achat (sinon « Valeur du parc » sous-estime en silence).
   { const _nV = flotteActive.filter(v => Number(v.valeurAchat) > 0).length, _tot = flotteActive.length, _sub = document.getElementById('kpi-valeur-sub');
@@ -1024,10 +1007,9 @@
   // === Premiers pas (onboarding) — par société, se remplit tout seul, se masque une fois fini ===
   function renderOnboarding() {
     const box = document.getElementById('onboarding'); if (!box) return;
-    // ⚠️ Ne JAMAIS afficher « Premiers pas » AVANT le 1er chargement des données/réglages. Pendant la
-    // fenêtre de chargement, les réglages (onboardingDismissed, rapportVu…) ne sont pas encore lus →
-    // l'encart surgissait et donnait la fausse impression d'un compte neuf/vide. On attend fp:data-ready.
-    if (!window.__fpDashReady) { box.style.display = 'none'; return; }
+    // ⚠️ Rien tant que la base n'a pas été lue (ou si elle ne répond pas) : « ajoutez votre premier véhicule » serait
+    // peut-être faux, et l'encart surgirait comme pour un compte neuf.
+    if (!FP.baseLue()) { box.style.display = 'none'; return; }
     let s = {}; try { s = FP.settings.get(); } catch (e) {}
     if (s.onboardingDismissed) { box.style.display = 'none'; return; }
     const vehs = data.vehicules || [];
@@ -1061,7 +1043,7 @@
     const steps = document.getElementById('onb-steps');
     if (steps) steps.addEventListener('click', (e) => { if (e.target.closest('[data-onb-action="rapport"]') && FP.rapportDirection) { FP.rapportDirection(data); markRapportVu(); renderOnboarding(); } });
   }
-  renderOnboarding();
+  FP.quandBaseLue(renderOnboarding);
 
   // === Alertes générées dynamiquement ===
   const alertesBox = document.getElementById('alertes-list');
@@ -1161,16 +1143,19 @@
     const box = document.getElementById('sante-list'), sum = document.getElementById('sante-summary');
     if (!box || !FP.santeVehicule) return;
     const actifs = (data.vehicules || []).map(v => ({ v, s: FP.santeVehicule(v) })).filter(x => x.s);
+    const donut = document.getElementById('sante-donut');
+    if (!actifs.length) {   // flotte vide : ni anneau « 0 % », ni « toute la flotte est au vert »
+      [sum, donut].forEach(el => { if (el) el.innerHTML = ''; });
+      box.innerHTML = '<p class="text-sm text-slate-500 py-2">Aucun véhicule pour l’instant.</p>'; return;
+    }
     let bon = 0, surv = 0, crit = 0;
     actifs.forEach(x => { if (x.s.niveau === 'bon') bon++; else if (x.s.niveau === 'surveiller') surv++; else crit++; });
     if (sum) sum.innerHTML = `<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:9999px">${bon} OK</span>`
       + `<span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:9999px">${surv} à surveiller</span>`
       + `<span style="background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:9999px">${crit} critiques</span>`;
     // Anneau : part de la flotte « au vert »
-    const donut = document.getElementById('sante-donut');
     if (donut && FP.donutHTML) {
-      const total = actifs.length || 1;
-      const pctOK = Math.round(bon / total * 100);
+      const pctOK = Math.round(bon / actifs.length * 100);
       const dcol = pctOK >= 80 ? '#16a34a' : (pctOK >= 50 ? '#d97706' : '#dc2626');
       donut.innerHTML = FP.donutHTML(pctOK, { size: 104, stroke: 12, color: dcol, label: pctOK + '%', textColor: dcol, fontSize: 22 })
         + `<div class="text-center text-xs text-slate-500 mt-1">flotte au vert</div>`;
@@ -1307,9 +1292,9 @@
   else window.addEventListener('DOMContentLoaded', drawDashCharts);
 
   // === Podium conducteurs — amendes 2026 (recalculable pour le rafraîchissement live) ===
-  const NP_POD = new Set(['siege', 'depot', 'navette', 'vendu', 'x', 'fenwick', '']);
   // Clé canonique (distingue deux homonymes de prénom qui ont chacun leur nom de famille) — source unique.
   const _podKey = s => (FP.condGroupKey ? FP.condGroupKey(s) : (FP.normPrenom ? FP.normPrenom(s) : (s || '').toString().trim().split(/\s+/)[0].toLowerCase()));
+  const NP_POD = new Set(FP.NON_CHAUFFEURS.map(_podKey));   // étiquettes qui ne sont pas des personnes (liste commune)
   let _podExpanded = false;
   let _podView = 'galerie';   // 'galerie' (par défaut, anneau 3D top 5) | 'list'
   const _podBox = document.getElementById('dash-podium');
@@ -1394,7 +1379,7 @@
     if (!cont) return;
     // Ordre des widgets SYNCHRONISÉ tous appareils (règle 0-sync) via FP.pref + cache local.
     function apply() {
-      let o; try { o = (window.FP && FP.pref) ? FP.pref.get(KEY, null) : JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+      const o = FP.pref.get(KEY, null);
       if (!Array.isArray(o)) return;
       // Ordre effectif = ordre sauvegardé, MAIS les widgets NOUVEAUX (absents de l'ordre enregistré, ex. « taches »
       // ajouté après coup) sont insérés juste après leur voisin DOM précédent connu → ils ne sautent pas en haut.
@@ -1409,7 +1394,7 @@
     }
     function save() {
       const o = [...cont.querySelectorAll('.dash-widget')].map(el => el.dataset.widget);
-      try { if (window.FP && FP.pref) FP.pref.set(KEY, o); else localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
+      FP.pref.set(KEY, o);
     }
     function after(y) {
       const els = [...cont.querySelectorAll('.dash-widget:not(.dragging)')];
@@ -1470,35 +1455,28 @@
     applyHidden();
   })();
 
-  // === Sélecteur de société (vue admin multi-flotte) ===
+  // === Sélecteur de société — réservé au CEO : un compte client n'a que la sienne, le bouton reste masqué ===
   (function setupSociete() {
-    const wrap = document.getElementById('soc-switch');
-    if (!wrap) return;
-    // RÉSERVÉ AU CEO : voir/changer de société, « Toutes les sociétés » et « Ajouter une société »
-    // sont des fonctions multi-flotte. Un Admin (ou Gestionnaire) est VERROUILLÉ sur sa société →
-    // le sélecteur est masqué pour tout le monde sauf le CEO (super-admin).
-    const estSuper = FP.isSuperAdmin ? FP.isSuperAdmin() : false;
-    if (!estSuper) { wrap.style.display = 'none'; return; }
-    const cur = FP.activeSociete();
-    const btn = document.getElementById('soc-btn'), menu = document.getElementById('soc-menu'), cs = document.getElementById('soc-current');
-    if (cs) cs.textContent = cur === '__all__' ? 'Toutes' : cur;
+    if (!FP.isSuperAdmin()) return;
+    const cur = FP.activeSociete(), menu = document.getElementById('soc-menu');
+    document.getElementById('soc-current').textContent = cur;
+    document.getElementById('soc-switch').hidden = false;
     function render() {
-      const socs = FP.getSocietes();
-      let html = socs.map(s => `<button class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 ${s === cur ? 'font-bold' : ''}" data-soc="${s.replace(/"/g, '&quot;')}"><i data-lucide="building-2" class="w-4 h-4 text-slate-400"></i> ${s}${s === cur ? ' ✓' : ''}</button>`).join('');
-      // « Mes sociétés » = l'annuaire des clients (remplace l'ancienne vue cumulée « Toutes les sociétés »).
+      let html = FP.getSocietes().map(s => `<button class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 ${s === cur ? 'font-bold' : ''}" data-soc="${FP.esc(s)}"><i data-lucide="building-2" class="w-4 h-4 text-slate-400"></i> ${FP.esc(s)}${s === cur ? ' ✓' : ''}</button>`).join('');
+      // « Mes sociétés » = l'annuaire des clients.
       html += `<a href="mes-societes.html" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2" style="text-decoration:none;color:inherit"><i data-lucide="layout-grid" class="w-4 h-4 text-slate-400"></i> Mes sociétés</a>`;
       html += `<div class="border-t border-slate-100 my-1"></div>`;
-      // « Ajouter une société » → MÊME assistant « Nouveau client » que Paramètres (source unique).
-      html += `<a href="pages/parametres.html?pp=nouvelle-societe" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2" style="color:var(--fp-accent);text-decoration:none"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter une société</a>`;
+      html += `<button type="button" id="soc-add" class="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2" style="color:var(--fp-accent)"><i data-lucide="plus" class="w-4 h-4"></i> Ajouter une société</button>`;
       menu.innerHTML = html; lucide.createIcons();
     }
-    btn.addEventListener('click', (e) => { e.stopPropagation(); render(); menu.classList.toggle('hidden'); });
+    render();
+    document.addEventListener('fp:societes', render);   // liste relue sur le serveur à chaque ouverture de page
+    document.getElementById('soc-btn').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('hidden'); });
     document.addEventListener('click', () => menu.classList.add('hidden'));
     menu.addEventListener('click', (e) => {
-      // « Mes sociétés » et « Ajouter une société » sont des liens natifs (source unique : page annuaire
-      // + assistant Paramètres). Ici on ne gère que la BASCULE directe vers une société de la liste.
+      if (e.target.closest('#soc-add')) { FP.nouveauClient(); return; }   // même fenêtre que « Mes sociétés » et Paramètres
       const b = e.target.closest('[data-soc]');
-      if (b) { e.stopPropagation(); FP.setActiveSociete(b.dataset.soc); try{FP.warp&&FP.warp('Changement de société');}catch(_){} location.reload(); }
+      if (b) { e.stopPropagation(); FP.setActiveSociete(b.dataset.soc); FP.warp('Changement de société'); location.reload(); }
     });
   })();
 
@@ -1514,19 +1492,18 @@
   // Re-init icons
   lucide.createIcons();
 
-  // Rafraîchit les KPIs dépendant des données quand Supabase a chargé (live),
-  // sinon le tableau de bord reste sur le cache statique data.js (ex. amendes à payer périmé).
+  // Rafraîchit les KPIs dépendant des données quand la base a envoyé du nouveau.
   document.addEventListener('fp:data-ready', () => {
-    window.__fpDashReady = true;   // données/réglages chargés → « Premiers pas » peut être évalué
     // ⚠️ MÊMES règles que le 1er rendu (sinon le live ré-affiche l'ancien comptage) :
     // flotte = parc possédé (hors flotte : vendu/cédé/restitué/HS/archivé) ; amendes à payer = 2026 ; km/valeur sur la flotte active.
     const fa = (data.vehicules || []).filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)));
     document.getElementById('kpi-vehicules').textContent = fa.length;
+    document.getElementById('kpi-conducteurs').textContent = condCount();
     const ap = (data.amendes || []).filter(a => FP.estAPayer(a)).length;
     document.getElementById('kpi-amendes').textContent = ap;
     const km = fa.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0);   // km RÉEL — même source que les fiches
     document.getElementById('kpi-km').textContent = FP.num(km) + ' km';
-    try { if (window.FP && FP.suivi) FP.suivi.ctx().then(ctx => { const c = FP.suivi.counts(fa, ctx); const el = document.getElementById('kpi-suivi'); if (el) { el.textContent = c.complets + ' / ' + c.total; el.style.color = (c.incomplets === 0 && c.total > 0) ? '#16a34a' : (c.incomplets > 0 ? 'var(--fp-warn)' : ''); } const d = document.getElementById('kpi-suivi-delta'); if (d) d.textContent = c.incomplets > 0 ? (c.incomplets + ' à compléter →') : 'flotte à jour ✓'; }).catch(() => {}); } catch (e) {}
+    peindreSuivi();
     document.getElementById('kpi-valeur').textContent = FP.euro(fa.reduce((s, v) => s + (Number(v.valeurAchat) || 0), 0));
     { const _nV = fa.filter(v => Number(v.valeurAchat) > 0).length, _tot = fa.length, _sub = document.getElementById('kpi-valeur-sub');
       if (_sub) _sub.textContent = (_tot && _nV < _tot) ? (_nV + '/' + _tot + ' valorisés · ' + (_tot - _nV) + ' à renseigner') : "somme valeurs d'achat"; }
@@ -1552,7 +1529,7 @@
       const fa = (data.vehicules || []).filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)));
       const km = fa.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0);
       const kEl = document.getElementById('kpi-km'); if (kEl) kEl.textContent = FP.num(km) + ' km';
-      if (window.FP && FP.suivi) FP.suivi.ctx().then(ctx => { const c = FP.suivi.counts(fa, ctx); const el = document.getElementById('kpi-suivi'); if (el) { el.textContent = c.complets + ' / ' + c.total; el.style.color = (c.incomplets === 0 && c.total > 0) ? '#16a34a' : (c.incomplets > 0 ? 'var(--fp-warn)' : ''); } const d = document.getElementById('kpi-suivi-delta'); if (d) d.textContent = c.incomplets > 0 ? (c.incomplets + ' à compléter →') : 'flotte à jour ✓'; }).catch(() => {});
+      peindreSuivi();
       if (typeof renderSante === 'function') renderSante();
       if (typeof renderVehicules === 'function') renderVehicules();
     } catch (e) {}
@@ -1561,492 +1538,6 @@
   // Le compteur « demandes conducteur » arrive en async (après fp:data-ready) → re-render des alertes
   // pour faire apparaître l'alerte « demande conducteur à traiter » dès qu'elle est connue.
   window.addEventListener('fp:decl-count', () => { if (typeof refreshAlertes === 'function') refreshAlertes(); });
-
-  // ============================================================
-  //  Scanner un document → rangement automatique dans la fiche véhicule
-  //  Lecture OCR (FP.ocr) → détection (FP.detectDoc) → upload + enregistrement.
-  // ============================================================
-  (function scanDocFeature() {
-    // 'facture' = destination « liste Factures » ; les autres = « Documents » de la fiche véhicule.
-    const TYPE_LABELS = {
-      'carte-grise': 'Carte grise',
-      'permis': '🪪 Permis (→ conducteur)',
-      'assurance': 'Assurance (carte verte)',
-      'carte-identite': "🪪 Carte d'identité (→ conducteur)",
-      'controle-technique': 'Contrôle technique',
-      'facture': '💶 Facture — achat / divers (→ Factures)',
-      'facture-entretien': '🔧 Facture — garage / entretien / réparation (→ Factures + maj fiche)',
-      'facture-total': '⛽ Facture — carburant / péages TotalEnergies (→ Total Fleet)',
-      'facture-ulys': '🛣️ Facture — péages Ulys / VINCI (→ Ulys)',
-      'sinistre': '🛡️ Sinistre (→ Sinistres)',
-      'pv': 'PV (Procès-verbal)',
-      'contrat': 'Contrat leasing/location',
-      'etat-des-lieux': 'État des lieux',
-      'autre': 'Autre document',
-    };
-    // Pour chaque type : cible (conducteur/vehicule/facture) + champs à afficher.
-    const DOC_DEFS = {
-      'facture':            { target: 'facture',    fields: ['date', 'km', 'amt'] },
-      'facture-total':      { target: 'facture',    fields: ['date', 'km', 'amt'] },
-      'facture-ulys':       { target: 'facture',    fields: ['date', 'amt'] },
-      'facture-entretien':  { target: 'facture',    fields: ['date', 'km', 'amt'] },
-      'sinistre':           { target: 'facture',    fields: ['date', 'amt'] },
-      'controle-technique': { target: 'vehicule',   fields: ['date', 'km'] },
-      'carte-grise':        { target: 'vehicule',   fields: ['date'] },
-      'assurance':          { target: 'vehicule',   fields: ['date'] },
-      'pv':                 { target: 'vehicule',   fields: ['date'] },
-      'contrat':            { target: 'vehicule',   fields: ['date'] },
-      'etat-des-lieux':     { target: 'vehicule',   fields: ['date'] },
-      'permis':             { target: 'conducteur', fields: ['permisType', 'permisNumero', 'permisObtention', 'permisExpiration'], numField: 'permisNumero' },
-      'carte-identite':     { target: 'conducteur', fields: ['idNumero', 'idExpiration'], numField: 'idNumero' },
-      'autre':              { target: 'vehicule',   fields: ['date'] },
-    };
-    const docDef = t => DOC_DEFS[t] || DOC_DEFS['autre'];
-    // Sous-types de facture → catégorie stockée dans `factures.type` (= ce qui range la facture dans
-    // le bon onglet de la page Factures) + fournisseur par défaut. 'facture' = catégorie libre (détectée).
-    // Total Fleet = type carburant/péage ; Ulys = type 'ulys' ; le reste tombe dans la liste Factures.
-    const FACTURE_TYPES = {
-      'facture':           { cat: null,          dest: 'liste Factures',      page: 'factures.html' },
-      'facture-total':     { cat: 'carburant',   four: 'TotalEnergies', dest: 'Total Fleet',  page: 'controle.html?tab=total' },
-      'facture-ulys':      { cat: 'ulys',        four: 'Ulys',          dest: 'Ulys',         page: 'controle.html?tab=ulys' },
-      'facture-entretien': { cat: 'entretien',   dest: 'liste Factures',      page: 'factures.html' },
-    };
-    const isFactureType = t => Object.prototype.hasOwnProperty.call(FACTURE_TYPES, t);
-    // Anti-doublon factures : délègue au helper centralisé FP.dupe (règle durcie : n° + montant,
-    // sinon fournisseur + TTC + date). Construit un enregistrement candidat depuis la ligne scannée.
-    function findDuplicateFacture(r) {
-      const routing = FACTURE_TYPES[r.type] || {};
-      const det = r.det || {};
-      const cand = {
-        numeroFacture: det.numeroFacture || null,
-        fournisseur: det.fournisseur || routing.four || null,
-        montantTTC: Number.isFinite(r.amt) ? r.amt : (Number.isFinite(det.montantTTC) ? det.montantTTC : null),
-        date: r.date || null,
-      };
-      return (window.FP && FP.dupe) ? FP.dupe.find('factures', cand, window.FP_DATA.factures || []) : null;
-    }
-    const $ = id => document.getElementById(id);
-    // Le bouton « Scanner un document » ouvre désormais le scanner unifié (pages/scanner.html, 3 étapes + validation).
-    // L'ancien scanner-modale reste ici en secours (dormant) : il ne s'active plus que si un bouton #btn-scan-doc-classic existe.
-    const btn = $('btn-scan-doc-classic');
-    if (!btn) return;
-
-    // Input fichier caché + modale
-    const file = document.createElement('input');
-    file.type = 'file'; file.accept = 'image/*,application/pdf'; file.multiple = true; file.style.display = 'none';
-    document.body.appendChild(file);
-
-    const modal = document.createElement('div');
-    modal.id = 'scan-modal';
-    modal.setAttribute('style', 'position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,.55);padding:16px');
-    modal.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:860px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden">
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid #E2E8F0">
-        <div style="font-weight:800;color:var(--fp-primary)"><i data-lucide="scan-line" class="w-4 h-4" style="display:inline;vertical-align:-2px"></i> Scanner un document</div>
-        <button id="scan-close" style="border:none;background:transparent;cursor:pointer;color:#94A3B8;font-size:20px;line-height:1">&times;</button>
-      </div>
-      <div id="scan-body" style="padding:18px"></div>
-    </div>`;
-    document.body.appendChild(modal);
-    if (window.lucide) lucide.createIcons();
-
-    const openModal = () => { modal.style.display = 'flex'; };
-    const _objUrls = []; // aperçus PDF/image (libérés à la fermeture)
-    const revokeUrls = () => { _objUrls.splice(0).forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} }); };
-    const previewHtml = (f) => {
-      const u = URL.createObjectURL(f); _objUrls.push(u);
-      const isPdf = f.type === 'application/pdf' || /\.pdf($|\?)/i.test(f.name || '');
-      return isPdf
-        ? `<iframe src="${u}" style="width:100%;height:420px;border:1px solid #E2E8F0;border-radius:8px;background:#fff"></iframe>`
-        : `<img src="${u}" alt="Aperçu du document" loading="lazy" style="display:block;max-width:100%;border:1px solid #E2E8F0;border-radius:8px">`;
-    };
-    const closeModal = () => { modal.style.display = 'none'; revokeUrls(); $('scan-body').innerHTML = ''; file.value = ''; };
-    $('scan-close').addEventListener('click', closeModal);
-    // ⚠️ On NE ferme PAS en cliquant à côté (zone sombre) : trop facile de fermer par erreur
-    // pendant qu'on remplit/efface un champ → on perdait toute la saisie. Fermeture par la ✕.
-
-    const body = () => $('scan-body');
-    const setBody = html => { body().innerHTML = html; if (window.lucide) lucide.createIcons(); };
-
-    btn.addEventListener('click', () => file.click());
-
-    // Lecture OCR de chaque fichier choisi (un ou plusieurs), puis liste récapitulative.
-    file.addEventListener('change', async () => {
-      const files = Array.from(file.files || []);
-      if (!files.length) return;
-      openModal();
-      const items = [];
-      for (let i = 0; i < files.length; i++) {
-        setBody(`<div style="text-align:center;padding:14px 0">
-          <div class="cg-spin" style="margin:0 auto 12px"></div>
-          <div style="font-weight:600;color:#475569">Lecture ${i + 1}/${files.length}…</div>
-          <div style="font-size:12px;color:#94A3B8;margin-top:4px;max-width:320px;margin-left:auto;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${FP.esc(files[i].name)}</div>
-        </div>`);
-        let det = { type: 'autre', vehicule: null, immat: null, date: null, km: null };
-        let text = '';
-        let ia = null;
-        // 1) Lecture IA (Haiku) en priorité
-        try { ia = await FP.scanIA(files[i]); } catch (e) { /* IA indispo → OCR */ }
-        if (ia) {
-          const KNOWN = ['facture','sinistre','permis','carte-identite','carte-grise','assurance','controle-technique','autre'];
-          if (ia.docType && KNOWN.includes(ia.docType)) det.type = ia.docType;
-          det.date = ia.date || null;
-          if (ia.controleTechniqueProchain) det.controleTechniqueProchain = ia.controleTechniqueProchain;
-          if (ia.description) det.description = ia.description;
-          if (ia.km != null) det.km = ia.km;
-          if (ia.montantTTC != null) det.montantTTC = ia.montantTTC;
-          if (ia.montantHT != null) det.montantHT = ia.montantHT;
-          if (ia.montantTVA != null) det.montantTVA = ia.montantTVA;
-          if (ia.fournisseur) det.fournisseur = ia.fournisseur;
-          if (ia.numeroFacture) det.numeroFacture = ia.numeroFacture;
-          ['permisNumero','permisType','permisObtention','permisExpiration','idNumero','idExpiration'].forEach(k => { if (ia[k]) det[k] = ia[k]; });
-          if (ia.vehiculeImmat) {
-            const vv = (FP.vehByImmat ? FP.vehByImmat(ia.vehiculeImmat) : ((window.FP_DATA && window.FP_DATA.vehicules) || []).find(v => FP.normImmat(v.immat) === FP.normImmat(ia.vehiculeImmat)));
-            if (vv) { det.vehicule = vv; det.immat = vv.immat; } else { det.immat = String(ia.vehiculeImmat).toUpperCase(); }
-          }
-        } else {
-          // 2) Secours : OCR local + détection par règles
-          try {
-            text = await FP.ocr.fileToText(files[i]);
-            det = FP.detectDoc(text, (window.FP_DATA && window.FP_DATA.vehicules) || []);
-          } catch (err) { console.error('[scan OCR]', err); }
-        }
-        // Affine le type facture selon le fournisseur → pré-route vers le bon onglet (Total Fleet / Ulys)
-        if (det.type === 'facture' || det.type === 'autre') {
-          const hay = `${det.fournisseur || ''} ${files[i].name || ''} ${text || ''} ${(ia && ia.description) || ''}`.toLowerCase();
-          if (/\bulys\b|vinci\s*autoroute|autoroutes?\s+du\s+sud|\basf\b|cofiroute|escota|sanef|aprr|\barea\b/.test(hay)) det.type = 'facture-ulys';
-          else if (/total\s*energies|totalenergies|total\s*fleet|total\s*card|totalcard/.test(hay)) det.type = 'facture-total';
-        }
-        // Détection du conducteur (nom de fichier + texte OCR + nom lu par l'IA) pour les permis/CI
-        det.conducteur = detectConducteur(files[i].name, text + ' ' + ((ia && ia.personne) || '') + ' ' + ((ia && ia.description) || ''));
-        // Si on a reconnu une personne et aucun véhicule, on suppose un permis
-        if (det.conducteur && det.type === 'autre' && !det.vehicule) det.type = 'permis';
-        items.push({ file: files[i], det });
-      }
-      showBatchForm(items);
-    });
-
-    function vehSelect(id, selId) {
-      const vehs = ((window.FP_DATA && window.FP_DATA.vehicules) || []).slice()
-        .sort((a, b) => (a.immat || '').localeCompare(b.immat || ''));
-      const sel = vehs.find(v => v.id === selId);
-      const listId = id + '-list';
-      // Champ de saisie + liste filtrable : on tape la plaque pour retrouver le véhicule vite.
-      // La valeur saisie = l'immatriculation (résolue en id du véhicule à l'enregistrement).
-      const opts = vehs.map(v => `<option value="${FP.esc(v.immat || '?')}">${FP.esc(v.immat || '?')} · ${FP.esc(v.marque || '')} ${FP.esc(v.modele || '')}</option>`).join('');
-      return `<input id="${id}" class="field-input" list="${listId}" autocomplete="off" placeholder="Tape la plaque… (ex. AB-123-CD)" value="${FP.esc(sel ? (sel.immat || '') : '')}" style="width:100%">
-        <datalist id="${listId}">${opts}</datalist>`;
-    }
-    function typeSelect(id, selType) {
-      const opts = Object.keys(TYPE_LABELS).map(k => `<option value="${k}" ${selType === k ? 'selected' : ''}>${TYPE_LABELS[k]}</option>`).join('');
-      return `<select id="${id}" class="field-input" style="width:100%">${opts}</select>`;
-    }
-    // Petit libellé au-dessus de chaque champ
-    const fld = (label, inner) => `<label style="display:block"><span style="display:block;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:#94A3B8;margin-bottom:3px">${label}</span>${inner}</label>`;
-
-    // --- Conducteurs (pour le type « Permis ») ---
-    const stripAcc = s => (s || '').toString().toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-    function allDrivers() {
-      const map = new Map();
-      const norm = (window.FP && FP.normPrenom) ? FP.normPrenom : (s => String(s || '').trim().split(/\s+/)[0].toLowerCase());
-      const NON = (window.FP && FP.NON_CHAUFFEURS) ? FP.NON_CHAUFFEURS : [];
-      (window.FP_DATA.conducteurs || []).forEach(c => { if (c.masque) return; const k = c.key || norm(c.name); if (!k) return; map.set(k, { key: k, name: c.name || k, nom: c.nom || '' }); });
-      (window.FP_DATA.vehicules || []).forEach(v => { const n = v.chauffeur; if (!n || NON.includes(n)) return; const k = norm(n); if (!k || map.has(k)) return; map.set(k, { key: k, name: n, nom: '' }); });
-      return [...map.values()].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-    }
-    // Devine le conducteur d'après le nom de fichier puis le texte OCR (nom de famille prioritaire)
-    function detectConducteur(filename, ocrText) {
-      const drivers = allDrivers();
-      const hay = stripAcc(filename + ' ' + (ocrText || ''));
-      for (const d of drivers) { const nom = stripAcc(d.nom); if (nom.length >= 3 && hay.includes(nom)) return d; }
-      for (const d of drivers) { const pre = stripAcc(d.name); if (pre.length >= 3 && new RegExp('\\b' + pre + '\\b').test(hay)) return d; }
-      return null;
-    }
-    function condSelect(id, selKey) {
-      const opts = ['<option value="">— Choisir un conducteur —</option>']
-        .concat(allDrivers().map(d => `<option value="${FP.esc(d.key)}" ${selKey === d.key ? 'selected' : ''}>${FP.esc(d.name)}${d.nom ? ' ' + FP.esc(d.nom) : ''}</option>`)).join('');
-      return `<select id="${id}" class="field-input" style="width:100%">${opts}</select>`;
-    }
-    // Pastille de statut : ✓ cible détectée / ⚠ à choisir (selon la cible du type)
-    function badgeHtml(it, type) {
-      const ok = 'color:#047857;font-weight:700;white-space:nowrap';
-      const ko = 'color:#B91C1C;font-weight:700;white-space:nowrap';
-      if (docDef(type).target === 'conducteur') return it.det.conducteur ? `<span style="${ok}">✓ ${FP.esc(it.det.conducteur.name)}</span>` : `<span style="${ko}">⚠ à choisir</span>`;
-      return it.det.vehicule ? `<span style="${ok}">✓ ${FP.esc(it.det.vehicule.immat)}</span>` : `<span style="${ko}">⚠ à choisir</span>`;
-    }
-    // Un champ de saisie selon sa clé
-    function fieldInput(i, key, d) {
-      const inp = (id, attrs, val) => `<input id="${id}" class="field-input" style="width:100%" ${attrs} value="${FP.esc(val == null ? '' : val)}">`;
-      switch (key) {
-        case 'date': return `<div>${fld('Date', inp('b-date-' + i, 'type="date"', d.date))}</div>`;
-        case 'km': return `<div>${fld('Kilométrage', inp('b-km-' + i, 'type="number" placeholder="—"', d.km))}</div>`;
-        case 'amt': return `<div style="grid-column:1 / -1">${fld('Montant TTC (€)', inp('b-amt-' + i, 'type="number" step="0.01" placeholder="—"', d.montantTTC))}</div>`;
-        case 'permisType': return `<div>${fld('Type de permis', inp('b-ptype-' + i, 'placeholder="ex. B"', d.permisType))}</div>`;
-        case 'permisNumero': return `<div>${fld('Numéro *', inp('b-pnum-' + i, 'placeholder="obligatoire"', d.permisNumero))}</div>`;
-        case 'permisObtention': return `<div>${fld("Date d'obtention", inp('b-pobt-' + i, 'type="date"', d.permisObtention))}</div>`;
-        case 'permisExpiration': return `<div>${fld("Date d'expiration", inp('b-pexp-' + i, 'type="date"', d.permisExpiration))}</div>`;
-        case 'idNumero': return `<div>${fld('Numéro *', inp('b-idnum-' + i, 'placeholder="obligatoire"', d.idNumero))}</div>`;
-        case 'idExpiration': return `<div>${fld("Date d'expiration", inp('b-idexp-' + i, 'type="date"', d.idExpiration))}</div>`;
-      }
-      return '';
-    }
-    // Champs selon le type : cible (véhicule ou conducteur) + champs propres au type
-    function rowFields(i, it, type) {
-      const d = it.det, def = docDef(type);
-      const head = def.target === 'conducteur'
-        ? `<div style="grid-column:1 / -1">${fld('Conducteur', condSelect('b-cond-' + i, d.conducteur && d.conducteur.key))}</div>`
-        : `<div style="grid-column:1 / -1">${fld('Véhicule', vehSelect('b-veh-' + i, d.vehicule && d.vehicule.id))}</div>`;
-      return head + def.fields.map(f => fieldInput(i, f, d)).join('');
-    }
-
-    // Liste : une ligne par document, pré-remplie par la détection, corrigeable.
-    function showBatchForm(items) {
-      const rows = items.map((it, i) => {
-        const type = it.det.type;
-        return `<div style="border:1px solid #E2E8F0;border-radius:12px;padding:12px;margin-bottom:10px;background:#FBFCFE">
-          <div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#334155;margin-bottom:10px">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1" title="${FP.esc(it.file.name)}">${FP.esc(it.file.name)}</span>
-            <button id="b-view-${i}" type="button" style="border:1px solid #E2E8F0;background:#fff;border-radius:7px;padding:3px 9px;font-size:11px;font-weight:700;color:#475569;cursor:pointer;white-space:nowrap">👁 Voir</button>
-            <span id="b-badge-${i}">${badgeHtml(it, type)}</span>
-          </div>
-          <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">
-            <div id="b-prev-${i}" style="display:none;flex:1 1 340px;min-width:260px"></div>
-            <div style="flex:1 1 320px;min-width:240px">
-              <div style="margin-bottom:8px">${fld('Type de document', typeSelect('b-type-' + i, type))}</div>
-              <div id="b-fields-${i}" style="display:grid;grid-template-columns:1fr 1fr;gap:8px 10px">${rowFields(i, it, type)}</div>
-            </div>
-          </div>
-        </div>`;
-      }).join('');
-      setBody(`<div style="font-size:13px;color:#475569;margin-bottom:10px"><b>${items.length}</b> document(s) lu(s). Vérifiez le type et la cible (pré-remplis), puis enregistrez.</div>
-        <div style="max-height:46vh;overflow:auto;margin:0 -2px;padding:0 2px">${rows}</div>
-        <button id="scan-save-all" class="btn btn-dark text-sm w-full justify-center" style="margin-top:14px"><i data-lucide="check" class="w-4 h-4"></i> Enregistrer ${items.length} document(s)</button>
-        <p style="font-size:11px;color:#94A3B8;margin-top:8px">Chaque fichier est stocké en ligne. <b>Permis / carte d'identité</b> → fiche conducteur ; <b>factures</b> → onglet Factures correspondant (Total Fleet, Ulys, liste) ; <b>sinistre</b> → Sinistres ; le reste (carte grise, CT, assurance…) → Documents de la fiche véhicule. CT → met à jour le prochain CT ; un kilométrage plus récent met à jour la fiche.</p>`);
-      // Changer le type recompose les champs (véhicule ↔ conducteur) et la pastille
-      items.forEach((it, i) => {
-        const sel = $('b-type-' + i);
-        if (sel) sel.addEventListener('change', () => {
-          const t = sel.value;
-          const fc = $('b-fields-' + i); if (fc) fc.innerHTML = rowFields(i, it, t);
-          const bg = $('b-badge-' + i); if (bg) bg.innerHTML = badgeHtml(it, t);
-          if (window.lucide) lucide.createIcons();
-        });
-        // Bouton « Voir » : déplie/replie un aperçu du fichier (PDF ou image)
-        const vb = $('b-view-' + i);
-        if (vb) vb.addEventListener('click', () => {
-          const p = $('b-prev-' + i); if (!p) return;
-          if (p.style.display === 'none') {
-            if (!p.dataset.loaded) { p.innerHTML = previewHtml(it.file); p.dataset.loaded = '1'; }
-            p.style.display = 'block'; vb.innerHTML = '✕ Masquer';
-          } else { p.style.display = 'none'; vb.innerHTML = '👁 Voir'; }
-        });
-      });
-      $('scan-save-all').addEventListener('click', () => saveBatch(items));
-    }
-
-    function nextFactId() {
-      let max = 0;
-      (window.FP_DATA.factures || []).forEach(f => { const m = /^FA-(\d+)$/.exec(f.id || ''); if (m) max = Math.max(max, parseInt(m[1], 10)); });
-      return 'FA-' + String(max + 1).padStart(4, '0');
-    }
-
-    async function saveBatch(items) {
-      const val = id => { const el = $(id); return el ? el.value : ''; };
-      const rows = items.map((it, i) => {
-        const type = val('b-type-' + i);
-        const r = { file: it.file, det: it.det, type, target: docDef(type).target };
-        if (r.target === 'conducteur') {
-          r.condKey = val('b-cond-' + i);
-          r.permisType = val('b-ptype-' + i);
-          r.permisNumero = val('b-pnum-' + i);
-          r.permisObtention = val('b-pobt-' + i);
-          r.permisExpiration = val('b-pexp-' + i);
-          r.idNumero = val('b-idnum-' + i);
-          r.idExpiration = val('b-idexp-' + i);
-        } else {
-          // Le champ véhicule contient une plaque saisie/choisie → on la résout en id de véhicule.
-          const _vehVal = (val('b-veh-' + i) || '').trim();
-          const _vm = _vehVal ? (FP.vehByImmat ? FP.vehByImmat(_vehVal) : (window.FP_DATA.vehicules || []).find(v => FP.normImmat(v.immat) === FP.normImmat(_vehVal))) : null;
-          r.vehId = _vm ? _vm.id : '';
-          r.date = val('b-date-' + i);
-          r.km = parseInt(val('b-km-' + i), 10);
-          r.amt = parseFloat(val('b-amt-' + i));
-        }
-        return r;
-      });
-      // Véhicule obligatoire seulement pour les DOCUMENTS de fiche véhicule (CT, carte grise…).
-      // Les factures (surtout Total Fleet / Ulys, qui couvrent toute la flotte) : véhicule facultatif.
-      const missVeh = rows.filter(r => r.target === 'vehicule' && !r.vehId).length;
-      const missCond = rows.filter(r => r.target === 'conducteur' && !r.condKey).length;
-      const missNum = rows.filter(r => { const nf = docDef(r.type).numField; return nf && !((r[nf] || '').toString().trim()); }).length;
-      if (missVeh) { FP.notifyError(missVeh + ' document(s) sans véhicule choisi. Sélectionnez un véhicule pour chacun.'); return; }
-      if (missCond) { FP.notifyError(missCond + ' document(s) sans conducteur choisi. Sélectionnez un conducteur pour chacun.'); return; }
-      if (missNum) { FP.notifyError(missNum + " document(s) sans numéro d'identification. Le numéro (permis / carte d'identité) est obligatoire."); return; }
-      if (!(window.FP && FP.supabase && FP.uploadScan)) { alert('Connexion requise pour enregistrer en ligne.'); return; }
-
-      const btnAll = $('scan-save-all');
-      btnAll.disabled = true; btnAll.style.opacity = '.7';
-      const done = []; let okN = 0;
-      const openLink = (href) => ` <a href="${href}" style="color:var(--fp-accent,#F97316);font-weight:700;text-decoration:none;white-space:nowrap">→ ouvrir</a>`;
-      for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
-        btnAll.innerHTML = `⏳ Enregistrement ${i + 1}/${rows.length}…`;
-        try {
-          if (r.type === 'permis') {
-            // → fiche CONDUCTEUR (table conducteurs : scan + infos lues)
-            const url = await FP.uploadScan(r.file, 'permis');
-            const drv = allDrivers().find(d => d.key === r.condKey) || null;
-            // ⚠️ On n'envoie `name` QUE si on a un vrai nom (fiche trouvée) — sinon on laisserait la
-            // clé brute écraser le nom complet déjà en base. L'upsert ne touche que les champs présents.
-            const payload = { key: r.condKey, manuel: true, permisUrl: url, permisFileId: null };
-            if (drv && drv.name) payload.name = drv.name;
-            if (r.permisType) payload.permisType = r.permisType;
-            if (r.permisNumero) payload.permisNumero = r.permisNumero;
-            if (r.permisObtention) payload.permisObtention = r.permisObtention;
-            if (r.permisExpiration) payload.permisExpiration = r.permisExpiration;
-            await FP.persist.upsert('conducteurs', payload);
-            // maj mémoire (évite le « flash » sur la page Conducteurs)
-            const arr = window.FP_DATA.conducteurs || (window.FP_DATA.conducteurs = []);
-            const ex = arr.find(c => c.key === r.condKey);
-            if (ex) Object.assign(ex, payload); else arr.push(payload);
-            // …et on met à jour le cache local de la page Conducteurs → le permis y apparaît
-            // immédiatement, dès la 1ʳᵉ visite (sans attendre le rechargement serveur).
-            try {
-              const ck = 'fp_cond_cache_v2_' + ((localStorage.getItem('fp_societe')) || 'PXP');
-              let cc = []; try { cc = JSON.parse(localStorage.getItem(ck) || '[]') || []; } catch (e) {}
-              const ci = cc.findIndex(c => c.key === r.condKey);
-              if (ci >= 0) Object.assign(cc[ci], payload); else cc.push(payload);
-              localStorage.setItem(ck, JSON.stringify(cc));
-            } catch (e) {}
-            done.push(`• <b>${FP.esc(drv.name || r.condKey)}${drv.nom ? ' ' + FP.esc(drv.nom) : ''}</b> — Permis → fiche conducteur` + openLink('pages/conducteurs.html?cond=' + encodeURIComponent(r.condKey))); okN++;
-            continue;
-          }
-          if (r.target === 'conducteur') {
-            // Doc perso (carte d'identité…) → section « Documents » du conducteur (réglages condDocs)
-            const url = await FP.uploadScan(r.file, 'documents');
-            const drv = allDrivers().find(d => d.key === r.condKey) || { key: r.condKey, name: r.condKey, nom: '' };
-            const label = (TYPE_LABELS[r.type] || 'Document').replace(/\s*\(→.*?\)/, '').replace(/^🪪\s*/, '').trim();
-            const doc = { id: 'DC' + Date.now().toString(36) + i, type: r.type, label, url, date: r.idExpiration || null, numero: r.idNumero || null, createdAt: new Date().toISOString() };
-            const s = FP.settings.get(); s.condDocs = s.condDocs || {}; (s.condDocs[r.condKey] = s.condDocs[r.condKey] || []).push(doc); FP.settings.save(s);
-            done.push(`• <b>${FP.esc(drv.name || r.condKey)}${drv.nom ? ' ' + FP.esc(drv.nom) : ''}</b> — ${FP.esc(label)} → fiche conducteur` + openLink('pages/conducteurs.html?cond=' + encodeURIComponent(r.condKey))); okN++;
-            continue;
-          }
-          // Anti-doublon : si une facture équivalente existe déjà, on ne la ré-importe pas (avant tout upload).
-          if (isFactureType(r.type)) {
-            const dup = findDuplicateFacture(r);
-            if (dup) {
-              const tag = dup.numeroFacture || dup.fournisseur || (dup.montantTTC != null ? FP.euro(dup.montantTTC) : '');
-              done.push(`• ⚠️ <b>${FP.esc(r.file.name)}</b> — facture déjà présente${tag ? ' (' + FP.esc(tag) + ')' : ''} → non ré-importée` + openLink('pages/factures.html'));
-              continue;
-            }
-          }
-          const veh = (window.FP_DATA.vehicules || []).find(v => v.id === r.vehId);
-          const url = await FP.uploadScan(r.file, 'documents');
-
-          if (isFactureType(r.type) || r.type === 'sinistre') {
-            // → table FACTURES. La catégorie (`type`) range la facture dans le bon onglet :
-            //   Total Fleet (carburant/péage) · Ulys (péages) · sinon liste Factures.
-            const isSin = r.type === 'sinistre';
-            const routing = FACTURE_TYPES[r.type] || {};
-            const det = r.det || {};
-            const cat = isSin ? 'sinistre' : (routing.cat || det.factureCategorie || 'autre');
-            const fact = {
-              id: nextFactId(), date: r.date || null,
-              vehiculeImmat: veh ? veh.immat : null,
-              fournisseur: det.fournisseur || routing.four || null,
-              numeroFacture: det.numeroFacture || null,
-              description: det.description || r.file.name || (isSin ? 'Sinistre scanné' : 'Facture scannée'),
-              type: cat,
-              montantHT: Number.isFinite(det.montantHT) ? det.montantHT : null,
-              montantTVA: Number.isFinite(det.montantTVA) ? det.montantTVA : null,
-              montantTTC: Number.isFinite(r.amt) ? r.amt : null,
-              km: Number.isFinite(r.km) ? r.km : null,
-              fileId: url, fileName: r.file.name || null,
-            };
-            // On mute FP_DATA AVANT persist : FP.persist rafraîchit le cache société dès le début de
-            // l'écriture → sans ce push préalable, le cache était réécrit SANS la facture qu'on vient de scanner.
-            if (window.FP_DATA.factures) window.FP_DATA.factures.push(fact);
-            await FP.persist.insert('factures', fact);
-            if (isSin) { // marque le sinistre « en attente de remboursement » pour le suivi
-              const s = FP.settings.get(); s.sinistreStatut = s.sinistreStatut || {}; s.sinistreStatut[fact.id] = 'attente'; FP.settings.save(s);
-            }
-            // ⚠️ SOURCE UNIQUE : la mise à jour de la fiche (km à la hausse + dernière révision + pneus
-            // + rappel « relevé km ») passe par FP.applyFactureToVehicule (app.js). On préserve la
-            // détection « maintenance » du scanner (mots-clés du fichier/description) en traitant la
-            // facture comme entretien pour CETTE synchro si les mots-clés matchent — sans changer le
-            // type réellement enregistré.
-            let majMsg = '';
-            if (!isSin && veh) {
-              const maintTxt = `${det.description || ''} ${r.file.name || ''} ${cat}`.toLowerCase();
-              const isMaint = cat === 'entretien' || cat === 'reparation' || /pneu|vidange|entretien|r[eé]vision|frein|climatisation|distribution|filtre|amortisseur|courroie|plaquette|disque|embrayage/.test(maintTxt);
-              const forSync = { vehiculeImmat: fact.vehiculeImmat, date: fact.date, km: fact.km, type: isMaint ? 'entretien' : fact.type, description: `${det.description || ''} ${r.file.name || ''}` };
-              const rSync = FP.applyFactureToVehicule ? FP.applyFactureToVehicule(forSync, window.FP_DATA.vehicules) : null;
-              if (rSync && rSync.bits && rSync.bits.length) majMsg = ` · fiche maj (${rSync.bits.join(', ')})`;
-            }
-            const dest = isSin ? 'Sinistres (en attente de remboursement)' : (routing.dest || 'liste Factures');
-            const page = isSin ? 'sinistres.html' : (routing.page || 'factures.html');
-            const cible = veh ? `<b>${FP.esc(veh.immat)}</b> — ` : '';
-            let line = `${cible}${isSin ? 'Sinistre' : 'Facture'}${Number.isFinite(r.amt) ? ' ' + FP.euro(r.amt) : ' (montant à compléter)'} → ${dest}` + majMsg;
-            if (r.type === 'facture-ulys') line += ` · <span style="color:#94A3B8">détail par conducteur : utilise l'import Ulys dédié</span>`;
-            done.push('• ' + line + openLink('pages/' + page)); okN++;
-          } else {
-            // → DOCUMENTS de la fiche véhicule
-            const label = (TYPE_LABELS[r.type] || 'Document') + (r.date ? ' ' + r.date.slice(0, 4) : '');
-            await FP.persist.insert('documents', { id: 'D' + Date.now().toString(36) + i, vehiculeId: r.vehId, type: r.type, label, url, driveId: null });
-            const upd = {};
-            if (r.type === 'controle-technique') {
-              const today = new Date().toISOString().slice(0, 10);
-              const addY = (iso, n) => { const d = new Date(iso); if (isNaN(d)) return null; d.setFullYear(d.getFullYear() + n); return d.toISOString().slice(0, 10); };
-              const insp = r.date || null;
-              let next = (r.det && r.det.controleTechniqueProchain) || null;
-              if (!next && insp) next = insp > today ? insp : addY(insp, 2); // estimation : visite + 2 ans
-              if (next && (!veh || !veh.prochainCT || veh.prochainCT === '—' || next > veh.prochainCT)) upd.prochainCT = next;
-              if (insp && insp <= today && veh && (!veh.dateDernierCT || insp > veh.dateDernierCT)) upd.dateDernierCT = insp;
-            }
-            if (Number.isFinite(r.km) && r.km > 0 && (!veh || r.km > (FP.kmActuel ? FP.kmActuel(veh) : (Number(veh.km) || 0)))) upd.km = r.km;
-            // Carte grise : capte la masse (champ G, ordre de marche) → stationnement Paris,
-            // ET enrichit la fiche véhicule avec les autres infos détectées (uniquement les
-            // champs VIDES — on n'écrase jamais une valeur déjà saisie).
-            if (r.type === 'carte-grise' && r.det && r.vehId) {
-              if (Number.isFinite(r.det.masse)) {
-                try { const s = FP.settings.get(); s.vehMasse = s.vehMasse || {}; if (!s.vehMasse[r.vehId]) { s.vehMasse[r.vehId] = r.det.masse; FP.settings.save(s); } } catch (e) {}
-              }
-              if (veh) {
-                const champs = ['co2', 'puissanceFiscale', 'carburant', 'categorie', 'vin', 'marque', 'modele', 'dateMiseEnCirculation', 'prochainCT'];
-                for (const k of champs) {
-                  const val = r.det[k];
-                  const cur = veh[k];
-                  const vide = cur == null || cur === '' || cur === '—';
-                  if (val != null && val !== '' && vide) upd[k] = val;
-                }
-              }
-            }
-            if (Object.keys(upd).length) { if (veh) Object.assign(veh, upd); await FP.persist.update('vehicules', r.vehId, upd); }
-            let line = `<b>${veh ? FP.esc(veh.immat) : ''}</b> — ${FP.esc(label)}`;
-            if (upd.prochainCT) line += ` · CT→${FP.dateNum(upd.prochainCT)}`;
-            if (upd.km) line += ` · ${FP.num(upd.km)} km`;
-            done.push('• ' + line + openLink('pages/vehicules.html?veh=' + encodeURIComponent(r.vehId))); okN++;
-          }
-        } catch (err) {
-          console.error('[scan batch]', err);
-          done.push(`• ⚠️ ${FP.esc(r.file.name)} : échec (${FP.esc(err && err.message ? err.message : String(err))})`);
-        }
-      }
-      // Rafraîchit les tuiles/graphes du tableau de bord tout de suite (coûts du mois, à compléter, km…)
-      // → plus besoin de changer de page pour voir le résultat du scan (les mêmes handlers que le live).
-      try { document.dispatchEvent(new Event('fp:data-ready')); } catch (e) {}
-      setBody(`<div style="padding:4px 0">
-        <div style="text-align:center;font-size:30px">✅</div>
-        <div style="text-align:center;font-weight:700;color:#047857;margin:6px 0 10px">${okN}/${rows.length} document(s) rangé(s)</div>
-        <div style="font-size:13px;color:#475569;background:#F8FAFC;border-radius:10px;padding:12px;max-height:40vh;overflow:auto">${done.join('<br>')}</div>
-        <div style="display:flex;gap:10px;margin-top:14px">
-          <button id="scan-again" class="btn btn-dark text-sm" style="flex:1;justify-content:center">Scanner d'autres</button>
-          <button id="scan-done" class="btn btn-outline text-sm" style="flex:1;justify-content:center">Fermer</button>
-        </div>
-      </div>`);
-      $('scan-again').addEventListener('click', () => { file.value = ''; file.click(); });
-      $('scan-done').addEventListener('click', closeModal);
-    }
-  })();
 </script>
 <style>
   /* 📱 Tableau de bord plus « appli » : sur mobile, les gros boutons d'action du bandeau font
@@ -2139,13 +1630,8 @@
       if (!first) return '';
       return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
     }
-    // Nom de la société active (incident ROASTLAND : le dashboard d'un client doit afficher SA société).
-    // Masqué en vue CEO « Toutes les sociétés » (__all__). Source : nom configuré, sinon la clé société.
-    function socLabel() {
-      try { var soc = (window.FP && FP.activeSociete) ? FP.activeSociete() : ''; if (!soc || soc === '__all__') return '';
-        var nm = ''; try { nm = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {} return (nm || soc); } catch (e) { return ''; }
-    }
-    function paint(nom) { var sl = socLabel(); el.textContent = mot + (nom ? ' ' + nom : '') + ' 👋' + (sl ? ' · ' + sl : ''); }
+    // Société ouverte : le nom saisi dans Paramètres, sinon celui de son espace.
+    function paint(nom) { el.textContent = mot + (nom ? ' ' + nom : '') + ' 👋 · ' + ((FP.settings.get().societe || {}).nom || FP.activeSociete()); }
     paint('');
     try {
       FP.auth.getUser().then(function (u) {
@@ -2325,20 +1811,6 @@
     }); }
 
   // --- MAJ km en lot ---
-  // ⚠️ SOURCE UNIQUE (règle 0-source) : on délègue à l'écrivain canonique FP.setVehKm (override local +
-  // Supabase durable + garde raise-only + réarme le rappel « relevé km » + événement fp:veh-km). L'ancienne
-  // copie locale divergeait (pas d'override → km « qui flashe », pas d'événement, kmDernierReleve non recalé).
-  function setVehKm(v, newKm, opts) {
-    if (window.FP && FP.setVehKm) return FP.setVehKm(v, newKm, opts);
-    // Repli minimal si app.js pas encore prêt.
-    newKm = Math.round(Number(newKm) || 0);
-    const cur = (window.FP && FP.kmActuel) ? FP.kmActuel(v) : (Number(v.km) || 0);
-    if (!(newKm > cur) && !(opts && opts.force)) return false;
-    v.km = newKm;
-    try { const s = FP.settings.get(); s.kmMajDates = s.kmMajDates || {}; if (v.immat) s.kmMajDates[v.immat] = new Date().toISOString().slice(0, 10); FP.settings.save(s); } catch (e) {}
-    if (window.FP && FP.persist && FP.persist.update) FP.persist.update('vehicules', v.id, { km: newKm });
-    return true;
-  }
   function renderKmLot() {
     const box = $('sc-kmlot-list'); if (!box) return;
     const q = ((($('sc-kmlot-search') || {}).value) || '').toLowerCase().trim();
@@ -2358,7 +1830,7 @@
       document.querySelectorAll('#sc-kmlot-list input[data-kmid]').forEach(inp => {
         const val = inp.value.trim(); if (!val) return;
         const v = (data.vehicules || []).find(x => x.id === inp.dataset.kmid); if (!v) return;
-        if (setVehKm(v, val)) n++; else bad++;
+        if (FP.setVehKm(v, val)) n++; else bad++;
       });
       if (window.FP && FP.toast) FP.toast(n ? `✓ ${n} kilométrage(s) mis à jour${bad ? ` · ${bad} ignoré(s) (km inférieur)` : ''}` : (bad ? 'Aucune mise à jour : le km ne peut que monter.' : 'Rien à enregistrer.'));
       if (n) closeOv($('sc-modal-kmlot'));
@@ -2386,9 +1858,8 @@
       const km = fields && (fields.km != null) ? parseInt(String(fields.km).replace(/\D/g, ''), 10) : null;
       if (!km || !isFinite(km)) { st.innerHTML = '<span style="color:#dc2626">Compteur non lu. Réessaie avec une photo plus nette, ou saisis le km à la main.</span>'; return; }
       const cur = (window.FP && FP.kmActuel) ? FP.kmActuel(v) : (Number(v.km) || 0);
-      const okConf = window.FP && FP.confirm ? await FP.confirm(`Compteur lu : ${FP.num(km)} km pour ${v.immat}.\nAncien : ${FP.num(cur)} km.\n\nEnregistrer ?`) : confirm(`${km} km — enregistrer ?`);
-      if (!okConf) { st.innerHTML = 'Annulé.'; return; }
-      if (setVehKm(v, km, { force: true })) { st.innerHTML = `<span style="color:#047857">✓ ${FP.num(km)} km enregistrés pour ${esc(v.immat)}.</span>`; if (FP.toast) FP.toast('✓ Km mis à jour : ' + v.immat); }
+      if (!(await FP.confirm(`Compteur lu : ${FP.num(km)} km pour ${v.immat}.\nAncien : ${FP.num(cur)} km.\n\nEnregistrer ?`))) { st.innerHTML = 'Annulé.'; return; }
+      if (FP.setVehKm(v, km, { force: true })) { st.innerHTML = `<span style="color:#047857">✓ ${FP.num(km)} km enregistrés pour ${esc(v.immat)}.</span>`; if (FP.toast) FP.toast('✓ Km mis à jour : ' + v.immat); }
     }); }
 
   // --- Immobilisé (marquer / lever) ---
@@ -2491,14 +1962,14 @@
     if (done) return; done = true;
     try {
       if (!(window.FP && FP.supabase)) return;
-      var soc = (FP.activeSociete && FP.activeSociete()) || 'PXP';
+      var soc = FP.activeSociete();
       var ck = 'fp_ctrl_findings_' + soc;
       // Ne pas écraser un cache local déjà présent (le Contrôle l'a peut-être écrit plus récemment).
       try { var ex = JSON.parse(localStorage.getItem(ck) || 'null'); if (ex && Array.isArray(ex.findings)) return; } catch (e) {}
       FP.supabase.from('controle_findings').select('sig,findings').eq('societe', soc).maybeSingle()
         .then(function(r){
           try {
-            if (r && !r.error && r.data && Array.isArray(r.data.findings)) {
+            if (r && !r.error && r.data && Array.isArray(r.data.findings) && !FP._sortie) {
               localStorage.setItem(ck, JSON.stringify({ sig: r.data.sig || null, findings: r.data.findings.slice(0, 4000) }));
             }
           } catch (e) {}

@@ -4,7 +4,60 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261223i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
+   (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
+   • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
+   • Société inconnue = '' → rien n'est lu, affiché ni enregistré. JAMAIS de société « par défaut ».
+   • La page ne démarre que si les données de CETTE société sont en mémoire ; sinon elle passe par chargement.html
+     (jamais d'écran ni d'enregistrement calculé sur des listes vides ou sur celles d'un autre).
+   MODÈLE UNIQUE : scripts/depart-page.inline.js, recopié par scripts/sync-depart-page.mjs (contrôle : check-bugs). */
+(function(w,d,lieu){
+  var TOK='sb-tzjuptlzoywjeigmyfuj-auth-token';
+  var lire=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
+  var ecrire=function(k,v){try{localStorage.setItem(k,v);}catch(e){}};
+  var onglet=function(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){}return null;};
+  var json=function(s){try{return JSON.parse(s||'null');}catch(e){return null;}};
+  var figer=function(k,v){Object.defineProperty(w,k,{value:v,enumerable:true});};
+  var racine=lieu.pathname.indexOf('/pages/')!==-1?'../':'',page=lieu.pathname.split('/').pop();
+  /* Partir : la suite de la page ne doit PAS s'exécuter (elle lirait et enregistrerait à vide). */
+  var partir=function(u){d.documentElement.style.display='none';lieu.replace(u);d.write('<plaintext style="display:none">');};
+  /* Efface TOUT ce que ce navigateur garde d'un compte, sauf la liste ci-dessous : la connexion, les préférences de
+     l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
+     d'office, sans que personne ait à y penser.) */
+  figer('__fpPurger',function(){
+    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
+    try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
+  });
+  /* 1) Session. « Se souvenir de moi » décoché + navigateur rouvert → on repart de la connexion. Le témoin est un cookie
+     de session, commun à tous les onglets et effacé à la fermeture du navigateur (l'ancien, propre à un onglet, déconnectait
+     tout dès qu'un lien s'ouvrait dans un nouvel onglet). */
+  if(lire('fp_remember_me')!=='1'&&onglet('fp_session_alive')!=='1'&&!/(^|; )fp_session=1/.test(d.cookie)){try{localStorage.removeItem(TOK);}catch(e){}}
+  onglet('fp_session_alive','1');
+  try{d.cookie='fp_session=1;path=/;SameSite=Lax'+(lieu.protocol==='https:'?';Secure':'');}catch(e){}
+  var t=json(lire(TOK)),uid=(t&&t.access_token&&t.user&&t.user.id)||'';
+  figer('__fpUid',uid);
+  if(!uid){figer('__fpSoc','');partir(racine+'login.html');return;}
+  /* 2) Mémoire laissée par un AUTRE compte (ou par un inconnu) : effacée avant tout affichage. */
+  if((lire('fp_cache_uid')||lire('fp_last_uid'))!==uid){w.__fpPurger();try{localStorage.removeItem('fp_societe');}catch(e){}}
+  ecrire('fp_cache_uid',uid);ecrire('fp_last_uid',uid);
+  /* 3) Société de la page (« Mes sociétés », réservée au CEO, n'en ouvre aucune). */
+  var p=json(lire('fp_profile'));if(p&&p.uid!==uid){p=null;try{localStorage.removeItem('fp_profile');}catch(e){}}
+  var ceo=!!p&&p.is_admin===true&&!p.societe;
+  var soc=!p?'':ceo?(onglet('fp_societe')||lire('fp_societe')||''):(p.societe||'');
+  if(soc==='__all__'||page==='mes-societes.html')soc='';
+  if(ceo&&soc)onglet('fp_societe',soc);   /* l'onglet garde SA société, même si une autre s'ouvre ailleurs ensuite */
+  figer('__fpSoc',soc);
+  /* 4) Ses données sont-elles là ? Jeton expiré → on passe aussi par chargement.html, qui le renouvelle ; une seule fois par
+     minute (« fp_passe ») : horloge de l'ordinateur fausse ou connexion en panne, la page s'ouvre avec sa copie, sans boucle. */
+  var R='auto_flotte_settings_'+soc,D='fp_data_cache_v4_'+soc;
+  var pret=!!soc&&lire(D+'::ok')===uid&&lire(D)!==null&&lire(R+'::uid')===uid&&lire(R+'::soc')===soc&&lire(R)!==null;
+  var expire=!!t.expires_at&&t.expires_at*1000<Date.now()&&navigator.onLine!==false&&!(Math.abs(Date.now()-onglet('fp_passe'))<60000);
+  figer('__fpPret',pret);figer('__fpPasse',function(){onglet('fp_passe',String(Date.now()));});
+  if(page==='chargement.html'||page==='mes-societes.html')return;
+  if(expire||(!pret&&!(soc&&onglet('fp_sans_cache')===uid+'|'+soc)))partir(racine+'chargement.html#'+encodeURIComponent(lieu.pathname+lieu.search+lieu.hash));
+})(window,document,location);</script>
 <script>try{var d=document.documentElement;d.classList.remove("fp-dark");d.setAttribute("data-theme","light");d.style.colorScheme="light";localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
 <title>Paramètres — Parc Pilot</title>
@@ -21,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261223i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261223i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226a">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -108,23 +161,6 @@
   .cf-chip { font-size: .68rem; font-weight: 700; background: #EEF2FF; color: #4338CA; border-radius: 999px; padding: 1px 8px; }
   body.fp-dark .cf-chip { background: #312E81; color: #C7D2FE; }
 </style>
-<script>
-(function(){
-  // Si "Se souvenir de moi" décoché ET nouvelle session browser : on nettoie le token
-  var remember = localStorage.getItem('fp_remember_me') === '1';
-  var alive = sessionStorage.getItem('fp_session_alive') === '1';
-  if (!remember && !alive) { localStorage.removeItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); }
-  sessionStorage.setItem('fp_session_alive', '1');
-  // Bloque l'affichage si pas connecté
-  var loginPath = window.location.pathname.indexOf('/pages/') !== -1 ? '../login.html' : 'login.html';
-  var t; try { t = JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')); } catch(e) {}
-  if (!t || !t.access_token || (t.expires_at && t.expires_at * 1000 < Date.now() && navigator.onLine !== false)) { window.location.replace(loginPath); document.documentElement.style.display = 'none'; return; }
-  // Paramètres est accessible à TOUS les rôles (le gestionnaire y gère ses réglages de base :
-  // couleur, mot de passe, notifications, groupes). Les sections sensibles (société, données,
-  // comptes) sont masquées plus bas pour le gestionnaire (voir gateParamForGestionnaire).
-  // Seul le portail salarié (chauffeur) est renvoyé vers son espace (géré dans app.js).
-})();
-</script>
 <script>if("serviceWorker" in navigator){addEventListener("load",function(){navigator.serviceWorker.register("../sw.js").catch(function(){});});}</script>
 </head>
 <body class="bg-slate-50"><script>try{document.documentElement.setAttribute("data-theme","light");document.body&&document.body.classList.remove("fp-dark");localStorage.setItem("fp_dark_mode","0");}catch(e){}</script>
@@ -173,15 +209,15 @@
 (function(){try{
   var sb=document.querySelector('.fp-sidebar');if(!sb)return;var nav=sb.querySelector('nav');if(!nav)return;
   var ls=function(k){try{return localStorage.getItem(k);}catch(e){return null;}};
-  var soc=ls('fp_societe')||'PXP';if(soc==='__all__')soc='PXP';
-  var s={};try{var raw=ls('auto_flotte_settings_'+soc);if(raw==null&&soc==='PXP')raw=ls('auto_flotte_settings');s=raw?(JSON.parse(raw)||{}):{};}catch(e){}
+  var uid=window.__fpUid||'',soc=window.__fpSoc||'',R='auto_flotte_settings_'+soc;   /* posés par pp-depart */
+  var s={};try{if(soc&&ls(R+'::soc')===soc&&ls(R+'::uid')===uid)s=JSON.parse(ls(R)||'{}')||{};}catch(e){}
   if(!sb.querySelector('.fp-global-search')){
     var w=document.createElement('div');w.className='fp-global-search';
     w.innerHTML='<div style="position: relative"><span style="position:absolute; left:.65rem; top:50%; transform:translateY(-50%); color:rgba(255,255,255,.5); font-size:.85rem">\u{1F50D}</span><input type="text" class="fp-search-input" placeholder="Rechercher..." /></div><div class="fp-search-results"></div>';
     sb.insertBefore(w,nav);
   }
   var snap=null;try{snap=JSON.parse(ls('fp_nav_snap')||'null');}catch(e){}
-  var key=(ls('fp_last_uid')||'')+'|'+(ls('fp_societe')||'PXP')+'|'+(ls('fp_profile')||'');
+  var key=uid+'|'+soc+'|'+(ls('fp_profile')||'');
   if(snap&&snap.k===key&&typeof snap.html==='string'&&snap.html){
     window.__fpNavOrig=nav.innerHTML;nav.innerHTML=snap.html;
     /* Bascule sombre RETIRÉE (thème clair unique) : on ne ré-injecte plus de bouton depuis un ancien snapshot. */
@@ -391,8 +427,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <select class="field-input" id="soc-switch" style="width:auto;min-width:180px"></select>
           <button class="btn btn-primary text-sm" id="btn-new-societe"><i data-lucide="plus" class="w-4 h-4"></i> Nouvelle société</button>
-          <button class="btn text-sm text-red-600 hover:bg-red-50 hidden" id="btn-del-societe" title="Réservé au CEO — retire une société cliente de la liste"><i data-lucide="trash-2" class="w-4 h-4"></i> Supprimer une société</button>
-          <button class="btn text-sm hidden" id="btn-recover-settings" title="Réservé au CEO — restaure d'anciens réglages retrouvés sur le serveur (ne remplace rien de déjà rempli)" style="border-color:#93C5FD;color:#1D4ED8;background:#EFF6FF"><i data-lucide="life-buoy" class="w-4 h-4"></i> Récupérer d'anciens réglages</button>
+          <button class="btn text-sm text-red-600 hover:bg-red-50 hidden" id="btn-del-societe" title="Retire une société cliente de la liste et supprime ses comptes ; ses données sont conservées"><i data-lucide="trash-2" class="w-4 h-4"></i> Supprimer une société</button>
         </div>
       </div>
 
@@ -402,39 +437,11 @@
         <p class="text-sm mt-1" style="color:#1E40AF">Renseignez ci-dessous les infos <b>propres à ce client</b>. Rien n'est partagé avec une autre société. Les indispensables :</p>
         <ul class="text-sm mt-2 space-y-1" style="color:#1E40AF;list-style:disc;padding-left:1.2rem">
           <li><b>Infos société</b> : nom, SIRET, adresse (en-têtes d'export).</li>
-          <li><b>Envoi des amendes</b> : e-mail d'expédition + <b>domaine vérifié Resend</b> (sans lui, l'envoi d'e-mails ne marche pas).</li>
-          <li><b>Leasing</b> : ajoutez vos loueurs (BPCE, Ayvens…) dans l'onglet <b>Contrats</b> — pas ici.</li>
-          <li><b>Assurance</b> : assureur + n° de police.</li>
-          <li><b>Garages / prestataires</b> : à ajouter dans <b>Entretiens → Contacter un garage</b>.</li>
+          <li><b>Envoi des e-mails</b> : l'adresse qui reçoit les réponses (onglet <b>E-mails</b>). Un domaine d'envoi dédié est une option.</li>
+          <li><b>Leasing et assurance</b> : loueurs, assureur et n° de police, dans <b>Contrats</b>.</li>
+          <li><b>Garages</b> : dans <b>Entretiens → Contacter un garage</b>.</li>
         </ul>
         <p class="text-xs mt-2" style="color:#3B82F6">Ce qui reste à compléter s'affichera aussi dans <b>Suivi &amp; alertes → À compléter</b>.</p>
-      </div>
-
-      <!-- Assistant « Nouveau client » (société + compte admin en une fois) — CEO -->
-      <!-- ⚠️ Fermé par une CLASSE `!important` (nc-hidden), pas seulement par un style inline : l'init de la
-           page (rendu/normalisation des sections) peut effacer un `display:none` inline → la modale
-           apparaissait alors toute seule en ouvrant l'onglet Société. La classe résiste à ça. -->
-      <style>#nc-modal.nc-hidden{display:none!important}</style>
-      <div id="nc-modal" class="nc-hidden" style="position:fixed;inset:0;background:rgba(15,30,61,.5);display:none;align-items:center;justify-content:center;z-index:80;padding:1rem">
-        <div style="background:#fff;border-radius:1rem;max-width:480px;width:100%;max-height:90vh;overflow:auto;padding:1.2rem 1.3rem" onclick="event.stopPropagation()">
-          <div class="flex items-center justify-between mb-2">
-            <h3 class="font-bold text-slate-900 text-lg flex items-center gap-2"><i data-lucide="building-2" class="w-5 h-5" style="color:var(--fp-accent)"></i> Nouveau client</h3>
-            <button id="nc-close" type="button" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
-          </div>
-          <p class="text-sm text-slate-600 mb-3">Crée la <b>société</b> et son <b>compte admin</b> d'un coup. L'admin pourra ensuite tout configurer (e-mails d'amende, loueurs, assurance…).</p>
-          <div class="space-y-3">
-            <div><div class="field-label">Nom de la société *</div><input class="field-input" id="nc-nom" placeholder="Ex. Transports Martin"></div>
-            <div class="grid grid-cols-2 gap-3">
-              <div><div class="field-label">E-mail de l'admin *</div><input class="field-input" id="nc-email" type="email" placeholder="admin@client.fr"></div>
-              <div><div class="field-label">Mot de passe temporaire *</div><input class="field-input" id="nc-pw" type="text" placeholder="8 caractères min."></div>
-            </div>
-            <div id="nc-status" class="text-xs"></div>
-          </div>
-          <div class="flex gap-2 pt-4">
-            <button type="button" class="btn btn-outline flex-1 justify-center" id="nc-cancel">Annuler</button>
-            <button type="button" class="btn btn-dark flex-1 justify-center" id="nc-ok"><i data-lucide="check" class="w-4 h-4"></i> Créer le client</button>
-          </div>
-        </div>
       </div>
 
       <div class="set-sub">
@@ -474,7 +481,7 @@
           </div>
           <div>
             <div class="field-label"><i data-lucide="phone" class="w-3.5 h-3.5" style="display:inline;vertical-align:-2px"></i> Téléphone de contact — annonces de vente (QR)</div>
-            <input class="field-input" id="f-vente-tel" type="tel" inputmode="tel" placeholder="06 61 77 97 53" style="max-width:280px" />
+            <input class="field-input" id="f-vente-tel" type="tel" inputmode="tel" placeholder="06 00 00 00 00" style="max-width:280px" />
             <p class="set-hint">Affiché <b>publiquement</b> sur l'annonce d'un véhicule « à vendre » (boutons <b>Appeler</b> / <b>SMS</b>). Laisse vide pour ne rien afficher.</p>
           </div>
         </div>
@@ -548,7 +555,7 @@
       <!-- Import du relevé fiscalité AEN du loueur (AYVENS / Localease…) -->
       <div class="mt-6 p-4 rounded-lg border border-slate-200" style="background:#F8FAFC">
         <div class="font-semibold text-slate-900 mb-1 flex items-center gap-2"><i data-lucide="file-up" class="w-4 h-4" style="color:var(--fp-accent)"></i> Montant officiel du loueur <span class="text-xs font-normal text-slate-500">(recommandé)</span></div>
-        <p class="text-xs text-slate-500 mb-3">Ton loueur (AYVENS / Localease…) calcule lui-même l'AEN mensuel <b>retenu</b> par véhicule et le fournit dans un <b>relevé de fiscalité</b> (fichier <code>.CSV</code>). Importe-le ici : Parc Pilot utilisera alors ce <b>montant exact</b> à la place de son estimation (badge <span style="color:var(--fp-accent);font-weight:700">• officiel</span> sur la fiche véhicule). Le barème ci-dessus sert de repli pour les véhicules absents du relevé.</p>
+        <p class="text-xs text-slate-500 mb-3">Ton loueur calcule lui-même l'AEN mensuel <b>retenu</b> par véhicule et le fournit dans un <b>relevé de fiscalité</b> (fichier <code>.CSV</code>). Importe-le ici : Parc Pilot utilisera alors ce <b>montant exact</b> à la place de son estimation (badge <span style="color:var(--fp-accent);font-weight:700">• officiel</span> sur la fiche véhicule). Le barème ci-dessus sert de repli pour les véhicules absents du relevé.</p>
         <div class="flex flex-wrap items-center gap-2">
           <label class="btn btn-outline text-sm" style="cursor:pointer"><i data-lucide="upload" class="w-4 h-4"></i> Importer un relevé CSV<input type="file" id="aen-import-file" accept=".csv,text/csv" style="display:none"></label>
           <button class="btn btn-outline text-sm" id="btn-aen-reset-officiel" style="display:none"><i data-lucide="trash-2" class="w-4 h-4"></i> Oublier les montants importés</button>
@@ -572,7 +579,7 @@
       <div class="mb-6">
         <div class="flex flex-wrap items-center gap-2 mb-2">
           <button class="btn btn-dark text-sm" id="btn-proprio-analyse"><i data-lucide="search-check" class="w-4 h-4"></i> Analyser les propriétaires de ma flotte</button>
-          <span class="text-xs text-slate-500">Détecte les libellés en double (« PXPR GE » vs « PXPR GE GmbH »).</span>
+          <span class="text-xs text-slate-500">Détecte les libellés en double (« Exemple SAS » et « EXEMPLE S.A.S. »).</span>
         </div>
         <div id="proprio-analyse" class="text-sm"></div>
       </div>
@@ -622,9 +629,12 @@
 
       <div class="set-sub muted" id="backup-card">
         <div class="set-sub-h"><i data-lucide="shield-check"></i> Sauvegarde complète (anti-perte)</div>
-        <p class="set-sub-d">Télécharge un fichier contenant <b>toutes les données</b> (véhicules, amendes, factures, conducteurs, documents, emprunts) + tes réglages. Garde-le précieusement (Drive, disque) et refais-le de temps en temps.</p>
-        <button class="btn btn-dark text-sm" id="btn-backup"><i data-lucide="download" class="w-4 h-4"></i> Télécharger la sauvegarde complète</button>
-        <span id="backup-status" class="text-xs text-slate-500 ml-2"></span>
+        <p class="set-sub-d">Télécharge un fichier avec toutes les données (véhicules, amendes, factures, conducteurs, documents, entretiens, contrats, réglages…). <b>Toutes les sociétés</b> : à garder pour toi. <b>Une seule société</b> : le fichier que tu peux remettre à ce client.</p>
+        <div class="flex gap-2 flex-wrap items-center">
+          <button class="btn btn-dark text-sm" id="btn-backup"><i data-lucide="download" class="w-4 h-4"></i> Toutes les sociétés</button>
+          <button class="btn btn-outline text-sm" id="btn-backup-soc"><i data-lucide="download" class="w-4 h-4"></i> <span id="btn-backup-soc-nom">Cette société</span> seulement</button>
+        </div>
+        <p id="backup-status" class="text-xs text-slate-500 mt-2"></p>
       </div>
 
       <div class="set-sub muted" id="autobak-card">
@@ -641,21 +651,21 @@
 
       <div class="set-sub" id="data-tech-note">
         <div class="set-sub-h"><i data-lucide="file-cog"></i> Export / import des réglages</div>
-        <p class="set-sub-d">Sauvegarde ou restaure <b>tous les paramètres</b> (groupes, libellés, modèles d'e-mail, barèmes…) sous forme de fichier JSON. « Tout réinitialiser » efface les réglages locaux — à utiliser avec précaution.</p>
+        <p class="set-sub-d">Sauvegarde ou restaure <b>tous les paramètres</b> (groupes, libellés, modèles d'e-mail, barèmes…) sous forme de fichier JSON. « Réinitialiser l'affichage » remet les couleurs, l'ordre des groupes, les colonnes et les textes d'origine ; aucune donnée n'est effacée.</p>
         <div class="flex gap-2 flex-wrap">
           <button class="btn btn-outline text-sm" id="btn-export-all"><i data-lucide="download" class="w-4 h-4"></i> Exporter les paramètres (JSON)</button>
           <button class="btn btn-outline text-sm" id="btn-import-all"><i data-lucide="upload" class="w-4 h-4"></i> Importer des paramètres</button>
-          <button class="btn text-sm text-red-600 hover:bg-red-50" id="btn-reset-all"><i data-lucide="trash-2" class="w-4 h-4"></i> Tout réinitialiser</button>
+          <button class="btn text-sm text-red-600 hover:bg-red-50" id="btn-reset-all"><i data-lucide="rotate-ccw" class="w-4 h-4"></i> Réinitialiser l'affichage</button>
           <input type="file" id="import-file" accept=".json" class="hidden" />
         </div>
       </div>
 
       <div class="set-sub">
         <div class="set-sub-h"><i data-lucide="refresh-cw"></i> Synchronisation entre postes (cloud)</div>
-        <p class="set-sub-d">Partage les réglages (noms / couleurs des groupes, libellés, titres) entre tous les PC via Supabase.</p>
+        <p class="set-sub-d">Tout se synchronise tout seul entre tes appareils. Ces boutons servent seulement en cas de doute.</p>
         <div class="flex gap-2 flex-wrap">
-          <button class="btn btn-dark text-sm" id="btn-sync-push"><i data-lucide="cloud-upload" class="w-4 h-4"></i> Envoyer mes réglages au serveur</button>
-          <button class="btn btn-outline text-sm" id="btn-sync-pull"><i data-lucide="cloud-download" class="w-4 h-4"></i> Récupérer les réglages du serveur</button>
+          <button class="btn btn-dark text-sm" id="btn-sync-push"><i data-lucide="cloud-upload" class="w-4 h-4"></i> Envoyer ce qui attend</button>
+          <button class="btn btn-outline text-sm" id="btn-sync-pull"><i data-lucide="cloud-download" class="w-4 h-4"></i> Relire le serveur</button>
           <button class="btn btn-outline text-sm" id="btn-sync-test"><i data-lucide="activity" class="w-4 h-4"></i> Tester la connexion</button>
         </div>
         <p class="text-xs mt-2" id="sync-status"></p>
@@ -681,7 +691,7 @@
         <textarea id="imp-text" placeholder="…ou colle ici le tableau (copié depuis Excel / Google Sheets) ou du CSV" style="width:100%;height:90px;border:1px solid var(--fp-border);border-radius:8px;padding:8px;font-size:.82rem;font-family:monospace"></textarea>
         <div class="flex gap-2 mt-2">
           <button class="btn btn-outline text-sm" id="imp-analyze"><i data-lucide="search" class="w-4 h-4"></i> Analyser</button>
-          <button class="btn btn-dark text-sm" id="imp-run" disabled><i data-lucide="upload" class="w-4 h-4"></i> Importer</button>
+          <button class="btn btn-dark text-sm" id="imp-run" disabled><i data-lucide="upload" class="w-4 h-4"></i> <span id="imp-run-nom">Importer</span></button>
         </div>
         <div id="imp-preview" class="text-sm mt-3"></div>
         <p class="set-hint">Colonnes reconnues — <b>Véhicules</b> : immatriculation, marque, modèle, catégorie, carburant, km, mise en circulation, propriétaire, statut. <b>Conducteurs</b> : nom, prénom (ou « conducteur »). <b>Factures</b> : date, fournisseur, type, montant HT, TVA, TTC, n° facture, immatriculation, km, description. Dates : JJ/MM/AAAA ou AAAA-MM-JJ.</p>
@@ -1053,27 +1063,9 @@
 <!-- Toast -->
 <div class="toast" id="toast">Enregistré ✓</div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261223i"></script>
-<script src="../assets/js/supabase-client.js?v=20261223i"></script>
-<script>/* ⚡ PERF : data.js (~301 Ko) n'est chargé QU'EN DÉMARRAGE À FROID. Dès qu'un cache
-   localStorage par société est COMPLET (2e visite+), on peuple FP_DATA depuis lui et on NE CHARGE PAS
-   data.js → plus de parse inutile à chaque navigation. Cache incomplet/absent (1re visite, quota,
-   incident) → on charge data.js (filet), et app.js fusionne par clé. Cf. app.js §seedFromCache. */
-(function(){
-  try {
-    var soc = localStorage.getItem('fp_societe') || 'PXP';
-    var c = JSON.parse(localStorage.getItem('fp_data_cache_v4_' + soc) || 'null');
-    var full = c && ['vehicules','amendes','factures','conducteurs'].every(function(k){ return Array.isArray(c[k]) && c[k].length; });
-    if (full) {
-      window.FP_DATA = { vehicules: c.vehicules, amendes: c.amendes, factures: c.factures, conducteurs: c.conducteurs };
-      window.__fpSeeded = 1; // dit à app.js §seedFromCache que FP_DATA est déjà peuplé (pas de re-parse)
-      return; // data.js NON chargé
-    }
-  } catch (e) {}
-  document.write('<scr' + 'ipt src="../assets/js/data.js?v=20261223i"><\/scr' + 'ipt>'); // cold start : filet data.js (ordre/synchro préservés)
-})();
-</script>
-<script src="../assets/js/app.min.js?v=20261223i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261226a"></script>
+<script src="../assets/js/supabase-client.js?v=20261226a"></script>
+<script src="../assets/js/app.min.js?v=20261226a"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -1537,136 +1529,24 @@
   })();
 
   // ---------- Société ----------
-  // Sélecteur de société active + bouton "Nouvelle société"
+  // Sélecteur de société + création / suppression : CEO seulement (un client ne reçoit jamais le nom des autres).
   function renderSocietesUI() {
-    const sel = $('soc-switch'); if (!sel) return;
-    const list = (FP.getSocietes ? FP.getSocietes() : ['PXP']);
-    const cur = (FP.activeSociete ? FP.activeSociete() : 'PXP');
-    sel.innerHTML = list.map(s => `<option value="${s.replace(/"/g,'&quot;')}"${s === cur ? ' selected' : ''}>${FP.esc ? FP.esc(s) : s}</option>`).join('');
-    // Bouton « Supprimer une société » : visible UNIQUEMENT pour le CEO.
-    const db = $('btn-del-societe'); if (db) db.classList.toggle('hidden', !(FP.isCEO && FP.isCEO()));
-    const rb = $('btn-recover-settings'); if (rb) rb.classList.toggle('hidden', !(FP.isCEO && FP.isCEO()));
+    if (!FP.isSuperAdmin()) { const b = $('soc-switch-block'); if (b) b.remove(); return; }
+    const cur = FP.activeSociete();
+    $('soc-switch').innerHTML = FP.getSocietes().map(s => `<option value="${FP.esc(s)}"${s === cur ? ' selected' : ''}>${FP.esc(s)}</option>`).join('');
+    $('btn-del-societe').classList.remove('hidden');
   }
-  // Suppression COMPLÈTE d'une société (CEO) — société + ses comptes. Ne touche PAS aux données
-  // déjà en base (véhicules/amendes… restent isolés). Liste depuis TOUTES les sources (registre local,
-  // réglages, comptes serveur) → une société qui « traîne » (ex. comme compte de test) reste supprimable.
+  document.addEventListener('fp:societes', renderSocietesUI);     // liste fraîche du serveur
   async function deleteSociete() {
-    if (!(FP.isCEO && FP.isCEO())) { FP.notifyError('Action réservée au CEO.'); return; }
-    const set = new Set();
-    try { (FP.getSocietes ? FP.getSocietes() : []).forEach(s => set.add(String(s))); } catch (e) {}
-    try { (FP.settings.get().societes || []).forEach(s => set.add(String(s))); } catch (e) {}
-    // La société ACTIVE (même si elle « traîne » hors de la liste après une désynchro) doit rester
-    // supprimable — sinon une société fantôme sélectionnée reste impossible à retirer.
-    try { const a = FP.activeSociete && FP.activeSociete(); if (a && a !== '__all__') set.add(String(a)); } catch (e) {}
-    // Lit AUSSI la liste des sociétés côté serveur (elle peut contenir une société absente du cache
-    // local après une désynchro) → on peut alors la purger même si le local ne la « voit » plus.
-    try {
-      const sid = (FP.settings && FP.settings._dbId) ? FP.settings._dbId() : 'global';
-      const sr = await FP.supabase.from('app_settings').select('data').eq('id', sid).maybeSingle();
-      const sd = sr && sr.data && sr.data.data;
-      if (sd && Array.isArray(sd.societes)) sd.societes.forEach(s => set.add(String(s)));
-    } catch (e) {}
-    let users = [];
-    try {
-      const r = await FP.supabase.functions.invoke('manage-users', { body: { action: 'list' } });
-      users = (r && r.data && r.data.users) || [];
-      users.forEach(u => { if (u.societe) set.add(String(u.societe)); });
-    } catch (e) {}
-    const list = [...set].filter(s => s && String(s).trim().toLowerCase() !== 'pxp');
-    if (!list.length) { FP.notifyError('Aucune société cliente à supprimer (seule « PXP » existe).'); return; }
-    const name = (await FP.prompt('Quelle société supprimer COMPLÈTEMENT (société + ses comptes) ?\n\n• ' + list.join('\n• ') + '\n\nTape son nom exact :') || '').trim();
+    if (!FP.isSuperAdmin()) return;
+    let list;
+    try { list = (await FP.societes.charger()).filter(s => s !== FP.societeDe(null)); } catch (e) { FP.notifyError('La liste des sociétés n\'a pas pu être lue. Réessaie.'); return; }
+    if (!list.length) { FP.notifyError('Aucune société cliente à supprimer.'); return; }
+    const name = (await FP.prompt('Quelle société supprimer ?\n\n• ' + list.join('\n• ') + '\n\nTape son nom exact :') || '').trim();
     if (!name) return;
-    const match = list.find(s => String(s).trim().toLowerCase() === name.trim().toLowerCase());
-    if (!match) { FP.notifyError('Société « ' + name + ' » introuvable.'); return; }
-    const accs = users.filter(u => String(u.societe || '').trim().toLowerCase() === match.toLowerCase() && !u.self && u.acces !== 'ceo');
-    if (!await FP.confirm('Supprimer « ' + match + ' » ?\n\n• Retirée du sélecteur et de la Facturation.\n• ' + accs.length + ' compte(s) associé(s) supprimé(s).\n• Les données déjà en base (véhicules, amendes…) ne sont PAS effacées (isolées, inaccessibles).\n\nContinuer ?')) return;
-    const cur = (FP.activeSociete ? FP.activeSociete() : 'PXP');
-    if (String(cur).toLowerCase() === match.toLowerCase() && FP.setActiveSociete) FP.setActiveSociete('PXP');
-    if (FP.removeSociete) FP.removeSociete(match);
-    // Supprime les comptes de cette société (jamais soi-même ni un CEO). ⚠️ On VÉRIFIE chaque suppression :
-    // `functions.invoke` ne LÈVE PAS sur une erreur serveur → sans contrôle, un compte NON supprimé
-    // resterait actif (il pourrait encore se connecter) alors qu'on affiche « supprimé ». On collecte les
-    // échecs et on PRÉVIENT le CEO (sécurité) au lieu d'un faux succès.
-    const failedAccs = [];
-    for (const u of accs) {
-      try {
-        const res = await FP.supabase.functions.invoke('manage-users', { body: { action: 'delete', id: u.id } });
-        if (res && (res.error || (res.data && res.data.error))) failedAccs.push(u.email || u.id);
-      } catch (e) { failedAccs.push(u.email || u.id); }
-    }
-    // Persiste la liste CÔTÉ SERVEUR avant de recharger (sinon la reload coupe la sauvegarde → retour).
-    await _flushSettingsSafe();
-    if (failedAccs.length) {
-      FP.notifyError('⚠️ Société retirée, mais ' + failedAccs.length + ' compte(s) n\'ont PAS pu être supprimés :\n\n• ' + failedAccs.join('\n• ') + '\n\nCes accès peuvent ENCORE se connecter. Réessaie de les supprimer depuis « Utilisateurs & accès ».');
-    }
-    location.reload();
-  }
-  // 🛟 RÉCUPÉRATION de réglages : lit les anciens enregistrements serveur (surtout la ligne héritée
-  // « global » de PXP, souvent épargnée par un écrasement de la ligne société) et RESTAURE uniquement
-  // les valeurs actuellement VIDES — ne remplace JAMAIS ce qui est déjà rempli. Sûr et réversible.
-  function _isEmptyVal(v) { return v == null || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length); }
-  // ⚠️ ÉCRITURE SÛRE des réglages avant un rechargement (remplace les anciens upserts BRUTS qui
-  // remplaçaient toute la ligne par le cache local → risque d'effacer des clés serveur inconnues).
-  // On RELIT le serveur et on n'applique QUE les valeurs locales NON VIDES par-dessus : une clé
-  // serveur absente/pleine n'est JAMAIS écrasée par un vide local. Anti-perte.
-  async function _flushSettingsSafe() {
-    try {
-      if (!(FP.supabase && FP.settings && FP.settings._dbId)) return;
-      const id = (FP.settings._effectiveId || FP.settings._dbId());
-      const loc = FP.settings.get() || {};
-      const r = await FP.supabase.from('app_settings').select('data').eq('id', id).maybeSingle();
-      const remote = (r && r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : {};
-      const merged = Object.assign({}, remote);
-      Object.keys(loc).forEach(k => { if (!_isEmptyVal(loc[k])) merged[k] = loc[k]; });   // local non-vide gagne ; local vide → on GARDE le serveur
-      await FP.supabase.from('app_settings').upsert({ id, data: merged });
-    } catch (e) {}
-  }
-  function _deepFillGaps(cur, src, prefix, changes) {
-    cur = (cur && typeof cur === 'object' && !Array.isArray(cur)) ? cur : {};
-    Object.keys(src || {}).forEach(k => {
-      const sv = src[k], cv = cur[k];
-      if (sv == null) return;
-      if (typeof sv === 'object' && !Array.isArray(sv)) {
-        cur[k] = _deepFillGaps((cv && typeof cv === 'object' && !Array.isArray(cv)) ? cv : {}, sv, prefix + k + '.', changes);
-      } else if (_isEmptyVal(cv) && !_isEmptyVal(sv)) {
-        cur[k] = sv; changes.push(prefix + k);
-      }
-    });
-    return cur;
-  }
-  async function recoverSettings() {
-    if (!(FP.isCEO && FP.isCEO())) { FP.notifyError('Action réservée au CEO.'); return; }
-    let rows = [];
-    try {
-      const active = (FP.activeSociete && FP.activeSociete()) || 'PXP';
-      // ⚠️ ISOLATION MULTI-SOCIÉTÉS : on ne restaure QUE depuis les anciens enregistrements de LA MÊME
-      // société. « global » est l'ancienne ligne héritée de PXP → à ne lire QUE si la société active est
-      // PXP (sinon on injecterait la config PXP — e-mails, loueurs… — dans une société cliente).
-      const ids = (active === 'PXP') ? ['global', 'PXP'] : [active];
-      const r = await FP.supabase.from('app_settings').select('id, data').in('id', ids);
-      rows = (r && r.data) || [];
-    } catch (e) {}
-    if (!rows.length) { FP.notifyError("Aucun ancien enregistrement de réglages trouvé sur le serveur."); return; }
-    // Source = fusion des anciens enregistrements (la ligne « global » d'abord : c'est la plus ancienne
-    // pour PXP). Première valeur non-vide gardée.
-    const order = { global: 0, PXP: 1 };
-    rows.sort((a, b) => (order[a.id] != null ? order[a.id] : 9) - (order[b.id] != null ? order[b.id] : 9));
-    const source = {};
-    rows.forEach(row => { const d = (row && row.data && typeof row.data === 'object') ? row.data : {}; _deepFillGaps(source, d, '', []); });
-    const cur = FP.settings.get();
-    const changes = [];
-    const restored = _deepFillGaps(JSON.parse(JSON.stringify(cur)), source, '', changes);
-    // On ne restaure PAS la liste des sociétés / tombstones via ce mécanisme (géré ailleurs) pour éviter
-    // de ressusciter une société supprimée.
-    ['societes', 'societesDeleted'].forEach(k => { if (restored[k] !== undefined) restored[k] = cur[k]; });
-    const realChanges = changes.filter(c => c !== 'societes' && !c.startsWith('societes'));
-    if (!realChanges.length) { FP.notifyError("Rien à restaurer : les anciens enregistrements ne contiennent pas d'infos qui vous manquent aujourd'hui."); return; }
-    const apercu = realChanges.slice(0, 12).map(c => '• ' + c).join('\n') + (realChanges.length > 12 ? '\n… et ' + (realChanges.length - 12) + ' autre(s)' : '');
-    if (!await FP.confirm('🛟 ' + realChanges.length + " réglage(s) retrouvé(s) à restaurer :\n\n" + apercu + "\n\n⚠️ On ne remplace RIEN de ce qui est déjà rempli — on ne fait que combler les trous.\n\nRestaurer ?")) return;
-    FP.restaurerReglages(restored);
-    await _flushSettingsSafe();
-    FP.toast('✓ ' + realChanges.length + ' réglage(s) restauré(s). La page va se recharger.');
-    setTimeout(function () { location.reload(); }, 1200);
+    const match = list.find(s => s.toLowerCase() === name.toLowerCase());
+    if (!match) { FP.notifyError('« ' + name + ' » n\'est pas dans la liste.'); return; }
+    if (await FP.societes.supprimer(match)) renderSocietesUI();
   }
   // Formulaire du profil (champs générés depuis FP.PROFIL_CHAMPS)
   // ⚠️ REGROUPÉ EN SECTIONS DÉPLIABLES (demande utilisateur : trop de mails = trop de scroll). Chaque
@@ -1698,12 +1578,16 @@
       'mailObjetInvitation_en', 'mailModeleInvitation_en'
     ] },
   ];
+  // Champ modifié depuis son affichage ? Seuls ceux-là sont enregistrés : un modèle d'e-mail laissé tel quel suit les
+  // améliorations de Parc Pilot, et ce qu'un collègue vient de changer ailleurs n'est pas remis à l'ancienne valeur.
+  const modifie = (...ids) => ids.some(id => { const el = $(id); return !!el && el.value !== el.defaultValue; });
+  const poser = (id, v) => { const el = $(id); if (el) el.value = el.defaultValue = v || ''; };
   function renderProfilForm() {
     const box = $('profil-form'); if (!box) return;
     const champs = (FP.PROFIL_CHAMPS || []);
     const byKey = {}; champs.forEach(c => { byKey[c.key] = c; });
     const p = (function(){ try { return FP.settings.get().profil || {}; } catch(e){ return {}; } })();
-    const eff = (FP.societeProfil ? FP.societeProfil() : {}); // valeurs effectives (avec défauts PXP)
+    const eff = FP.societeProfil();   // valeurs utilisées aujourd'hui (réglages, puis valeurs déduites)
     const escAttr = s => String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
     const escHtml = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const fieldHtml = (c) => {
@@ -1736,116 +1620,42 @@
     box.innerHTML = html;
   }
   function loadSociete() {
-    const s = FP.settings.get().societe;
-    $('f-societe-nom').value = s.nom || '';
-    $('f-societe-siret').value = s.siret || '';
-    { const a = (window.FP && FP.addr) ? FP.addr.parse(s.adresse) : { rue: s.adresse || '', cp: '', ville: '', pays: '' };
-      $('f-soc-adr-rue').value = a.rue || ''; $('f-soc-adr-cp').value = a.cp || ''; $('f-soc-adr-ville').value = a.ville || ''; $('f-soc-adr-pays').value = a.pays || ''; }
-    // (Assurance : gérée dans la PAGE Contrats → on ne la lit/écrit plus ici. Les anciens champs
-    //  #f-assur-assureur / #f-assur-police n'existent plus dans cette page → code mort retiré.)
-    // Portail conducteur (QR) — par société.
-    const portail = (FP.settings.get().portail) || {};
-    if ($('f-portail-assist')) $('f-portail-assist').value = portail.assistanceNumero || '';
-    if ($('f-vente-tel')) $('f-vente-tel').value = portail.venteTel || '';
+    const s = FP.settings.get().societe, a = FP.addr.parse(s.adresse), portail = FP.settings.get().portail || {};
+    poser('f-societe-nom', s.nom); poser('f-societe-siret', s.siret);
+    poser('f-soc-adr-rue', a.rue); poser('f-soc-adr-cp', a.cp); poser('f-soc-adr-ville', a.ville); poser('f-soc-adr-pays', a.pays);
+    poser('f-portail-assist', portail.assistanceNumero); poser('f-vente-tel', portail.venteTel);   // portail conducteur (QR)
     if (window._paintPortailNotice) window._paintPortailNotice();
     renderSocietesUI();
     renderProfilForm();
-    const mtBtn = $('btn-mail-tester');
-    if (mtBtn && !mtBtn._wired) { mtBtn._wired = true; mtBtn.addEventListener('click', () => { if (FP.openMailTester) FP.openMailTester(); else if (FP.toast) FP.toast('Testeur indisponible'); }); }
   }
+  { const b = $('btn-mail-tester'); if (b) b.addEventListener('click', () => FP.openMailTester()); }
 
   function saveSociete() {
-    // Défense en profondeur : la config société est réservée au CEO/Admin (le bouton est déjà masqué pour
-    // un gestionnaire, ceci bloque aussi tout appel direct). Règle projet : « masquer un bouton ≠ sécurité ».
-    if (FP.canManageSociete && !FP.canManageSociete()) { if (FP.toast) FP.toast('Configuration réservée à l\'administrateur.'); return; }
+    // La config société est réservée au CEO/Admin (le bouton est déjà masqué pour un gestionnaire).
+    if (!FP.canManageSociete()) { FP.toast('Configuration réservée à l\'administrateur.'); return; }
     FP.history.commit();
-    const current = FP.settings.get();
-    current.societe = {
-      nom: $('f-societe-nom').value.trim(),
-      siret: $('f-societe-siret').value.trim(),
-      adresse: ((window.FP && FP.addr) ? FP.addr.compose({ rue: $('f-soc-adr-rue').value, cp: $('f-soc-adr-cp').value, ville: $('f-soc-adr-ville').value, pays: $('f-soc-adr-pays').value }) : ($('f-soc-adr-rue').value || '').trim()),
-    };
-    // Profil société (e-mails, loueur…)
-    const prof = { ...(current.profil || {}) };
-    (FP.PROFIL_CHAMPS || []).forEach(c => { const el = $('prof-' + c.key); if (el) prof[c.key] = el.value.trim(); });
-    current.profil = prof;
-    // (Assurance : écrite UNIQUEMENT par la page Contrats → settings.assuranceContrat. Plus de 2ᵉ writer ici.)
-    // Portail conducteur (QR) — n° d'assistance + téléphone de contact des annonces de vente.
-    if ($('f-portail-assist')) {
-      current.portail = { ...(current.portail || {}), assistanceNumero: $('f-portail-assist').value.trim() };
-    }
-    if ($('f-vente-tel')) {
-      current.portail = { ...(current.portail || {}), venteTel: $('f-vente-tel').value.trim() };
-    }
-    FP.settings.save(current);
-    const wel = $('onboard-welcome'); if (wel) wel.style.display = 'none'; // onboarding terminé
+    const current = FP.settings.get(), v = id => $(id).value.trim();
+    const societe = { ...current.societe }, profil = { ...current.profil }, portail = { ...(current.portail || {}) };
+    if (modifie('f-societe-nom')) societe.nom = v('f-societe-nom');
+    if (modifie('f-societe-siret')) societe.siret = v('f-societe-siret');
+    if (modifie('f-soc-adr-rue', 'f-soc-adr-cp', 'f-soc-adr-ville', 'f-soc-adr-pays')) societe.adresse = FP.addr.compose({ rue: v('f-soc-adr-rue'), cp: v('f-soc-adr-cp'), ville: v('f-soc-adr-ville'), pays: v('f-soc-adr-pays') });
+    FP.PROFIL_CHAMPS.forEach(c => { if (modifie('prof-' + c.key)) profil[c.key] = v('prof-' + c.key); });
+    if (modifie('f-portail-assist')) portail.assistanceNumero = v('f-portail-assist');
+    if (modifie('f-vente-tel')) portail.venteTel = v('f-vente-tel');
+    FP.settings.save({ ...current, societe, profil, portail });
+    loadSociete();
+    $('onboard-welcome').style.display = 'none';                    // mise en route faite
     showToast('Société enregistrée ✓');
   }
 
-  // Bascule de société active (recharge la page pour charger ses données)
-  function switchSociete(name) {
-    if (!name || !FP.setActiveSociete) return;
-    FP.setActiveSociete(name);
-    location.reload();
-  }
-  // Création d'une nouvelle société → ASSISTANT « Nouveau client » (société + compte admin en une fois).
-  async function newSociete() {
-    const m = document.getElementById('nc-modal');
-    if (!m) { // repli si le modal n'est pas là
-      const name = (await FP.prompt('Nom de la nouvelle société :') || '').trim();
-      if (!name) return;
-      if (FP.addSociete && FP.addSociete(name)) { FP.setActiveSociete(name); try { localStorage.setItem('fp_onboard_new', name); } catch (e) {} location.reload(); }
-      else alert('Cette société existe déjà (ou nom invalide).');
-      return;
-    }
-    ['nc-nom', 'nc-email', 'nc-pw'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-    const st = document.getElementById('nc-status'); if (st) st.textContent = '';
-    // Rattacher la modale directement au <body> : garantit le centrage plein écran même si un ancêtre
-    // porte un `transform` (qui, sinon, redéfinit le point d'ancrage d'un position:fixed → modale décalée).
-    try { if (m.parentElement !== document.body) document.body.appendChild(m); } catch (e) {}
-    m.classList.remove('nc-hidden'); m.style.display = 'flex';
-    const n = document.getElementById('nc-nom'); if (n) n.focus();
-    if (window.lucide) lucide.createIcons();
-  }
-  // Assistant « Nouveau client » : crée la société + le compte admin, puis bascule → bandeau d'onboarding.
-  (function ncWizard(){
-    const m = document.getElementById('nc-modal'); if (!m) return;
-    const g = id => document.getElementById(id);
-    const close = () => { m.classList.add('nc-hidden'); m.style.display = 'none'; };
-    const setSt = (msg, ok) => { const el = g('nc-status'); if (el) { el.textContent = msg || ''; el.style.color = ok ? '#059669' : '#DC2626'; } };
-    if (g('nc-close')) g('nc-close').addEventListener('click', close);
-    if (g('nc-cancel')) g('nc-cancel').addEventListener('click', close);
-    m.addEventListener('click', e => { if (e.target === m) close(); });
-    if (g('nc-ok')) g('nc-ok').addEventListener('click', async () => {
-      const name = (g('nc-nom').value || '').trim();
-      const email = (g('nc-email').value || '').trim();
-      const pw = (g('nc-pw').value || '').trim();
-      if (!name) { setSt('Indique le nom de la société.'); return; }
-      if (!email || !/@/.test(email)) { setSt('E-mail admin invalide.'); return; }
-      if (pw.length < 8) { setSt('Mot de passe : 8 caractères minimum.'); return; }
-      if (!FP.addSociete) { setSt('Fonction indisponible.'); return; }
-      setSt('⏳ Création en cours…', true);
-      if (!FP.addSociete(name)) { setSt('Cette société existe déjà (ou nom invalide).'); return; }
-      let acctErr = null;
-      try {
-        const { data, error } = await FP.supabase.functions.invoke('manage-users', { body: { action: 'create', email, password: pw, acces: 'admin', societe: name } });
-        if (error) { let msg = (error && error.message) || 'Erreur'; try { const ctx = error.context && (await error.context.json()); if (ctx && ctx.error) msg = ctx.error; } catch (_) {} acctErr = msg; }
-        else if (data && data.error) acctErr = data.error;
-      } catch (e) { acctErr = String((e && e.message) || e); }
-      try { localStorage.setItem('fp_onboard_new', name); } catch (e) {}
-      if (acctErr) FP.notifyError('Société « ' + name + ' » créée, mais le compte admin n\'a pas pu être créé :\n' + acctErr + '\n\nTu pourras le créer dans « Utilisateurs & accès ».');
-      close(); // referme la fenêtre AVANT le rechargement (sinon elle « reste ouverte » à l'écran)
-      if (FP.setActiveSociete) FP.setActiveSociete(name);
-      location.reload();
-    });
-  })();
+  // Changer de société = ouvrir une autre page (celle-ci garde la sienne jusqu'au bout).
+  function switchSociete(name) { if (!name || name === FP.activeSociete()) return; FP.setActiveSociete(name); location.reload(); }
   // Après création d'une société : ouvre l'onglet « Société », affiche le bandeau de bienvenue et défile dessus.
   function checkOnboard() {
-    let flag = null; try { flag = localStorage.getItem('fp_onboard_new'); } catch (e) {}
+    let flag = null; try { flag = sessionStorage.getItem('fp_onboard_new'); sessionStorage.removeItem('fp_onboard_new'); } catch (e) {}
     if (!flag) return;
-    try { localStorage.removeItem('fp_onboard_new'); } catch (e) {}
-    const cur = (FP.activeSociete ? FP.activeSociete() : 'PXP');
-    if (flag !== cur) return; // société changée entre-temps
+    const cur = FP.activeSociete();
+    if (flag !== cur) return;
     const tab = document.querySelector('#settings-tabs .set-tab[data-sec="societe"]');
     if (tab) tab.click();
     const nameEl = $('onboard-soc-name'); if (nameEl) nameEl.textContent = cur;
@@ -1853,14 +1663,22 @@
   }
 
   // ---------- Export / Import / Reset ----------
-  function exportAll() {
-    const s = FP.settings.get();
-    const blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `parc-pilot-settings-${new Date().toISOString().slice(0,10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000); // libère la mémoire
+  // Fichier de réglages : porte le nom de SA société, et jamais celui des autres.
+  function telechargerReglages(data, suffixe) {
+    const { societes, societesDeleted, ...reste } = data, soc = FP.activeSociete();
+    const blob = new Blob([JSON.stringify({ _parcPilot: { societe: soc, le: new Date().toISOString() }, ...reste }, null, 2)], { type: 'application/json;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'parc-pilot-reglages-' + FP.storageSlug(soc) + '-' + suffixe + '.json';
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  const exportAll = () => telechargerReglages(FP.settings.get(), new Date().toISOString().slice(0, 10));
+  // Remet une version de réglages (complète, ne supprime rien), puis recharge.
+  async function restaurer(data, quoi) {
+    const sum = FP.backups.summary(data);
+    if (!await FP.confirm('Restaurer ' + quoi + ' ?\n\n(' + sum + ')\n\n✅ Sûr : la restauration COMPLÈTE tes réglages, elle ne supprime rien de plus récent. La page se rechargera.')) return;
+    const { societes, societesDeleted, _parcPilot, ...reste } = data;
+    FP.history.commit();
+    showToast('Version restaurée ✓' + FP.restaurerReglages.texte(FP.restaurerReglages(reste)));
+    setTimeout(() => location.reload(), 1500);
   }
   // 🛟 Historique automatique des réglages (FP.backups) : liste restaurable + téléchargeable.
   function _bakFmtDate(ts) {
@@ -1903,7 +1721,7 @@
     let list = [];
     try { list = (FP.backups && FP.backups.serverList) ? await FP.backups.serverList() : []; } catch (e) { list = []; }
     if (!list.length) {
-      box.innerHTML = '<div class="text-sm text-slate-400">Aucune version serveur pour l\'instant. Elles se créent automatiquement à chaque modification de réglages (une fois le script <code>app-settings-history.sql</code> exécuté dans Supabase).</div>';
+      box.innerHTML = '<div class="text-sm text-slate-400">Aucune version serveur pour l\'instant. Elles se créent toutes seules à chaque modification de réglages.</div>';
       return;
     }
     const SRV_LIMIT = 3;
@@ -1931,22 +1749,14 @@
     if (sdl) {
       const id = sdl.getAttribute('data-srvbak-dl');
       const data = (FP.backups && FP.backups.serverGet) ? await FP.backups.serverGet(id) : null; if (!data) { showToast('Version introuvable'); return; }
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-      a.download = 'parc-pilot-reglages-serveur-' + id + '.json';
-      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      telechargerReglages(data, 'serveur-' + id);
       return;
     }
     const srs = e.target.closest('[data-srvbak-restore]');
     if (srs) {
       const id = srs.getAttribute('data-srvbak-restore');
       const data = (FP.backups && FP.backups.serverGet) ? await FP.backups.serverGet(id) : null; if (!data) { showToast('Version introuvable'); return; }
-      const sum = (FP.backups.summary) ? FP.backups.summary(data) : 'réglages';
-      if (!await FP.confirm('Restaurer cette version depuis le serveur ?\n\n(' + sum + ')\n\n✅ Sûr : la restauration COMPLÈTE tes réglages, elle ne supprime rien de plus récent. La page se rechargera.')) return;
-      try { FP.history.commit(); } catch (er) {}
-      const bilan = FP.restaurerReglages(data);
-      showToast('Version restaurée ✓' + FP.restaurerReglages.texte(bilan));
-      setTimeout(() => location.reload(), 1500);
+      await restaurer(data, 'cette version du serveur');
       return;
     }
   });
@@ -1955,22 +1765,14 @@
     if (dl) {
       const ts = parseInt(dl.getAttribute('data-bak-dl'), 10);
       const data = (FP.backups && FP.backups.get) ? FP.backups.get(ts) : null; if (!data) return;
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-      a.download = 'parc-pilot-sauvegarde-' + new Date(ts).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
-      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      telechargerReglages(data, new Date(ts).toISOString().slice(0, 16).replace(/[:T]/g, '-'));
       return;
     }
     const rs = e.target.closest('[data-bak-restore]');
     if (rs) {
       const ts = parseInt(rs.getAttribute('data-bak-restore'), 10);
       const data = (FP.backups && FP.backups.get) ? FP.backups.get(ts) : null; if (!data) return;
-      const sum = (FP.backups.summary) ? FP.backups.summary(data) : 'réglages';
-      if (!await FP.confirm('Restaurer la version du ' + _bakFmtDate(ts) + ' ?\n\n(' + sum + ')\n\n✅ Sûr : la restauration COMPLÈTE tes réglages, elle ne supprime rien de plus récent. La page se rechargera.')) return;
-      try { FP.history.commit(); } catch (er) {}
-      const bilan = FP.restaurerReglages(data);
-      showToast('Version restaurée ✓' + FP.restaurerReglages.texte(bilan));
-      setTimeout(() => location.reload(), 1500);
+      await restaurer(data, 'la version du ' + _bakFmtDate(ts));
       return;
     }
   });
@@ -1980,30 +1782,25 @@
   $('import-file').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const obj = JSON.parse(ev.target.result);
-        FP.history.commit();
-        const bilan = FP.restaurerReglages(obj);
-        renderGroupesForm();
-        loadSociete();
-        renderPreview();
-        showToast('Paramètres importés ✓' + FP.restaurerReglages.texte(bilan));
-      } catch {
-        FP.notifyError('Fichier invalide.');
-      }
-    };
-    reader.readAsText(file);
+    e.target.value = '';
+    file.text().then(async (brut) => {
+      let obj = null; try { obj = JSON.parse(brut); } catch (x) {}
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { FP.notifyError('Ce fichier n\'est pas un export de réglages Parc Pilot.'); return; }
+      if (obj.type) { FP.notifyError('C\'est une sauvegarde complète (toutes les données), pas un export de réglages. Rien n\'a été importé.'); return; }
+      const soc = FP.activeSociete(), origine = (obj._parcPilot && obj._parcPilot.societe) || (obj.societe && obj.societe.nom) || '';
+      if (obj._parcPilot && origine !== soc) { FP.notifyError('Ces réglages viennent de « ' + origine + ' » : ils ne peuvent pas être importés dans « ' + soc + ' ».'); return; }
+      if (!obj._parcPilot && !await FP.confirm('Ce fichier ' + (origine ? 'porte le nom « ' + origine + ' »' : 'ne dit pas de quelle société il vient') + '.\n\nSes congés, contrats et réglages s\'ajouteront à ceux de « ' + soc + ' ». Continuer ?')) return;
+      restaurer(obj, 'les réglages de ce fichier');
+    });
   });
+  // Remet l'AFFICHAGE d'origine (couleurs, ordre, colonnes, textes). Ne touche ni aux données, ni à l'identité, ni aux e-mails.
   async function resetAll() {
-    if (!await FP.confirm('Tout réinitialiser ? (groupes, couleurs, société)')) return;
+    if (!await FP.confirm('Remettre l\'affichage d\'origine ?\n\nCouleur de l\'interface, ordre et masquage des groupes, colonnes des tableaux, titres modifiés. Aucune donnée n\'est effacée.', { okText: 'Réinitialiser', danger: false })) return;
     FP.history.commit();
-    FP.settings.reset();
-    renderGroupesForm();
-    loadSociete();
-    renderPreview();
-    showToast('Paramètres réinitialisés');
+    const s = FP.settings.get();
+    ['platformColor', 'groupeOrder', 'groupesHidden', 'sidebarLabels', 'customTexts', 'vehiculesColumns', 'vehiculesRowOrder', 'tableConfigs', 'contratSectionsOrder', 'docColsOrder', 'navOrder'].forEach(k => { delete s[k]; });
+    FP.settings.save(s);
+    showToast('Affichage d\'origine rétabli ✓'); setTimeout(() => location.reload(), 900);
   }
 
   // ---------- Wiring ----------
@@ -2141,41 +1938,35 @@
   })();
 
   { const sw = $('soc-switch'); if (sw) sw.addEventListener('change', e => switchSociete(e.target.value)); }
-  { const nb = $('btn-new-societe'); if (nb) nb.addEventListener('click', newSociete); }
+  { const nb = $('btn-new-societe'); if (nb) nb.addEventListener('click', () => FP.nouveauClient()); }
   { const db = $('btn-del-societe'); if (db) db.addEventListener('click', deleteSociete); }
-  { const rb = $('btn-recover-settings'); if (rb) rb.addEventListener('click', recoverSettings); }
-  // Réservé au CEO (super-admin) : sauvegarde complète + bascule/création de société (multi-flotte).
-  // Un Admin gère les INFOS de SA société (plus bas), mais ne change pas de société ni n'en crée.
-  if (FP.isSuperAdmin && !FP.isSuperAdmin()) {
-    ['soc-switch-block'].forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
-  }
-  // Sauvegarde complète : STRICTEMENT réservée au CEO (personne d'autre ne sauvegarde les données).
-  if (!(FP.isCEO && FP.isCEO())) {
-    const bc = $('backup-card'); if (bc) bc.style.display = 'none';
-  }
+  // Sauvegarde complète : STRICTEMENT réservée au CEO.
+  if (!FP.isSuperAdmin()) $('backup-card').remove();
   // Affiche la date de dernière sauvegarde (mémorisée) + alerte si trop ancienne.
   function renderLastBackup() {
     const st = $('backup-status'); if (!st) return;
     let iso = ''; try { iso = localStorage.getItem('fp_last_backup') || ''; } catch (e) {}
-    if (!iso) { st.innerHTML = '<span style="color:#B45309">⚠ Aucune sauvegarde encore effectuée.</span>'; return; }
-    const d = new Date(iso); const jours = Math.floor((Date.now() - d.getTime()) / 86400000);
-    const vieux = jours > 30;
-    st.innerHTML = `Dernière sauvegarde : <b>${FP.dateNum ? FP.dateNum(iso.slice(0,10)) : iso.slice(0,10)}</b>`
-      + (vieux ? ` <span style="color:#B45309">(il y a ${jours} j — pense à en refaire une)</span>` : ` <span style="color:#059669">✓</span>`);
+    if (!iso) { st.innerHTML = '<span style="color:#B45309">⚠ Aucune sauvegarde de toutes les sociétés depuis cet appareil.</span>'; return; }
+    const jours = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+    st.innerHTML = `Dernière sauvegarde de toutes les sociétés : <b>${FP.dateNum(iso.slice(0, 10))}</b>`
+      + (jours > 30 ? ` <span style="color:#B45309">(il y a ${jours} j — pense à en refaire une)</span>` : ` <span style="color:#059669">✓</span>`);
   }
-  const _bkBtn = $('btn-backup');
-  if (_bkBtn) _bkBtn.addEventListener('click', async () => {
-    const st = $('backup-status'); _bkBtn.disabled = true; const old = _bkBtn.innerHTML;
-    _bkBtn.innerHTML = '⏳ Préparation…'; if (st) st.textContent = '';
+  async function sauvegarder(btn, seule) {
+    const st = $('backup-status'), old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '⏳ Préparation…'; st.textContent = '';
     try {
-      const d = await FP.exportBackup();
-      try { localStorage.setItem('fp_last_backup', new Date().toISOString()); } catch (e) {}
-      if (st) st.textContent = `✓ ${(d.vehicules||[]).length} véhicules, ${(d.amendes||[]).length} amendes, ${(d.factures||[]).length} factures, ${(d.conducteurs||[]).length} conducteurs sauvegardés.`;
-    }
-    catch (e) { if (st) st.textContent = 'Échec : ' + (e.message || e); }
-    finally { _bkBtn.disabled = false; _bkBtn.innerHTML = old; if (window.lucide) lucide.createIcons(); }
-  });
-  renderLastBackup();
+      const d = await FP.exportBackup(seule ? { societe: FP.activeSociete() } : {});
+      if (!d) { renderLastBackup(); return; }
+      if (!seule && !d.incomplete) try { localStorage.setItem('fp_last_backup', new Date().toISOString()); } catch (e) {}
+      st.textContent = `✓ ${seule ? FP.activeSociete() : 'Toutes les sociétés'} : ${d.counts.vehicules} véhicules, ${d.counts.amendes} amendes, ${d.counts.factures} factures, ${d.counts.conducteurs} conducteurs.`;
+    } catch (e) { st.textContent = 'Échec : ' + (e.message || e); }
+    finally { btn.disabled = false; btn.innerHTML = old; if (window.lucide) lucide.createIcons(); }
+  }
+  if ($('btn-backup')) {
+    $('btn-backup-soc-nom').textContent = FP.activeSociete();
+    $('btn-backup').addEventListener('click', (e) => sauvegarder(e.currentTarget, false));
+    $('btn-backup-soc').addEventListener('click', (e) => sauvegarder(e.currentTarget, true));
+    renderLastBackup();
+  }
   $('btn-export-all').addEventListener('click', exportAll);
   $('btn-import-all').addEventListener('click', importAll);
   $('btn-reset-all').addEventListener('click', resetAll);
@@ -2213,6 +2004,7 @@
     }
     function mapField(header, cols) { const h = normH(header); for (const [re, f] of cols) if (re.test(h)) return f; return null; }
     let pending = null; // { type, toAdd:[], dupes:int }
+    $('imp-run-nom').textContent = 'Importer dans ' + FP.activeSociete();   // la destination est écrite sur le bouton
     function analyze() {
       const type = $('imp-type').value;
       const text = $('imp-text').value;
@@ -2267,21 +2059,10 @@
       $('imp-run').disabled = true; $('imp-preview').innerHTML = 'Import en cours…';
       let ok = 0, err = 0;
       for (const rec of toAdd) {
-        try {
-          if (type === 'vehicules') {
-            const row = { id: 'V-IMP-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), groupes: ['non-classe'], statut: rec.statut || 'actif', ...rec };
-            await FP.persist.insert('vehicules', row);
-            if (window.FP_DATA && FP_DATA.vehicules) FP_DATA.vehicules.push(row);
-          } else if (type === 'factures') {
-            const row = { id: 'F-IMP-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...rec };
-            await FP.persist.insert('factures', row);
-            if (window.FP_DATA && FP_DATA.factures) FP_DATA.factures.push(row);
-          } else {
-            await FP.persist.insert('conducteurs', rec);
-            if (window.FP_DATA && FP_DATA.conducteurs) FP_DATA.conducteurs.push(rec);
-          }
-          ok++;
-        } catch (e) { err++; }
+        const row = type === 'vehicules' ? { id: FP.nouvelId('V'), groupes: ['non-classe'], statut: rec.statut || 'actif', ...rec }
+          : type === 'factures' ? { id: FP.nouvelId('F'), ...rec } : rec;
+        if ((await FP.persist.insert(type, row)) === false) { err++; continue; }
+        FP_DATA[type].push(row); ok++;
       }
       $('imp-preview').innerHTML = `<span class="text-emerald-600">✓ ${ok} ajouté(s)</span>${err ? ` · <span class="text-red-600">${err} échec(s)</span>` : ''}. Recharge la page concernée (Véhicules / Conducteurs / Factures) pour les voir.`;
       $('imp-text').value = ''; pending = null;
@@ -2294,24 +2075,14 @@
   })();
 
   // === Historique : branchement boutons + raccourcis ===
-  FP.history.renderAll = () => {
+  FP.history.brancher(() => {
     renderGroupesForm();
     renderNavLabelsForm();
     loadSociete();
     renderPreview();
     FP.applyCustomNavLabels();
     FP.applyNavOrder();
-  };
-  document.querySelectorAll('[data-history-undo]').forEach(b => b.addEventListener('click', () => FP.history.undo()));
-  document.querySelectorAll('[data-history-redo]').forEach(b => b.addEventListener('click', () => FP.history.redo()));
-  document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea, [contenteditable]')) return;
-    const ctrl = e.ctrlKey || e.metaKey;
-    if (!ctrl) return;
-    if (e.key === 'z' && !e.shiftKey) { e.preventDefault(); FP.history.undo(); }
-    else if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) { e.preventDefault(); FP.history.redo(); }
   });
-  FP.history.updateUI();
 
   // ---------- Journal des modifications ----------
   const ACTION_BADGE = {
@@ -2521,17 +2292,12 @@
 
   // ---------- Synchronisation cloud des réglages ----------
   $('btn-sync-push').addEventListener('click', async () => {
-    const st = $('sync-status');
-    if (!(window.FP && FP.db && FP.supabase)) { st.style.color = '#DC2626'; st.textContent = 'Supabase non connecté — recharge la page (Ctrl+Shift+R).'; return; }
-    st.style.color = 'var(--fp-muted)'; st.textContent = 'Envoi en cours…';
-    try {
-      // ⚠️ Passe par le chemin SÛR (FP.settings.save = fusion « delta » + compare-and-swap `rev`) au lieu
-      // d'un upsert BRUT du blob entier : sinon ce bouton pouvait écraser les réglages qu'un AUTRE poste
-      // vient d'enregistrer (dernier qui écrit gagne). Les réglages se synchronisent déjà tout seuls à
-      // chaque modif ; ce bouton ne sert qu'à forcer un renvoi immédiat — sans écraser personne.
-      await FP.settings.save(FP.settings.get());
-      st.style.color = '#16A34A'; st.textContent = '✓ Réglages synchronisés. Sur les autres PC : Ctrl + Shift + R.';
-    } catch (e) { st.style.color = '#DC2626'; st.textContent = 'Échec : ' + (e.message || e); }
+    const st = $('sync-status'), dire = (m, c) => { st.style.color = c; st.textContent = m; };
+    if (!FP.persist.pendingCount()) { dire('✓ Tout est déjà enregistré sur le serveur.', '#16A34A'); return; }
+    dire('Envoi en cours…', 'var(--fp-muted)');
+    await FP.persist.flush({ force: true });
+    const n = FP.persist.pendingCount();
+    if (n) dire(n + ' modification(s) attendent encore. Vérifie ta connexion, puis réessaie.', '#DC2626'); else dire('✓ Tout est enregistré sur le serveur.', '#16A34A');
   });
   // Diagnostic en clair (sans console) : librairie ? client ? accès réel à la base ?
   // Test IA à la demande : appelle FP.aiHealth() et affiche un verdict clair (OK / raison de panne).
@@ -2620,20 +2386,13 @@
     }
     d.innerHTML = rows.join('');
   });
+  // La page relit toute seule les données et les réglages à chaque ouverture : recharger suffit. On vérifie seulement
+  // d'abord que le serveur répond.
   $('btn-sync-pull').addEventListener('click', async () => {
-    const st = $('sync-status');
-    if (!(window.FP && FP.db && FP.supabase)) { st.style.color = '#DC2626'; st.textContent = 'Supabase non connecté.'; return; }
-    st.style.color = 'var(--fp-muted)'; st.textContent = 'Récupération…';
-    try {
-      // Lit la ligne de LA société (une seule ligne par société : l'ancienne ligne 'global' de PXP est une
-      // archive gelée depuis le 16/10/2026 — la relire ici réinjecterait une vieille copie des réglages).
-      const res = await FP.supabase.from('app_settings').select('data').eq('id', FP.settings._dbId()).maybeSingle();
-      if (res.error) throw res.error;
-      if (!res.data || !res.data.data) { st.style.color = '#DC2626'; st.textContent = 'Aucun réglage enregistré sur le serveur pour cette société.'; return; }
-      localStorage.setItem(FP.settings._key(), JSON.stringify(res.data.data));
-      st.style.color = '#16A34A'; st.textContent = '✓ Réglages récupérés. Rechargement…';
-      setTimeout(() => location.reload(), 600);
-    } catch (e) { st.style.color = '#DC2626'; st.textContent = 'Échec : ' + (e.message || e); }
+    const st = $('sync-status'); st.style.color = 'var(--fp-muted)'; st.textContent = 'Lecture…';
+    const r = await FP.supabase.from('app_settings').select('id').eq('id', FP.activeSociete()).maybeSingle();
+    if (r.error) { st.style.color = '#DC2626'; st.textContent = 'Le serveur ne répond pas. Réessaie dans un instant.'; return; }
+    location.reload();
   });
 
   // ===== Champs personnalisés (Admin/CEO) : gérer les définitions par société =====
@@ -2894,6 +2653,14 @@
   initAutomations();
   lucide.createIcons();
   checkOnboard(); // bandeau de bienvenue si on vient de créer une société
+  // Réglages frais du serveur : les formulaires repartent des bonnes valeurs — sauf celui que quelqu'un est en train de
+  // modifier (seuls ses changements partiront, voir `modifie`).
+  document.addEventListener('fp:data-ready', () => {
+    const enCours = (zone) => [...document.querySelectorAll(zone + ' input, ' + zone + ' textarea')].some(el => el.type === 'checkbox' ? el.checked !== el.defaultChecked : el.type !== 'file' && el.value !== el.defaultValue);
+    if (!enCours('#groupes-form')) { renderGroupesForm(); renderPreview(); }
+    if (!enCours('[data-sec="societe"]') && !enCours('#profil-form')) loadSociete();
+    initColorPicker();
+  });
 
   // ===== Onglet Compte : e-mail, mot de passe, déconnexion =====
   (function initCompte() {
@@ -3102,7 +2869,7 @@
     function fillMesAcces() {
       if (!mesAcces) return;
       const role = (window.FP && FP.roleLabel) ? FP.roleLabel() : 'Gestionnaire';
-      let soc = ''; try { soc = (FP.profile && FP.profile.societe) || (FP.activeSociete && FP.activeSociete() !== '__all__' ? FP.activeSociete() : '') || ''; } catch (e) {}
+      const soc = FP.activeSociete();
       mesAcces.innerHTML = '<div class="set-sub-h"><i data-lucide="user-check"></i> Mes accès</div>'
         + '<p class="set-sub-d" style="margin-bottom:.5rem">Votre rôle et votre société sur Parc Pilot.</p>'
         + '<div class="flex items-center gap-2 flex-wrap text-sm">'
@@ -3119,8 +2886,7 @@
           const { data: socs } = await FP.supabase.rpc('fp_mes_societes');
           const liste = Array.isArray(socs) ? socs.filter(Boolean) : [];
           if (liste.length < 2 || !mesAcces) return;
-          let active = ''; try { active = (FP.activeSociete && FP.activeSociete() !== '__all__' ? FP.activeSociete() : '') || (FP.profile && FP.profile.societe) || liste[0]; } catch (e) { active = liste[0]; }
-          if (!liste.includes(active)) active = liste[0];
+          const active = FP.activeSociete();
           const box = document.createElement('div');
           box.style.marginTop = '.85rem'; box.style.paddingTop = '.75rem'; box.style.borderTop = '1px solid var(--fp-border)';
           box.innerHTML = '<div class="text-sm font-semibold text-slate-700" style="margin-bottom:5px">🔁 Société active <span class="text-xs font-normal text-slate-400">(tu gères ' + liste.length + ' sociétés)</span></div>'
@@ -3136,8 +2902,8 @@
             try { FP.busy && FP.busy('Bascule vers ' + v + '…'); } catch (e) {}
             const { error } = await FP.supabase.rpc('fp_set_active_societe', { p_soc: v });
             if (error) { sel.disabled = false; sel.value = active; try { FP.hideBusy && FP.hideBusy(); } catch (e) {} FP.notifyError && FP.notifyError('Bascule impossible : ' + (error.message || error)); return; }
-            try { FP.setActiveSociete && FP.setActiveSociete(v); } catch (e) {}
-            try { if (FP.profile) FP.profile.societe = v; const p = JSON.parse(localStorage.getItem('fp_profile') || 'null'); if (p) { p.societe = v; localStorage.setItem('fp_profile', JSON.stringify(p)); } } catch (e) {}
+            // Le compte a changé de société sur le serveur : ses autres onglets, prévenus par fp_profile, se rechargent aussi.
+            try { localStorage.setItem('fp_profile', JSON.stringify({ ...FP.profile, societe: v })); } catch (e) {}
             location.reload();
           });
         } catch (e) {}
@@ -3166,46 +2932,25 @@
     const ACCES_LABEL = { ceo: 'CEO', admin: 'Admin', gestionnaire: 'Gestionnaire' };
     let callerAcces = 'admin', mySociete = null;
 
-    // Appel de la fonction serveur ; extrait le message d'erreur même quand le HTTP n'est pas 2xx.
-    async function call(payload) {
-      if (!(window.FP && FP.supabase && FP.supabase.functions)) return { error: 'Connexion indisponible — recharge la page.' };
-      try {
-        const { data, error } = await FP.supabase.functions.invoke('manage-users', { body: payload });
-        if (error) {
-          let msg = (error && error.message) || 'Erreur serveur';
-          try { const ctx = error.context && (await error.context.json()); if (ctx && ctx.error) msg = ctx.error; } catch (e) {}
-          return { error: msg };
-        }
-        if (data && data.error) return { error: data.error };
-        return data || {};
-      } catch (e) { return { error: String((e && e.message) || e) }; }
-    }
+    const call = FP.gestionComptes;
 
     function accesOptions(isCEO, selected) {
       return (isCEO ? ['gestionnaire', 'admin', 'ceo'] : ['gestionnaire', 'admin'])
         .map(a => `<option value="${a}"${a === selected ? ' selected' : ''}>${ACCES_LABEL[a]}</option>`).join('');
     }
+    // Un accès ne se donne jamais à une société « par défaut » : tant qu'aucune n'est choisie, la liste le dit.
+    let SOCS = [];
+    const socChoix = (selected, vide) => `<option value="">${vide}</option>` + SOCS.map(s => `<option value="${esc(s)}"${s === selected ? ' selected' : ''}>${esc(s)}</option>`).join('');
     function fillSociete(sel, isCEO, selected) {
       if (!sel) return;
-      if (isCEO) {
-        const list = (FP.getSocietes ? FP.getSocietes() : ['PXP']) || ['PXP'];
-        sel.innerHTML = list.map(s => `<option value="${esc(s)}"${s === selected ? ' selected' : ''}>${esc(s)}</option>`).join('');
-        sel.disabled = false;
-      } else {
-        sel.innerHTML = `<option value="${esc(mySociete || '')}">${esc(mySociete || '—')}</option>`;
-        sel.disabled = true;
-      }
-    }
-    function socOptions(selected) {
-      const list = (FP.getSocietes ? FP.getSocietes() : ['PXP']) || ['PXP'];
-      return `<option value="">Toutes les sociétés</option>` +
-        list.map(s => `<option value="${esc(s)}"${s === selected ? ' selected' : ''}>${esc(s)}</option>`).join('');
+      sel.innerHTML = isCEO ? socChoix(selected, '— Choisir une société —') : `<option value="${esc(mySociete || '')}">${esc(mySociete || '—')}</option>`;
+      sel.disabled = !isCEO;
     }
     // Modale « Sociétés gérées » (CEO) : coche les sociétés qu'UN compte peut gérer (un seul login).
     // Résout un tableau de sociétés, ou null si annulé. Échap/clic-fond/Annuler ferment.
     function openMultiSoc(email, current) {
       return new Promise((resolve) => {
-        const socs = (FP.getSocietes ? FP.getSocietes() : []) || [];
+        const socs = SOCS;
         const cur = new Set((current || []).map(String));
         const ov = document.createElement('div');
         ov.id = 'multisoc-modal'; ov.className = 'modal-backdrop';
@@ -3237,7 +2982,7 @@
       listEl.innerHTML = users.map(u => {
         // CEO : peut choisir la société de chaque utilisateur (Toutes = CEO ; une société = Admin/Gestionnaire).
         const socSelHtml = isCEO
-          ? `<select class="field-input text-sm" data-usoc style="width:180px"${(u.self || u.acces === 'ceo') ? ' disabled' : ''}>${socOptions(u.acces === 'ceo' ? '' : (u.societe || ''))}</select>`
+          ? `<select class="field-input text-sm" data-usoc style="width:180px"${(u.self || u.acces === 'ceo') ? ' disabled' : ''}>${socChoix(u.acces === 'ceo' ? '' : (u.societe || ''), u.acces === 'ceo' ? 'Toutes les sociétés' : '— Aucune société —')}</select>`
           : `<span class="text-xs text-slate-400" style="min-width:120px">${esc(u.societe || '—')}</span>`;
         return `
         <div class="flex items-center gap-2 flex-wrap py-2 border-b border-slate-100" data-uid="${esc(u.id)}" data-uemail="${esc(u.email || '')}">
@@ -3259,8 +3004,9 @@
       if (r.error) { listEl.innerHTML = `<div class="text-sm" style="color:#DC2626">${esc(r.error)}</div>`; return; }
       callerAcces = r.callerAcces || 'admin'; mySociete = r.mySociete || null;
       const isCEO = callerAcces === 'ceo';
+      try { SOCS = isCEO ? await FP.societes.charger() : []; } catch (e) { listEl.innerHTML = '<div class="text-sm" style="color:#DC2626">La liste des sociétés n\'a pas pu être lue. Recharge la page.</div>'; return; }
       accesSel.innerHTML = accesOptions(isCEO, 'gestionnaire');
-      fillSociete(socSel, isCEO, (FP.activeSociete ? FP.activeSociete() : null));
+      fillSociete(socSel, isCEO, FP.activeSociete());
       accesSel.onchange = () => {
         socSel.style.display = (accesSel.value === 'ceo') ? 'none' : '';
         // Rappel automatique : le rôle « gestionnaire » ne persiste pas encore les données d'exploitation.
@@ -3276,6 +3022,7 @@
       const acces = accesSel.value;
       const societe = (acces === 'ceo') ? null : socSel.value;
       if (!email || pw.length < 8) return setSt(statusEl, 'E-mail et mot de passe (min. 8 caractères) requis.', false);
+      if (acces !== 'ceo' && !societe) return setSt(statusEl, 'Choisis la société de ce compte.', false);
       addBtn.disabled = true; setSt(statusEl, 'Création…', true);
       const r = await call({ action: 'create', email, password: pw, acces, societe });
       addBtn.disabled = false;
@@ -3292,6 +3039,7 @@
       const acces = accesSel.value;
       const societe = (acces === 'ceo') ? null : socSel.value;
       if (!email) return setSt(statusEl, 'E-mail requis pour envoyer l\'invitation.', false);
+      if (acces !== 'ceo' && !societe) return setSt(statusEl, 'Choisis la société de ce compte.', false);
       const lang = (g('nu-lang') && g('nu-lang').value) || 'fr';   // langue de l'e-mail d'invitation (FR/EN)
       inviteBtn.disabled = true; addBtn.disabled = true; setSt(statusEl, 'Envoi de l\'invitation…', true);
       const r = await call({ action: 'invite', email, acces, societe, lang, redirectTo: location.origin + '/login.html' });
@@ -3316,13 +3064,10 @@
         // Synchro CEO ⇄ société : CEO = Toutes (verrouillé) ; Admin/Gestionnaire = une société.
         if (socSel2) {
           if (acces === 'ceo') { socSel2.value = ''; socSel2.disabled = true; }
-          else {
-            socSel2.disabled = false;
-            if (!socSel2.value) { const opt = socSel2.querySelector('option[value]:not([value=""])'); socSel2.value = opt ? opt.value : ''; }
-          }
+          else socSel2.disabled = false;
         }
         const societe = (acces === 'ceo') ? null : (socSel2 ? (socSel2.value || null) : undefined);
-        if (acces !== 'ceo' && socSel2 && !societe) { FP.notifyError('Choisis une société pour ce niveau d\'accès.'); return; }
+        if (acces !== 'ceo' && socSel2 && !societe) { FP.toast('Choisis maintenant la société de ce compte : l\'accès sera enregistré ensuite.'); socSel2.focus(); return; }
         accSel.disabled = true; if (socSel2) socSel2.disabled = true;
         const r = await call({ action: 'updateRole', id, acces, societe });
         if (r.error) FP.notifyError('Modification refusée : ' + r.error);
@@ -3534,8 +3279,9 @@
     if (!prev) return;
     function paint() {
       let url = ''; try { url = (FP.settings.get().profil || {}).logoDataUrl || ''; } catch (e) {}
-      if (url) { prev.innerHTML = '<img src="' + url + '" alt="Aperçu" loading="lazy" style="width:100%;height:100%;object-fit:contain">'; if (del) del.classList.remove('hidden'); }
-      else { prev.textContent = 'Aucun'; if (del) del.classList.add('hidden'); }
+      if (url) { prev.innerHTML = '<img src="' + url + '" alt="Aperçu" loading="lazy" style="width:100%;height:100%;object-fit:contain">'; }
+      else prev.textContent = 'Aucun';
+      if (del) { del.classList.remove('hidden'); del.style.display = url ? '' : 'none'; }
     }
     function save(url) {
       const s = FP.settings.get(); s.profil = (s.profil && typeof s.profil === 'object') ? s.profil : {};
@@ -3636,13 +3382,19 @@
     var r = e.target.closest && e.target.closest('[data-corb-restore]');
     if (r) { var ok = await FP.trash.restore(r.getAttribute('data-corb-restore')); renderCorbeille(); if (FP.toast) FP.toast(ok ? '✓ Restauré — recharge la page (Ctrl+Maj+R) pour le voir partout' : 'Échec de la restauration'); return; }
     var d = e.target.closest && e.target.closest('[data-corb-del]');
-    if (d) { if (window.FP && FP.confirm ? await FP.confirm('Supprimer DÉFINITIVEMENT cet élément ?\n\nIl ne sera plus restaurable, et ses fichiers (PDF, documents…) seront effacés du serveur.') : confirm('Supprimer définitivement ?')) { if (FP.trash.purge) { await FP.trash.purge(d.getAttribute('data-corb-del')); } else { FP.trash.remove(d.getAttribute('data-corb-del')); } renderCorbeille(); if (FP.toast) FP.toast('Élément supprimé définitivement'); } return; }
+    if (d && await FP.confirm('Supprimer DÉFINITIVEMENT cet élément ?\n\nIl ne sera plus restaurable, et ses fichiers (PDF, documents…) seront effacés du serveur.')) {
+      if (await FP.trash.purge(d.getAttribute('data-corb-del'))) FP.toast('Supprimé définitivement');
+      renderCorbeille();
+    }
   });
   var cr = document.getElementById('corb-refresh'); if (cr) cr.addEventListener('click', renderCorbeille);
-  var cc = document.getElementById('corb-clear'); if (cc) cc.addEventListener('click', async function(){ if (window.FP && FP.confirm ? await FP.confirm('Vider TOUTE la corbeille ?\n\nLes éléments ne seront plus restaurables, et tous leurs fichiers (PDF, documents…) seront effacés du serveur.') : confirm('Vider ?')) { if (FP.trash.clearWithFiles) { await FP.trash.clearWithFiles(); } else { FP.trash.clear(); } renderCorbeille(); if (FP.toast) FP.toast('Corbeille vidée'); } });
+  var cc = document.getElementById('corb-clear'); if (cc) cc.addEventListener('click', async function(){
+    if (!await FP.confirm('Vider TOUTE la corbeille ?\n\nLes éléments ne seront plus restaurables, et tous leurs fichiers (PDF, documents…) seront effacés du serveur.')) return;
+    await FP.trash.clearWithFiles(); renderCorbeille();
+  });
   // Auto-purge des éléments de plus de 30 jours (fichiers serveur compris), puis rendu.
-  function initCorbeille(){ try { if (window.FP && FP.trash && FP.trash.purgeExpired) FP.trash.purgeExpired().then(function(n){ renderCorbeille(); }); else renderCorbeille(); } catch (e) { renderCorbeille(); } }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initCorbeille); else initCorbeille();
+  renderCorbeille();
+  FP.quandBaseLue(function(){ FP.trash.purgeExpired().then(renderCorbeille); });
   window.addEventListener('fp:data-ready', renderCorbeille);
 })();
 </script>
@@ -3662,7 +3414,7 @@
     var cfg = $('gmail-config'), selLabel = $('gmail-label'), bLblRefresh = $('gmail-label-refresh'), bLblSave = $('gmail-label-save');
     var bTest = $('gmail-test'), bAct = $('gmail-activate'), bPause = $('gmail-pause'), syncEl = $('gmail-sync'), testRes = $('gmail-test-res');
     var esc = function (s) { return FP.esc ? FP.esc(s) : String(s == null ? '' : s); };
-    var soc = function () { try { return (FP.activeSociete && FP.activeSociete()) || 'PXP'; } catch (e) { return 'PXP'; } };
+    var soc = function () { return FP.activeSociete(); };
     var _labels = null;          // cache des libellés chargés
     var _savedLabelId = null;    // libellé actuellement enregistré (serveur)
 
@@ -3677,18 +3429,13 @@
     }
     function fmtDate(d) { try { var dt = new Date(d); if (!isNaN(dt.getTime())) return dt.toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) {} return ''; }
 
-    // Remplit le menu des libellés + pré-sélectionne l'enregistré (ou « 09. Voiture » si présent et aucun réglé).
+    // Remplit le menu des libellés et pré-sélectionne celui qui est enregistré.
     function fillLabels() {
       var cur = _savedLabelId;
       var opts = ['<option value="">— Aucun (Principale seulement) —</option>'];
       (_labels || []).forEach(function (l) { opts.push('<option value="' + esc(l.id) + '" data-name="' + esc(l.name) + '">' + esc(l.name) + '</option>'); });
       selLabel.innerHTML = opts.join('');
       if (cur) selLabel.value = cur;
-      else {
-        // Reprise de « 09. Voiture » (propre à la boîte de l'utilisateur) si le libellé existe et rien n'est réglé.
-        var v = (_labels || []).filter(function (l) { return /^0*9\.?\s*voiture$/i.test((l.name || '').trim()); })[0];
-        if (v) selLabel.value = v.id;
-      }
     }
     function loadLabels(force) {
       if (_labels && !force) { fillLabels(); return Promise.resolve(); }
@@ -3811,24 +3558,17 @@
 </script>
 <script>
 // Ouverture ciblée depuis « Mes sociétés » / le sélecteur CEO :
-//  ?pp=nouvelle-societe → ouvre l'assistant « Nouveau client » (MÊME flux, source unique)
-//  ?pp=users           → va à « Utilisateurs & accès »
+//  ?pp=users → va à « Utilisateurs & accès » (la fenêtre « Nouveau client », elle, ne s'ouvre que sur un clic)
 (function(){
   try {
     var params = new URLSearchParams(location.search);
     var pp = params.get('pp'); if (!pp) return;
-    // ⚠️ RETRAIT IMMÉDIAT de ?pp de l'URL : l'action (ouvrir l'assistant / aller à Utilisateurs) ne doit se
-    // produire QU'UNE fois. Sans ça, le paramètre restait dans l'URL et la boucle act() rouvrait la modale
-    // « Nouveau client » dès qu'on ouvrait l'onglet Société (le bouton apparaissait enfin) ET à chaque
-    // rafraîchissement. Consulter / créer une société sont désormais deux actions distinctes.
+    // Retiré de l'adresse tout de suite : l'action ne se produit qu'une fois, pas à chaque rechargement.
     try { params.delete('pp'); var qs = params.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } catch(e){}
     var tries = 0;
     (function act(){
       tries++;
-      if (pp === 'nouvelle-societe') {
-        var b = document.getElementById('btn-new-societe');
-        if (b) { try { b.scrollIntoView({behavior:'smooth',block:'center'}); } catch(e){} b.click(); return; }
-      } else if (pp === 'users') {
+      if (pp === 'users') {
         var u = document.getElementById('users-admin');
         if (u && u.offsetParent !== null) { try { u.scrollIntoView({behavior:'smooth',block:'start'}); } catch(e){} return; }
       }

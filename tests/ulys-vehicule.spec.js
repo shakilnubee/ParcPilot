@@ -12,42 +12,42 @@ async function loadApp(page) {
 test('override véhicule prioritaire sur l\'immat Ulys : Changer prend effet, Délier = aucun véhicule', async ({ page }) => {
   await loadApp(page);
   const out = await page.evaluate(() => {
-    window.FP_DATA = { vehicules: [{ id: 'v1', immat: 'GR-302-HP', marque: 'A', modele: '' }, { id: 'v2', immat: 'HL-724-CD', marque: 'B', modele: '' }], factures: [] };
+    window.FP_DATA = { vehicules: [{ id: 'v1', immat: 'ZN-434-SM', marque: 'A', modele: '' }, { id: 'v2', immat: 'ZZ-124-PJ', marque: 'B', modele: '' }], factures: [] };
     let store = {};
     window.FP.settings = { get: () => store, save: (s) => { store = s; return true; } };
     window.FP.conducteursTous = () => [];
     window.FP.conducteurs = Object.assign({}, window.FP.conducteurs, { displayName: c => c.name || c.key, list: () => [] });
     const BADGE = '25004935550000008';
-    const b = { badgeNumber: BADGE, state: 'Actif', detailBadge: { immatriculation: 'GR-302-HP' } }; // Ulys donne GR-302-HP
+    const b = { badgeNumber: BADGE, state: 'Actif', detailBadge: { immatriculation: 'ZN-434-SM' } }; // Ulys donne ZN-434-SM
     const r = {};
-    r.defautImmat = (window.FP.ulysApi.matchBadge(b).veh || {}).immat;             // GR-302-HP (défaut Ulys)
-    window.FP.ulysApi.setVehBadge(BADGE, 'v2');                                     // Changer → HL-724-CD
-    r.apresChanger = (window.FP.ulysApi.matchBadge(b).veh || {}).immat;             // HL-724-CD (override gagne)
+    r.defautImmat = (window.FP.ulysApi.matchBadge(b).veh || {}).immat;             // ZN-434-SM (défaut Ulys)
+    window.FP.ulysApi.setVehBadge(BADGE, 'v2');                                     // Changer → ZZ-124-PJ
+    r.apresChanger = (window.FP.ulysApi.matchBadge(b).veh || {}).immat;             // ZZ-124-PJ (override gagne)
     window.FP.ulysApi.setVehBadge(BADGE, '');                                       // Délier → aucun
     const m2 = window.FP.ulysApi.matchBadge(b);
     r.apresDelier_veh = m2.veh;                                                     // null
     r.apresDelier_none = m2.vehForcedNone;                                          // true
     window.FP.ulysApi.clearVehBadge(BADGE);                                         // retour défaut
-    r.apresClear = (window.FP.ulysApi.matchBadge(b).veh || {}).immat;               // GR-302-HP (immat Ulys de nouveau)
+    r.apresClear = (window.FP.ulysApi.matchBadge(b).veh || {}).immat;               // ZN-434-SM (immat Ulys de nouveau)
     return r;
   });
-  expect(out.defautImmat).toBe('GR-302-HP');
-  expect(out.apresChanger).toBe('HL-724-CD');   // « Changer » prend RÉELLEMENT effet
+  expect(out.defautImmat).toBe('ZN-434-SM');
+  expect(out.apresChanger).toBe('ZZ-124-PJ');   // « Changer » prend RÉELLEMENT effet
   expect(out.apresDelier_veh).toBe(null);       // « Délier » → plus aucun véhicule
   expect(out.apresDelier_none).toBe(true);
-  expect(out.apresClear).toBe('GR-302-HP');     // override retiré → défaut Ulys
+  expect(out.apresClear).toBe('ZN-434-SM');     // override retiré → défaut Ulys
 });
 
 test('le panneau affiche Changer + Délier sur une ligne avec véhicule (plaque Ulys), et « — aucun » après Délier', async ({ page }) => {
   await loadApp(page);
   const html = await page.evaluate(() => {
-    window.FP_DATA = { vehicules: [{ id: 'v1', immat: 'GR-302-HP', marque: 'A', modele: '' }], factures: [] };
+    window.FP_DATA = { vehicules: [{ id: 'v1', immat: 'ZN-434-SM', marque: 'A', modele: '' }], factures: [] };
     let store = {};
     window.FP.settings = { get: () => store, save: (s) => { store = s; return true; } };
     window.FP.conducteursTous = () => [];
     window.FP.conducteurs = Object.assign({}, window.FP.conducteurs, { displayName: c => c.name || c.key, list: () => [] });
     window.FP.ulysApiEnabled = () => true;
-    window.FP.ulysApi.cache = () => ({ badges: [{ badgeNumber: '25004935550000008', state: 'Actif', detailBadge: { immatriculation: 'GR-302-HP' } }], at: '2026-12-10T00:00:00Z' });
+    window.FP.ulysApi.cache = () => ({ badges: [{ badgeNumber: '25004935550000008', state: 'Actif', detailBadge: { immatriculation: 'ZN-434-SM' } }], at: '2026-12-10T00:00:00Z' });
     window.FP.ulysApi.anomalies = () => [];
     const el = document.getElementById('ulys-api-panel');
     window.FP.ulysRenderPanel(el);

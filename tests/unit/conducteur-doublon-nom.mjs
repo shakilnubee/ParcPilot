@@ -22,17 +22,17 @@ let ok = 0, ko = 0;
 const t = (n, f) => { try { f(); ok++; console.log('  ✅ ' + n); } catch (e) { ko++; console.log('  ❌ ' + n + '\n     ' + (e.message || e)); } };
 
 const list = [
-  { key: 'daniel', name: 'Daniel CALVO' },
-  { key: 'daniel-dikoume', name: 'Daniel DIKOUME' },
-  { key: 'charles', name: 'Charles LENNON' },
+  { key: 'daniel', name: 'Daniel BERNIER' },
+  { key: 'daniel-touraine', name: 'Daniel TOURAINE' },
+  { key: 'charles', name: 'Charles FAVREAU' },
 ];
 
-t('renommer « Daniel DIKOUME » en « Daniel » → DOUBLON avec... personne (aucun « Daniel » seul encore)', () => {
-  assert.equal(FP.nomConducteurEnDoublon('Daniel', 'daniel-dikoume', list), null);
+t('renommer « Daniel TOURAINE » en « Daniel » → DOUBLON avec... personne (aucun « Daniel » seul encore)', () => {
+  assert.equal(FP.nomConducteurEnDoublon('Daniel', 'daniel-touraine', list), null);
 });
-t('mais renommer « Daniel CALVO » en « Daniel DIKOUME » → DOUBLON détecté', () => {
-  const d = FP.nomConducteurEnDoublon('Daniel DIKOUME', 'daniel', list);
-  assert.ok(d && d.key === 'daniel-dikoume');
+t('mais renommer « Daniel BERNIER » en « Daniel TOURAINE » → DOUBLON détecté', () => {
+  const d = FP.nomConducteurEnDoublon('Daniel TOURAINE', 'daniel', list);
+  assert.ok(d && d.key === 'daniel-touraine');
 });
 t('deux fois le MÊME nom affiché exact → doublon', () => {
   const l2 = [{ key: 'a', name: 'Daniel' }, { key: 'b', name: 'Daniel' }];
@@ -45,10 +45,10 @@ t('insensible aux accents / casse / espaces', () => {
   assert.ok(FP.nomConducteurEnDoublon('eugénie', 'y', l));
 });
 t('s’exclut lui-même (même key) → pas un doublon', () => {
-  assert.equal(FP.nomConducteurEnDoublon('Daniel CALVO', 'daniel', list), null);
+  assert.equal(FP.nomConducteurEnDoublon('Daniel BERNIER', 'daniel', list), null);
 });
 t('nom distinct → autorisé (pas de doublon)', () => {
-  assert.equal(FP.nomConducteurEnDoublon('Daniel C', 'daniel-dikoume', list), null);
+  assert.equal(FP.nomConducteurEnDoublon('Daniel C', 'daniel-touraine', list), null);
   assert.equal(FP.nomConducteurEnDoublon('Daniel D', 'daniel', list), null);
 });
 t('nom vide → jamais un doublon', () => {

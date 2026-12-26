@@ -3,23 +3,18 @@
 // après « Tout » / « Réinitialiser »). Les autres colonnes, leur ordre et la personnalisation sont conservés.
 // LECTURE SEULE : page chargée en local, aucun appel de prod.
 import { test, expect } from '@playwright/test';
+import { installerFausseBase } from './fixtures/fausse-base.js';
 
-const AUTH = () => {
-  try {
-    const tok = { access_token: 't', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: { id: 't' } };
-    localStorage.setItem('sb-tzjuptlzoywjeigmyfuj-auth-token', JSON.stringify(tok));
-    localStorage.setItem('fp_remember_me', '1');
-    localStorage.setItem('fp_societe', 'PXP');
-    const factures = [
-      { id: 'sin1', type: 'sinistre', montantTTC: 1200, societe: 'PXP', vehiculeImmat: 'FF-304-GL', date: '2026-11-12', description: 'Rétroviseur' },
-      { id: 'sin2', type: 'sinistre', montantTTC: 800, societe: 'PXP', vehiculeImmat: 'HL-832-TL', date: '2026-09-30', description: 'Choc' },
-    ];
-    localStorage.setItem('fp_data_cache_v4_PXP', JSON.stringify({ vehicules: [{ id: 'v1', immat: 'FF-304-GL', societe: 'PXP' }, { id: 'v2', immat: 'HL-832-TL', societe: 'PXP' }], amendes: [], factures, conducteurs: [] }));
-  } catch (e) {}
+const TABLES = {
+  vehicules: [{ id: 'v1', immat: 'ZZ-901-ZZ' }, { id: 'v2', immat: 'ZZ-902-ZZ' }],
+  factures: [
+    { id: 'sin1', type: 'sinistre', montantTTC: 1200, vehiculeImmat: 'ZZ-901-ZZ', date: '2026-11-12', description: 'Rétroviseur' },
+    { id: 'sin2', type: 'sinistre', montantTTC: 800, vehiculeImmat: 'ZZ-902-ZZ', date: '2026-09-30', description: 'Choc' },
+  ],
 };
 
 test('Sinistres export : « Recours » et « Impact cotisation » retirés (même avec une ancienne config)', async ({ page }) => {
-  await page.addInitScript(AUTH);
+  await installerFausseBase(page.context(), { active: 'PXP', tables: TABLES });
   await page.goto('/pages/sinistres.html', { waitUntil: 'commit', timeout: 20000 });
   await page.waitForTimeout(2800);
 

@@ -26,7 +26,7 @@
 - **Colonnes** : `societe text default 'PXP'`, `source text, categorie text, conducteur text` + index `idx_factures_source(societe, source)` (`factures-notes-de-frais-columns.sql` — **en attente**). Base (`montant_ht/tva/ttc, fournisseur, numero, file_id, immat, km, date, type`) **[à vérifier en base]**. `factures_backup` : RLS activée, fermée.
 
 ### `conducteurs` — collaborateurs **[archive historique]** + migrations
-- **PK** **`key`** (text). **RLS** `tenant_conducteurs`. ⚠️ Contient de la **PII** (permis, adresse) → `data.js` public strippé.
+- **PK** **`key`** (text). **RLS** `tenant_conducteurs`. ⚠️ Contient de la **PII** (permis, adresse) → jamais dans un fichier du dépôt.
 - **Colonnes** : `nom, prenom, adresse text, date_naissance date, tel, email, note, poste text, permis_type, permis_numero text, permis_obtention/permis_expiration date, societe text default 'PXP', id uuid default gen_random_uuid() NOT NULL` + index unique `conducteurs_id_key` (**colonne secondaire** ; PK reste `key`). `masque, manuel, permis_url, permis_file_id` **[à vérifier en base]**.
 
 ### `documents` **[à vérifier en base]** · `emprunts` **[à vérifier en base]** · `total_conso` **[à vérifier en base]**
