@@ -54,7 +54,12 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 25/12/2026 — Isolation des sociétés : la cause corrigée 🟡 (PR ouverte)
+### 26/12/2026 — Taxe CO₂ 2027 : barème officiel 🟢 (livré)
+- **Besoin** : au 1er janvier 2027, l'application aurait appliqué le barème CO₂ de 2026 « en estimation ».
+- **Fait** : barème 2027 (code des impositions sur les biens et services, art. L. 421-120), vérifié sur l'exemple de l'administration (100 g = 232 €). 2026 est inchangé. Pour 2028, sans barème publié, l'application reprend 2027 et le signale.
+- **À revérifier** à la promulgation de la loi de finances pour 2027.
+
+### 25/12/2026 — Isolation des sociétés : la cause corrigée 🟢 (en ligne le 26/12, PR #1826)
 - **Besoin** : une société neuve (créée puis recréée) récupérait encore des réglages, des tâches et des alertes d'une autre, malgré plusieurs correctifs.
 - **Cause** : la société « active » était relue dans la mémoire du navigateur à chaque appel. Un second onglet, une bascule ou une réponse tardive la changeait pendant qu'une page travaillait : les réglages d'une société étaient alors enregistrés dans la ligne d'une autre. Les correctifs précédents ajoutaient des gardes autour de ce mécanisme, sans le remplacer.
 - **Correctif** : une page = un compte + une société, décidés avant tout affichage puis figés. Société inconnue = rien n'est lu ni enregistré, jamais de société « par défaut ». Changer de société ou de compte passe par un écran de chargement ; les données du compte précédent sont effacées du navigateur. Les réglages n'envoient que ce qui a changé. Chaque requête directe nomme sa société. Créer une société écrit son nom, et rien d'autre.

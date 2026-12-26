@@ -21813,7 +21813,7 @@ FP.courrierAssureurPrompt = function (plaque) {
     '  "dateCourrier": "<date du courrier au format AAAA-MM-JJ si présente, sinon chaîne vide>",',
     '  "franchise": <montant de la FRANCHISE en euros (nombre) si CLAIREMENT étiqueté « franchise », sinon null>,',
     '  "priseEnCharge": <montant de PRISE EN CHARGE / indemnité ANNONCÉ en euros (nombre) si CLAIREMENT étiqueté, sinon null>,',
-    '  "police": "<numéro de POLICE / CONTRAT d\'assurance si présent (ex. 011165247/0599), sinon chaîne vide>",',
+    '  "police": "<numéro de POLICE / CONTRAT d\'assurance si présent (ex. 000123456/0001), sinon chaîne vide>",',
     '  "courtier": "<nom du COURTIER / GESTIONNAIRE du dossier (cabinet qui envoie le courrier, ex. Verspieren), sinon chaîne vide>",',
     '  "conducteur": "<nom du CONDUCTEUR mentionné dans le courrier si présent, sinon chaîne vide>",',
     '  "plaque": "<plaque d\'immatriculation mentionnée dans le courrier, format AB-123-CD, sinon chaîne vide>",',
@@ -28531,7 +28531,7 @@ FP.msg = {
       + '</div>'
       + '<div style="flex:1 1 auto;min-height:0;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px">'
         + '<label style="font-size:.72rem;font-weight:700;color:var(--fp-muted,#64748b)">Numéro de téléphone'
-          + '<input id="fp-msg-phone" type="tel" value="' + esc(String(opts.phone || '').replace(/\s+/g, '')) + '" placeholder="ex. 0661779753" style="width:100%;margin-top:3px;padding:9px 11px;border:1px solid var(--fp-border,#e5e7eb);border-radius:10px;background:var(--fp-bg,#fff);color:inherit;font-size:.95rem"></label>'
+          + '<input id="fp-msg-phone" type="tel" value="' + esc(String(opts.phone || '').replace(/\s+/g, '')) + '" placeholder="ex. 06 00 00 00 00" style="width:100%;margin-top:3px;padding:9px 11px;border:1px solid var(--fp-border,#e5e7eb);border-radius:10px;background:var(--fp-bg,#fff);color:inherit;font-size:.95rem"></label>'
         // Objet de l'e-mail : ÉDITABLE (pré-rempli par le modèle), utilisé tel quel à l'envoi (3 canaux).
         + ((opts.email || opts.mailto)
             ? '<label style="font-size:.72rem;font-weight:700;color:var(--fp-muted,#64748b)">Objet de l\'e-mail'
