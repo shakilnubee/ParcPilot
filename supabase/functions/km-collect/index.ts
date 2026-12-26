@@ -188,13 +188,6 @@ async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: str
   return { prenom, nom, poste: String(hit.poste || ""), name: full || (prenom + " " + nom).trim(), key: cleSeule(hit.key, societe), tel: String(hit.tel || "") };
 }
 
-// ⚠️ Masses en service (champ G, kg) lues sur les cartes grises de la flotte — MÊME source que
-// `FP.MASSE_CG` dans assets/js/app.js (la fiche véhicule). Sert au badge « stationnement Paris » du
-// portail pour qu'il affiche EXACTEMENT le même verdict que la fiche. ⚠️ À garder en phase avec app.js.
-const MASSE_CG: Record<string, number> = {
-  "GP-232-WF": 1505,
-};
-
 // Amendes DU CONDUCTEUR (pour le portail « Mes amendes ») : montant + n° d'avis + date + motif,
 // SANS PDF ni pièce jointe. Rattachées par le prénom/nom du conducteur (normalisé). Le montant renvoyé
 // est le montant DÛ (majoré si l'amende est marquée majorée, sinon le montant courant).
@@ -853,8 +846,8 @@ Deno.serve(async (req) => {
           const edl = await Promise.all(edl0.map(async (e) => ({ ...e, url: await signUrl(db, e.url) })));
           if (portal.assistanceNotice) portal.assistanceNotice = await signUrl(db, portal.assistanceNotice);
           // Masse en service (champ G) pour le stationnement Paris — MÊME ordre de source que la fonction
-          // vehMasse() de la fiche véhicule : (1) réglage société vehMasse[vehId] ; (2) table MASSE_CG
-          // (= FP.masseCG, cartes grises de la flotte) ; (3) repli par modèle. → verdict identique à la fiche.
+          // vehMasse() de la fiche véhicule : (1) réglage société vehMasse[vehId] ;
+          // (2) repli par modèle. → verdict identique à la fiche.
           let masseKg: number | null = null;
           let revKm = 15000, revMois = 12;          // défauts alignés sur FP.notifCfg (app.js)
           let revAlerteKm = 1000, revAlerteJours = 30; // seuils d'alerte révision (proche → orange)
@@ -888,9 +881,6 @@ Deno.serve(async (req) => {
             const rawRk = rkr && qr.vehicule_id ? rkr[qr.vehicule_id as string] : null;
             if (rawRk != null && rawRk !== "" && Number(rawRk) > 0) kmRevRef = Number(rawRk);
           } catch (_) { /* pas de masse / config réglée → défauts */ }
-          // Table MASSE_CG = masses relevées sur les cartes grises de la flotte PXP → repli réservé à PXP
-          // (les autres sociétés renseignent leur masse via vehMasse, prioritaire ci-dessus).
-          if (masseKg == null && (qr.societe || "PXP") === "PXP") { const k = String(qr.plaque || "").toUpperCase().trim(); if (MASSE_CG[k] != null) masseKg = MASSE_CG[k]; }
           if (masseKg == null && veh) {
             const mod = String(veh.modele || "").toUpperCase();
             const KNOWN: Record<string, number> = { "SEAL U": 2102, "ATTO 3": 1750 };
