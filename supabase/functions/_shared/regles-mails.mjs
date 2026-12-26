@@ -11,6 +11,8 @@
 export const R = {};
 const plat = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`´]/g, "'");
 const mots = (s) => plat(s).replace(/…/g, ' … ').split(/[^a-z0-9…]+/).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w));   // singulier et pluriel se valent
+// Mots outils : ils ne disent rien du sujet d'un mail.
+const OUTILS = new Set('votre vos notre nos est sont a ont ete de du des la le les l d un une et en pour par sur au aux avec ce cette ces vous nous il elle je tu ne plus pas se sa son n no numero the your our i has have been of for to in on and is are ihr ihre unser ist sind hat der die das den dem und fur von zu mit eine ein su el los una es y con il lo gli e di per che bonjour hello'.split(' ').map((w) => (w.length > 3 ? w.replace(/s$/, '') : w))), porteur = (w) => w.length > 1 && !/^\d+$/.test(w) && !OUTILS.has(w);
 R.adresse = (s) => { const m = String(s || '').match(/[^\s<>"']+@[^\s<>"']+/); return (m ? m[0] : String(s || '')).toLowerCase().trim(); };
 
 // Sorte de message, d'après l'objet et le début du texte ('' = rien de particulier).
@@ -20,7 +22,8 @@ R.notification = (m) => {
     : /\brappel\b|reminder|erinnerung/.test(t) ? 'rappel' : /confirmation|confirme|bestatigung/.test(t) ? 'confirmation' : '';
 };
 // Pièces d'un mail qui comptent (les images de signature « image001.png » n'en sont pas).
-R.aPiece = (m) => (m.pieces || []).some((p) => p && p.attachmentId && !/^(?:image\d{3}|outlook-.*)\.(?:png|jpe?g|gif)$/i.test(p.filename || ''));
+// Une « image001.jpg » lourde est une photo collée dans le mail (facture, dégâts), pas un logo.
+R.aPiece = (m) => (m.pieces || []).some((p) => p && p.attachmentId && (Number(p.size) > 50000 || !/^(?:image\d{3}|outlook-.*)\.(?:png|jpe?g|gif)$/i.test(p.filename || '')));
 
 // Plus longue suite de mots communs aux deux objets, dans l'ordre.
 function communs(a, b) {
@@ -32,7 +35,9 @@ function communs(a, b) {
 // devine les parties variables à leur forme : nom d'une personne qui agit, nombres, dates, références, sigles.
 R.objetType = (objet, autres) => {
   const T = String(objet || '').replace(/^(?:(?:re|fwd?|tr|aw|wg)\s*:\s*)+/i, '').trim().split(/\s+/).filter(Boolean), n = T.map((w) => mots(w).join(''));
-  const proches = (autres || []).map(mots).filter((b) => b.length && communs(n, b).length >= Math.max(3, Math.ceil(n.length * 0.5)));
+  // Bâtis pareil : au moins trois mots PORTEURS DE SENS en commun, et les deux tiers des plus courts. « Votre facture est… » et « Votre
+  // véhicule est… » n'ont que des mots outils en commun.
+  const proches = (autres || []).map(mots).filter((b) => b.length && communs(n, b).length >= Math.max(3, Math.ceil(Math.max(n.length, b.length) * 0.6)) && communs(n, b).filter((i) => porteur(n[i])).length >= 3);
   let fixe = T.map(() => true);
   proches.forEach((b) => { const g = new Set(communs(n, b)); fixe = fixe.map((f, i) => f && (g.has(i) || !n[i])); });
   if (!proches.length || fixe.every(Boolean)) {
@@ -47,7 +52,7 @@ R.objetType = (objet, autres) => {
 R.objetSemblable = (type, objet) => {
   const f = mots(type).filter((w) => w !== '…'), o = mots(String(objet || '').replace(/^(?:(?:re|fwd?|tr|aw|wg)\s*:\s*)+/i, '')); if (!f.length) return false;
   const c = communs(f, o).length; if (f.length <= 3 ? c < f.length : c < Math.ceil(f.length * 0.8)) return false;
-  return type.includes('…') || o.length <= f.length + 3;   // sans partie variable, un objet bien plus long parle d'autre chose
+  return o.length - c <= 3 + 5 * (type.match(/…/g) || []).length;   // « … » remplace un nom ou un numéro, pas toute une phrase
 };
 
 // Règle proposée à partir du mail retiré. `file` = les autres mails déjà présents (pour trouver ce qui varie).
@@ -56,13 +61,18 @@ R.depuis = (m, type, file) => {
   return type === 'expediteur' ? { type, expediteur: exp, objet: '', pieces: 'toutes', notification: '', domaine: m.domaine || '', actif: true }
     : { type: 'similaire', expediteur: exp, objet: R.objetType(m.objet, du.map((x) => x.objet)), pieces: R.aPiece(m) ? 'avec' : 'sans', notification: R.notification(m), domaine: m.domaine || '', actif: true };
 };
-// SÉCURITÉ : amende, sinistre, contrat, document officiel. Jamais écartés par une règle d'expéditeur ; par une règle « similaire »,
-// seulement si le mail retiré par l'utilisateur était lui-même de cette nature.
+// Objet trop pauvre pour reconnaître les suivants (« Votre véhicule … », « CT ») : la règle écarterait des mails sans rapport.
+R.pauvre = (type) => { const t = String(type || ''), f = mots(t).filter((w) => w !== '…'); return f.filter(porteur).length < (t.includes('…') ? 2 : 1) || f.join('').length < 3; };
+// SÉCURITÉ : amende, sinistre, contrat, document officiel. Jamais écartés par une règle, quelle qu'elle soit : ils se retirent un par un.
+// Seule exception : les messages SANS pièce d'un loueur ou d'un assureur (publicités, rappels), retirés comme « similaires » par l'utilisateur.
 R.PROTEGES = ['amende', 'sinistre', 'assurance', 'leasing', 'vehdoc', 'conddoc'];
-R.important = (m) => R.PROTEGES.includes(m.domaine) || !!(m.dossier_ref && m.dossier_ref.numeroAvis);
+R.OFFICIEL = /constat|amiable|sinistre|expertise|prise en charge|contrat|avenant|attestation|police|carte verte|carte grise|certificat|immatricul|permis|identite|sejour|contravention|amende|infraction|\bfps\b|\bavis\b|majoration|proces.?verbal|\bpv\b|controle technique|versicherung|fuhrerschein|zulassung|bussgeld|insurance|licen[cs]e|poliza|polizza|patente|siniestro|sinistro/;
+R.important = (m) => R.PROTEGES.includes(m.domaine) || !!(m.dossier_ref && m.dossier_ref.numeroAvis) || (m.pieces || []).some((p) => p && p.attachmentId && R.OFFICIEL.test(plat(p.filename).replace(/[_.-]+/g, ' ')));
+R.seulement = (m) => R.important(m) && !(['assurance', 'leasing'].includes(m.domaine) && !R.aPiece(m));   // ce mail-là ne se retire qu'à l'unité
 R.correspond = (r, m) => {
   if (!r || r.actif === false || !r.expediteur || R.adresse(m.from_email) !== R.adresse(r.expediteur)) return false;
-  if (R.important(m) && !(r.type === 'similaire' && r.domaine === m.domaine)) return false;
+  if (R.important(m) && (R.seulement(m) || r.type !== 'similaire' || r.domaine !== m.domaine)) return false;
+  if (r.type === 'similaire' && R.pauvre(r.objet)) return false;
   if (r.type === 'expediteur') return true;
   if (r.pieces === 'sans' && R.aPiece(m)) return false; if (r.pieces === 'avec' && !R.aPiece(m)) return false;
   return R.objetSemblable(r.objet, m.objet) && (!r.notification || R.notification(m) === r.notification);

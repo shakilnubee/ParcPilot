@@ -71,14 +71,15 @@
     r.cond = c.cond || ''; r.dossier = c.dossier || ''; r.presta = c.presta || '';
     r.carteVerte = c.carteVerte !== undefined ? c.carteVerte : (l.sections || []).some((s) => s.type === 'attestation-assurance') && r.type !== 'attestation-assurance';
     r.champs = {}; T.champs(r.type).forEach(([k, , g]) => { const v = c.champs && c.champs[k] !== undefined ? c.champs[k] : dit(lus[k]) ? lus[k] : ''; r.champs[k] = g === 'date' && v && !/^\d{4}-\d{2}-\d{2}$/.test(v) ? FP.dateLue(v) : v; });   // « 12/2026 » n'est pas une date : la case reste à remplir
+    r.doute = !!l.doute && !['montantHT', 'montantTVA', 'montantTTC'].some((k) => c.champs && c.champs[k] !== undefined); r.avoir = !!l.avoir;
     if (r.type === 'facture-assurance') { r.champs.numeroPolice = lus.numeroPolice || ''; if (!dit(r.champs.fournisseur)) r.champs.fournisseur = lus.assureur || ''; }
     // Contrat : celui qui porte le même numéro ; sinon celui d'une autre pièce du même mail ; sinon à créer si un numéro est lu.
     if (CONTRAT.includes(r.type)) {
       const n = normPolice(r.champs.numeroPolice || lus.numeroPolice), deja = n && FP.assureursListe().find((a) => normPolice(a.police) === n);
-      const frere = r.type === 'facture-assurance' && (freres || []).findIndex((x) => x !== p && ['contrat-assurance', 'avenant-assurance', 'avis-echeance-prime'].includes(dit((x.choix || {}).type) ? x.choix.type : FP.docTypes.canon((x.lecture || {}).type)) && x.etat !== 'ignore');
+      const frere = r.type === 'facture-assurance' && (freres || []).findIndex((x) => x !== p && ['contrat-assurance', 'avenant-assurance', 'avis-echeance-prime'].includes(dit((x.choix || {}).type) ? x.choix.type : FP.docTypes.canon((x.lecture || {}).type)) && x.etat !== 'ignore' && (x.choix || {}).contrat !== '' && !(x.etat === 'fait' && !(x.resultat || {}).contratId));
       // Rien ne porte ce numéro : le contrat actuel du véhicule ou celui du même assureur, plutôt qu'un deuxième contrat du même nom.
-      const nom = FP.norm(r.champs.assureur || ''), pareilNom = (a) => a && a.id && (!nom || FP.norm(a.nom || '') === nom) && (!n || !normPolice(a.police)), L = FP.assureursListe().filter((a) => nom && pareilNom(a)), duVeh = r.veh && FP.assureurOf(r.veh);
-      const connu = deja || (pareilNom(duVeh) && FP.assureursListe().find((a) => a.id === duVeh.id)) || (L.length === 1 ? L[0] : null);
+      const nom = FP.norm(r.champs.assureur || ''), pareilNom = (a) => a && a.id && (!nom || FP.norm(a.nom || '') === nom) && (!n || !normPolice(a.police)), L = FP.assureursListe().filter((a) => nom && pareilNom(a)), lien = r.veh && Object.entries(FP.settings.get().assureurVeh || {}).find(([k]) => FP.immatEq(k, r.veh.immat)), duVeh = lien && FP.assureursListe().find((a) => a.id === lien[1]);   // rattaché pour de vrai, pas l'assureur par défaut
+      const parVeh = pareilNom(duVeh) ? duVeh : null, connu = deja || parVeh || (L.length === 1 ? L[0] : null); r.contratNote = deja ? 'Même numéro de contrat' : parVeh ? 'Contrat actuel du véhicule' : connu ? 'Même assureur, à vérifier' : '';
       r.contrat = c.contrat !== undefined ? c.contrat : deja ? deja.id : r.type === 'facture-assurance' ? (frere >= 0 ? 'piece:' + frere : connu ? connu.id : '') : connu ? connu.id : n || nom ? 'nouveau' : ''; r.sansContrat = c.contrat === '' && r.type !== 'facture-assurance';
     }
     return r;
@@ -88,17 +89,23 @@
     if (!r.type) return 'Choisis le type de document.';
     if (VEHICULE_REQUIS.includes(r.type) && !r.veh && !r.creer) return 'Choisis le véhicule.';
     if (CONDUCTEUR.includes(r.type) && !r.cond) return 'Choisis le conducteur.';
-    if (TYPE_FACTURE[r.type] && !dit(r.champs.montantTTC)) return 'Indique le montant TTC.';
+    const nb = (k) => dit(r.champs[k]) && montant(r.champs[k]) != null;   // « à voir » n'est pas un montant
+    if (TYPE_FACTURE[r.type] && !nb('montantTTC')) return 'Indique le montant TTC.';
     if (TYPE_FACTURE[r.type] && !r.champs.date) return 'Indique la date de la facture.';
-    if (r.type === 'avis-amende' && !dit(r.champs.montantMinore) && !dit(r.champs.montantForfaitaire)) return 'Indique le montant à payer.';
-    if (r.type === 'releve-km' && !dit(r.champs.km)) return 'Indique le kilométrage.';
+    if (r.type === 'avis-amende' && !nb('montantMinore') && !nb('montantForfaitaire')) return 'Indique le montant à payer.';
+    if (r.type === 'releve-km' && !nb('km')) return 'Indique le kilométrage.';
     if (r.type.startsWith('releve-') && r.type !== 'releve-km' && !r.presta) return 'Choisis le prestataire.';
     return '';
   };
   // Règle du projet : HT + TVA = TTC à 2 centimes près. Sinon on le dit, et la pièce ne part jamais avec « Enregistrer les N pièces ».
-  T.incoherence = (r) => {
-    const [h, t, n] = ['montantHT', 'montantTVA', 'montantTTC'].map((k) => (dit(r.champs[k]) ? montant(r.champs[k]) : null)); if (!TYPE_FACTURE[r.type] || h == null || n == null) return '';
-    return t == null ? (Math.abs(h) > Math.abs(n) + .02 ? 'Le HT est plus grand que le TTC. Vérifie les montants sur le document.' : '') : Math.abs(h + t - n) > .021 ? 'HT + TVA ne font pas le TTC : ' + FP.euroPrecis(h) + ' + ' + FP.euroPrecis(t) + ' = ' + FP.euroPrecis(h + t) + ', et non ' + FP.euroPrecis(n) + '. Vérifie les montants sur le document.' : '';
+  T.incoherence = (r, it) => {
+    const [h, t, n] = ['montantHT', 'montantTVA', 'montantTTC'].map((k) => (dit(r.champs[k]) ? montant(r.champs[k]) : null)); if (!TYPE_FACTURE[r.type]) return '';
+    const calcul = h == null || n == null ? '' : t == null ? (Math.abs(h) > Math.abs(n) + .02 ? 'Le HT est plus grand que le TTC. Vérifie les montants sur le document.' : '') : Math.abs(h + t - n) > .021 ? 'HT + TVA ne font pas le TTC : ' + FP.euroPrecis(h) + ' + ' + FP.euroPrecis(t) + ' = ' + FP.euroPrecis(h + t) + ', et non ' + FP.euroPrecis(n) + '. Vérifie les montants sur le document.' : '';
+    if (calcul) return calcul;
+    if (r.doute) return 'Montants à vérifier sur le document : ' + (dit(r.champs.montantTTC) ? 'le TTC lu n’est pas certain (acompte, ancien solde ou total partiel).' : 'le TTC n’a pas été trouvé avec certitude.');
+    const recu = Date.parse((it && (it.recu_le || it.cree_le)) || ''), le = Date.parse(r.champs.date || ''), J = (le - recu) / 864e5;
+    if (J > 31 || J < -400) return 'La date de la facture (' + FP.date(r.champs.date) + ') est loin de celle du mail. Vérifie-la sur le document.';
+    return '';
   };
   // « Ira dans : … » : dit avant le clic où la pièce sera rangée.
   T.destination = (r, it) => {
@@ -109,7 +116,7 @@
     if (r.type === 'note-frais') return 'Factures, onglet Notes de frais.';
     if (TYPE_FACTURE[r.type]) return 'Factures' + (r.veh ? ', reliée à ' + r.veh.immat : '') + '.';
     if (r.type === 'avis-amende') return 'Amendes, à payer.';
-    if (CONDUCTEUR.includes(r.type)) return 'la fiche du conducteur, partie Documents (visible selon les droits).';
+    if (CONDUCTEUR.includes(r.type)) { const c = r.cond && FP.conducteurs.list().find((x) => x.key === r.cond); return 'la fiche de ' + (c ? c.name || FP.conducteurs.displayName(c) : 'ce conducteur') + ', partie Documents (visible selon les droits).'; }
     if (r.type === 'resiliation-assurance') return fiche + '. Le contrat n’est pas supprimé : à faire dans Contrats si besoin.';
     if (r.sansContrat) return fiche + ', sans toucher aux contrats.';
     if (CONTRAT.includes(r.type)) return 'Contrats, partie Assurances, et dans ' + fiche + (r.carteVerte ? ' (contrat + carte verte)' : '') + '.';
@@ -120,16 +127,19 @@
   // Assureur ou fournisseur DÉJÀ connu de la société, écrit en toutes lettres dans l'EN-TÊTE du document (le nom le plus long l'emporte).
   // Jamais dans les lignes de montants : « Total TTC » n'est pas une facture de « Total ».
   T.nomConnu = (texte, type) => {
-    const plat = (s) => ' ' + String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ', t = plat(String(texte || '').split('\n').filter((l) => l.trim()).slice(0, 12).filter((l) => !/\b(?:total|ttc|ht|tva|montant|summe|betrag|amount)\b/i.test(l)).join(' \n '));
+    const plat = (s) => ' ' + String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ', lignes = String(texte || '').split('\n').filter((l) => l.trim());
+    // Le fournisseur se nomme au-dessus du titre « Facture » ; plus bas, on trouve le véhicule (« Renault Clio ») et le client.
+    const titre = lignes.findIndex((l) => /^\W*(?:facture|avoir|rechnung|gutschrift|invoice|credit note|factura|fattura)\b/i.test(l)), t = plat(lignes.slice(0, titre > 0 ? Math.min(titre, 12) : 12).filter((l) => !/\b(?:total|ttc|ht|tva|montant|summe|betrag|amount|v[eé]hicule|marque|mod[eè]le|immatriculation|client|factur[eé]e? [aà]|livr[eé]e? [aà]|destinataire|fahrzeug|kunde|kennzeichen|vehicle|customer|bill to|cliente|veh[ií]culo|veicolo|targa)\b/i.test(l)).join(' \n '));
     const noms = CONTRAT.includes(type) ? FP.assureursListe().map((a) => a.nom) : factures().map((f) => f.fournisseur);
-    return [...new Set(noms)].filter((n) => plat(n).length > 4 && t.includes(plat(n))).sort((a, b) => b.length - a.length)[0] || '';
+    const marques = new Set(CONTRAT.includes(type) ? [] : vehs().map((v) => plat(v.marque)));   // « Renault » : le fournisseur, ou la voiture réparée ? L'IA lira.
+    return [...new Set(noms)].filter((n) => plat(n).length > 4 && !marques.has(plat(n)) && t.includes(plat(n))).sort((a, b) => b.length - a.length)[0] || '';
   };
   // ---- Lecture : le texte du PDF d'abord (sans IA) ; l'IA seulement pour un scan, une photo, un doute ou un champ essentiel absent ----
   // Coupure passagère du réseau : un second essai, tout seul. Un refus (plafond atteint, document illisible) n'est pas réessayé.
   const insister = async (fn) => { const r = await fn(); if (!r.echec || !/fetch|network|load failed|timeout/i.test(FP._scanLastErr || '')) return r; await new Promise((f) => setTimeout(f, 1500)); return fn(); };
   T.lire = async (file, type) => {
     const pdf = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name), pages = pdf ? await FP._pdfPages(file) : [], L = FP.lireTexte(pages, { vehicules: vehs() });
-    const r = { type: type || L.type, confiance: L.confiance, sections: L.sections, langue: L.langue, pages: pages.length, immat: L.plaques[0] || '', autres: L.plaques.slice(1), inconnue: L.inconnue, vin: L.vin, champs: L.champs, le: new Date().toISOString() };
+    const r = { type: type || L.type, confiance: L.confiance, sections: L.sections, langue: L.langue, pages: pages.length, immat: L.plaques[0] || '', autres: L.plaques.slice(1), inconnue: L.inconnue, vin: L.vin, doute: L.doute, avoir: L.avoir, champs: L.champs, le: new Date().toISOString() };
     const qui = CONTRAT.includes(r.type) && r.type !== 'facture-assurance' ? 'assureur' : 'fournisseur', nom = SCAN[r.type] && T.nomConnu(pages[0], r.type); if (nom) r.champs[qui] = nom;
     const utiles = (t) => new Set([...T.champs(t).map(([k]) => k), 'immat', 'vin', 'assureur', 'fournisseur', 'numeroPolice']);
     const incomplet = L.doute ? true : TYPE_FACTURE[r.type] ? r.champs.montantTTC == null || !r.champs.fournisseur : CONTRAT.includes(r.type) ? !r.champs.assureur : !!SCAN[r.type];
@@ -140,13 +150,14 @@
         if (SCAN[connu]) {
           const m = await insister(() => FP2.lire(file, SCAN[connu])), garder = utiles(connu); r.ia = true; if (m.echec) r.echec = true;
           // Montants du texte qui ne tombent pas juste : ceux de l'IA les remplacent s'ils tombent juste, eux.
-          const M3 = ['montantHT', 'montantTVA', 'montantTTC'], ia = M3.map((k) => montant(FP2.val(m, k))); if (L.doute && TYPE_FACTURE[connu] && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021) M3.forEach((k, i) => { r.champs[k] = ia[i]; });
+          const M3 = ['montantHT', 'montantTVA', 'montantTTC'], ia = M3.map((k) => montant(FP2.val(m, k))); if (L.doute && TYPE_FACTURE[connu] && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021) { M3.forEach((k, i) => { r.champs[k] = ia[i]; }); r.doute = false; } else if (L.doute && ia[2] != null) { if (r.champs.montantTTC == null) r.champs.montantTTC = ia[2]; else if (Math.abs(Math.abs(r.champs.montantTTC) - Math.abs(ia[2])) < .021) r.doute = false; }
           (m.champs || []).forEach((c) => { const v = c && FP2.val(m, c.champ); if (dit(v) && garder.has(c.champ) && !dit(r.champs[c.champ])) r.champs[c.champ] = v; });   // le texte du document l'emporte sur l'IA ; on ne garde que ce que la fenêtre montre
           const im = r.champs.immat, vu = FP.vehiculeDepuisScan ? (FP.vehiculeDepuisScan({ immat: im, vin: r.champs.vin }, vehs()) || {}).veh : FP.vehByImmat(im);
           if (!r.immat && vu) r.immat = vu.immat; else if (!r.immat && !r.inconnue && im) r.inconnue = String(im).toUpperCase();
         }
       } catch (e) { console.warn('[pièce de mail : lecture]', e); r.echec = true; }
     }
+    if (r.avoir) ['montantHT', 'montantTVA', 'montantTTC'].forEach((k) => { const n = montant(r.champs[k]); if (n > 0) r.champs[k] = -n; });   // argent rendu : en moins
     return r;
   };
 
@@ -154,7 +165,8 @@
   const REGLAGES = ['assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes', 'condDocs', 'revisionKmRef', 'kmMajDates', 'vehMasse', 'vehRdvGarage', 'revSuivi', 'taches', 'amendeMontants'];
   const carte = (v) => Array.isArray(v) ? Object.fromEntries(v.map((x, i) => [(x && x.id) || String(i), x])) : (v && typeof v === 'object' ? v : {});
   const photo = () => { const s = FP.settings.get(); return Object.fromEntries(REGLAGES.map((k) => [k, JSON.parse(JSON.stringify(carte(s[k])))])); };
-  const pareil = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+  // La base rend les clés d'un objet dans SON ordre : on compare le contenu, pas le texte.
+  const range = (v) => (Array.isArray(v) ? v.map(range) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, range(v[k])])) : v === undefined ? null : v), pareil = (a, b) => JSON.stringify(range(a)) === JSON.stringify(range(b));
   function ecarts(avant) {
     const apres = photo(), out = [];
     REGLAGES.forEach((col) => new Set([...Object.keys(avant[col]), ...Object.keys(apres[col])]).forEach((cle) => { if (!pareil(avant[col][cle], apres[col][cle])) out.push({ col, cle, avant: avant[col][cle] === undefined ? null : avant[col][cle], apres: apres[col][cle] === undefined ? null : apres[col][cle] }); }));
@@ -240,7 +252,7 @@
     return { texte, traces, url, contratId };
   };
   // Une fiche créée ici et complétée depuis, ou à laquelle autre chose est rattaché, ne se supprime pas en silence.
-  const egal = (a, b) => { const n = (v) => (v == null || v === '' || v === '—' ? null : typeof v === 'object' ? JSON.stringify(v) : isFinite(v) ? String(Number(v)) : String(v)); return n(a) === n(b); };
+  const egal = (a, b) => { const n = (v) => (v == null || v === '' || v === '—' ? null : typeof v === 'object' ? (Object.keys(v).length ? JSON.stringify(range(v)) : null) : isFinite(v) ? String(Number(v)) : String(v)); return n(a) === n(b); };
   T.touche = async (traces) => {
     for (const x of traces || []) {
       const l = x.t === 'ligne' && x.copie && ((FP_DATA[x.table]) || []).find((y) => y.id === x.id); if (!l) continue;
@@ -254,24 +266,24 @@
   };
   // Défait dans l'ordre inverse. Une valeur que quelqu'un a changée depuis n'est pas touchée.
   T.annuler = async (traces) => {
-    let s = null; const L = (traces || []).slice().reverse();
+    let s = null, gardes = 0; const L = (traces || []).slice().reverse();
     for (const x of L) {
       if (x.t === 'ligne') {
         const liste = window.FP_DATA && FP_DATA[x.table], i = Array.isArray(liste) ? liste.findIndex((l) => l.id === x.id) : -1, ligne = i >= 0 ? liste.splice(i, 1)[0] : null;
         await envoyer(FP.persist.delete(x.table, x.id, ligne || undefined));
       } else if (x.t === 'champs') {
         const cle = x.table === 'conducteurs' ? 'key' : 'id', l = ((window.FP_DATA && FP_DATA[x.table]) || []).find((y) => y[cle] === x.id), p = {};
-        Object.keys(x.apres).forEach((k) => { if (!l || pareil(l[k], x.apres[k])) p[k] = x.avant[k] === undefined ? null : x.avant[k]; });
+        Object.keys(x.apres).forEach((k) => { if (l && !pareil(l[k], x.apres[k])) gardes++; else p[k] = x.avant[k] === undefined ? null : x.avant[k]; });
         if (Object.keys(p).length) { if (l) Object.assign(l, p); await envoyer(FP.persist.update(x.table, x.id, p)); }
       } else if (x.t === 'reglage') {
         s = s || FP.settings.get(); const v = s[x.col], liste = Array.isArray(v), m = carte(v);
-        if (!pareil(m[x.cle], x.apres)) continue;
+        if (!pareil(m[x.cle], x.apres)) { if (!pareil(m[x.cle], x.avant)) gardes++; continue; }
         if (x.col === 'assureurs' && x.avant === null && Object.values(s.assureurVeh || {}).includes(x.cle) && !L.some((y) => y.col === 'assureurVeh' && y.apres === x.cle && Object.values(s.assureurVeh).filter((z) => z === x.cle).length < 2)) continue;   // contrat repris par un autre véhicule
         if (liste) s[x.col] = x.avant === null ? v.filter((y, i) => ((y && y.id) || String(i)) !== x.cle) : v.map((y, i) => (((y && y.id) || String(i)) === x.cle ? x.avant : y));
         else { s[x.col] = Object.assign({}, v); if (x.avant === null) delete s[x.col][x.cle]; else s[x.col][x.cle] = x.avant; }
       }
     }
-    if (s) FP.settings.save(s);
+    if (s) FP.settings.save(s); return gardes;   // valeurs changées depuis par quelqu'un : laissées telles quelles
   };
 
   // ====================== LA FENÊTRE ======================
@@ -283,7 +295,7 @@
     const quoi = S.length > 1 ? S.map((s) => t(s.type) + ' (' + pagesTxt(s.pages) + ')').join(' et ') : FP.docTypes.label(l.type) ? t(l.type) : '';
     const tete = l.pages ? l.pages + ' page' + (l.pages > 1 ? 's' : '') + (LANGUE[l.langue] && l.langue !== 'fr' ? ' en ' + LANGUE[l.langue] : '') + '. ' : LANGUE[l.langue] && l.langue !== 'fr' ? 'En ' + LANGUE[l.langue] + '. ' : '';
     const detail = [(l.champs || {}).montantTTC != null && !/^(contrat|avenant|attestation)/.test(l.type || '') && 'total <b>' + esc(FP.euroPrecis(montant(l.champs.montantTTC))) + '</b>', l.immat && 'plaque <b>' + esc(l.immat) + '</b>'].filter(Boolean).join(', ');
-    return tete + (quoi ? 'Lu : ' + quoi + (detail ? ', ' + detail : '') + '.' : (l.echec ? 'La lecture automatique n’a pas abouti. ' : 'Document non reconnu. ') + '<b>À toi de choisir le type.</b>' + (detail ? ' Lu : ' + detail + '.' : ''))
+    return tete + (l.avoir ? '<b>Avoir</b> (argent rendu, compté en moins). ' : '') + (quoi ? 'Lu : ' + quoi + (detail ? ', ' + detail : '') + '.' : (l.echec ? 'La lecture automatique n’a pas abouti. ' : 'Document non reconnu. ') + '<b>À toi de choisir le type.</b>' + (detail ? ' Lu : ' + detail + '.' : ''))
       + (l.echec && quoi ? ' <span class="gpj-att">Certaines valeurs n’ont pas pu être lues : complète-les, ou relance la lecture.</span>' : '') + (l.inconnue ? ' <span class="gpj-att">La plaque ' + esc(l.inconnue) + ' n’est pas dans ta flotte : choisis le véhicule.</span>' : '') + (l.autres && l.autres.length ? ' Autres véhicules cités : ' + esc(l.autres.join(', ')) + '.' : '');
   };
   let S = null;   // la fenêtre ouverte (une seule à la fois)
@@ -329,7 +341,7 @@
       c.width = 88; c.height = Math.round(88 * h / w); await dessin(); moi.etat[i].vignette = c.toDataURL('image/jpeg', .7); const im = moi.ov.querySelector('[data-i="' + i + '"] .gpj-vign'); if (im) im.style.backgroundImage = 'url(' + moi.etat[i].vignette + ')';
     } catch (e) {}
   }
-  const verifierDoublon = async (moi, i) => { const r = T.valeurs(moi.P[i], moi.it, moi.P), e = moi.etat[i]; e.doublon = r.type && !T.parcours(r.type, moi.it) ? await T.doublon(r, cle(moi, i), e.marque) : null; };
+  const verifierDoublon = async (moi, i) => { const r = T.valeurs(moi.P[i], moi.it, moi.P), e = moi.etat[i]; e.doublon = r.type && !e.fait && !T.parcours(r.type, moi.it) ? await T.doublon(r, cle(moi, i), e.marque) : null; };
   const cle = (moi, i) => String(moi.it.message_id || moi.it.id) + '-' + i;
   // La liste derrière la fenêtre affiche la même chose.
   const reporter = (moi, i) => { moi.maj = true; if (moi.it.pieces) moi.it.pieces[i] = Object.assign({}, moi.P[i]); };
@@ -345,7 +357,8 @@
   // Le bas d'une carte (avertissements, destination, boutons) : mis à jour SANS rien recréer, pour ne jamais voler le curseur ni un clic.
   function bas(i) {
     const p = S.P[i], e = S.etat[i] || {}, el = S.ov.querySelector('.gpj-piece[data-i="' + i + '"]'); if (!el || p.etat || !el.querySelector('.gpj-va')) return;
-    const r = valeurs(i), P = r.type && T.parcours(r.type, S.it), manque = T.manque(r), faux = !P && T.incoherence(r), d = !P && e.doublon, q = (c) => el.querySelector(c), mettre = (c, t) => { const x = q(c); x.style.display = t ? '' : 'none'; if (x.textContent !== (t || '')) x.innerHTML = '<b>' + esc(t || '') + '</b>'; };
+    el.querySelectorAll('.gpj-gr,.gpj-ignorer,.gpj-meme').forEach((x) => { x.inert = !!(e.occupe || e.fait); x.style.opacity = x.inert ? '.55' : ''; });   // en cours : plus rien ne bouge, ce qui part est ce qu'on voit
+    const r = valeurs(i), P = r.type && T.parcours(r.type, S.it), manque = T.manque(r), faux = !P && T.incoherence(r, S.it), d = !P && e.doublon, q = (c) => el.querySelector(c), mettre = (c, t) => { const x = q(c); x.style.display = t ? '' : 'none'; if (x.textContent !== (t || '')) x.innerHTML = '<b>' + esc(t || '') + '</b>'; };
     const ferme = P && p.analysable === false && P.ecran !== 'Sinistres' ? 'Ce format ne s’ouvre pas dans ' + P.ecran + '. Enregistre le document en PDF, ou choisis un autre type.' : '', pasPret = ferme || (manque && !(P && P.faire === 'presta' && e.presta) ? manque : '');
     mettre('.gpj-faux', faux); mettre('.gpj-deja', d ? d.texte + '.' : ''); q('.gpj-va').classList.toggle('att', !!pasPret); q('.gpj-va').innerHTML = pasPret ? esc(pasPret) : '<b>Ira dans :</b> ' + esc(T.destination(r, S.it));
     q('.gpj-meme').style.display = d ? '' : 'none'; const ok = q('.gpj-ok'), t = e.occupe ? 'Enregistrement…' : P ? 'Continuer dans ' + P.ecran : (d && !d.elle) || faux ? 'Enregistrer quand même' : 'Enregistrer cette pièce'; ok.disabled = !!(pasPret || e.lit || e.occupe || (d && d.elle)); if (ok.textContent !== t) ok.textContent = t;
@@ -380,7 +393,7 @@
     if (CONTRAT.includes(r.type)) {
       const freres = S.P.map((q, j) => [j, q]).filter(([j, q]) => j !== i && q.etat !== 'ignore' && ['contrat-assurance', 'avenant-assurance', 'avis-echeance-prime'].includes(T.valeurs(q, S.it, S.P).type));
       const L = [['', 'Aucun contrat'], ...(r.type === 'facture-assurance' ? freres.map(([j, q]) => ['piece:' + j, 'Celui de la pièce ' + (q.filename || j + 1)]) : [['nouveau', '➕ Nouveau contrat']]), ...FP.assureursListe().map((a) => [a.id, [a.police, a.nom].filter(Boolean).join(', ')])];
-      ch += champ(id('contrat'), 'Contrat concerné', '<select id="' + id('contrat') + '" class="gpj-v" data-c="contrat">' + options(L, r.contrat) + '</select>', C.contrat !== undefined ? 'Choisi par toi' : r.contrat && r.contrat !== 'nouveau' && !r.contrat.startsWith('piece:') ? 'Même numéro de contrat' : '');
+      ch += champ(id('contrat'), 'Contrat concerné', '<select id="' + id('contrat') + '" class="gpj-v" data-c="contrat">' + options(L, r.contrat) + '</select>', C.contrat !== undefined ? 'Choisi par toi' : r.contrat && r.contrat !== 'nouveau' && !r.contrat.startsWith('piece:') ? r.contratNote : '');
     }
     if (P && P.ecran === 'Sinistres') {
       const D = FP.sinistresDossiers(factures()).filter((d) => !r.veh || FP.immatEq(d.immat, r.veh.immat)), seul = D.length === 1 && r.veh ? D[0].key : '', du = (k) => (D.some((d) => d.key === k) ? k : ''), v = C.dossier !== undefined ? du(C.dossier) : du((S.it.dossier_ref || {}).sinistreKey) || seul; e.dossier = v;   // jamais le dossier d'un autre véhicule que celui choisi
@@ -389,7 +402,7 @@
     if (P && P.faire === 'presta') { const L = FP.prestatairesActifs(), a = A().prestataireDeFacture(S.it); e.presta = r.presta || (a && a.id) || ''; ch += champ(id('presta'), 'Prestataire', '<select id="' + id('presta') + '" class="gpj-v" data-c="presta">' + options([['', 'Choisir un prestataire'], ...L.map((x) => [x.id, x.nom])], e.presta) + '</select>'); }
     if (!P) T.champs(r.type).forEach(([k, t, g]) => {
       const v = r.champs[k], prime = k === 'prime' && r.veh ? FP.primeVeh(r.veh) : 0; if (r.sansContrat || (['prime', 'dateDebut', 'dateFin'].includes(k) && CONTRAT.includes(r.type) && !r.veh)) return;   // ces valeurs appartiennent au véhicule : sans lui, rien ne les garderait
-      ch += champ(id(k), t, '<input id="' + id(k) + '" class="gpj-v" data-c="ch" data-k="' + k + '" type="' + (g === 'date' ? 'date' : 'text') + '"' + (g === 'euro' || g === 'nombre' ? ' inputmode="decimal"' : '') + ' value="' + esc(g === 'euro' && typeof v === 'number' ? v.toFixed(2).replace('.', ',') : v == null ? '' : v) + '">', prime > 0 && Math.abs(prime - (montant(v) || 0)) > .005 && dit(v) ? 'Remplacera ' + FP.euroPrecis(prime) : '');
+      ch += champ(id(k), t, '<input id="' + id(k) + '" class="gpj-v" data-c="ch" data-k="' + k + '" type="' + (g === 'date' ? 'date' : 'text') + '"' + (g === 'euro' || g === 'nombre' ? ' inputmode="decimal"' : '') + ' value="' + esc(g === 'euro' && typeof v === 'number' ? v.toFixed(2).replace('.', ',') : v == null ? '' : v) + '">', prime > 0 && Math.abs(prime - (montant(v) || 0)) > .005 && dit(v) ? 'Remplacera ' + FP.euroPrecis(prime) : k === 'prime' && !dit(v) && l.doute ? 'Pas trouvée avec certitude (montant hors taxes, mensuel, ou plusieurs montants)' : '');
     });
     if (CONTRAT.includes(r.type) && !['attestation-assurance', 'facture-assurance'].includes(r.type)) ch += '<label class="gpj-case"><input type="checkbox" data-c="carteVerte"' + (r.carteVerte ? ' checked' : '') + '> Ce fichier contient aussi la carte verte</label>';
     el.innerHTML = '<div class="gpj-pt">' + vign + '<div class="gpj-txt">' + nom + '<div class="gpj-lu">' + (e.lit ? '<span class="gpj-lit">Lecture du document…</span>' : e.erreur ? '<span class="gpj-att">' + esc(e.erreur) + '</span>' : e.illisible ? 'Ce format ne se lit pas automatiquement. <b>À toi de choisir le type.</b>' : T.phrase(p.lecture)) + '</div></div>' + (l.echec && !e.lit ? '<button type="button" class="btn btn-outline gpj-relire">↻ Relire</button>' : '') + '<button type="button" class="btn btn-outline gpj-ouvrir">👁 Ouvrir</button></div>'
@@ -400,7 +413,11 @@
     const fs = el.querySelector('[data-c="fam"]'); fs.addEventListener('change', () => { const L = fs.value ? FP.DOC_TYPES.find((f) => f.f === fs.value).types : []; p.choix = Object.assign({}, p.choix, { famille: fs.value, type: L.length === 1 ? L[0].k : '?' }); garderChoix(S, i); if (L.length === 1) relireSelonType(S, i); else { peindre(i); pied(); } });
     const ts = el.querySelector('[data-c="type"]'); FP.docTypePicker(ts); ts.addEventListener('change', () => { if (ts.value) change('type', ts.value, true); });
     const vs = el.querySelector('[data-c="immat"]'); if (vs) { FP.searchSelect(vs, { placeholder: 'Chercher un véhicule' }); vs.addEventListener('change', () => change('immat', vs.value)); }
-    const cs = el.querySelector('[data-c="cond"]'); if (cs) { FP.conducteurPicker(cs, { onPick: (c) => change('cond', c.key) }); cs.addEventListener('change', () => { if (!cs.value.trim() && r.cond) change('cond', ''); }); }
+    const cs = el.querySelector('[data-c="cond"]'); if (cs) { FP.conducteurPicker(cs, { onPick: (c) => change('cond', c.key) }); 
+      // Le texte affiché et la personne choisie doivent dire la même chose : dès qu'on retape un nom, l'ancien choix ne vaut plus.
+      const actuel = () => { const k = valeurs(i).cond; return k && FP.conducteurs.list().find((x) => x.key === k); }, memes = (c, v) => !!c && [c.name, FP.conducteurs.displayName(c)].some((n) => String(n || '').trim().toLowerCase() === v.toLowerCase());
+      cs.addEventListener('input', () => { const c = actuel(); if (!c || memes(c, cs.value.trim())) return; p.choix = Object.assign({}, p.choix, { cond: '' }); garderChoix(S, i); bas(i); pied(); });
+      cs.addEventListener('change', () => { const moi = S; setTimeout(() => { if (S !== moi || !document.contains(cs)) return; const v = cs.value.trim(), c = v && !actuel() && FP.conducteurs.memePersonne(v); if (c) change('cond', c.key); }, 250); }); }
     ['contrat', 'dossier', 'presta'].forEach((k) => { const s = el.querySelector('[data-c="' + k + '"]'); if (s) s.addEventListener('change', () => change(k, s.value)); });
     const cv = el.querySelector('[data-c="carteVerte"]'); if (cv) cv.addEventListener('change', () => change('carteVerte', cv.checked));
     el.querySelectorAll('[data-c="ch"]').forEach((x) => { const k = x.dataset.k; x.addEventListener('input', () => { p.choix = Object.assign({}, p.choix, { champs: Object.assign({}, (p.choix || {}).champs, { [k]: x.value }) }); garderChoix(S, i); bas(i); }); x.addEventListener('change', () => { const moi = S; verifierDoublon(moi, i).then(() => { if (S === moi) { bas(i); freresAssurance(i); pied(); } }); }); });
@@ -429,26 +446,37 @@
     try { ov.setFile(await charger(S, i)); } catch (e) { ov.setError('Impossible d’ouvrir le document : ' + (e.message || e)); }
   }
   // Pièces prêtes à partir ensemble : type sûr ou choisi, véhicule sûr, rien ne manque, pas de doublon, pas d'autre écran.
-  const prete = (i) => { const r = valeurs(i), e = S.etat[i] || {}; return r.typeSur && !r.vehDuMail && !T.manque(r) && !T.incoherence(r) && !e.doublon && !e.lit && !e.erreur && !e.occupe && !T.parcours(r.type, S.it); };
+  const prete = (i, moi) => { moi = moi || S; const r = valeurs(i, moi), e = moi.etat[i] || {}; return r.typeSur && !r.vehDuMail && !T.manque(r) && !T.incoherence(r, moi.it) && !e.doublon && !e.lit && !e.erreur && !e.occupe && !T.parcours(r.type, moi.it); };
+  // Le pied est mis à jour sans recréer ses boutons : un clic fait juste après une saisie doit compter.
   function pied() {
-    const F = aFaire(), n = F.filter(prete), total = attendues().length, faits = total - F.length, el = S.ov.querySelector('.gpj-pied');
-    el.innerHTML = '<div class="gpj-sous">' + (faits ? faits + ' pièce' + (faits > 1 ? 's' : '') + ' sur ' + total + ' traitée' + (faits > 1 ? 's' : '') + '. Le mail reste dans « À vérifier » jusqu’à la dernière.' : 'Rien n’est enregistré avant ton clic.') + '</div><button type="button" class="btn btn-outline gpj-fermer">Fermer</button>' + (n.length > 1 ? '<button type="button" class="btn btn-primary gpj-tout">Enregistrer les ' + n.length + ' pièces</button>' : '');
-    el.querySelector('.gpj-fermer').addEventListener('click', S.fermer);
-    const b = el.querySelector('.gpj-tout'); if (b) b.addEventListener('click', async () => { b.disabled = true; const moi = S, o = (i) => (valeurs(i, moi).type === 'facture-assurance' ? 1 : 0); for (const i of n.sort((x, y) => o(x) - o(y))) await enregistrer(moi, i); if (S === moi) { pied(); fini(); } });   // le contrat d'abord : sa facture s'y rattache
+    const el = S.ov.querySelector('.gpj-pied'), moi = S;
+    if (!el.firstChild) {
+      el.innerHTML = '<div class="gpj-sous"></div><button type="button" class="btn btn-outline gpj-fermer">Fermer</button><button type="button" class="btn btn-primary gpj-tout"></button>'; el.querySelector('.gpj-fermer').addEventListener('click', moi.fermer);
+      el.querySelector('.gpj-tout').addEventListener('click', async () => {
+        if (moi.groupe) return; moi.groupe = true; pied(); const o = (i) => (valeurs(i, moi).type === 'facture-assurance' ? 1 : 0);   // le contrat d'abord : sa facture s'y rattache
+        for (const i of aFaire().filter((k) => prete(k)).sort((x, y) => o(x) - o(y))) await enregistrer(moi, i, true); moi.groupe = false; if (S === moi) { pied(); fini(); }
+      });
+    }
+    const F = aFaire(), n = F.filter((i) => prete(i)).length, total = attendues().length, faits = total - F.length, sous = el.querySelector('.gpj-sous'), b = el.querySelector('.gpj-tout');
+    sous.textContent = faits ? faits + ' pièce' + (faits > 1 ? 's' : '') + ' sur ' + total + ' traitée' + (faits > 1 ? 's' : '') + '. Le mail reste dans « À vérifier » jusqu’à la dernière.' : 'Rien n’est enregistré avant ton clic.';
+    b.style.display = n > 1 || moi.groupe ? '' : 'none'; b.disabled = !!moi.groupe; const t = moi.groupe ? 'Enregistrement…' : 'Enregistrer les ' + n + ' pièces'; if (b.textContent !== t) b.textContent = t;
   }
   // `moi` = la fenêtre d'où vient le clic. Elle peut être fermée, ou une autre ouverte sur un autre mail, avant la fin : on ne relit jamais S.
-  async function enregistrer(moi, i) {
+  async function enregistrer(moi, i, groupe) {
+    if (groupe && !prete(i, moi)) return false;   // modifiée pendant que les autres partaient : elle attend un clic à elle
     const p = moi.P[i], e = moi.etat[i], vue = () => { if (S === moi) { peindre(i); pied(); } }; if (e.occupe || p.etat) return false;
     e.occupe = true; clearTimeout(moi.minuteries[i]); delete moi.minuteries[i]; vue();
     return chacunSonTour(async () => {
       try {
-        if (await ailleurs(moi, i)) { e.occupe = false; vue(); return false; }
+        if (p.etat || await ailleurs(moi, i)) { e.occupe = false; vue(); return false; }
+        const non = T.manque(valeurs(i, moi)); if (non) throw new Error(non.replace(/\.$/, '').toLowerCase());
         // La même facture peut être jointe deux fois au même mail : le doublon se revérifie au moment d'enregistrer, et se montre.
         if (!e.doublon) { await verifierDoublon(moi, i); if (e.doublon) { e.occupe = false; vue(); if (S !== moi) FP.notifyError('« ' + (p.filename || 'La pièce') + ' » n’a pas été enregistrée : ' + e.doublon.texte + '.'); return false; } }
         const r = valeurs(i, moi), m = /^piece:(\d+)$/.exec(r.contrat || ''), contratId = m ? ((moi.P[m[1]].resultat || {}).contratId || '') : r.contrat && r.contrat !== 'nouveau' ? r.contrat : '';
         if (m && !contratId) throw new Error('enregistre d’abord le contrat (pièce ' + (moi.P[m[1]].filename || +m[1] + 1) + '), ou choisis-en un autre');
-        const fait = await T.ranger({ r, file: await charger(moi, i), url: p.url, cle: cle(moi, i), mail: moi.it, piece: p, contratId, marque: e.marque }); p.url = fait.url;
-        e.occupe = false; return await conclure(moi, i, { etat: 'fait', url: fait.url, choix: p.choix, resultat: { le: new Date().toISOString(), texte: fait.texte, traces: fait.traces, contratId: fait.contratId || null } });
+        // Rangée au coup d'avant, mais le mail n'avait pas pu être noté : on ne refait que la note, avec de quoi annuler.
+        const fait = e.fait || await T.ranger({ r, file: await charger(moi, i), url: p.url, cle: cle(moi, i), mail: moi.it, piece: p, contratId, marque: e.marque }); p.url = fait.url; e.fait = fait;
+        const ok = await conclure(moi, i, { etat: 'fait', url: fait.url, choix: p.choix, resultat: { le: new Date().toISOString(), texte: fait.texte, traces: fait.traces, contratId: fait.contratId || null } }); if (ok) delete e.fait; e.occupe = false; if (!ok) vue(); return ok;
       } catch (x) { if (x.url) p.url = x.url; e.occupe = false; vue(); FP.notifyError('« ' + (p.filename || 'La pièce') + ' » n’a pas été enregistrée : ' + (x.message || x) + '.'); return false; }
     });
   }
@@ -460,6 +488,7 @@
   // Note l'avancement dans le mail. Le statut (« à vérifier » / traité) en découle.
   async function conclure(moi, i, quoi) {
     const p = moi.P[i], vue = () => { if (S === moi) { peindre(i); freresAssurance(i); pied(); } };
+    if (quoi.etat === 'ignore' && (moi.etat[i] || {}).occupe) return false;
     try {
       if (quoi.etat === 'ignore' && await ailleurs(moi, i)) { vue(); return false; }
       const { statut } = await FP.mailPieces.modifier(moi.it.id, (L) => L.map((x) => { if (x.attachmentId === p.attachmentId) { if (x.etat && quoi.etat) throw new Error('déjà traitée depuis un autre écran'); Object.assign(x, quoi); if (!x.etat) { delete x.etat; delete x.resultat; } } return x; }), true);
@@ -473,8 +502,8 @@
     try { const non = await T.touche(R.traces); if (non) { b.disabled = false; return FP.alert(non); } } catch (x) { b.disabled = false; return FP.notifyError('Impossible de vérifier ce qui a changé depuis. Réessaie.'); }
     if (R.traces && !(await FP.confirm('Annuler le rangement de « ' + (p.filename || 'cette pièce') + ' » ? Ce qui a été créé est retiré, et les fiches retrouvent leurs valeurs d’avant.', { okText: 'Annuler le rangement', cancelText: 'Garder' }))) { b.disabled = false; return; }
     if (p.etat === 'fait' && !R.traces && !(await FP.confirm('Cette pièce a été enregistrée depuis un autre écran. La reprendre ici ne supprime pas ce qui existe déjà : supprime-le d’abord si tu veux la refaire.', { okText: 'Reprendre', cancelText: 'Laisser' }))) { b.disabled = false; return; }
-    try { await chacunSonTour(() => T.annuler(R.traces)); } catch (x) { FP.notifyError('L’annulation n’est pas allée au bout : ' + (x.message || x) + '.'); b.disabled = false; return; }
-    if (await conclure(moi, i, { etat: null, resultat: null })) preparer(moi, i);
+    try { const n = await chacunSonTour(() => T.annuler(R.traces)); if (n) FP.alert(n + ' valeur' + (n > 1 ? 's ont' : ' a') + ' été changée' + (n > 1 ? 's' : '') + ' depuis ce rangement : ' + (n > 1 ? 'elles sont gardées' : 'elle est gardée') + '. Le reste est annulé.'); } catch (x) { FP.notifyError('L’annulation n’est pas allée au bout : ' + (x.message || x) + '.'); b.disabled = false; return; }
+    if (await conclure(moi, i, { etat: null, resultat: null, choix: p.choix || null })) preparer(moi, i);   // la saisie faite à la main revient aussi dans le mail
   }
   function fini() { if (!S || aFaire().length) return; const it = S.it, n = S.P.filter((p) => p.etat === 'fait').length; FP.toast(n ? '✓ Mail traité : ' + n + ' pièce' + (n > 1 ? 's rangées' : ' rangée') + '.' : 'Mail traité : aucune pièce gardée.'); const h = S.host; S.fermer(); A()._after(h, it.id, it.statut); if (h.getBoundingClientRect().bottom < innerHeight / 2) h.scrollIntoView({ block: 'start' }); }
   // Les parcours qui ont leur propre écran : on leur passe CETTE pièce, avec les choix faits ici. Ils notent l'avancement en rentrant.

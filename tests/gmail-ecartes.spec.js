@@ -55,3 +55,22 @@ test('base pas encore mise à jour : « ce mail seulement » fonctionne, les deu
   const base = await ouvrir(context, page, [V1, V2], { tables: { gmail_regles: null } }); await retirer(page); await expect(choix(page, 'similaire')).toBeDisabled(); await expect(choix(page, 'expediteur')).toBeDisabled(); await expect(page.locator('.gec')).toContainText('Disponible dès que la base de données sera mise à jour');
   await page.locator('.gec-ok').click(); await expect(page.locator('.gec')).toHaveCount(0); expect(statuts(base)).toEqual({ v1: 'retire', v2: 'a_verifier' });
 });
+
+// ---- Deuxième relecture du 26/12/2026 ----
+test('double-clic : une seule fenêtre ; un mail retiré se restaure toujours, et ne repart pas avec les similaires', async ({ page, context }) => {
+  const base = await ouvrir(context, page, [V1, V2]); await page.locator('.gav-retirer').first().dblclick(); await expect(page.locator('.gec')).toHaveCount(1); await page.locator('.gec-ok').click(); await expect(page.locator('.gec')).toHaveCount(0); expect(base.table('gmail_a_verifier').find((m) => m.message_id === 'v1').payload.statutAvant).toBe('a_verifier');
+  await page.evaluate(async () => { const it = FP_AVERIFIER._items.find((m) => m.message_id === 'v1'); it.payload.statutAvant = 'retire'; await FP_AVERIFIER.restaurer(document.querySelector('#gav-ecartes').closest('[id]:not(#gav-ecartes)'), it); });
+  await expect.poll(() => { const m = base.table('gmail_a_verifier').find((x) => x.message_id === 'v1'); return [m.statut, m.payload.restaure]; }).toEqual(['a_verifier', true]);
+});
+test('règle refusée par la base : aucun mail retiré, et le nouvel essai ne ment pas', async ({ page, context }) => {
+  const base = await ouvrir(context, page, [V1, V2]); await page.evaluate(() => { const f = FP.db.insert; FP.db.insert = async (t, ...a) => (t === 'gmail_regles' ? { error: { code: '42501', message: 'row-level security' } } : f.call(FP.db, t, ...a)); });
+  for (let n = 0; n < 2; n++) { await page.locator('.gav-retirer').first().click(); await choix(page, 'similaire').check(); await page.locator('.gec-ok').click(); await expect(page.locator('.gec')).toHaveCount(0); }
+  expect(statuts(base)).toEqual({ v1: 'a_verifier', v2: 'a_verifier' }); expect(base.table('gmail_regles')).toHaveLength(0); await page.locator('#gav-ecartes').click(); await expect(page.locator('.gec-page')).toContainText('Aucune règle');
+});
+test('amende : ne se retire qu\'à l\'unité', async ({ page, context }) => {
+  await ouvrir(context, page, [AMENDE, V1]); await retirer(page); await expect(choix(page, 'similaire')).toBeDisabled(); await expect(page.locator('.gec')).toContainText('se retirent un par un');
+});
+test('mail restauré : son vrai motif revient', async ({ page, context }) => {
+  const base = await ouvrir(context, page, [AUTRE, { ...V2, statut: 'ecarte', motif_blocage: 'Règle « X »', payload: { regleId: 'RG-1', motifAvant: 'Facture reçue, véhicule à préciser' } }]); await page.locator('#gav-ecartes').click(); await page.locator('.gec-restaurer').click(); await expect(page.locator('.gec-lig.mail')).toHaveCount(0);
+  expect(base.table('gmail_a_verifier').find((m) => m.message_id === 'v2')).toMatchObject({ statut: 'a_verifier', motif_blocage: 'Facture reçue, véhicule à préciser' });
+});

@@ -1676,8 +1676,9 @@
     }).catch(function (e) { err('Impossible de retirer : ' + (e.message || e)); });
   };
   A.restaurer = function (host, it) {
-    var prev = (it.payload && it.payload.statutAvant) || 'a_verifier';
-    A.majStatut(it.id, prev).then(function () { toast('Mail restauré.'); A._after(host, it.id, prev); })
+    var prev = (it.payload && it.payload.statutAvant) || 'a_verifier'; if (prev === 'retire' || prev === 'ecarte') prev = 'a_verifier';
+    var pl = Object.assign({}, it.payload, { restaure: true });   // un prochain « Retirer les mails similaires » ne le reprendra pas
+    A.majStatut(it.id, prev, { payload: pl }).then(function () { it.payload = pl; toast('Mail restauré.'); A._after(host, it.id, prev); })
       .catch(function (e) { err('Impossible de restaurer : ' + (e.message || e)); });
   };
   // Retrait EN LOT des e-mails envoyés par Parc Pilot (copies) — uniquement de la file (statut 'retire',

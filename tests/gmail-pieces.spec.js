@@ -77,7 +77,7 @@ test('document déjà enregistré : facture et fichier identiques reconnus, rien
   const base = await ouvrir(context, page, M, { 'm4-pj0': FACTURE_DE, 'm5-pj0': FACTURE_DE, 'm6-pj0': C, 'm7-pj0': C });
   const aller = async (id) => { await page.goto('/pages/notifications.html?tab=averifier&mail=AV-' + id); await expect(page.locator('.gav-correct')).toBeVisible(); await fenetre(page); };
   for (const [a, b, table, dit] of [['m4', 'm5', 'factures', 'Déjà dans Factures : Assurance Exemple AG, n° 2026-000777'], ['m6', 'm7', 'documents', 'Ce fichier est déjà rangé dans la fiche ZZ-901-ZZ']]) {
-    await aller(a); await piece(page, 0).locator('.gpj-ok').click(); await expect(page.locator('.gpj')).toHaveCount(0); await calme(page); await aller(b); await expect(piece(page, 0)).toContainText(dit); await expect(page.locator('.gpj-tout')).toHaveCount(0);
+    await aller(a); await piece(page, 0).locator('.gpj-ok').click(); await expect(page.locator('.gpj')).toHaveCount(0); await calme(page); await aller(b); await expect(piece(page, 0)).toContainText(dit); await expect(page.locator('.gpj-tout')).toBeHidden();
     await piece(page, 0).locator('.gpj-meme').click(); await calme(page); await expect.poll(() => ligne(base, 'AV-' + b).statut).toBe('applique'); expect(base.table(table)).toHaveLength(1);
   }
 });
@@ -252,4 +252,64 @@ test('un collègue termine une pièce pile entre la lecture et l\'écriture du m
   await page.evaluate(() => { const f = FP.mailPieces.lire; let n = 0; FP.mailPieces.lire = async function (...a) { const r = await f.apply(this, a); if (!n++) await window.collegue(); return r; }; });
   const r = await page.evaluate(() => FP.mailPieces.modifier('AV-q17', (L) => L.map((x) => (x.attachmentId === 'q17-pj1' ? { ...x, etat: 'fait', resultat: { texte: 'Contrats' } } : x)), true)); await calme(page);
   expect(ligne(base, 'AV-q17').pieces.map((p) => [p.etat, p.resultat.texte])).toEqual([['fait', 'Factures'], ['fait', 'Contrats']]); expect([r.statut, ligne(base, 'AV-q17').statut]).toEqual(['applique', 'applique']);
+});
+
+// ---- Deuxième relecture du 26/12/2026 ----
+test('pendant l\'enregistrement, la carte est figée : ni « Ignorer », ni changement de champ', async ({ page, context }) => {
+  const M = mail('r1', [{ nom: 'a.pdf' }, { nom: 'b.pdf' }], { domaine: 'inconnu' }), base = await ouvrir(context, page, [M], { 'r1-pj0': FAC('GARAGE EXEMPLE', '100,00', '20,00', '120,00', 'F-2026-1'), 'r1-pj1': FAC('GARAGE EXEMPLE', '200,00', '40,00', '240,00', 'F-2026-2') }, { tables: { factures: [{ id: 'X1', fournisseur: 'GARAGE EXEMPLE', date: '2025-01-01', montant_ttc: 1, societe: S }] } }); await fenetre(page); await lent(page, 1200);
+  await page.locator('.gpj-tout').click(); expect(await piece(page, 0).locator('.gpj-ignorer').evaluate((x) => [x.inert, x.closest('section').querySelector('.gpj-gr').inert])).toEqual([true, true]);
+  await piece(page, 1).locator('[data-k="montantTTC"]').fill(''); await expect.poll(() => ligne(base, 'AV-r1').pieces[0].etat, { timeout: 8000 }).toBe('fait'); await page.waitForTimeout(1500); await calme(page);
+  expect(base.table('factures').map((f) => f.montant_ttc).sort((a, b) => a - b)).toEqual([1, 120]); expect(ligne(base, 'AV-r1').pieces[1].etat).toBeUndefined(); await expect(piece(page, 1).locator('.gpj-va')).toHaveText('Indique le montant TTC.');
+});
+test('« à voir » n\'est pas un montant ; un clic juste après une saisie compte', async ({ page, context }) => {
+  const M = mail('r2', [{ nom: 'a.pdf' }, { nom: 'b.pdf' }], { domaine: 'inconnu' }), base = await ouvrir(context, page, [M], { 'r2-pj0': FAC('GARAGE EXEMPLE', '100,00', '20,00', '120,00', 'F-2026-1'), 'r2-pj1': FAC('GARAGE EXEMPLE', '200,00', '40,00', '240,00', 'F-2026-2') }, { tables: { factures: [{ id: 'X1', fournisseur: 'GARAGE EXEMPLE', date: '2025-01-01', montant_ttc: 1, societe: S }] } }); await fenetre(page);
+  const t = piece(page, 0).locator('[data-k="montantTTC"]'); await t.fill('à voir'); await expect(piece(page, 0).locator('.gpj-ok')).toBeDisabled(); await t.fill('120'); await piece(page, 0).locator('[data-k="description"]').fill('Révision');
+  const b = await page.locator('.gpj-tout').boundingBox(); await page.mouse.move(b.x + 20, b.y + 15); await page.mouse.down(); await page.waitForTimeout(70); await page.mouse.up(); await expect.poll(() => base.table('factures').length, { timeout: 8000 }).toBe(3);
+});
+test('conducteur retapé : l\'ancien choix ne vaut plus, le permis va à la bonne personne', async ({ page, context }) => {
+  const cond = (key, prenom, nom) => ({ key, name: prenom + ' ' + nom, prenom, nom, societe: S }), M = mail('r3', [{ nom: 'permis.pdf' }], { domaine: 'conddoc' });
+  const base = await ouvrir(context, page, [M], { 'r3-pj0': 'SCAN' }, { ia: (t) => (t === 'detect' ? { type_document: 'permis_conduire', confiance: 'eleve' } : { champs: [{ champ: 'numeroPermis', valeur_normalisee: '12AB34567' }] }), tables: { conducteurs: [cond('alex-exemple', 'Alex', 'EXEMPLE'), cond('zoe-modele', 'Zoé', 'MODELE')] } }); await fenetre(page);
+  const c = piece(page, 0).locator('[data-c="cond"]'); await c.click(); await page.locator('.fp-jsmenu:visible .fp-cp-it', { hasText: 'Alex' }).click(); await expect(piece(page, 0).locator('.gpj-va')).toContainText('la fiche de Alex EXEMPLE');
+  await c.fill('Zoé MODEL'); await expect(piece(page, 0).locator('.gpj-ok')).toBeDisabled(); await c.fill('Zoé MODELE'); await piece(page, 0).locator('[data-k="numeroPermis"]').click(); await expect(piece(page, 0).locator('.gpj-va')).toContainText('la fiche de Zoé MODELE');
+  await piece(page, 0).locator('.gpj-ok').click(); await expect(page.locator('.gpj')).toHaveCount(0); await calme(page); const P = Object.fromEntries(base.table('conducteurs').map((x) => [x.key, !!x.permis_url])); expect(P).toEqual({ 'alex-exemple': false, 'zoe-modele': true });
+});
+test('après avoir rechargé la page, « Annuler » remet vraiment tout (contrat, échéance, pièce d\'identité, amende)', async ({ page, context }) => {
+  const M = mail('r4', [{ nom: 'contrat.pdf' }, { nom: 'cni.pdf' }, { nom: 'avis.pdf' }, { nom: 'reste.pdf' }], { domaine: 'inconnu' });
+  const ia = (t, x) => (t === 'detect' ? (/CNI/.test(x) ? { type_document: 'carte_identite', confiance: 'eleve' } : null) : t === 'carte_identite' ? { champs: [{ champ: 'numeroPiece', valeur_normalisee: 'ZZ0000001' }] } : t === 'avis_contravention' ? { champs: [['numeroAvis', '1234567890'], ['montantMinore', '45'], ['montantForfaitaire', '68'], ['dateInfraction', '2026-12-01']].map(([champ, valeur_normalisee]) => ({ champ, valeur_normalisee })) } : { champs: [] });
+  const base = await ouvrir(context, page, [M], { 'r4-pj0': CONTRAT_DE, 'r4-pj1': 'SCAN CNI', 'r4-pj2': 'AVIS DE CONTRAVENTION\nAmende forfaitaire\nN° de l\'avis : 1234567890\nMontant minoré 45,00', 'r4-pj3': 'SCAN' }, { ia }); await fenetre(page);
+  const c = piece(page, 1).locator('[data-c="cond"]'); await c.click(); await page.locator('.fp-jsmenu:visible .fp-cp-it', { hasText: 'Alex' }).click();
+  for (const i of [0, 1, 2]) { await piece(page, i).locator('.gpj-ok').click(); await expect(piece(page, i)).toHaveClass(/fait/, { timeout: 8000 }); } await calme(page); await page.waitForTimeout(400); await calme(page); await page.reload(); await page.locator('.gav-go').click();
+  for (const i of [0, 1, 2]) { await piece(page, i).locator('.gpj-annuler').click(); await page.getByRole('button', { name: 'Annuler le rangement' }).click(); await expect(piece(page, i)).not.toHaveClass(/fait/, { timeout: 8000 }); } await calme(page);
+  expect(await page.evaluate(() => { const s = FP.settings.get(), v = (x) => Object.values(x || {}).flat().length; return [v(s.assureurs), v(s.assureurVeh), v(s.assuranceEcheance), v(s.assurancePrimes), v(s.condDocs)]; })).toEqual([0, 0, 0, 0, 0]); expect(base.table('amendes')).toHaveLength(0); expect(base.table('documents')).toHaveLength(0);
+});
+test('véhicule sans assureur rattaché : le premier assureur de la liste n\'est jamais proposé d\'office', async ({ page, context }) => {
+  const tables = { settings_items: [['assureurs', 'a1', { id: 'a1', nom: 'Premier Assureur', police: 'POL-1' }], ['assureurs', 'a2', { id: 'a2', nom: 'Second Assureur', police: 'POL-2' }], ['assureurVeh', 'ZZ-901-ZZ', 'a2']].map(([collection, cle, valeur]) => ({ societe: S, collection, cle, valeur })) };
+  const M = mail('r5', [{ nom: 'a.pdf' }], { domaine: 'inconnu' }); await ouvrir(context, page, [M], { 'r5-pj0': 'SCAN' }, { ia: () => null, tables }); await fenetre(page); await type(page, 0, 'attestation'); await vehicule(page, 0, 'ZZ-902-ZZ'); await expect(piece(page, 0).locator('[data-c="contrat"]')).toHaveValue('');
+  await vehicule(page, 0, 'ZZ-901-ZZ'); await expect(piece(page, 0).locator('[data-c="contrat"]')).toHaveValue('a2'); await expect(piece(page, 0)).toContainText('Contrat actuel du véhicule');
+});
+test('avoir : compté en moins, avec son numéro ; acompte en tableau : signalé, jamais en groupe', async ({ page, context }) => {
+  const AV = 'GARAGE EXEMPLE\nAVOIR N° AV-2026-02\nSur facture n° F-2026-05\nDate : 10/12/2026\nImmatriculation : ZZ-901-ZZ\nRévision\nTotal HT 100,00\nTVA 20,00\nTotal TTC 120,00', AC = 'GARAGE EXEMPLE\nFACTURE N° F-2026-77\nDate : 10/12/2026\nRévision\nTotal HT TVA Total TTC Acompte\n1 000,00 200,00 1 200,00 400,00\nNet à payer 800,00';
+  const M = mail('r6', [{ nom: 'a.pdf' }, { nom: 'b.pdf' }], { domaine: 'inconnu' }), base = await ouvrir(context, page, [M], { 'r6-pj0': AV, 'r6-pj1': AC }, { ia: () => null, tables: { factures: [{ id: 'X1', fournisseur: 'GARAGE EXEMPLE', numero_facture: 'F-2026-05', date: '2026-12-01', montant_ttc: 120, societe: S }] } }); await fenetre(page);
+  await expect(piece(page, 0).locator('.gpj-lu')).toContainText('Avoir (argent rendu, compté en moins)'); await expect(piece(page, 0).locator('.gpj-deja')).toBeHidden(); await expect(piece(page, 1).locator('.gpj-faux')).toContainText('Montants à vérifier'); await expect(page.locator('.gpj-tout')).toBeHidden();
+  await piece(page, 0).locator('.gpj-ok').click(); await expect(piece(page, 0)).toHaveClass(/fait/); await calme(page); expect(base.table('factures').find((f) => f.id !== 'X1')).toMatchObject({ numero_facture: 'AV-2026-02', montant_ttc: -120, montant_ht: -100, montant_tva: -20 });
+});
+test('« Renault Clio » n\'est pas le fournisseur ; date loin de celle du mail : signalée', async ({ page, context }) => {
+  const M = mail('r7', [{ nom: 'a.pdf' }], { domaine: 'inconnu' }); await ouvrir(context, page, [M], { 'r7-pj0': 'CARROSSERIE INVENTEE\nVéhicule : Renault Clio\nFACTURE N° F-2026-11\nDate de facture : 03/12/2021\nRévision\nTotal HT 100,00\nTVA 20,00\nTotal TTC 120,00' }, { ia: () => ({ champs: [{ champ: 'fournisseur', valeur_normalisee: 'Carrosserie Inventee' }] }), tables: { factures: [{ id: 'X1', fournisseur: 'Renault', date: '2025-01-01', montant_ttc: 1, societe: S }] } });
+  await fenetre(page); await expect(piece(page, 0).locator('[data-k="fournisseur"]')).toHaveValue('Carrosserie Inventee'); await expect(piece(page, 0).locator('.gpj-faux')).toContainText('est loin de celle du mail'); await piece(page, 0).locator('[data-k="date"]').fill('2026-12-03'); await expect(piece(page, 0).locator('.gpj-faux')).toBeHidden();
+});
+test('contrat rangé en « Aucun contrat » : sa facture n\'est pas bloquée ; mail non noté : le nouvel essai garde de quoi annuler', async ({ page, context }) => {
+  const M = mail('r8', [{ nom: 'a.pdf' }, { nom: 'b.pdf' }]), base = await ouvrir(context, page, [M], { 'r8-pj0': CONTRAT_DE, 'r8-pj1': FACTURE_DE }); await fenetre(page); await piece(page, 0).locator('[data-c="contrat"]').selectOption(''); await expect(piece(page, 1).locator('[data-c="contrat"]')).toHaveValue('');
+  await page.evaluate(() => { const f = FP.mailPieces.modifier; let n = 0; FP.mailPieces.modifier = async function (id, fn, st) { if (st && !n++) throw new Error('coupure'); return f.call(this, id, fn, st); }; });
+  await piece(page, 1).locator('.gpj-ok').click(); await expect(piece(page, 1).locator('.gpj-ok')).toBeEnabled({ timeout: 8000 }); await expect(piece(page, 1)).not.toHaveClass(/fait/); expect(base.table('factures')).toHaveLength(1);
+  await piece(page, 1).locator('.gpj-ok').click(); await expect(piece(page, 1)).toHaveClass(/fait/); await calme(page); expect(base.table('factures')).toHaveLength(1); expect(ligne(base, 'AV-r8').pieces[1].resultat.traces.some((t) => t.id === 'FA-r8-1')).toBe(true);
+});
+test('fiche refusée par la base : l\'écran revient en arrière, le nouvel essai enregistre vraiment', async ({ page, context }) => {
+  const M = mail('r9', [{ nom: 'ct.pdf' }], { domaine: 'inconnu' }), base = await ouvrir(context, page, [M], { 'r9-pj0': 'Hauptuntersuchung\nPrüfbericht\nAmtliches Kennzeichen: ZZ-902-ZZ\nDatum: 04.12.2026' }, { ia: () => ({ champs: [{ champ: 'prochainCT', valeur_normalisee: '2028-12-04' }] }) }); await fenetre(page);
+  await page.evaluate(() => { const f = FP.db.update; let n = 0; FP.db.update = async (t, ...a) => (t === 'vehicules' && !n++ ? { error: { code: '42501', message: 'row-level security' } } : f.call(FP.db, t, ...a)); });
+  await piece(page, 0).locator('.gpj-ok').click(); await expect(piece(page, 0).locator('.gpj-ok')).toBeEnabled({ timeout: 8000 }); expect(await page.evaluate(() => FP.vehByImmat('ZZ-902-ZZ').prochainCT || null)).toBeNull();
+  await piece(page, 0).locator('.gpj-ok').click(); await expect(page.locator('.gpj')).toHaveCount(0); await calme(page); expect(base.table('vehicules').find((v) => v.id === 'V-2').prochain_ct).toBe('2028-12-04');
+});
+test('ignorée par erreur puis reprise : la saisie est de nouveau gardée avec le mail', async ({ page, context }) => {
+  const M = mail('r10', [{ nom: 'a.pdf' }, { nom: 'b.pdf' }], { domaine: 'inconnu' }), base = await ouvrir(context, page, [M], { 'r10-pj0': 'SCAN', 'r10-pj1': 'SCAN' }, { ia: () => null }); await fenetre(page); await type(page, 0, 'autre facture'); await piece(page, 0).locator('[data-k="montantTTC"]').fill('55'); await page.waitForTimeout(700);
+  await piece(page, 0).locator('.gpj-ignorer').click(); await expect(piece(page, 0)).toHaveClass(/fait/); await piece(page, 0).locator('.gpj-annuler').click(); await expect(piece(page, 0)).not.toHaveClass(/fait/); await calme(page); expect(ligne(base, 'AV-r10').pieces[0].choix).toMatchObject({ type: 'facture-autre', champs: { montantTTC: '55' } });
 });

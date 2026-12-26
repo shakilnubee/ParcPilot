@@ -284,6 +284,11 @@
     data[table].push(rec);
     try { await envoyer(FP.persist.insert(table, rec)); } catch (e) { const i = data[table].indexOf(rec); if (i >= 0) data[table].splice(i, 1); FP.persist.oublierRefus([rec.id]); throw e; }
   }
+  // Modification refusée = la fiche à l'écran reprend ses valeurs, et le nouvel essai repart de zéro.
+  async function modifierFiche(table, id, fiche, patch, avant) {
+    if (!Object.keys(patch).length) return; Object.assign(fiche, patch);
+    try { await envoyer(FP.persist.update(table, id, patch)); } catch (e) { Object.assign(fiche, avant); FP.persist.oublierRefus([id], Object.keys(patch)); throw e; }
+  }
   FP2.save = async function (model, edited, o) {
     o = o || {};
     const g = k => (edited && Object.prototype.hasOwnProperty.call(edited, k)) ? edited[k] : val(model, k);
@@ -321,8 +326,7 @@
         const patch = {};
         const avant = {};
         Object.keys(rec).forEach(k => { if (rec[k] !== existing[k]) { patch[k] = rec[k]; avant[k] = existing[k] == null ? null : existing[k]; } });
-        Object.assign(existing, patch);
-        if (Object.keys(patch).length) await envoyer(FP.persist.update('vehicules', rec.id, patch));
+        await modifierFiche('vehicules', rec.id, existing, patch, avant);
         target = { table: 'vehicules', id: rec.id, existing: true, avant, apres: patch };
       }
       else { await ajouter('vehicules', rec); target = { table: 'vehicules', id: rec.id, existing: false }; }
@@ -461,7 +465,7 @@
         const cni = [g('numeroPiece') && ('CNI/titre n° ' + g('numeroPiece')), g('dateExpirationTitre') && ('exp. ' + g('dateExpirationTitre'))].filter(Boolean).join(' · ');
         if (cni) setIfEmpty('note', cni);
       }
-      if (Object.keys(patch).length) { Object.assign(cond, patch); await envoyer(FP.persist.update('conducteurs', cond.key, patch)); }
+      if (Object.keys(patch).length) { await modifierFiche('conducteurs', cond.key, cond, patch, avant); }
       target = { table: 'conducteurs', id: cond.key, existing: true, avant, apres: patch };
     }
     else if (cible === 'leasing') {

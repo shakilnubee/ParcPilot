@@ -34,6 +34,10 @@ const DATE_BASE = /^(date(_.+)?|derniere_revision|prochain_ct|anti_pollution|per
 const malTypee = (t, l) => { const k = TELLES_QUELLES.includes(t) ? null : Object.keys(l).find((c) => DATE_BASE.test(c) && typeof l[c] === 'string' && !/^\d{4}-\d{2}-\d{2}/.test(l[c])); return k ? { data: null, count: null, error: { code: '22007', message: 'invalid input syntax for type date: "' + l[k] + '" (' + t + '.' + k + ')' } } : null; };
 const taille = (v) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0);
 
+// La vraie base ne garde pas l'ordre des clés d'un objet (jsonb : les plus courtes d'abord, puis l'ordre alphabétique).
+const trier = (v) => (Array.isArray(v) ? v.map(trier) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map((k) => [k, trier(v[k])])) : v);
+const commeJsonb = (l) => Object.fromEntries(Object.entries(l).map(([k, v]) => [k, trier(v)]));
+
 class Base {
   constructor(tables = {}) {
     this.tables = Object.fromEntries(Object.entries(tables).map(([t, L]) => [t, L && L.map((l) => (t === 'app_settings' ? { rev: 0, ...copie(l) } : TELLES_QUELLES.includes(t) ? { deleted_at: null, ...copie(l) } : enBase(copie(l))))]));
@@ -120,7 +124,7 @@ class Base {
   _rendre(q, sel) {
     let r = sel;
     if (q.tri.length) r = r.slice().sort((a, b) => { for (const [c, desc] of q.tri) { const x = a[c], y = b[c]; if (x === y) continue; const n = x == null ? 1 : y == null ? -1 : x < y ? -1 : 1; return desc ? -n : n; } return 0; });
-    const total = r.length; r = r.slice(q.debut, q.fin + 1).map((l) => this._colonnes(q.colonnes, copie(l)));
+    const total = r.length; r = r.slice(q.debut, q.fin + 1).map((l) => this._colonnes(q.colonnes, commeJsonb(q.table === 'amendes' ? { ...copie(l), pieces: l.pieces ?? [] } : copie(l))));
     if (q.unique) return r.length || q.unique === 'peut-etre' ? { data: r[0] || null, error: null, count: total } : { data: null, error: { code: 'PGRST116', message: 'no rows' }, count: 0 };
     return { data: q.tete || (q.op !== 'select' && !q.rend) ? null : r, error: null, count: total };
   }

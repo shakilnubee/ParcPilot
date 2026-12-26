@@ -479,10 +479,12 @@ Deno.serve(async (req) => {
           const regle = R.trouver(regles, prop);
           if (regle) {
             prop.statut = "ecarte"; prop.motif_blocage = "Règle « " + String(regle.nom) + " »";
-            prop.payload = Object.assign({}, prop.payload, { regleId: regle.id });
+            prop.payload = Object.assign({}, prop.payload, { regleId: regle.id, motifAvant: decision.motif || null });   // rendu à la restauration
           }
           // Une entrée déjà connue (retirée, traitée, écartée) n'est jamais recréée ni remise à vérifier.
-          const { data: ajoutee } = await admin.from("gmail_a_verifier").upsert(prop, { onConflict: "id", ignoreDuplicates: true }).select("id");
+          const { data: ajoutee, error: refus } = await admin.from("gmail_a_verifier").upsert(prop, { onConflict: "id", ignoreDuplicates: true }).select("id");
+          // La base n'a pas pris le mail : il n'est PAS « déjà présent ». On relâche sa marque pour que la prochaine synchro le reprenne.
+          if (refus) { res.erreurs++; if (isNew) { try { await admin.from("gmail_traites").delete().eq("dedup_key", dkey); } catch (_) { /* sera repris par « Récupérer » */ } } continue; }
           // Backfill : un mail autrefois « ignoré » redevient une proposition → on aligne son claim.
           if (!isNew) { try { await admin.from("gmail_traites").update({ resultat: "propose", action: decision.action }).eq("dedup_key", dkey); } catch (_) { /* best-effort */ } }
           if (!ajoutee || !ajoutee.length) res.deja++; else if (regle) res.ecartes++; else res.proposes++;

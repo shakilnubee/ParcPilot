@@ -57,13 +57,13 @@ T.RE_SINISTRE = ou(/(sinistre|expertise|\bexpert\b|indemnisation|indemnit[eé]|p
 // résiliation, conditions générales/particulières, carte verte) — distincts d'un SINISTRE. Volontairement
 // SANS « franchise » seul (ambigu). La nature précise (contrat / attestation / prime / avenant) est
 // confirmée à la lecture du document ; ici on route seulement vers le bon DOMAINE.
-T.RE_ASSURANCE = ou(/(attestation d['’ ]?assur|carte verte|contrat d['’ ]?assur|police d['’ ]?assur|n[°o]\s*de police|num[eé]ro de police|avenant|prime (?:annuelle|d['’ ]?assur|ttc|h\.?t)|[eé]ch[eé]ance (?:annuelle|de (?:prime|cotisation)|du contrat)|cotisation (?:annuelle|d['’ ]?assur)|renouvellement (?:de (?:votre|la|l['’ ]) (?:police|assurance|cotisation)|du contrat|de contrat)|conditions (?:g[eé]n[eé]rales|particuli[eè]res)|r[eé]siliation (?:du contrat|de (?:votre|la) (?:police|assurance))|contrat (?:auto|flotte|automobile)|assurance (?:auto|automobile|flotte|du (?:v[eé]hicule|parc)))/,
+T.RE_ASSURANCE = ou(/(relev[eé] d['’ ]?informations?|attestation d['’ ]?assur|carte verte|contrat d['’ ]?assur|police d['’ ]?assur|n[°o]\s*de police|num[eé]ro de police|avenant|prime (?:annuelle|d['’ ]?assur|ttc|h\.?t)|[eé]ch[eé]ance (?:annuelle|de (?:prime|cotisation)|du contrat)|cotisation (?:annuelle|d['’ ]?assur)|renouvellement (?:de (?:votre|la|l['’ ]) (?:police|assurance|cotisation)|du contrat|de contrat)|conditions (?:g[eé]n[eé]rales|particuli[eè]res)|r[eé]siliation (?:du contrat|de (?:votre|la) (?:police|assurance))|contrat (?:auto|flotte|automobile)|assurance (?:auto|automobile|flotte|du (?:v[eé]hicule|parc)))/,
   /assurance (?:auto\b|automobile|v[eé]hicule|flotte)/,
   /kfz-?versicherung|versicherungs(?:schein|vertrag|best[aä]tigung|nachweis|karte|police|beitrag)|gr[uü]ne karte|beitragsrechnung/,
   /insurance (?:policy|certificate|premium|renewal|invoice)|(?:car|motor|vehicle|fleet) insurance/,
   /\bp[oó]liza\b|seguro (?:de(?:l)? )?(?:autom[oó]vil|coche|veh[ií]culo)|carta verde/,
   /\bpolizza\b|assicurazione (?:auto|(?:del )?veicolo)/);
-T.RE_ASSURANCE_NOMMEE = /assur(?:ance|eur)|carte verte|gr[uü]ne karte|versicherung|beitragsrechnung|insurance|\bseguro\b|carta verde|assicurazione|p[oó]li[zc][ae]|polizza/i;
+T.RE_ASSURANCE_NOMMEE = /relev[eé] d['’ ]?informations?|assur(?:ance|eur)|carte verte|gr[uü]ne karte|versicherung|beitragsrechnung|insurance|\bseguro\b|carta verde|assicurazione|p[oó]li[zc][ae]|polizza/i;
 // Contrat de LEASING / location longue durée (distinct de l'assurance) — termes spécifiques + loueurs connus.
 // « loyer » seul est trop faible (immobilier) : on exige un signal leasing (LLD/LOA/loueur/restitution/marque).
 T.RE_LEASING = ou(/(leasing|\bLLD\b|\bLOA\b|location longue dur[eé]e|location avec option d['’ ]?achat|\bloueur\b|restitution (?:du|de votre|de la) (?:v[eé]hicule|voiture)|contrat de (?:location|leasing)|offre de (?:location|leasing)|\bAyvens\b|\bArval\b|\bALD\b|Lease ?Plan|Localease|\bTEMSYS\b|\bAthlon\b|Alphabet Lease|\bLeasys\b)/,
@@ -100,8 +100,9 @@ T.RE_SINISTRE_FORT = ou(/(sinistre|prise en charge|\bpec\b|expertise|\bexpert\b|
   /\bsinistro\b|\bperizia\b/);
 // Un contrat d'assurance dit toujours quoi faire « en cas de sinistre » : ce n'est PAS un sinistre. Ces tournures sont retirées du
 // texte avant d'y chercher un sinistre. « Déclaration de sinistre » et « je déclare un accident », eux, sont de VRAIS sinistres : ne
-// jamais les ajouter ici (le mail serait écarté sans que personne ne le voie).
-T.RE_SINISTRE_HYPOTHESE = new RegExp([/en cas d[e'’] ?(?:un |votre |tout )?(?:sinistres?|accidents?)/, /garanties? (?:sinistres?|accidents?)/, /pour d[eé]clarer (?:un |tout |votre )(?:sinistre|accident)/, /relev[eé] d['’ ]?informations?(?: sinistres?)?/, /(?:im|bei|f[uü]r den) (?:einem |einen )?(?:schaden(?:s?fall)?|unfall)/,
+// jamais les ajouter ici. Ce retrait ne sert qu'à choisir la RUBRIQUE : dès qu'un mail parle de sinistre, même « en cas de », il reste
+// proposé (voir actionTheme et la fin de T.classify), sinon personne ne le verrait.
+T.RE_SINISTRE_HYPOTHESE = new RegExp([/en cas d[e'’] ?(?:un |votre |tout )?(?:sinistres?|accidents?)/, /garanties? (?:sinistres?|accidents?)/, /relev[eé] d['’ ]?informations?(?: sinistres?)?/, /(?:im|bei|f[uü]r den) (?:einem |einen )?(?:schaden(?:s?fall)?|unfall)/,
   /in (?:the )?(?:event|case) of (?:an? |any )?(?:accident|claim|loss|damage)/, /en caso de (?:siniestro|accidente)/, /in caso di (?:sinistro|incidente)/].map((x) => x.source).join('|'), 'gi');
 // Référence de dossier type assureur (ex. « N°AGH 10000001 », « dossier 2026-00123 ») — 6 chiffres ou plus.
 T.RE_REF_DOSSIER = /\b(?:n[°o]\s*)?([A-Z]{2,4}\s?\d{6,}|\d{4}[-\/]?\d{4,})\b/i;
@@ -164,12 +165,14 @@ T.dejaTraite = (messageId, action, ledger) => {
 
 T.plaquesTrouvees = (texte, vehicules) => {
   // Plaque ENTIÈRE, espaces et tirets libres (tirets longs de Word compris) : « ZK4021 » n'est pas dans « Scan_ZK4021887.pdf » (numéro
-  // de document). Une plaque française peut être collée à un mot : « FactureZA123BC.pdf ».
+  // de document). Une plaque française (AA-123-AA) peut être collée à un mot, une date ou un
+  // département (« FactureZA123BC.pdf », « ZA123BC75 »).
   const hay = String(texte || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const res = [];
   (vehicules || []).forEach((v) => {
     const p = T.normImmat(v && (v.immat || v.plaque));
-    if (p && p.length >= 5 && new RegExp((/^[A-Z]{2}\d{3}[A-Z]{2}$/.test(p) ? '(?<!\\d)' : '(?<![A-Z0-9])') + p.split('').join('[\\s.·_\\u2010-\\u2015\\u2212-]{0,3}') + '(?![A-Z0-9])').test(hay)) res.push(p);
+    const fr = /^[A-Z]{2}\d{3}[A-Z]{2}$/.test(p), corps = p.split('').join('[\\s.·/_\\u2010-\\u2015\\u2212-]{0,3}');
+    if (p && p.length >= 5 && new RegExp(fr ? '(?:(?<!\\d)|(?<=20\\d{6}))' + corps + '(?=\\D|$|\\d{2}(?!\\d)|20\\d{6})' : '(?<![A-Z0-9])' + corps + '(?![A-Z0-9])').test(hay)) res.push(p);
   });
   return res.filter((p, i, a) => a.indexOf(p) === i);
 };
@@ -187,13 +190,13 @@ T.avisTrouve = (texte, amendes) => {
 // Type SUGGÉRÉ d'une pièce jointe d'après son NOM (par pièce, pas par mail) : un même mail peut porter un
 // devis, une prise en charge ET une vraie facture. Sert à pré-cocher le bon type dans « Corriger le rattachement ».
 T.typePiece = (filename) => {
-  const n = T.norm(filename);
+  const n = T.norm(filename).replace(/[_.-]+/g, ' ');   // « constat_amiable_signe.pdf » se lit comme « constat amiable signe »
   if (!n) return null;
   if (/\bdevis\b|\bquote\b|chiffrage|estimation|\bproforma\b|kostenvoranschlag|presupuesto|preventivo/.test(n)) return 'devis';
   if (/prise en charge|\bpec\b|\bead\b|accord (?:de )?prise|bon de prise|garantie (?:accord|ok)/.test(n)) return 'prise_en_charge';
   if (/\bconstat\b|amiable|unfallbericht|schaden(?:s?meldung|s?anzeige)|accident report/.test(n)) return 'constat';
   if (/factur|invoice|\bfac\b|avoir|rechnung|fattura/.test(n)) return 'facture';
-  if (/carte ?grise|certificat.?immat|\bcg\b|\bci\b|zulassungsbescheinigung|fahrzeugschein/.test(n)) return 'carte_grise';
+  if (/carte ?grise|certificat (?:d ?)?.?immat|\bcg\b|\bci\b|zulassungsbescheinigung|fahrzeugschein/.test(n)) return 'carte_grise';
   if (/avis|contravention|amende|antai|\bfps\b|bussgeld/.test(n)) return 'avis_amende';
   if (/attestation.?assur|carte ?verte|versicherungs(?:karte|bestatigung)|grune karte|insurance certificate/.test(n)) return 'assurance';
   if (/versicherungs(?:schein|vertrag|police)|insurance policy|\bpoliza\b|\bpolizza\b|(?:contrat|police).{0,4}assur/.test(n)) return 'contrat-assurance';
@@ -243,7 +246,9 @@ T.collectPieces = (payload, out) => {
       .find((h) => String(h && h.name || '').toLowerCase() === 'content-disposition');
     const inline = /inline/i.test(String(cd && cd.value || ''));
     const tinyInlineImg = kind === 'image' && inline && size > 0 && size < 25000;
-    if ((kind === 'pdf' || kind === 'image' || kind === 'office' || kind === 'archive') && !tinyInlineImg) {
+    // Format inconnu (facture électronique .xml.p7m…) : montré quand même. Seuls les accessoires d'un mail (signature, invitation, contact) sont sautés.
+    const accessoire = kind === 'other' && (/\.(?:ics|vcs|vcf|p7s|asc|sig|html?|txt|dat)$|^smime\.p7m$/i.test(fn) || /calendar|pkcs7-signature|pgp-|^text\/(?:plain|html)/i.test(mt));
+    if (!accessoire && !tinyInlineImg) {
       out.push({ filename: fn, attachmentId: attId, size, mimeType: mt, kind,
         analysable: T.pieceAnalysable(kind, mt, fn), inline });
     }
@@ -314,7 +319,7 @@ T.classify = (msg, ctx) => {
   const pieces = (msg.pdfs || []).map((p) => {
     const kind = p.kind || T.pieceKind(p.mimeType, p.filename);
     return { filename: p.filename, attachmentId: p.attachmentId, type: T.typePiece(p.filename),
-      mimeType: p.mimeType || '', kind,
+      mimeType: p.mimeType || '', kind, size: Number(p.size) || 0,
       analysable: (typeof p.analysable === 'boolean' ? p.analysable : T.pieceAnalysable(kind, p.mimeType, p.filename)) };
   });
   const ancres = T.ancresDuFil(msg.headers);
@@ -407,11 +412,11 @@ T.classify = (msg, ctx) => {
   // RE_CONDDOC (permis / identité / séjour) établit un lien flotte : un document conducteur n'a pas de
   // plaque mais concerne bien un collaborateur du parc → sinon la garde « lien flotte » l'écarterait.
   const fleetSpec = T.RE_FLOTTE_SPEC.test(texte) || T.RE_IMMAT_FORMAT.test(texte) || T.RE_CARB_PEAGE.test(texte) || T.RE_CONDDOC.test(texte);
-  const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texteSin) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte) || T.RE_CONDDOC.test(texte);
+  const actionTheme = T.RE_MAINT.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte) || T.RE_CONDDOC.test(texte);
   // Thème AUTO-SPÉCIFIQUE (sans le « rdv »/« rendez-vous » générique) : seul celui-ci corrobore un
   // EXPÉDITEUR CONNU. Un « RDV » générique d'un collègue interne ne vaut plus « lien flotte » (faux positif
   // « RDV Fibre »/« compte Orange » du 14/12 : expéditeur interne + mot générique ≠ flotte).
-  const actionThemeSpec = T.RE_MAINT_SPEC.test(texte) || T.RE_SINISTRE.test(texteSin) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte) || T.RE_CONDDOC.test(texte);
+  const actionThemeSpec = T.RE_MAINT_SPEC.test(texte) || T.RE_SINISTRE.test(texte) || T.RE_AMENDE.test(texte) || T.RE_ASSURANCE.test(texte) || T.RE_LEASING.test(texte) || T.RE_VEHDOC.test(texte) || T.RE_CONDDOC.test(texte);
   const senderKnown = !!(ctx.knownSenders && msg.fromEmail && T.senderConnu(msg.fromEmail, ctx.knownSenders));
   const refFlotteForte = ancres.length || numeroAvis || plaques.length;
   const lienFlotteFort = !!(refFlotteForte || fleetSpec);
@@ -427,7 +432,7 @@ T.classify = (msg, ctx) => {
 
   // RH / newsletter / promo clairement hors flotte → écarté MÊME avec le libellé (tant qu'aucun lien fort).
   if (!lienFlotteFort && T.RE_HORSFLOTTE.test(texte) &&
-      !T.RE_AMENDE.test(texte) && !T.RE_MAINT.test(texte) && !T.RE_SINISTRE.test(texteSin) && !T.RE_ASSURANCE.test(texte) && !T.RE_LEASING.test(texte) && !T.RE_VEHDOC.test(texte) && !T.RE_CONDDOC.test(texte) && !RE_FACT) {
+      !T.RE_AMENDE.test(texte) && !T.RE_MAINT.test(texte) && !T.RE_SINISTRE.test(texte) && !T.RE_ASSURANCE.test(texte) && !T.RE_LEASING.test(texte) && !T.RE_VEHDOC.test(texte) && !T.RE_CONDDOC.test(texte) && !RE_FACT) {
     return out({ domaine: 'horsflotte', action: 'ignore', confidence: 'haute', besoinIA: false, motif: 'RH / hors flotte' });
   }
 
@@ -524,8 +529,10 @@ T.classify = (msg, ctx) => {
 
   // ASSURANCE annoncée par l'objet ou le nom d'une pièce, même accompagnée de sa facture : chaque pièce se traite pour elle-même
   // (le contrat dans Contrats, la facture d'assurance dans Factures). Le formulaire « facture de garage » n'y répond pas.
+  // La facture d'un garage qui cite l'assurance, ou jointe avec une carte verte, reste une facture.
+  const factureGarage = T.RE_FACTURE.test(sujet + ' ' + noms) && /r[eé]paration|carrosserie|garage|r[eé]vision|vidange|entretien|pneu|pare-brise|d[eé]pannage|atelier|werkstatt|inspektion|reparatur|repair|workshop|\btaller\b|officina|carrozzeria/i.test(texte) && !/factures? d['’ ]?assurance|beitragsrechnung|premium invoice/i.test(texte);
   // « Conditions générales de vente » ou « avenant » seuls ne suffisent pas : un garage en joint aussi à sa facture.
-  if (T.RE_ASSURANCE.test(sujet + ' ' + noms) && T.RE_ASSURANCE_NOMMEE.test(sujet + ' ' + noms) && !T.RE_LEASING.test(texte) && !sinistreFort && lienFlotte) {
+  if (T.RE_ASSURANCE.test(sujet + ' ' + noms) && T.RE_ASSURANCE_NOMMEE.test(sujet + ' ' + noms) && !factureGarage && !T.RE_LEASING.test(texte) && !sinistreFort && lienFlotte) {
     const p1 = plaques.length === 1;
     return out({ domaine: 'assurance', action: 'a_verifier', refs: { plaque: p1 ? plaques[0] : null }, confidence: 'moyenne', besoinIA: true, bloque: true,
       motif: 'Document d\u2019assurance (contrat / attestation / prime / avenant) \u2014 \u00e0 qualifier et rattacher' });
@@ -602,6 +609,9 @@ T.classify = (msg, ctx) => {
   if (plaques.length || force) {
     return out({ domaine: 'inconnu', action: 'a_verifier', confidence: 'faible', besoinIA: true, bloque: true,
       motif: force ? 'Mail signalé par le libellé surveillé — nature à préciser' : 'Mail lié à un véhicule — nature à préciser' });
+  }
+  if (T.RE_SINISTRE.test(texte)) {
+    return out({ domaine: 'inconnu', action: 'a_verifier', confidence: 'faible', besoinIA: true, bloque: true, motif: 'Le mail parle d\u2019accident ou de sinistre \u2014 nature à préciser' });
   }
   return out({ domaine: 'inconnu', action: 'ignore', confidence: 'faible', besoinIA: false, motif: 'Non lié à la flotte' });
 };

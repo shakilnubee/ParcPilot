@@ -143,6 +143,38 @@ test('prime : l\'annuelle TTC, jamais le HT, une garantie ni une mensualité ; p
 test('plaque écrite avec des tirets longs, ou collée à un mot', () => {
   for (const s of ['ZZ\u2011101\u2011ZZ', 'ZZ\u2013101\u2013ZZ']) assert.deepStrictEqual(lire('Certificat d\'immatriculation\nImmatriculation : ' + s + '\nDate de première immatriculation 01/02/2020').plaques, ['ZZ-101-ZZ']);
 });
+// 37 documents de tous les jours, en 5 langues (relecture du 26/12/2026) : la valeur attendue, ou un doute. Jamais une valeur fausse donnée pour sûre.
+test('montants, dates, avoirs et primes : 37 documents variés', () => {
+  const ecarts = [], f = (nom, txt, att) => { const r = FP.lireTexte(txt, { vehicules: [] }), c = r.champs, o = { ttc: c.montantTTC, ht: c.montantHT, tva: c.montantTVA, date: c.date, num: c.numero, prime: c.prime, doute: r.doute, avoir: r.avoir }; for (const k in att) if (o[k] !== att[k]) ecarts.push(nom + ' : ' + k + ' attendu ' + att[k] + ', lu ' + o[k]); };
+  const DOC=(...l)=>'Garage Exemple\nFACTURE N° F-2026-11\n'+l.join('\n');
+  f('simple',DOC('Date de facture : 03/12/2026','Total HT 100,00','TVA 20 % 20,00','Total TTC 120,00'),{ttc:120,ht:100,tva:20,date:'2026-12-03',num:'F-2026-11',doute:false});
+  f('acompte lignes',DOC('Total HT 1 000,00','TVA 200,00','Total TTC 1 200,00','Acompte versé 400,00','Net à payer 800,00'),{ttc:1200,ht:1000,tva:200,doute:false});
+  f('acompte tableau',DOC('Total HT TVA Total TTC Acompte','1 000,00 200,00 1 200,00 400,00','Net à payer 800,00'),{doute:true});
+  f('déjà réglé',DOC('Total 1 200,00','Total déjà réglé 400,00'),{ttc:1200,doute:true});
+  f('net a payer seul',DOC('Total HT 100,00','TVA 20,00','Net à payer 120,00'),{ttc:120,doute:false});
+  f('soldée',DOC('Total HT 100,00','TVA 20,00','Total TTC 120,00','Déjà payé 120,00','Net à payer 0,00'),{ttc:120,doute:false});
+  f('paid en',"Garage Example\nINVOICE\nInvoice number INV-2026-7\nInvoice date 03/12/2026\nTotal due 500.00\nTotal paid 200.00",{ttc:500,doute:true});
+  f('savings',"Garage Example\nINVOICE\nInvoice number INV-2026-7\nTotal 500.00\nTotal savings 60.00",{ttc:500});
+  f('solde précédent',DOC('Solde précédent 80,00','Total TTC 120,00','Total à payer 200,00'),{ttc:120});
+  f('circulation',DOC('Date de mise en circulation : 12/03/2021','Date de facture : 03/12/2026','Total TTC 120,00'),{date:'2026-12-03'});
+  f('échéance avant',DOC("Date d'échéance : 31/01/2027",'Date : 03/12/2026','Total TTC 120,00'),{date:'2026-12-03'});
+  f('échéance seule',DOC("Date d'échéance : 31/01/2027",'Total TTC 120,00'),{date:undefined});
+  f('erstzulassung',"Werkstatt Beispiel\nRECHNUNG\nRechnungsnummer: 2026-55\nDatum Erstzulassung 12.03.2021\nRechnungsdatum 03.12.2026\nNettobetrag 400,00\nMwSt 19 % 76,00\nGesamtbetrag 476,00",{date:'2026-12-03',ttc:476,ht:400,tva:76,doute:false});
+  f('due date',"INVOICE\nInvoice No INV-2026-7\nDue date 31/01/2027\nInvoice date 03/12/2026\nNet amount 400.00\nVAT 20% 80.00\nTotal incl. VAT 480.00",{date:'2026-12-03',ttc:480,ht:400,tva:80});
+  f('avoir',"Garage Exemple\nAVOIR N° AV-2026-02\nSur facture n° F-2026-05\nDate : 10/12/2026\nTotal HT 100,00\nTVA 20,00\nTotal TTC 120,00",{ttc:-120,ht:-100,tva:-20,num:'AV-2026-02',avoir:true,doute:false});
+  f('avoir signe',"Garage Exemple\nAVOIR N° AV-2026-02\nTotal HT - 100,00\nTVA - 20,00\nTotal TTC - 120,00 €",{ttc:-120,ht:-100,tva:-20});
+  f('avoir signe après',"Garage Exemple\nAVOIR\nTotal HT 100,00-\nTVA 20,00-\nTotal TTC 120,00-",{ttc:-120});
+  f('gutschrift',"Werkstatt Beispiel\nGutschrift\nGutschriftsnummer: GS-2026-9\nzur Rechnung RE-2026-5\nNettobetrag 400,00\nMwSt 76,00\nGesamtbetrag 476,00",{ttc:-476,num:'GS-2026-9'});
+  f('credit note',"Garage Example\nCREDIT NOTE\nCredit note number CN-2026-3\nAgainst invoice INV-2026-1\nNet amount 400.00\nVAT 80.00\nTotal incl. VAT 480.00",{ttc:-480,num:'CN-2026-3'});
+  f('verbe avoir',DOC('Nous vous remercions de nous avoir confié votre véhicule','Pour avoir une copie, contactez-nous','Total TTC 120,00'),{ttc:120,avoir:false});
+  f('signe hors avoir',DOC('Total TTC - 120,00'),{ttc:120,doute:true});
+  f('éco-taxe',DOC('Pneus 4 x 100,00','Eco-taxe 5,00','Total HT 405,00','TVA 20 % 81,00','Total TTC 486,00'),{ttc:486,ht:405,tva:81,doute:false});
+  f('it',"Officina Esempio\nFattura n. 2026-44\nData fattura: 03/12/2026\nImponibile 100,00\nIVA 22% 22,00\nTotale fattura 122,00",{ttc:122,ht:100,tva:22,date:'2026-12-03'});
+  f('es',"Taller Ejemplo\nFactura nº 2026-44\nFecha de factura: 03/12/2026\nBase imponible 100,00\nIVA 21% 21,00\nTotal factura 121,00",{ttc:121,ht:100,tva:21});
+  const PRI=(...l)=>"Assurance Exemple\nContrat d'assurance automobile\nNuméro de police : 12345678\n"+l.join('\n'), ALL=(...l)=>"Beispiel Versicherung AG\nVersicherungsschein\nVersicherungsschein-Nr.: 12345678\n"+l.join('\n');
+  for (const [n,t,v,d] of [['mens. de',ALL('Monatsbeitrag 99,00 EUR'),undefined,true],['trim. de',ALL('Vierteljahresbeitrag inkl. Versicherungsteuer 300,00'),undefined,true],['viertelj.',ALL('Beitrag vierteljährlich 300,00'),undefined,true],['halbj.',ALL('Halbjahresbeitrag 600,00'),undefined,true],['par mois',PRI('Prime TTC : 100,00 € par mois'),undefined,true],['/mois',PRI('Cotisation 89,90 €/mois'),undefined,true],['nette',PRI('Prime annuelle nette 1 000,00','Taxes 200,00','Prime annuelle TTC 1 200,00'),1200,false],['nette seule',PRI('Prime annuelle nette 1 000,00'),undefined,true],['zzgl',ALL('Jahresbeitrag 1.000,00','zzgl. Versicherungsteuer 190,00'),undefined,true],['inkl',ALL('Jahresbeitrag inkl. Versicherungsteuer: 1.428,00 EUR'),1428,false],['simple',PRI('Prime annuelle : 1 200,00 €'),1200,false],['mens+an',PRI('Prime mensuelle 100,00','Prime annuelle TTC 1 200,00'),1200,false]]) f('prime '+n,t,{prime:v,doute:d});
+  assert.deepStrictEqual(ecarts, []);
+});
 test('rien d\'écrit = rien de renvoyé', () => {
   for (const s of ['', '   ', ['', ''], 'Page 1', null]) { const r = lire(s, 'ZZ-101-ZZ facture.pdf'); assert.strictEqual(r.type, ''); assert.deepStrictEqual(r.plaques, []); assert.deepStrictEqual(r.champs, {}); }
   const c = lire('Bonjour, veuillez trouver ci-joint le document demandé. Cordialement, le service client'); assert.strictEqual(c.type, ''); assert.strictEqual(c.confiance, 'faible'); assert.deepStrictEqual(c.champs, {});

@@ -3459,7 +3459,8 @@ FP.DOC_TYPES = [
 // reçue par mail passe par FP.mailPieces.marquer, jamais par un « statut : applique » écrit à la main.
 FP.mailPieces = {
   // Image glissée dans une signature (Outlook les nomme « image001.png ») : ce n'est pas un document à traiter.
-  _decor: (p) => /^(?:image\d{3}|outlook-.*)\.(?:png|jpe?g|gif)$/i.test(String((p && p.filename) || '')),
+  // …sauf si elle est lourde : c'est alors une photo collée dans le mail (facture, dégâts).
+  _decor: (p) => !(Number(p && p.size) > 50000) && /^(?:image\d{3}|outlook-.*)\.(?:png|jpe?g|gif)$/i.test(String((p && p.filename) || '')),
   utiles(pieces) { const L = (pieces || []).filter((p) => p && p.attachmentId), vraies = L.filter((p) => !this._decor(p)); return vraies.length ? vraies : L; },
   aTraiter(pieces) { return this.utiles(pieces).filter((p) => !p.etat); },
   // Relit le mail en base (un collègue a pu avancer), applique `fn` à ses pièces, écrit. Une modification à la fois : deux
@@ -21354,7 +21355,9 @@ FP.persist = {
   },
   // Un AJOUT refusé dont l'écran a dit « pas enregistré » : on l'oublie, pour que le nouvel essai (même identifiant) reparte de zéro au
   // lieu d'attendre derrière lui pour toujours.
-  oublierRefus(ids) {
+  // `champs` : oublie aussi une MODIFICATION refusée qui ne portait que sur ces champs-là.
+  oublierRefus(ids, champs) {
+    if (champs) this._saveQ(this._loadQ().filter(it => !(it.failed && it.op === 'update' && ids.includes(it.id) && Object.keys(it.fields || {}).every(k => champs.includes(k)))));
     const q = this._loadQ(), L = new Set(q.filter(it => it.failed && it.op === 'insert' && ids.includes((it.row || {}).id)).map(it => this._ligne(it)));
     if (L.size) this._saveQ(q.filter(it => !L.has(this._ligne(it))));
   },

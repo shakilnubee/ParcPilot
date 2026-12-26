@@ -19,16 +19,19 @@
   }
 
   // ---------- 1) Le bouton « Retirer » ----------
-  E.retirer = async (host, it) => {
+  // Un double-clic n'ouvre qu'une fenêtre (et deux fenêtres empilées retiraient le mail deux fois : il ne pouvait plus être restauré).
+  let ouvre = false;
+  E.retirer = async (host, it) => { if (ouvre || document.querySelector('.gec')) return; ouvre = true; try { await fenetreRetirer(host, it); } finally { ouvre = false; } };
+  async function fenetreRetirer(host, it) {
     const regles = await E.lire().catch(() => null), exp = R().adresse(it.from_email), sim = R().depuis(it, 'similaire', A()._items), tout = R().depuis(it, 'expediteur');
-    const possible = !!regles && exp.includes('@'), simOk = possible && R().correspond(sim, it), pareils = simOk ? mailsDe(it, sim) : [], tous = possible ? mailsDe(it, tout) : [];
+    const possible = !!regles && exp.includes('@'), unite = R().seulement(it), simOk = possible && !unite && !R().pauvre(sim.objet) && R().correspond(sim, it), contrat = simOk && R().important(it), pareils = simOk ? mailsDe(it, sim) : [], tous = possible ? mailsDe(it, tout) : [];
     // Expéditeur dont des mails ont déjà servi (facture enregistrée…) : on le dit avant de le faire taire.
     const utiles = (A()._items || []).filter((x) => R().adresse(x.from_email) === exp && ['applique', 'confirme'].includes(x.statut)).length;
     const liste = (L, c) => (L.length ? '<label class="gec-case"><input type="checkbox" class="gec-aussi" data-c="' + c + '" checked> <span>Retirer aussi ' + (L.length > 1 ? 'les <b>' + L.length + ' mails</b> déjà présents' : '<b>l’autre mail</b> déjà présent') + '. <button type="button" class="gec-voir" aria-expanded="false">Voir la liste</button></span></label><ul class="gec-liste" hidden>' + L.map((x) => '<li>' + esc(A().texte(x.objet || '(sans objet)')) + ' <small>' + esc(A().fmtDate(x.recu_le || x.cree_le)) + '</small></li>').join('') + '</ul>' : '');
     const opt = (v, titre, dedans, ok) => '<div class="gec-opt' + (ok ? '' : ' non') + '"><label class="gec-choix"><input type="radio" name="gec-c" value="' + v + '"' + (ok ? '' : ' disabled') + '><b>' + titre + '</b></label><div class="gec-det">' + dedans + '</div></div>';
     const ov = fenetre('Retirer ce mail', esc(A().texte(it.objet || '(sans objet)')),
       opt('seul', 'Retirer uniquement ce mail', '<p>Les prochains mails du même genre continueront d’arriver.</p>', true)
-      + opt('similaire', 'Retirer et ne plus proposer les mails similaires', simOk ? '<div class="gec-regle">' + E.decrire(sim) + '.<br>' + (sim.pieces === 'sans' ? '<span class="ok">✓ Une vraie facture de cet expéditeur, avec sa pièce jointe, arrivera toujours.</span>' : '<span class="att">Attention : ces mails contiennent un document. Il ne te sera plus proposé.</span>') + '</div>' + liste(pareils, 'similaire') : '<p>' + (possible ? 'Impossible ici : l’objet de ce mail est trop court pour reconnaître les suivants.' : 'Disponible dès que la base de données sera mise à jour.') + '</p>', simOk)
+      + opt('similaire', 'Retirer et ne plus proposer les mails similaires', simOk ? '<div class="gec-regle">' + E.decrire(sim) + '.<br>' + (contrat ? '<span class="att">Attention : ces messages viennent d’un assureur ou d’un loueur. Ceux qui contiennent un document te seront toujours proposés.</span>' : sim.pieces === 'sans' ? '<span class="ok">✓ Une vraie facture de cet expéditeur, avec sa pièce jointe, arrivera toujours.</span>' : '<span class="att">Attention : ces mails contiennent un document. Il ne te sera plus proposé.</span>') + '</div>' + liste(pareils, 'similaire') : '<p>' + (possible ? (unite ? 'Indisponible par sécurité : les amendes, sinistres, contrats et documents officiels se retirent un par un.' : 'Impossible ici : l’objet de ce mail ne permet pas de reconnaître les suivants sans risque.') : 'Disponible dès que la base de données sera mise à jour.') + '</p>', simOk)
       + opt('expediteur', 'Ne plus proposer les mails de cet expéditeur', possible ? '<p>Tout ce qui vient de ' + esc(exp) + ', sauf les amendes, sinistres, contrats et documents officiels, qui restent proposés par sécurité.</p>' + (utiles ? '<div class="gec-regle"><span class="att">Attention : ' + utiles + ' mail' + s(utiles) + ' de cet expéditeur t’' + (utiles > 1 ? 'ont' : 'a') + ' déjà servi (facture ou document enregistré).</span></div>' : '') + liste(tous, 'expediteur') : '<p>Disponible dès que la base de données sera mise à jour.</p>', possible),
       '<div class="gec-sous">Rien n’est supprimé dans Gmail.</div><button type="button" class="btn btn-outline gec-annuler">Annuler</button><button type="button" class="btn btn-primary gec-ok">Retirer</button>');
     const ok = ov.querySelector('.gec-ok'), choix = () => ov.querySelector('[name="gec-c"]:checked').value, avec = () => { const c = choix(), k = ov.querySelector('.gec-aussi[data-c="' + c + '"]'); return k && k.checked ? (c === 'similaire' ? pareils : tous) : []; };
@@ -41,13 +44,13 @@
         if (c !== 'seul') {
           const r = c === 'similaire' ? sim : tout; regle = regles.find((x) => x.type === r.type && x.expediteur === r.expediteur && x.objet === r.objet && x.pieces === r.pieces);
           if (regle) { if (!regle.actif && await FP.persist.update('gmail_regles', regle.id, { actif: true }) === false) throw new Error('règle refusée'); }
-          else { regle = Object.assign({ id: FP.nouvelId('RG'), societe: FP.activeSociete(), nom: nomDe(r), cree_par: (FP.profile && FP.profile.id) || null, cree_le: new Date().toISOString() }, r); if (await FP.persist.insert('gmail_regles', regle) === false) throw new Error('règle refusée'); }
+          else { regle = Object.assign({ id: FP.nouvelId('RG'), societe: FP.activeSociete(), nom: nomDe(r), cree_par: (FP.profile && FP.profile.id) || null, cree_le: new Date().toISOString() }, r); if (await FP.persist.insert('gmail_regles', regle) === false) { FP.persist.oublierRefus([regle.id]); throw new Error('la base a refusé la règle, aucun mail n’a été retiré'); } }
         }
-        let faits = 0; for (const x of [it, ...autres]) { const pl = Object.assign({}, x.payload, { statutAvant: x.statut || 'a_verifier' }, regle ? { regleId: regle.id } : {}); await A().majStatut(x.id, 'retire', { payload: pl }); x.payload = pl; x.statut = 'retire'; faits++; }
+        let faits = 0; for (const x of [it, ...autres]) { const pl = Object.assign({}, x.payload, { statutAvant: ['retire', 'ecarte'].includes(x.statut) ? 'a_verifier' : x.statut || 'a_verifier' }, regle ? { regleId: regle.id } : {}); await A().majStatut(x.id, 'retire', { payload: pl }); x.payload = pl; x.statut = 'retire'; faits++; }
         ov.fermer(); FP.toast(faits > 1 ? '✓ ' + faits + ' mails retirés.' + (regle ? ' Les prochains seront écartés.' : '') : '✓ Mail retiré.' + (regle ? ' Les prochains du même genre seront écartés.' : '')); A()._after(host, it.id, 'retire');
       } catch (e) { FP.notifyError('Le retrait n’est pas allé au bout : ' + (e.message || e) + '. Réessaie.'); ov.fermer(); A().paint(host); }
     });
-  };
+  }
 
   // ---------- 2) L'écran « Mails écartés » ----------
   E.ouvrir = async (host) => {
@@ -65,7 +68,7 @@
       sur('.gec-suppr', async () => { if (await FP.confirm('Supprimer la règle « ' + r.nom + ' » ? Les prochains mails de ce genre seront de nouveau proposés. Ceux déjà écartés le restent.', { okText: 'Supprimer' })) { if (await FP.persist.delete('gmail_regles', r.id) !== false) FP.toast('Règle supprimée.'); E.ouvrir(host); } });
       sur('.gec-restaurer', async (b) => {
         const x = I.find((y) => y.id === l.dataset.id); b.disabled = true;
-        try { const pl = Object.assign({}, x.payload, { restaure: true }); await A().majStatut(x.id, 'a_verifier', { payload: pl, traite_le: null }); x.payload = pl; x.statut = 'a_verifier'; A().updateTabBadge(); FP.toast('Mail remis dans « À vérifier ».'); E.ouvrir(host); } catch (e) { b.disabled = false; FP.notifyError('Impossible de restaurer : ' + (e.message || e)); }
+        try { const pl = Object.assign({}, x.payload, { restaure: true }), motif = pl.motifAvant === undefined ? x.motif_blocage : pl.motifAvant; await A().majStatut(x.id, 'a_verifier', { payload: pl, traite_le: null, motif_blocage: motif }); x.motif_blocage = motif; x.payload = pl; x.statut = 'a_verifier'; A().updateTabBadge(); FP.toast('Mail remis dans « À vérifier ».'); E.ouvrir(host); } catch (e) { b.disabled = false; FP.notifyError('Impossible de restaurer : ' + (e.message || e)); }
       });
     });
   };
@@ -74,7 +77,7 @@
       '<span class="gec-sous"></span><button type="button" class="btn btn-outline gec-annuler">Annuler</button><button type="button" class="btn btn-primary gec-ok">Enregistrer</button>');
     const v = (c) => { const x = ov.querySelector(c); return x ? x.value.trim() : ''; }, ok = ov.querySelector('.gec-ok');
     const neuf = () => (r.type === 'similaire' ? { nom: v('.gec-nom'), objet: v('.gec-obj').replace(/\.{3}/g, '…'), pieces: v('.gec-pj') } : { nom: v('.gec-nom') });
-    const maj = () => { const n = neuf(), court = r.type === 'similaire' && n.objet.replace(/[…\s]/g, '').length < 3, q = Object.assign({}, r, n, { actif: true }), L = (A()._items || []).filter((x) => R().correspond(q, x)); ok.disabled = !n.nom || court; ov.querySelector('.gec-essai').innerHTML = court ? '<span class="att">L’objet est trop court : la règle écarterait presque tout.</span>' : 'Avec cette règle, <b>' + L.length + ' mail' + s(L.length) + '</b> de ta liste ' + (L.length > 1 ? 'seraient écartés' : 'serait écarté') + (L.length ? ', par exemple « ' + esc(A().texte(L[0].objet || '')) + ' »' : '') + '.' + (r.type === 'similaire' && n.pieces !== 'sans' ? '<br><span class="att">Attention : de vraies factures avec leur PDF pourraient être écartées.</span>' : ''); };
+    const maj = () => { const n = neuf(), court = r.type === 'similaire' && R().pauvre(n.objet), q = Object.assign({}, r, n, { actif: true }), L = (A()._items || []).filter((x) => R().correspond(q, x)); ok.disabled = !n.nom || court; ov.querySelector('.gec-essai').innerHTML = court ? '<span class="att">L’objet est trop vague : la règle écarterait des mails sans rapport. Garde au moins deux mots qui le décrivent.</span>' : 'Avec cette règle, <b>' + L.length + ' mail' + s(L.length) + '</b> de ta liste ' + (L.length > 1 ? 'seraient écartés' : 'serait écarté') + (L.length ? ', par exemple « ' + esc(A().texte(L[0].objet || '')) + ' »' : '') + '.' + (r.type === 'similaire' && n.pieces !== 'sans' ? '<br><span class="att">Attention : de vraies factures avec leur PDF pourraient être écartées.</span>' : ''); };
     ov.addEventListener('input', maj); maj(); ov.querySelector('.gec-nom').focus();
     ok.addEventListener('click', async () => { ok.disabled = true; if (await FP.persist.update('gmail_regles', r.id, neuf()) !== false) { FP.toast('Règle modifiée.'); ov.fermer(); E.ouvrir(host); } else ok.disabled = false; });
   }
