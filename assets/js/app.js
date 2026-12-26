@@ -422,11 +422,8 @@ FP._fpAdHocOverlays = _fpAdHocOverlays;   // les pages s'en servent : flèches �
 // inchangé). ⚠️ RÈGLE « ne jamais inventer » : une composante sans barème CONFIRMÉ n'a AUCUNE valeur ici →
 // on applique, en ESTIMATION, le dernier barème confirmé ET on le SIGNALE (aConfirmer = true). Jamais un
 // barème périmé ou inventé appliqué en silence.
-// ⚠️ CONFIRMATION PAR COMPOSANTE : la taxe CO₂ (barème WLTP) et la taxe polluants sont confirmées
-// SÉPARÉMENT (co2Confirme / polluantConfirme). Cas réel 2027 : la taxe polluants est OFFICIELLE dès
-// maintenant (service-public), mais le barème CO₂ WLTP 2027 n'est publié par AUCUNE source officielle
-// (service-public n'affiche que 2026 ; les sites tiers se contredisent) → CO₂ laissé en estimation, polluants
-// appliqués pour de vrai.
+// ⚠️ CONFIRMATION PAR COMPOSANTE : la taxe CO₂ (barème WLTP) et la taxe polluants sont confirmées SÉPARÉMENT
+// (co2Confirme / polluantConfirme) : l'une peut être publiée avant l'autre.
 FP.TVS_BAREMES = {
   2026: {
     co2Confirme: true,
@@ -446,12 +443,21 @@ FP.TVS_BAREMES = {
     polluantConfirme: true, polluantCat1: 130, polluantMax: 650, seuilEuro: 2011,
   },
   2027: {
-    // Barème CO₂ WLTP 2027 : NON publié par une source officielle (service-public n'affiche que le tableau
-    // 2026 ; Légifrance inaccessible ; les sites de conseil donnent des tranches contradictoires). On ne
-    // l'invente PAS → co2:null, estimation sur le dernier barème CO₂ confirmé (2026) + drapeau « à confirmer ».
-    co2Confirme: false, co2: null,
-    // Taxe polluants atmosphériques 2027 : OFFICIELLE (entreprendre.service-public.gouv.fr/vosdroits/F22203,
-    // tableau par catégorie Crit'Air) : cat. 1 = 160 € (vs 130 en 2026), « les plus polluants » = 800 € (vs 650).
+    co2Confirme: true,
+    // Barème WLTP 2027. Source : code des impositions sur les biens et services, art. L. 421-120 (loi de finances pour 2024,
+    // art. 97) ; recoupé avec l'exemple de l'administration (BOFiP, BOI-AIS-MOB-10-30-20, § 230 : 100 g = 232 € en 2027).
+    // À revérifier quand la loi de finances pour 2027 sera promulguée (le projet ne change pas ces tarifs).
+    co2: [
+      { jusqua: 40,       taux: 1 },
+      { jusqua: 48,       taux: 2 },
+      { jusqua: 80,       taux: 3 },
+      { jusqua: 100,      taux: 4 },
+      { jusqua: 120,      taux: 10 },
+      { jusqua: 140,      taux: 50 },
+      { jusqua: 160,      taux: 60 },
+      { jusqua: Infinity, taux: 65 },
+    ],
+    // Taxe polluants 2027 (service-public F22203) : cat. 1 = 160 € (130 en 2026), « les plus polluants » = 800 € (650).
     polluantConfirme: true, polluantCat1: 160, polluantMax: 800, seuilEuro: 2011,
   },
 };
@@ -459,7 +465,7 @@ FP.TVS_BAREMES = {
 FP.TVS_ANNEE = (function () { try { return new Date().getFullYear(); } catch (e) { return 2026; } })();
 // Résolution d'UNE composante (co2Confirme ou polluantConfirme) pour une année : l'année elle-même si cette
 // composante y est confirmée, sinon le DERNIER barème où ELLE est confirmée (≤ année si possible) + drapeau
-// `aConfirmer`. Permet que CO₂ et polluants avancent indépendamment (ex. 2027 : polluants confirmés, CO₂ estimé).
+// `aConfirmer`. Permet que CO₂ et polluants avancent indépendamment.
 FP._tvsResoudre = (annee, champConfirme) => {
   const an = Number(annee) || FP.TVS_ANNEE;
   const b = FP.TVS_BAREMES[an];
