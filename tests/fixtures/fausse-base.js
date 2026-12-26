@@ -113,7 +113,10 @@ class Base {
       default: throw new Error('fausse base : filtre inconnu « ' + op + ' »');
     }
   }
-  _retient(q, l) { return q.filtres.every((f) => this._condition(f, l)); }
+  // « pieces->0->>v » : filtre sur une valeur rangée dans une colonne JSON, comparée comme du texte (comme la vraie base).
+  _retient(q, l) {
+    return q.filtres.every((f) => { if (typeof f[1] !== 'string' || !/->/.test(f[1]) || f[0] === 'or') return this._condition(f, l); const [col, ...k] = f[1].split(/->>?/), v = k.reduce((o, x) => (o == null ? null : o[x] ?? null), l[col]); return this._condition(f, { ...l, [f[1]]: v == null ? null : typeof v === 'object' ? JSON.stringify(v) : String(v) }); });
+  }
   _rendre(q, sel) {
     let r = sel;
     if (q.tri.length) r = r.slice().sort((a, b) => { for (const [c, desc] of q.tri) { const x = a[c], y = b[c]; if (x === y) continue; const n = x == null ? 1 : y == null ? -1 : x < y ? -1 : 1; return desc ? -n : n; } return 0; });

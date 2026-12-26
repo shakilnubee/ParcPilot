@@ -3464,6 +3464,8 @@ FP.mailPieces = {
   aTraiter(pieces) { return this.utiles(pieces).filter((p) => !p.etat); },
   // Relit le mail en base (un collègue a pu avancer), applique `fn` à ses pièces, écrit. Une modification à la fois : deux
   // pièces rangées coup sur coup ne s'effacent pas l'une l'autre. `avecStatut` : recalcule « à vérifier » / « traité ».
+  // Deux écrans en même temps : la première pièce porte un numéro de version `v`, et la base n'accepte l'écriture que si ce numéro n'a pas
+  // bougé depuis la lecture. Sinon on relit et on recommence : ce qu'un collègue vient de finir n'est jamais écrasé.
   async lire(avId) {
     const r = await FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('id,pieces')).eq('id', avId); if (r.error || !r.data || !r.data[0]) throw r.error || new Error('mail introuvable');
     return FP.persist.applyTo({ gmail_a_verifier: r.data }).gmail_a_verifier[0].pieces || [];
@@ -3472,17 +3474,25 @@ FP.mailPieces = {
   _perso: /permis|identite|sejour|medical/,
   modifier(avId, fn, avecStatut) {
     const fait = this._suite.then(async () => {
-      const pieces = fn((await this.lire(avId)).map((p) => Object.assign({}, p))), patch = { pieces };
+      for (let essai = 0; essai < 8; essai++) { const r = await this._essayer(avId, fn, avecStatut); if (r) return r; await new Promise((f) => setTimeout(f, 60 + Math.random() * 200)); }
+      throw new Error('ce mail est modifié depuis un autre écran');
+    });
+    this._suite = fait.catch(() => {}); return fait;
+  },
+  // null = quelqu'un a écrit entre-temps.
+  async _essayer(avId, fn, avecStatut) {
+      const avant = await this.lire(avId), v = avant.length ? avant[0].v || null : undefined, pieces = fn(avant.map((p) => Object.assign({}, p))), patch = { pieces }; if (pieces[0]) pieces[0].v = (v || 0) + 1;
       if (avecStatut) {
         const reste = this.aTraiter(pieces).length, moi = (FP.profile && FP.profile.id) || null;
         Object.assign(patch, { statut: reste ? 'a_verifier' : avecStatut === 'enregistre' || pieces.some((p) => p.etat === 'fait') ? 'applique' : 'ignore', traite_le: reste ? null : new Date().toISOString() }, moi && !reste ? { traite_par: moi } : {});
       }
       // Une pièce rangée ou ignorée n'a plus besoin de ce qui y a été lu (identité, adresse, montants) : on ne le garde pas avec le mail.
       pieces.forEach((p) => { if (!p.etat) return; if (p.etat === 'ignore' || this._perso.test([p.type, (p.choix || {}).type, (p.lecture || {}).type].join(' '))) delete p.choix; delete p.lecture; });
-      if (await FP.persist.update('gmail_a_verifier', avId, patch) === false) throw new Error('écriture refusée');
-      return { pieces, statut: patch.statut };
-    });
-    this._suite = fait.catch(() => {}); return fait;
+      const rendu = { pieces, statut: patch.statut }, file = async () => { if (await FP.persist.update('gmail_a_verifier', avId, patch) === false) throw new Error('écriture refusée'); return rendu; };
+      if (v === undefined || FP.persist._loadQ().some((x) => x.table === 'gmail_a_verifier' && x.id === avId)) return file();   // pas de pièce, ou une écriture attend déjà le réseau : à la suite
+      let q = FP.deLaSociete(FP.supabase.from('gmail_a_verifier').update(patch)).eq('id', avId); q = v === null ? q.is('pieces->0->>v', null) : q.eq('pieces->0->>v', String(v));
+      const r = await q.select('id'); if (!r.error) return (r.data || []).length ? rendu : null;
+      if (FP.persist._estPermanente(r.error)) throw r.error; return file();   // réseau coupé : la file la renverra
   },
   // ids : attachmentId(s) enregistré(s). Renvoie le nombre de pièces restantes (null = échec, dit à l'écran).
   // o.ecarter : pièces que ce parcours a écartées (relevé joint à la facture). Rien d'autre n'est attendu d'elles.

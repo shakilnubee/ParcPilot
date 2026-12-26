@@ -311,7 +311,7 @@
     const aLire = !p.lecture || p.lecture.echec, n = e.n = (e.n || 0) + 1; e.erreur = ''; e.lit = aLire; if (S === moi) peindre(i);
     try {
       const f = await charger(moi, i); vignette(moi, i, f); e.marque = await empreinte(f);
-      if (aLire) { const t = (p.choix || {}).type, lu = await T.lire(f, dit(t) && t !== '?' && SCAN[t] ? t : ''); if (e.n !== n) return; p.lecture = lu; if (!p.lecture.echec) FP.mailPieces.modifier(moi.it.id, (L) => L.map((x) => (x.attachmentId === p.attachmentId ? Object.assign(x, { lecture: p.lecture }) : x))).catch(() => {}); reporter(moi, i); }
+      if (aLire) { const t = (p.choix || {}).type, lu = await T.lire(f, dit(t) && t !== '?' && SCAN[t] ? t : ''); if (e.n !== n) return; p.lecture = lu; if (!p.lecture.echec) FP.mailPieces.modifier(moi.it.id, (L) => L.map((x) => (x.attachmentId === p.attachmentId && !x.etat ? Object.assign(x, { lecture: p.lecture }) : x))).catch(() => {}); reporter(moi, i); }
     } catch (x) { e.erreur = 'Pièce jointe indisponible : ' + (x.message || x); }
     if (e.n !== n) return; e.lit = false; if (S !== moi) return; await verifierDoublon(moi, i); if (S !== moi) return; repeindre(i); S.P.forEach((q, j) => { if (j !== i && !q.etat && CONTRAT.includes(valeurs(j).type)) repeindre(j); }); pied();
   }
@@ -335,7 +335,7 @@
   const reporter = (moi, i) => { moi.maj = true; if (moi.it.pieces) moi.it.pieces[i] = Object.assign({}, moi.P[i]); };
   // Le choix est gardé avec le mail une demi-seconde après la dernière frappe (et tout de suite à la fermeture).
   function garderChoix(moi, i, tout) {
-    clearTimeout(moi.minuteries[i]); const p = moi.P[i], ecrire = () => { delete moi.minuteries[i]; reporter(moi, i); FP.mailPieces.modifier(moi.it.id, (L) => L.map((x) => (x.attachmentId === p.attachmentId ? Object.assign(x, { choix: p.choix }) : x))).catch(() => FP.notifyError('Ton choix n’a pas pu être gardé. Vérifie ta connexion.')); };
+    clearTimeout(moi.minuteries[i]); const p = moi.P[i], ecrire = () => { delete moi.minuteries[i]; reporter(moi, i); FP.mailPieces.modifier(moi.it.id, (L) => L.map((x) => (x.attachmentId === p.attachmentId && !x.etat ? Object.assign(x, { choix: p.choix }) : x))).catch(() => FP.notifyError('Ton choix n’a pas pu être gardé. Vérifie ta connexion.')); };
     if (tout) ecrire(); else moi.minuteries[i] = setTimeout(ecrire, 500);
   }
 
@@ -419,7 +419,7 @@
     if (SCAN[t] && e.file && l.relu !== t && C.filter(([k]) => dit((l.champs || {})[k])).length < Math.min(2, C.length)) {
       e.lit = true; peindre(i); pied(); const lu = await T.lire(e.file, t); if (e.n !== n) return;   // un choix plus récent a pris la main
       p.lecture = Object.assign({}, l, { champs: Object.assign({}, lu.champs, l.champs), immat: l.immat || lu.immat, inconnue: l.inconnue || lu.inconnue, relu: t }); e.lit = false; reporter(moi, i);
-      FP.mailPieces.modifier(moi.it.id, (L) => L.map((x) => (x.attachmentId === p.attachmentId ? Object.assign(x, { lecture: p.lecture }) : x))).catch(() => {});
+      FP.mailPieces.modifier(moi.it.id, (L) => L.map((x) => (x.attachmentId === p.attachmentId && !x.etat ? Object.assign(x, { lecture: p.lecture }) : x))).catch(() => {});
     }
     e.lit = false; await verifierDoublon(moi, i); if (S !== moi) return; peindre(i); freresAssurance(i); pied();
   }

@@ -154,7 +154,7 @@ test('pièce d\'identité : seul ce que la fenêtre montre est gardé, et plus r
   const M = mail('p4', [{ nom: 'piece.pdf' }, { nom: 'autre.pdf' }], { domaine: 'conddoc' });
   const ia = (t) => (t === 'detect' ? { type_document: 'carte_identite', confiance: 'eleve' } : { champs: [['nom', 'EXEMPLE'], ['prenom', 'Alex'], ['dateNaissance', '1980-02-03'], ['adresse', '1 rue Inventée'], ['numeroPiece', 'ZZ0000001'], ['dateExpirationTitre', '2030-01-01']].map(([champ, valeur_normalisee]) => ({ champ, valeur_normalisee })) });
   const base = await ouvrir(context, page, [M], { 'p4-pj0': 'SCAN', 'p4-pj1': CONTRAT_DE }, { ia }); await fenetre(page); await calme(page);
-  expect(ligne(base, 'AV-p4').pieces[0].lecture.champs).toEqual({ numeroPiece: 'ZZ0000001', dateExpirationTitre: '2030-01-01' });
+  await expect.poll(() => (ligne(base, 'AV-p4').pieces[0].lecture || {}).champs).toEqual({ numeroPiece: 'ZZ0000001', dateExpirationTitre: '2030-01-01' });
   await piece(page, 0).locator('.gpj-ignorer').click(); await expect(piece(page, 0)).toHaveClass(/fait/); await calme(page); const p = ligne(base, 'AV-p4').pieces[0]; expect([p.etat, p.lecture, p.choix]).toEqual(['ignore', undefined, undefined]);
   await page.reload(); await fenetre(page); await piece(page, 0).locator('.gpj-annuler').click(); await expect(piece(page, 0).locator('[data-k="numeroPiece"]')).toHaveValue('ZZ0000001');   // « Reprendre » relit
 });
@@ -184,7 +184,7 @@ test('deux contrats enregistrés coup sur coup : annuler l\'un ne touche pas à 
 });
 test('deux écrans sur le même mail : la pièce déjà rangée n\'est ni refaite, ni ignorée', async ({ page, context }) => {
   const M = mail('q4', [{ nom: 'a.pdf' }, { nom: 'b.pdf' }], { domaine: 'inconnu' }), F = { 'q4-pj0': FAC('GARAGE EXEMPLE', '100,00', '20,00', '120,00'), 'q4-pj1': CONTRAT_DE };
-  const base = await ouvrir(context, page, [M], F); await fenetre(page); const L = base.tables.gmail_a_verifier[0]; L.pieces = L.pieces.map((p, i) => (i ? p : { ...p, etat: 'fait', resultat: { texte: 'Factures', traces: [{ t: 'ligne', table: 'factures', id: 'ZZ' }] } }));
+  const base = await ouvrir(context, page, [M], F); await fenetre(page); const L = base.tables.gmail_a_verifier[0]; L.pieces = L.pieces.map((p, i) => (i ? p : { ...p, v: (p.v || 0) + 1, etat: 'fait', resultat: { texte: 'Factures', traces: [{ t: 'ligne', table: 'factures', id: 'ZZ' }] } }));
   await piece(page, 0).locator('.gpj-ignorer').click(); await expect(piece(page, 0)).toHaveClass(/fait/); await expect(piece(page, 0)).toContainText('Rangée : Factures'); await calme(page); expect(base.table('factures')).toHaveLength(0); expect(ligne(base, 'AV-q4').pieces[0]).toMatchObject({ etat: 'fait', resultat: { texte: 'Factures' } });
 });
 test('refus de la base : rien n\'est dit « rangé », et le nouvel essai enregistre vraiment', async ({ page, context }) => {
@@ -244,4 +244,11 @@ test('coupure passagère du réseau pendant la lecture : réessayée toute seule
   const M = mail('q16', [{ nom: 'photo.pdf' }], { domaine: 'inconnu' }); await ouvrir(context, page, [M], { 'q16-pj0': 'SCAN' }, { ia: (t) => (t === 'detect' ? { type_document: 'carte_identite', confiance: 'eleve' } : { champs: [{ champ: 'numeroPiece', valeur_normalisee: 'ZZ0000001' }] }) });
   await page.evaluate(() => { const f = FP.scanIA; let n = 0; FP.scanIA = async (...a) => { if (!n++) { FP._scanLastErr = 'TypeError: Failed to fetch'; return null; } return f(...a); }; }); await fenetre(page);
   await expect(piece(page, 0).locator('[data-k="numeroPiece"]')).toHaveValue('ZZ0000001'); await expect(piece(page, 0).locator('.gpj-relire')).toHaveCount(0);
+});
+test('un collègue termine une pièce pile entre la lecture et l\'écriture du mail : son travail n\'est pas effacé', async ({ page, context }) => {
+  const M = mail('q17', [{ nom: 'a.pdf' }, { nom: 'b.pdf' }], { domaine: 'inconnu' }), base = await ouvrir(context, page, [M], { 'q17-pj0': 'SCAN', 'q17-pj1': 'SCAN' }, { ia: () => null });
+  await page.exposeFunction('collegue', () => { const L = base.tables.gmail_a_verifier[0]; L.pieces = L.pieces.map((p, i) => (i ? p : { ...p, v: (p.v || 0) + 1, etat: 'fait', resultat: { texte: 'Factures' } })); });
+  await page.evaluate(() => { const f = FP.mailPieces.lire; let n = 0; FP.mailPieces.lire = async function (...a) { const r = await f.apply(this, a); if (!n++) await window.collegue(); return r; }; });
+  const r = await page.evaluate(() => FP.mailPieces.modifier('AV-q17', (L) => L.map((x) => (x.attachmentId === 'q17-pj1' ? { ...x, etat: 'fait', resultat: { texte: 'Contrats' } } : x)), true)); await calme(page);
+  expect(ligne(base, 'AV-q17').pieces.map((p) => [p.etat, p.resultat.texte])).toEqual([['fait', 'Factures'], ['fait', 'Contrats']]); expect([r.statut, ligne(base, 'AV-q17').statut]).toEqual(['applique', 'applique']);
 });
