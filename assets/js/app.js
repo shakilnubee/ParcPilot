@@ -4667,14 +4667,8 @@ FP.proprioPicker = function (input, opts) {
   } catch (e) { /* en cas de souci, l'input reste un champ texte normal */ }
 };
 
-// Masse en ORDRE DE MARCHE (champ G de la carte grise, en kg) : c'est elle qu'utilise la règle de stationnement de Paris (≤ 2 t), pas le
-// poids à vide G.1. Elle est rangée dans les réglages de la société (vehMasse). Reste ici la seule valeur de PXP qui n'y est pas encore.
-FP.MASSE_CG = {
-  'GP-232-WF': 1505,
-};
-FP.masseCG = (v) => { try { const m = FP._mapGetImmat(FP.MASSE_CG, v && v.immat); return Number.isFinite(m) ? m : null; } catch (e) { return null; } };
 
-// Accès TOLÉRANT au format de plaque pour les maps de RÉFÉRENCE keyées par immat (MASSE_CG…) :
+// Accès TOLÉRANT au format de plaque pour les maps de RÉFÉRENCE keyées par immat :
 // on tente la clé exacte puis un rapprochement NORMALISÉ (min/maj, tirets, espaces = pareil).
 FP._mapGetImmat = (map, immat) => { if (!map) return undefined; if (map[immat] != null) return map[immat]; const k = FP.normImmat(immat); if (!k) return undefined; for (const key in map) { if (FP.normImmat(key) === k) return map[key]; } return undefined; };
 
@@ -15660,20 +15654,8 @@ FP.coutParPeriode = function (opts) {
 // =====================================================================
 // === Leasing BPCE : forfait km contractuel + suivi de dépassement =====
 // =====================================================================
-// Les forfaits sont rangés par société (table lease_overrides, saisis dans Contrats). Restent ici six forfaits de PXP dont la date de
-// début et le prix du km en plus ne sont pas encore dans sa table : ils complètent ce qui est saisi, pour PXP seulement
-// (voir FP.leasingContrat). Ne rien ajouter ici : ce fichier est public.
-FP.LEASING_CONTRATS = {
-  'HE-739-WP': { kmContrat: 150000, dureeMois: 36, debut: '2025-07-25', kmSupp: 0.0888 }, // Toyota C-HR
-  'HJ-285-FL': { kmContrat: 60000,  dureeMois: 36, debut: '2026-02-18', kmSupp: 0.0990 }, // BMW X1
-  'HG-709-CH': { kmContrat: 60000,  dureeMois: 36, debut: '2025-10-15', kmSupp: 0.0814 }, // BYD Seal U Boost (62150450 : 8,14 x100)
-  'HF-749-VD': { kmContrat: 75000,  dureeMois: 36, debut: '2025-09-26', kmSupp: 0.0707 }, // Toyota Yaris Cross (62148102 : 7,07 x100)
-  'HF-477-XW': { kmContrat: 165000, dureeMois: 36, debut: '2025-10-01', kmSupp: 0.1157 }, // Hyundai Tucson
-  'HJ-804-VM': { kmContrat: 21000,  dureeMois: 36, debut: '2026-03-23', kmSupp: 0.0881 }, // Renault Trafic (62181976 : 8,81 x100)
-};
+// Les forfaits sont rangés par société (table lease_overrides, saisis dans Contrats). Jamais dans ce fichier : il est public.
 
-// Overrides éditables (localStorage) : l'utilisateur peut corriger/ajouter un
-// contrat sans toucher au code. Ils prennent le pas sur FP.LEASING_CONTRATS.
 // Forfaits leasing personnalisés : stockés dans les réglages PARTAGÉS (app_settings)
 // pour être visibles/identiques sur tous les PC. (Avant : localStorage local seulement.)
 // ⚠️ SOURCE DE VÉRITÉ des forfaits de leasing saisis dans l'app (depuis le 21/10/2026) : la TABLE `lease_overrides`
@@ -15977,18 +15959,16 @@ FP.notes = {
 };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => FP.notes.init());
 else FP.notes.init();
-// Contrat effectif d'un véhicule = défaut (Drive) fusionné avec l'override.
+// Contrat effectif d'un véhicule = forfait saisi dans Contrats.
 // Renvoie null si on n'a pas au moins un forfait km et une date de début.
 FP.leasingContrat = (immat) => {
   const key = (immat || '').trim().toUpperCase(); if (!key) return null;
-  // Base PXP en dur → uniquement pour PXP. Les autres sociétés n'utilisent que leurs overrides.
-  const base = FP.activeSociete() === 'PXP' ? (FP.LEASING_CONTRATS[key] || null) : null;
-  // Override lu TOLÉRANT au format de plaque (tiret/espace/casse) → un loyer saisi « ZV742QS » est bien
+  // Lu de façon TOLÉRANTE au format de plaque (tiret/espace/casse) → un loyer saisi « ZV742QS » est bien
   // retrouvé pour « ZV-742-QS » (sinon faux « loyer manquant » alors qu'il est saisi).
   const _ovObj = FP.leasingOverride ? FP.leasingOverride(immat) : (FP.getLeasingOverrides()[key] || {});
   const ov = (_ovObj && Object.keys(_ovObj).length) ? _ovObj : null;
-  if (!base && !ov) return null;
-  const merged = { dureeMois: 36, kmSupp: null, kmTolerance: null, ...(base || {}), ...(ov || {}) };
+  if (!ov) return null;
+  const merged = { dureeMois: 36, kmSupp: null, kmTolerance: null, ...ov };
   // ⚠️ REPLI DÉBUT = date de mise en circulation du véhicule (comportement prévu à l'origine) quand
   // aucune date de début n'est saisie sur le contrat — la date de début n'est presque jamais sur
   // l'offre PDF. Sans ce repli, un contrat pourtant renseigné (forfait km, loyer…) restait INVISIBLE.
@@ -17485,7 +17465,7 @@ FP.leasingEngagement = (c) => {
 // ⚠️ HELPER CANONIQUE — COÛT DE LEASING D'UN VÉHICULE, quelle que soit la provenance du contrat.
 // But : quand l'utilisateur ajoute un contrat (peu importe où), le coût se calcule TOUT SEUL dans le
 // TCO, sans double comptage. Deux stockages existent :
-//   1) contrat « km/forfait » (FP.leasingContrat : LEASING_CONTRATS PXP + overrides éditables) ;
+//   1) contrat « km/forfait » (FP.leasingContrat) ;
 //   2) contrat LLD saisi dans l'app (settings.localeaseContrats, table « Leasing (LLD) » des Contrats).
 // Règle anti-double-comptage : UN véhicule = UN SEUL contrat. Priorité au forfait S'IL PORTE UN LOYER
 // (offre/override), sinon on prend le contrat LLD retrouvé par la plaque. Si le forfait n'a pas de

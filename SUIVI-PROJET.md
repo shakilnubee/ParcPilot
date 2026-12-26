@@ -54,6 +54,11 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
+### 26/12/2026 — Société contaminée remise au propre, dernières valeurs de PXP sorties du code 🟢 (production, accord de Shakil)
+- **Société concernée** : réglages revenus à leur dernière version saine (22/12), 333 éléments copiés de PXP supprimés, 34 anciennes versions contaminées supprimées. Avant suppression, chaque élément actif a été comparé : tous étaient des copies exactes. PXP vérifiée identique avant et après.
+- **PXP** : 1 poids et 6 forfaits (date de début, prix du km en plus) recopiés du code vers ses réglages, uniquement dans des cases vides. Plus aucune donnée de véhicule n'est écrite dans le code du site, et `check-bugs` refuse désormais toute plaque, sans exception.
+- **Copies de sauvegarde** : schéma `archives` de la base, inaccessible depuis le site. À supprimer quand tout est confirmé.
+
 ### 26/12/2026 — Taxe CO₂ 2027 : barème officiel 🟢 (livré)
 - **Besoin** : au 1er janvier 2027, l'application aurait appliqué le barème CO₂ de 2026 « en estimation ».
 - **Fait** : barème 2027 (code des impositions sur les biens et services, art. L. 421-120), vérifié sur l'exemple de l'administration (100 g = 232 €). 2026 est inchangé. Pour 2028, sans barème publié, l'application reprend 2027 et le signale.

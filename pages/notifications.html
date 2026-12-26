@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261226b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261226c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226b">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261226b"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261226c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261226b">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261226c">
 <style>
   .notif { display: flex; gap: .8rem; align-items: flex-start; padding: .85rem 1rem; border-radius: 14px; border: 1px solid var(--fp-border); background: var(--fp-surface, #fff); text-decoration: none; transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease; box-shadow: 0 1px 2px rgba(15,30,61,.04); }
   .notif + .notif { margin-top: .55rem; }
@@ -224,11 +224,11 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261226b"></script>
-<script src="../assets/js/supabase-client.js?v=20261226b"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261226c"></script>
+<script src="../assets/js/supabase-client.js?v=20261226c"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261226b"></script>
-<script src="../assets/js/gmail-a-verifier.js?v=20261226b"></script>
+<script src="../assets/js/app.min.js?v=20261226c"></script>
+<script src="../assets/js/gmail-a-verifier.js?v=20261226c"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -653,7 +653,7 @@
       <p class="text-sm text-slate-500 mb-2" style="max-width:840px">Un seul document par catégorie est attendu. Ouvre chaque document, garde le bon et <b>supprime les autres</b>.</p>
       <div class="space-y-2" style="max-width:840px">${rows}</div></div>`;
   }
-  function vehMasseEff(v) { try { const s = (FP.settings.get().vehMasse || {})[v.id]; if (s != null && String(s).trim() !== '') return s; } catch (e) {} try { return FP.masseCG && FP.masseCG(v); } catch (e) {} return null; }
+  function vehMasseEff(v) { try { const s = (FP.settings.get().vehMasse || {})[v.id]; if (s != null && String(s).trim() !== '') return s; } catch (e) {} return null; }
   // ⚠️ MÊME source que la fiche véhicule (FP.leasingContrat : normalise la plaque en MAJUSCULES
   // + fusionne base PXP et overrides saisis). Avant, une recherche brute base[v.immat] ratait les
   // véhicules dont la plaque/clé différait → le forfait était réclamé à tort alors que la fiche l'affichait.
@@ -924,14 +924,10 @@
       // Lecture TOLÉRANTE au format de plaque (un loyer saisi « ZA123BC » est bien lu pour « ZA-123-BC »).
       const ov = (FP.leasingOverride ? FP.leasingOverride(v.immat) : (overrides[K] || {}));
       const lld = locByImmat[FP.normImmat(v.immat)] || null;
-      // ⚠️ SOURCE UNIQUE : inclure la BASE PXP en dur (FP.LEASING_CONTRATS), comme FP.leasingContrat
-      // (app.js) — sinon un véhicule de la base (forfait/durée déjà connus, affichés dans la fiche)
-      // était flagué à tort « manquant ». Base gardée PXP (les autres sociétés n'ont que leurs overrides).
-      const base = (FP.activeSociete() === 'PXP' && FP.LEASING_CONTRATS) ? (FP.LEASING_CONTRATS[K] || {}) : {};
       // Repli DÉBUT = mise en circulation du véhicule (même règle que FP.leasingContrat).
-      const debut = ov.debut || (lld && lld.debut) || base.debut || v.dateMiseEnCirculation || '';
-      const km = ov.kmContrat || (lld && lld.kmTotal) || base.kmContrat || null;
-      const duree = ov.dureeMois || (lld && lld.dureeMois) || base.dureeMois || null;
+      const debut = ov.debut || (lld && lld.debut) || v.dateMiseEnCirculation || '';
+      const km = ov.kmContrat || (lld && lld.kmTotal) || null;
+      const duree = ov.dureeMois || (lld && lld.dureeMois) || null;
       // ⚠️ SOURCE UNIQUE (rule 0-source) : le loyer se lit EXACTEMENT comme la FICHE véhicule
       // (vehicules.html) → d'abord FP.leasingCoutContrat (forfait/offre/avenants/LLD), PUIS repli
       // FP.leasingInfo(v).loyer. ⚠️ leasingCoutContrat renvoie null pour un contrat TERMINÉ (échéance
@@ -940,7 +936,7 @@
       let loyer = null;
       try { const _lc = FP.leasingCoutContrat ? FP.leasingCoutContrat(v.immat) : null; if (_lc && _lc.loyerMois != null) loyer = _lc.loyerMois; } catch (e) {}
       if (loyer == null) { try { const _lz = FP.leasingInfo ? FP.leasingInfo(v) : null; if (_lz && _lz.loyer != null) loyer = _lz.loyer; } catch (e) {} }
-      if (loyer == null) loyer = (ov.loyer > 0 ? ov.loyer : null) || (lld && lld.loyerTTC > 0 ? lld.loyerTTC : null) || (base.loyer > 0 ? base.loyer : null);
+      if (loyer == null) loyer = (ov.loyer > 0 ? ov.loyer : null) || (lld && lld.loyerTTC > 0 ? lld.loyerTTC : null);
       const pfx = 'complet:lease:' + v.id + ':';
       const miss = [];
       if (!debut && !ignHas(pfx + 'leaseDebut')) miss.push(CH[0]);
@@ -1235,8 +1231,6 @@
     else if (meta.kind === 'detenteur') wrap.innerHTML = `<select id="raf-input" class="field-input" style="width:100%"><option value="">— choisir —</option><option value="Siège">Siège</option><option value="Salarié">Salarié</option></select>`;
     else { const t = (meta.kind === 'date') ? 'date' : ((meta.kind === 'number' || meta.kind === 'masse') ? 'number' : 'text'); wrap.innerHTML = `<input id="raf-input" type="${t}" class="field-input" style="width:100%">`; }
     const inp = document.getElementById('raf-input');
-    // Masse : on PRÉ-REMPLIT l'estimation (masseCG d'après le modèle) → « Entrée » la confirme direct.
-    if (inp && meta.kind === 'masse') { try { const est = FP.masseCG && FP.masseCG(step.entity); if (est != null && est !== '') inp.value = est; } catch (e) {} }
     if (inp) { inp.focus(); try { inp.select(); } catch (e) {} inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); rafSaveNext(); } }); }
     if (window.lucide) try { lucide.createIcons(); } catch (e) {}
   }
