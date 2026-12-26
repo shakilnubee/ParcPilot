@@ -27,6 +27,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { T } from "../_shared/triage.mjs";
+import { R } from "../_shared/regles-mails.mjs";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -332,7 +333,7 @@ Deno.serve(async (req) => {
 
     for (const c of (conns || [])) {
       const soc = String(c.societe);
-      const res = { societe: soc, lus: 0, proposes: 0, ignores: 0, deja: 0, erreurs: 0 };
+      const res = { societe: soc, lus: 0, proposes: 0, ignores: 0, ecartes: 0, deja: 0, erreurs: 0 };
       // Suivi EN PAUSE pour cette société (suivi_actif === false) → on ne lit rien. NULL (boîte connectée
       // avant la config) = surveillée par défaut, comme aujourd'hui.
       if (c.suivi_actif === false) { (res as Record<string, unknown>).pause = true; parSociete.push(res); continue; }
@@ -418,6 +419,10 @@ Deno.serve(async (req) => {
           } catch (_) { return true; }
         };
 
+        // Règles « ne plus proposer » de CETTE société (table absente ou illisible = aucune règle : on propose, on n'écarte jamais à l'aveugle).
+        let regles: Array<Record<string, unknown>> = [];
+        try { const { data: rg } = await admin.from("gmail_regles").select("*").eq("societe", soc).eq("actif", true); regles = (rg || []) as Array<Record<string, unknown>>; } catch (_) { regles = []; }
+
         for (const id of uniq) {
           const dkey = T.cleIdempotence(id, null);
           // Claim idempotent : n'insère la clé que si neuve (sinon déjà traité). En BACKFILL, on RE-TRIE même
@@ -470,10 +475,17 @@ Deno.serve(async (req) => {
             }
           }
           const prop = T.buildProposal(parsed, decision, soc);
-          await admin.from("gmail_a_verifier").upsert(prop, { onConflict: "id", ignoreDuplicates: true });
+          // Mail que l'utilisateur ne veut plus voir : gardé avec son motif (« Mails écartés », restaurable), jamais proposé ni notifié.
+          const regle = R.trouver(regles, prop);
+          if (regle) {
+            prop.statut = "ecarte"; prop.motif_blocage = "Règle « " + String(regle.nom) + " »";
+            prop.payload = Object.assign({}, prop.payload, { regleId: regle.id });
+          }
+          // Une entrée déjà connue (retirée, traitée, écartée) n'est jamais recréée ni remise à vérifier.
+          const { data: ajoutee } = await admin.from("gmail_a_verifier").upsert(prop, { onConflict: "id", ignoreDuplicates: true }).select("id");
           // Backfill : un mail autrefois « ignoré » redevient une proposition → on aligne son claim.
           if (!isNew) { try { await admin.from("gmail_traites").update({ resultat: "propose", action: decision.action }).eq("dedup_key", dkey); } catch (_) { /* best-effort */ } }
-          res.proposes++;
+          if (!ajoutee || !ajoutee.length) res.deja++; else if (regle) res.ecartes++; else res.proposes++;
         }
         // Nouveaux mails « à vérifier » détectés → NOTIFICATION PUSH au(x) gestionnaire(s) de la société
         // (même mécanisme que l'EDL / le scan QR). Une seule notif par synchro et par société ; best-effort.

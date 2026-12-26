@@ -840,9 +840,9 @@ FP.amendeAnomaliesBanner = (a, bdOverride, opts) => {
 FP.anneeAmende = (a) => { if (!a) return ''; const y = a.annee; if (y != null && String(y).trim() !== '') return String(y).trim(); return String(a.date || '').slice(0, 4); };
 // ⚠️ HELPER CANONIQUE — coût d'EXPLOITATION d'un mois (AAAA-MM) : somme des factures TTC en
 // EXCLUANT leasing / sinistre / achat de véhicule / cession (investissement ou argent entrant,
-// pas une charge d'exploitation). À utiliser PARTOUT (dashboard, écran mural, rapport direction)
+// pas une charge d'exploitation) et assurance (la prime annuelle est déjà comptée par le contrat : FP.assuranceAnnuelle). À utiliser PARTOUT (dashboard, écran mural, rapport direction)
 // pour que « Coût du mois » affiche le même chiffre. `exclureType` réutilisable seul.
-FP.coutFactureExploit = (f) => { const t = String((f && f.type) || '').toLowerCase(); return t !== 'leasing' && t !== 'sinistre' && t !== 'achat' && t !== 'cession'; };
+FP.coutFactureExploit = (f) => { const t = String((f && f.type) || '').toLowerCase(); return !['leasing', 'sinistre', 'achat', 'cession', 'assurance'].includes(t); };
 // Détecteur PUR « facture anormale » — SOURCE UNIQUE de la règle « ce montant est-il anormal vs l'historique ? ».
 // Brique de la future Boîte Anomalies, aussi affichable en ligne sur une facture. L'appelant fournit les montants
 // COMPARABLES (même véhicule + même famille d'entretien). Base = MÉDIANE (robuste à un extrême, contrairement à
@@ -3390,6 +3390,7 @@ FP.DOC_TYPES = [
     { k: 'contrat-assurance',     ic: '📄', label: "Contrat d'assurance" },
     { k: 'avenant-assurance',     ic: '✏️', label: 'Avenant' },
     { k: 'avis-echeance-prime',   ic: '💶', label: "Avis d'échéance / prime" },
+    { k: 'facture-assurance',     ic: '🧾', label: "Facture d'assurance" },
     { k: 'resiliation-assurance', ic: '🚫', label: 'Résiliation' },
   ] },
   { f: 'leasing', ic: '📑', label: 'Leasing / Contrats', types: [
@@ -3405,6 +3406,7 @@ FP.DOC_TYPES = [
     { k: 'code-cession',       ic: '🔑', label: 'Certificat de cession' },
     { k: 'etat-des-lieux',     ic: '📋', label: 'État des lieux (EDL)', legacy: ['edl'] },
     { k: 'photo-vehicule',     ic: '📷', label: 'Photo du véhicule' },
+    { k: 'releve-km',          ic: '📏', label: 'Relevé kilométrique' },
   ] },
   { f: 'entretien', ic: '🔧', label: 'Entretien & réparation', types: [
     { k: 'facture-entretien', ic: '🧾', label: "Facture d'entretien / réparation", legacy: ['facture'] },
@@ -3416,6 +3418,10 @@ FP.DOC_TYPES = [
     { k: 'releve-carburant',  ic: '🧾', label: 'Relevé carte carburant' },
     { k: 'releve-peage',      ic: '🛣️', label: 'Relevé badge péage' },
     { k: 'facture-carburant', ic: '💶', label: 'Facture carburant / péage' },
+  ] },
+  { f: 'facture', ic: '🧾', label: 'Factures & notes de frais', types: [
+    { k: 'facture-autre', ic: '🧾', label: 'Autre facture' },
+    { k: 'note-frais',    ic: '🧾', label: 'Note de frais' },
   ] },
   { f: 'amende', ic: '🅿️', label: 'Amendes', types: [
     { k: 'avis-amende',           ic: '📨', label: 'Avis de contravention', legacy: ['avis_amende'] },
@@ -3448,6 +3454,56 @@ FP.DOC_TYPES = [
   ] },
 ];
 
+// ⚠️ SOURCE UNIQUE — AVANCEMENT D'UN MAIL « À VÉRIFIER », PIÈCE PAR PIÈCE. Un mail n'est « traité » que lorsque TOUTES ses
+// pièces le sont : enregistrées (etat 'fait') ou ignorées volontairement (etat 'ignore'). Toute page qui enregistre une pièce
+// reçue par mail passe par FP.mailPieces.marquer, jamais par un « statut : applique » écrit à la main.
+FP.mailPieces = {
+  // Image glissée dans une signature (Outlook les nomme « image001.png ») : ce n'est pas un document à traiter.
+  _decor: (p) => /^(?:image\d{3}|outlook-.*)\.(?:png|jpe?g|gif)$/i.test(String((p && p.filename) || '')),
+  utiles(pieces) { const L = (pieces || []).filter((p) => p && p.attachmentId), vraies = L.filter((p) => !this._decor(p)); return vraies.length ? vraies : L; },
+  aTraiter(pieces) { return this.utiles(pieces).filter((p) => !p.etat); },
+  // Relit le mail en base (un collègue a pu avancer), applique `fn` à ses pièces, écrit. Une modification à la fois : deux
+  // pièces rangées coup sur coup ne s'effacent pas l'une l'autre. `avecStatut` : recalcule « à vérifier » / « traité ».
+  async lire(avId) {
+    const r = await FP.deLaSociete(FP.supabase.from('gmail_a_verifier').select('id,pieces')).eq('id', avId); if (r.error || !r.data || !r.data[0]) throw r.error || new Error('mail introuvable');
+    return FP.persist.applyTo({ gmail_a_verifier: r.data }).gmail_a_verifier[0].pieces || [];
+  },
+  _suite: Promise.resolve(),
+  _perso: /permis|identite|sejour|medical/,
+  modifier(avId, fn, avecStatut) {
+    const fait = this._suite.then(async () => {
+      const pieces = fn((await this.lire(avId)).map((p) => Object.assign({}, p))), patch = { pieces };
+      if (avecStatut) {
+        const reste = this.aTraiter(pieces).length, moi = (FP.profile && FP.profile.id) || null;
+        Object.assign(patch, { statut: reste ? 'a_verifier' : avecStatut === 'enregistre' || pieces.some((p) => p.etat === 'fait') ? 'applique' : 'ignore', traite_le: reste ? null : new Date().toISOString() }, moi && !reste ? { traite_par: moi } : {});
+      }
+      // Une pièce rangée ou ignorée n'a plus besoin de ce qui y a été lu (identité, adresse, montants) : on ne le garde pas avec le mail.
+      pieces.forEach((p) => { if (!p.etat) return; if (p.etat === 'ignore' || this._perso.test([p.type, (p.choix || {}).type, (p.lecture || {}).type].join(' '))) delete p.choix; delete p.lecture; });
+      if (await FP.persist.update('gmail_a_verifier', avId, patch) === false) throw new Error('écriture refusée');
+      return { pieces, statut: patch.statut };
+    });
+    this._suite = fait.catch(() => {}); return fait;
+  },
+  // ids : attachmentId(s) enregistré(s). Renvoie le nombre de pièces restantes (null = échec, dit à l'écran).
+  // o.ecarter : pièces que ce parcours a écartées (relevé joint à la facture). Rien d'autre n'est attendu d'elles.
+  // o.clore : les pièces non cochées par l'utilisateur ne sont pas attendues (parcours « coche celles à traiter »).
+  async marquer(avId, ids, resultat, o) {
+    try {
+      const faits = [].concat(ids || []).filter(Boolean), le = new Date().toISOString();
+      const { pieces } = await this.modifier(avId, (L) => L.map((p) => faits.includes(p.attachmentId) ? Object.assign(p, { etat: 'fait', resultat: Object.assign({ le }, resultat) })
+        : o && !p.etat && (o.clore || (o.ecarter || []).includes(p.attachmentId)) ? Object.assign(p, { etat: 'ignore', resultat: { le, texte: o.clore ? 'Non sélectionnée' : 'Relevé, déjà compris dans la facture' } }) : p), 'enregistre');   // ce qui appelle « marquer » vient d'enregistrer quelque chose, même sans pièce (rendez-vous)
+      const reste = this.aTraiter(pieces);
+      if (reste.length && !(o && o.muet)) this._proposer(avId, reste);
+      return reste.length;
+    } catch (e) { FP.notifyError('Le document est enregistré, mais le mail n’a pas pu être mis à jour : retire-le de « À vérifier » à la main.'); return null; }
+  },
+  async _proposer(avId, reste) {
+    const n = reste.length;
+    if (await FP.confirm('C’est enregistré. Il reste ' + n + ' pièce' + (n > 1 ? 's' : '') + ' à traiter dans ce mail :\n' + reste.map((p) => '• ' + (p.filename || 'pièce jointe')).join('\n'), { title: 'Mail pas encore terminé', okText: n > 1 ? 'Traiter la suite' : 'La traiter', cancelText: 'Plus tard' }))
+      location.href = 'notifications.html?tab=averifier&mail=' + encodeURIComponent(avId) + '&pieces=1';
+  },
+};
+
 // Helpers de lecture du référentiel (résolution tolérante aux clés héritées). SOURCE UNIQUE.
 FP.docTypes = (function () {
   const byKey = new Map();      // clé canonique → { ...type, family, familyLabel, familyIc }
@@ -3478,6 +3534,7 @@ FP.docTypes = (function () {
     'contrat-assurance': { module: 'assurance', form: 'contrat' },
     'avenant-assurance': { module: 'assurance', form: 'avenant' },
     'avis-echeance-prime': { module: 'assurance', form: 'prime' },
+    'facture-assurance': { module: 'facture', form: 'assurance' },
     'resiliation-assurance': { module: 'assurance', form: 'resiliation' },
     // Leasing / contrats
     'contrat-leasing': { module: 'leasing', form: 'contrat' },
@@ -3491,6 +3548,7 @@ FP.docTypes = (function () {
     'code-cession': { module: 'vehicule-doc', form: 'document' },
     'etat-des-lieux': { module: 'edl', form: 'document' },
     'photo-vehicule': { module: 'vehicule-doc', form: 'document' },
+    'releve-km': { module: 'km', form: 'releve' },
     // Entretien & réparation
     'facture-entretien': { module: 'facture', form: 'scan' },
     'devis-entretien': { module: 'vehicule-doc', form: 'document' },
@@ -3500,6 +3558,9 @@ FP.docTypes = (function () {
     'releve-carburant': { module: 'facture', form: 'scan' },
     'releve-peage': { module: 'facture', form: 'scan' },
     'facture-carburant': { module: 'facture', form: 'scan' },
+    // Factures & notes de frais
+    'facture-autre': { module: 'facture', form: 'autre' },
+    'note-frais': { module: 'facture', form: 'note-frais' },
     // Amendes
     'avis-amende': { module: 'amende', form: 'scan' },
     'avis-majoration': { module: 'amende', form: 'scan' },
@@ -3521,7 +3582,8 @@ FP.docTypes = (function () {
     // Fiscalité
     'avis-tvs': { module: 'fiscalite', form: 'document' },
     'justificatif-fiscal': { module: 'fiscalite', form: 'document' },
-    // Autres → pas de parcours dédié
+    // Autres → rangé tel quel (fiche du véhicule s'il y en a un, sinon Factures → Documents)
+    'autre': { module: 'vehicule-doc', form: 'document' },
   };
   function dest(key) { const c = canon(key); return (c && DEST[c]) ? DEST[c] : null; }
   function label(key) { const r = get(key); return r ? r.label : ''; }
@@ -3703,6 +3765,7 @@ FP.FACTURE_CATEGORIES = [
   { key: 'carburant',            label: 'Carburant',               types: ['carburant'] },
   { key: 'peage',                label: 'Péage',                   types: ['peage', 'ulys'] },
   { key: 'leasing',              label: 'Leasing',                 types: ['leasing'] },
+  { key: 'assurance',            label: 'Assurance',               types: ['assurance'] },
   { key: 'sinistre',             label: 'Sinistre',                types: ['sinistre'] },
   { key: 'achat',                label: 'Achat',                   types: ['achat'] },
   { key: 'cession',              label: 'Cession',                 types: ['cession'] },
@@ -9437,10 +9500,12 @@ FP.assuranceApplyScan = (fields, veh) => {
     let list = Array.isArray(s.assureurs) ? s.assureurs.slice() : [];
     // Repli : matérialiser l'assureur historique unique s'il n'y a pas encore de liste.
     if (!list.length) { const c = s.assuranceContrat || {}; if (c.assureur || c.police) list.push({ id: 'a1', nom: c.assureur || '', police: c.police || '' }); }
-    // Retrouver l'assureur : par n° de police d'abord (le plus fiable), sinon par nom.
-    let a = null;
-    if (police) a = list.find((x) => x && norm(x.police) && norm(x.police) === norm(police));
-    if (!a && nom) a = list.find((x) => x && norm(x.nom) && norm(x.nom) === norm(nom));
+    // Contrat CHOISI par l'utilisateur (`fields.contratId` = identifiant, ou « nouveau ») : son choix l'emporte sur la lecture.
+    // Sinon, retrouver l'assureur : par n° de police d'abord (le plus fiable), puis par nom.
+    let a = null; const choisi = fields.contratId, neuf = choisi === 'nouveau';
+    if (choisi && !neuf) a = list.find((x) => x && x.id === choisi) || null;
+    if (!a && !neuf && police) a = list.find((x) => x && norm(x.police) && norm(x.police) === norm(police));
+    if (!a && !neuf && nom) a = list.find((x) => x && norm(x.nom) && norm(x.nom) === norm(nom));
     if (a) {
       if (nom && !String(a.nom || '').trim()) a.nom = nom;
       if (police && !String(a.police || '').trim()) a.police = police;
@@ -11354,7 +11419,7 @@ FP.docReview = {
     const alt = esc(opts.alt || 'Document');
     const fileName = (file && file.name) || 'document';
     const name = opts.showName === false ? '' : '<span class="fpdr-name">' + esc(fileName) + '</span>';
-    const barL = '<div class="fpdr-bar"><span class="fpdr-t">' + (opts.label || '📄 Document') + '</span>' + name;
+    const barL = '<div class="fpdr-bar"><span class="fpdr-t">' + esc(opts.label || '📄 Document') + '</span>' + name;
 
     // ───────── IMAGE (inchangé : zoom / rotation / ajuster) ─────────
     if (d.isImg) {
@@ -21277,6 +21342,12 @@ FP.persist = {
     const q = this._loadQ(), sansLigne = new Set(q.filter(it => it.failed && it.op === 'insert').map(it => this._ligne(it)));
     this._saveQ(q.filter(it => !it.failed && !sansLigne.has(this._ligne(it))));
   },
+  // Un AJOUT refusé dont l'écran a dit « pas enregistré » : on l'oublie, pour que le nouvel essai (même identifiant) reparte de zéro au
+  // lieu d'attendre derrière lui pour toujours.
+  oublierRefus(ids) {
+    const q = this._loadQ(), L = new Set(q.filter(it => it.failed && it.op === 'insert' && ids.includes((it.row || {}).id)).map(it => this._ligne(it)));
+    if (L.size) this._saveQ(q.filter(it => !L.has(this._ligne(it))));
+  },
   // ⚠️ DONNÉES FRAÎCHES ⇄ FILE : ré-applique à ce que la base vient d'envoyer les saisies pas encore confirmées. Sinon un
   // élément supprimé à l'instant « revient » jusqu'au rechargement suivant.
   applyTo(data, q) {
@@ -21835,26 +21906,28 @@ FP.respDepuisTexte = function (texte) {
   if (/responsabilite (est )?engagee|responsabilite (est )?retenue|vous etes (tenu(e)? )?responsable|etes responsable/.test(t)) return 'responsable';
   return '';
 };
-// Extrait la COUCHE TEXTE d'un PDF (reconstruite PAR POSITION, comme ulysPdfToText) → '' si PDF scanné
-// (pas de couche texte) ou pdf.js indisponible. Helper central réutilisé par FP.scanIA (toutes les pages).
-FP._pdfTextLayer = async function (file) {
+// Extrait la COUCHE TEXTE d'un PDF, page par page (reconstruite PAR POSITION, comme ulysPdfToText) → [] si PDF scanné
+// (pas de couche texte) ou pdf.js indisponible. Un même PDF peut réunir plusieurs documents (contrat + carte verte).
+FP._pdfPages = async function (file, maxPages) {
   try {
-    if (!file || !(FP.ocr && FP.ocr.loadScript)) return '';
+    if (!file || !(FP.ocr && FP.ocr.loadScript)) return [];
     await FP.ocr.loadScript(FP.ocr.PDFJS_CDN);
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = FP.ocr.PDFJS_WORKER;
     const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-    const MAXP = Math.min(pdf.numPages, 15); let out = '';
+    const MAXP = Math.min(pdf.numPages, maxPages || 15), pages = [];
     for (let p = 1; p <= MAXP; p++) {
-      const page = await pdf.getPage(p); const tc = await page.getTextContent();
+      const page = await pdf.getPage(p); const tc = await page.getTextContent(); let out = '';
       const items = tc.items.map(it => ({ s: it.str, x: it.transform[4], y: it.transform[5] })).filter(i => i.s && i.s.trim() !== '');
       items.sort((a, b) => Math.abs(b.y - a.y) > 2 ? b.y - a.y : a.x - b.x);
       let cy = null, line = [];
       items.forEach(it => { if (cy === null || Math.abs(it.y - cy) > 3) { if (line.length) out += line.join(' ') + '\n'; line = []; cy = it.y; } line.push(it.s); });
-      if (line.length) out += line.join(' ') + '\n'; out += '\n';
+      if (line.length) out += line.join(' ') + '\n';
+      pages.push(out);
     }
-    return out.trim();
-  } catch (e) { console.warn('[pdf text layer]', e); return ''; }
+    return pages.some(t => t.trim()) ? pages : [];
+  } catch (e) { console.warn('[pdf text layer]', e); return []; }
 };
+FP._pdfTextLayer = async (file) => (await FP._pdfPages(file)).join('\n').trim();   // le document entier ; réutilisé par FP.scanIA
 FP.scanIA = async function (file, docType, promptOverride, opts) {
   opts = opts || {};
   try {
@@ -23033,7 +23106,8 @@ FP.ocr = {
       const s = document.createElement('script');
       s.src = src; s.dataset.lazy = src;
       s.onload = () => { s.dataset.loaded = '1'; resolve(); };
-      s.onerror = () => reject(new Error('Échec du chargement de ' + src));
+      // retiré après un échec : le suivant réessaie, au lieu d'attendre sans fin un script qui ne viendra plus
+      s.onerror = () => { s.remove(); reject(new Error('Échec du chargement de ' + src)); };
       document.head.appendChild(s);
     });
   },

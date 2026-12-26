@@ -648,5 +648,25 @@ r = T.dossiersSinistres([{ id: 'F1@SOC-C' }], regl, 'SOC-B');
 check('S2. identifiant d\'une autre société → jamais sa référence', r[0].refAssureur === '', r);
 check('S3. réglages absents → liste sans erreur', T.dossiersSinistres([{ id: 'F9' }], null, 'SOC-A').length === 1 && T.dossiersSinistres(null, null, 'SOC-A').length === 0);
 
+// ---- Mails étrangers et faux sinistres (vidéos du 25/12/2026) ----
+const dom = (o) => T.classify({ id: 'e', from: 'service@assurance-exemple.de', hasPdf: true, pdfs: [{ filename: 'DOC-1.pdf', attachmentId: 'A' }], ...o }, ctx).domaine;
+for (const [l, o, attendu] of [
+  ['contrat allemand', { subject: 'Ihre Kfz-Versicherung', snippet: 'Anbei der Versicherungsschein und die Internationale Versicherungskarte.' }, 'assurance'],
+  ['contrat allemand qui cite « im Schadenfall »', { subject: 'Kfz-Versicherung ZZ-124-PJ', snippet: 'Versicherungsschein anbei. Im Schadenfall rufen Sie uns an.' }, 'assurance'],
+  ['contrat français qui dit « en cas de sinistre »', { subject: 'Votre contrat d\'assurance automobile', snippet: 'En cas de sinistre, contactez-nous. Garantie accident incluse.' }, 'assurance'],
+  ['anglais', { subject: 'Your motor insurance policy', snippet: 'In the event of an accident call us.' }, 'assurance'], ['espagnol', { subject: 'Póliza de seguro de automóvil', snippet: 'En caso de siniestro llame.' }, 'assurance'], ['italien', { subject: 'Polizza assicurazione auto', snippet: 'In caso di sinistro chiamare.' }, 'assurance'],
+  ['contrat + facture d\'assurance', { subject: 'Fwd: Assurance automobile', snippet: 'Voici le contrat et votre facture ci-jointe.', pdfs: [{ filename: 'SCAN-000101.pdf', attachmentId: 'A' }, { filename: 'SCAN-000102.pdf', attachmentId: 'B' }] }, 'assurance'],
+  ['vrai sinistre allemand', { subject: 'Schadenmeldung ZZ-124-PJ', snippet: 'Schadennummer 12345678' }, 'sinistre'], ['vrai sinistre malgré la formule', { subject: 'Votre sinistre du 3 décembre, véhicule ZM-862-PY', snippet: 'En cas de sinistre, conservez ce numéro. Expertise prévue.' }, 'sinistre'],
+  ['facture de garage allemande', { subject: 'Rechnung Inspektion Fahrzeug ZZ-124-PJ', snippet: 'Rechnungsnummer 2026-11', from: 'werkstatt@beispiel.de' }, 'facture'], ['permis allemand', { subject: 'Führerschein', snippet: 'Anbei mein Führerschein.' }, 'conddoc']]) check('E. ' + l + ' → ' + attendu, dom(o) === attendu, dom(o));
+// Formules courantes d'un VRAI sinistre : jamais neutralisées, jamais écartées (relecture du 26/12/2026).
+for (const o of [{ subject: 'Déclaration de sinistre véhicule ZZ-124-PJ' }, { subject: 'Déclaration de sinistre', snippet: 'concernant la voiture de Paul' }, { subject: 'ZZ-124-PJ', snippet: 'Je souhaite déclarer un accident survenu ce matin' }, { subject: 'Relevé de sinistre ZZ-124-PJ' }, { subject: 'Déclaration sinistre', snippet: 'Suite à votre déclaration de sinistre du 3 décembre, voiture de Paul' }])
+  check('E. vrai sinistre : ' + o.subject + ' / ' + (o.snippet || ''), dom(o) === 'sinistre', dom(o));
+for (const [n, sujet] of [['Conditions générales de vente.pdf', 'Votre facture ZZ-124-PJ'], ['Doc.pdf', 'Facture et avenant ZZ-124-PJ']]) { const d = dom({ subject: sujet, from: 'garage@exemple.fr', pdfs: [{ filename: 'Facture_12345.pdf', attachmentId: 'A' }, { filename: n, attachmentId: 'B' }] }); check('E. facture de garage avec « ' + n + ' » → facture', d === 'facture', d); }
+const F1 = [{ immat: 'ZZ-124-PJ' }];
+check('E. plaque avec tirets longs, ou collée à un mot', ['Facture ZZ\u2011124\u2011PJ', 'ZZ\u2013124\u2013PJ', 'FactureZZ124PJ.pdf'].every((t) => T.plaquesTrouvees(t, F1)[0] === 'ZZ124PJ') && !T.plaquesTrouvees('9ZZ124PJ ZZ124PJ7', F1).length);
+const Z = [{ immat: 'ZK 4021' }, { immat: 'ZZ-AB 123' }];
+check('E. numéro de fichier jamais pris pour une plaque', T.plaquesTrouvees('Scan_ZK4021887.pdf 11ZZAB1234', Z).length === 0);
+check('E. plaque étrangère écrite de toutes les façons', ['zz ab 123', 'ZZ-AB-123', 'Doc_ZZAB123_v2.pdf'].every((t) => T.plaquesTrouvees(t, Z)[0] === 'ZZAB123'));
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);
