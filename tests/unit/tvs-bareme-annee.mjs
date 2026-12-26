@@ -37,20 +37,20 @@ test('taxe polluants 2026 INCHANGÉE', () => {
   assert.strictEqual(FP.tvsPolluant('essence', null), 130);   // année inconnue → flotte récente
 });
 
-test('2026 confirmé ; 2027 : polluants OFFICIELS, barème CO₂ encore estimé (par composante)', () => {
-  const b26 = FP.tvsBareme(2026);
-  assert.strictEqual(b26.aConfirmer, false);
-  assert.strictEqual(b26.annee, 2026);
-  // Vue combinée 2027 : « à confirmer » globalement (car CO₂ estimé), mais DÉTAIL par composante.
-  const b27 = FP.tvsBareme(2027);
-  assert.strictEqual(b27.aConfirmer, true);           // au moins une composante estimée
-  assert.strictEqual(b27.co2AConfirmer, true);        // barème CO₂ 2027 non publié → estimation
-  assert.strictEqual(b27.co2BaremeAnnee, 2026);       // CO₂ estimé sur 2026
-  assert.strictEqual(b27.polluantAConfirmer, false);  // taxe polluants 2027 OFFICIELLE
-  // Barème CO₂ 2027 : AUCUNE valeur inventée → null, estimation sur 2026 (jamais 0, jamais inventé).
-  assert.strictEqual(FP.TVS_BAREMES[2027].co2, null);
-  assert.strictEqual(FP.tvsCo2Bareme(2027).aConfirmer, true);
-  assert.strictEqual(FP.tvsCo2(100, 2027), 213);
+test('2026 et 2027 confirmés, les deux taxes', () => {
+  for (const an of [2026, 2027]) { const b = FP.tvsBareme(an); assert.strictEqual(b.annee, an); assert.strictEqual(b.aConfirmer, false); assert.strictEqual(b.co2BaremeAnnee, an); }
+});
+
+test('taxe CO₂ 2027 (CIBS, art. L. 421-120) : exemple officiel de l\'administration et bornes de chaque tranche', () => {
+  assert.strictEqual(FP.tvsCo2(100, 2027), 232);                 // BOFiP, BOI-AIS-MOB-10-30-20 § 230
+  assert.strictEqual(FP.tvsCo2(130, 2027), 932); assert.strictEqual(FP.tvsCo2(150, 2027), 2032);
+  const bornes = { 0: 0, 1: 1, 40: 40, 48: 56, 80: 152, 120: 432, 140: 1432, 160: 2632, 161: 2697, 200: 5232 };
+  Object.entries(bornes).forEach(([g, e]) => assert.strictEqual(FP.tvsCo2(Number(g), 2027), e, g + ' g'));
+  for (let g = 1; g <= 260; g++) assert.ok(FP.tvsCo2(g, 2027) >= FP.tvsCo2(g, 2026), g + ' g : 2027 ne baisse jamais');
+});
+
+test('année sans barème publié (2028) : dernier barème connu, et on le dit', () => {
+  const b = FP.tvsCo2Bareme(2028); assert.strictEqual(b.aConfirmer, true); assert.strictEqual(b.baremeAnnee, 2027); assert.strictEqual(FP.tvsCo2(100, 2028), 232);
 });
 
 test('taxe polluants 2027 OFFICIELLE (service-public) : 160 € / 800 €', () => {
