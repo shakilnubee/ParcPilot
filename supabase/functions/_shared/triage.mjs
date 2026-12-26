@@ -104,6 +104,10 @@ T.RE_SINISTRE_FORT = ou(/(sinistre|prise en charge|\bpec\b|expertise|\bexpert\b|
 // proposé (voir actionTheme et la fin de T.classify), sinon personne ne le verrait.
 T.RE_SINISTRE_HYPOTHESE = new RegExp([/en cas d[e'’] ?(?:un |votre |tout )?(?:sinistres?|accidents?)/, /garanties? (?:sinistres?|accidents?)/, /relev[eé] d['’ ]?informations?(?: sinistres?)?/, /(?:im|bei|f[uü]r den) (?:einem |einen )?(?:schaden(?:s?fall)?|unfall)/,
   /in (?:the )?(?:event|case) of (?:an? |any )?(?:accident|claim|loss|damage)/, /en caso de (?:siniestro|accidente)/, /in caso di (?:sinistro|incidente)/].map((x) => x.source).join('|'), 'gi');
+// Quelqu'un DÉCLARE un accident, parfois depuis son adresse personnelle et sans citer de voiture : toujours proposé. Sauf accident du
+// travail, de santé, d'habitation, ou simple article qui en parle.
+T.RE_ACCIDENT_DECLARE = /constat amiable|(?:je|j['’ ]|nous|on)[^.!?\n]{0,25}(?:d[eé]clar|signal|inform)[^.!?\n]{0,40}(?:accident|sinistre|accrochage|collision)|(?:j['’ ]ai|on a|nous avons|je viens d['’ ]|a|avoir) (?:eu|subi) (?:un|une) (?:petit |l[eé]ger |gros )?(?:accident|accrochage|collision|carambolage)|on m['’ ]est rentr[eé] dedans|d[eé]claration d['’ e] ?(?:accident|sinistre)/i;
+T.RE_ACCIDENT_AUTRE = /accident (?:du|de|au) travail|\bAT\b|arr[eê]t maladie|habitation|logement|appartement|d[eé]g[aâ]ts? des eaux|incendie|cambriol|\bski\b|scolaire|domestique|t[eé]l[eé]phone|ordinateur|colis/i;
 // Référence de dossier type assureur (ex. « N°AGH 10000001 », « dossier 2026-00123 ») — 6 chiffres ou plus.
 T.RE_REF_DOSSIER = /\b(?:n[°o]\s*)?([A-Z]{2,4}\s?\d{6,}|\d{4}[-\/]?\d{4,})\b/i;
 // Mails CLAIREMENT hors flotte (bâtiment, commission de sécurité, informatique) : écartés si aucun
@@ -112,12 +116,12 @@ T.RE_BATIMENT_IT = /(commission de s[eé]curit[eé]|[eé]tablissement recevant d
 // Termes SPÉCIFIQUES à l'automobile : un seul suffit comme indice fiable (contrairement aux mots génériques).
 T.RE_FLOTTE_SPEC = ou(/(contravention|\bantai\b|forfait post-stationnement|\bfps\b|exc[eè]s de vitesse|carte grise|certificat d'immatriculation|immatricul|carte verte|\bconstat\b|t[eé]l[eé]p[eé]age|\bulys\b|crit'?\s?air|num[eé]ro de police|\bleasing\b|\blld\b|\bloa\b|contr[oô]le technique|proc[eè]s-verbal|pneumatique|\bpneus?\b|carrosserie|pare-brise|bris de glace|\bvidange\b|\bVIN\b)/,
   /\bkfz\b|kennzeichen|zulassungsbescheinigung|fahrzeugschein|hauptuntersuchung|f[uü]hrerschein/,
-  /number plate|vehicle registration|\bmatr[ií]cula\b|\btarga\b/,
+  /number plate|vehicle registration|(?:matr[ií]cula|targa)\s*(?:del? (?:veh[ií]culo|coche|veicolo))?\s*[:.]?\s*(?=[A-Z0-9 -]{0,9}\d)[A-Z0-9]{1,4}[ -]?[A-Z0-9]{2,4}/,
   /assurance (?:auto\b|automobile)|(?:car|motor|vehicle|fleet) insurance|seguro (?:de(?:l)? )?(?:autom[oó]vil|coche|veh[ií]culo)|assicurazione auto/);
 // Contexte automobile (plus large que les mots génériques « facture/maintenance ») : compte comme un
 // indice additionnel → un vrai mail de garage pour « votre véhicule » (sans plaque) reste retenu.
 T.RE_AUTO_CONTEXT = ou(/(v[eé]hicule|voiture|automobile|\bauto\b|\bflotte\b|conducteur|chauffeur|motorisation|berline|utilitaire|\bSUV\b|concession|\bgarage\b)/,
-  /fahrzeug|\bvehicles?\b|veh[ií]culo|veicolo/);
+  /(?<!zustell|liefer)fahrzeug|(?<!delivery )\bvehicles?\b|veh[ií]culo|veicolo/);
 // Fournisseur/produit CARBURANT · PÉAGE · RECHARGE (flotte sans plaque : DKV, carte carburant, télépéage,
 // borne de recharge…). Indice flotte FORT. Le NOM du fournisseur seul ne suffit pas — on exige un terme de
 // carburant/péage/recharge (ex. « TotalEnergies » n'est PAS ici ; « carte carburant »/« DKV »/« Ulys » oui).
@@ -172,7 +176,7 @@ T.plaquesTrouvees = (texte, vehicules) => {
   (vehicules || []).forEach((v) => {
     const p = T.normImmat(v && (v.immat || v.plaque));
     const fr = /^[A-Z]{2}\d{3}[A-Z]{2}$/.test(p), corps = p.split('').join('[\\s.·/_\\u2010-\\u2015\\u2212-]{0,3}');
-    if (p && p.length >= 5 && new RegExp(fr ? '(?:(?<!\\d)|(?<=20\\d{6}))' + corps + '(?=\\D|$|\\d{2}(?!\\d)|20\\d{6})' : '(?<![A-Z0-9])' + corps + '(?![A-Z0-9])').test(hay)) res.push(p);
+    if (p && p.length >= 5 && new RegExp(fr ? '(?:(?<!\\d)|(?<=20\\d{6})|(?<=(?<!\\d)[0-3]\\d[01]\\d20\\d{2}))' + corps + '(?=\\D|$|\\d{2}(?!\\d)|\\d\\.[A-Z]{3,4}(?![A-Z0-9])|20\\d{6}|[0-3]\\d[01]\\d20\\d{2}(?!\\d))' : '(?:(?<![A-Z0-9])|(?<=(?:FACTURE|RECHNUNG|INVOICE|FATTURA|FACTURA|SCAN|CONTRAT|VERTRAG)))' + corps + '(?![A-Z0-9])').test(hay)) res.push(p);
   });
   return res.filter((p, i, a) => a.indexOf(p) === i);
 };
@@ -313,7 +317,7 @@ T.classify = (msg, ctx) => {
   // On inclut le NOM DES PIÈCES JOINTES dans le texte analysé : un mail court (« Voici votre facture »)
   // peut ne porter l'indice (plaque, « facture », n° de facture) que dans le nom du PDF.
   const noms = (msg.pdfs || []).map((p) => String(p.filename || '')).join('  ');
-  const texte = [sujet, msg.snippet || '', msg.bodyText || '', msg.from || '', noms].join('  ');
+  const texte = [sujet, msg.snippet || '', msg.bodyText || '', msg.from || '', noms, noms.replace(/[_.]+/g, ' ')].join('  ');   // « constat_amiable.pdf » : \b ne voit pas le mot derrière un tiret bas
   const hasPdf = !!(msg.hasPdf || (msg.pdfs && msg.pdfs.length));
   // Chaque pièce porte son TYPE suggéré (devis / prise en charge / facture / constat…) — lu pièce par pièce.
   const pieces = (msg.pdfs || []).map((p) => {
@@ -465,6 +469,9 @@ T.classify = (msg, ctx) => {
         motif: 'Télécom / internet / mobile (fibre, box, opérateur) — hors flotte' });
     }
     // Pas de lien flotte établi ET pas de libellé de revue → écarté (règle GÉNÉRALE, pas une liste de mots).
+    if (!force && !lienFlotte && T.RE_ACCIDENT_DECLARE.test(texte) && !T.RE_ACCIDENT_AUTRE.test(texte)) {
+      return out({ domaine: 'inconnu', action: 'a_verifier', confidence: 'faible', besoinIA: true, bloque: true, motif: 'Le mail déclare un accident \u2014 nature à préciser' });
+    }
     if (!force && !lienFlotte) {
       return out({ domaine: 'inconnu', action: 'ignore', confidence: 'faible', besoinIA: false,
         motif: 'Pas de lien flotte fiable (mot générique / expéditeur interne seul) — écarté' });
@@ -670,7 +677,7 @@ T.besoinLecturePdf = (msg, decision) => {
   // Si une plaque a DÉJÀ été trouvée dans le texte, le tri ne l'aurait pas « ignoré » → pas ce cas.
   const sujet = String(msg.subject || '');
   const noms = (msg.pdfs || []).map((p) => String(p.filename || '')).join('  ');
-  const texte = [sujet, msg.snippet || '', msg.bodyText || '', msg.from || '', noms].join('  ');
+  const texte = [sujet, msg.snippet || '', msg.bodyText || '', msg.from || '', noms, noms.replace(/[_.]+/g, ' ')].join('  ');   // « constat_amiable.pdf » : \b ne voit pas le mot derrière un tiret bas
   // Clairement hors flotte → NE PAS dépenser l'IA (mêmes exclusions dures que le tri).
   if (T.RE_HORSFLOTTE.test(texte) && !T.RE_FLOTTE_SPEC.test(texte)) return false;
   if (T.RE_BATIMENT_IT.test(texte) && !T.RE_FLOTTE_SPEC.test(texte)) return false;

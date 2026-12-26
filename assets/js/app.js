@@ -9539,7 +9539,9 @@ FP.assuranceApplyScan = (fields, veh) => {
         // Fusion NON DESTRUCTIVE (anti-perte) : on ne REMPLACE une date/police que si la lecture en a une ;
         // sinon on CONSERVE la valeur déjà saisie (un scan partiel n'efface plus une échéance renseignée).
         const prev = s.assuranceEcheance[immat] || {};
-        s.assuranceEcheance[immat] = { debut: deb || prev.debut || '', fin: fin || prev.fin || '', police: police || prev.police || '' };
+        // Nouveau début après l'ancienne fin : cette fin est celle de la période précédente, elle ne vaut plus.
+        const finGardee = deb && prev.fin && deb > prev.fin ? '' : prev.fin;
+        s.assuranceEcheance[immat] = { debut: deb || prev.debut || '', fin: fin || finGardee || '', police: police || prev.police || '' };
       }
     }
     FP.settings.save(s);

@@ -68,7 +68,7 @@
     const lu = l.immat || (duMail && duMail.immat) || '';
     r.immat = c.immat !== undefined ? c.immat : lu; r.vehChoisi = c.immat !== undefined; r.vehDuMail = !r.vehChoisi && !!duMail;
     r.creer = r.immat === 'creer' && r.type === 'carte-grise' ? l.inconnue || lus.immat || '' : ''; r.veh = r.immat && r.immat !== 'creer' ? FP.vehByImmat(r.immat) : null;
-    r.cond = c.cond || ''; r.dossier = c.dossier || ''; r.presta = c.presta || '';
+    r.cond = c.cond || ''; r.condTexte = r.cond ? '' : String(c.condTexte || ''); r.dossier = c.dossier || ''; r.presta = c.presta || '';
     r.carteVerte = c.carteVerte !== undefined ? c.carteVerte : (l.sections || []).some((s) => s.type === 'attestation-assurance') && r.type !== 'attestation-assurance';
     r.champs = {}; T.champs(r.type).forEach(([k, , g]) => { const v = c.champs && c.champs[k] !== undefined ? c.champs[k] : dit(lus[k]) ? lus[k] : ''; r.champs[k] = g === 'date' && v && !/^\d{4}-\d{2}-\d{2}$/.test(v) ? FP.dateLue(v) : v; });   // « 12/2026 » n'est pas une date : la case reste à remplir
     r.doute = !!l.doute && !['montantHT', 'montantTVA', 'montantTTC'].some((k) => c.champs && c.champs[k] !== undefined); r.avoir = !!l.avoir;
@@ -79,7 +79,7 @@
       const frere = r.type === 'facture-assurance' && (freres || []).findIndex((x) => x !== p && ['contrat-assurance', 'avenant-assurance', 'avis-echeance-prime'].includes(dit((x.choix || {}).type) ? x.choix.type : FP.docTypes.canon((x.lecture || {}).type)) && x.etat !== 'ignore' && (x.choix || {}).contrat !== '' && !(x.etat === 'fait' && !(x.resultat || {}).contratId));
       // Rien ne porte ce numéro : le contrat actuel du véhicule ou celui du même assureur, plutôt qu'un deuxième contrat du même nom.
       const nom = FP.norm(r.champs.assureur || ''), pareilNom = (a) => a && a.id && (!nom || FP.norm(a.nom || '') === nom) && (!n || !normPolice(a.police)), L = FP.assureursListe().filter((a) => nom && pareilNom(a)), lien = r.veh && Object.entries(FP.settings.get().assureurVeh || {}).find(([k]) => FP.immatEq(k, r.veh.immat)), duVeh = lien && FP.assureursListe().find((a) => a.id === lien[1]);   // rattaché pour de vrai, pas l'assureur par défaut
-      const parVeh = pareilNom(duVeh) ? duVeh : null, connu = deja || parVeh || (L.length === 1 ? L[0] : null); r.contratNote = deja ? 'Même numéro de contrat' : parVeh ? 'Contrat actuel du véhicule' : connu ? 'Même assureur, à vérifier' : '';
+      const parVeh = pareilNom(duVeh) ? duVeh : null, connu = deja || parVeh || (L.length === 1 ? L[0] : null); r.contratNote = deja ? 'Même numéro de contrat' : parVeh ? 'Contrat actuel du véhicule' : connu ? 'Même assureur, à vérifier' : ''; r.contratSuppose = c.contrat === undefined && !!connu && !deja && !parVeh;
       r.contrat = c.contrat !== undefined ? c.contrat : deja ? deja.id : r.type === 'facture-assurance' ? (frere >= 0 ? 'piece:' + frere : connu ? connu.id : '') : connu ? connu.id : n || nom ? 'nouveau' : ''; r.sansContrat = c.contrat === '' && r.type !== 'facture-assurance';
     }
     return r;
@@ -87,6 +87,7 @@
   // Ce qui empêche de ranger la pièce, en clair ('' = tout est prêt).
   T.manque = (r) => {
     if (!r.type) return 'Choisis le type de document.';
+    if (r.condTexte && AVEC_CONDUCTEUR.includes(r.type)) return 'Conducteur « ' + r.condTexte + ' » : choisis-le dans la liste, ou crée-le.';   // jamais enregistré sous un autre nom que celui affiché
     if (VEHICULE_REQUIS.includes(r.type) && !r.veh && !r.creer) return 'Choisis le véhicule.';
     if (CONDUCTEUR.includes(r.type) && !r.cond) return 'Choisis le conducteur.';
     const nb = (k) => dit(r.champs[k]) && montant(r.champs[k]) != null;   // « à voir » n'est pas un montant
@@ -102,7 +103,7 @@
     const [h, t, n] = ['montantHT', 'montantTVA', 'montantTTC'].map((k) => (dit(r.champs[k]) ? montant(r.champs[k]) : null)); if (!TYPE_FACTURE[r.type]) return '';
     const calcul = h == null || n == null ? '' : t == null ? (Math.abs(h) > Math.abs(n) + .02 ? 'Le HT est plus grand que le TTC. Vérifie les montants sur le document.' : '') : Math.abs(h + t - n) > .021 ? 'HT + TVA ne font pas le TTC : ' + FP.euroPrecis(h) + ' + ' + FP.euroPrecis(t) + ' = ' + FP.euroPrecis(h + t) + ', et non ' + FP.euroPrecis(n) + '. Vérifie les montants sur le document.' : '';
     if (calcul) return calcul;
-    if (r.doute) return 'Montants à vérifier sur le document : ' + (dit(r.champs.montantTTC) ? 'le TTC lu n’est pas certain (acompte, ancien solde ou total partiel).' : 'le TTC n’a pas été trouvé avec certitude.');
+    if (r.doute) return 'Montants à vérifier sur le document : ' + (dit(r.champs.montantTTC) ? 'le TTC lu n’est pas certain (acompte, avoir, ancien solde ou plusieurs totaux).' : 'le TTC n’a pas été trouvé avec certitude.');
     const recu = Date.parse((it && (it.recu_le || it.cree_le)) || ''), le = Date.parse(r.champs.date || ''), J = (le - recu) / 864e5;
     if (J > 31 || J < -400) return 'La date de la facture (' + FP.date(r.champs.date) + ') est loin de celle du mail. Vérifie-la sur le document.';
     return '';
@@ -127,22 +128,26 @@
   // Assureur ou fournisseur DÉJÀ connu de la société, écrit en toutes lettres dans l'EN-TÊTE du document (le nom le plus long l'emporte).
   // Jamais dans les lignes de montants : « Total TTC » n'est pas une facture de « Total ».
   T.nomConnu = (texte, type) => {
-    const plat = (s) => ' ' + String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ', lignes = String(texte || '').split('\n').filter((l) => l.trim());
-    // Le fournisseur se nomme au-dessus du titre « Facture » ; plus bas, on trouve le véhicule (« Renault Clio ») et le client.
-    const titre = lignes.findIndex((l) => /^\W*(?:facture|avoir|rechnung|gutschrift|invoice|credit note|factura|fattura)\b/i.test(l)), t = plat(lignes.slice(0, titre > 0 ? Math.min(titre, 12) : 12).filter((l) => !/\b(?:total|ttc|ht|tva|montant|summe|betrag|amount|v[eé]hicule|marque|mod[eè]le|immatriculation|client|factur[eé]e? [aà]|livr[eé]e? [aà]|destinataire|fahrzeug|kunde|kennzeichen|vehicle|customer|bill to|cliente|veh[ií]culo|veicolo|targa)\b/i.test(l)).join(' \n '));
+    const plat = (x) => ' ' + String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ', lignes = String(texte || '').split('\n').map(plat).filter((l) => l.trim());
+    const sansForme = (x) => plat(x).replace(/^ (?:(?:sarl|sas|sasu|sa|eurl|ets|etablissements?|societe|ste|groupe|garage|assurances?|compagnie|cie) )+(?=\S)/, ' ');
+    // Le fournisseur se nomme au-dessus du titre « Facture », en DÉBUT de ligne. Plus bas, on trouve le véhicule (« Renault Clio ») et le
+    // client ; ailleurs dans la ligne, un partenaire (« Agréé X »), une rue ou une référence.
+    const AUTRE = /\b(?:total|ttc|ht|tva|montant|summe|betrag|amount|vehicule|marque|modele|immatriculation|client|facturee? a|livree? a|destinataire|fahrzeug|kunde|kennzeichen|vehicle|customer|bill to|cliente|vehiculo|veicolo|targa|agreee?s?|distribut\w*|partenaires?|reseau|membre|ref|reference|dossier|ancien\w*|reprise|rue|avenue|boulevard|chemin|route|place)\b/;
+    const titre = lignes.findIndex((l) => /^ (?:facture|avoir|rechnung|gutschrift|invoice|credit note|factura|fattura)\b/.test(l)), tete = lignes.slice(0, titre > 0 ? Math.min(titre, 12) : 12).filter((l) => !AUTRE.test(l)).map(sansForme);
     const noms = CONTRAT.includes(type) ? FP.assureursListe().map((a) => a.nom) : factures().map((f) => f.fournisseur);
     const marques = new Set(CONTRAT.includes(type) ? [] : vehs().map((v) => plat(v.marque)));   // « Renault » : le fournisseur, ou la voiture réparée ? L'IA lira.
-    return [...new Set(noms)].filter((n) => plat(n).length > 4 && !marques.has(plat(n)) && t.includes(plat(n))).sort((a, b) => b.length - a.length)[0] || '';
+    return [...new Set(noms)].filter((n) => plat(n).length > 4 && !marques.has(plat(n)) && tete.some((l) => l.startsWith(sansForme(n)))).sort((a, b) => b.length - a.length)[0] || '';
   };
   // ---- Lecture : le texte du PDF d'abord (sans IA) ; l'IA seulement pour un scan, une photo, un doute ou un champ essentiel absent ----
   // Coupure passagère du réseau : un second essai, tout seul. Un refus (plafond atteint, document illisible) n'est pas réessayé.
   const insister = async (fn) => { const r = await fn(); if (!r.echec || !/fetch|network|load failed|timeout/i.test(FP._scanLastErr || '')) return r; await new Promise((f) => setTimeout(f, 1500)); return fn(); };
   T.lire = async (file, type) => {
     const pdf = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name), pages = pdf ? await FP._pdfPages(file) : [], L = FP.lireTexte(pages, { vehicules: vehs() });
+    L.type = L.type ? FP.docTypes.canon(L.type) : '';   // « facture » tout court se lit comme les autres factures
     const r = { type: type || L.type, confiance: L.confiance, sections: L.sections, langue: L.langue, pages: pages.length, immat: L.plaques[0] || '', autres: L.plaques.slice(1), inconnue: L.inconnue, vin: L.vin, doute: L.doute, avoir: L.avoir, champs: L.champs, le: new Date().toISOString() };
     const qui = CONTRAT.includes(r.type) && r.type !== 'facture-assurance' ? 'assureur' : 'fournisseur', nom = SCAN[r.type] && T.nomConnu(pages[0], r.type); if (nom) r.champs[qui] = nom;
     const utiles = (t) => new Set([...T.champs(t).map(([k]) => k), 'immat', 'vin', 'assureur', 'fournisseur', 'numeroPolice']);
-    const incomplet = L.doute ? true : TYPE_FACTURE[r.type] ? r.champs.montantTTC == null || !r.champs.fournisseur : CONTRAT.includes(r.type) ? !r.champs.assureur : !!SCAN[r.type];
+    const incomplet = L.doute ? true : TYPE_FACTURE[r.type] ? r.champs.montantTTC == null || !r.champs.fournisseur || !r.champs.date : CONTRAT.includes(r.type) ? !r.champs.assureur || !r.champs.numeroPolice || (r.type === 'attestation-assurance' && !r.champs.dateFin) : !!SCAN[r.type];
     if (type || !L.type || L.confiance !== 'eleve' || incomplet) {
       try {
         let connu = type || (L.confiance === 'eleve' ? L.type : '');
@@ -151,6 +156,7 @@
           const m = await insister(() => FP2.lire(file, SCAN[connu])), garder = utiles(connu); r.ia = true; if (m.echec) r.echec = true;
           // Montants du texte qui ne tombent pas juste : ceux de l'IA les remplacent s'ils tombent juste, eux.
           const M3 = ['montantHT', 'montantTVA', 'montantTTC'], ia = M3.map((k) => montant(FP2.val(m, k))); if (L.doute && TYPE_FACTURE[connu] && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021) { M3.forEach((k, i) => { r.champs[k] = ia[i]; }); r.doute = false; } else if (L.doute && ia[2] != null) { if (r.champs.montantTTC == null) r.champs.montantTTC = ia[2]; else if (Math.abs(Math.abs(r.champs.montantTTC) - Math.abs(ia[2])) < .021) r.doute = false; }
+          if (!L.doute && TYPE_FACTURE[connu] && dit(r.champs.montantTTC) && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021 && Math.abs(Math.abs(r.champs.montantTTC) - Math.abs(ia[2])) > .021) r.doute = true;   // le texte et l'IA ne disent pas la même chose
           (m.champs || []).forEach((c) => { const v = c && FP2.val(m, c.champ); if (dit(v) && garder.has(c.champ) && !dit(r.champs[c.champ])) r.champs[c.champ] = v; });   // le texte du document l'emporte sur l'IA ; on ne garde que ce que la fenêtre montre
           const im = r.champs.immat, vu = FP.vehiculeDepuisScan ? (FP.vehiculeDepuisScan({ immat: im, vin: r.champs.vin }, vehs()) || {}).veh : FP.vehByImmat(im);
           if (!r.immat && vu) r.immat = vu.immat; else if (!r.immat && !r.inconnue && im) r.inconnue = String(im).toUpperCase();
@@ -390,7 +396,7 @@
       ch += champ(id('veh'), 'Véhicule', '<select id="' + id('veh') + '" class="gpj-v" data-c="immat">' + options([['', VEHICULE_REQUIS.includes(r.type) ? 'Choisir un véhicule' : 'Aucun véhicule'], ...(r.type === 'carte-grise' && l.inconnue ? [['creer', '➕ Créer le véhicule ' + l.inconnue]] : []), ...V.map((v) => [v.immat, nomVeh(v) + (FP.estVendu(v) ? ' (vendu)' : '')])], r.creer ? 'creer' : r.veh ? r.veh.immat : '') + '</select>',
         r.vehChoisi ? 'Choisi par toi' : r.vehDuMail ? 'Cité dans le mail, pas dans le document : à vérifier' : r.veh ? 'Trouvé dans le document' : l.inconnue ? 'Plaque lue, absente de la flotte : ' + l.inconnue : '', r.vehChoisi);
     }
-    if (AVEC_CONDUCTEUR.includes(r.type)) { const c = r.cond && FP.conducteurs.list().find((x) => x.key === r.cond); ch += champ(id('cond'), 'Conducteur', '<input id="' + id('cond') + '" class="gpj-v" data-c="cond" type="text" placeholder="Choisir ou créer" value="' + esc(c ? FP.conducteurs.displayName(c) : '') + '">', CONDUCTEUR.includes(r.type) && !c ? 'À choisir : le nom n’est jamais deviné' : ''); }
+    if (AVEC_CONDUCTEUR.includes(r.type)) { const c = r.cond && FP.conducteurs.list().find((x) => x.key === r.cond); ch += champ(id('cond'), 'Conducteur', '<input id="' + id('cond') + '" class="gpj-v" data-c="cond" type="text" placeholder="Choisir ou créer" value="' + esc(c ? FP.conducteurs.displayName(c) : r.condTexte) + '">', CONDUCTEUR.includes(r.type) && !c ? 'À choisir : le nom n’est jamais deviné' : !c && !r.condTexte && r.type === 'avis-amende' && r.veh && r.veh.chauffeur ? 'Laissé vide : ' + r.veh.chauffeur + ', conducteur de ce véhicule' : ''); }
     if (CONTRAT.includes(r.type)) {
       const freres = S.P.map((q, j) => [j, q]).filter(([j, q]) => j !== i && q.etat !== 'ignore' && ['contrat-assurance', 'avenant-assurance', 'avis-echeance-prime'].includes(T.valeurs(q, S.it, S.P).type));
       const L = [['', 'Aucun contrat'], ...(r.type === 'facture-assurance' ? freres.map(([j, q]) => ['piece:' + j, 'Celui de la pièce ' + (q.filename || j + 1)]) : [['nouveau', '➕ Nouveau contrat']]), ...FP.assureursListe().map((a) => [a.id, [a.police, a.nom].filter(Boolean).join(', ')])];
@@ -410,15 +416,14 @@
       + '<div class="gpj-gr">' + ch + '</div><div class="gpj-ira att gpj-faux"></div><div class="gpj-ira att gpj-deja"></div><div class="gpj-ira gpj-va"></div>'
       + '<div class="gpj-pp"><button type="button" class="btn btn-outline gpj-ignorer">Ignorer cette pièce</button><button type="button" class="btn btn-outline gpj-meme">C’est la même : ne rien créer</button><button type="button" class="btn btn-dark gpj-ok"></button></div>'; bas(i);
     // ---- branchements ----
-    const avantMenus = new Set(document.body.children), change = (k, v, relire) => { p.choix = Object.assign({}, p.choix, { [k]: v }); garderChoix(S, i); if (relire) return relireSelonType(S, i); const moi = S; verifierDoublon(moi, i).then(() => { if (S === moi) { peindre(i); freresAssurance(i); pied(); } }); };
+    const avantMenus = new Set(document.body.children), change = (k, v, relire) => { p.choix = Object.assign({}, p.choix, { [k]: v }, k === 'cond' ? { condTexte: '' } : {}); garderChoix(S, i); if (relire) return relireSelonType(S, i); const moi = S; verifierDoublon(moi, i).then(() => { if (S === moi) { peindre(i); freresAssurance(i); pied(); } }); };
     const fs = el.querySelector('[data-c="fam"]'); fs.addEventListener('change', () => { const L = fs.value ? FP.DOC_TYPES.find((f) => f.f === fs.value).types : []; p.choix = Object.assign({}, p.choix, { famille: fs.value, type: L.length === 1 ? L[0].k : '?' }); garderChoix(S, i); if (L.length === 1) relireSelonType(S, i); else { peindre(i); pied(); } });
     const ts = el.querySelector('[data-c="type"]'); FP.docTypePicker(ts); ts.addEventListener('change', () => { if (ts.value) change('type', ts.value, true); });
     const vs = el.querySelector('[data-c="immat"]'); if (vs) { FP.searchSelect(vs, { placeholder: 'Chercher un véhicule' }); vs.addEventListener('change', () => change('immat', vs.value)); }
     const cs = el.querySelector('[data-c="cond"]'); if (cs) { FP.conducteurPicker(cs, { onPick: (c) => change('cond', c.key) }); 
-      // Le texte affiché et la personne choisie doivent dire la même chose : dès qu'on retape un nom, l'ancien choix ne vaut plus.
-      const actuel = () => { const k = valeurs(i).cond; return k && FP.conducteurs.list().find((x) => x.key === k); }, memes = (c, v) => !!c && [c.name, FP.conducteurs.displayName(c)].some((n) => String(n || '').trim().toLowerCase() === v.toLowerCase());
-      cs.addEventListener('input', () => { const c = actuel(); if (!c || memes(c, cs.value.trim())) return; p.choix = Object.assign({}, p.choix, { cond: '' }); garderChoix(S, i); bas(i); pied(); });
-      cs.addEventListener('change', () => { const moi = S; setTimeout(() => { if (S !== moi || !document.contains(cs)) return; const v = cs.value.trim(), c = v && !actuel() && FP.conducteurs.memePersonne(v); if (c) change('cond', c.key); }, 250); }); }
+      // Le texte affiché et la personne choisie disent toujours la même chose, à chaque frappe : un nom reconnu est pris tout de suite,
+      // un nom inconnu attend qu'on le crée ou qu'on le choisisse.
+      cs.addEventListener('input', () => { const v = cs.value.trim(), n = FP.normNomComplet(v), c = v ? FP.conducteurs.list().filter((x) => [x.name, [x.prenom, x.nom].filter(Boolean).join(' '), FP.conducteurs.displayName(x)].some((y) => FP.normNomComplet(y) === n)) : [], seul = c.length === 1 ? c[0] : null; p.choix = Object.assign({}, p.choix, { cond: seul ? seul.key : '', condTexte: seul ? '' : v }); garderChoix(S, i); bas(i); pied(); }); }
     ['contrat', 'dossier', 'presta'].forEach((k) => { const s = el.querySelector('[data-c="' + k + '"]'); if (s) s.addEventListener('change', () => change(k, s.value)); });
     const cv = el.querySelector('[data-c="carteVerte"]'); if (cv) cv.addEventListener('change', () => change('carteVerte', cv.checked));
     el.querySelectorAll('[data-c="ch"]').forEach((x) => { const k = x.dataset.k; x.addEventListener('input', () => { p.choix = Object.assign({}, p.choix, { champs: Object.assign({}, (p.choix || {}).champs, { [k]: x.value }) }); garderChoix(S, i); bas(i); }); x.addEventListener('change', () => { const moi = S; verifierDoublon(moi, i).then(() => { if (S === moi) { bas(i); freresAssurance(i); pied(); } }); }); });
@@ -447,7 +452,7 @@
     try { ov.setFile(await charger(S, i)); } catch (e) { ov.setError('Impossible d’ouvrir le document : ' + (e.message || e)); }
   }
   // Pièces prêtes à partir ensemble : type sûr ou choisi, véhicule sûr, rien ne manque, pas de doublon, pas d'autre écran.
-  const prete = (i, moi) => { moi = moi || S; const r = valeurs(i, moi), e = moi.etat[i] || {}; return r.typeSur && !r.vehDuMail && !T.manque(r) && !T.incoherence(r, moi.it) && !e.doublon && !e.lit && !e.erreur && !e.occupe && !T.parcours(r.type, moi.it); };
+  const prete = (i, moi) => { moi = moi || S; const r = valeurs(i, moi), e = moi.etat[i] || {}; return r.typeSur && !r.vehDuMail && !r.contratSuppose && !(TYPE_FACTURE[r.type] && !dit(r.champs.fournisseur)) && !(r.type === 'attestation-assurance' && !dit(r.champs.dateFin)) && !T.manque(r) && !T.incoherence(r, moi.it) && !e.doublon && !e.lit && !e.erreur && !e.occupe && !T.parcours(r.type, moi.it); };
   // Le pied est mis à jour sans recréer ses boutons : un clic fait juste après une saisie doit compter.
   function pied() {
     const el = S.ov.querySelector('.gpj-pied'), moi = S;

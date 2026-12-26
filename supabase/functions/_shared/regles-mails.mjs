@@ -13,6 +13,7 @@ const plat = (s) => String(s == null ? '' : s).toLowerCase().normalize('NFD').re
 const mots = (s) => plat(s).replace(/…/g, ' … ').split(/[^a-z0-9…]+/).filter(Boolean).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w));   // singulier et pluriel se valent
 // Mots outils : ils ne disent rien du sujet d'un mail.
 const OUTILS = new Set('votre vos notre nos est sont a ont ete de du des la le les l d un une et en pour par sur au aux avec ce cette ces vous nous il elle je tu ne plus pas se sa son n no numero the your our i has have been of for to in on and is are ihr ihre unser ist sind hat der die das den dem und fur von zu mit eine ein su el los una es y con il lo gli e di per che bonjour hello'.split(' ').map((w) => (w.length > 3 ? w.replace(/s$/, '') : w))), porteur = (w) => w.length > 1 && !/^\d+$/.test(w) && !OUTILS.has(w);
+const MOIS = /^(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)[,.:]?$/;   // « Newsletter Décembre 2026 » : le mois change d'un mail à l'autre
 R.adresse = (s) => { const m = String(s || '').match(/[^\s<>"']+@[^\s<>"']+/); return (m ? m[0] : String(s || '')).toLowerCase().trim(); };
 
 // Sorte de message, d'après l'objet et le début du texte ('' = rien de particulier).
@@ -41,7 +42,7 @@ R.objetType = (objet, autres) => {
   let fixe = T.map(() => true);
   proches.forEach((b) => { const g = new Set(communs(n, b)); fixe = fixe.map((f, i) => f && (g.has(i) || !n[i])); });
   if (!proches.length || fixe.every(Boolean)) {
-    fixe = T.map((w, i) => !(/\d/.test(w) || (/^[A-ZÀ-Ý&.-]{2,}[,.:]?$/.test(w) && !/^[A-ZÀ-Ý]{1,3}$/.test(w)) || (i > 0 && /^[A-ZÀ-Ý][a-zà-ÿ'-]+/.test(w) && !/[.:!?]$/.test(T[i - 1]) && /^[A-ZÀ-Ý]/.test(T[i + 1] || ''))));
+    fixe = T.map((w, i) => !(/\d/.test(w) || MOIS.test(plat(w)) || (/^[A-ZÀ-Ý&.-]{2,}[,.:]?$/.test(w) && !/^[A-ZÀ-Ý]{1,3}$/.test(w)) || (i > 0 && /^[A-ZÀ-Ý][a-zà-ÿ'-]+/.test(w) && !/[.:!?]$/.test(T[i - 1]) && /^[A-ZÀ-Ý]/.test(T[i + 1] || ''))));
     for (let i = 1; i < T.length; i++) if (/^[A-ZÀ-Ý]{1,3}$/.test(T[i]) && !fixe[i - 1] && /^[A-ZÀ-Ý]/.test(T[i - 1])) fixe[i] = false;   // « LOUEUR UN » : la suite d'un nom en capitales
     const v = T.findIndex((w) => /^(?:a|vous|has|needs|souhaite|demande|attend|est|hat|braucht|ha|necesita)$/i.test(w)); if (v > 0 && v <= 3 && T.slice(0, v).every((w) => /^[A-ZÀ-Ý]/.test(w))) for (let i = 0; i < v; i++) fixe[i] = false;
   }
@@ -62,7 +63,7 @@ R.depuis = (m, type, file) => {
     : { type: 'similaire', expediteur: exp, objet: R.objetType(m.objet, du.map((x) => x.objet)), pieces: R.aPiece(m) ? 'avec' : 'sans', notification: R.notification(m), domaine: m.domaine || '', actif: true };
 };
 // Objet trop pauvre pour reconnaître les suivants (« Votre véhicule … », « CT ») : la règle écarterait des mails sans rapport.
-R.pauvre = (type) => { const t = String(type || ''), f = mots(t).filter((w) => w !== '…'); return f.filter(porteur).length < (t.includes('…') ? 2 : 1) || f.join('').length < 3; };
+R.pauvre = (type) => { const t = String(type || ''), f = mots(t).filter((w) => w !== '…'); return f.filter(porteur).length < (t.includes('…') && !f.some((w) => /^(?:newsletter|infolettre)$/.test(w)) ? 2 : 1) || f.join('').length < 3; };   // « Newsletter n°12 » : un seul mot, mais sans danger
 // SÉCURITÉ : amende, sinistre, contrat, document officiel. Jamais écartés par une règle, quelle qu'elle soit : ils se retirent un par un.
 // Seule exception : les messages SANS pièce d'un loueur ou d'un assureur (publicités, rappels), retirés comme « similaires » par l'utilisateur.
 R.PROTEGES = ['amende', 'sinistre', 'assurance', 'leasing', 'vehdoc', 'conddoc'];

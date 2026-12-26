@@ -318,3 +318,36 @@ test('vérification de doublon lente : la carte ne se dit prête qu\'une fois fi
   await page.evaluate(() => { const d = FP.traiterPieces.doublon; window.__tot = []; FP.traiterPieces.doublon = async (r, ...a) => { if (r.type === 'contrat-assurance') { await new Promise((k) => setTimeout(k, 1200)); if (!document.querySelector('[data-i="0"] .gpj-lit')) window.__tot.push('prête trop tôt'); } return d(r, ...a); }; const l = FP.traiterPieces.lire; FP.traiterPieces.lire = async (f, ...a) => { const x = await l(f, ...a); if (f.name === 'b.pdf') await new Promise((k) => setTimeout(k, 600)); return x; }; });
   await fenetre(page); await page.waitForTimeout(1300); expect(await page.evaluate(() => window.__tot)).toEqual([]); await piece(page, 0).locator('[data-c="contrat"]').selectOption(''); await expect(piece(page, 1).locator('[data-c="contrat"]')).toHaveValue('');
 });
+const AVIS = 'AVIS DE CONTRAVENTION\nNuméro de l\'avis : 1234567890\nImmatriculation : ZZ-901-ZZ\nAmende forfaitaire minorée : 90,00 €\nAmende forfaitaire : 135,00 €';
+const IA_AVIS = (t) => (t === 'detect' ? { type_document: 'avis_contravention', confiance: 'eleve' } : { champs: [['numeroAvis', '1234567890'], ['montantMinore', '90.00'], ['montantForfaitaire', '135.00'], ['dateInfraction', '2026-12-01']].map(([champ, valeur_normalisee]) => ({ champ, valeur_normalisee })) });
+test('conducteur tapé puis « Enregistrer » aussitôt : c\'est ce nom-là, jamais celui du véhicule ; nom inconnu : on demande', async ({ page, context }) => {
+  const M = mail('r12', [{ nom: 'avis.pdf' }], { domaine: 'inconnu' }), base = await ouvrir(context, page, [M], { 'r12-pj0': AVIS }, { ia: IA_AVIS, tables: { vehicules: [V(1, { chauffeur: 'Sam' }), V(2)] } }); await fenetre(page); await type(page, 0, 'avis de contravention'); await vehicule(page, 0, 'ZZ-901-ZZ');
+  const c = piece(page, 0).locator('[data-c="cond"]'), ok = piece(page, 0).locator('.gpj-ok'); await expect(piece(page, 0)).toContainText('Laissé vide : Sam');
+  if (!await piece(page, 0).locator('[data-k="montantMinore"]').inputValue()) await piece(page, 0).locator('[data-k="montantMinore"]').fill('90');
+  await c.fill('Lou NOUVEAU'); await expect(piece(page, 0).locator('.gpj-va')).toContainText('« Lou NOUVEAU » : choisis-le dans la liste, ou crée-le.'); await expect(ok).toBeDisabled();
+  await c.fill('Alex EXEMPLE'); await ok.click(); await expect(page.locator('.gpj')).toHaveCount(0); await calme(page); expect(base.table('amendes')).toHaveLength(1); expect(base.table('amendes')[0].prenom).toMatch(/^Alex/);
+});
+test('contrat du même assureur mais d\'un autre véhicule : proposé, jamais enregistré en groupe sans ton accord', async ({ page, context }) => {
+  const tables = { settings_items: [['assureurs', 'a1', { id: 'a1', nom: 'Assurance Exemple AG', police: '' }], ['assureurVeh', 'ZZ-902-ZZ', 'a1']].map(([collection, cle, valeur]) => ({ societe: S, collection, cle, valeur })) };
+  const C = 'Assurance Exemple AG\nCONDITIONS PARTICULIÈRES\nContrat d\'assurance automobile\nRéférence client 998877\nVéhicule ZZ-901-ZZ\nPrime annuelle TTC 900,00 €', M = mail('r13', [{ nom: 'a.pdf' }, { nom: 'b.pdf' }]); await ouvrir(context, page, [M], { 'r13-pj0': C, 'r13-pj1': FACTURE_DE }, { tables }); await fenetre(page);
+  await expect(piece(page, 0).locator('[data-c="contrat"]')).toHaveValue('a1'); await expect(piece(page, 0)).toContainText('Même assureur, à vérifier'); await expect(page.locator('.gpj-tout')).not.toContainText('2');
+  await piece(page, 0).locator('[data-c="contrat"]').selectOption('nouveau'); await expect(piece(page, 0).locator('.gpj-va')).toContainText('Contrats'); await expect(piece(page, 0)).not.toContainText('Même assureur, à vérifier');
+});
+test('fournisseur connu : seulement s\'il se nomme en tête, jamais un partenaire, une rue ou un ancien contrat', async ({ page, context }) => {
+  const M = mail('r14', [{ nom: 'a.pdf' }], { domaine: 'inconnu' }); await ouvrir(context, page, [M], { 'r14-pj0': 'SCAN' }, { ia: () => null, tables: { factures: ['Norauto', 'Leroy', 'Europcar', 'Garage du Pont'].map((fournisseur, i) => ({ id: 'F' + i, fournisseur, date: '2026-01-01', montant_ttc: 1, societe: S })) } });
+  expect(await page.evaluate(() => ['Pneus du Coin\nAgréé Norauto\nFACTURE', 'Pneus du Coin\n12 rue Leroy\nFACTURE', 'Garage Z\nRéf. dossier Europcar\nFACTURE', 'Pneus du Coin et Norauto\nFACTURE', 'SARL Norauto Lyon\nFACTURE', 'GARAGE DU PONT\nFACTURE', 'Ets Leroy\nFACTURE'].map((t) => FP.traiterPieces.nomConnu(t, 'facture-entretien')))).toEqual(['', '', '', '', 'Norauto', 'Garage du Pont', 'Leroy']);
+});
+test('le texte et l\'IA ne lisent pas le même total : dit avant d\'enregistrer', async ({ page, context }) => {
+  const M = mail('r15', [{ nom: 'a.pdf' }], { domaine: 'inconnu' }); await ouvrir(context, page, [M], { 'r15-pj0': 'PETIT ATELIER\nFACTURE N° PA-12\nRévision du véhicule ZZ-901-ZZ\nDate : 03/12/2026\nTotal TTC 100,00' }, { ia: (t) => (t === 'detect' ? { type_document: 'facture_entretien', confiance: 'eleve' } : { champs: [['fournisseur', 'Petit Atelier'], ['montantHT', '180.00'], ['montantTVA', '36.00'], ['montantTTC', '216.00']].map(([champ, valeur_normalisee]) => ({ champ, valeur_normalisee })) }) });
+  await fenetre(page); await expect(piece(page, 0).locator('.gpj-faux')).toBeVisible(); await expect(piece(page, 0).locator('.gpj-ok')).toHaveText('Enregistrer quand même');
+});
+test('facture sans mot d\'entretien (dépannage) : fournisseur trouvé ; sans fournisseur, jamais enregistrée en groupe', async ({ page, context }) => {
+  const F = (tete) => tete + '\nFACTURE N° D-12\nVéhicule ZZ-901-ZZ\nDate : 03/12/2026\nDépannage remorquage 100,00\nTotal HT 100,00\nTVA 20,00\nTotal TTC 120,00', M = mail('r16', [{ nom: 'a.pdf' }, { nom: 'b.pdf' }], { domaine: 'inconnu' });
+  await ouvrir(context, page, [M], { 'r16-pj0': F('Garage du Coin'), 'r16-pj1': F('') }, { ia: () => null, tables: { factures: [{ id: 'F1', fournisseur: 'Garage du Coin', date: '2026-01-01', montant_ttc: 1, societe: S }] } }); await fenetre(page);
+  await expect(piece(page, 0).locator('[data-k="fournisseur"]')).toHaveValue('Garage du Coin'); await expect(piece(page, 1).locator('[data-k="fournisseur"]')).toHaveValue(''); await expect(page.locator('.gpj-tout')).not.toContainText('2');
+});
+test('attestation d\'assurance de la nouvelle année : la fin est lue, jamais un début après la fin gardée', async ({ page, context }) => {
+  const tables = { settings_items: [['assuranceEcheance', 'ZZ-901-ZZ', { debut: '2025-01-01', fin: '2025-12-31', police: 'P1' }]].map(([collection, cle, valeur]) => ({ societe: S, collection, cle, valeur })) }, M = mail('r17', [{ nom: 'a.pdf' }]);
+  await ouvrir(context, page, [M], { 'r17-pj0': 'Assurance Exemple AG\nATTESTATION D\'ASSURANCE\nCarte verte\nN° de contrat : 12345678\nVéhicule ZZ-901-ZZ\nValable du 01/01/2026 au 31/12/2026' }, { tables }); await fenetre(page); await expect(piece(page, 0).locator('[data-k="dateFin"]')).toHaveValue('2026-12-31');
+  expect(await page.evaluate(() => { FP.assuranceApplyScan({ assureur: 'Assurance Exemple AG', dateDebut: '2026-01-01' }, FP.vehByImmat('ZZ-901-ZZ')); return FP.settings.get().assuranceEcheance['ZZ-901-ZZ']; })).toMatchObject({ debut: '2026-01-01', fin: '' });
+});

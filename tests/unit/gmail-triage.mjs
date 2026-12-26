@@ -677,5 +677,14 @@ const Z = [{ immat: 'ZK 4021' }, { immat: 'ZZ-AB 123' }];
 check('E. numéro de fichier jamais pris pour une plaque', T.plaquesTrouvees('Scan_ZK4021887.pdf 11ZZAB1234', Z).length === 0);
 check('E. plaque étrangère écrite de toutes les façons', ['zz ab 123', 'ZZ-AB-123', 'Doc_ZZAB123_v2.pdf'].every((t) => T.plaquesTrouvees(t, Z)[0] === 'ZZAB123'));
 
+// Troisième relecture du 26/12/2026 : accident déclaré depuis une adresse inconnue, noms de pièces, mots étrangers sans rapport avec la flotte.
+const act = (o) => { const r = T.classify({ id: 'e', from: 'alex@exemple.net', hasPdf: !!(o.pj || []).length, pdfs: (o.pj || []).map((filename, i) => ({ filename, attachmentId: 'A' + i })), ...o }, { ...ctx, vehicules: [...F1, ...Z] }); return r.action === 'ignore' ? 'ignore' : r.domaine; };
+for (const o of [{ subject: 'Sinistre du 12/12', snippet: 'je déclare un accident survenu hier avec la Clio', pj: ['constat_amiable.pdf'] }, { subject: 'Accident', snippet: 'J\'ai eu un accident hier soir', pj: ['photo.jpg'] }, { subject: 'Doc', pj: ['constat_amiable_signe.pdf'] }, { subject: 'Doc', pj: ['carte_grise_clio.pdf'] }, { subject: 'Bonjour', snippet: 'On a eu un accrochage ce matin, que dois-je faire ?' }])
+  check('E. jamais écarté : ' + o.subject + ' / ' + (o.snippet || o.pj), act(o) !== 'ignore', act(o));
+for (const o of [{ subject: 'Accident du travail', snippet: 'je déclare un accident du travail survenu au bureau' }, { subject: 'Assurance habitation', snippet: 'je déclare un sinistre dans mon appartement' }, { subject: 'Colis', snippet: 'Your order has shipped. The delivery vehicle will arrive today, invoice attached', pj: ['invoice.pdf'] }, { subject: 'Lieferung heute', snippet: 'Das Zustellfahrzeug ist unterwegs. Rechnung anbei', pj: ['Rechnung.pdf'] }, { subject: 'Matrícula del curso de inglés', snippet: 'Adjunto la factura', pj: ['factura.pdf'] }, { subject: 'Targa premio', snippet: 'In allegato la fattura', pj: ['fattura.pdf'] }])
+  check('E. hors flotte, écarté : ' + o.subject, act(o) === 'ignore', act(o));
+for (const n of ['FactureZK4021.pdf', 'ZZ124PJ1.pdf', '01122026ZZ124PJ.pdf', 'ZZ124PJ01122026.pdf']) check('E. plaque seulement dans le nom de la pièce : ' + n, act({ subject: 'Votre document', snippet: 'Bonjour', pj: [n] }) !== 'ignore');
+check('E. matrícula suivie d\'une plaque', act({ subject: 'Factura', snippet: 'Matrícula: 0000 ZZZ. Adjunto la factura', pj: ['factura.pdf'] }) === 'facture');
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

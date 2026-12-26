@@ -100,25 +100,49 @@
   const ENTRE = "[^\\d\\n]{0,45}?(?:\\(?\\d{1,2}(?:[.,]\\d{1,2})? ?%\\)?[^\\d\\n]{0,25})?";
   // Montants écrits après un libellé, dans l'ordre du document (le dernier de chaque ligne).
   const tous = (libelles, exclus) => { const re = new RegExp('(?:' + libelles + ')' + ENTRE + NB, 'g'); return (lignes) => lignes.filter((l) => !(exclus && exclus.test(l))).map((l) => [...l.matchAll(re)].pop()).filter(Boolean).map((m) => FP.montantLu(m[1])).filter((n) => n != null); };
-  const pres = (libelles, exclus) => { const f = tous(libelles, exclus); return (lignes) => { const v = f(lignes)[0]; return v == null ? null : v; }; };
-  // « Total » tout seul ne vaut qu'à défaut de « Total TTC », et jamais pour un total partiel (TVA, pièces, main d'œuvre, remise…).
-  const PARTIEL = /\bht\b|h\.t|hors taxe|netto|excl|sous-?total|zwischensumme|subtotal|t\.?v\.?a\b|taxe|\btax\b|\bvat\b|mwst|mehrwert|steuer|\biva\b|pieces|main d'oeuvre|fourniture|remise|acompte|port\b|deplacement|forfait|rabais|rabatt|discount|labou?r|parts\b|arbeit|teile|mano de obra|manodopera|ricambi|piezas|heures|points?\b|regle|paye|\bpaid\b|payment|saving|economie|solde|verse|deposit|anzahlung|bezahlt|anticipo|acconto|pagad|pagat|litres?\b|\bkm\b/;
-  // Une partie est déjà payée, ou un ancien solde s'ajoute : « net à payer » n'est plus le montant de la facture.
-  const REGLE = /acompte|deja (?:regle|paye|verse)|(?:total|montant) (?:regle|paye|verse)|solde (?:precedent|anterieur|restant|du)|reste a payer|\bpaid\b|deposit|previous balance|balance due|anzahlung|bereits (?:be|ge)zahlt|restbetrag|anticipo|acconto|saldo/;
-  const TTC_FACTURE = pres('total t\\.?t\\.?c\\.?|montant t\\.?t\\.?c\\.?|total toutes taxes(?: comprises)?|total (?:de la )?facture|brutto(?:betrag|summe)?|gesamtbetrag|rechnungsbetrag|endbetrag|grand total|invoice total|total incl[a-z.]* (?:vat|tax)|importe total|total factura|totale (?:fattura|documento)|prime (?:annuelle |totale )?ttc', /hors taxe|netto|excl/);
-  const A_PAYER = pres('net a payer(?: ttc)?|total a payer|reste a payer|zu zahlen(?:der betrag)?|zahlbetrag|(?:total )?amount due|total due|balance due|total a pagar|totale da pagare', /hors taxe|netto|excl|precedent/);
-  const MONTANTS = {
-    montantTTC: [TTC_FACTURE, A_PAYER, (l) => { const v = tous('\\btotale?\\b', PARTIEL)(l); return v.length ? v[v.length - 1] : null; }],
-    montantHT: [pres('total h\\.?t\\.?|montant h\\.?t\\.?|sous-?total h\\.?t|total hors taxes?|nettobetrag|netto(?:summe|betrag)?|zwischensumme|sub-?total|total excl[a-z.]* (?:vat|tax)|net amount|base imponible|imponibile')],
-    montantTVA: [pres(TVA, TVA_NON)],
-  };
+  // Une ligne prête à être lue : « T.T.C. », « (TTC) » et « € TTC » disent la même chose ; une date n'est pas un montant.
+  const epurer = (l) => l.replace(/\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b(?![.,]?\d)/g, ' ').replace(/\bt\.? ?t\.? ?c\b\.?/g, 'ttc').replace(/\bh\.? ?t\b\.?/g, 'ht').replace(/[()€*]/g, ' ').replace(/\s+/g, ' ');
+  // « Total » tout seul ne vaut jamais pour un total partiel (TVA, pièces, main d'œuvre, remise…).
+  const PARTIEL = /\bht\b|hors taxe|netto|excl|ohne|\bsin\b|senza|sous-?total|zwischensumme|subtotal|t\.?v\.?a\b|taxe|\btax\b|\bvat\b|mwst|mehrwert|steuer|\biva\b|pieces|main d'oeuvre|fourniture|remise|acompte|port\b|deplacement|forfait|rabais|rabatt|discount|labou?r|parts\b|arbeit|teile|mano de obra|manodopera|ricambi|piezas|heures|points?\b|regle|paye|\bpaid\b|payment|saving|economie|solde|verse|deposit|anzahlung|bezahlt|anticipo|acconto|pagad|pagat|litres?\b|\bkm\b|a payer|to pay|\bdue\b/;
+  // Montants qui ne sont pas ceux de CETTE facture : capital de la société, ancien solde, cumul, devis, prix avant remise, plafond.
+  const AILLEURS = /capital|cumul|devis|avant (?:remise|reduction)|solde (?:precedent|anterieur)|previous balance|plafond|garanti|valeur|kilom|chiffre d'affaires|encours/;
+  // Une partie est déjà payée ou prise en charge par un autre : « net à payer » n'est plus le montant de la facture.
+  const REGLE = /acompte|(?<!d')\bavance\b|arrhes|part (?:de l')?(?:assur|client)|prise en charge|franchise|vetuste|\bavoir (?:n|a deduire|deduit|disponible)|deja (?:regle|paye|verse)|(?:total|montant) (?:regle|paye|verse)|solde (?:precedent|anterieur|restant|du)|reste a payer|\bpaid\b|deposit|previous balance|balance due|anzahlung|bereits (?:be|ge)zahlt|restbetrag|anticipo|acconto|saldo/;
+  const PAS_HT = '(?! ?(?:ht\\b|hors tax|netto|exkl|excl|ohne|sin |senza|tva\\b|de la tva|iva\\b))';
+  const GENERAL = tous('total general(?: ttc)?' + PAS_HT + '|grand total(?: ttc)?' + PAS_HT), TTC = tous('(?:total|montant) ttc|total toutes taxes(?: comprises)?|total (?:de la )?facture(?: ttc)?' + PAS_HT + '|brutto(?:betrag|summe)?|(?:gesamt|rechnungs|end)(?:betrag|summe)' + PAS_HT + '|invoice total' + PAS_HT + '|total incl[a-z.]* (?:vat|tax)|importe total' + PAS_HT + '|total factura' + PAS_HT + '|totale (?:fattura|documento)' + PAS_HT + '|prime (?:annuelle |totale )?ttc');
+  const A_PAYER = tous('net a payer(?: ttc)?|total a payer(?: ttc)?|ttc a payer|reste a payer|zu zahlen(?:der betrag)?|zahlbetrag|(?:total )?amount due|total due|balance due|total a pagar|totale da pagare', /hors taxe|netto|excl|precedent/), NU = tous('\\btotale?\\b', PARTIEL);
+  const HT = tous('total ht|montant ht|sous-?total ht|total (?:de la )?facture ht|total general ht|total hors taxes?|nettobetrag|netto(?:summe|betrag)?|zwischensumme|gesamtbetrag (?:ohne|netto)|sub-?total|total excl[a-z.]* (?:vat|tax)|net amount|importe total sin|totale? senza|base imponible|imponibile'), TAXE = tous(TVA, TVA_NON), HT_AUTRE = tous("total [a-z' ]{2,30} ht|summe netto");   // « Total consommations HT » : ne sert qu'à prouver un TTC
+  const proche = (a, b) => Math.abs(Math.abs(a) - Math.abs(b)) < .025, somme = (L) => L.reduce((n, x) => n + x, 0), distincts = (L) => [...new Set(L)], TAUX = [2.1, 4, 5, 5.5, 7, 8.5, 9, 10, 12, 19, 20, 21, 22];
+  // Le TTC est PROUVÉ quand HT + TVA = TTC et qu'aucun total plus grand n'est écrit. Sinon la valeur la plus vraisemblable est proposée, avec un doute.
+  function montants(brutes) {
+    const L = brutes.map(epurer).filter((l) => !AILLEURS.test(l)), G = GENERAL(L), A = distincts(TTC(L)), P = A_PAYER(L), nu = NU(L), max = (T) => T.reduce((m, x) => (Math.abs(x) > Math.abs(m) ? x : m), 0), net = max(P);
+    const grand = max([...A, ...nu]); let ttc = null, ht = null, tva = null;
+    const H = HT(L), V = TAXE(L), lignesTva = L.filter((l) => new RegExp(TVA).test(l) && !TVA_NON.test(l)).flatMap((l) => [...l.matchAll(new RegExp(NB, 'g'))].map((m) => FP.montantLu(m[1])));
+    const Hs = distincts([...H, ...(H.length > 1 ? [somme(H)] : []), ...HT_AUTRE(L)]), Vs = distincts([...V, ...(V.length > 1 ? [somme(V)] : []), ...lignesTva]);
+    const prouve = (t) => { for (const h of Hs) for (const v of Vs) if (Math.abs(h + v - t) < .025 && Math.abs(h) >= Math.abs(v)) return [h, v]; return null; };
+    // Du plus sûr au moins sûr ; « net à payer » compte quand il est la somme des sous-totaux, ou quand aucun total n'est écrit.
+    const essais = distincts([...(G.length ? [G[G.length - 1]] : []), ...(A.length > 1 && P.some((p) => proche(p, somme(TTC(L)))) ? [somme(TTC(L))] : []), grand, ...A, ...P, ...nu].filter((n) => n));
+    const bon = essais.filter(prouve).sort((a, b) => Math.abs(b) - Math.abs(a))[0]; ttc = bon != null ? bon : essais.length ? essais[0] : null;
+    if (bon != null) [ht, tva] = prouve(bon); else { ht = H.length ? H[0] : null; tva = V.length ? V[0] : null; }
+    const t = L.join('\n'), cite = L.some((l) => REGLE.test(l)), plusGrand = ttc != null && [...G, ...A, ...nu, ...P].some((x) => Math.abs(x) > Math.abs(ttc) + .025);
+    let doute = false;
+    if (ttc == null) doute = [...G, ...A, ...P, ...nu].some((x) => x === 0);
+    else if (plusGrand) doute = !(bon != null && cite);                                                                      // un ancien solde s'ajoute au net à payer : la facture, elle, est prouvée
+    else if (bon == null) doute = (ht != null && tva != null) || (A.length > 1 && !G.length) || (!A.length && !G.length && (cite || /\bttc\b/.test(t))) || (P.length > 0 && !proche(net, ttc) && !(A.length === 1 && proche(A[0], ttc)))
+      || (ht == null && tva != null && !TAUX.some((x) => Math.abs(tva / (ttc - tva) * 100 - x) < .25)) || (ht != null && Math.abs(ht) > Math.abs(ttc));
+    if (ht != null && ttc != null && Math.abs(ht) > Math.abs(ttc)) ht = null;                                                   // un HT au-dessus du TTC = mauvais libellé : on ne garde pas
+    return { ttc, ht, tva, doute };
+  }
   // Prime d'assurance : l'annuelle TTC, sinon rien. Un hors taxes, une garantie seule, une mensualité ou un trimestre ne sont pas la prime
   // annuelle : si le document ne parle que de ça, ou donne plusieurs montants, on ne tranche pas (`doute`).
-  const PRIME = /\bprimes?\b|cotisation|beitrag|premium|\bprima\b|\bpremio\b/, AN = /annuel|\ban\b|totale?\b|jahres|jahrlich|annual|yearly|anual|annuo/, TTC = /ttc|t\.t\.c|inkl|incl|toutes taxes/;
+  const PRIME = /\bprimes?\b|cotisation|beitrag|premium|\bprima\b|\bpremio\b/, AN = /annuel|\ban\b|totale?\b|jahres|jahrlich|annual|yearly|anual|annuo/, DIT_TTC = /ttc|inkl|incl|toutes taxes/;
   const PERIODE = /mensuel|\bmois\b|monat|month|mensual|mensile|\bmes\b|\bmese\b|trimestr|vierteljahr|quartal|quarter|semestr|halbjahr|half-?year|six-?month/, HORS_TAXE = /\bht\b|h\.t|hors taxe|nette?\b|netto|neta\b|netta\b|\bnet\b|zzgl|excl|plus (?:vat|tax|ipt)/;
-  function primeLue(lignes) {
-    const T = lignes.filter((l) => PRIME.test(l)), L = T.filter((l) => !PERIODE.test(l)), apresTTC = tous('ttc|t\\.t\\.c\\.?|inkl|incl|toutes taxes'), apresMot = tous(PRIME.source, HORS_TAXE), sansTaxe = lignes.some((l) => /zzgl|plus (?:vat|tax|ipt)/.test(l)) || T.some((l) => HORS_TAXE.test(l));
-    for (const [v, sur] of [[apresTTC(L.filter((l) => AN.test(l))), 1], [apresTTC(L), 1], [apresMot(L.filter((l) => AN.test(l) && !TTC.test(l))), 0], [apresMot(L.filter((l) => !TTC.test(l))), 0]]) { const n = [...new Set(v)]; if (n.length === 1 && (sur || !sansTaxe)) return { v: n[0] }; if (n.length) return { doute: true }; }
+  // Durée, en mois, des périodes « du … au … » écrites dans le document.
+  const DUREE = (lignes) => lignes.flatMap((l) => [...l.matchAll(ENTRE_DATES)]).map((m) => (Date.parse(FP.dateLue(m[2])) - Date.parse(FP.dateLue(m[1]))) / 2629800000).filter((n) => n > 0);
+  function primeLue(brutes) {
+    const lignes = brutes.map((l) => epurer(l)), T = lignes.filter((l) => PRIME.test(l)), L = T.filter((l) => !PERIODE.test(l)), D = DUREE(brutes), an = D.some((d) => d > 11.4 && d < 12.6), court = D.some((d) => d <= 11.4), apresTTC = tous('ttc|inkl|incl|toutes taxes'), apresMot = tous(PRIME.source, HORS_TAXE), sansTaxe = lignes.some((l) => /zzgl|plus (?:vat|tax|ipt)/.test(l)) || T.some((l) => HORS_TAXE.test(l));
+    const parVehicule = L.filter((l) => AN.test(l) && !/totale?\b/.test(l) && /\b[a-z]{2}[ -]?\d{3}[ -]?[a-z]{2}\b/.test(l)).length > 1;
+    for (const [v, sur, dit] of [[apresTTC(L.filter((l) => AN.test(l))), 1, 1], [apresTTC(L), 1, 0], [apresMot(L.filter((l) => AN.test(l) && !DIT_TTC.test(l))), 0, 1], [apresMot(L.filter((l) => !DIT_TTC.test(l))), 0, 0]]) { const n = [...new Set(v)]; if (n.length === 1 && (sur || !sansTaxe) && !parVehicule && (dit || (an && !court))) return { v: n[0] }; if (n.length) return { doute: true }; }
     return T.some((l) => /\d[.,]\d{2}/.test(l)) ? { doute: true } : {};
   }
   const MOIS = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12, januar: 1, februar: 2, marz: 3, juni: 6, juli: 7, august: 8, oktober: 10, dezember: 12, january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, september: 9, october: 10, november: 11, december: 12, enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, octubre: 10, noviembre: 11, diciembre: 12, gennaio: 1, febbraio: 2, aprile: 4, maggio: 5, giugno: 6, luglio: 7, settembre: 9, ottobre: 10, dicembre: 12 };
@@ -130,19 +154,29 @@
     a = +a < 100 ? 2000 + +a : +a; m = +m; j = +j; const d = new Date(Date.UTC(a, m - 1, j));
     return m && d.getUTCMonth() === m - 1 && d.getUTCDate() === j && a > 1950 && a < 2100 ? d.toISOString().slice(0, 10) : '';
   };
-  const date = (libelles) => (lignes) => { const re = new RegExp('(?:' + libelles + ')[^\\d\\n]{0,30}?' + DATE); for (const l of lignes) { const m = l.match(re), d = m && FP.dateLue(m[1]); if (d) return d; } return ''; };
+  const ENTRE_DATES = new RegExp('(?:\\bdu|\\bvom|\\bfrom|\\bdal|\\bdesde(?: el)?|\\bde)\\s+' + DATE + '\\s*(?:au|a|bis(?: zum)?|to|until|al|hasta(?: el)?|-)\\s+' + DATE, 'g');
+  const date = (libelles, suite) => (lignes) => { const re = new RegExp('(?:' + libelles + ')[^\\d\\n]{0,' + (suite == null ? 30 : suite) + '}?' + DATE, 'g'); for (const l of lignes) for (const m of l.matchAll(re)) { const d = FP.dateLue(m[1]); if (d) return d; } return ''; };
+  // « FACTURE N° F-12 du 02/12/2026 » : la date est celle de la facture. Pas « du … au … » (une période), ni la facture citée par un avoir.
+  const NOMMEE = new RegExp("(?:(facture|rechnung|fattura|factura|invoice)|avoir|gutschrift|credit note|nota (?:de|di) credito|^\\W*n[o°º])[^\\n]{0,40}?\\s(?:du|en date du|vom|del|de|dated)\\s+" + DATE + '(?!\\s*(?:au|bis|al|to|-)\\b)', 'g'), CITEE = /\b(?:sur|annul|selon|rappel|origine|zur|against|relati|concern|correspond|impaye|avoir|gutschrift|storno)[a-z']*\b[^\d]*$/;
+  const PAS_FACTURE = /(?:\bdue|delivery|order|expiry|start|end|birth|effective|payment|service|livraison|echeance|limite)\s*$/;
+  const seule = (lignes) => { const re = new RegExp('\\b(?:date|datum|fecha|data)\\b(?: et heure| et lieu)?[\\s:.]{0,6}' + DATE, 'g'); for (const l of lignes) for (const m of l.matchAll(re)) { const d = FP.dateLue(m[1]); if (d && !PAS_FACTURE.test(l.slice(0, m.index))) return d; } return ''; };
+  const nommee = (lignes) => { for (const l of lignes) for (const m of l.matchAll(NOMMEE)) { const d = FP.dateLue(m[2]); if (d && !(m[1] && CITEE.test(l.slice(0, m.index)))) return d; } return ''; };
+  const periode = (lignes) => { const l = lignes.find((x) => /valable|validite|gultig|valid|garanti|assur|effet|versicher|vigencia/.test(x) && x.match(ENTRE_DATES)), m = l && [...l.matchAll(ENTRE_DATES)][0]; return m ? [FP.dateLue(m[1]), FP.dateLue(m[2])] : ['', '']; };
+  const DEBUT = date("valable (?:du|a partir du)|a compter du|date d'effet|prise d'effet|gultig (?:ab|vom)|versicherungsbeginn|beginn|valid from|effective (?:date|from)|start date|valido (?:desde|dal)|fecha de efecto|decorrenza"), FIN = date("jusqu'?au|date d'echeance|echeance|expire le|gultig bis|ablauf(?:datum)?|versicherungsende|valid (?:until|to)|expir(?:y|ation) date|expires|end date|valido hasta|valida fino al|vencimiento|scadenza");
   const DATES = {
-    // Le libellé précis, où qu'il soit ; « date » tout court seulement à défaut, et jamais celle du véhicule, d'une échéance ou d'une livraison.
-    date: (l) => date("date (?:de (?:la |l')?(?:facture|avoir)|d'emission|de facturation|d'edition)|(?:facture|avoir) du|rechnungsdatum|ausstellungsdatum|belegdatum|invoice date|credit note date|date of issue|fecha (?:de (?:la )?factura|de emision)|data (?:fattura|di emissione|documento)")(l)
-      || date("\\bdatum\\b|\\bdate\\b|\\bfecha\\b|\\bdata\\b")(l.filter((x) => !/circulation|immatricul|echeance|\bdue\b|livraison|deliver|erstzulassung|zulassung|naissance|birth|geburt|limite|validite|expir|vencimiento|scadenza|fallig|matricul|effet|commande|\border\b|paiement|payment|reglement/.test(x))),
-    dateDebut: date("valable (?:du|a partir du)|a compter du|date d'effet|prise d'effet|gultig (?:ab|vom)|versicherungsbeginn|beginn|valid from|effective (?:date|from)|start date|valido (?:desde|dal)|fecha de efecto|decorrenza"),
-    dateFin: date("jusqu'?au|date d'echeance|echeance|expire le|gultig bis|ablauf(?:datum)?|versicherungsende|valid (?:until|to)|expir(?:y|ation) date|expires|end date|valido hasta|valida fino al|vencimiento|scadenza"),
+    // Le libellé précis, puis la date du titre, puis « émise le », puis « date » tout court COLLÉE à sa date, puis « Ville, le … ».
+    date: (l) => date("date (?:de (?:la |l')?(?:facture|avoir|facturation)|facture|facturation|d'emission|d'edition)|rechnungsdatum|ausstellungsdatum|belegdatum|invoice date|credit note date|date of issue|fecha (?:de (?:la )?factura|de emision)|data (?:fattura|di emissione|documento)", 12)(l)
+      || nommee(l) || date("(?:emise?|editee?|etablie?|facturee?) le|ausgestellt am|issued on|emitida el|emessa il", 4)(l) || seule(l) || date("^\\W*[a-z][a-z' -]{1,28}, le", 2)(l),
+    dateDebut: (l) => DEBUT(l) || periode(l)[0],
+    dateFin: (l) => periode(l)[1] || FIN(l),
   };
   // Un numéro peut être écrit par groupes (« 777 10 000001 »), mais la date qui le suit sur la ligne n'en fait pas partie.
   const REFERENCE = "([a-z]{0,4}[ -]?(?:\\d{1,6}(?: \\d{2,9}(?![./-]?\\d*[./-]))+|\\d[a-z0-9./-]{3,24}))";
   const ref = (libelles) => (lignes) => { const re = new RegExp('(?:' + libelles + ")\\s*(?:n[o°º]?\\.?)?\\s*[:.#]?\\s*" + REFERENCE); for (const l of lignes) { const m = l.match(re); if (m) return m[1].toUpperCase().replace(/[.\-/]+$/, '').trim(); } return ''; };
-  // AVOIR (argent rendu) : le document se nomme ainsi en tête. Ses montants se comptent en moins, et son numéro n'est pas celui de la facture annulée.
-  const avoirDe = (lignes) => lignes.slice(0, 14).some((l) => /^\W*(?:facture d')?avoir\b(?! (?:pris|ete|lu|recu|un|une|le|la|les)\b)|\bavoir n[o°º]|^\W*(?:credit note|gutschrift|rechnungskorrektur|nota de (?:credito|abono)|nota di credito|note de credit)\b/.test(l));
+  // AVOIR (argent rendu) : le document porte CE titre, et aucun titre « Facture » au-dessus. Une ligne qui cite un avoir (déduit, disponible,
+  // avec un montant) ne compte pas. Les deux titres à la fois : on ne change pas le signe, on le signale (`deux`).
+  const TITRE_AVOIR = /^\W*(?:facture d'avoir|avoir(?=\W*$|\W* (?:commercial|client|n\b|n[o°º]|sur|relatif|du|date))|credit note|gutschrift|rechnungskorrektur|nota de (?:credito|abono)|nota di credito|note de credit)|\bavoir n[o°º]/, CITE = /\d[.,]\d{2}(?!\d)|dedu|disponible|fiscal|impute|bereits|berucksichtigt|already|applied|utilise|rembourse/, TITRE_FACTURE = /^\W*(?:tax )?(?:facture(?! d'(?:avoir|origine))|rechnung|invoice|factura|fattura)\b|(?<!sur |sur la |annule |d'origine )\bfacture n[o°º]/;
+  const titres = (lignes) => { const T = lignes.slice(0, 14), a = T.findIndex((l) => TITRE_AVOIR.test(l) && !CITE.test(l)), f = T.findIndex((l) => TITRE_FACTURE.test(l)); return { avoir: a >= 0 && (f < 0 || a <= f), deux: a >= 0 && f >= 0 && a > f }; }, avoirDe = (lignes) => titres(lignes).avoir;
   const REFS = {
     numero: (l) => avoirDe(l) ? ref("(?:facture d')?avoir n[o°º]?|n° (?:d'|de l')?avoir|numero (?:d'|de l')?avoir|credit note (?:number|no\\.?|#)|gutschrift(?:s)?-?(?:nummer|nr)\\.?|(?:nota|numero) de (?:credito|abono) n[oº°.]?|nota di credito n[.°]?|avoir|gutschrift|credit note")(l) : ref("facture n[o°º]?|n° (?:de )?facture|numero (?:de )?facture|rechnungs-?(?:nummer|nr)\\.?|invoice (?:number|no\\.?|#)|(?:numero|n[oº°]\\.?) (?:de )?factura|factura n[oº°]?|numero (?:di )?fattura|fattura n[.°]?")(l),
     numeroPolice: ref("n° (?:de )?(?:police|contrat)|numero (?:de )?(?:police|contrat)|police n[o°º]?|contrat n[o°º]?|versicherungs(?:schein)?-?(?:nummer|nr)\\.?|vertragsnummer|policy (?:number|no\\.?)|numero de (?:la )?poliza|poliza n[oº°]?|numero (?:di )?polizza|polizza n[.°]?"),
@@ -159,17 +193,10 @@
     const principal = sections.length ? sections[0].type : (note >= 5 ? type : '');
     const vehs = opts.vehicules || [], plaques = vehs.map((v) => v && v.immat).filter((im, i, a) => im && a.indexOf(im) === i && FP.plaqueDansTexte(tout, im));
     const mv = tout.toUpperCase().match(/(?<![A-Z0-9])(?=[A-HJ-NPR-Z0-9]*\d)(?=[A-HJ-NPR-Z0-9]*[A-HJ-NPR-Z])[A-HJ-NPR-Z0-9]{17}(?![A-Z0-9])/), champs = {};
-    for (const [k, f] of Object.entries(MONTANTS)) for (const lire of f) { const v = lire(lignes); if (v != null) { champs[k] = v; break; } }
+    const M = montants(lignes); [['montantTTC', M.ttc], ['montantHT', M.ht], ['montantTVA', M.tva]].forEach(([k, v]) => { if (v != null) champs[k] = v; });
     for (const [k, f] of Object.entries(Object.assign({}, DATES, REFS))) { const v = f(lignes); if (v) champs[k] = v; }
-    // HT + TVA = TTC, toujours. Une ligne de TVA peut porter la base ET la taxe (« TVA 20 % 500,00 100,00 ») : on prend le montant écrit
-    // qui tombe juste. Rien ne tombe juste = `doute` : à vérifier, jamais corrigé au hasard.
-    const { montantHT: ht, montantTTC: ttc } = champs, juste = (x) => Math.abs(ht + x - ttc) < .025, prime = primeLue(lignes); let doute = !!prime.doute; if (prime.v != null) champs.prime = prime.v;
-    if (ht != null && ttc != null && champs.montantTVA != null && !juste(champs.montantTVA)) { const x = lignes.filter((l) => new RegExp(TVA).test(l) && !TVA_NON.test(l)).flatMap((l) => [...l.matchAll(new RegExp(NB, 'g'))].map((m) => FP.montantLu(m[1]))).find(juste); if (x != null) champs.montantTVA = x; else doute = true; }
-    // Le TTC ne vient pas d'un « Total TTC » alors qu'un acompte, un règlement ou un solde est cité, ou qu'un « TTC » sans montant est écrit : pas sûr.
-    if (ttc != null && TTC_FACTURE(lignes) == null && (REGLE.test(t) || /\bttc\b|t\.t\.c/.test(t))) doute = true;
-    if (ttc === 0) { delete champs.montantTTC; doute = true; }
-    if (ht != null && ttc != null && Math.abs(ht) > Math.abs(ttc)) { delete champs.montantHT; doute = true; }   // un HT au-dessus du TTC = mauvais libellé : on ne garde pas
-    const avoir = avoirDe(lignes); if (avoir) ['montantHT', 'montantTVA', 'montantTTC'].forEach((k) => { if (champs[k] > 0) champs[k] = -champs[k]; });
+    const prime = primeLue(lignes), { avoir, deux } = titres(lignes); let doute = M.doute || !!prime.doute || deux; if (prime.v != null) champs.prime = prime.v;
+    if (avoir) ['montantHT', 'montantTVA', 'montantTTC'].forEach((k) => { if (champs[k] > 0) champs[k] = -champs[k]; });
     else if (lignes.some((l) => /(?:ttc|total|payer|betrag|due)[^\d]{0,20}(?:- \d|\d[\d ., ]*,\d{2} ?-(?!\d))/.test(l))) doute = true;   // « - 120,00 » : un tiret ou un signe moins ?
     const vin = mv ? mv[0] : ''; if (!plaques.length && vin) { const v = vehs.find((x) => x && norm(x.vin) === vin); if (v) plaques.push(v.immat); }
     return { type: principal, confiance: !principal ? 'faible' : (sections.length || note >= 8) && (sections.length > 1 || note - second >= 2) ? 'eleve' : 'moyen', sections, langue: langue(t), plaques, inconnue: plaques.length ? '' : plaqueInconnue(t, vehs.map((v) => v && v.immat)), vin, doute, avoir, champs };
