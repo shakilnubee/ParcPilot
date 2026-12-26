@@ -125,6 +125,8 @@
     return [...new Set(noms)].filter((n) => plat(n).length > 4 && t.includes(plat(n))).sort((a, b) => b.length - a.length)[0] || '';
   };
   // ---- Lecture : le texte du PDF d'abord (sans IA) ; l'IA seulement pour un scan, une photo, un doute ou un champ essentiel absent ----
+  // Coupure passagère du réseau : un second essai, tout seul. Un refus (plafond atteint, document illisible) n'est pas réessayé.
+  const insister = async (fn) => { const r = await fn(); if (!r.echec || !/fetch|network|load failed|timeout/i.test(FP._scanLastErr || '')) return r; await new Promise((f) => setTimeout(f, 1500)); return fn(); };
   T.lire = async (file, type) => {
     const pdf = /pdf/i.test(file.type) || /\.pdf$/i.test(file.name), pages = pdf ? await FP._pdfPages(file) : [], L = FP.lireTexte(pages, { vehicules: vehs() });
     const r = { type: type || L.type, confiance: L.confiance, sections: L.sections, langue: L.langue, pages: pages.length, immat: L.plaques[0] || '', autres: L.plaques.slice(1), inconnue: L.inconnue, vin: L.vin, champs: L.champs, le: new Date().toISOString() };
@@ -134,9 +136,9 @@
     if (type || !L.type || L.confiance !== 'eleve' || incomplet) {
       try {
         let connu = type || (L.confiance === 'eleve' ? L.type : '');
-        if (!connu) { const d = await FP2.detecter(file); if (d.echec) r.echec = true; connu = DEPUIS_SCAN[FP2.normType(d.type)] || ''; if (connu) { r.type = connu; r.confiance = L.type && L.type !== connu ? 'moyen' : d.confiance; } if (d.langue && !r.langue) r.langue = d.langue; if (d.pages && !r.pages) r.pages = d.pages; }
+        if (!connu) { const d = await insister(() => FP2.detecter(file)); if (d.echec) r.echec = true; connu = DEPUIS_SCAN[FP2.normType(d.type)] || ''; if (connu) { r.type = connu; r.confiance = L.type && L.type !== connu ? 'moyen' : d.confiance; } if (d.langue && !r.langue) r.langue = d.langue; if (d.pages && !r.pages) r.pages = d.pages; }
         if (SCAN[connu]) {
-          const m = await FP2.lire(file, SCAN[connu]), garder = utiles(connu); r.ia = true; if (m.echec) r.echec = true;
+          const m = await insister(() => FP2.lire(file, SCAN[connu])), garder = utiles(connu); r.ia = true; if (m.echec) r.echec = true;
           // Montants du texte qui ne tombent pas juste : ceux de l'IA les remplacent s'ils tombent juste, eux.
           const M3 = ['montantHT', 'montantTVA', 'montantTTC'], ia = M3.map((k) => montant(FP2.val(m, k))); if (L.doute && TYPE_FACTURE[connu] && ia.every((n) => n != null) && Math.abs(ia[0] + ia[1] - ia[2]) < .021) M3.forEach((k, i) => { r.champs[k] = ia[i]; });
           (m.champs || []).forEach((c) => { const v = c && FP2.val(m, c.champ); if (dit(v) && garder.has(c.champ) && !dit(r.champs[c.champ])) r.champs[c.champ] = v; });   // le texte du document l'emporte sur l'IA ; on ne garde que ce que la fenêtre montre
@@ -282,7 +284,7 @@
     const tete = l.pages ? l.pages + ' page' + (l.pages > 1 ? 's' : '') + (LANGUE[l.langue] && l.langue !== 'fr' ? ' en ' + LANGUE[l.langue] : '') + '. ' : LANGUE[l.langue] && l.langue !== 'fr' ? 'En ' + LANGUE[l.langue] + '. ' : '';
     const detail = [(l.champs || {}).montantTTC != null && !/^(contrat|avenant|attestation)/.test(l.type || '') && 'total <b>' + esc(FP.euroPrecis(montant(l.champs.montantTTC))) + '</b>', l.immat && 'plaque <b>' + esc(l.immat) + '</b>'].filter(Boolean).join(', ');
     return tete + (quoi ? 'Lu : ' + quoi + (detail ? ', ' + detail : '') + '.' : (l.echec ? 'La lecture automatique n’a pas abouti. ' : 'Document non reconnu. ') + '<b>À toi de choisir le type.</b>' + (detail ? ' Lu : ' + detail + '.' : ''))
-      + (l.echec && quoi ? ' <span class="gpj-att">La lecture automatique n’a pas abouti : complète à la main, ou relance-la.</span>' : '') + (l.inconnue ? ' <span class="gpj-att">La plaque ' + esc(l.inconnue) + ' n’est pas dans ta flotte : choisis le véhicule.</span>' : '') + (l.autres && l.autres.length ? ' Autres véhicules cités : ' + esc(l.autres.join(', ')) + '.' : '');
+      + (l.echec && quoi ? ' <span class="gpj-att">Certaines valeurs n’ont pas pu être lues : complète-les, ou relance la lecture.</span>' : '') + (l.inconnue ? ' <span class="gpj-att">La plaque ' + esc(l.inconnue) + ' n’est pas dans ta flotte : choisis le véhicule.</span>' : '') + (l.autres && l.autres.length ? ' Autres véhicules cités : ' + esc(l.autres.join(', ')) + '.' : '');
   };
   let S = null;   // la fenêtre ouverte (une seule à la fois)
   // Un rangement à la fois, dans l'ordre des clics : deux pièces qui se rangent ensemble mélangeraient ce que chacune a changé.

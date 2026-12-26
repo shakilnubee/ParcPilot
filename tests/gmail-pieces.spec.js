@@ -239,3 +239,8 @@ test('« marquer » : un rendez-vous sans pièce clôt le mail ; le relevé éca
   await page.evaluate(async () => { await FP.mailPieces.marquer('AV-q14', undefined, null, { clore: true }); await FP.mailPieces.marquer('AV-q15', 'q15-pj1', null, { ecarter: ['q15-pj0'] }); }); await calme(page);
   expect(ligne(base, 'AV-q14').statut).toBe('applique'); expect(ligne(base, 'AV-q15')).toMatchObject({ statut: 'applique' }); expect(ligne(base, 'AV-q15').pieces.map((p) => p.etat)).toEqual(['ignore', 'fait']);
 });
+test('coupure passagère du réseau pendant la lecture : réessayée toute seule', async ({ page, context }) => {
+  const M = mail('q16', [{ nom: 'photo.pdf' }], { domaine: 'inconnu' }); await ouvrir(context, page, [M], { 'q16-pj0': 'SCAN' }, { ia: (t) => (t === 'detect' ? { type_document: 'carte_identite', confiance: 'eleve' } : { champs: [{ champ: 'numeroPiece', valeur_normalisee: 'ZZ0000001' }] }) });
+  await page.evaluate(() => { const f = FP.scanIA; let n = 0; FP.scanIA = async (...a) => { if (!n++) { FP._scanLastErr = 'TypeError: Failed to fetch'; return null; } return f(...a); }; }); await fenetre(page);
+  await expect(piece(page, 0).locator('[data-k="numeroPiece"]')).toHaveValue('ZZ0000001'); await expect(piece(page, 0).locator('.gpj-relire')).toHaveCount(0);
+});
