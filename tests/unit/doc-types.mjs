@@ -20,14 +20,14 @@ new Function('FP', 'window', src.slice(a, b))(FP, { FP });
 let ok = 0, ko = 0;
 const test = (name, fn) => { try { fn(); ok++; } catch (e) { ko++; console.error('  ❌ ' + name + '\n     ' + (e.message || e)); } };
 
-test('11 familles présentes, dans l\'ordre attendu', () => {
+test('12 familles présentes, dans l\'ordre attendu', () => {
   const fams = FP.DOC_TYPES.map((f) => f.f);
-  assert.deepStrictEqual(fams, ['assurance', 'leasing', 'vehicule', 'entretien', 'carburant', 'amende', 'sinistre', 'achat', 'conducteur', 'fiscalite', 'autre']);
+  assert.deepStrictEqual(fams, ['assurance', 'leasing', 'vehicule', 'entretien', 'carburant', 'facture', 'amende', 'sinistre', 'achat', 'conducteur', 'fiscalite', 'autre']);
 });
 
-test('39 types au total, clés uniques', () => {
+test('43 types au total, clés uniques', () => {
   const keys = FP.docTypes.all().map((t) => t.k);
-  assert.strictEqual(keys.length, 39, 'nb de types = ' + keys.length);
+  assert.strictEqual(keys.length, 43, 'nb de types = ' + keys.length);
   assert.strictEqual(new Set(keys).size, keys.length, 'clés en double');
 });
 
@@ -95,7 +95,7 @@ test('dest() : destination par type (socle routage Phase 3), tolérant aux clés
   // CT → parcours maintenance dédié
   assert.strictEqual(FP.docTypes.dest('controle-technique').module, 'maintenance');
   // sans parcours dédié / inconnu → null
-  assert.strictEqual(FP.docTypes.dest('autre'), null);
+  assert.deepStrictEqual(FP.docTypes.all().filter((t) => !FP.docTypes.dest(t.k)).map((t) => t.k), [], 'chaque type a une destination');
   assert.strictEqual(FP.docTypes.dest('n-existe-pas'), null);
   // chaque type canonique (hors « autre ») a une destination
   FP.docTypes.all().filter((t) => t.k !== 'autre').forEach((t) => {

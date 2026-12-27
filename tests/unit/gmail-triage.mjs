@@ -648,5 +648,43 @@ r = T.dossiersSinistres([{ id: 'F1@SOC-C' }], regl, 'SOC-B');
 check('S2. identifiant d\'une autre société → jamais sa référence', r[0].refAssureur === '', r);
 check('S3. réglages absents → liste sans erreur', T.dossiersSinistres([{ id: 'F9' }], null, 'SOC-A').length === 1 && T.dossiersSinistres(null, null, 'SOC-A').length === 0);
 
+// ---- Mails étrangers et faux sinistres (vidéos du 25/12/2026) ----
+const dom = (o) => T.classify({ id: 'e', from: 'service@assurance-exemple.de', hasPdf: true, pdfs: [{ filename: 'DOC-1.pdf', attachmentId: 'A' }], ...o }, ctx).domaine;
+for (const [l, o, attendu] of [
+  ['contrat allemand', { subject: 'Ihre Kfz-Versicherung', snippet: 'Anbei der Versicherungsschein und die Internationale Versicherungskarte.' }, 'assurance'],
+  ['contrat allemand qui cite « im Schadenfall »', { subject: 'Kfz-Versicherung ZZ-124-PJ', snippet: 'Versicherungsschein anbei. Im Schadenfall rufen Sie uns an.' }, 'assurance'],
+  ['contrat français qui dit « en cas de sinistre »', { subject: 'Votre contrat d\'assurance automobile', snippet: 'En cas de sinistre, contactez-nous. Garantie accident incluse.' }, 'assurance'],
+  ['anglais', { subject: 'Your motor insurance policy', snippet: 'In the event of an accident call us.' }, 'assurance'], ['espagnol', { subject: 'Póliza de seguro de automóvil', snippet: 'En caso de siniestro llame.' }, 'assurance'], ['italien', { subject: 'Polizza assicurazione auto', snippet: 'In caso di sinistro chiamare.' }, 'assurance'],
+  ['contrat + facture d\'assurance', { subject: 'Fwd: Assurance automobile', snippet: 'Voici le contrat et votre facture ci-jointe.', pdfs: [{ filename: 'SCAN-000101.pdf', attachmentId: 'A' }, { filename: 'SCAN-000102.pdf', attachmentId: 'B' }] }, 'assurance'],
+  ['vrai sinistre allemand', { subject: 'Schadenmeldung ZZ-124-PJ', snippet: 'Schadennummer 12345678' }, 'sinistre'], ['vrai sinistre malgré la formule', { subject: 'Votre sinistre du 3 décembre, véhicule ZM-862-PY', snippet: 'En cas de sinistre, conservez ce numéro. Expertise prévue.' }, 'sinistre'],
+  ['facture de garage allemande', { subject: 'Rechnung Inspektion Fahrzeug ZZ-124-PJ', snippet: 'Rechnungsnummer 2026-11', from: 'werkstatt@beispiel.de' }, 'facture'], ['permis allemand', { subject: 'Führerschein', snippet: 'Anbei mein Führerschein.' }, 'conddoc']]) check('E. ' + l + ' → ' + attendu, dom(o) === attendu, dom(o));
+// Formules courantes d'un VRAI sinistre : jamais neutralisées, jamais écartées (relecture du 26/12/2026).
+for (const o of [{ subject: 'Déclaration de sinistre véhicule ZZ-124-PJ' }, { subject: 'Déclaration de sinistre', snippet: 'concernant la voiture de Paul' }, { subject: 'ZZ-124-PJ', snippet: 'Je souhaite déclarer un accident survenu ce matin' }, { subject: 'Relevé de sinistre ZZ-124-PJ' }, { subject: 'Déclaration sinistre', snippet: 'Suite à votre déclaration de sinistre du 3 décembre, voiture de Paul' }])
+  check('E. vrai sinistre : ' + o.subject + ' / ' + (o.snippet || ''), dom(o) === 'sinistre', dom(o));
+for (const [n, sujet] of [['Conditions générales de vente.pdf', 'Votre facture ZZ-124-PJ'], ['Doc.pdf', 'Facture et avenant ZZ-124-PJ']]) { const d = dom({ subject: sujet, from: 'garage@exemple.fr', pdfs: [{ filename: 'Facture_12345.pdf', attachmentId: 'A' }, { filename: n, attachmentId: 'B' }] }); check('E. facture de garage avec « ' + n + ' » → facture', d === 'facture', d); }
+const F1 = [{ immat: 'ZZ-124-PJ' }];
+check('E. plaque avec tirets longs, ou collée à un mot', ['Facture ZZ\u2011124\u2011PJ', 'ZZ\u2013124\u2013PJ', 'FactureZZ124PJ.pdf'].every((t) => T.plaquesTrouvees(t, F1)[0] === 'ZZ124PJ') );
+check('E. plaque française : barre, département, date ou mot collés', ['Les clés du ZZ/124/PJ', 'Le ZZ124PJ75 est prêt', 'ZZ124PJfacture.pdf', '20261203ZZ124PJ.pdf', 'ZZ124PJ20261203.pdf'].every((t) => T.plaquesTrouvees(t, F1)[0] === 'ZZ124PJ') && !T.plaquesTrouvees('9ZZ124PJ Contrat ZZ124PJ7788 ZZ124PJ7', F1).length);
+// Relecture du 26/12/2026 (2) : un mail qui parle d'accident n'est JAMAIS écarté en silence.
+for (const o of [{ subject: 'Bonjour', snippet: 'je vous écris pour déclarer un accident survenu ce matin avec ma voiture' }, { subject: 'Bonjour', snippet: 'Un camion a percuté ma voiture. Quelle est la procédure en cas d\'accident ?' }, { subject: 'Question', snippet: 'pour déclarer un accident avec votre véhicule, votre conducteur a percuté le mien' }, { subject: 'Relevé d\'informations sinistres 2025', snippet: 'voici le relevé de votre flotte', pdfs: [{ filename: 'RI_2025.pdf', attachmentId: 'A' }] }]) {
+  const r = T.classify({ id: 'e', from: 'x@exemple.fr', hasPdf: !!o.pdfs, pdfs: [], ...o }, ctx); check('E. proposé : ' + o.subject + ' / ' + o.snippet, r.action !== 'ignore', r.domaine + '/' + r.action); }
+for (const [sujet, n] of [['Facture réparation, assurance véhicule de prêt ZZ-124-PJ', 'F20260022.pdf'], ['Facture carrosserie ZZ-124-PJ', 'carte verte.pdf']]) { const d = dom({ subject: sujet, from: 'garage@exemple.fr', pdfs: [{ filename: 'Facture_12345.pdf', attachmentId: 'A' }, { filename: n, attachmentId: 'B' }] }); check('E. facture de garage qui cite l\'assurance → facture : ' + sujet, d === 'facture', d); }
+check('E. nom de pièce avec des « _ »', T.typePiece('constat_amiable_signe.pdf') === 'constat' && T.typePiece('contrat_assurance.pdf') === 'contrat-assurance' && T.typePiece('avis_paiement_fps_123.pdf') === 'avis_amende' && T.typePiece('carte_grise_ZZ-101-AA.pdf') === 'carte_grise', [T.typePiece('constat_amiable_signe.pdf'), T.typePiece('contrat_assurance.pdf'), T.typePiece('carte_grise_ZZ-101-AA.pdf')].join());
+const pcs = T.collectPieces({ parts: ['fattura.xml.p7m', 'invite.ics', 'smime.p7s', 'smime.p7m', 'carte.vcf', 'facture.pdf'].map((filename, i) => ({ filename, mimeType: filename.endsWith('pdf') ? 'application/pdf' : 'application/octet-stream', body: { attachmentId: 'a' + i, size: 9000 } })) }).map((p) => p.filename);
+check('E. facture électronique montrée, accessoires du mail sautés', JSON.stringify(pcs) === '["fattura.xml.p7m","facture.pdf"]', pcs.join());
+
+const Z = [{ immat: 'ZK 4021' }, { immat: 'ZZ-AB 123' }];
+check('E. numéro de fichier jamais pris pour une plaque', T.plaquesTrouvees('Scan_ZK4021887.pdf 11ZZAB1234', Z).length === 0);
+check('E. plaque étrangère écrite de toutes les façons', ['zz ab 123', 'ZZ-AB-123', 'Doc_ZZAB123_v2.pdf'].every((t) => T.plaquesTrouvees(t, Z)[0] === 'ZZAB123'));
+
+// Troisième relecture du 26/12/2026 : accident déclaré depuis une adresse inconnue, noms de pièces, mots étrangers sans rapport avec la flotte.
+const act = (o) => { const r = T.classify({ id: 'e', from: 'alex@exemple.net', hasPdf: !!(o.pj || []).length, pdfs: (o.pj || []).map((filename, i) => ({ filename, attachmentId: 'A' + i })), ...o }, { ...ctx, vehicules: [...F1, ...Z] }); return r.action === 'ignore' ? 'ignore' : r.domaine; };
+for (const o of [{ subject: 'Sinistre du 12/12', snippet: 'je déclare un accident survenu hier avec la Clio', pj: ['constat_amiable.pdf'] }, { subject: 'Accident', snippet: 'J\'ai eu un accident hier soir', pj: ['photo.jpg'] }, { subject: 'Doc', pj: ['constat_amiable_signe.pdf'] }, { subject: 'Doc', pj: ['carte_grise_clio.pdf'] }, { subject: 'Bonjour', snippet: 'On a eu un accrochage ce matin, que dois-je faire ?' }])
+  check('E. jamais écarté : ' + o.subject + ' / ' + (o.snippet || o.pj), act(o) !== 'ignore', act(o));
+for (const o of [{ subject: 'Accident du travail', snippet: 'je déclare un accident du travail survenu au bureau' }, { subject: 'Assurance habitation', snippet: 'je déclare un sinistre dans mon appartement' }, { subject: 'Colis', snippet: 'Your order has shipped. The delivery vehicle will arrive today, invoice attached', pj: ['invoice.pdf'] }, { subject: 'Lieferung heute', snippet: 'Das Zustellfahrzeug ist unterwegs. Rechnung anbei', pj: ['Rechnung.pdf'] }, { subject: 'Matrícula del curso de inglés', snippet: 'Adjunto la factura', pj: ['factura.pdf'] }, { subject: 'Targa premio', snippet: 'In allegato la fattura', pj: ['fattura.pdf'] }])
+  check('E. hors flotte, écarté : ' + o.subject, act(o) === 'ignore', act(o));
+for (const n of ['FactureZK4021.pdf', 'ZZ124PJ1.pdf', '01122026ZZ124PJ.pdf', 'ZZ124PJ01122026.pdf']) check('E. plaque seulement dans le nom de la pièce : ' + n, act({ subject: 'Votre document', snippet: 'Bonjour', pj: [n] }) !== 'ignore');
+check('E. matrícula suivie d\'une plaque', act({ subject: 'Factura', snippet: 'Matrícula: 0000 ZZZ. Adjunto la factura', pj: ['factura.pdf'] }) === 'facture');
+
 console.log(`\n${ok}/${ok + ko} OK`);
 process.exit(ko ? 1 : 0);

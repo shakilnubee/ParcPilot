@@ -44,4 +44,7 @@ for (const t of TARGETS) {
   console.log(`✓ ${t.out}  (${kb(srcPath)} Ko → ${kb(outPath)} Ko)  src=${h}`);
   n++;
 }
+// Règles « ne plus proposer » des mails : écrites UNE fois, côté serveur ; le site en reçoit la copie (tests/unit/regles-mails.mjs vérifie qu'elle est à jour).
+const regles = fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/regles-mails.mjs'), 'utf8');
+fs.writeFileSync(path.join(ROOT, 'assets/js/regles-mails.js'), '/* COPIE de supabase/functions/_shared/regles-mails.mjs : ne pas modifier ici, lancer node scripts/build-min.mjs */\n(function () {\n' + regles.replace('export const R = {};', 'const R = {};').trim() + '\nwindow.FP = window.FP || {}; window.FP.reglesMails = R;\n})();\n');
 console.log(`\n✅ ${n} fichier(s) minifié(s).`);
