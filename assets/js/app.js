@@ -4486,6 +4486,53 @@ FP.empJoursDepuis = (e) => { const d = (e && e.dateEmprunt) ? new Date(String(e.
 // tableau de bord ET la page Emprunts.
 FP.empRetardJours = () => { try { return FP.notifCfg ? FP.notifCfg().empruntRetardJours : 2; } catch (e) { return 2; } };
 FP.empEnRetard = (e) => FP.empEnCours(e) && FP.empJoursDepuis(e) > FP.empRetardJours();
+// ⚠️ SOURCE UNIQUE — qui occupe déjà ce véhicule sur ce créneau ? (réservation créée, modifiée, ou demande en ligne acceptée). Calcul pur.
+//   creneau : { debut, heureDebut, fin, heureFin } (dates AAAA-MM-JJ + heures HH:MM), ou { debut, fin } en date-heure ISO (demande en ligne)
+//   sources : { reservations (liste de la société), emprunts, blocages (lignes « bloc » de la table), societe, sauf (id de la réservation modifiée), saufDemande }
+// Bornes : rendu à 12:00 et repris à 12:00 le même jour = possible. Sans heure, la JOURNÉE ENTIÈRE compte.
+// Emprunt : en cours = occupé sans fin connue ; rendu = occupé jusqu'au retour réel ; rendu à une date inconnue = n'occupe plus.
+// → [{ type: 'reservation' | 'emprunt' | 'blocage', id, qui, debut, fin (ms, Infinity = pas rendu), jourDebut, jourFin (sans heure) }]
+FP.conflitsVehicule = function (immat, creneau, sources) {
+  const S = sources || {}, plaque = FP.normImmat(immat), out = [];
+  const borne = (date, heure, fin) => {
+    const m = String(date || '').match(/^(\d{4})-(\d{2})-(\d{2})([T ].+)?$/); if (!m) return null;
+    if (m[4] && !heure) { const t = new Date(date).getTime(); return isNaN(t) ? null : { t, jour: false }; }
+    const h = String(heure || '').match(/^(\d{1,2}):(\d{2})/);
+    return { t: h ? new Date(+m[1], m[2] - 1, +m[3], +h[1], +h[2]).getTime() : new Date(+m[1], m[2] - 1, +m[3] + (fin ? 1 : 0)).getTime(), jour: !h };
+  };
+  const periode = (r) => {
+    const d = borne(r.debut, r.heureDebut, false); if (!d) return null;
+    let f = borne(r.fin || r.debut, r.heureFin, true);
+    if (!f || f.t <= d.t) f = borne(String(r.debut).slice(0, 10), '', true);      // fin absente ou avant le début : jusqu'au soir
+    return { d, f };
+  };
+  const P = plaque ? periode(creneau || {}) : null; if (!P) return out;
+  const ici = (x, im) => x && !x.deletedAt && FP.normImmat(im) === plaque && !(S.societe && x.societe && x.societe !== S.societe);
+  const ajouter = (type, x, qui, d, f) => { if (P.d.t < f.t && P.f.t > d.t) out.push({ type, id: x.id, qui: String(qui || '').trim(), debut: d.t, fin: f.t, jourDebut: d.jour, jourFin: f.jour }); };
+  (S.reservations || []).forEach((r) => {
+    if (!ici(r, r && r.vehicule) || (S.sauf && r.id === S.sauf) || (S.saufDemande && r.resaId === S.saufDemande) || /^(refus|annul)/i.test(r.statut || '')) return;
+    const p = periode(r); if (p) ajouter('reservation', r, r.personne, p.d, p.f);
+  });
+  (S.blocages || []).forEach((b) => { if (!ici(b, b && b.immat) || b.statut !== 'bloc') return; const p = periode(b); if (p) ajouter('blocage', b, b.demandeurNom, p.d, p.f); });
+  (S.emprunts || []).forEach((e) => {
+    if (!ici(e, e && e.vehicule)) return;
+    const d = borne(String(e.dateEmprunt || '').slice(0, 10), e.heureEmprunt, false) || { t: -Infinity, jour: true };
+    if (FP.empEnCours(e)) { ajouter('emprunt', e, e.emprunteur, d, { t: Infinity, jour: true }); return; }
+    const retour = String(e.dateRetour).slice(0, 10), f = retour === FP.EMP_RETOUR_INCONNU ? null : borne(retour, e.heureRetour, true);
+    if (f) ajouter('emprunt', e, e.emprunteur, d, f);
+  });
+  return out.sort((a, b) => a.debut - b.debut);
+};
+// Le même conflit en clair : par qui, et de quand à quand. Texte brut (à échapper s'il part dans du HTML).
+FP.conflitTexte = function (c) {
+  const n = (x) => String(x).padStart(2, '0'), jj = (d) => n(d.getDate()) + '/' + n(d.getMonth() + 1) + '/' + d.getFullYear();
+  const quand = (t, jour, fin) => { const d = new Date(jour && fin ? t - 1 : t); return jj(d) + (jour ? '' : ' à ' + n(d.getHours()) + ':' + n(d.getMinutes())); };
+  const qui = c.qui || 'une personne non indiquée', du = c.debut === -Infinity ? 'à une date non indiquée' : quand(c.debut, c.jourDebut);
+  if (c.type === 'emprunt' && c.fin === Infinity) return 'Emprunté par ' + qui + (c.debut === -Infinity ? '' : ' depuis le ' + du) + ', pas encore rendu : date de retour inconnue. Enregistre d\'abord son retour.';
+  const au = quand(c.fin, c.jourFin, true), jour = c.jourDebut && c.jourFin && du === au;
+  const per = jour ? 'le ' + du + ' (journée entière)' : (c.debut === -Infinity ? '' : 'du ' + du + ' ') + (c.debut === -Infinity ? 'jusqu\'au ' : 'au ') + au + (c.type === 'emprunt' && c.jourFin ? ' (heure de retour non indiquée)' : '');
+  return (c.type === 'emprunt' ? 'Emprunté par ' + qui + ' ' : c.type === 'blocage' ? 'Bloqué ' : 'Réservé par ' + qui + ' ') + per + '.';
+};
 // ⚠️ SOURCE UNIQUE — recalcule la fiche véhicule après l'ajout, la correction ou la SUPPRESSION d'une facture (symétrique de
 // FP.applyFactureToVehicule). `avant` = la ou les factures telles qu'elles étaient avant la correction ou la suppression.
 // Dernière révision, km relevé et date des pneus : une valeur plus récente (ou plus haute) trouvée dans les factures est
@@ -24616,6 +24663,18 @@ FP.reservations = {
     return { date: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()), heure: p(d.getHours()) + ':' + p(d.getMinutes()) };
   },
   _row(id) { return (this._rows || []).find(x => x && x.id === id) || null; },
+  // Tout ce qui occupe les véhicules, RELU EN BASE à l'instant (un collègue a pu réserver depuis l'ouverture de la page), au format de
+  // FP.conflitsVehicule. enBase = false : base injoignable → liste de ce poste (emprunts null : à l'appelant de donner les siens).
+  async occupations() {
+    const debut = Date.now(), plaque = (l) => ({ ...l, immat: l.immat || ((FP_DATA.vehicules || []).find(v => String(v.id) === String(l.vehiculeId)) || {}).immat || '' });
+    const local = () => ({ enBase: false, societe: this._soc(), reservations: FP.settings.get().reservations || [], emprunts: null, blocages: (this._rows || []).map(plaque), demandes: null });
+    try {
+      const lu = await Promise.race([Promise.all([FP.reglagesEnBase(), FP.db.select('emprunts'), FP.db.select('reservations')]), new Promise(r => setTimeout(r, 12000))]);
+      if (!lu || !lu[0] || lu[1].error) return local();
+      const lignes = lu[2].error ? null : lu[2].data.map(plaque);
+      return { enBase: true, societe: this._soc(), reservations: Array.isArray(lu[0].reservations) ? lu[0].reservations : [], emprunts: FP.persist.applyTo({ emprunts: lu[1].data }, FP.persist.aRejouer(debut)).emprunts, blocages: lignes || [], demandes: lignes };
+    } catch (e) { return local(); }
+  },
   // Libellé véhicule court pour l'e-mail (marque modèle, sinon plaque).
   _vehLbl(row) {
     try { const v = FP.vehByImmat && row.immat ? FP.vehByImmat(row.immat) : null; if (v) return [v.marque, v.modele].filter(Boolean).join(' ') || (v.immat || ''); } catch (e) {}
@@ -24662,8 +24721,14 @@ FP.reservations = {
   // settings.reservations (liste de travail existante) → une SEULE source pour les réservations
   // confirmées. E-mail de confirmation au demandeur.
   async accept(id) {
-    const row = this._row(id); if (!row) return { error: 'introuvable' };
+    if (!this._row(id)) return { error: 'introuvable' };
     if (!(FP.db && FP.db.update)) return { error: 'indisponible' };
+    // Relu en base : la demande est-elle toujours à traiter, et le véhicule toujours libre ?
+    const occ = await this.occupations(), row = (occ.demandes || []).find(x => x.id === id && !x.deletedAt);
+    if (!occ.demandes) return { error: 'indisponible', message: 'La base n\'a pas répondu : impossible de vérifier que le véhicule est libre. Réessaie dans un instant.' };
+    if (!row || row.statut !== 'en_attente') { await this.load(); return { error: 'traitee', message: 'Cette demande a déjà été traitée sur un autre poste.' }; }
+    const conflits = FP.conflitsVehicule(row.immat, row, { ...occ, saufDemande: id });
+    if (conflits.length) return { error: 'conflit', conflits, message: 'Demande non acceptée, ' + (row.immat || 'le véhicule') + ' n\'est pas libre sur ce créneau. ' + conflits.map(FP.conflitTexte).join(' ') };
     const res = await FP.db.update('reservations', id, { statut: 'confirmee', verifie: true });
     if (res && res.error) return { error: res.error };
     // Recopie dans settings.reservations (format existant d'Emprunt véhicule), anti-doublon par resaId.

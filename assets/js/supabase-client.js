@@ -583,6 +583,13 @@
       return { lu: true, data: (r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null };
     } catch (e) { return { lu: false }; }
   }
+  // Réglages tels qu'ils sont EN BASE à l'instant (+ les saisies de ce poste pas encore envoyées), sans toucher à l'écran : à relire
+  // juste avant de valider ce qui dépend d'un autre poste. FP.refreshSettings, lui, attend que plus aucune fenêtre ne soit ouverte.
+  // null = pas lus (réseau, session perdue) : à l'appelant de décider.
+  FP.reglagesEnBase = async function () {
+    const debut = Date.now(), r = SOC && !FP._perimee ? await lireReglages() : null;
+    return r && r.lu && r.data ? _reconcileServerSettings(r.data, null, SOC, FP.persist.aRejouer(debut)) : null;
+  };
   // Lecture en échec (réseau capricieux), ou liste illisible : on retente, de plus en plus espacé ; un retour au 1er plan relance aussi.
   let listesARelire = [], essaisRates = 0;
   const donneesARelire = () => !FP.depart.donnees || listesARelire.length > 0;
