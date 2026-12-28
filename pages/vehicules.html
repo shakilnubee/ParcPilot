@@ -3190,7 +3190,7 @@
       // Propriétaire juridique = champ v.proprietaire (jamais le loueur/bailleur), comparé via son ENTITÉ
       // CANONIQUE (alias regroupés). '__none__' = non renseigné.
       if (state.proprio !== 'all') { const pr = (v.proprietaire || '').trim(); if (state.proprio === '__none__') { if (pr) return false; } else { const pc = (window.FP && FP.proprioCanon) ? FP.proprioCanon(pr) : pr; if (pc !== state.proprio) return false; } }
-      if (q && !(FP.norm(`${v.immat} ${v.marque} ${v.modele} ${v.chauffeur}`).includes(q))) return false;
+      if (q && !(FP.norm(`${v.immat} ${FP.vehNom(v)} ${v.chauffeur}`).includes(q))) return false;
       return true;
     });
     // Tri par colonne (échéance CT, km, ou modèle). ⚠️ Le tri par MODÈLE ne s'applique
@@ -3348,7 +3348,7 @@
     else if (ls.urls.length) logoHtml = `<img class="veh-brand-img" src="${ls.urls[0]}" data-fallback="${escapeHtml(JSON.stringify(ls.urls.slice(1)))}" alt="${escapeHtml(v.marque || '')}" loading="lazy">`;
     else logoHtml = VEH_CAR_SVG;
     const banner = `<div class="veh-photo noimg" style="background:linear-gradient(135deg,${col},${c2})"><span class="veh-st">${st}</span>${logoHtml}</div>`;
-    const ch = (v.chauffeur && v.chauffeur !== '—' && String(v.chauffeur).trim()) ? escapeHtml(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) : 'Sans conducteur';
+    const ch = (v.chauffeur && v.chauffeur !== '—' && String(v.chauffeur).trim()) ? escapeHtml(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur) : 'Sans conducteur';
     const _kmA = (FP.kmActuel ? FP.kmActuel(v) : v.km); const km = (_kmA != null && _kmA !== '') ? FP.num(_kmA) : '—';
     const marque = escapeHtml((v.marque || '').trim()) || 'Véhicule';
     const modele = escapeHtml((v.modele || '').trim());
@@ -4143,7 +4143,7 @@
         const lbl = (p.type === 'peage' ? 'Badge télépéage' : 'Carte carburant');
         return `<div class="flex flex-col gap-1"><span class="text-slate-600">${lbl} <b>${escapeHtml(p.nom)}</b></span><div class="flex flex-wrap gap-1.5">${parts.map(_roChip).join('')}</div></div>`;
       }).filter(Boolean).join('');
-      const _nomCond = escapeHtml(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur);
+      const _nomCond = escapeHtml(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur);
       carteInnerRO = `<div class="text-sm space-y-2.5 mt-3">${_lignes || '<p class="text-xs text-slate-400">Aucune carte ni badge enregistré pour ce conducteur.</p>'}</div>
         <p class="text-xs text-slate-400 mt-2" style="line-height:1.45">🔗 Les <b>cartes et badges sont rattachés au CONDUCTEUR</b> (${_nomCond}) — ils le suivent même s'il change de voiture. On les ajoute / modifie sur sa fiche.</p>
         <a href="conducteurs.html?cond=${encodeURIComponent(_condLie)}" class="btn btn-outline text-xs" style="display:inline-flex;align-items:center;gap:.4rem;margin-top:.15rem"><i data-lucide="id-card" class="w-3.5 h-3.5"></i> Gérer sur la fiche conducteur</a>`;
@@ -4882,7 +4882,7 @@
     if (!v) return;
     const email = FP.kmCollecte.emailDe(v);
     if (!email) { if (FP.toast) FP.toast("⚠️ Pas d'e-mail pour ce chauffeur — complète sa fiche conducteur."); return; }
-    if (FP.confirm && !(await FP.confirm(`Envoyer une demande de kilométrage à ${FP.esc(FP.prenomAffiche?FP.prenomAffiche(v.chauffeur):v.chauffeur)} (${FP.esc(email)}) ?`))) return;
+    if (FP.confirm && !(await FP.confirm(`Envoyer une demande de kilométrage à ${FP.esc(FP.prenomAffiche?FP.prenomAffiche(v.chauffeur, v):v.chauffeur)} (${FP.esc(email)}) ?`))) return;
     const b = FP.busy ? FP.busy('Envoi de la demande…') : null;
     const r = await FP.kmCollecte.send(v);
     if (r.ok) { if (b) b.done('📩 Demande envoyée à ' + email); else if (FP.toast) FP.toast('📩 Demande envoyée à ' + email); }
@@ -5316,7 +5316,7 @@
     _procCat = cat; _procVeh = v; _procEdit = false;
     const lbl = FP.checklist.catLabel(cat);
     if ($('proc-title')) $('proc-title').innerHTML = `<i data-lucide="${_procIcon[cat] || 'clipboard-list'}" class="w-5 h-5" style="color:var(--fp-accent)"></i> ${FP.esc(lbl)}`;
-    if ($('proc-sub')) $('proc-sub').innerHTML = `<b>${FP.esc(v.immat || '')}</b>` + (v.chauffeur && v.chauffeur !== '—' ? ` · 👤 ${FP.esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur)}` : '') + ' — coche au fur et à mesure.';
+    if ($('proc-sub')) $('proc-sub').innerHTML = `<b>${FP.esc(v.immat || '')}</b>` + (v.chauffeur && v.chauffeur !== '—' ? ` · 👤 ${FP.esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur)}` : '') + ' — coche au fur et à mesure.';
     renderProcBody();
     renderFinalize(cat, v);   // panneau « Finaliser » (reprise / cession) — infos à enregistrer + bouton d'application
     $('proc-backdrop').classList.add('open');
@@ -5571,7 +5571,7 @@
     // Message de confirmation IDENTIQUE partout (fiche + Contrats) : factures conservées, amendes
     // rattachées, emprunts ouverts, Corbeille restaurable, astuce statut « vendu ». Source unique.
     const msg = FP.vehiculeDeleteMessage ? FP.vehiculeDeleteMessage(v, data)
-      : `Supprimer le véhicule ${v.immat} (${v.marque} ${v.modele}) ?\n\nIl part en Corbeille (restaurable).`;
+      : `Supprimer le véhicule ${FP.vehTitre(v)} ?\n\nIl part en Corbeille (restaurable).`;
     if (!(await FP.confirm(msg))) return;
     FP.history.commit();
     // Archive ses documents (sous-dossier « OUT » dans son dossier plaque) AVANT de le retirer.
@@ -5656,7 +5656,7 @@
           const entry = { isNew: true, rec, ligne }; newByImmat.set(nk, entry); plan.push(entry); return;
         }
         // Véhicule existant → on remplit les vides, et on COLLECTE les conflits pour confirmation (jamais d'écrasement muet).
-        const label = (FP.immatFmt ? FP.immatFmt(v.immat) : v.immat) + (v.marque ? ' · ' + v.marque + ' ' + (v.modele || '') : '');
+        const label = (FP.immatFmt ? FP.immatFmt(v.immat) : v.immat) + (FP.vehNom(v) ? ' · ' + FP.vehNom(v) : '');
         const changes = {}, conflicts = [];
         Object.keys(rec).forEach(k => {
           if (k === 'id' || k === 'immat') return;             // clé de la fiche → jamais modifiée ici
@@ -6185,7 +6185,7 @@
     { id:'revisionDate',    label:'Dernière révision — date',    def:false, align:'left', get:v=>{ try{ const d=FP.derniereRevision?FP.derniereRevision(v).date:v.derniereRevision; return d?FP.dateNum(d):'—'; }catch(e){ return '—'; } } },
     { id:'revisionKm',      label:'Dernière révision — km',      def:false, align:'right', get:v=>{ try{ const k=FP.derniereRevision?FP.derniereRevision(v).km:null; return (k!=null)?FP.num(k)+' km':'—'; }catch(e){ return '—'; } } },
     { id:'statut',          label:'Statut',          def:false, align:'left',  get:v=>v.statut||'—' },
-    { id:'chauffeur',       label:'Conducteur',      def:false, align:'left',  get:v=>(v.chauffeur&&v.chauffeur!=='—')?(FP.prenomAffiche?FP.prenomAffiche(v.chauffeur):v.chauffeur):'—' },
+    { id:'chauffeur',       label:'Conducteur',      def:false, align:'left',  get:v=>(v.chauffeur&&v.chauffeur!=='—')?(FP.prenomAffiche?FP.prenomAffiche(v.chauffeur, v):v.chauffeur):'—' },
     { id:'couleur',         label:'Couleur',         def:false, align:'left',  get:v=>v.couleur||'—' },
     { id:'boite',           label:'Boîte',           def:false, align:'left',  get:v=>v.boite||'—' },
     { id:'vin',             label:'VIN',             def:false, align:'left',  mono:true, get:v=>v.vin||'—' },
@@ -6420,7 +6420,7 @@
     const portee = sel.length ? `${avecMail.length} véhicule(s) sélectionné(s)` : (grp === 'all' ? `${avecMail.length} véhicule(s)` : `${avecMail.length} véhicule(s) du groupe « ${FP.groupeLabel(grp)} »`);
     let msg = `Envoyer une demande de relevé kilométrique par e-mail à ${portee} ?`;
     if (dejaAJour.length) msg += `\n\n✅ ${dejaAJour.length} véhicule(s) déjà à jour (a déjà répondu) seront ignorés — on ne relance que ceux sans réponse.`;
-    if (sansMail.length) msg += `\n\n⚠️ ${sansMail.length} chauffeur(s) sans e-mail seront ignorés (${sansMail.slice(0, 4).map(v => v.chauffeur).join(', ')}${sansMail.length > 4 ? '…' : ''}).`;
+    if (sansMail.length) msg += `\n\n⚠️ ${sansMail.length} chauffeur(s) sans e-mail seront ignorés (${sansMail.slice(0, 4).map(FP.chauffeurTexte).join(', ')}${sansMail.length > 4 ? '…' : ''}).`;
     if (FP.confirm && !(await FP.confirm(msg))) return;
     const bz = FP.busy ? FP.busy('Envoi des demandes… 0/' + avecMail.length) : null;
     const res = await FP.kmCollecte.sendBatch(avecMail, (done, total) => { if (bz) bz.update('Envoi des demandes… ' + done + '/' + total); });
@@ -6452,7 +6452,7 @@
     if (!avecMail.length) { FP.notifyError('Aucun conducteur de ce périmètre n\'a d\'e-mail enregistré (complète les fiches conducteurs).'); return; }
     const portee = sel.length ? `${avecMail.length} véhicule(s) sélectionné(s)` : (grp === 'all' ? `${avecMail.length} véhicule(s)` : `${avecMail.length} véhicule(s) du groupe « ${FP.groupeLabel(grp)} »`);
     let msg = `Envoyer l'e-mail d'ACCÈS (espace véhicule · QR) à ${portee} ?\n\nChaque conducteur reçoit le lien de SON véhicule (km, documents, signalement, état des lieux).`;
-    if (sansMail.length) msg += `\n\n⚠️ ${sansMail.length} conducteur(s) sans e-mail seront ignorés (${sansMail.slice(0, 4).map(v => v.chauffeur).join(', ')}${sansMail.length > 4 ? '…' : ''}).`;
+    if (sansMail.length) msg += `\n\n⚠️ ${sansMail.length} conducteur(s) sans e-mail seront ignorés (${sansMail.slice(0, 4).map(FP.chauffeurTexte).join(', ')}${sansMail.length > 4 ? '…' : ''}).`;
     if (FP.confirm && !(await FP.confirm(msg))) return;
     const bz = FP.busy ? FP.busy('Envoi… 0/' + avecMail.length) : null;
     let ok = 0, ko = 0;
@@ -7934,7 +7934,7 @@
       return '<label class="flex items-center gap-2 py-1.5 px-2 rounded ' + (email ? 'hover:bg-slate-50 cursor-pointer' : 'opacity-50') + '" title="' + (email ? FP.esc(email) : 'Pas d\'e-mail enregistré pour ce conducteur') + '">'
         + '<input type="checkbox" class="msgveh-cb w-4 h-4 accent-orange-500" data-id="' + FP.esc(id) + '"' + (email ? '' : ' disabled') + (checked ? ' checked' : '') + '>'
         + '<span class="font-medium text-sm flex-shrink-0">' + FP.esc(v.immat || '—') + '</span>'
-        + '<span class="text-xs text-slate-500 truncate">· ' + FP.esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) + (email ? '' : ' — <span style="color:#dc2626">pas d\'e-mail</span>') + '</span>'
+        + '<span class="text-xs text-slate-500 truncate">· ' + FP.esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur) + (email ? '' : ' — <span style="color:#dc2626">pas d\'e-mail</span>') + '</span>'
         + '</label>';
     }).join('');
     msgVehSyncCount();
@@ -8125,7 +8125,7 @@
         <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2"><i data-lucide="git-compare-arrows" class="w-5 h-5"></i> Conserver ou remplacer&nbsp;?</h3>
         <button type="button" id="sim-close" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
       </div>
-      <p class="text-sm text-slate-500 mb-3">${escapeHtml(v.immat)} · ${escapeHtml(v.marque)} ${escapeHtml(v.modele)} — estimation sur l'horizon choisi. Le carburant et l'assurance sont exclus (comparables dans les deux cas).</p>
+      <p class="text-sm text-slate-500 mb-3">${escapeHtml(FP.vehTitre(v))} — estimation sur l'horizon choisi. Le carburant et l'assurance sont exclus (comparables dans les deux cas).</p>
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-3">
         ${inp('sim-horizon', 3, 'Horizon (années)')}
         ${inp('sim-e0', E0, 'Entretien / an actuel (€)')}

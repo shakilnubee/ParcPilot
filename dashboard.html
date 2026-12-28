@@ -1168,7 +1168,7 @@
       <a href="pages/vehicules.html?immat=${encodeURIComponent(v.immat || '')}" class="flex items-center gap-3 py-2 border-b border-slate-100 last:border-0 hover:bg-slate-50 rounded px-2 -mx-2" style="text-decoration:none">
         <span style="font-weight:800;font-size:1.05rem;min-width:2.4rem;text-align:center;color:${color(s.niveau)}">${s.score}</span>
         <div class="flex-1 min-w-0">
-          <div class="font-semibold text-slate-900 truncate">${esc(v.immat)} · ${esc(v.marque)} ${esc(v.modele)}</div>
+          <div class="font-semibold text-slate-900 truncate">${esc(FP.vehTitre(v))}</div>
           <div class="text-xs text-slate-500 truncate">${esc(s.raisons.join(' · ')) || '—'}</div>
         </div>
         <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>
@@ -1181,7 +1181,7 @@
   const vehTbody = document.getElementById('vehicules-tbody');
   function bubbleHtml(v) {
     const E = FP.esc;
-    const chauffeur = (v.chauffeur && String(v.chauffeur).trim() && String(v.chauffeur).trim() !== '—') ? v.chauffeur : 'Sans conducteur';
+    const chauffeur = (v.chauffeur && String(v.chauffeur).trim() && String(v.chauffeur).trim() !== '—') ? FP.chauffeurTexte(v) : 'Sans conducteur';
     const km = FP.num(FP.kmActuel ? FP.kmActuel(v) : v.km);
     return `
     <div class="veh-bubble" data-veh="${E(v.id)}" data-nav-href="pages/vehicules.html?veh=${E(v.id)}" title="Voir la fiche de ${E(v.immat)} (clic molette = nouvel onglet)">
@@ -1814,7 +1814,7 @@
   function renderKmLot() {
     const box = $('sc-kmlot-list'); if (!box) return;
     const q = ((($('sc-kmlot-search') || {}).value) || '').toLowerCase().trim();
-    const list = vehActifs().filter(v => !q || (`${v.immat} ${v.marque} ${v.modele} ${v.chauffeur || ''}`.toLowerCase().includes(q)))
+    const list = vehActifs().filter(v => !q || (`${v.immat} ${FP.vehNom(v)} ${v.chauffeur || ''}`.toLowerCase().includes(q)))
       .sort((a, b) => (a.immat || '').localeCompare(b.immat || ''));
     box.innerHTML = list.map(v => {
       const cur = (window.FP && FP.kmActuel) ? FP.kmActuel(v) : (Number(v.km) || 0);

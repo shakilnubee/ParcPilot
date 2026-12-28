@@ -1585,7 +1585,7 @@
         mz.innerHTML = `<div class="assur-warnbox" style="padding:10px 12px;border-radius:10px;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E">`
           + `<b>${shown.length} véhicule(s) actif(s) sans prime d'assurance</b> (absents de l'état de parc) :`
           + shown.map(v => `<div class="flex items-center justify-between gap-2 mt-1 flex-wrap">`
-              + `<span>• ${FP.esc(v.immat || '—')} · ${FP.esc(v.marque || '')} ${FP.esc(v.modele || '')}</span>`
+              + `<span>• ${FP.esc(FP.vehTitre(v))}</span>`
               + `<span class="flex items-center gap-1 shrink-0">`
                 + `<input type="text" inputmode="decimal" data-assur-prime-in="${FP.esc(v.immat||'')}" placeholder="Prime €/an TTC" class="text-xs px-2 py-1 rounded border" style="border-color:#FDE68A;width:120px" />`
                 + `<button type="button" data-assur-prime-save="${FP.esc(v.immat||'')}" class="btn-mini shrink-0" style="background:#92400E">Enregistrer</button>`
@@ -2158,7 +2158,7 @@
       .filter(({ v }) => !_lldImmats.has(FP.normImmat(v.immat || '')))     // déjà compté côté LLD
       .filter(({ v }) => loueurFiltrePasse(loueurNomOf(v), false))   // SOURCE UNIQUE d'interprétation (= export)
       .sort((a,b) => b.agg.total - a.agg.total);
-    const rows = q ? rowsAll.filter(({ v }) => FP.norm(`${v.immat} ${v.marque} ${v.modele} ${v.chauffeur}`).includes(q)) : rowsAll;
+    const rows = q ? rowsAll.filter(({ v }) => FP.norm(`${v.immat} ${FP.vehNom(v)} ${v.chauffeur}`).includes(q)) : rowsAll;
 
     const finContratCell = (l) => {
       if (!l || !l.finContrat || isNaN(l.finContrat)) return '<span class="text-slate-400">—</span>';
@@ -2230,8 +2230,6 @@
         </td>
       </tr>`;
     }).join('');
-    if (!tbody.children.length) tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:18px;color:var(--fp-muted)">Aucun véhicule en leasing pour le moment — clique « Ajouter un contrat » pour commencer.</td></tr>`;
-
     // ===== Vue CARTES (Direction B) — une carte par véhicule en leasing, mêmes chiffres =====
     const lsBox = $('ls-cards');
     if (lsBox) lsBox.innerHTML = rows.map(({ v, agg }) => {
@@ -2299,6 +2297,14 @@
     // les compteurs. Le total affiché = véhicules dérivés + contrats LLD (dédoublonnés par plaque).
     localeaseSearch = leasingSearch;   // une seule recherche pilote les deux jeux de lignes
     const loc = _renderLocaleaseRows() || { nb: 0, mens: 0, eng: 0, nbAvecLoyer: 0 };
+    // Tableau vide : dit seulement une fois les DEUX jeux de lignes posés (avant, il restait affiché au-dessus des contrats LLD).
+    if (!tbody.children.length) {
+      const msg = (q || leasingLoueurFilter !== 'all') && (leasingImmats.size || getLocalease().length)
+        ? 'Aucun véhicule en leasing ne correspond à la recherche ou au loueur choisi.'
+        : 'Aucun véhicule en leasing pour le moment — clique « Ajouter un contrat » pour commencer.';
+      tbody.innerHTML = `<tr><td colspan="14" style="text-align:center;padding:18px;color:var(--fp-muted)">${msg}</td></tr>`;
+      if (lsBox) lsBox.innerHTML = `<p style="grid-column:1/-1;text-align:center;padding:18px;color:var(--fp-muted)">${msg}</p>`;
+    }
 
     const totNb    = rowsAll.length + loc.nb;
     const totMens  = mensTotal + loc.mens;
@@ -2344,7 +2350,7 @@
       const total = (totalOffre != null) ? totalOffre : ((mens != null && moisT != null) ? mens * moisT : agg.total);
       units.push({
         source: 'bpce', vehicule: v, immat: v.immat || immat, marque: v.marque || '', modele: v.modele || '',
-        chauffeur: (v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : '',
+        chauffeur: (v.chauffeur && v.chauffeur !== '—') ? FP.chauffeurTexte(v) : '',
         loueur: (FP.loueurOf ? FP.loueurOf(v) : '') || 'Leasing',
         loueurRaw: (FP.loueurOf ? FP.loueurOf(v) : ''),   // nom clair brut (vide si aucun) — pour le filtre d'export (source unique)
         debut: (cRaw && cRaw.debut) || v.dateMiseEnCirculation || '',
@@ -2386,7 +2392,7 @@
           // ⚠️ SOURCE UNIQUE : si le contrat est lié à un véhicule de la flotte, le conducteur = le CHAUFFEUR
           // ACTUEL du véhicule (fiche = leasing = export), jamais le champ figé du contrat (qui « restait » à
           // Dépôt après un changement sur la fiche). Hors flotte : repli sur le conducteur saisi sur le contrat.
-          chauffeur: (linkedV && linkedV.chauffeur && linkedV.chauffeur !== '—') ? linkedV.chauffeur : (c.conducteur || ''), loueur: (c.loueur || '').toString().trim() || localeaseLabel(), loueurRaw: (c.loueur || '').toString().trim(),
+          chauffeur: (linkedV && linkedV.chauffeur && linkedV.chauffeur !== '—') ? FP.chauffeurTexte(linkedV) : (c.conducteur || ''), loueur: (c.loueur || '').toString().trim() || localeaseLabel(), loueurRaw: (c.loueur || '').toString().trim(),
           debut: effDebut, finContrat: (effFinDate && !isNaN(effFinDate)) ? effFinDate : null,
           dureeMois: durEff || c.dureeMois || null, kmContrat: c.kmTotal || null, km: (kmAct != null ? kmAct : null),
           projectionFin: (proj != null ? proj : null), depassementProjete: (over > 0 ? over : 0),
@@ -2429,7 +2435,7 @@
       const pr = (typeof vehPrime === 'function') ? vehPrime(v) : null;
       return {
         assureur: (typeof assureurLabel === 'function' ? assureurLabel(v) : ((FP.assuranceLabel && FP.assuranceLabel()) || 'Assurance')),
-        immat: v.immat, vehicule: `${v.marque || ''} ${v.modele || ''}`.trim(), chauffeur: (v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : '',
+        immat: v.immat, vehicule: FP.vehNom(v), chauffeur: (v.chauffeur && v.chauffeur !== '—') ? FP.chauffeurTexte(v) : '',
         miseCirc: v.dateMiseEnCirculation ? _fmtDateExp(v.dateMiseEnCirculation) : '', statut: v.statut || '',
         primeHT: (pr && pr.ht != null) ? pr.ht : '', primeTTC: (pr && pr.ttc != null) ? pr.ttc : '',
       };
@@ -2538,7 +2544,7 @@
   function openLeaseModal(immat) {
     leaseEditImmat = immat;
     const v = vehicules.find(x => FP.normImmat(x.immat) === FP.normImmat(immat)) || { immat };
-    $('lease-modal-veh').textContent = `${immat} · ${v.marque || ''} ${v.modele || ''}${v.chauffeur && v.chauffeur !== '—' ? ' · ' + (FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) : ''}`;
+    $('lease-modal-veh').textContent = `${FP.vehTitre({ ...v, immat })}${v.chauffeur && v.chauffeur !== '—' ? ' · ' + (FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur) : ''}`;
     const c = FP.leasingContrat(immat) || {};
     const debutStr = c.debut ? (typeof c.debut === 'string' ? c.debut.slice(0, 10) : new Date(c.debut).toISOString().slice(0, 10)) : (v.dateMiseEnCirculation || '');
     $('lease-km').value = c.kmContrat || '';
@@ -5151,7 +5157,7 @@
       [...(leasingImmats || [])].forEach(immat => {
         const nk = FP.normImmat(immat || ''); if (!nk || seen.has(nk)) return; seen.add(nk);
         const v = (vehicules || []).find(x => FP.normImmat(x.immat) === nk) || { immat: immat, marque: '', modele: '', chauffeur: '' };
-        targets.push({ key: 'bpce:' + (v.immat || immat), label: (((v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : '—') + ' — ' + (v.immat || immat) + ' — ' + ((v.marque || '') + ' ' + (v.modele || '')).trim()).trim() });
+        targets.push({ key: 'bpce:' + (v.immat || immat), label: (((v.chauffeur && v.chauffeur !== '—') ? FP.chauffeurTexte(v) : '—') + ' — ' + (v.immat || immat) + ' — ' + ((v.marque || '') + ' ' + (v.modele || '')).trim()).trim() });
       });
     } catch (e) { console.warn('[recoverTargets]', e); }
     return targets;
