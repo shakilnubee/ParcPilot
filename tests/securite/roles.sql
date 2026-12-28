@@ -13,6 +13,8 @@ insert into public.app_settings(id, data) values
   ('ROLE-A', '{"societe":{"nom":"A"},"profil":{"mailExpediteur":"a@exemple.test","mailDomaineEnvoi":"a.test"},"km":1}'), ('ROLE-B', '{"societe":{"nom":"B"},"reservationToken":"jeton-b"}');
 insert into public.vehicules(id, immat, societe) values ('ROLE-V-A', 'ZZ-901-ZZ', 'ROLE-A'), ('ROLE-V-B', 'ZZ-902-ZZ', 'ROLE-B');
 insert into public.conducteurs(id, key, name, prenom, nom, societe) values (gen_random_uuid(), 'role-zorro', 'Zorro VEGA', 'Zorro', 'VEGA', 'ROLE-A');
+insert into public.conducteurs(id, key, name, prenom, nom, societe) values (gen_random_uuid(), 'role-b', 'Bravo SUD', 'Bravo', 'SUD', 'ROLE-B');
+insert into public.amendes(id, societe) values ('ROLE-M-A', 'ROLE-A'), ('ROLE-M-B', 'ROLE-B'); insert into public.factures(id, societe) values ('ROLE-F-A', 'ROLE-A'), ('ROLE-F-B', 'ROLE-B');
 update public.app_settings set data = data || '{"km":2}' where id = 'ROLE-A';   -- crée une copie de secours
 
 -- Rend « n » lignes touchées, ou « refus », ou « doublon ».
@@ -79,6 +81,27 @@ begin
   end if;
   perform pg_temp.attendu('gestA', 'demande au support', $q$insert into public.messages(email, body, statut, societe) values ('autre@exemple.test', 'role-essai', 'resolu', 'ROLE-B')$q$, '1');
   if not exists (select 1 from public.messages where body = 'role-essai' and email = 'role-gesta@exemple.test' and statut = 'nouveau' and societe = 'ROLE-A') then raise exception 'ECHEC — demande falsifiable'; end if;
+
+  -- 8) véhicules, conducteurs, amendes, factures, réglages : rien de B en lecture, modification, suppression, création ou transfert ; un compte d'une société VIDE ne voit rien
+  update public.profiles set societe = 'ROLE-VIDE' where id = (select id from c where nom = 'sans');
+  foreach k in array array['vehicules', 'conducteurs', 'amendes', 'factures'] loop
+    foreach q in array array['adminA', 'gestA'] loop
+      perform pg_temp.attendu(q, k || ' : lit les siens', format('select 1 from public.%I where societe = ''ROLE-A''', k), '1');
+      perform pg_temp.attendu(q, k || ' : transfère chez B', format('update public.%I set societe = ''ROLE-B'' where societe = ''ROLE-A''', k), 'refus');
+    end loop;
+    foreach q in array array['adminA', 'gestA', 'sans'] loop
+      perform pg_temp.attendu(q, k || ' : lit chez les autres', format('select 1 from public.%I where societe is distinct from %L', k, case q when 'sans' then 'ROLE-VIDE' else 'ROLE-A' end), '0');
+      perform pg_temp.attendu(q, k || ' : modifie chez B', format('update public.%I set societe = societe where societe = ''ROLE-B''', k), '0');
+      perform pg_temp.attendu(q, k || ' : supprime chez B', format('delete from public.%I where societe = ''ROLE-B''', k), '0');
+      perform pg_temp.attendu(q, k || ' : crée chez B', format(case k when 'vehicules' then 'insert into public.%I(id, immat, societe) values (''ROLE-X'', ''ZZ-909-ZZ'', ''ROLE-B'')' when 'conducteurs' then 'insert into public.%I(id, key, name, societe) values (gen_random_uuid(), ''role-x'', ''Xray OUEST'', ''ROLE-B'')' else 'insert into public.%I(id, societe) values (''ROLE-X'', ''ROLE-B'')' end, k), 'refus');
+    end loop;
+    perform pg_temp.attendu('ceo', k || ' : lit A et B', format('select 1 from public.%I where societe in (''ROLE-A'', ''ROLE-B'')', k), '2');
+    perform pg_temp.attendu('anonyme', k || ' : lit', format('select 1 from public.%I', k), '0');
+  end loop;
+  foreach q in array array['adminA', 'gestA', 'sans'] loop
+    perform pg_temp.attendu(q, 'réglages : lit chez les autres', format('select 1 from public.app_settings where id <> %L', case q when 'sans' then 'ROLE-VIDE' else 'ROLE-A' end), '0'); perform pg_temp.attendu(q, 'réglages : modifie B', 'update public.app_settings set data = data where id = ''ROLE-B''', '0');
+    perform pg_temp.attendu(q, 'réglages : supprime B', 'delete from public.app_settings where id = ''ROLE-B''', '0'); perform pg_temp.attendu(q, 'réglages : crée pour une autre société', 'insert into public.app_settings(id, data) values (''ROLE-Z'', ''{}'')', 'refus');
+  end loop;
   raise notice 'DROITS PAR RÔLE : tout est conforme.';
 end $t$;
 rollback;
