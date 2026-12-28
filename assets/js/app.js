@@ -21388,31 +21388,61 @@ FP.quandBaseLue(() => {
 // pendant l'envoi, coupure, session expirée → elle repart toute seule à la prochaine page ouverte dans la MÊME société.
 // Une seule règle, que ce soit le premier envoi ou un renvoi (_executer) : un AJOUT n'écrase jamais une ligne existante,
 // une modification n'envoie que ses champs, et deux écritures sur la même ligne partent l'une après l'autre (_pomper).
-// Couvert par tests/unit/persist-file.mjs.
+// Plusieurs onglets de la même société partagent la file : chaque saisie a SA case dans la mémoire du navigateur, posée puis retirée seule.
+// (Une seule case pour toute la file, relue puis réécrite en entier : un onglet effaçait ce que l'autre venait d'y mettre.)
+// Couvert par tests/unit/persist-file.mjs et tests/unit/file-deux-onglets.mjs.
 FP.persist = {
   _qkey() { return 'fp_pending_writes_' + FP.activeSociete().toLowerCase(); },
-  _memQ: null,   // mémoire du navigateur pleine : la file vit dans la page (l'envoi part quand même)
+  _mem: new Map(),   // mémoire du navigateur pleine : ces saisies-là vivent dans la page (l'envoi part quand même)
   available() { return !!(FP.db && FP.supabase && FP.activeSociete()) && !FP._perimee && !FP._sortie; },
+  _case(uid) { return this._qkey() + '::' + uid; },
+  // Rangement d'avant (toute la file dans une case) : lu et vidé au fil des envois, plus jamais rempli d'ici. Un onglet resté ouvert sur la version précédente peut encore y écrire.
+  _ancienne(k) { try { const q = JSON.parse(localStorage.getItem(k || this._qkey()) || '[]'); return Array.isArray(q) ? q.filter(Boolean).map((it, i) => (it._uid ? it : { ...it, _uid: 'w0' + i + 't' + (it.ts || 0) })) : []; } catch (e) { return []; } },
+  _ecrireAncienne(q) { try { if (q.length) localStorage.setItem(this._qkey(), JSON.stringify(q)); else localStorage.removeItem(this._qkey()); } catch (e) {} },
+  _cases(k) { const l = []; try { for (let i = 0; i < localStorage.length; i++) { const c = localStorage.key(i) || ''; if (c.startsWith(k + '::') && /^w[0-9a-z]+$/i.test(c.slice(k.length + 2))) l.push(c); } } catch (e) {} return l; },
+  // Toute la file, dans l'ordre des saisies (_n), tous onglets confondus.
   _loadQ() {
     if (!FP.activeSociete()) return [];
-    try { const q = JSON.parse((this._memQ !== null ? this._memQ : localStorage.getItem(this._qkey())) || '[]'); return Array.isArray(q) ? q.filter(Boolean) : []; } catch (e) { return []; }
+    const q = new Map(), k = this._qkey();
+    this._ancienne().forEach((it, i) => q.set(it._uid, { it, n: it._n || (it.ts || 0) * 1000 + i }));
+    this._cases(k).forEach(c => { try { const it = JSON.parse(localStorage.getItem(c)); if (it && it._uid) q.set(it._uid, { it, n: it._n || 0 }); } catch (e) {} });
+    this._mem.forEach((brut, uid) => { const it = JSON.parse(brut); q.set(uid, { it, n: it._n || 0 }); });
+    return [...q.values()].sort((a, b) => a.n - b.n).map(x => x.it);
   },
-  _saveQ(q) {
-    if (!FP.activeSociete()) return;
-    const brut = JSON.stringify(q), poser = () => { localStorage.setItem(this._qkey(), brut); this._memQ = null; };
+  _poser(it) {
+    const brut = JSON.stringify(it), poser = () => { localStorage.setItem(this._case(it._uid), brut); this._mem.delete(it._uid); };
     // Mémoire pleine : on libère d'abord les copies d'autres sociétés, puis celle des listes de celle-ci (elles se relisent) — une saisie, elle, n'existe nulle part ailleurs.
-    try { poser(); } catch (e) { try { FP.allegerMemoire(); poser(); } catch (e2) { try { FP.allegerMemoire(true); poser(); } catch (e3) { this._memQ = brut; } } }
+    try { poser(); } catch (e) { try { FP.allegerMemoire(); poser(); } catch (e2) { try { FP.allegerMemoire(true); poser(); } catch (e3) { this._mem.set(it._uid, brut); } } }
+  },
+  // Réécrit des saisies DÉJÀ dans la file. Celle qui en est sortie entre-temps (envoyée par un autre onglet) n'y revient pas.
+  _changer(lot) {
+    const vieux = new Map();
+    lot.forEach(it => { let ici = this._mem.has(it._uid); try { ici = ici || localStorage.getItem(this._case(it._uid)) !== null; } catch (e) {} if (ici) this._poser(it); else vieux.set(it._uid, it); });
+    if (vieux.size) { const q = this._ancienne(); if (q.some(x => vieux.has(x._uid))) this._ecrireAncienne(q.map(x => vieux.get(x._uid) || x)); }
+    if (FP._syncBadge) FP._syncBadge();
+  },
+  _sortir(lot) {
+    const u = new Set(lot.map(it => it._uid)), q = this._ancienne();
+    u.forEach(uid => { this._mem.delete(uid); try { localStorage.removeItem(this._case(uid)); } catch (e) {} });
+    if (q.some(x => u.has(x._uid))) this._ecrireAncienne(q.filter(x => !u.has(x._uid)));
     if (FP._syncBadge) FP._syncBadge();
   },
   pendingCount() { return this._loadQ().length; },
-  enAttentePour(soc) { try { return JSON.parse(localStorage.getItem('fp_pending_writes_' + String(soc).toLowerCase()) || '[]').length; } catch (e) { return 0; } },   // « Mes sociétés »
+  enAttentePour(soc) { const k = 'fp_pending_writes_' + String(soc).toLowerCase(); return this._ancienne(k).length + this._cases(k).length; },   // « Mes sociétés »
   // « Bloqué » = ce que la pastille doit signaler : échec, déjà retenté, ou en attente depuis > 8 s (donc PAS un simple
   // envoi en cours : la pastille ne clignote pas à chaque enregistrement).
   stuckCount() { const now = Date.now(); return this._loadQ().filter(it => it.failed || (it.tries || 0) > 0 || (now - (it.ts || 0)) > 8000).length; },
   failedCount() { return this._loadQ().filter(it => it.failed).length; },   // refusées par la base (pas un souci de réseau)
   _uid() { return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
   saisies: 0,   // nombre d'enregistrements demandés par cette page
-  _enqueue(item) { this.saisies++; Object.assign(item, { _uid: this._uid(), ts: Date.now(), tries: 0, _soc: FP.activeSociete() }); this._saveQ(this._loadQ().concat(item)); return item._uid; },
+  _rang: 0,
+  _enqueue(item) {
+    this.saisies++;
+    if (!this._rang) this._rang = Math.max(0, ...this._loadQ().map(it => it._n || 0));                  // horloge reculée depuis : on reste derrière ce qui attend déjà
+    this._rang = Math.max(Date.now() * 1000, this._rang + 1);
+    Object.assign(item, { _uid: this._uid(), _n: this._rang, ts: Date.now(), tries: 0, _soc: FP.activeSociete() });
+    this._poser(item); if (FP._syncBadge) FP._syncBadge(); return item._uid;
+  },
   // Saisies CONFIRMÉES par la base, d'ici ou d'un autre onglet (FP._faites, tenu par supabase-client) : une lecture commencée avant ne les
   // contient pas. aRejouer(debut) = ce qu'il faut remettre sur une lecture commencée à `debut` : le confirmé depuis, puis ce qui attend encore.
   _noter(lot) { const le = Date.now(); FP._faites = (FP._faites || []).slice(-5000).concat(lot.map(it => ({ ...it, _le: le }))); },
@@ -21431,21 +21461,21 @@ FP.persist = {
     if (it.op !== 'update' && it.op !== 'upsert') return;
     const l = this._ligne(it), neufs = it.fields || it.row || {}, q = this._loadQ();
     const vieille = x => x.failed && this._ligne(x) === l && (x.ts || 0) <= (it.ts || 0) && (x.op === 'update' || x.op === it.op); if (!q.some(vieille)) return;
-    this._saveQ(q.filter(x => { if (!vieille(x)) return true; if (x.op === 'upsert') return false; Object.keys(neufs).forEach(k => { delete x.fields[k]; }); return Object.keys(x.fields).length > 0; }));
+    const vieilles = q.filter(vieille); vieilles.forEach(x => { if (x.op === 'update') Object.keys(neufs).forEach(k => { delete x.fields[k]; }); });
+    const vide = x => x.op === 'upsert' || !Object.keys(x.fields).length;
+    this._sortir(vieilles.filter(vide)); this._changer(vieilles.filter(x => !vide(x)));
   },
-  _sortir(lot) { const u = new Set(lot.map(it => it._uid)); this._saveQ(this._loadQ().filter(it => !u.has(it._uid))); },
   // L'envoi a échoué : la saisie RESTE dans la file (pastille visible, cliquable). Refusée par la base → signalée, plus
   // renvoyée toute seule ; souci de réseau ou de session → elle repartira d'elle-même.
   _echec(lot, e) {
-    const u = new Set(lot.map(it => it._uid)), refus = this._estPermanente(e), q = this._loadQ();
+    const u = new Set(lot.map(it => it._uid)), refus = this._estPermanente(e), q = this._loadQ().filter(it => u.has(it._uid));
     let nouveau = false;
     console.error('[FP.persist] pas encore enregistré :', (e && (e.message || e)) || e);
     q.forEach(it => {
-      if (!u.has(it._uid)) return;
       it.tries = (it.tries || 0) + 1; it.error = (e && (e.message || e.code)) || 'erreur inconnue';
       if (refus && !it.failed) { it.failed = true; nouveau = true; }
     });
-    this._saveQ(q);
+    this._changer(q);
     if (nouveau && FP.notifyError) FP.notifyError();
   },
   // Une erreur RENVOYÉE PAR LA BASE (droit refusé, contrainte, garde-fou…) est définitive : la rejouer ne changerait
@@ -21472,15 +21502,15 @@ FP.persist = {
   // Abandonne les saisies refusées (choix de l'utilisateur) — avec ce qui suivait un ajout refusé, qui n'existe pas en base.
   _abandonnerEchecs() {
     const q = this._loadQ(), sansLigne = new Set(q.filter(it => it.failed && it.op === 'insert').map(it => this._ligne(it)));
-    this._saveQ(q.filter(it => !it.failed && !sansLigne.has(this._ligne(it))));
+    this._sortir(q.filter(it => it.failed || sansLigne.has(this._ligne(it))));
   },
   // Un AJOUT refusé dont l'écran a dit « pas enregistré » : on l'oublie, pour que le nouvel essai (même identifiant) reparte de zéro au
   // lieu d'attendre derrière lui pour toujours.
   // `champs` : oublie aussi une MODIFICATION refusée qui ne portait que sur ces champs-là.
   oublierRefus(ids, champs) {
-    if (champs) this._saveQ(this._loadQ().filter(it => !(it.failed && it.op === 'update' && ids.includes(it.id) && Object.keys(it.fields || {}).every(k => champs.includes(k)))));
+    if (champs) this._sortir(this._loadQ().filter(it => it.failed && it.op === 'update' && ids.includes(it.id) && Object.keys(it.fields || {}).every(k => champs.includes(k))));
     const q = this._loadQ(), L = new Set(q.filter(it => it.failed && it.op === 'insert' && ids.includes((it.row || {}).id)).map(it => this._ligne(it)));
-    if (L.size) this._saveQ(q.filter(it => !L.has(this._ligne(it))));
+    if (L.size) this._sortir(q.filter(it => L.has(this._ligne(it))));
   },
   // ⚠️ DONNÉES FRAÎCHES ⇄ FILE : ré-applique à ce que la base vient d'envoyer les saisies pas encore confirmées. Sinon un
   // élément supprimé à l'instant « revient » jusqu'au rechargement suivant.
@@ -21609,7 +21639,7 @@ FP.persist = {
     if (!q.length) { if (FP._syncBadge) FP._syncBadge(); return; }
     this._flushing = true;
     try {
-      if (force || q.some(it => !it._uid)) { q.forEach(it => { it._uid = it._uid || this._uid(); if (force) it.failed = false; }); this._saveQ(q); }
+      if (force) { const refusees = q.filter(it => it.failed); refusees.forEach(it => { it.failed = false; }); if (refusees.length) this._changer(refusees); }
       const reglage = it => FP.settings._enAttente(it, FP.activeSociete()), reste = q.filter(it => !it.failed);
       if (reste.some(reglage)) await FP.settings._envoyer();
       for (const l of new Set(reste.filter(it => !reglage(it)).map(it => this._ligne(it)))) await Promise.race([this._pomper(l), new Promise(r => setTimeout(r, 20000))]);
@@ -21621,7 +21651,7 @@ FP.persist = {
 // Ancienne file unique, d'avant le rangement par société (PXP était alors la seule).
 try {
   const l = FP.activeSociete() === 'PXP' ? JSON.parse(localStorage.getItem('fp_pending_writes') || '[]') : [];
-  if (l.length) { FP.persist._saveQ(l.concat(FP.persist._loadQ())); localStorage.removeItem('fp_pending_writes'); }
+  if (l.length) { l.filter(Boolean).forEach((it, i) => FP.persist._poser({ ...it, _uid: it._uid || 'w0' + i, _n: (it.ts || 0) * 1000 + i })); localStorage.removeItem('fp_pending_writes'); }
 } catch (e) {}
 
 // --- Indicateur de synchro (pastille en bas à droite) ---

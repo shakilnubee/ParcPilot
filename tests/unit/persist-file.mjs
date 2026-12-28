@@ -23,6 +23,8 @@ globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
+  key: (i) => [...store.keys()][i] ?? null,
+  get length() { return store.size; },
 };
 console.error = () => {};
 
@@ -96,6 +98,12 @@ await test('ancienne file sans identifiant → traitée sans perte', async () =>
   localStorage.setItem('fp_pending_writes_pxp', JSON.stringify([it_('A'), it_('B')]));
   const f = P.flush(); await libere(); await libere({ message: 'Failed to fetch' }); await f;
   assert.deepEqual(file(), ['B']);
+});
+await test('ancienne file sans identifiant, réveillée par une saisie sur la même donnée → chacune part une fois', async () => {
+  const { P, envois, libere, file } = nouveauFP();
+  localStorage.setItem('fp_pending_writes_pxp', JSON.stringify([{ ...it_('A'), remplace: 'k' }, it_('B')]));
+  const w = P._write({ ...it_('C', 'k') }); for (let i = 0; i < 3; i++) await libere(); await w; await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(envois, ['A', 'C', 'B']); assert.deepEqual(file(), []);
 });
 
 // Base simulée par lignes (table → id → ligne), pour les ajouts, modifications et suppressions.
