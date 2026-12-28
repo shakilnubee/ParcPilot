@@ -424,7 +424,7 @@
         <div class="field-label">Note <span class="text-slate-400 normal-case font-normal">(optionnel)</span></div>
         <input class="field-input" id="r-note" placeholder="Motif, lieu…" autocomplete="off" />
       </div>
-      <div id="resa-conflit" class="hidden text-sm rounded-lg px-3 py-2" style="background:#FEF3C7;color:#92400E"></div>
+      <div id="resa-conflit" role="alert" class="hidden text-sm rounded-lg px-3 py-2" style="background:#FEF3C7;color:#92400E"></div>
       <div class="flex gap-2 pt-2">
         <button type="button" class="btn btn-outline flex-1 justify-center" id="resa-cancel">Annuler</button>
         <button type="submit" class="btn btn-dark flex-1 justify-center"><i data-lucide="check" class="w-4 h-4"></i> Réserver</button>
@@ -763,6 +763,11 @@
     editing = { id, avant: lireForm() };
     $('modal-new').classList.add('open');
   }
+  // Véhicule encore dehors : on prévient avant de créer un 2ᵉ emprunt en cours (nouvel emprunt, ou réservation démarrée).
+  async function confirmerDejaSorti(immat) {
+    const enCours = cache.find(x => FP.immatEq(x.vehicule, immat) && FP.empEnCours && FP.empEnCours(x));
+    return !enCours || FP.confirm(`⚠️ ${immat} est déjà emprunté par ${enCours.emprunteur || 'quelqu\'un'} (non rendu depuis le ${enCours.dateEmprunt ? FP.dateNum(enCours.dateEmprunt) : '—'}).\n\nCréer quand même un 2ᵉ emprunt en cours ?`);
+  }
   async function addEmprunt(e) {
     e.preventDefault();
     const saisie = lireForm(), immat = saisie.vehicule;
@@ -782,11 +787,7 @@
     }
     const obj = { id: FP.nouvelId('E'), ...saisie, dateRetour: null, heureRetour: '', renduPar: '' };
     // Conflit : le véhicule est-il DÉJÀ emprunté (non rendu) ? On avertit (non bloquant).
-    const enCours = cache.find(x => FP.immatEq(x.vehicule, immat) && FP.empEnCours && FP.empEnCours(x));
-    if (enCours) {
-      const ok = await FP.confirm(`⚠️ ${immat} est déjà emprunté par ${enCours.emprunteur || 'quelqu\'un'} (non rendu depuis le ${enCours.dateEmprunt ? FP.dateNum(enCours.dateEmprunt) : '—'}).\n\nCréer quand même un 2ᵉ emprunt en cours ?`);
-      if (!ok) return;
-    }
+    if (!(await confirmerDejaSorti(immat))) return;
     // Anti-doublon : même véhicule + même emprunteur + même date d'emprunt.
     if (FP.dupe && !(await FP.dupe.confirmAdd('emprunts', obj, cache))) return;
     cache.unshift(obj);
@@ -866,16 +867,6 @@
     if (r.debut && r.debut > t) return { label: 'À venir', cls: 'fp-ech info' };
     return { label: 'En cours', cls: 'fp-ech warn' };
   }
-  // Conflit : autre réservation du même véhicule qui chevauche, ou emprunt en cours
-  function resaConflit(immat, debut, fin, excludeId) {
-    // Comparaison de plaque NORMALISÉE (FP.normImmat) — sinon une différence de casse/tiret rate le conflit
-    // (double réservation autorisée en silence). Emprunt en cours via le helper canonique FP.empEnCours.
-    const ni = FP.normImmat ? FP.normImmat(immat) : immat;
-    const sameVeh = v => (FP.normImmat ? FP.normImmat(v) : v) === ni;
-    const overlap = getResas().some(r => r.id !== excludeId && sameVeh(r.vehicule) && !((fin || debut) < r.debut || debut > (r.fin || r.debut)));
-    const empEnCours = cache.some(e => sameVeh(e.vehicule) && (FP.empEnCours ? FP.empEnCours(e) : !e.dateRetour));
-    return { overlap, empEnCours };
-  }
   function renderResas() {
     const t = todayIso();
     const resas = getResas().filter(r => !r.fin || r.fin >= t).sort((a, b) => (a.debut || '').localeCompare(b.debut || ''));
@@ -901,17 +892,17 @@
     lucide.createIcons();
   }
   let editingResaId = null;
+  function afficherConflits(L, refusee) {
+    $('resa-conflit').innerHTML = L.length ? '<b>' + (refusee ? 'Réservation non enregistrée : véhicule déjà pris sur cette période.' : 'Véhicule déjà pris sur cette période : réservation impossible.') + '</b>' + L.map(c => '<div>' + FP.esc(FP.conflitTexte(c)) + '</div>').join('') + '<div class="text-xs mt-1">Change les dates, les heures ou le véhicule.</div>' : '';
+    $('resa-conflit').classList.toggle('hidden', !L.length);
+  }
   function checkResaConflit() {
     const box = $('resa-conflit');
     const immat = resolveImmat($('r-vehicule').value);
     const debut = parseFrDate($('r-debut').value), fin = parseFrDate($('r-fin').value) || debut;
     if (!immat || !debut) { box.classList.add('hidden'); return; }
-    const c = resaConflit(immat, debut, fin, editingResaId);
-    const msgs = [];
-    if (c.overlap) msgs.push('⚠️ Ce véhicule est déjà réservé sur cette période.');
-    if (c.empEnCours) msgs.push('⚠️ Ce véhicule est actuellement emprunté (non rendu).');
-    if (msgs.length) { box.innerHTML = msgs.join('<br>') + '<br><span class="text-xs">Tu peux quand même réserver.</span>'; box.classList.remove('hidden'); }
-    else box.classList.add('hidden');
+    // Aperçu pendant la saisie, avec ce que la page connaît ; l'enregistrement revérifie en base (saveResa).
+    afficherConflits(FP.conflitsVehicule(immat, { debut, heureDebut: $('r-heure-debut').value, fin, heureFin: $('r-heure-fin').value }, { reservations: getResas(), emprunts: cache, blocages: FP.reservations._rows, societe: FP.activeSociete(), sauf: editingResaId }));
   }
   function openResa() {
     editingResaId = null;
@@ -939,26 +930,41 @@
     checkResaConflit();
     $('modal-resa').classList.add('open');
   }
-  function saveResa(ev) {
+  async function saveResa(ev) {
     ev.preventDefault();
+    const btn = $('form-resa').querySelector('[type="submit"]'); if (btn.disabled) return;
     const immat = resolveImmat($('r-vehicule').value);
     const personne = $('r-personne').value.trim();
     const debut = parseFrDate($('r-debut').value);
     const fin = parseFrDate($('r-fin').value) || debut;
     if (!immat || !personne || !debut) { FP.notifyError('Véhicule, personne et date de début sont obligatoires.'); return; }
     if (fin && debut && fin < debut) { FP.notifyError('La date de fin doit être après la date de début.'); return; }
+    const heureDebut = $('r-heure-debut').value || '', heureFin = $('r-heure-fin').value || '', sauf = editingResaId;
+    if (fin === debut && heureDebut && heureFin && heureFin <= heureDebut) { FP.notifyError('L\'heure de fin doit être après l\'heure de début.'); return; }
+    const champs = { vehicule: immat, personne, debut, heureDebut, fin, heureFin, note: $('r-note').value.trim() };
+    // Véhicule déjà pris → on n'enregistre pas. Vérifié sur la base relue à l'instant : un collègue a pu réserver entre-temps.
+    btn.disabled = true;
+    let occ; try { occ = await FP.reservations.occupations(); } finally { btn.disabled = false; }
+    if (!$('modal-resa').classList.contains('open') || editingResaId !== sauf) return;   // fenêtre fermée pendant la vérification
+    const conflits = FP.conflitsVehicule(immat, champs, { ...occ, emprunts: occ.emprunts || cache, sauf });
+    if (conflits.length) {
+      afficherConflits(conflits, true); $('resa-conflit').scrollIntoView({ block: 'nearest' });
+      if (occ.enBase) { cache = occ.emprunts; lsSet(); sortCache(); render(); FP.refreshSettings(); }   // la réservation d'un collègue apparaît aussi dans la liste
+      return;
+    }
     const arr = getResas();
-    if (editingResaId) {
-      const r = arr.find(x => x.id === editingResaId);
-      if (r) { Object.assign(r, { vehicule: immat, personne, debut, heureDebut: $('r-heure-debut').value || '', fin, heureFin: $('r-heure-fin').value || '', note: $('r-note').value.trim() }); }
+    if (sauf) {
+      const r = arr.find(x => x.id === sauf);
+      if (!r || (occ.enBase && !occ.reservations.some(x => x.id === sauf))) { FP.notifyError('Cette réservation a été supprimée sur un autre poste : elle n\'a pas été modifiée.'); return; }
+      Object.assign(r, champs);
     } else {
-      arr.push({ id: 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), vehicule: immat, personne, debut, heureDebut: $('r-heure-debut').value || '', fin, heureFin: $('r-heure-fin').value || '', note: $('r-note').value.trim() });
+      arr.push({ id: 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...champs });
     }
     saveResas(arr);
     editingResaId = null;
     $('modal-resa').classList.remove('open');
     renderResas();
-    if (FP.toast) FP.toast('Réservation enregistrée');
+    FP.toast(occ.enBase ? 'Réservation enregistrée' : 'Réservation enregistrée, mais la base n\'a pas répondu : les réservations faites sur un autre poste n\'ont pas pu être vérifiées.');
   }
   async function delResa(id) {
     if (!(await FP.confirm('Supprimer cette réservation ?'))) return;
@@ -967,7 +973,7 @@
   }
   // Transforme une réservation en emprunt réel (le véhicule est pris maintenant)
   async function startEmpruntFromResa(id) {
-    const r = getResas().find(x => x.id === id); if (!r) return;
+    const r = getResas().find(x => x.id === id); if (!r || !(await confirmerDejaSorti(r.vehicule))) return;
     const now = new Date();
     const obj = {
       id: FP.nouvelId('E'),
@@ -1061,7 +1067,7 @@
   $('resa-close').addEventListener('click', closeResa);
   $('resa-cancel').addEventListener('click', closeResa);
   $('form-resa').addEventListener('submit', saveResa);
-  ['r-vehicule', 'r-debut', 'r-fin'].forEach(id => { const el = $(id); if (el) { el.addEventListener('change', checkResaConflit); el.addEventListener('input', checkResaConflit); } });
+  ['r-vehicule', 'r-debut', 'r-fin', 'r-heure-debut', 'r-heure-fin'].forEach(id => { const el = $(id); if (el) { el.addEventListener('change', checkResaConflit); el.addEventListener('input', checkResaConflit); } });
   $('tbody-resa').addEventListener('click', e => {
     const s = e.target.closest('[data-start]'); if (s) { startEmpruntFromResa(s.dataset.start); return; }
     const ed = e.target.closest('[data-resa-edit]'); if (ed) { openEditResa(ed.dataset.resaEdit); return; }
@@ -1134,6 +1140,7 @@
     const R = window.FP && FP.reservations; if (!R) return;
     if (!(await FP.confirm('Accepter cette demande ? Le créneau sera réservé et le demandeur recevra un e-mail de confirmation.'))) return;
     const res = await R.accept(id);
+    if (res && res.message) { renderDemandes(); FP.alert(res.message); return; }
     if (res && res.error) { if (FP.notifyError) FP.notifyError('Impossible d\'accepter la demande.'); else alert('Erreur lors de l\'acceptation.'); return; }
     renderDemandes(); renderResas();
     if (FP.toast) FP.toast('Réservation confirmée ✓');
