@@ -20,11 +20,12 @@ t('400 € accordés, 150 € reçus : partiel, reste 250 €, même enregistré
   }
   assert.equal(cas('rembourse', { pecConfirmee: 400, rembourse: 150 }).suivi, 'partiel', 'ancien champ unique');
 });
-t('solde complet → Remboursé ; versement supprimé → En attente', () => {
+t('solde complet → Remboursé ; « Remboursé » à la main sans versement le reste (décision du propriétaire, relecture 2 point 3)', () => {
   const f = cas('partiel', { pecConfirmee: 400, versements: v(150, 250) });
   assert.deepEqual([f.suivi, f.resteARecevoir, f.enAttente, f.regle], ['rembourse', 0, false, true]);
   assert.equal(FP.sinistresARecevoir(F).total, 0);
-  assert.equal(cas('rembourse', { pecConfirmee: 400 }).suivi, 'attente');
+  assert.deepEqual([cas('rembourse', { pecConfirmee: 400 }).suivi, FP.sinistresARecevoir(F).total], ['rembourse', 0]);
+  assert.equal(cas('attente', { pecConfirmee: 400 }).suivi, 'attente');
   assert.equal(cas('rembourse', { pecConfirmee: 0.3, versements: v(0.1, 0.2) }).suivi, 'rembourse', 'arrondi');
 });
 t('montant accordé inconnu : statut gardé, montant « à déterminer », jamais inventé', () => {
