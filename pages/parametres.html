@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261226d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261226d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261228b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261228b">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -1063,9 +1063,9 @@
 <!-- Toast -->
 <div class="toast" id="toast">Enregistré ✓</div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261226d"></script>
-<script src="../assets/js/supabase-client.js?v=20261226d"></script>
-<script src="../assets/js/app.min.js?v=20261226d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261228b"></script>
+<script src="../assets/js/supabase-client.js?v=20261228b"></script>
+<script src="../assets/js/app.min.js?v=20261228b"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -1983,10 +1983,6 @@
       if (s.indexOf(',') > -1 && s.indexOf('.') > -1) { s = (s.lastIndexOf(',') > s.lastIndexOf('.')) ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, ''); }
       else if (s.indexOf(',') > -1) { s = s.replace(',', '.'); }
       const n = parseFloat(s); return isFinite(n) ? n : null; }
-    function parseDateFlex(v) { const s = String(v == null ? '' : v).trim(); if (!s) return null;
-      let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
-      m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/); if (m) { let y = m[3]; if (y.length === 2) y = '20' + y; return `${y}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`; }
-      return null; }
     function normFactType(v) { if (!v) return 'autre'; const k = String(v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
       return ({ entretien: 'entretien', reparation: 'réparation', achat: 'achat', leasing: 'leasing', cession: 'cession', sinistre: 'sinistre', autre: 'autre' })[k] || 'autre'; }
     function parseCSV(text) {
@@ -2015,7 +2011,8 @@
       const headers = rows[0].map(h => mapField(h, cols));
       if (!headers.some(Boolean)) { box.innerHTML = '<span class="text-red-600">Aucune colonne reconnue. Vérifie les en-têtes (voir la liste ci-dessous).</span>'; return; }
       const existing = (window.FP_DATA && FP_DATA[type]) ? FP_DATA[type].slice() : [];
-      const toAdd = []; let dupes = 0, invalid = 0;
+      const toAdd = [], datesKo = []; let dupes = 0, invalid = 0;
+      const laDate = (v, ligne, passe) => { const d = FP.csv.dateParse(v, passe); if (d === null) datesKo.push('ligne ' + ligne + ' « ' + v + ' »'); return d || null; };
       for (let i = 1; i < rows.length; i++) {
         const rec = {};
         rows[i].forEach((val, j) => { const f = headers[j]; if (f && String(val).trim() !== '') rec[f] = String(val).trim(); });
@@ -2026,9 +2023,10 @@
           // factures juste en dessous et le reste de l'app — sinon « AB-123-CD » garderait ses tirets.
           rec.immat = (window.FP && FP.normImmat) ? FP.normImmat(rec.immat) : rec.immat.toUpperCase().replace(/[^A-Z0-9]/g, '');
           if (rec.km != null) rec.km = parseInt(String(rec.km).replace(/\D/g, ''), 10) || 0;
+          if (rec.dateMiseEnCirculation) rec.dateMiseEnCirculation = laDate(rec.dateMiseEnCirculation, i + 1, true);
           cand = rec;
         } else if (type === 'factures') {
-          const date = rec.date ? parseDateFlex(rec.date) : null;
+          const date = rec.date ? laDate(rec.date, i + 1) : null;
           const ttc = parseMontant(rec.montantTTC), ht = parseMontant(rec.montantHT), tva = parseMontant(rec.montantTVA);
           // Une ligne doit avoir au moins une date OU un fournisseur OU un montant pour être une facture.
           if (!date && !rec.fournisseur && ttc == null) { invalid++; continue; }
@@ -2051,6 +2049,7 @@
       const exOf = (r) => type === 'vehicules' ? (r.immat + ' ' + (r.marque || '')) : type === 'factures' ? ((r.fournisseur || '?') + ' ' + (r.montantTTC != null ? FP.euro(r.montantTTC) : '') + (r.date ? ' · ' + r.date : '')) : (r.name + (r.nom ? ' ' + r.nom : ''));
       box.innerHTML = `<b>${toAdd.length}</b> ${noun} à ajouter · <span class="text-slate-500">${dupes} doublon(s) ignoré(s)${invalid ? ' · ' + invalid + ' ligne(s) sans identifiant' : ''}</span>` +
         (toAdd.length ? `<div class="mt-2 text-xs text-slate-500">Ex. : ${toAdd.slice(0, 3).map(r => esc(exOf(r))).join(' · ')}${toAdd.length > 3 ? '…' : ''}</div>` : '');
+      if (datesKo.length) box.innerHTML += '<div class="mt-2 text-xs" style="color:#92400e"><b>' + datesKo.length + ' date(s) non reconnue(s)</b>, qui resteront vides : ' + esc(datesKo.slice(0, 5).join(' ; ')) + (datesKo.length > 5 ? ' ; …' : '') + '. Format attendu : JJ/MM/AAAA.</div>';
       $('imp-run').disabled = toAdd.length === 0;
     }
     async function run() {

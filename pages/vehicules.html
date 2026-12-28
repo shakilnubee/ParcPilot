@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261226d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261226d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261228b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261228b">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1348,12 +1348,12 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261226d"></script>
-<script src="../assets/js/supabase-client.js?v=20261226d"></script>
-<script src="../assets/js/fleet-docs.js?v=20261226d"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261226d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261228b"></script>
+<script src="../assets/js/supabase-client.js?v=20261228b"></script>
+<script src="../assets/js/fleet-docs.js?v=20261228b"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261228b"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261226d"></script><script>
+<script src="../assets/js/app.min.js?v=20261228b"></script><script>
   lucide.createIcons();
 
   const data = window.FP_DATA;
@@ -1510,14 +1510,23 @@
   const SINGLE_DOC_TYPES = new Set(['carte-grise', 'memo', 'assurance', 'controle-technique', 'code-cession', 'contrat', 'facture-achat']);
   async function addVehDoc(vehId, type, label, url) {
     // Remplacement : on retire les documents existants de la MÊME catégorie avant d'ajouter.
-    const anciens = SINGLE_DOC_TYPES.has(type) ? getVehDocs(vehId).filter(d => d.type === type) : [];
-    anciens.forEach(d => retirerDoc(d.id));
+    // L'ancien n'est supprimé qu'une fois le nouveau accepté par la base. Renvoie false si elle l'a refusé.
+    const anciens = SINGLE_DOC_TYPES.has(type) ? getVehDocs(vehId).filter(d => d.type === type) : [], avant = new Set(anciens.map(d => d.id));
+    setDocs(docsCache.filter(d => !avant.has(d.id)));
     // Document ESSENTIEL du véhicule (importé depuis la fiche) → meta.origine='vehicule' (séparé des
     // documents d'archive de « Factures - Documents »). Reste toujours affiché sur la fiche.
-    ajouterDoc({ id: FP.nouvelId('D'), vehiculeId: vehId, type, label, url, driveId: driveIdFromUrl(url), meta: { origine: 'vehicule' } });
+    const doc = { id: FP.nouvelId('D'), vehiculeId: vehId, type, label, url, driveId: driveIdFromUrl(url), meta: { origine: 'vehicule' } }, envoi = ajouterDoc(doc);
     window.__docImportGuard = Date.now(); // anti clic-fantôme vers la fiche conducteur après re-rendu
     openDrawer(vehId);
+    if ((await envoi) === false) { setDocs(docsCache.filter(d => d.id !== doc.id).concat(anciens)); if (drawerVehId === vehId && $('drawer').classList.contains('open')) openDrawer(vehId); return false; }
+    anciens.forEach(d => retirerDoc(d.id));
     if (anciens.length && FP.toast) { try { FP.toast('Document remplacé (un seul par catégorie).'); } catch (e) {} }
+  }
+  // Pièce reçue par mail : rangée dans les documents du véhicule AVANT toute autre action. Un échec arrête tout et se voit : le mail reste
+  // dans « À vérifier », rien n'est changé sur la fiche.
+  async function rangerPieceMail(v, type, label, file) {
+    let url = null; try { url = await FP.uploadScan(file, 'documents'); } catch (e) { console.error('[pièce du mail]', e); }
+    if (!url || (await addVehDoc(v.id, type, label, url)) === false) throw new Error('le document n’a pas pu être rangé dans la fiche. Rien n’a été modifié, le mail reste dans « À vérifier » : réessaie.');
   }
   // Importer un ÉTAT DES LIEUX déjà signé (PDF/photo) et le RATTACHER à une période conducteur précise
   // (boutons « 📎 Importer une remise / restitution » de « États des lieux par conducteur »). Comble le
@@ -5601,9 +5610,9 @@
       // ne sort jamais à l'export véhicules (l'e-mail appartient au conducteur, pas au véhicule).
       { key: 'chauffeurEmail', label: 'Email conducteur', aliases: ['Email chauffeur', 'E-mail conducteur', 'Mail conducteur', 'Adresse mail conducteur'], format: () => '' },
       { key: 'statut',    label: 'Statut' },
-      { key: 'prochainCT', label: 'Prochain CT' },                 // échéance (prochain CT dû)
-      { key: 'dateDernierCT', label: 'Dernier CT', aliases: ['Date du dernier CT', 'Dernier contrôle technique'] }, // date du CT EFFECTUÉ (distinct de l'échéance)
-      { key: 'dateMiseEnCirculation', label: 'Mise en circulation' },
+      { key: 'prochainCT', label: 'Prochain CT', date: true },                 // échéance (prochain CT dû)
+      { key: 'dateDernierCT', label: 'Dernier CT', aliases: ['Date du dernier CT', 'Dernier contrôle technique'], date: true }, // date du CT EFFECTUÉ (distinct de l'échéance)
+      { key: 'dateMiseEnCirculation', label: 'Mise en circulation', date: 'passe' },
       { key: 'vin',       label: 'VIN' },
       { key: 'carburant', label: 'Carburant' },
       { key: 'proprietaire', label: 'Propriétaire juridique' },
@@ -5710,9 +5719,10 @@
       }
       if (condEmailOrphans.length && FP.notifyError) { try { FP.notifyError(condEmailOrphans.length + ' e-mail(s) conducteur non reliés (ligne sans « Chauffeur ») — renseigne le chauffeur de la ligne, ou utilise le modèle conducteurs.'); } catch (e) {} }
       // Bilan de reprise (source = résultat RÉEL ; cree+maj+dejaAJour+aCorriger = lu).
-      const bilan = { type: 'vehicules', societe: opts.societe, fichier: opts.fichier || '', date: new Date().toISOString(), lu, cree, maj, dejaAJour, aCorriger, remplaces: nEcr, condCree, condMaj, attendu: (opts.attendu != null ? opts.attendu : null), present: (data.vehicules || []).length, lignes: lignesACorriger };
+      const datesKo = FP.csv.datesNonLues(records);
+      const bilan = { type: 'vehicules', societe: opts.societe, fichier: opts.fichier || '', date: new Date().toISOString(), lu, cree, maj, dejaAJour, aCorriger, remplaces: nEcr, condCree, condMaj, attendu: (opts.attendu != null ? opts.attendu : null), present: (data.vehicules || []).length, lignes: lignesACorriger.concat(datesKo), datesNonLues: datesKo.length };
       try { if (FP.bilanImport) { FP.bilanImport.save(bilan); FP.bilanImport.show(bilan); } } catch (e) {}
-      FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}${(condCree || condMaj) ? `, conducteurs : ${condCree} créé(s)/${condMaj} e-mail(s)` : ''}.`);
+      FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}${(condCree || condMaj) ? `, conducteurs : ${condCree} créé(s)/${condMaj} e-mail(s)` : ''}.${datesKo.length ? ` ${datesKo.length} date(s) non reconnue(s) : voir le bilan.` : ''}`);
     },
     attenduLabel: 'Nombre de véhicules attendus',
   });
@@ -9138,9 +9148,9 @@
         const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
         const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         const file = new File([bytes], info.filename || 'controle-technique.pdf', { type: d.mimeType || 'application/pdf' });
+        await rangerPieceMail(v, 'controle-technique', 'Contrôle technique', file);
         let ia = null; try { if (FP.scanIA) ia = await FP.scanIA(file, 'controle-technique', ctScanPrompt(), { maxTokens: 500 }); } catch (e) {}
         let det = {}; try { if (FP.ocr && FP.detectDoc) { const text = await FP.ocr.fileToText(file); det = FP.detectDoc(text, data.vehicules) || {}; } } catch (e) {}
-        try { const url = await FP.uploadScan(file, 'documents'); if (url && typeof addVehDoc === 'function') await addVehDoc(v.id, 'controle-technique', 'Contrôle technique', url); } catch (e) {}
         const labels = appliquerCT(v, ia || {}, det);
         if (busy && busy.done) busy.done(labels.length ? ('✓ CT enregistré : ' + labels.join(', ')) : '✓ PV de CT archivé (aucune date à mettre à jour)');
         markApplique();
@@ -9177,11 +9187,11 @@
         const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
         const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         const file = new File([bytes], info.filename || 'assurance.pdf', { type: d.mimeType || 'application/pdf' });
+        // Archive le PDF dans les Documents de la fiche (type « assurance » = bucket existant de docsRequis).
+        await rangerPieceMail(v, 'assurance', 'Attestation d’assurance', file);
         let af = null; try { if (FP.scanIA) af = await FP.scanIA(file, 'assurance', FP.ASSUR_SCAN_PROMPT, { maxTokens: 700 }); } catch (e) {}
         af = (af && typeof af === 'object') ? af : {};
         if (!af.immat) af.immat = af.vehiculeImmat || v.immat || '';
-        // Archive le PDF dans les Documents de la fiche (type « assurance » = bucket existant de docsRequis).
-        try { const url = await FP.uploadScan(file, 'documents'); if (url && typeof addVehDoc === 'function') await addVehDoc(v.id, 'assurance', 'Attestation d’assurance', url); } catch (e) {}
         const a = (FP.assuranceApplyScan ? FP.assuranceApplyScan(af, v) : null);
         const bits = [];
         if (a && (a.nom || a.police)) bits.push(a.nom || ('police ' + a.police));
@@ -9225,7 +9235,7 @@
         const d = r && r.data; if (!d || !d.ok || !d.dataB64) throw new Error((d && d.error) || 'PDF indisponible');
         const bin = atob(d.dataB64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
         const file = new File([bytes], info.filename || (bucket + '.pdf'), { type: d.mimeType || 'application/pdf' });
-        try { const url = await FP.uploadScan(file, 'documents'); if (url && typeof addVehDoc === 'function') await addVehDoc(v.id, bucket, LABEL[bucket] || 'Document', url); } catch (e) {}
+        await rangerPieceMail(v, bucket, LABEL[bucket] || 'Document', file);
         let applied = false;
         if (bucket === 'carte-grise') {
           let p = {};
