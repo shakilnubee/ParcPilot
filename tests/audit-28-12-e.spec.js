@@ -64,7 +64,7 @@ test('demande en ligne : refusée si le véhicule est pris, acceptée sinon ; re
 });
 test('démarrer une réservation alors que le véhicule est encore dehors : confirmation demandée', async ({ page, context }) => {
   const base = await installer(context, { resas: [R()], emprunts: [{ id: 'E1', societe: S, vehicule: 'ZZ901ZZ', emprunteur: 'Beta TEST', dateEmprunt: '2026-12-20', dateRetour: null }] }); await ouvrir(page);
-  await page.click('[data-start="R1"]'); const b = page.locator('.fp-dlg-backdrop').last(); await expect(b).toContainText('est déjà emprunté par Beta TEST'); await b.getByRole('button', { name: /Annuler/ }).click();
+  await page.click('[data-start="R1"]'); const b = page.locator('.fp-dlg-backdrop').last(); await expect(b).toContainText('Emprunté par Beta TEST depuis le 20/12/2026'); await b.getByRole('button', { name: /Annuler/ }).click();
   await page.waitForTimeout(300); expect(base.table('emprunts')).toHaveLength(1); expect(resas(base)).toHaveLength(1);
 });
 test('téléphone 390 px : le message tient dans la fenêtre, le nom est échappé', async ({ page, context }) => {
