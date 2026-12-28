@@ -5474,7 +5474,7 @@
       }
       // Affecte le conducteur seulement s'il est renseigné ET différent de l'actuel (ouvre une période).
       if (nouveau && nouveau !== ancien) {
-        try { if (FP.affectations) FP.affectations.record(v.id, nouveau, dateSaisie ? date : null, ancien, kmOk ? km : null, { kmSaisi: true }); } catch (e) {}
+        try { if (FP.affectations) FP.affectations.record(v.id, nouveau, dateSaisie ? date : null, ancien, kmOk ? km : null, { kmSaisi: true, kmPropose: $('proc-km').value === $('proc-km').defaultValue }); } catch (e) {}
         v.chauffeur = nouveau;
         const pf = ['chauffeur'];
         if (kmOk && km >= (FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0))) { v.km = km; pf.push('km'); }

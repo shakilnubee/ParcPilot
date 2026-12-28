@@ -16869,8 +16869,17 @@ FP.affectations = {
     const n = this._norm(x); if (!n || n === '—') return '';
     const lieu = (FP.estEmplacement) ? FP.estEmplacement(n) : '';
     if (lieu) return 'lieu:' + lieu;
-    return (FP.condGroupKey ? FP.condGroupKey(n) : n.toLowerCase());
+    if (!FP.condGroupKey) return n.toLowerCase();
+    // Retrouver une fiche par son nom parcourt tous les conducteurs : la clé est gardée, tant qu'aucune fiche n'a changé.
+    const C = (window.FP_DATA && window.FP_DATA.conducteurs) || [], m = this._cles, vu = m && m.fiches, CH = this._CHAMPS_CLE;
+    let pareil = !!m && vu.length === C.length * CH.length;
+    for (let i = 0, j = 0; pareil && i < C.length; i++) for (const ch of CH) if (vu[j++] !== (C[i] || {})[ch]) { pareil = false; break; }
+    const M = pareil ? m : (this._cles = { fiches: [].concat(...C.map(c => CH.map(ch => (c || {})[ch]))), noms: new Map() });
+    if (!M.noms.has(n)) M.noms.set(n, FP.condGroupKey(n));
+    return M.noms.get(n);
   },
+  _CHAMPS_CLE: ['key', 'name', 'prenom', 'nom', 'masque'],   // ce dont dépend FP.condGroupKey
+  _meme(a, b) { return this._norm(a) === this._norm(b) || this._cle(a) === this._cle(b); },
   // Positions des périodes au nom de cette personne : même fiche, sinon un nom moins complet que celui de la période (« Léa » pour « Léa TEST »).
   _auNomDe(list, nom) {
     const L = list || [], k = this._cle(nom), mots = n => this._norm(n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(Boolean), M = mots(nom);
@@ -17030,10 +17039,11 @@ FP.affectations = {
       const L = this.forVeh(vehId), nom = (per && per.conducteur) || 'à venir'; if (!L.some(p => !p.fin)) L.push({ conducteur: nom, debut: null, fin: null, debutAConfirmer: true });   // la période qu'on va ouvrir
       const insp = (((FP.settings.get().inspections) || {})[vehId] || [])
         .filter(x => x && x.date && x.sens !== 'Sortie' && (!since || x.pour || String(x.date) >= String(since)))
-        .filter(x => { const p = L[FP.edlHisto.periodeDe(x.date, 'remise', L, x.pour).i]; return !!p && !p.fin && this._cle(p.conducteur) === this._cle(nom); })   // seulement si elle est à lui
+        .filter(x => { const p = L[FP.edlHisto.periodeDe(x.date, 'remise', L, x.pour).i]; return !!p && !p.fin && this._meme(p.conducteur, nom); })   // seulement si elle est à lui
         .sort((a, b) => String(a.date).localeCompare(String(b.date)));
       const r = insp[0]; if (!r) return { km: null, date: null };
-      const km = (r.km != null && String(r.km).trim() !== '' && Number.isFinite(+r.km)) ? +r.km : null;
+      let km = (r.km != null && String(r.km).trim() !== '' && Number.isFinite(+r.km)) ? +r.km : null;
+      if (km != null && this._kmGenes(L, L.find(p => !p.fin && this._meme(p.conducteur, nom)), 'kmDebut', km).length) km = null;
       return { km, date: r.doute === 'date' || this._departRefuse(vehId, String(r.date).slice(0, 10)) ? null : String(r.date).slice(0, 10) };
     } catch (e) { return { km: null, date: null }; }
   },
@@ -17090,6 +17100,28 @@ FP.affectations = {
       return FP.setVehKm(veh, k);   // raise-only (non forcé) : ne baisse jamais
     } catch (e) { return false; }
   },
+  // ⚠️ JAMAIS UN KM COMPTÉ CHEZ DEUX PERSONNES : un km de fin ne dépasse pas le départ connu de ceux d'après, un km de départ n'est pas sous la fin
+  // connue de ceux d'avant. → les périodes de `list` qui empêchent d'écrire le km `k` dans p[champ].
+  _kmGenes(list, p, champ, k) {
+    const rang = q => String(q.debut || (q.debutAConfirmer ? (q.fin || '9999') : '')), O = list.filter(Boolean).map((q, i) => ({ q, i })).sort((x, y) => rang(x.q).localeCompare(rang(y.q)) || x.i - y.i).map(o => o.q), n = O.indexOf(p);
+    return champ === 'kmFin' ? O.slice(n + 1).filter(q => this._km(q.kmDebut) != null && this._km(q.kmDebut) < k) : O.slice(0, n).filter(q => this._km(q.kmFin) != null && this._km(q.kmFin) > k);
+  },
+  // Écrit le km d'un état des lieux (daté `d`). Un voisin au km AUTOMATIQUE prend le même (même relève) ; s'il est saisi à la main, ou si c'est une
+  // restitution faite après la relève : rien n'est écrit, et on le dit. Un état des lieux refait corrige aussi le voisin qui avait suivi le précédent.
+  _poserKm(list, p, champ, k, d) {
+    const resti = champ === 'kmFin', lie = resti ? 'kmDebut' : 'kmFin', nom = q => q.conducteur + ' : ' + FP.num(this._km(q[lie])) + ' km';
+    const suit = q => { const borne = this._km(q[champ]); return !q[lie + 'Manuel'] && (borne == null || (resti ? k <= borne : k >= borne)) && (!resti || String(q.debut || '').slice(0, 10) === d); };
+    const genes = this._kmGenes(list, p, champ, k), refus = genes.find(q => !suit(q));
+    if (refus) {
+      if (FP.notifyError) FP.notifyError('Km ' + (resti ? 'de fin' : 'de départ') + ' de ' + p.conducteur + ' non enregistré : ' + FP.num(k) + ' km, c\'est ' + (resti ? 'plus que le départ de ' : 'moins que la fin de ') + nom(refus) + '. Des km seraient comptés deux fois. Vérifie avec « Corriger les dates / km ».');
+      return false;
+    }
+    const refait = p[champ + 'Manuel'] ? list.filter(q => q && q !== p && this._km(q[lie]) === this._km(p[champ]) && suit(q)) : [];
+    genes.concat(refait).forEach(q => { q[lie] = k; });
+    p[champ] = k; p[champ + 'Manuel'] = true;
+    if (genes.length && FP.toast) FP.toast('Km ' + (resti ? 'de départ' : 'de fin') + ' mis au même chiffre — ' + nom(genes[0]));
+    return true;
+  },
   // Km parcourus SAISIS pour une période (kmFin − kmDebut) — source MANUELLE, prioritaire sur l'estimation
   // par états des lieux. Renvoie null si l'un des deux km manque ou si l'écart est négatif (aberrant).
   kmParcouru(a) { if (!a) return null; const d = this._km(a.kmDebut), f = this._km(a.kmFin); if (d == null || f == null) return null; const diff = f - d; return diff >= 0 ? diff : null; },
@@ -17107,21 +17139,24 @@ FP.affectations = {
   // « km par conducteur » des stats). Ordre de priorité pour chaque borne :
   //  • km de DÉBUT : km saisi > 1re PRISE (état des lieux) > 0 si c'est le 1er conducteur d'un LEASING
   //    (véhicules neufs, conducteur = le premier → départ compteur à 0, consigne utilisateur).
-  //  • km de FIN : km saisi > dernière RESTITUTION (état des lieux) > (période en cours) km ACTUEL du véhicule.
+  //  • km de FIN : km saisi > dernière RESTITUTION (état des lieux) > (période en cours) km ACTUEL du véhicule (jamais pour une période restée
+  //    ouverte par erreur avant le conducteur actuel).
   // Renvoie null si l'une des bornes reste inconnue (on n'invente jamais).
   kmPeriode(veh, a) {
     if (!a) return null;
     const dMan = this._km(a.kmDebut), fMan = this._km(a.kmFin);
-    let entryKm = null, exitKm = null;
+    let entryKm = null, exitKm = null, enCours = !a.fin;
     try {
       if (veh && veh.id != null) {
         const insp = (((FP.settings.get().inspections) || {})[veh.id] || [])
           .filter(x => x && x.km != null && String(x.km).trim() !== '' && Number.isFinite(+x.km) && x.date);
         const L = this.forVeh(veh.id), pareil = p => p === a || (p.conducteur === a.conducteur && (p.debut || null) === (a.debut || null) && (p.fin || null) === (a.fin || null)); if (!L.some(pareil)) L.push(a);
+        const moi = L.find(pareil), possible = champ => x => !this._kmGenes(L, moi, champ, +x.km).length;
+        enCours = !a.fin && this._ouverte(L) === moi;
         // Jour de relève : la remise est au suivant, la restitution au précédent. À un autre, ou on ne sait pas : pas compté.
-        const inP = (x) => { if (!FP.edlHisto.appartientSens(x.date, x.sens, a)) return false; if (L.length === 1 && !x.pour) return true; const p = L[FP.edlHisto.periodeDe(x.date, x.sens, L, x.pour).i]; return !!p && this._cle(p.conducteur) === this._cle(a.conducteur); };
-        const entries = dMan != null ? [] : insp.filter(x => x.sens !== 'Sortie' && inP(x)).sort((p, q) => String(p.date).localeCompare(q.date));
-        const exits = fMan != null ? [] : insp.filter(x => x.sens === 'Sortie' && inP(x)).sort((p, q) => String(p.date).localeCompare(q.date));
+        const inP = (x) => { if (!FP.edlHisto.appartientSens(x.date, x.sens, a)) return false; if (L.length === 1 && !x.pour) return true; const p = L[FP.edlHisto.periodeDe(x.date, x.sens, L, x.pour).i]; return !!p && this._meme(p.conducteur, a.conducteur); };
+        const entries = dMan != null ? [] : insp.filter(x => x.sens !== 'Sortie' && inP(x)).filter(possible('kmDebut')).sort((p, q) => String(p.date).localeCompare(q.date));
+        const exits = fMan != null ? [] : insp.filter(x => x.sens === 'Sortie' && inP(x)).filter(possible('kmFin')).sort((p, q) => String(p.date).localeCompare(q.date));
         entryKm = entries.length ? +entries[0].km : null;
         exitKm = exits.length ? +exits[exits.length - 1].km : null;
       }
@@ -17131,7 +17166,7 @@ FP.affectations = {
     if (kmDeb == null && veh && FP.estLeasing && FP.estLeasing(veh) && this._estPremierePeriode(veh, a)) kmDeb = 0;
     // Borne de FIN
     let kmFin = fMan != null ? fMan : (exitKm != null ? exitKm : null);
-    if (kmFin == null && !a.fin && veh && Number.isFinite(+veh.km)) kmFin = +veh.km;
+    if (kmFin == null && enCours && veh && Number.isFinite(+veh.km)) kmFin = +veh.km;
     if (kmDeb == null || kmFin == null) return null;
     return kmFin >= kmDeb ? kmFin - kmDeb : null;
   },
@@ -17141,7 +17176,7 @@ FP.affectations = {
   // ⚠️ DATE NON SAISIE (dateISO vide) : pour une RELÈVE (un conducteur rend, un autre prend) c'est le jour du changement. Mais un
   // véhicule SANS conducteur en face (premier conducteur, véhicule libre ou au dépôt) : on ne sait pas depuis quand il l'a → la date
   // et le km restent VIDES, la période est marquée « à confirmer », et l'écran le demande (proposerDepart). Jamais la date du jour.
-  // opts : kmSaisi (le km vient d'une saisie, on le garde) ; conducteurKey (fiche du conducteur, si on la connaît).
+  // opts : kmSaisi (km d'un formulaire, on le garde) ; kmPropose (ce km n'est que celui qui était proposé : un km signé passe devant) ; conducteurKey (fiche du conducteur, si on la connaît).
   record(vehId, nouveauConducteur, dateISO, ancienConducteur, km, opts) {
     if (!vehId) return;
     const nom = this._norm(nouveauConducteur);
@@ -17173,7 +17208,8 @@ FP.affectations = {
         const p = { conducteur: nom, debut: inconnu ? null : jour, fin: null, kmDebut: (inconnu && !(opts && opts.kmSaisi)) ? null : kmN };
         if (inconnu) p.debutAConfirmer = true;
         if (dateISO) p.debutManuel = true;
-        if (opts && opts.kmSaisi && kmN != null) p.kmDebutManuel = true;
+        if (opts && opts.kmSaisi && !opts.kmPropose && kmN != null) p.kmDebutManuel = true;
+        if (p.kmDebut != null && !p.kmDebutManuel && sorti && this._km(sorti.kmFin) > p.kmDebut) p.kmDebut = this._km(sorti.kmFin);   // restitution déjà signée avec plus de km : il part de là
         if (opts && opts.conducteurKey) p.conducteurKey = String(opts.conducteurKey);
         list.push(p); changed = true; this._reprendreRemise(vehId, list, p, sorti, dateISO);
       }
@@ -17181,16 +17217,18 @@ FP.affectations = {
     if (changed) { s.affectations[vehId] = list; this._sauver(s, [vehId]); }
   },
   // État des lieux de remise fait AVANT de donner le véhicule, au nom de ce conducteur (applyEdlKm l'a laissé en attente) : il donne le km de départ,
-  // et la date si elle n'est pas saisie. Mêmes priorités qu'un état des lieux fait après : un km saisi pour un autre jour est gardé.
+  // et la date si elle n'est pas saisie. Un km tapé en donnant le véhicule est gardé ; un km seulement proposé laisse la place au km signé.
   _reprendreRemise(vehId, list, p, sorti, dateISO) {
     const avant = list.filter(x => x !== p), essai = avant.concat({ ...p, debut: null, debutAConfirmer: true }), qui = (x, l) => FP.edlHisto.periodeDe(x.date, 'remise', l, x.pour).i;
     const x = (((FP.settings.get().inspections) || {})[vehId] || []).filter(i => i && i.date && i.sens !== 'Sortie' && i.pour && qui(i, avant) < 0 && qui(i, essai) === avant.length)
       .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
     if (!x) return;
     const d = String(x.date).slice(0, 10), km = this._km(x.km);
-    if (km != null && (p.kmDebut == null || !p.kmDebutManuel || !dateISO || dateISO === d)) { p.kmDebut = km; p.kmDebutManuel = true; }
+    if (km != null && !p.kmDebutManuel) this._poserKm(list, p, 'kmDebut', km, d);
     if (dateISO || x.doute === 'date') return;
-    if (sorti && sorti.fin > d && d >= String(sorti.debut || d).slice(0, 10)) sorti.fin = d;          // date de relève non saisie : c'est celle de la remise signée
+    if (sorti && sorti.fin > d && d >= String(sorti.debut || d).slice(0, 10)) {                       // date de relève non saisie : c'est celle de la remise signée, km compris
+      sorti.fin = d; if (p.kmDebut != null && !sorti.kmFinManuel && p.kmDebut >= (this._km(sorti.kmDebut) || 0)) sorti.kmFin = p.kmDebut;
+    }
     if (this._remiseAvantRetour(list, p, d)) return;
     p.debut = d; delete p.debutAConfirmer;
   },
@@ -17488,7 +17526,7 @@ FP.affectations = {
       const libre = (saisi, manuel, jour) => this._km(saisi) == null || !manuel || (!!d && o.dateLue !== false && d === String(jour || '').slice(0, 10));
       const champ = isSortie ? 'kmFin' : 'kmDebut';
       if (k != null && p[champ] !== k) {
-        if ((isSortie && !p.fin) || libre(p[champ], p[champ + 'Manuel'], isSortie ? p.fin : p.debut)) { p[champ] = k; p[champ + 'Manuel'] = true; did = true; }
+        if ((isSortie && !p.fin) || libre(p[champ], p[champ + 'Manuel'], isSortie ? p.fin : p.debut)) did = this._poserKm(list, p, champ, k, d);
         else if (FP.toast) FP.toast('Km ' + (isSortie ? 'de fin' : 'de départ') + ' de ' + p.conducteur + ' gardé : ' + p[champ] + ' km, saisi à la main.');
       }
       // 🔗 DATE DE REMISE : celle de l'état des lieux devient la date de début si elle est VIDE (ou la corrige vers une date PLUS ANCIENNE, jamais
@@ -17768,6 +17806,8 @@ FP.edlHisto = {
   periodeDe(date, sens, periodes, nom) {
     const A = FP.affectations, L = periodes || [], jour = x => String(x || '').slice(0, 10), d = jour(date), resti = /resti|sort/i.test(String(sens || ''));
     const PERSONNE = { i: -1, doute: false }, DOUTE = { i: -1, doute: true }, a = (i, hors) => ({ i, doute: false, ...(hors ? { hors: true } : {}) });
+    // Cas courant, sans chercher qui est qui : pas de nom, pas de départ « à confirmer », une seule période possible ce jour-là.
+    if (!nom && d && !L.some(p => p && !p.fin && !p.debut && p.debutAConfirmer)) { const E = L.filter(p => p && this.appartientSens(d, sens, p)); if (E.length === 1) return a(L.indexOf(E[0])); }
     const T = L.map((p, i) => i).reverse().filter(i => L[i]), cles = {}, cle = i => cles[i] || (cles[i] = A._cle(L[i].conducteur) || '?'), deb = i => jour(L[i].debut), fin = i => jour(L[i].fin);
     const flouI = i => !L[i].debut && !!L[i].debutAConfirmer;
     const flou = T.find(i => !L[i].fin && flouI(i)), ouverte = L.indexOf(A._ouverte(L)), clos = T.filter(i => i !== flou).map(fin).sort().pop() || '';
@@ -23884,11 +23924,13 @@ FP.edl = {
     // Langue par défaut de l'EDL = celle du conducteur (sa fiche). Le gestionnaire peut la FORCER dans le
     // formulaire (sélecteur ci-dessous) → PDF + e-mail + page de signature suivent ce choix.
     const _condLang0 = (FP.condLangue ? FP.condLangue(cond) : 'fr');
-    const km = FP.kmActuel ? FP.kmActuel(veh) : (veh.km || 0);
+    let km = FP.kmActuel ? FP.kmActuel(veh) : (veh.km || 0);
     // Date de l'EDL : par défaut aujourd'hui, MAIS si l'appelant passe opts.date (ex. restitution signée sur
     // place rattachée à une période déjà fermée → date de fin de la période), on l'utilise → l'EDL se range
     // sous la bonne période / le bon conducteur (jointure par date dans FP.edlHisto).
     const today = (opts.date && /^\d{4}-\d{2}-\d{2}/.test(String(opts.date))) ? String(opts.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    // Restitution faite après coup : le compteur d'aujourd'hui comprend les km du conducteur suivant → on propose son km de fin connu, sinon rien.
+    try { const L = FP.affectations.forVeh(veh.id), p = sens === 'restitution' && L[FP.edlHisto.periodeDe(today, sens, L, FP.affectations._nomEcrit(cond)).i]; if (p && FP.affectations._kmGenes(L, p, 'kmFin', km).length) km = p.kmFin != null ? p.kmFin : ''; } catch (e) {}
     const modele = ((veh.marque || '') + ' ' + (veh.modele || '')).trim();
     const inp = (id, val, ph) => `<input id="${id}" value="${esc(val)}" placeholder="${esc(ph || '')}" style="flex:1 1 180px;min-width:0;max-width:100%;border:1px solid #e2e8f0;border-radius:8px;padding:6px 9px;font-size:13px">`;
     const infoRow = (lbl, field) => `<label style="display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;margin-bottom:7px"><span style="flex:0 0 155px;min-width:120px;font-size:13px;color:#64748b">${lbl}</span>${field}</label>`;

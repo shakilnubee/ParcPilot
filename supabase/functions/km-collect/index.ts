@@ -454,7 +454,7 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
     const sens = _edlSens(String(d.label || ""));
     const date = _edlDate(String(d.label || ""), d.created_at ? String(d.created_at) : null);
     // Un autre a eu ce véhicule : seulement ce qui est sûrement à lui.
-    if (!edlCertain(date, sens, { debut: deb, fin }, autres)) return false;
+    if (!edlCertain(date, sens, { conducteur: aff ? aff.conducteur : "", debut: deb, fin }, autres)) return false;
     return _edlAppartientSens(date, sens, deb, fin);
   }).map((d: Record<string, unknown>) => {
     const sens = _edlSens(String(d.label || "")) === "restitution" ? "restitution" : "prise";

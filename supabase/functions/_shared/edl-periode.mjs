@@ -11,11 +11,16 @@ export function trierAffectations(rows) {
   return { pick, autres: L.filter((a) => a !== pick) };
 }
 
+const mots = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+const dans = (a, b) => a.every((x) => b.includes(x));
+// Les affectations des AUTRES : la même personne revenue n'en est pas une. Prénom et nom identiques exigés : deux « Alex » peuvent être deux personnes.
+const desAutres = (cur, autres) => { const C = mots(cur && cur.conducteur); return (autres || []).filter((a) => { const M = mots(a.conducteur); return C.length < 2 || M.length !== C.length || !dans(C, M); }); };
+
 // État des lieux SANS nom de conducteur, daté `date` : est-il sûrement à `cur` ? (autres = les autres affectations du véhicule)
 // Plus prudent que FP.edlHisto.periodeDe (assets/js/app.js) : une restitution peut être celle, tardive, d'un conducteur d'avant → montrée seulement
 // le jour où `cur` a rendu le véhicule, ou si personne d'autre ne l'a eu.
 export function edlCertain(date, sens, cur, autres) {
-  const d = jour(date), resti = /resti|sort/i.test(String(sens || "")), A = (autres || []).map((a) => ({ debut: jour(a.debut), fin: jour(a.fin) }));
+  const d = jour(date), resti = /resti|sort/i.test(String(sens || "")), A = desAutres(cur, autres).map((a) => ({ debut: jour(a.debut), fin: jour(a.fin) }));
   if (!A.length) return true;
   if (!d) return false;
   const deb = jour(cur.debut), fin = jour(cur.fin);
@@ -40,13 +45,12 @@ export function depotCertain(stampDebut, depose, cur, homonymes) {
 }
 
 // État des lieux AU NOM de quelqu'un (nom écrit dessus : edl_signatures.employe, documents.meta.nom) : est-il à `cur` ? Au nom d'un autre : jamais,
-// même si la date tombe dans sa période. Même nom porté par un autre conducteur de ce véhicule, ou nom incomplet : la date doit le confirmer.
-const mots = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
-const dans = (a, b) => a.every((x) => b.includes(x));
+// même si la date tombe dans sa période. Un prénom seul suffit s'il ne correspond à aucun autre
+// conducteur de ce véhicule ; sinon, ou si la fiche en dit moins que le document, la date doit le confirmer.
 export function edlPour(nom, date, sens, cur, autres) {
   const N = mots(nom), C = mots(cur && cur.conducteur);
   if (!cur || !N.length || !C.length) return !!cur && edlCertain(date, sens, cur, autres);
   if (!dans(N, C) && !dans(C, N)) return false;
-  const lui = N.length === C.length && !(autres || []).some((a) => { const m = mots(a.conducteur); return m.length && (dans(N, m) || dans(m, N)); });
+  const lui = N.length <= C.length && !desAutres(cur, autres).some((a) => { const m = mots(a.conducteur); return m.length && (dans(N, m) || dans(m, N)); });
   return lui || edlCertain(date, sens, cur, autres);
 }
