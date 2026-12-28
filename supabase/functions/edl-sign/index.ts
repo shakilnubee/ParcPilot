@@ -15,6 +15,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 import { dossierSociete, expediteurPlateforme, expediteurSociete, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
+import { edlCertain, trierAffectations } from "../_shared/edl-periode.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -36,19 +37,16 @@ const BUCKET = "scans";
 // (conducteur normalisé + début) → SEUL ce conducteur le verra dans son portail. _norm doit être IDENTIQUE
 // à celui de km-collect (sinon les clés ne correspondent pas).
 function _norm(s: string) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, ""); }
-async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<{ conducteur: string; debut: string } | null> {
+type Affectation = { conducteur: string; debut: string; fin: string; autres: Record<string, unknown>[] };
+async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<Affectation | null> {
   if (!vehiculeId) return null;
   const soc = societe;
-  const pickFrom = (rows: Record<string, unknown>[]): { conducteur: string; debut: string } | null => {
-    const withNom = (rows || []).filter((a) => a && a.conducteur);
-    if (!withNom.length) return null;
-    const encours = withNom.filter((a) => !a.fin);
-    const pick = (encours.length ? encours : withNom)
-      .sort((a, b) => String(b.debut || "").localeCompare(String(a.debut || "")) || (Number(b.ordre || 0) - Number(a.ordre || 0)))[0];
-    return pick ? { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || "") } : null;
+  const pickFrom = (rows: Record<string, unknown>[]): Affectation | null => {
+    const { pick, autres } = trierAffectations(rows);
+    return pick ? { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), autres } : null;
   };
   try {
-    const { data: rows } = await db.from("vehicle_assignments").select("conducteur,debut,fin,ordre")
+    const { data: rows } = await db.from("vehicle_assignments").select("conducteur,debut,fin,ordre,extra")
       .eq("societe", soc).eq("veh_id", vehiculeId).is("deleted_at", null);
     if (Array.isArray(rows) && rows.length) { const p = pickFrom(rows as Record<string, unknown>[]); if (p) return p; }
   } catch { /* repli */ }
@@ -332,11 +330,16 @@ Deno.serve(async (req) => {
               // ⚠️ ISOLATION : on estampille le PDF signé avec l'affectation EN COURS → seul ce conducteur le
               // verra dans son portail (jamais le suivant). Même clé que km-collect (edlPeriode).
               const perSign = edlPeriode(await currentAffectation(db, String(row.vehicule_id), String(row.societe)));
+              // Signé après une relève, l'état des lieux peut être celui du conducteur PRÉCÉDENT (restitution…) : dans le doute, aucun nom n'est posé
+              // (il reste visible du gestionnaire, rangé par sa date et son sens).
+              const enCours = perSign ? await currentAffectation(db, String(row.vehicule_id), String(row.societe)) : null;
+              const certain = !!enCours && edlCertain(row.date, row.sens, enCours, enCours.autres);
               await db.from("documents").insert({
                 id: genId("D"), vehicule_id: row.vehicule_id, type: "etat-des-lieux",
                 label: "État des lieux " + (row.sens === "restitution" ? "restitution" : "remise") + " — signé " + String(row.date || "").slice(0, 10),
                 url: signedPdfUrl, societe: row.societe,
                 meta: perSign ? { periode: perSign } : {},
+                ...(certain ? {} : { meta: {} }),
               });
             } catch (e) { console.error("[edl-sign] documents insert échec (PDF signé récupérable via edl_signatures.signed_pdf_url)", e); }
           }

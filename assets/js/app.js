@@ -16865,10 +16865,14 @@ FP.affectations = {
   courante(vehId) {
     const o = this.forVeh(vehId).filter(x => !x.fin);
     if (!o.length) return null;
+    // « Début à confirmer » = donné en dernier (on a clos le précédent pour lui) → devant les périodes restées ouvertes (même rang que FP.periodeRang).
+    const rang = x => String(x.debut || (x.debutAConfirmer ? '9999' : ''));
     let best = o[0];
-    for (let i = 1; i < o.length; i++) { if (String(o[i].debut || '').localeCompare(String(best.debut || '')) >= 0) best = o[i]; }
+    for (let i = 1; i < o.length; i++) { if (rang(o[i]).localeCompare(rang(best)) >= 0) best = o[i]; }
     return best;
   },
+  // Même règle sur une liste déjà lue : c'est CETTE période qu'on clôt, pas « la dernière ouverte de la liste ».
+  _ouverte(list) { return this.courante.call({ forVeh: () => list }); },
   // ===== RÉGULARISATION des périodes en DOUBLON (lot 2) =====
   // ⚠️ LECTURE SEULE. Détecte, par véhicule, les groupes de périodes du MÊME conducteur/emplacement
   // canonique (_cle) où ≥1 période « vide » (aucun vrai trajet km, pas de saisie manuelle, pas de clé
@@ -16971,7 +16975,7 @@ FP.affectations = {
     //    (jamais changé de mains), on peut remonter à sa propre remise, sinon à la 1re mise en circulation.
     //    JAMAIS un relevé km (sinon la date « bougerait » à chaque relevé — bug signalé).
     const since = this._sinceCourante(veh.id);
-    const rem = this._remise(veh.id, since);
+    const rem = this._remise(veh.id, since, { conducteur: ch });
     const date = rem.date || (since ? null : (veh.dateMiseEnCirculation || null));
     this.addEntry(veh.id, ch, date, null, rem.km, null, { auto: true, debutAConfirmer: !!since });   // après un autre conducteur et sans date : « à confirmer », pas « depuis l'origine »
     return this.courante(veh.id);
@@ -16984,12 +16988,14 @@ FP.affectations = {
   _remise(vehId, since, per) {
     if (per && per.debutAConfirmer && !per.debut && !this._sinceCourante(vehId)) return { km: null, date: null };
     try {
+      const L = this.forVeh(vehId); if (!L.some(p => !p.fin)) L.push({ conducteur: 'à venir', debut: null, fin: null, debutAConfirmer: true });   // la période qu'on va ouvrir
       const insp = (((FP.settings.get().inspections) || {})[vehId] || [])
         .filter(x => x && x.date && x.sens !== 'Sortie' && (!since || String(x.date) >= String(since)))
+        .filter(x => x.doute !== 'conducteur' && !(x.pour && per && this._cle(x.pour) !== this._cle(per.conducteur)) && !FP.edlHisto.periodeDe(x.date, 'remise', L).doute)   // on ne sait pas à qui elle est
         .sort((a, b) => String(a.date).localeCompare(String(b.date)));
       const r = insp[0]; if (!r) return { km: null, date: null };
       const km = (r.km != null && String(r.km).trim() !== '' && Number.isFinite(+r.km)) ? +r.km : null;
-      return { km, date: String(r.date).slice(0, 10) };
+      return { km, date: r.doute === 'date' ? null : String(r.date).slice(0, 10) };
     } catch (e) { return { km: null, date: null }; }
   },
   // Date d'ENTRÉE affichée du chauffeur actuel : début de l'affectation en cours si connu, sinon
@@ -17072,9 +17078,9 @@ FP.affectations = {
       if (veh && veh.id != null) {
         const insp = (((FP.settings.get().inspections) || {})[veh.id] || [])
           .filter(x => x && x.km != null && String(x.km).trim() !== '' && Number.isFinite(+x.km) && x.date);
-        const inP = (d) => FP.periodeCouvre(a, d) === 'oui';
-        const entries = insp.filter(x => x.sens !== 'Sortie' && inP(x.date)).sort((p, q) => String(p.date).localeCompare(q.date));
-        const exits = insp.filter(x => x.sens === 'Sortie' && inP(x.date)).sort((p, q) => String(p.date).localeCompare(q.date));
+        const inP = (x) => FP.edlHisto.appartientSens(x.date, x.sens, a);   // jour de relève : la remise est au suivant, la restitution au précédent
+        const entries = insp.filter(x => x.sens !== 'Sortie' && inP(x)).sort((p, q) => String(p.date).localeCompare(q.date));
+        const exits = insp.filter(x => x.sens === 'Sortie' && inP(x)).sort((p, q) => String(p.date).localeCompare(q.date));
         entryKm = entries.length ? +entries[0].km : null;
         exitKm = exits.length ? +exits[exits.length - 1].km : null;
       }
@@ -17104,7 +17110,7 @@ FP.affectations = {
     const s = FP.settings.get();
     s.affectations = (s.affectations && typeof s.affectations === 'object') ? s.affectations : {};
     const list = Array.isArray(s.affectations[vehId]) ? s.affectations[vehId] : [];
-    let encours = [...list].reverse().find(x => !x.fin) || null;
+    let encours = this._ouverte(list);
     let changed = false;
     // Rattrapage : un conducteur était déjà sur la fiche AVANT que l'historique n'existe
     // (aucune entrée ouverte) → on trace sa sortie pour ne rien perdre au moment du retrait/
@@ -17219,7 +17225,12 @@ FP.affectations = {
     if (!list || !list[index]) return;
     // Date de début SAISIE À LA MAIN = verrouillée (marqueur « manuel ») → jamais écrasée par le raccord
     // auto de la date d'un état des lieux (vider le champ rend la main à l'auto). Même règle que le km.
-    if ('debut' in patch) { list[index].debut = patch.debut || null; list[index].debutManuel = !!patch.debut; if (patch.debut) delete list[index].debutAConfirmer; }
+    if ('debut' in patch) {
+      // Date EFFACÉE = on ne la connaît plus → « à confirmer », jamais « depuis l'origine » (sinon il prendrait toutes les amendes passées).
+      // Une période qui n'a jamais eu de date garde son sens.
+      if (patch.debut) delete list[index].debutAConfirmer; else if (list[index].debut) list[index].debutAConfirmer = true;
+      list[index].debut = patch.debut || null; list[index].debutManuel = !!patch.debut;
+    }
     if ('fin' in patch) list[index].fin = patch.fin || null;
     // ⚠️ VALEUR SAISIE À LA MAIN = VERROUILLÉE : on pose un marqueur « manuel » pour qu'AUCUN ré-ancrage
     // automatique (reanchorCurrent/reanchorEdlOnce, lecture EDL) ne vienne l'écraser ensuite. (Mettre le
@@ -17287,7 +17298,7 @@ FP.affectations = {
       const ch = (v.chauffeur != null ? String(v.chauffeur) : '').trim();
       if (!ch || ch === '—') return;
       let list = Array.isArray(s.affectations[v.id]) ? s.affectations[v.id] : [];
-      let cur = [...list].reverse().find(x => !x.fin) || null;
+      let cur = this._ouverte(list);
       if (!cur) {
         // Pas d'affectation ouverte : on en crée une (début rempli plus bas depuis la remise / MEC).
         cur = { conducteur: ch, debut: null, fin: null }; if (this._sinceCourante(v.id)) cur.debutAConfirmer = true; list.push(cur); s.affectations[v.id] = list; changed++; touches.push(v.id);
@@ -17383,54 +17394,60 @@ FP.affectations = {
     } catch (e) { return false; }
   },
   // ⚠️ LIEN DIRECT EDL → PÉRIODE (demande utilisateur) : le km TAPÉ dans l'état des lieux (celui du PDF
-  // SIGNÉ par les 2 parties = valeur SÛRE) devient directement le km de la période, SANS scan. Gère le cas
-  // « nouveau collègue » (plusieurs périodes) : on applique à la période OUVERTE (la plus récente sans fin).
-  //  - remise (Entrée)   → kmDebut de la période ouverte (= km de prise en main) + date de début si vide.
-  //  - restitution (Sortie) → kmFin de la période ouverte (= km de rendu).
-  // La valeur est marquée « manuelle » (signée) → plus jamais écrasée par un ré-ancrage auto.
-  applyEdlKm(vehId, sens, km, date) {
+  // SIGNÉ par les 2 parties = valeur SÛRE) devient directement le km de la période, SANS scan.
+  //  - remise (Entrée)   → kmDebut (= km de prise en main) + date de début si vide.
+  //  - restitution (Sortie) → kmFin (= km de rendu).
+  // La période visée = FP.edlHisto.periodeDe (date + sens + conducteur). Si on ne sait pas à qui est cet état des lieux, on n'écrit dans AUCUNE
+  // période et on le dit ; le km reste dans l'inspection, marquée `doute`, que le chargement n'utilisera pas non plus.
+  // Renvoie true (période modifiée), false (rien à changer) ou null (on ne sait pas à qui : rien écrit, message affiché).
+  // opts : conducteur (nom écrit sur l'état des lieux) ; dateLue === false (date du jour mise faute de mieux : jamais prise comme date de départ).
+  applyEdlKm(vehId, sens, km, date, opts) {
     try {
       if (vehId == null) return false;
-      const k = this._km(km);
+      const k = this._km(km), o = opts || {};
       const s = FP.settings.get();
       const list = (s.affectations && Array.isArray(s.affectations[vehId])) ? s.affectations[vehId] : null;
       if (!list || !list.length) return false;
-      // ⚠️ On cible EN PRIORITÉ la période qui CONTIENT la date de l'EDL (via FP.edlHisto.dansPeriode) :
-      // un EDL de restitution DATÉ dans une période déjà fermée (ex. restitution signée sur place d'un
-      // conducteur sorti) doit mettre à jour CETTE période, PAS la période ouverte du conducteur actuel.
-      let idx = -1;
-      try {
-        const _d = (date && /^\d{4}-\d{2}-\d{2}/.test(String(date))) ? String(date).slice(0, 10) : null;
-        // 1) Appartenance PAR SENS (tranche la borne partagée : une restitution datée le jour de fin d'une
-        //    période fermée met à jour CETTE période, pas la période ouverte du conducteur actuel).
-        if (_d && FP.edlHisto && FP.edlHisto.appartientSens) { for (let i = list.length - 1; i >= 0; i--) { if (FP.edlHisto.appartientSens(_d, sens, list[i])) { idx = i; break; } } }
-        // 2) Repli : simple contenance (borne sans conflit de voisin).
-        if (idx < 0 && _d && FP.edlHisto && FP.edlHisto.dansPeriode) { for (let i = list.length - 1; i >= 0; i--) { if (FP.edlHisto.dansPeriode(_d, list[i])) { idx = i; break; } } }
-      } catch (e) {}
-      if (idx < 0) { for (let i = list.length - 1; i >= 0; i--) { if (!list[i].fin) { idx = i; break; } } } // sinon : période ouverte
-      if (idx < 0) idx = list.length - 1;                              // repli : la dernière période
       const sv = String(sens || '').toLowerCase();
       const isSortie = sv.indexOf('resti') >= 0 || sv.indexOf('sort') >= 0;
-      let did = false;
-      // ⚠️ L'EDL FAIT AUTORITÉ sur la période (demande utilisateur : « l'IA lit le PDF de l'EDL »). On MET À
-      // JOUR le km de début/fin avec la valeur LUE sur l'état des lieux — y compris pour corriger une valeur
-      // parasite déjà présente (ex. 6709 remis à 0 pour un véhicule neuf dont l'EDL dit 0). C'est SÛR ici car
-      // applyEdlKm n'est appelé QUE sur une action DÉLIBÉRÉE (bouton « Lire le(s) km » / import) ET l'appelant
-      // garde `al.length === 1` (une seule période → pas d'ambiguïté). Le ré-ancrage AUTOMATIQUE au chargement
-      // (reanchorCurrent/reanchorEdlOnce) reste, lui, FILL-ONLY (c'est lui qui causait le « revenir »).
-      if (k != null) {
-        if (isSortie) { if (list[idx].kmFin !== k) { list[idx].kmFin = k; list[idx].kmFinManuel = true; did = true; } }
-        else { if (list[idx].kmDebut !== k) { list[idx].kmDebut = k; list[idx].kmDebutManuel = true; did = true; } }
+      const d = (date && /^\d{4}-\d{2}-\d{2}/.test(String(date))) ? String(date).slice(0, 10) : null;
+      const douter = (quoi) => {
+        const x = ((s.inspections || {})[vehId] || []).find(i => i && i.date === d && i.sens === (isSortie ? 'Sortie' : 'Entrée'));
+        if (x) { if (quoi) x.doute = quoi; else delete x.doute; } return x;
+      };
+      const cible = FP.edlHisto.periodeDe(d, sens, list, o.conducteur);
+      let idx = cible.i;
+      if (idx < 0 && !cible.doute) {
+        const ouverte = list.indexOf(this._ouverte(list)), clos = list.map(p => String(p.fin || '').slice(0, 10)).sort().pop();
+        // Date hors de toute période : la période ouverte, sauf si l'état des lieux date d'avant la relève (il est alors à quelqu'un d'avant).
+        if (ouverte >= 0) { if (!d || !clos || (d >= clos && !(isSortie && list[ouverte].debut))) idx = ouverte; }
+        // Véhicule rendu : une restitution faite après coup complète le dernier conducteur ; une remise est au prochain, qu'on ne connaît pas encore.
+        else if (isSortie) { const der = list.findIndex(p => String(p.fin).slice(0, 10) === clos); if (this._km(list[der].kmFin) == null) idx = der; }
       }
-      // 🔗 DATE DE REMISE (demande utilisateur) : la date de l'état des lieux de remise SIGNÉ devient la
-      // date de début de la période — comme le km. On l'applique quand elle est VALIDE (AAAA-MM-JJ complète)
-      // et qu'elle remplace une date AUTO (mise en circulation / estimation) ; on NE touche JAMAIS une date
-      // SAISIE À LA MAIN (debutManuel). Ainsi on est sûr de ne pas se tromper : c'est la date du document.
-      const d = (date && /^\d{4}-\d{2}-\d{2}$/.test(String(date).slice(0, 10))) ? String(date).slice(0, 10) : null;
-      // ⚠️ DATE : on ne REMPLIT que si la date de début est VIDE, ou on CORRIGE seulement vers une date PLUS
-      // ANCIENNE. On ne POUSSE JAMAIS le début vers l'avant — sinon un EDL généré lors d'une COLLECTE de km
-      // (daté du jour de la collecte) écrasait la vraie date de remise et faussait la période (bug signalé).
-      if (!isSortie && d && !list[idx].debutManuel && (!list[idx].debut || d < list[idx].debut)) { list[idx].debut = d; delete list[idx].debutAConfirmer; did = true; }
+      if (idx < 0) {
+        // Remise d'un véhicule que personne n'a encore : elle servira au prochain conducteur (au bon nom, s'il est écrit dessus). Sinon : à personne.
+        const libre = !isSortie && !cible.doute && !list.some(p => !p.fin) && !list.some(p => d && String(p.fin).slice(0, 10) > d);
+        const x = douter(libre ? null : 'conducteur');
+        if (x) { if (libre && this._norm(o.conducteur)) x.pour = this._norm(o.conducteur); FP.settings.save(s); }
+        this._propagerKm(vehId, k);
+        if (k != null && FP.notifyError) FP.notifyError(libre ? 'Km non ajouté à l\'historique des conducteurs : on ne sait pas à qui est cet état des lieux, le véhicule n\'a pas de conducteur. Il sera repris quand tu le lui donneras.' : 'Km non ajouté à l\'historique des conducteurs : on ne sait pas à qui est cet état des lieux. Renseigne-le avec « Corriger les dates / km ».');
+        return null;
+      }
+      const p = list[idx];
+      let did = false;
+      // ⚠️ L'EDL FAIT AUTORITÉ sur une valeur AUTOMATIQUE (ex. 6709 remis à 0 pour un véhicule neuf dont l'EDL dit 0) et sur l'état des lieux du
+      // même jour qu'il remplace. Un km SAISI à la main pour un autre jour n'est jamais remplacé (ex. état des lieux refait en cours de route).
+      const libre = (saisi, manuel, jour) => this._km(saisi) == null || !manuel || (!!d && o.dateLue !== false && d === String(jour || '').slice(0, 10));
+      if (k != null) {
+        if (isSortie) { if (p.kmFin !== k && (!p.fin || libre(p.kmFin, p.kmFinManuel, p.fin))) { p.kmFin = k; p.kmFinManuel = true; did = true; } }
+        else if (p.kmDebut !== k && libre(p.kmDebut, p.kmDebutManuel, p.debut)) { p.kmDebut = k; p.kmDebutManuel = true; did = true; }
+      }
+      // 🔗 DATE DE REMISE : celle de l'état des lieux devient la date de début si elle est VIDE (ou la corrige vers une date PLUS ANCIENNE, jamais
+      // vers l'avant), jamais une date saisie à la main. Départ « à confirmer » : seulement si elle est lue ET que la remise n'est pas au nom d'un autre.
+      if (!isSortie && d && !p.debutManuel && (!p.debut || d < p.debut)) {
+        const sur = o.dateLue !== false && (!this._norm(o.conducteur) || this._cle(o.conducteur) === this._cle(p.conducteur));
+        if (p.debut || !p.debutAConfirmer || sur) { p.debut = d; delete p.debutAConfirmer; did = true; } else douter('date');
+      }
       if (did || k != null) this._sauver(s, [vehId]);                  // on persiste aussi le marqueur « manuel »
       this._propagerKm(vehId, k);     // 🔗 le km signé de l'EDL remonte au compteur du véhicule (raise-only)
       return did;
@@ -17600,7 +17617,7 @@ FP.changeConducteur = (function () {
       const vid = veh.id;
       // 1) Clôturer la période EN COURS de l'ancien conducteur (si elle existe).
       const arr = (FP.affectations.all()[vid] || []);
-      let idx = -1; for (let i = arr.length - 1; i >= 0; i--) { if (!arr[i].fin) { idx = i; break; } }
+      const idx = arr.indexOf(FP.affectations._ouverte(arr));
       if (idx >= 0) FP.affectations.setEntry(vid, idx, { fin: D.restDate || today(), kmFin: D.restKm });
       // 2) Inspection de SORTIE (trace le km/date de restitution) — non destructif.
       if (D.oldName && (D.restKm != null || D.restDate)) { try { FP.affectations.ensureInspection(vid, { sens: 'Sortie', date: D.restDate || today(), km: D.restKm }); } catch (e) {} }
@@ -17691,6 +17708,26 @@ FP.edlHisto = {
     return true;
   },
   appartient(d, a) { return this.appartientSens(this.dateDe(d), this.sensDe(d), a); },
+  // ⚠️ SOURCE UNIQUE — à QUELLE période est un état des lieux (date + sens, et le nom écrit dessus s'il est connu) ? → { i, doute }.
+  // i = position dans `periodes` (-1 = aucune) ; doute = plusieurs conducteurs possibles, on ne choisit pas.
+  // Relève sans date de départ (« à confirmer ») : la REMISE du jour où le précédent a rendu (ou d'après) est au nouveau, jamais au précédent.
+  periodeDe(date, sens, periodes, nom) {
+    const A = FP.affectations, L = periodes || [], dd = String(date || '').slice(0, 10), rien = { i: -1, doute: false };
+    if (!dd) return rien;
+    const jour = x => String(x || '').slice(0, 10), resti = /resti|sort/i.test(String(sens || ''));
+    const gens = L.map((p, i) => i).reverse().filter(i => L[i]);          // « Dépôt » est un conducteur comme un autre
+    const cle = nom ? A._cle(nom) : '', nommes = cle ? gens.filter(i => A._cle(L[i].conducteur) === cle) : [], possible = i => !nommes.length || nommes.includes(i);
+    const flou = gens.find(i => !L[i].fin && L[i].debutAConfirmer && !L[i].debut);
+    const dernier = gens.filter(i => i !== flou).map(i => jour(L[i].fin)).sort().pop() || '';
+    const flouPossible = flou !== undefined && possible(flou) && dd >= dernier && (!!dernier || nommes.includes(flou));   // personne avant lui : seulement si c'est écrit à son nom
+    const eux = gens.filter(i => possible(i) && this.appartientSens(dd, sens, L[i]));
+    // Pris et rendu le même jour, avec quelqu'un d'autre ce jour-là : on ne sait pas.
+    if (eux.some(i => jour(L[i].debut) === dd && jour(L[i].fin) === dd) && new Set(eux.concat(!resti && flouPossible ? [flou] : []).map(i => A._cle(L[i].conducteur))).size > 1) return { i: -1, doute: true };
+    if (eux.length) return { i: eux[0], doute: false };
+    if (flouPossible && (!resti || dd > dernier)) return { i: flou, doute: false };
+    // Au nom de quelqu'un qui n'a plus le véhicule, alors qu'un autre l'a : pas pour cet autre.
+    return { i: -1, doute: nommes.length > 0 && nommes.every(i => L[i].fin) && gens.some(i => !L[i].fin) };
+  },
   // Historique EDL d'un véhicule groupé par période d'affectation.
   // → { periodes: [{ ...a, remise:[docs], restitution:[docs] }], orphelins:[docs], total }
   parVehicule(veh, docs) {
@@ -17703,8 +17740,9 @@ FP.edlHisto = {
     eds.forEach(d => {
       // Priorité à l'appartenance PAR SENS (tranche les bornes partagées remise↔restitution). Repli sur
       // dansPeriode pour une borne SANS période concurrente (ex. 1re période du véhicule) → pas d'orphelin.
-      let p = periodes.find(x => this.appartient(d, x));
-      if (!p) p = periodes.find(x => this.dansPeriode(this.dateDe(d), x));
+      const r = this.periodeDe(this.dateDe(d), this.sensDe(d), periodes.slice().reverse());   // la plus récente d'abord
+      let p = r.i < 0 ? null : periodes[periodes.length - 1 - r.i];
+      if (!p && !r.doute) p = periodes.find(x => this.dansPeriode(this.dateDe(d), x));
       (p ? p[this.sensDe(d)] : orphelins).push(d);
     });
     return { periodes, orphelins, total: eds.length };
@@ -24036,7 +24074,7 @@ FP.edl = {
             FP.affectations.ensureInspection(veh.id, { sens: data.sens, date: data.date, km: data.km });
             // 🔗 Le km TAPÉ dans l'EDL (= PDF signé, valeur sûre) pilote DIRECTEMENT la période, sans scan :
             // remise → kmDebut ; restitution → kmFin ; gère le cas « nouveau conducteur » (période ouverte).
-            if (FP.affectations.applyEdlKm) FP.affectations.applyEdlKm(veh.id, data.sens, data.km, data.date);
+            if (FP.affectations.applyEdlKm) FP.affectations.applyEdlKm(veh.id, data.sens, data.km, data.date, { conducteur: data.employe });
             if (FP.affectations.reanchorCurrent) FP.affectations.reanchorCurrent(veh.id);   // complète la DATE (km déjà verrouillé ci-dessus)
           }
         } catch (e) {}

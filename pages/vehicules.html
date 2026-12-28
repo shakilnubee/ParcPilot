@@ -1564,9 +1564,10 @@
             const _sbk = (window.FP && FP.scanBusy) ? FP.scanBusy('de l\'état des lieux', 'Lecture du kilométrage') : null;
             let r = null; try { r = await FP.scanEdlKm(f); } finally { if (_sbk) _sbk.close(); }
             if (r && r.km != null && createEdlInspection(vehId, { sens, date: (r.date || iso), km: r.km })) {
-              if (sens === 'remise' && FP.affectations._aConfirmer(vehId) >= 0) FP.affectations.applyEdlKm(vehId, sens, r.km, r.date || iso);   // le départ manquait : c'est cette remise
+              // Le départ manquait : c'est cette remise, si elle est bien au conducteur de la ligne (sa date ne compte que si elle a été lue).
+              const range = (sens === 'remise' && FP.affectations._aConfirmer(vehId) >= 0) ? FP.affectations.applyEdlKm(vehId, sens, r.km, r.date || iso, { conducteur: b.getAttribute('data-cond') || '', dateLue: !!r.date }) : true;
               reanchorVehEdl(vehId);
-              if (FP.toast) FP.toast('✓ Km lu : ' + FP.num(r.km) + ' km — enregistré');
+              if (range !== null && FP.toast) FP.toast('✓ Km lu : ' + FP.num(r.km) + ' km — enregistré');
               openDrawer(vehId);
             } else if (FP.toast) FP.toast('ℹ️ Km non trouvé dans l\'état des lieux — tu peux le saisir à la main.');
           }
@@ -1639,9 +1640,9 @@
         const made = !!(r && (r.km != null || r.date) && createEdlInspection(vehId, { sens: r.sens || FP.edlHisto.sensDe(d), date: r.date || FP.edlHisto.dateDe(d), km: r.km }));
         // 🔗 km LU (0 compris) → appliqué DIRECTEMENT à la période du conducteur (remise→km début,
         // restitution→km fin), sans dépendre du ré-ancrage par DATE (fragile quand la date de l'EDL est
-        // partielle, ex. « 2023 »). On ne le fait que s'il y a UNE seule période (cas simple, non ambigu).
+        // partielle, ex. « 2023 »). On ne le fait que s'il y a UNE seule période, et pas si son départ est « à confirmer » (document peut-être d'avant lui).
         if (r && r.km != null && FP.affectations && FP.affectations.applyEdlKm) {
-          try { const al = (FP.affectations.all && FP.affectations.all()[vehId]) || []; if (al.length === 1) FP.affectations.applyEdlKm(vehId, r.sens || FP.edlHisto.sensDe(d), r.km, r.date || FP.edlHisto.dateDe(d)); } catch (e) {}
+          try { const al = (FP.affectations.all && FP.affectations.all()[vehId]) || []; if (al.length === 1 && !(al[0].debutAConfirmer && !al[0].debut)) FP.affectations.applyEdlKm(vehId, r.sens || FP.edlHisto.sensDe(d), r.km, r.date || FP.edlHisto.dateDe(d)); } catch (e) {}
         }
         if (made || (r && r.km != null)) ok++; else fail++;
       } catch (e) { fail++; }
@@ -1692,7 +1693,7 @@
         // sans dépendre du ré-ancrage par DATE (fragile si la date de l'EDL est partielle). Seulement s'il
         // y a UNE seule période (cas simple, non ambigu) — même logique que la lecture unitaire.
         if (r && r.km != null && FP.affectations && FP.affectations.applyEdlKm) {
-          try { const al = (FP.affectations.all && FP.affectations.all()[v.id]) || []; if (al.length === 1) FP.affectations.applyEdlKm(v.id, r.sens || FP.edlHisto.sensDe(d), r.km, r.date || FP.edlHisto.dateDe(d)); } catch (e) {}
+          try { const al = (FP.affectations.all && FP.affectations.all()[v.id]) || []; if (al.length === 1 && !(al[0].debutAConfirmer && !al[0].debut)) FP.affectations.applyEdlKm(v.id, r.sens || FP.edlHisto.sensDe(d), r.km, r.date || FP.edlHisto.dateDe(d)); } catch (e) {}
         }
         if (made || (r && r.km != null)) { ok++; touched.add(v.id); } else fail++;
       } catch (e) { fail++; }
@@ -2110,7 +2111,7 @@
       let d = sens === 'restitution' ? (fin || today) : (deb || today);
       if (deb && d < deb) d = deb; if (fin && d > fin) d = fin; return d;
     };
-    const impBtn = (p, sens, txt) => `<button type="button" class="btn btn-outline !py-1 !px-2.5 text-xs" data-edl-import data-veh="${escapeHtml(v.id)}" data-sens="${sens}" data-date="${_isoIn(p, sens)}"><i data-lucide="paperclip" class="w-3.5 h-3.5"></i> ${txt}</button>`;
+    const impBtn = (p, sens, txt) => `<button type="button" class="btn btn-outline !py-1 !px-2.5 text-xs" data-edl-import data-cond="${escapeHtml(p.conducteur || '')}" data-veh="${escapeHtml(v.id)}" data-sens="${sens}" data-date="${_isoIn(p, sens)}"><i data-lucide="paperclip" class="w-3.5 h-3.5"></i> ${txt}</button>`;
     // ✍️ Restitution SIGNÉE SUR PLACE rattachée à CETTE période (donc à CE conducteur, même déjà sorti) :
     // l'EDL est daté dans la période (borne « fin ») → il se range sous ce conducteur, pas l'actuel.
     const signBtn = (p) => `<button type="button" class="btn btn-outline !py-1 !px-2.5 text-xs" data-edl-signplace data-veh="${escapeHtml(v.id)}" data-cond="${escapeHtml(p.conducteur || '')}" data-sens="restitution" data-date="${_isoIn(p, 'restitution')}"><i data-lucide="pen-line" class="w-3.5 h-3.5"></i> ✍️ Restitution signée sur place</button>`;
@@ -2328,7 +2329,7 @@
     };
     const _gallery = (label, emo, arr) => arr.length ? `<div style="margin-top:7px"><div class="text-xs font-semibold" style="color:var(--fp-muted,#475569)">${emo} ${label} <span class="text-slate-400">(${arr.length})</span></div><div class="fp-gallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin-top:4px">${arr.map(_docTile).join('')}</div></div>` : '';
     const _isoIn = (p, sens) => { const today = new Date().toISOString().slice(0, 10); const deb = (p.debut || '').slice(0, 10), fin = (p.fin || '').slice(0, 10); let d = sens === 'restitution' ? (fin || today) : (deb || today); if (deb && d < deb) d = deb; if (fin && d > fin) d = fin; return d; };
-    const _impBtn = (p, sens, txt) => `<button type="button" class="btn btn-outline !py-1 !px-2.5 text-xs" data-edl-import data-veh="${escapeHtml(vehId)}" data-sens="${sens}" data-date="${_isoIn(p, sens)}"><i data-lucide="paperclip" class="w-3.5 h-3.5"></i> ${txt}</button>`;
+    const _impBtn = (p, sens, txt) => `<button type="button" class="btn btn-outline !py-1 !px-2.5 text-xs" data-edl-import data-cond="${escapeHtml(p.conducteur || '')}" data-veh="${escapeHtml(vehId)}" data-sens="${sens}" data-date="${_isoIn(p, sens)}"><i data-lucide="paperclip" class="w-3.5 h-3.5"></i> ${txt}</button>`;
     const _signBtn = (p) => `<button type="button" class="btn btn-outline !py-1 !px-2.5 text-xs" data-edl-signplace data-veh="${escapeHtml(vehId)}" data-cond="${escapeHtml(p.conducteur || '')}" data-sens="restitution" data-date="${_isoIn(p, 'restitution')}"><i data-lucide="pen-line" class="w-3.5 h-3.5"></i> ✍️ Restitution signée sur place</button>`;
     const _chip = (ok, txt) => `<span style="display:inline-flex;align-items:center;gap:5px;font-size:.74rem;color:${ok ? 'var(--fp-muted,#475569)' : 'var(--fp-faint,#94a3b8)'}"><span style="width:15px;height:15px;border-radius:4px;display:inline-grid;place-items:center;font-size:10px;font-weight:800;background:${ok ? 'rgba(22,163,74,.15)' : 'rgba(148,163,184,.18)'};color:${ok ? '#16a34a' : '#94a3b8'}">${ok ? '✓' : '—'}</span>${txt}</span>`;
     // Regroupement VISUEL des doublons (même conducteur + mêmes dates début/fin) → UNE seule carte.
