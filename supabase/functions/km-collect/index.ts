@@ -18,6 +18,7 @@
 import { cleSeule } from "../_shared/triage.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { dossierSociete, expediteurPlateforme, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
+import { aConfirmer, depotCertain, edlCertain, trierAffectations } from "../_shared/edl-periode.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -267,11 +268,7 @@ async function amendesPodium(db: ReturnType<typeof createClient>, societe: strin
 // settings.affectations[vehId] = [{conducteur, debut, fin}] pour ne pas régresser) — sinon un
 // véhicule affecté via l'historique mais sans champ chauffeur n'affichait pas de nom sur le portail.
 function _pickAffectation(rows: Record<string, unknown>[]): string {
-  const withNom = (rows || []).filter((a) => a && a.conducteur);
-  if (!withNom.length) return "";
-  const encours = withNom.filter((a) => !a.fin);
-  const pick = (encours.length ? encours : withNom)
-    .sort((a, b) => String(b.debut || "").localeCompare(String(a.debut || "")) || (Number(b.ordre || 0) - Number(a.ordre || 0)))[0];
+  const { pick } = trierAffectations(rows);
   return pick ? String(pick.conducteur || "").trim() : "";
 }
 async function chauffeurActuel(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string, vehChauffeur: string) {
@@ -283,7 +280,7 @@ async function chauffeurActuel(db: ReturnType<typeof createClient>, vehiculeId: 
   // L'affectation « en cours » = `fin` vide (sinon la plus récente). Repli SÛR anti-régression ci-dessous.
   try {
     const { data: rows } = await db.from("vehicle_assignments")
-      .select("conducteur,debut,fin,ordre")
+      .select("conducteur,debut,fin,ordre,extra")
       .eq("societe", soc).eq("veh_id", vehiculeId).is("deleted_at", null);
     if (Array.isArray(rows) && rows.length) {
       const nom = _pickAffectation(rows as Record<string, unknown>[]);
@@ -302,24 +299,19 @@ async function chauffeurActuel(db: ReturnType<typeof createClient>, vehiculeId: 
   return "";
 }
 
+type Affectation = { conducteur: string; debut: string; fin: string; aConfirmer?: boolean; autres?: Record<string, unknown>[] };   // autres = les autres affectations du véhicule
 // AFFECTATION EN COURS d'un véhicule (table source vehicle_assignments) → { conducteur, debut }.
 // Sert à RATTACHER un état des lieux à la bonne affectation (isolation : un nouveau conducteur ne doit
 // PAS voir les EDL de l'ancien). Repli sur l'ancienne copie app_settings.affectations (transition).
 // Renvoie null s'il n'y a pas d'affectation nommée → dans ce cas le portail n'affiche AUCUN EDL (fail-closed).
-async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<{ conducteur: string; debut: string; fin: string; aConfirmer?: boolean } | null> {
+async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<Affectation | null> {
   if (!vehiculeId) return null;
   const soc = societe;
-  const pickFrom = (rows: Record<string, unknown>[]): { conducteur: string; debut: string; fin: string; aConfirmer?: boolean } | null => {
-    const withNom = (rows || []).filter((a) => a && a.conducteur);
-    if (!withNom.length) return null;
-    const encours = withNom.filter((a) => !a.fin);
-    const pick = (encours.length ? encours : withNom)
-      .sort((a, b) => String(b.debut || "").localeCompare(String(a.debut || "")) || (Number(b.ordre || 0) - Number(a.ordre || 0)))[0];
+  const pickFrom = (rows: Record<string, unknown>[]): Affectation | null => {
+    const { pick, autres } = trierAffectations(rows);
     if (!pick) return null;
     // « Date de départ à confirmer » (extra.debutAConfirmer dans la table) : début vide ne veut PAS dire « depuis toujours ».
-    const extra = (pick.extra && typeof pick.extra === "object") ? pick.extra as Record<string, unknown> : {};
-    const aConfirmer = !pick.debut && !!(pick.debutAConfirmer || extra.debutAConfirmer);
-    return { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), aConfirmer };
+    return { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), aConfirmer: aConfirmer(pick), autres };
   };
   try {
     const { data: rows } = await db.from("vehicle_assignments")
@@ -436,6 +428,7 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
   if (!per) return [];   // pas d'affectation connue → on ne montre rien (fail-closed)
   const deb = String((aff && aff.debut) || "").slice(0, 10);
   const fin = String((aff && aff.fin) || "").slice(0, 10);
+  const autres = (aff as Affectation).autres || [], homonymes = autres.filter((a) => _norm(String(a.conducteur || "")) === per.conducteurKey);
   const { data } = await db.from("documents").select("label,url,meta,created_at").eq("vehicule_id", vehiculeId).eq("societe", societe).eq("type", "etat-des-lieux");
   return (data || []).filter((d: Record<string, unknown>) => {
     if (!d || !d.url) return false;
@@ -444,6 +437,8 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
     const p = (m && m.periode && typeof m.periode === "object") ? (m.periode as Record<string, unknown>) : null;
     if (p) {
       if (String(p.conducteurKey || "") !== per.conducteurKey) return false;
+      // Un autre conducteur de même clé (même prénom) a eu ce véhicule : montré seulement si c'est certain.
+      if (!depotCertain(p.debut, d.created_at, aff, homonymes)) return false;
       if (String(p.debut || "") === per.debut) return true;
       // Déposé par CE conducteur quand sa date de départ n'était pas encore connue : il le garde une fois la date renseignée.
       return !p.debut && _edlDansPeriode(_edlDate(String(d.label || ""), d.created_at ? String(d.created_at) : null), deb, fin);
@@ -456,6 +451,8 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
     //     période en cours tombe hors période → exclu (fail-closed « rattachement incertain »).
     const sens = _edlSens(String(d.label || ""));
     const date = _edlDate(String(d.label || ""), d.created_at ? String(d.created_at) : null);
+    // Sans date de départ et après quelqu'un d'autre : « depuis toujours » ne tient pas → seulement ce qui est sûrement après les précédents.
+    if (!deb && !edlCertain(date, sens, { debut: deb, fin }, autres)) return false;
     return _edlAppartientSens(date, sens, deb, fin);
   }).map((d: Record<string, unknown>) => {
     const sens = _edlSens(String(d.label || "")) === "restitution" ? "restitution" : "prise";
