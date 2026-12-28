@@ -73,7 +73,7 @@ await test('ce qui attendait dans l\'ancien rangement est repris, dans l\'ordre,
   const n = navigateur({ [VIEILLE]: JSON.stringify([vieux('V1', t0), vieux('V2', t0)]) }), a = n.onglet(); a.P._enqueue(ajout('V3'));
   assert.deepEqual(a.P._loadQ().map((x) => x.row.id), ['V1', 'V2', 'V3']); assert.equal(a.P.enAttentePour(SOC), 3);
   const l = JSON.parse(a.localStorage.getItem(VIEILLE)); a.localStorage.setItem(VIEILLE, JSON.stringify(l.concat(vieux('V4', Date.now() + 5)))); assert.equal(a.P.pendingCount(), 4);
-  await a.P.flush(); assert.deepEqual(n.base.vus, ['ajout V1', 'ajout V2', 'ajout V3', 'ajout V4']); assert.equal(a.P.pendingCount(), 0); assert.deepEqual([...n.disque.keys()], []);
+  await a.P.flush(); assert.deepEqual(n.base.vus, ['ajout V1', 'ajout V2', 'ajout V3', 'ajout V4']); assert.equal(a.P.pendingCount(), 0); assert.equal(a.P.enAttentePour(SOC), 0); assert.equal(n.disque.has(VIEILLE), false);
 });
 await test('une société dont le nom commence pareil ne voit pas ces saisies ; une case illisible ne bloque pas les autres', () => {
   const n = navigateur(), a = n.onglet(); a.P._enqueue(ajout('V1')); a.localStorage.setItem([...n.disque.keys()][0].replace(/w[0-9a-z]+$/, 'wabime'), '{abîmé');
@@ -82,6 +82,51 @@ await test('une société dont le nom commence pareil ne voit pas ces saisies ; 
 await test('mémoire du navigateur pleine : la saisie reste dans la page, celles déjà rangées aussi', () => {
   const n = navigateur(), a = n.onglet(); a.P._enqueue(ajout('V1')); const poser = a.localStorage.setItem; a.FP.allegerMemoire = () => {}; a.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
   a.P._enqueue(ajout('V2')); assert.deepEqual(ids(a), ['V1', 'V2']); a.localStorage.setItem = poser; a.P._echec(a.P._loadQ(), { message: 'Failed to fetch' }); assert.deepEqual(ids(n.onglet()), ['V1', 'V2']);
+});
+const modif = (km, o) => ({ op: 'update', table: 'vehicules', id: 'V1', fields: { km }, ...o }), fiche = (n) => { n.base.lignes.V1 = { id: 'V1', societe: SOC, km: 0 }; return n; };
+const porte = () => { let ouvrir; const p = new Promise((r) => { ouvrir = r; }); return { p, ouvrir }; };
+await test('horloge du PC reculée entre deux saisies : l\'ordre reste celui des saisies', async () => {
+  const n = fiche(navigateur()), a = n.onglet(), b = n.onglet(), vraie = Date.now; const pause = () => new Promise((r) => setTimeout(r, 4)); b.P._enqueue(ajout('V7')); await pause(); a.P._enqueue(ajout('V8')); n.partager(); await pause();
+  a.P._enqueue(modif(1)); n.partager(); try { Date.now = () => vraie() - 60000; b.P._enqueue(modif(2)); } finally { Date.now = vraie; } n.partager();
+  assert.deepEqual(a.P._loadQ().filter((x) => x.fields).map((x) => x.fields.km), [1, 2]);
+});
+await test('onglet resté bloqué pendant que l\'autre envoyait la saisie et une plus récente : l\'ancienne ne repart pas', async () => {
+  const n = fiche(navigateur()), a = n.onglet(), b = n.onglet(), g = porte(); a.P._verrou = b.P._verrou = (nom, fn) => fn();            // verrou expiré, ou navigateur sans verrous
+  a.P._enqueue(modif(1)); n.partager(); a.P._session = () => g.p; const lent = a.P._pomper('vehicules|V1'); await new Promise((r) => setTimeout(r, 2));
+  b.P._enqueue(modif(2)); await b.P._pomper('vehicules|V1'); n.partager(); g.ouvrir(); await lent; assert.equal(n.base.lignes.V1.km, 2); assert.equal(n.base.vus.length, 2);
+});
+await test('« Réessayer » cliqué pendant qu\'une valeur plus récente part : la plus récente reste', async () => {
+  const n = fiche(navigateur()), a = n.onglet(); a.P._enqueue(modif(1)); a.P._echec(a.P._loadQ(), { code: '42501' }); assert.equal(a.P.failedCount(), 1);
+  const g = porte(), envoyer = a.FP.db.update; let parti; const depart = new Promise((r) => { parti = r; }); a.FP.db.update = async (...x) => { a.FP.db.update = envoyer; const r = await envoyer(...x); parti(); await g.p; return r; };
+  const w = a.P._write(modif(2)); await depart; const f = a.P.flush({ force: true }); g.ouvrir(); await w; await f; assert.equal(n.base.lignes.V1.km, 2); assert.equal(a.P.pendingCount(), 0);
+});
+await test('un document ajouté dans l\'autre onglet, arrivé après une saisie plus récente, n\'est pas oublié', () => {
+  const n = fiche(navigateur()), a = n.onglet(); a.P._enqueue({ op: 'update', table: 'vehicules', id: 'V1', fields: { km: 1, docs: ['d1'] }, avant: { docs: [] } }); const r = modif(2); r.fields.docs = ['d2']; a.P._enqueue(r);
+  a.P._sortir([r]); a.P._depasser(r); assert.deepEqual(a.P._loadQ().map((x) => x.fields), [{ docs: ['d1'] }]);
+});
+await test('retrait appris en retard : une saisie confirmée par l\'autre onglet, réécrite ici après un échec, ne revient pas', async () => {
+  const n = fiche(navigateur()), a = n.onglet(), b = n.onglet(); a.P._enqueue(modif(1)); n.partager(); await a.P.flush();                // B n'a pas encore appris la sortie
+  b.P._echec(b.P._loadQ(), { message: 'Failed to fetch' }); n.partager(); n.partager(); assert.equal(b.P.pendingCount(), 0); assert.equal(n.onglet().P.pendingCount(), 0);
+});
+await test('mémoire pleine au moment de noter un échec, puis envoi par l\'autre onglet : la copie gardée ici ne repart pas', async () => {
+  const n = fiche(navigateur()), a = n.onglet(), b = n.onglet(); a.P._enqueue(modif(1)); n.partager(); const poser = a.localStorage.setItem; a.FP.allegerMemoire = () => {}; a.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  a.P._echec(a.P._loadQ(), { message: 'Failed to fetch' }); a.localStorage.setItem = poser; await b.P.flush(); n.partager(); assert.equal(a.P.pendingCount(), 0);
+});
+await test('ancien rangement, mémoire pleine, saisie refusée par la base : un seul envoi, et le refus est noté', async () => {
+  const n = navigateur({ [VIEILLE]: JSON.stringify([{ ...ajout('V1'), _uid: 'wv1', ts: 5 }]) }), a = n.onglet(); a.FP.allegerMemoire = () => {}; a.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  let envois = 0; a.FP.db.insert = async () => { if (++envois > 5) await new Promise(() => {}); return { error: { code: '42501', message: 'refus' } }; };
+  await Promise.race([a.P.flush(), new Promise((r) => setTimeout(r, 200))]); assert.equal(envois, 1); assert.equal(a.P.failedCount(), 1);
+});
+await test('ancien rangement vidé par deux onglets à la fois : aucune saisie envoyée ne revient', async () => {
+  const u = (id, km) => ({ ...modif(km), id, _uid: 'w' + id, ts: 5 }), n = navigateur({ [VIEILLE]: JSON.stringify([u('V1', 5), u('V2', 6)]) }); n.base.lignes = { V1: { id: 'V1' }, V2: { id: 'V2' } }; const a = n.onglet(), b = n.onglet();
+  await Promise.all([a.P._pomper('vehicules|V1'), b.P._pomper('vehicules|V2')]); n.partager(); assert.equal(n.onglet().P.pendingCount(), 0); assert.equal(n.base.vus.length, 2);
+});
+await test('liste « remplace tout » : supprimer un élément pendant que son ajout part encore le supprime vraiment', async () => {
+  const n = navigateur(), a = n.onglet(), b = n.onglet(), g = porte(); let liste = [], n1 = 0;
+  [a, b].forEach((o) => { o.FP.projections = { liste: [{ FN_REMPLACER: 'f', ARG_LISTE: 'l', relire: async () => liste.slice(), fusionner3: (base, avant, apres) => base.filter((x) => apres.includes(x) || !avant.includes(x)).concat(apres.filter((x) => !avant.includes(x) && !base.includes(x))) }] };
+    o.FP.supabase = { rpc: async (fn, args) => { liste = args.l; if (++n1 === 1) await g.p; return { error: null }; } }; });
+  const w = a.P.rpc('f', { l: ['c'] }, { table: 't', remplace: 'k', avant: [] }); await new Promise((r) => setTimeout(r, 3)); assert.deepEqual(liste, ['c']); n.partager();
+  const s = b.P.rpc('f', { l: [] }, { table: 't', remplace: 'k', avant: ['c'] }); g.ouvrir(); await w; n.partager(); await s; assert.deepEqual(liste, []);
 });
 if (ko) { console.log(`❌ ${ko} échec(s)`); process.exit(1); }
 console.log('✅ Deux onglets : aucune saisie en attente ne se perd.'); process.exit(0);

@@ -57,7 +57,9 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 ### 28/12/2026 — Deux onglets de la même société : plus aucune saisie en attente perdue 🟡 (PR ouverte, attend l'accord de Shakil)
 - **Défaut** : la file des enregistrements en attente tenait dans une seule case de la mémoire du navigateur, relue puis réécrite en entier par chaque onglet. Deux onglets au même moment : l'un effaçait ce que l'autre venait d'y mettre.
 - **Correction** (`FP.persist`) : une case par saisie (`fp_pending_writes_<société>::<identifiant>`), posée puis retirée seule. L'ordre des saisies est gardé entre onglets. Un échec noté dans un onglet ne fait pas revenir une saisie déjà envoyée par l'autre.
+- **Corrigé en même temps, dans la même file** (défauts plus anciens) : supprimer un congé ou une affectation pendant que son ajout part encore ne supprimait rien ; un onglet resté bloqué, « Réessayer » ou une mémoire de navigateur pleine pouvaient renvoyer une ancienne valeur par-dessus une plus récente.
 - **Passage à la nouvelle version** : ce qui attend dans l'ancien rangement est lu et envoyé, dans l'ordre. Aucune donnée ni règle Supabase modifiée.
+- **Limites** : un onglet resté sur la version d'avant ne voit pas les saisies en attente de l'onglet à jour (il faut le recharger). Retour arrière : garder la lecture des cases `fp_pending_writes_<société>::…`, l'ancien code ne les voit pas.
 - **Tests** : `tests/unit/file-deux-onglets.mjs` et `tests/deux-onglets.spec.js` (vrais onglets) ; ils échouent sur la version d'avant.
 
 ### 28/12/2026 — Pertes silencieuses de l'audit du 15/12 🟢 (accord de Shakil, PR #1832 ; remplace la PR #1720)
