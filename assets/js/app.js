@@ -2797,15 +2797,19 @@ FP.sinistreStatutCouvert = (st) => { st = String(st || '').toLowerCase(); return
 FP.coutSinistre = (f) => {
   try {
     if (!f) return 0;
-    const st = FP.sinistreStatutOf(f);
-    if (FP.sinistreStatutCouvert(st)) return 0;
-    if (st === 'partiel') {   // montant accordé connu : le reste à charge est suivi par dossier (FP.sinistreFin)
-      const s = FP.settings.get(), d = (s.sinistreAssurance || {})[(s.sinistreGroupes || {})[f.id] || f.id] || {};
+    const st = FP.sinistreStatutOf(f), s = FP.settings.get(), cle = (s.sinistreGroupes || {})[f.id] || f.id, d = (s.sinistreAssurance || {})[cle] || {};
+    const refuse = d.decisionStatut === 'refus' || st === 'refuse';   // l'assureur ne couvre plus rien, quel que soit le statut resté enregistré
+    if (!refuse && FP.sinistreStatutCouvert(st)) return 0;
+    if (!refuse && st === 'partiel') {   // montant accordé connu : le reste à charge est suivi par dossier (FP.sinistreFin)
       if ([d.pecConfirmee, d.franchiseAppliquee].some(x => x != null && x !== '')) return 0;
     }
     const stage = ((FP.settings.get().sinistreStage || {})[f.id] || '').toString().toLowerCase();
     const isDevis = stage ? (stage === 'devis') : /\b(devis|proforma|estimation)\b/i.test(((f.description || '') + ' ' + (f.fournisseur || '')));
     if (isDevis) return 0;
+    if (refuse) {   // part de cette facture dans le reste à charge du dossier : même chiffre que la page Sinistres
+      const l = (typeof window !== 'undefined' && window.FP_DATA && window.FP_DATA.factures) || [], fin = FP.sinistreFin(cle, l.some(x => x && x.id === f.id) ? l : [f]);
+      if (fin.refus && fin.coutFacture > 0) return Math.round((Number(f.montantTTC) || 0) * fin.resteChargePrev / fin.coutFacture * 100) / 100;
+    }
     return Number(f.montantTTC) || 0;
   } catch (e) { return Number(f && f.montantTTC) || 0; }
 };
@@ -2892,13 +2896,12 @@ FP.sinistreFin = function (incidentKey, factures) {
   const _rawDec = (dv.decisionStatut || (dv.decisionRecue ? 'conditionnel' : '')).toString();
   const decisionAccord = (_rawDec === 'accord' || _rawDec === 'conditionnel' || _rawDec === 'confirme');
   const sansAssureur = (_rawDec === 'sans-assureur' || _rawDec === 'sans-pec');
-  const decision = decisionAccord ? 'accord' : (sansAssureur ? 'sans-assureur' : (_rawDec === 'refus' ? 'refus' : ''));
+  let decision = decisionAccord ? 'accord' : (sansAssureur ? 'sans-assureur' : (_rawDec === 'refus' ? 'refus' : ''));
   const conditionLevee = !!dv.conditionLeveeAt;
   const accordSousCondition = decisionAccord && !conditionLevee && (_rawDec === 'conditionnel' || !!dv.accordSousCondition);
   const conditionTexte = (dv.conditionTexte || '').toString();
   // decisionRefus (ancien sens « aucune PEC » : refus OU géré sans assureur) → calcul du reste à charge inchangé.
-  const decisionRefus = (decision === 'refus' || decision === 'sans-assureur');
-  const decisionStatut = decision;   // compat d'affichage : decisionStatut exposé = valeur normalisée
+  let decisionRefus = (decision === 'refus' || decision === 'sans-assureur');
   // « Accord reçu · montant à confirmer » : accord SANS aucun montant confirmé (ni PEC confirmée, ni franchise appliquée).
   const montantConfirme = (pecConfirmee != null) || (franchiseAppliquee != null);
   const decisionRecue = decisionAccord && !montantConfirme;
@@ -2906,6 +2909,16 @@ FP.sinistreFin = function (incidentKey, factures) {
   const _pecGarageScalar = num(dv.pecGarage);
   const pecGarage = (verseGarage > 0 || _pecGarageScalar != null) ? ((_pecGarageScalar || 0) + verseGarage) : null;
   const coutEco = (coutFacture != null) ? coutFacture : coutEstime;        // facturé prioritaire, sinon estimé
+  // Statut enregistré. Absent : « En attente » d'une facture est repris ; un statut décidé à la main ne l'est que si l'incident n'a rien à lui (sinon c'est celui d'un autre dossier).
+  let brut = statut;
+  if (!brut) { const a = s.sinistreAssurance || {}, l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id] && (f.id === incidentKey || (!a[f.id] && (!a[incidentKey] || s.sinistreStatut[f.id] === 'attente')))); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
+  const recu = encaisse + (pecGarage || 0), verse = encaisse > 0 || (pecGarage || 0) > 0;
+  // ⚠️ REFUS EFFECTIF de l'assureur (décision du propriétaire) : bouton « Refus », ou « Refusé » au menu que ni un accord ni un versement
+  //   ne contredit. L'assureur ne paie plus rien : montant accordé et franchise saisis avant ne comptent plus (ils restent enregistrés,
+  //   et reviennent si le refus devient un accord) ; seul l'argent réellement reçu, société ou garage, est déduit.
+  const refus = decision === 'refus' || (brut === 'refuse' && !decision && (!verse || !!dv.refusChoisi));
+  if (refus) { decision = 'refus'; decisionRefus = true; }   // refus choisi au menu : la fiche, les étapes et l'export disent la même chose qu'avec le bouton
+  const decisionStatut = decision;   // compat d'affichage : decisionStatut exposé = valeur normalisée
   // ⚠️ « Sans PEC » / « Refus » = DÉCISION EXPLICITE que la prise en charge est NULLE → PEC effective = 0 €
   // (valeur CONNUE, pas « à déterminer »). On ne touche jamais la valeur stockée (pecConfirmee) : on dérive.
   const pecConfirmeeEff = decisionRefus ? 0 : pecConfirmee;
@@ -2927,9 +2940,10 @@ FP.sinistreFin = function (incidentKey, factures) {
   // comportement d'avant (franchise → agrégats TCO identiques). Plus de fourchette : une valeur non fiable
   // s'affiche « à déterminer » (jamais un montant présenté comme sûr).
   let resteChargePrev = null; const resteChargeMin = null, resteChargeMax = null, resteChargeIncertain = false;
-  if (franchiseAppliquee != null) resteChargePrev = Math.max(0, franchiseAppliquee);
+  if (refus) resteChargePrev = (coutEco != null) ? Math.max(0, Math.round((coutEco - recu) * 100) / 100) : null;   // refusé → coût − argent réellement reçu
+  else if (franchiseAppliquee != null) resteChargePrev = Math.max(0, franchiseAppliquee);
   else if (coutEco != null && pecConfirmee != null) resteChargePrev = Math.max(0, coutEco - pecConfirmee);
-  else if (decisionRefus) resteChargePrev = (coutEco != null) ? Math.max(0, coutEco) : null;                   // refus / sans assureur → coût total à charge
+  else if (decisionRefus) resteChargePrev = (coutEco != null) ? Math.max(0, coutEco) : null;                   // géré sans assureur → coût total à charge
   else if (decisionAccord) resteChargePrev = null;                                                             // accord reçu, montant non confirmé → à déterminer
   else if (isPec) resteChargePrev = Math.max(0, franchiseContractuelle != null ? franchiseContractuelle : 0); // legacy « pris en charge » sans décision → franchise (inchangé)
   else if (coutEco != null) resteChargePrev = Math.max(0, coutEco - encaisse - (statut === 'partiel' ? (pecGarage || 0) : 0));   // en attente, ou reçu en partie : coût − versé
@@ -2940,11 +2954,10 @@ FP.sinistreFin = function (incidentKey, factures) {
   //   on garde le statut enregistré (rien n'est inventé). Un dossier soldé n'est jamais corrigé. « Refusé » ne tient plus si la
   //   décision enregistrée est un accord, ou si de l'argent est arrivé sans qu'un refus soit enregistré (décision, ou « Refusé » choisi au menu après le versement : `refusChoisi`) : tout se déduit alors des montants.
   //   « Remboursé » mis à la main sans aucun versement reste « Remboursé » : rien à recevoir, versement non renseigné (décision du propriétaire).
-  //   Statut absent : « En attente » d'une facture est repris ; un statut décidé à la main ne l'est que si l'incident n'a rien à lui (sinon c'est celui d'un autre dossier).
-  let brut = statut;
-  if (!brut) { const a = s.sinistreAssurance || {}, l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id] && (f.id === incidentKey || (!a[f.id] && (!a[incidentKey] || s.sinistreStatut[f.id] === 'attente')))); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
-  const verse = encaisse > 0 || (pecGarage || 0) > 0;
+  //   Refus avant d'avoir tout reçu (le montant accordé, sinon le coût) : « Refusé », même si le statut enregistré est resté « Remboursé » ou « Payé au garage ».
   let suivi = brut;
+  const du = pecConfirmee != null ? pecConfirmee : coutEco, toutRecu = verse && du != null && recu >= du - 0.005;
+  if (!solde && refus && !toutRecu && (montantConfirme || brut === 'partiel' || (verse && du != null))) suivi = 'refuse';
   if (brut === 'refuse' && (decisionAccord || (verse && !decisionRefus && !dv.refusChoisi))) suivi = encaisse > 0 ? 'rembourse' : (verse ? 'paye-garage' : 'attente');
   if (!solde && suivi !== 'refuse' && resteARecevoir != null) {
     if (resteARecevoir > 0) {
@@ -2976,7 +2989,7 @@ FP.sinistreFin = function (incidentKey, factures) {
     decision: decision, decisionAccord: decisionAccord, accordSousCondition: accordSousCondition,
     conditionTexte: conditionTexte, conditionLevee: conditionLevee, conditionLeveeAt: dv.conditionLeveeAt || '',
     sansAssureur: sansAssureur, montantConfirme: montantConfirme,
-    decisionRecue: decisionRecue, decisionStatut: decisionStatut, decisionRefus: decisionRefus,
+    decisionRecue: decisionRecue, decisionStatut: decisionStatut, decisionRefus: decisionRefus, refus: refus,
     coutEstime: coutEstime, coutFacture: coutFacture, coutEco: coutEco,
     franchiseContractuelle: franchiseContractuelle, franchiseAppliquee: franchiseAppliquee,
     pecAnnoncee: pecAnnoncee, pecConfirmee: pecConfirmee, pecConfirmeeEff: pecConfirmeeEff,
@@ -3152,7 +3165,7 @@ FP.sinistreDossier = (() => {
   // Résumé d'un dossier, pour choisir entre deux.
   function resume(k) {
     const f = FP.sinistreFin(k, (window.FP_DATA || {}).factures), d = ass(FP.settings.get(), k), e = FP.euroPrecis;
-    return [d.numeroDossier ? 'n° ' + d.numeroDossier : '', FP.sinistreDecisionLabel(f), f.pecConfirmee != null ? e(f.pecConfirmee) + ' accordés' : '', f.encaisse > 0 ? e(f.encaisse) + ' reçus' : '',
+    return [d.numeroDossier ? 'n° ' + d.numeroDossier : '', FP.sinistreDecisionLabel(f), f.pecConfirmee != null ? e(f.pecConfirmee) + (f.refus ? ' accordés avant le refus' : ' accordés') : '', f.encaisse > 0 ? e(f.encaisse) + ' reçus' : '',
       f.pecGarage > 0 ? e(f.pecGarage) + ' payés au garage' : '', FP.SINISTRE_SUIVI[f.suivi] || '', d.dateCloture ? 'clôturé' : ''].filter(Boolean).join(', ');
   }
   // Plusieurs dossiers mis de côté pourraient compter après le départ d'un document : lequel ? undefined = rien à demander, null = abandon.

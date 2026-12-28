@@ -45,7 +45,7 @@ t('15. Facture supprimée ailleurs : un dossier n’est jamais rangé dessous', 
 });
 t('13. « Refusé » choisi après un versement tient ; sans ce choix, l’argent reçu contredit toujours l’ancien refus', () => {
   for (const pec of [undefined, 400]) { const d = { versements: [{ montant: 150 }], ...(pec ? { pecConfirmee: pec } : {}) };
-    depart({ sinistreStatut: { s1: 'refuse' }, sinistreAssurance: { s1: { ...d, refusChoisi: true } } }, 1); let f = FP.sinistreFin('s1', F); assert.deepEqual([f.suivi, f.enAttente, attendu(), f.resteChargePrev], ['refuse', false, 0, pec ? 600 : 850]);
+    depart({ sinistreStatut: { s1: 'refuse' }, sinistreAssurance: { s1: { ...d, refusChoisi: true } } }, 1); let f = FP.sinistreFin('s1', F); assert.deepEqual([f.suivi, f.enAttente, attendu(), f.resteChargePrev], ['refuse', false, 0, 850]);
     depart({ sinistreStatut: { s1: 'refuse' }, sinistreAssurance: { s1: d } }, 1); f = FP.sinistreFin('s1', F); assert.deepEqual([f.suivi, f.resteChargePrev], [pec ? 'partiel' : 'rembourse', pec ? 600 : 850]); }
 });
 
