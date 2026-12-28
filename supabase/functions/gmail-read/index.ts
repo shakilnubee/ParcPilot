@@ -38,7 +38,7 @@ const json = (body: unknown, status = 200) =>
 function profileToAcces(p: { is_admin?: boolean; role?: string } | null) {
   if (!p) return "";
   if (p.is_admin) return "ceo";
-  return p.role === "gestionnaire" ? "gestionnaire" : "admin";
+  return p.role === "gestionnaire" || p.role === "admin" ? p.role : "";   // rôle vide ou inconnu = aucun accès
 }
 
 // ---- Parseur PUR d'un message Gmail (format=full) → forme Parc Pilot (testable) ----

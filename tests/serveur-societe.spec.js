@@ -6,12 +6,12 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const FAUX = `const S = () => globalThis.SRV;
-export const createClient = () => ({ auth: { getUser: async () => ({ data: { user: S().user } }), admin: { updateUserById: async (i) => { S().comptes.push(i); return {}; }, deleteUser: async (i) => { S().comptes.push(i); return {}; } } }, rpc: async () => ({ data: null, error: {} }),
+export const createClient = () => ({ auth: { getUser: async () => ({ data: { user: S().user } }), admin: { createUser: async () => (S().dejaCree ? { data: {}, error: { message: 'deja' } } : { data: { user: { id: 'neuf' } } }), updateUserById: async (i) => { S().comptes.push(i); return {}; }, deleteUser: async (i) => { S().comptes.push(i); return {}; } } }, rpc: async () => ({ data: null, error: {} }),
   storage: { from: () => ({ upload: async (p) => { S().fichiers.push(p); return { error: null }; }, getPublicUrl: (p) => ({ data: { publicUrl: 'https://x.test/' + p } }), createSignedUrls: async (L) => ({ data: L.map((p) => ({ signedUrl: 'https://x.test/s/' + p })) }), createSignedUrl: async (p) => ({ data: { signedUrl: 'https://x.test/s/' + p } }), download: async () => ({ data: null }) }) },
   from(t) { const q = { op: 'select', f: [], un: false }, p = {}; for (const op of ['insert', 'update', 'upsert', 'delete']) p[op] = (v) => { q.op = op; q.v = v; return p; };
     Object.assign(p, { select: () => p, eq: (c, v) => { q.f.push((r) => String(r[c]) === String(v)); return p; }, ilike: (c, v) => { q.f.push((r) => String(r[c] || '').includes(v.replace(/%/g, ''))); return p; }, maybeSingle: () => { q.un = true; return p; },
       then: (a, b) => Promise.resolve().then(() => { const T = (S().db[t] = S().db[t] || []), L = T.filter((r) => q.f.every((f) => f(r))); S().journal.push([q.op, t]);
-        if (q.op === 'insert') T.push(...[].concat(structuredClone(q.v))); if (q.op === 'update') L.forEach((r) => Object.assign(r, structuredClone(q.v))); return { data: q.un ? structuredClone(L[0]) || null : structuredClone(L), error: null }; }).then(a, b) });
+        if (q.op === 'insert') T.push(...[].concat(structuredClone(q.v))); if (q.op === 'delete') S().db[t] = T.filter((r) => !L.includes(r)); if (q.op === 'update') L.forEach((r) => Object.assign(r, structuredClone(q.v))); return { data: q.un ? structuredClone(L[0]) || null : structuredClone(L), error: null }; }).then(a, b) });
     for (const m of ['order', 'limit', 'gte', 'lte', 'is', 'not', 'or', 'neq', 'in']) p[m] = () => p; return p; } });
 export default { setVapidDetails() {}, sendNotification: async (s, b) => { S().push.push([s.endpoint, JSON.parse(b).title]); } };
 export const PDFDocument = {}, StandardFonts = {}, rgb = () => 0;`;
@@ -21,13 +21,13 @@ async function charger(info, nom) {
   const D = path.resolve('supabase/functions', nom), s = readFileSync(path.join(D, 'index.ts'), 'utf8').replace(/from "([^"]+)"/g, (m, x) => 'from ' + JSON.stringify(pathToFileURL(/^\./.test(x) ? path.resolve(D, x) : faux).href));
   writeFileSync(copie, s); let f; globalThis.Deno = { env: { get: (k) => ENV[k] }, serve: (x) => { f = x; } }; await import(pathToFileURL(copie).href); return (VUS[nom] = f);
 }
-const ENV = { SUPABASE_URL: 'https://base.test', SUPABASE_SERVICE_ROLE_KEY: 'x', SUPABASE_ANON_KEY: 'x', VAPID_PUBLIC_KEY: 'p', VAPID_PRIVATE_KEY: 'q', RESEND_API_KEY: 'r', KM_RELANCE_SECRET: 's', ULYS_BEARER: 'b', ULYS_INITIATOR: 'i' };
+const ENV = { SUPABASE_URL: 'https://base.test', SUPABASE_SERVICE_ROLE_KEY: 'x', SUPABASE_ANON_KEY: 'x', VAPID_PUBLIC_KEY: 'p', VAPID_PRIVATE_KEY: 'q', RESEND_API_KEY: 'r', KM_RELANCE_SECRET: 's', ANTHROPIC_API_KEY: 'a', ULYS_BEARER: 'b', ULYS_INITIATOR: 'i' };
 const V = (id, societe, o = {}) => ({ id, immat: 'ZZ-10' + id.slice(-1) + '-ZZ', societe, km: 1000, statut: 'actif', chauffeur: '', ...o });
 const reglages = (id) => ({ id, data: { societe: { nom: 'Nom ' + id }, profil: { mailExpediteur: 'contact@' + id.toLowerCase() + '.test' } } });
 function depart(lignes = {}) {
   globalThis.SRV = { user: null, comptes: [], push: [], fichiers: [], journal: [], mails: [], db: { app_settings: ['PXP', 'SOC-B'].map(reglages), push_subscriptions: ['PXP', 'SOC-B'].map((s) => ({ id: s, societe: s, endpoint: s, p256dh: 'k', auth: 'a' })),
     vehicules: [V('V1', 'PXP'), V('V2', 'SOC-B', { statut: 'à vendre' }), V('V3', null)], ...lignes } };
-  globalThis.fetch = async (u, o = {}) => { const m = String(u).match(/\/rest\/v1\/([a-z_]+)/); if (/resend/.test(u)) SRV.mails.push(JSON.parse(o.body)); const J = m && (!o.method || o.method === 'GET') ? SRV.db[m[1]] || [] : []; return { ok: true, status: 200, json: async () => structuredClone(J), text: async () => '' }; };
+  globalThis.fetch = async (u, o = {}) => { const m = String(u).match(/\/rest\/v1\/([a-z_]+)/); if (/resend/.test(u)) SRV.mails.push(JSON.parse(o.body)); const J = /auth\/v1\/user/.test(u) ? SRV.user || {} : m && (!o.method || o.method === 'GET') ? (SRV.db[m[1]] || []).filter((l) => { const i = String(u).match(/[?&]id=eq\.([^&]+)/); return !i || String(l.id) === decodeURIComponent(i[1]); }) : []; return { ok: true, status: 200, json: async () => structuredClone(J), text: async () => '' }; };
   return SRV;
 }
 const lire = async (f, q, h = {}) => { const r = await f(new Request('https://f.test/?' + q, { headers: h })); return { s: r.status, ...(await r.json()) }; };
@@ -72,8 +72,28 @@ test('comptes : un admin ne touche pas à un compte partagé avec une autre soci
   const f = await charger(info, 'manage-users'), h = { authorization: 'Bearer j' }, G = [['resetPassword', { password: 'motdepasse' }], ['updateRole', { acces: 'admin' }], ['delete', {}]];
   const installer = (moi, liens) => { depart({ profiles: [{ id: 'moi', role: 'admin', societe: 'SOC-A', is_admin: false, ...moi }, { id: 'g', email: 'g@exemple.test', role: 'gestionnaire', societe: 'SOC-A', is_admin: false }], user_societes: liens }); SRV.user = { id: 'moi' }; };
   const partage = [{ user_id: 'g', societe: 'SOC-A' }, { user_id: 'g', societe: 'SOC-B' }];
-  for (const [action, x] of G) { installer({}, partage); expect((await envoyer(f, { action, id: 'g', ...x }, h)).s, action).toBe(403); expect([ecritures(), SRV.comptes]).toEqual([[], []]); installer({}, [partage[0]]); expect((await envoyer(f, { action, id: 'g', ...x }, h)).ok, action).toBe(true); installer({ is_admin: true, societe: null }, partage); expect((await envoyer(f, { action, id: 'g', ...x }, h)).ok, action + ' CEO').toBe(true); }
+  for (const [action, x] of G) { installer({}, partage); expect((await envoyer(f, { action, id: 'g', ...x }, h)).s, action).toBe(403); expect([ecritures(), SRV.comptes]).toEqual([[], []]); installer({}, [partage[0]]); expect((await envoyer(f, { action, id: 'g', ...x }, h)).ok, action).toBe(true); installer({ is_admin: true, societe: null }, partage); expect((await envoyer(f, { action, id: 'g', ...x, ...(x.acces && { acces: 'gestionnaire' }) }, h)).ok, action + ' CEO').toBe(true); }
   installer({}, partage); expect((await envoyer(f, { action: 'list' }, h)).users.find((u) => u.id === 'g').societes).toEqual(['SOC-A']); installer({ is_admin: true, societe: null }, partage); expect((await envoyer(f, { action: 'list' }, h)).users.find((u) => u.id === 'g').societes).toEqual(['SOC-A', 'SOC-B']);
+});
+test('comptes : changer de société retire l\'ancienne ; on ne perd pas ses propres droits ; un compte sans société ou au rôle inconnu n\'a rien', async ({}, info) => {
+  const f = await charger(info, 'manage-users'), h = { authorization: 'Bearer j' }, P = (id, role, societe, is_admin = false) => ({ id, email: id + '@exemple.test', role, societe, is_admin }), profil = (id) => SRV.db.profiles.find((p) => p.id === id);
+  const appareil = (s) => ({ id: 'd' + s, user_id: 'g', societe: s }), poser = (moi, liens = [], appareils = []) => { depart({ profiles: [P('ceo', 'admin', null, true), P('a', 'admin', 'SOC-A'), P('g', 'gestionnaire', 'SOC-A'), P('vide', 'admin', null), P('ch', 'chauffeur', 'SOC-A')], user_societes: liens.map((s) => ({ user_id: 'g', societe: s })), push_subscriptions: appareils.map(appareil) }); SRV.user = { id: moi }; };
+  const etat = () => [profil('g').role, profil('g').societe, SRV.db.user_societes.map((x) => x.societe), SRV.db.push_subscriptions.map((x) => x.societe)];
+  poser('ceo', ['SOC-A', 'SOC-B'], ['SOC-A', 'SOC-B']); expect((await envoyer(f, { action: 'updateRole', id: 'g', acces: 'gestionnaire', societe: 'SOC-C' }, h)).ok).toBe(true); expect(etat()).toEqual(['gestionnaire', 'SOC-C', [], []]);
+  poser('ceo', ['SOC-A', 'SOC-B'], ['SOC-A', 'SOC-B']); expect((await envoyer(f, { action: 'updateRole', id: 'g', acces: 'gestionnaire', societe: 'SOC-B' }, h)).ok).toBe(true); expect(etat()).toEqual(['gestionnaire', 'SOC-B', ['SOC-A', 'SOC-B'], ['SOC-A', 'SOC-B']]);   // toujours rattaché aux deux
+  poser('ceo', ['SOC-A', 'SOC-B']); expect((await envoyer(f, { action: 'updateRole', id: 'g', acces: 'admin', societe: 'SOC-A' }, h)).s).toBe(400); expect(etat()[0]).toBe('gestionnaire');
+  poser('ceo', ['SOC-A', 'SOC-B'], ['SOC-A', 'SOC-B']); expect((await envoyer(f, { action: 'set_societes', id: 'g', societes: ['SOC-B'] }, h)).ok).toBe(true); expect(etat()).toEqual(['gestionnaire', 'SOC-B', ['SOC-B'], ['SOC-B']]);
+  for (const moi of ['ceo', 'a']) { poser(moi); SRV.dejaCree = true; expect((await envoyer(f, { action: 'invite', email: moi + '@exemple.test', acces: 'gestionnaire', societe: 'SOC-A' }, h)).s, moi).toBe(400); expect([profil('ceo').is_admin, profil('a').role]).toEqual([true, 'admin']); }
+  for (const moi of ['vide', 'ch']) { poser(moi); for (const action of ['list', 'create', 'resetPassword']) expect((await envoyer(f, { action, id: 'g', email: 'n@exemple.test', password: 'motdepasse', acces: 'gestionnaire' }, h)).s, moi + ' ' + action).toBe(403); expect(ecritures()).toEqual([]); }
+});
+test('e-mails et IA : un compte sans société n\'obtient rien ; un e-mail préparé pour une autre société n\'est pas envoyé', async ({}, info) => {
+  const h = { authorization: 'Bearer j' }, qui = (p) => { depart({ profiles: p ? [{ id: 'moi', ...p }] : [] }); SRV.user = { id: 'moi' }; }, mail = { to: 'x@exemple.test', subject: 's', html: 'h' }, G = { role: 'gestionnaire', societe: 'SOC-B', is_admin: false };
+  const m = await charger(info, 'send-email');
+  for (const p of [null, { role: 'admin', societe: null, is_admin: false }]) { qui(p); expect((await envoyer(m, mail, h)).s).toBe(403); expect(SRV.mails).toEqual([]); }
+  qui(G); expect((await envoyer(m, { ...mail, societe: 'PXP' }, h)).s).toBe(409); expect(SRV.mails).toEqual([]);
+  for (const societe of ['SOC-B', undefined]) { qui(G); expect((await envoyer(m, { ...mail, societe }, h)).s).toBe(200); expect(SRV.mails[0].from).toBe('Nom SOC-B <envoi@parc-pilot.fr>'); }
+  const ia = [['assistant', { question: 'combien ?', mode: 'x' }], ['rapport-ia', { stats: { a: 1 } }], ['scan-doc', { fileBase64: 'AAAA', mediaType: 'image/png' }]];
+  for (const [nom, corps] of ia) { const f = await charger(info, nom); qui({ role: 'admin', societe: null, is_admin: false }); const r = await envoyer(f, corps, h); expect([nom, r.s, /rattaché à aucune société/.test(r.error || '')]).toEqual([nom, 403, true]); }
 });
 test('tâches automatiques : un véhicule sans société n\'est relancé pour personne, les anciens réglages gelés ne font plus de rappel', async ({}, info) => {
   const h = { 'x-cron-secret': 's' }, hier = '2026-01-02', T = (id) => ({ id, titre: 'Tâche ' + id, statut: 'todo', echeance: hier }), k = await charger(info, 'km-relance'); depart();

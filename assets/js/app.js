@@ -10166,7 +10166,7 @@ FP.push = {
   async verifier() {
     try {
       if (!this.supported() || this.permission() !== 'granted') return;
-      let qui = localStorage.getItem('fp_push_uid'); if (qui === window.__fpUid) return;
+      let qui = localStorage.getItem('fp_push_uid'); if (qui === window.__fpUid) return await this._reinscrire();
       const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (!sub) return;
       if (!qui) {                                                          // abonné avant cette marque : la base dit à qui il est (rien = pas à nous)
         const r = await FP.supabase.from('push_subscriptions').select('user_id').eq('endpoint', sub.endpoint).maybeSingle(); if (r.error) return;
@@ -10174,6 +10174,13 @@ FP.push = {
       }
       if (qui === window.__fpUid) localStorage.setItem('fp_push_uid', qui); else await this.unsubscribe();
     } catch (e) {}
+  },
+  // Compte passé dans une autre société : le serveur a retiré cet appareil de l'ancienne, on l'inscrit dans la nouvelle (vérifié une fois par session).
+  async _reinscrire() {
+    if (sessionStorage.getItem('fp_push_vu')) return; sessionStorage.setItem('fp_push_vu', '1');
+    const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (!sub) return;
+    const r = await FP.supabase.from('push_subscriptions').select('id').eq('endpoint', sub.endpoint).maybeSingle();
+    if (!r.error && !r.data) await this.subscribe();   // encore inscrit dans une autre de ses sociétés : la base refuse, rien ne change
   },
   // Désactive sur CET appareil : désabonne le navigateur + supprime la ligne Supabase.
   async unsubscribe() {
@@ -14301,6 +14308,7 @@ FP.groupes.create = function (label, color) {
   // Anti-doublon par LIBELLÉ → réutilise l'existant (jamais un 2e groupe identique).
   const nl = FP.groupes._norm(label);
   for (const k in groupes) { if (groupes[k] && FP.groupes._norm(groupes[k].label) === nl) return { key: k, label: groupes[k].label, color: groupes[k].color, created: false }; }
+  if (!FP.canManageSociete()) { FP.notifyError('Créer un groupe est réservé à l\'administrateur.'); return null; }   // la base le refuserait
   // Clé SÛRE pour un sélecteur CSS ([a-z0-9-]) — sinon la couleur ne s'appliquerait pas.
   let base = label.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'groupe';
   let key = base, n = 2; while (groupes[key]) { key = base + '-' + n; n++; }
@@ -14323,6 +14331,7 @@ FP.groupes.create = function (label, color) {
 // { key, label, color, created } ou null (annulé). opts.defaultColor préselectionne une pastille.
 FP.newGroupeModal = function (opts) {
   opts = opts || {};
+  if (!FP.canManageSociete()) { FP.notifyError('Créer un groupe est réservé à l\'administrateur.'); return Promise.resolve(null); }
   return new Promise(resolve => {
     const palette = ['#EF4444', '#F97316', '#EAB308', '#22C55E', '#14B8A6', '#0EA5E9', '#6366F1', '#A855F7', '#EC4899'];
     let startColor = (typeof opts.defaultColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(opts.defaultColor)) ? opts.defaultColor : palette[0];
@@ -29565,8 +29574,9 @@ FP.podiumTop5Chip = function (n) {
           // ⚠️ Un corps marqué [data-collapse-keep] a sa visibilité pilotée AILLEURS (ex. blocs réservés à un
           // rôle : « Utilisateurs & accès » vs « Mes accès »). Le pli/dépli ne doit PAS forcer son display à ''
           // (sinon il « ressuscite » un bloc volontairement masqué). On le cache quand la carte est pliée, et on
-          // LE LAISSE à son propre état quand elle est dépliée.
-          bodies.forEach(b => { if (collapsed) { b.style.display = 'none'; } else if (!(b.hasAttribute && b.hasAttribute('data-collapse-keep'))) { b.style.display = ''; } });
+          // LE LAISSE à son propre état quand elle est dépliée (classe sur la carte : son display à lui n'est jamais touché).
+          card.classList.toggle('fp-carte-repliee', collapsed);
+          bodies.forEach(b => { if (!(b.hasAttribute && b.hasAttribute('data-collapse-keep'))) b.style.display = collapsed ? 'none' : ''; });
           chev.style.transform = collapsed ? 'rotate(-90deg)' : '';
           chev.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
           const lbl = collapsed ? 'Déplier cette carte' : 'Replier cette carte';

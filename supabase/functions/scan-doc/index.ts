@@ -213,13 +213,13 @@ async function reserverQuotaIA(callerId: string, destSociete: string) {
     const H = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
 
     // 1) Profil appelant (société + rôle) — source de vérité = table profiles (jamais user_metadata).
-    let profSoc = "", isCeo = false;
+    let profSoc = "", isCeo = false, lu = false;
     try {
       const pr = await fetch(
         `${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe,role,is_admin`,
         { headers: H },
       );
-      const rows = pr.ok ? (await pr.json().catch(() => [])) : [];
+      const rows = pr.ok ? (await pr.json().catch(() => null)) : null; lu = Array.isArray(rows);
       const p = Array.isArray(rows) ? rows[0] : null;
       profSoc = String((p && p.societe) || "").trim();
       isCeo = !!(p && (p.is_admin === true || String(p.role || "").toLowerCase() === "ceo"));
@@ -227,7 +227,7 @@ async function reserverQuotaIA(callerId: string, destSociete: string) {
 
     // Société comptée : un CEO peut viser la destination ; sinon sa propre société (isolation stricte).
     const societe = (isCeo && destSociete.trim()) ? destSociete.trim() : profSoc;
-    if (!societe) return { autorise: true }; // société inconnue → on ne bloque pas
+    if (!societe) return (lu && !isCeo) ? { autorise: false, sansSociete: true } : { autorise: true };   // profil illisible (panne) = on laisse passer
 
     // 2) Plafond mensuel de la société (app_settings), défaut 1000.
     let plafond = IA_PLAFOND_DEFAUT;
@@ -318,6 +318,7 @@ async function handle(req) {
   //  compte TOUJOURS dans SA société ; seul un CEO peut viser une autre société (destination d'import).
   {
     const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
+    if (q.sansSociete) return json({ error: "Ce compte n'est rattaché à aucune société." }, 403);
     if (q && q.autorise === false) {
       return json({
         ok: false,
