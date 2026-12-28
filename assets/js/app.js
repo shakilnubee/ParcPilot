@@ -252,7 +252,8 @@ document.addEventListener('keydown', (e) => {
     // Modales ad-hoc plein écran SANS classe .modal-backdrop (état des lieux, visionneuse, pickers) :
     // on les traite comme des « modal » → fermer CETTE couche (clic dehors / ×) ne ferme plus la fiche
     // en dessous (la modale gère sa propre fermeture via son handler). Correctif « revenir sur la fiche ».
-    _fpAdHocOverlays().forEach(el => push(el, 'modal'));
+    // `true` : une fenêtre qui apparaît encore (transparente) compte déjà, sinon un clic rapide dedans fermait la fiche derrière.
+    _fpAdHocOverlays(true).forEach(el => push(el, 'modal'));
     document.querySelectorAll('.fp-search-results').forEach(el => {
       if (el.style.display !== 'none' && (el.innerHTML || '').trim()) push(el, 'search');
     });

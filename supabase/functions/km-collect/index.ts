@@ -306,20 +306,24 @@ async function chauffeurActuel(db: ReturnType<typeof createClient>, vehiculeId: 
 // Sert à RATTACHER un état des lieux à la bonne affectation (isolation : un nouveau conducteur ne doit
 // PAS voir les EDL de l'ancien). Repli sur l'ancienne copie app_settings.affectations (transition).
 // Renvoie null s'il n'y a pas d'affectation nommée → dans ce cas le portail n'affiche AUCUN EDL (fail-closed).
-async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<{ conducteur: string; debut: string; fin: string } | null> {
+async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<{ conducteur: string; debut: string; fin: string; aConfirmer?: boolean } | null> {
   if (!vehiculeId) return null;
   const soc = societe;
-  const pickFrom = (rows: Record<string, unknown>[]): { conducteur: string; debut: string; fin: string } | null => {
+  const pickFrom = (rows: Record<string, unknown>[]): { conducteur: string; debut: string; fin: string; aConfirmer?: boolean } | null => {
     const withNom = (rows || []).filter((a) => a && a.conducteur);
     if (!withNom.length) return null;
     const encours = withNom.filter((a) => !a.fin);
     const pick = (encours.length ? encours : withNom)
       .sort((a, b) => String(b.debut || "").localeCompare(String(a.debut || "")) || (Number(b.ordre || 0) - Number(a.ordre || 0)))[0];
-    return pick ? { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || "") } : null;
+    if (!pick) return null;
+    // « Date de départ à confirmer » (extra.debutAConfirmer dans la table) : début vide ne veut PAS dire « depuis toujours ».
+    const extra = (pick.extra && typeof pick.extra === "object") ? pick.extra as Record<string, unknown> : {};
+    const aConfirmer = !pick.debut && !!(pick.debutAConfirmer || extra.debutAConfirmer);
+    return { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), aConfirmer };
   };
   try {
     const { data: rows } = await db.from("vehicle_assignments")
-      .select("conducteur,debut,fin,ordre")
+      .select("conducteur,debut,fin,ordre,extra")
       .eq("societe", soc).eq("veh_id", vehiculeId).is("deleted_at", null);
     if (Array.isArray(rows) && rows.length) { const p = pickFrom(rows as Record<string, unknown>[]); if (p) return p; }
   } catch { /* repli */ }
@@ -426,7 +430,7 @@ async function vehDocs(db: ReturnType<typeof createClient>, vehiculeId: string |
 // Les EDL NON estampillés (anciens, rattachement incertain) sont EXCLUS du portail (fail-closed) — ils
 // restent visibles pour les gestionnaires via l'app (isolation société inchangée). `aff` = affectation
 // en cours ({conducteur, debut}) ; si null → aucun EDL affiché.
-async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | null, aff: { conducteur: string; debut: string; fin: string } | null, societe: string) {
+async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | null, aff: { conducteur: string; debut: string; fin: string; aConfirmer?: boolean } | null, societe: string) {
   if (!vehiculeId) return [];
   const per = edlPeriode(aff);
   if (!per) return [];   // pas d'affectation connue → on ne montre rien (fail-closed)
@@ -438,7 +442,15 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
     // (1) Dépôt conducteur estampillé (meta.periode) → appartient si la clé correspond à l'affectation en cours.
     const m = (d.meta && typeof d.meta === "object") ? (d.meta as Record<string, unknown>) : null;
     const p = (m && m.periode && typeof m.periode === "object") ? (m.periode as Record<string, unknown>) : null;
-    if (p) return String(p.conducteurKey || "") === per.conducteurKey && String(p.debut || "") === per.debut;
+    if (p) {
+      if (String(p.conducteurKey || "") !== per.conducteurKey) return false;
+      if (String(p.debut || "") === per.debut) return true;
+      // Déposé par CE conducteur quand sa date de départ n'était pas encore connue : il le garde une fois la date renseignée.
+      return !p.debut && _edlDansPeriode(_edlDate(String(d.label || ""), d.created_at ? String(d.created_at) : null), deb, fin);
+    }
+    // Départ « à confirmer » : on ne sait pas depuis quand il a le véhicule → rien de non signé à son nom (sinon il verrait
+    // les états des lieux des conducteurs précédents).
+    if (aff && aff.aConfirmer) return false;
     // (2) EDL ajouté par un gestionnaire (pas de meta.periode) → rattachement par DATE + SENS, à l'identique
     //     de la fiche gestionnaire (FP.edlHisto.appartient). Un fichier sans date exploitable et sans
     //     période en cours tombe hors période → exclu (fail-closed « rattachement incertain »).

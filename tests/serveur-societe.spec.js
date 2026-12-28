@@ -115,3 +115,12 @@ test('badges Ulys : un compte sans société n\'y a pas accès, sauf le CEO', as
   const f = await charger(info, 'ulys-sync'), h = { authorization: 'Bearer j' }, essai = async (profil) => { depart({ profiles: [{ id: 'u', role: null, ...profil }] }); SRV.user = { id: 'u' }; return (await envoyer(f, { action: 'ping' }, h)).s; };
   expect(await essai({ societe: null, is_admin: false })).toBe(403); expect(await essai({ societe: 'SOC-B', is_admin: false })).toBe(403); expect(await essai({ societe: 'PXP', is_admin: false })).toBe(200); expect(await essai({ societe: null, is_admin: true })).toBe(200);
 });
+test('états des lieux : un conducteur « départ à confirmer » ne voit pas ceux des précédents ; il garde les siens une fois la date renseignée', async ({}, info) => {
+  const f = await charger(info, 'km-collect'), U = 'https://x.test/storage/v1/object/public/scans/societes/pxp/', edl = (n, label, periode) => ({ id: n, vehicule_id: 'V1', societe: 'PXP', type: 'etat-des-lieux', label, url: U + n + '.jpg', created_at: '2026-12-10T08:00:00Z', meta: periode ? { periode } : {} });
+  const docs = [edl('ancien', 'Entrée 2026-03-01'), edl('recent', 'Entrée 2026-12-10'), edl('bob', 'Entrée', { conducteurKey: 'bobessai', debut: '2026-01-01' }), edl('lea', 'Entrée', { conducteurKey: 'leatest', debut: '' })];
+  const vus = async (p) => { depart({ km_qr: QR, documents: docs, vehicle_assignments: [{ societe: 'PXP', veh_id: 'V1', ordre: 0, conducteur: 'Bob ESSAI', debut: '2026-01-01', fin: '2026-11-01', extra: {} }, { societe: 'PXP', veh_id: 'V1', ordre: 1, conducteur: 'Léa TEST', fin: null, ...p }] });
+    return (await lire(f, 'q=q1&full=1')).edl.map((e) => e.url.match(/(\w+)\.jpg/)[1]); };
+  expect(await vus({ debut: null, extra: { debutAConfirmer: true } }), 'date inconnue').toEqual(['lea']);
+  expect(await vus({ debut: '2026-12-01', extra: {} }), 'date renseignée').toEqual(['recent', 'lea']);
+  expect(await vus({ debut: '2026-12-20', extra: {} }), 'date après le dépôt').toEqual([]);
+});
