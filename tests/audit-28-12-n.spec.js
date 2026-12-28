@@ -61,7 +61,7 @@ for (const [cas, tape, attendu] of [['km laissé tel quel : le km signé passe d
 test('VITESSE : sur toute la flotte, chaque nom n\'est cherché qu\'une fois dans les fiches ; une fiche renommée est vue aussitôt', async ({ page, context }) => {
   await installer(context, LEA, [A(1, BOB, '2026-01-01', jour(-8)), A(2, LEA, jour(-8), null)]); await ouvrir(page);
   expect(await page.evaluate(([J, B, L]) => { const s = FP.settings.get(), V = []; for (let i = 0; i < 40; i++) { const id = 'W' + i; V.push({ id, km: 9000 }); s.affectations[id] = [{ conducteur: B, debut: '2026-01-01', fin: J }, { conducteur: L, debut: J, fin: null }]; s.inspections = s.inspections || {}; s.inspections[id] = ['Entrée', 'Sortie'].flatMap((sens) => [B, L].map((pour) => ({ date: J, sens, km: 5, pour }))); }
-    let n = 0; const f = FP.condGroupKey; FP.condGroupKey = (...x) => { n++; return f(...x); }; V.forEach((v) => s.affectations[v.id].forEach((p) => FP.affectations.kmPeriode(v, p))); FP.condGroupKey = f; const c = FP.conducteursTous().find((x) => x.nom === 'TEST'); c.key = 'autre-cle'; return [n <= 2, FP.affectations._cle(L)]; }, [jour(-30), BOB, LEA])).toEqual([true, 'autre-cle']);
+    let n = 0; const f = FP.condGroupKey; FP.condGroupKey = (...x) => { n++; return f(...x); }; V.forEach((v) => s.affectations[v.id].forEach((p) => FP.affectations.kmPeriode(v, p))); FP.kmParConducteur({ vehicules: V }); FP.condGroupKey = f; const c = FP.conducteursTous().find((x) => x.nom === 'TEST'); c.key = 'autre-cle'; return [n <= 2, FP.affectations._cle(L)]; }, [jour(-30), BOB, LEA])).toEqual([true, 'autre-cle']);
 });
 
 // ───── 5 et 6 : vrai code de km-collect et edl-sign, fausse base ─────

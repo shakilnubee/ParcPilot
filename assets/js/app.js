@@ -18026,7 +18026,7 @@ FP.kmParConducteur = (data) => {
     if (!nom || nom === '—') return;
     const km = FP.affectations.kmPeriode(veh, a);
     if (km == null || km < 0) return;   // on INCLUT 0 km (conducteur actuel dont le compteur vient de démarrer)
-    const key = FP.condGroupKey ? FP.condGroupKey(nom) : (FP.normNomComplet ? FP.normNomComplet(nom) : nom.toLowerCase());
+    const key = FP.affectations._cle(nom);   // FP.condGroupKey, gardée en mémoire : une recherche par nom, pas par période
     if (!map[key]) map[key] = { nom, km: 0, periodes: 0, vehicules: new Set() };
     map[key].km += km; map[key].periodes++; if (veh && veh.immat) map[key].vehicules.add(veh.immat);
   };
