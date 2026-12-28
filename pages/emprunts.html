@@ -763,10 +763,39 @@
     editing = { id, avant: lireForm() };
     $('modal-new').classList.add('open');
   }
-  // Véhicule encore dehors : on prévient avant de créer un 2ᵉ emprunt en cours (nouvel emprunt, ou réservation démarrée).
-  async function confirmerDejaSorti(immat) {
-    const enCours = cache.find(x => FP.immatEq(x.vehicule, immat) && FP.empEnCours && FP.empEnCours(x));
-    return !enCours || FP.confirm(`⚠️ ${immat} est déjà emprunté par ${enCours.emprunteur || 'quelqu\'un'} (non rendu depuis le ${enCours.dateEmprunt ? FP.dateNum(enCours.dateEmprunt) : '—'}).\n\nCréer quand même un 2ᵉ emprunt en cours ?`);
+  // Véhicule réservé ou emprunté par quelqu'un d'autre : on avertit avant de créer l'emprunt (nouvel emprunt, ou réservation démarrée), sans bloquer.
+  const jourIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const RESA_PROCHE_JOURS = 7;   // nouvel emprunt : la prochaine réservation est signalée si elle commence dans ce délai
+  let creationEnCours = false;   // une création à la fois : le double clic est ignoré
+  async function uneSeuleFois(fn) { if (creationEnCours) return; creationEnCours = true; try { await fn(); } finally { creationEnCours = false; } }
+  // Relu en base à l'instant : un collègue a pu réserver ou prendre le véhicule entre-temps.
+  async function relireOccupations() {
+    const b = FP.busy('Vérification du véhicule…');
+    try {
+      const occ = await FP.reservations.occupations();
+      if (occ.enBase) { cache = occ.emprunts; lsSet(); sortCache(); render(); }
+      return { ...occ, emprunts: cache };
+    } finally { b.close(); }
+  }
+  // Réservé par l'emprunteur lui-même : rien à dire. Son emprunt pas encore rendu, lui, est signalé.
+  const conflitsAutres = (obj, creneau, occ) => FP.conflitsVehicule(obj.vehicule, creneau, occ).filter(c => c.type !== 'reservation' || FP.normNomComplet(c.qui) !== FP.normNomComplet(obj.emprunteur));
+  // Nouvel emprunt, sans retour prévu : ce qui occupe le véhicule au départ ou maintenant, puis la prochaine réservation si elle est proche.
+  function conflitsNouvelEmprunt(obj, occ) {
+    const depart = new Date(obj.dateEmprunt + 'T' + (obj.heureEmprunt || '00:00')).getTime(), ref = Math.max(depart, Date.now()), limite = new Date(ref);
+    limite.setDate(limite.getDate() + RESA_PROCHE_JOURS);
+    const L = conflitsAutres(obj, { debut: obj.dateEmprunt, heureDebut: obj.heureEmprunt, fin: jourIso(limite) }, occ), prochaine = L.find(c => c.debut > ref);
+    return L.filter(c => c === prochaine || (c.debut <= ref && (c.debut <= depart || c.fin > ref)));
+  }
+  // UNE seule question, quel que soit le nombre de conflits. Un doublon déjà listé n'est pas redemandé.
+  async function confirmerEmprunt(obj, conflits, occ, verbe) {
+    if (conflits.length || !occ.enBase) {
+      const texte = (conflits.length ? obj.vehicule + '\n' + conflits.map(c => '• ' + FP.conflitTexte(c)).join('\n') : '')
+        + (occ.enBase ? '' : (conflits.length ? '\n\n' : '') + 'La base n\'a pas répondu : impossible de vérifier si ce véhicule a été réservé ou emprunté sur un autre poste.')
+        + (conflits.length && obj.dateEmprunt < jourIso(new Date()) ? '\n\nCet emprunt est déjà terminé ? Crée-le, puis enregistre son retour.' : '');
+      if (!(await FP.confirm(texte, { title: conflits.length ? 'Véhicule réservé ou déjà emprunté' : 'Vérification impossible', okText: verbe + ' quand même', cancelText: 'Annuler', danger: false }))) return false;
+    }
+    const doublon = FP.dupe && FP.dupe.find('emprunts', obj, cache);
+    return !doublon || conflits.some(c => c.id === doublon.id) || FP.dupe.confirmAdd('emprunts', obj, cache);
   }
   async function addEmprunt(e) {
     e.preventDefault();
@@ -786,14 +815,15 @@
       return;
     }
     const obj = { id: FP.nouvelId('E'), ...saisie, dateRetour: null, heureRetour: '', renduPar: '' };
-    // Conflit : le véhicule est-il DÉJÀ emprunté (non rendu) ? On avertit (non bloquant).
-    if (!(await confirmerDejaSorti(immat))) return;
-    // Anti-doublon : même véhicule + même emprunteur + même date d'emprunt.
-    if (FP.dupe && !(await FP.dupe.confirmAdd('emprunts', obj, cache))) return;
-    cache.unshift(obj);
-    $('modal-new').classList.remove('open');
-    render();
-    FP.persist.insert('emprunts', obj); lsSet();
+    await uneSeuleFois(async () => {
+      const occ = await relireOccupations();
+      if (!$('modal-new').classList.contains('open') || editing) return;   // fenêtre fermée pendant la vérification
+      if (!(await confirmerEmprunt(obj, conflitsNouvelEmprunt(obj, occ), occ, 'Créer'))) return;
+      cache.unshift(obj);
+      $('modal-new').classList.remove('open');
+      render();
+      FP.persist.insert('emprunts', obj); lsSet();
+    });
   }
 
   // ---- Retour (saisie ou correction) ----
@@ -976,23 +1006,25 @@
     renderResas();
   }
   // Transforme une réservation en emprunt réel (le véhicule est pris maintenant)
-  async function startEmpruntFromResa(id) {
-    const r = getResas().find(x => x.id === id); if (!r || !(await confirmerDejaSorti(r.vehicule))) return;
+  const startEmpruntFromResa = (id) => uneSeuleFois(async () => {
+    const occ = await relireOccupations(), r = occ.reservations.find(x => x.id === id);
+    if (!r) { FP.notifyError('Cette réservation a déjà été démarrée ou supprimée sur un autre poste : aucun emprunt n\'a été créé.'); FP.refreshSettings(); return; }
     const now = new Date();
     const obj = {
       id: FP.nouvelId('E'),
       vehicule: r.vehicule, emprunteur: r.personne,
-      dateEmprunt: todayIso(), heureEmprunt: now.toTimeString().slice(0, 5),
+      dateEmprunt: jourIso(now), heureEmprunt: now.toTimeString().slice(0, 5),
       dateRetour: null, heureRetour: '', renduPar: '',
     };
-    // Anti-doublon : même véhicule + même emprunteur + même date d'emprunt (cf. ajout manuel).
-    if (FP.dupe && !(await FP.dupe.confirmAdd('emprunts', obj, cache))) return;
+    // De maintenant à la fin prévue, sans compter cette réservation elle-même.
+    const conflits = conflitsAutres(obj, { debut: obj.dateEmprunt, heureDebut: obj.heureEmprunt, fin: r.fin || r.debut, heureFin: r.heureFin }, { ...occ, sauf: id });
+    if (!(await confirmerEmprunt(obj, conflits, occ, 'Démarrer'))) return;
     cache.unshift(obj);
     FP.persist.insert('emprunts', obj); lsSet();
     saveResas(getResas().filter(x => x.id !== id));
     renderResas(); render();
     if (FP.toast) FP.toast(`Emprunt démarré pour ${r.personne}`);
-  }
+  });
 
   // ---- Config « Véhicules disponibles » (modal) ----
   const _escD = s => (s == null ? '' : String(s)).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
