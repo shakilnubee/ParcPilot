@@ -54,7 +54,7 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 28/12/2026 — PXP n'est plus la société de secours du serveur 🟡 (PR ouverte, attend l'accord de Shakil)
+### 28/12/2026 — PXP n'est plus la société de secours du serveur 🟢 (en ligne le 28/12, accord de Shakil, PR #1834)
 - **Avant** : quand la société d'une demande manquait (QR, lien km, signature, offre d'achat), le serveur la donnait à PXP. L'adresse d'envoi de secours était aussi celle de PXP, et la base mettait « PXP » par défaut dans neuf tables.
 - **Maintenant** (`supabase/functions/_shared/societe.mjs`, règle unique) : la société du lien, sinon celle du véhicule, sinon refus avec un message et rien d'enregistré. Un véhicule passé à une autre société : son ancien lien est refusé.
 - **E-mails** : une société sans domaine d'envoi écrit à son nom depuis `envoi@parc-pilot.fr`, réponses chez elle. PXP garde son adresse.
@@ -63,7 +63,7 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 - **Fichiers** : les pages ouvertes par QR ou par lien (portail, signature, réservation) n'ouvrent plus que les fichiers de leur société (`fichierDeLaSociete`), et ne lisent plus que ses documents, états des lieux et déclarations. Vérifié en production : aucun fichier existant n'est bloqué.
 - **Comptes** : un admin ne peut plus modifier un compte partagé avec une autre société, ni voir le nom de cette société.
 - **E-mail envoyé par le CEO** pour une société sans domaine : part de l'adresse commune (avant, l'envoi était refusé).
-- **Base** : migration `20261228150000_plus_de_societe_par_defaut.sql`, à appliquer en production après accord. Aucune donnée modifiée.
+- **Base** : migration `20261228150000_plus_de_societe_par_defaut.sql`, appliquée en production le 28/12. Aucune donnée modifiée.
 - **Vérifié en production, en lecture seule** : les 60 QR, 530 demandes km et 33 signatures ont tous leur société, la même que leur véhicule.
 - **Reste** : 4 662 anciennes lignes de carburant et 1 lien d'achat sans société (la base les montre à PXP, leur seule propriétaire possible). `ULYS_SOCIETE` vaut PXP par défaut : c'est la propriétaire réelle de la clé Ulys.
 - **Tests** : `tests/serveur-societe.spec.js` (vrai code des fonctions, sans réseau), `tests/unit/societe-serveur.mjs` (garde-fou contre le retour d'un repli).
