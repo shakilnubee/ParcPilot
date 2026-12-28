@@ -3699,6 +3699,7 @@
   // ===== Onglet NOTES DE FRAIS : dépenses collaborateur → enregistrées comme factures (type « autre »,
   // source « note-frais ») pour COMPTER dans le coût véhicule / TCO. Anti-doublon FP.dupe. =====
   (function notesFraisTab(){
+    const natureNote = (f) => { const t = FP.typeDepense(f); return NF_CATS[t] || f.categorie; };   // même poste que le budget et le rapport
     const NF_CATS = { carburant:'⛽ Carburant', peage:'🛣️ Péage', lavage:'🚿 Lavage', parking:'🅿️ Parking', repas:'🍽️ Repas', autre:'📎 Autre' };
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
     // Parseur nombre local (« 1 234,56 » → 1234.56). null si vide/invalide.
@@ -3794,7 +3795,7 @@
       return nfPeriod().src.filter(f => {
         if (cf !== 'all' && FP.norm(f.conducteur || '') !== cf) return false;
         if (!q) return true;
-        const s = FP.norm([f.vehiculeImmat, f.conducteur, NF_CATS[f.categorie] || f.categorie, f.description].join(' '));
+        const s = FP.norm([f.vehiculeImmat, f.conducteur, natureNote(f), f.description].join(' '));
         return s.includes(q);
       }).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     }
@@ -3821,7 +3822,7 @@
       $('nf-total').textContent = rows.length ? `${rows.length} note(s) · ${FP.euro(tot)}` : '';
       tb.innerHTML = rows.map(f => `<tr>
         <td style="white-space:nowrap">${FP.dateNum ? FP.dateNum(f.date) : esc(f.date)}</td>
-        <td>${esc(NF_CATS[f.categorie] || f.categorie || '—')}</td>
+        <td>${esc(natureNote(f) || '—')}</td>
         <td class="font-mono">${f.vehiculeImmat ? FP.lienVehicule(f.vehiculeImmat) : '<span class="text-slate-400">—</span>'}</td>
         <td>${f.conducteur ? FP.lienConducteur(f.conducteur) : '<span class="text-slate-400">—</span>'}</td>
         <td>${esc(f.description || '')}</td>
@@ -3849,7 +3850,7 @@
     function exportRowsData(){
       return nfRows().map(f => ({
         date: FP.dateNum ? FP.dateNum(f.date) : (f.date || ''),
-        cat: (NF_CATS[f.categorie] || f.categorie || '').replace(/^[^ ]+ /, ''),
+        cat: (natureNote(f) || '').replace(/^[^ ]+ /, ''),
         veh: f.vehiculeImmat || '',
         cond: f.conducteur || '',
         desc: f.description || '',

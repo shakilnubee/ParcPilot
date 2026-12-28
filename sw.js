@@ -14,7 +14,7 @@ const CACHE = 'parcpilot-v20261228g';
 // (ils sont partagés par toutes les pages et déjà mis en cache dès la 1ʳᵉ navigation en ligne).
 // allSettled + cache:'reload' : un échec (page absente / réseau) ne bloque JAMAIS l'installation.
 const PRECACHE = [
-  './dashboard.html', './chargement.html',
+  './dashboard.html', './chargement.html', './login.html',
   './pages/vehicules.html', './pages/amendes.html', './pages/factures.html',
   './pages/conducteurs.html', './pages/notifications.html', './pages/contrats.html',
   './pages/statistiques.html', './pages/entretiens.html', './pages/sinistres.html',
@@ -113,13 +113,14 @@ self.addEventListener('fetch', (e) => {
     //    arrière-plan → la navigation suivante est fraîche. On ne sert donc le cache QUE là où l'utilisateur
     //    aurait de toute façon attendu. `no-store` garde la main sur le cache HTTP de GitHub Pages (max-age=600).
     e.respondWith((async () => {
-      const keep = (res) => { if (/[?&]token_hash=/.test(req.url)) return res; try {   /* lien personnel (mot de passe) : jamais gardé sur l'appareil */ const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); } catch (_) {} return res; };
+      const keep = (res) => { if (/[?&](token_hash|motdepasse)=/.test(req.url)) return res; try {   /* lien personnel (mot de passe) : jamais gardé sur l'appareil */ const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); } catch (_) {} return res; };
       // 1) Réponse de navigation-preload si disponible (déjà en vol) → fraîche, on la garde.
       try { if (e.preloadResponse) { const pre = await e.preloadResponse; if (pre) return keep(pre); } } catch (_) {}
       const net = fetch(req, { cache: 'no-store' }).then(keep);
       const cached = await caches.match(req);
-      // Pas de coquille en cache (1ʳᵉ visite de cette page) → on attend le réseau, repli dashboard hors-ligne.
-      if (!cached) { try { return await net; } catch (_) { return (await caches.match('./dashboard.html')) || Response.error(); } }
+      // Pas de coquille en cache (1ʳᵉ visite de cette page) → on attend le réseau, sinon la même page sans ses paramètres
+      // (« login.html?token_hash=… » = login.html, jamais l'espace d'un autre compte), sinon le tableau de bord.
+      if (!cached) { try { return await net; } catch (_) { return (await caches.match(req, { ignoreSearch: true })) || (await caches.match('./dashboard.html')) || Response.error(); } }
       // Coquille en cache : on sert la 1ʳᵉ réponse — réseau s'il répond sous 1,5 s, sinon le cache.
       return Promise.race([
         net.catch(() => cached),

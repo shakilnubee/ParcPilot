@@ -621,7 +621,8 @@
     // Sinon un élément supprimé « revient », et un ajout disparaît de l'écran.
     try { FP.persist.applyTo(data, FP.persist.aRejouer(debut)); } catch (e) {}
     if (FP.normalizeVehicleNames) FP.normalizeVehicleNames(data.vehicules);
-    const change = _fpDataSig(window.FP_DATA) !== _fpDataSig(data);
+    // Une liste jamais reçue qui arrive VIDE est aussi un changement : l'écran passe de « — » à 0.
+    const change = _fpDataSig(window.FP_DATA) !== _fpDataSig(data) || FP._listesAbsentes.some((k) => Array.isArray(data[k]));
     FP.history.horsAction(() => LISTES.forEach((k) => { if (Array.isArray(data[k])) { replaceArrayInPlace(window.FP_DATA[k], data[k]); FP._listesAbsentes = FP._listesAbsentes.filter((x) => x !== k); } }));
     if (FP._prestaRelire) FP._prestaRelire();   // prestataires reconnus d'après les factures
     listesARelire = LISTES.filter((k) => !Array.isArray(data[k]));

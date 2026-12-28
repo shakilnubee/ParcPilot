@@ -764,7 +764,7 @@
   chiffres.surs = (FP.copieRecente && !listeAbsente(['vehicules', 'amendes', 'factures', 'conducteurs'])) || navigator.onLine === false;
   function chiffresSurs() { if (chiffres.surs) return; chiffres.surs = true; peindreChiffres(); refreshAlertes(); renderSante(); if (typeof Chart !== 'undefined') drawDashCharts(); }
   // Posé AVANT l'écouteur général plus bas, qui redessine tout le reste.
-  document.addEventListener('fp:data-ready', () => { chiffres.surs = true; });
+  document.addEventListener('fp:data-ready', () => { chiffres.surs = true; if (suiviLu && suiviLu.rate) suiviLu = null; });
   FP.dbReady.then(chiffresSurs, chiffresSurs);
   setTimeout(chiffresSurs, 8000);
 
@@ -973,14 +973,21 @@
     fillMoneyKpis(); peindreCourbeCouts();
   }
   // Tuile « Suivi flotte » : fiches complètes / véhicules suivis (redessinée aux nouvelles données et après un km saisi).
+  // Il lit aussi les documents et les relevés de km : tant qu'ils n'ont pas répondu, pas de faux compte ; après 8 s, « — ».
+  let suiviLu = null, suiviTard = false, suiviReprise = null;
+  setTimeout(() => { suiviTard = true; if (!suiviLu) peindreSuivi(); }, 8000);
   function peindreSuivi() {
-    FP.suivi.ctx().then(ctx => {
-      const c = FP.suivi.counts(data.vehicules, ctx), el = document.getElementById('kpi-suivi');
+    if (!suiviLu) FP.suivi.ctx().then(c => { if (!suiviLu || suiviLu.rate) { suiviLu = c; peindreSuivi(); } }, () => {});
+    const sous = document.getElementById('kpi-suivi-delta'), rate = suiviLu && suiviLu.rate && FP.baseLue();   // les listes sont lues, mais pas les documents : on réessaie
+    if (rate && !suiviReprise) suiviReprise = setTimeout(() => { suiviReprise = suiviLu = null; peindreSuivi(); }, 10000);
+    if (!suiviLu || rate) { if ((suiviTard || rate) && chiffres.surs) { poserChiffre('kpi-suivi', '—'); sous.textContent = 'non disponible'; } return; }
+    try {
+      const ctx = suiviLu, c = FP.suivi.counts(data.vehicules, ctx), el = document.getElementById('kpi-suivi');
       if (!chiffres.surs || listeAbsente(['vehicules'])) return poserChiffre('kpi-suivi', '');
       poserChiffre('kpi-suivi', c.total ? c.complets + ' / ' + c.total : '—');
       el.style.color = c.incomplets ? 'var(--fp-warn)' : (c.total ? '#16a34a' : '');
-      document.getElementById('kpi-suivi-delta').textContent = c.incomplets ? c.incomplets + ' à compléter →' : (c.total ? 'flotte à jour ✓' : 'aucun véhicule');
-    }).catch(() => poserChiffre('kpi-suivi', '—'));
+      sous.textContent = c.incomplets ? c.incomplets + ' à compléter →' : (c.total ? 'flotte à jour ✓' : 'aucun véhicule');
+    } catch (e) { poserChiffre('kpi-suivi', '—'); }
   }
   // Indicateurs détaillés : TOUJOURS affichés (plus de bouton « Voir/Masquer », à la demande de l'utilisateur).
 
@@ -1111,6 +1118,10 @@
   }
 
   function renderAlertes() {
+    if (!alertItems.length && listeAbsente(['vehicules', 'amendes', 'factures', 'conducteurs'])) {   // pas lu : ne pas dire « Aucune alerte »
+      alertesBox.innerHTML = '<p class="text-sm text-slate-500 text-center py-6">' + (chiffres.surs ? 'Alertes non disponibles pour le moment.' : 'Lecture en cours…') + '</p>';
+      return;
+    }
     if (!alertItems.length) {
       alertesBox.innerHTML = '<p class="text-sm text-slate-500 text-center py-6">Aucune alerte ✓</p>';
       return;
