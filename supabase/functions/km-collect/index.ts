@@ -18,7 +18,7 @@
 import { cleSeule } from "../_shared/triage.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { dossierSociete, expediteurPlateforme, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
-import { aConfirmer, depotCertain, edlCertain, trierAffectations } from "../_shared/edl-periode.mjs";
+import { aConfirmer, depotCertain, edlCertain, edlPour, trierAffectations } from "../_shared/edl-periode.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -443,6 +443,8 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
       // Déposé par CE conducteur quand sa date de départ n'était pas encore connue : il le garde une fois la date renseignée.
       return !p.debut && _edlDansPeriode(_edlDate(String(d.label || ""), d.created_at ? String(d.created_at) : null), deb, fin);
     }
+    // Nom écrit sur l'état des lieux (meta.nom) : il est à cette personne, jamais à celle qui a le véhicule ce jour-là.
+    if (m && m.nom) return edlPour(m.nom, _edlDate(String(d.label || ""), d.created_at ? String(d.created_at) : null), _edlSens(String(d.label || "")), aff, autres);
     // Départ « à confirmer » : on ne sait pas depuis quand il a le véhicule → rien de non signé à son nom (sinon il verrait
     // les états des lieux des conducteurs précédents).
     if (aff && aff.aConfirmer) return false;
@@ -451,8 +453,8 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
     //     période en cours tombe hors période → exclu (fail-closed « rattachement incertain »).
     const sens = _edlSens(String(d.label || ""));
     const date = _edlDate(String(d.label || ""), d.created_at ? String(d.created_at) : null);
-    // Sans date de départ et après quelqu'un d'autre : « depuis toujours » ne tient pas → seulement ce qui est sûrement après les précédents.
-    if (!deb && !edlCertain(date, sens, { debut: deb, fin }, autres)) return false;
+    // Un autre a eu ce véhicule : seulement ce qui est sûrement à lui.
+    if (!edlCertain(date, sens, { debut: deb, fin }, autres)) return false;
     return _edlAppartientSens(date, sens, deb, fin);
   }).map((d: Record<string, unknown>) => {
     const sens = _edlSens(String(d.label || "")) === "restitution" ? "restitution" : "prise";
