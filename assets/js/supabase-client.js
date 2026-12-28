@@ -45,6 +45,7 @@
     if (SOC && FP.persist && k.startsWith(file + '::')) FP.persist._ailleurs(k, e.newValue);
     if (!SOC || !e.oldValue || (k !== file && !(k.startsWith(file + '::') && e.newValue === null))) return;   // une case par saisie ; `file` seule = rangement d'avant
     const lire = (v) => { try { return [].concat(JSON.parse(v || '[]') || []).filter(Boolean); } catch (x) { return []; } }, reste = new Set(lire(e.newValue).map((it) => it._uid)), le = Date.now();
+    if (k === file && FP.persist) lire(e.oldValue).forEach((it) => { if (it._uid && !reste.has(it._uid)) FP.persist._ailleurs(file + '::' + it._uid, null); });
     FP._faites = FP._faites.slice(-5000).concat(lire(e.oldValue).filter((it) => !it.failed && !reste.has(it._uid)).map((it) => ({ ...it, _le: le })));
   });
   /*</saisies-confirmees>*/

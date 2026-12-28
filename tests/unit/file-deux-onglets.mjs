@@ -17,7 +17,7 @@ function navigateur(depart = {}) {
     const vu = new Map(disque), ecoutes = [];
     const change = (k, v) => { const avant = vu.has(k) ? vu.get(k) : null; if (v === null) vu.delete(k); else vu.set(k, v); if (v === null) disque.delete(k); else disque.set(k, v); courrier.push({ de: o, key: k, oldValue: avant, newValue: v }); };
     const localStorage = { getItem: (k) => (vu.has(k) ? vu.get(k) : null), setItem: (k, v) => change(k, String(v)), removeItem: (k) => { if (vu.has(k)) change(k, null); }, key: (i) => [...vu.keys()][i] ?? null, get length() { return vu.size; } };
-    const panne = () => (base.panne ? { error: { message: 'Failed to fetch' } } : null), fin = () => new Promise((r) => setTimeout(r, 1));
+    const panne = () => (base.panne ? { error: { message: 'Failed to fetch' } } : null), fin = () => new Promise((r) => setTimeout(r, base.lent || 1));
     const FP = { activeSociete: () => SOC, notifyError() {}, societeDe: (l) => l.societe, _syncDataCacheSoon() {}, supabase: {}, settings: { _enAttente: () => false, _envoyer: async () => {} },
       db: { insert: async (t, l) => { await fin(); base.vus.push('ajout ' + l.id); if (panne()) return panne(); if (base.lignes[l.id]) return { error: { code: '23505', message: 'duplicate key' } }; base.lignes[l.id] = { ...l, societe: SOC }; return { error: null }; },
         ligne: async (t, l) => ({ data: base.lignes[l.id] || null, error: null }),
@@ -167,6 +167,29 @@ await test('« Réessayer » une modification refusée ne supprime pas les docum
   const n = fiche(navigateur()), a = n.onglet(); new Function('FP', pris('fusion-reglages'))(a.FP); n.base.lignes.V1.docs = ['p1']; const refus = { op: 'update', table: 'vehicules', id: 'V1', fields: { km: 5, docs: ['p1', 'p2'] }, avant: { docs: ['p1'] } };
   a.P._enqueue(refus); a.P._echec(a.P._loadQ(), { code: '42501' }); await a.P.update('vehicules', 'V1', { docs: ['p1', 'p3'] }, { docs: ['p1'] }); assert.deepEqual(n.base.lignes.V1.docs, ['p1', 'p3']);
   assert.deepEqual(a.P.applyTo({ vehicules: [{ id: 'V1', docs: ['p1', 'p3'] }] }).vehicules[0].docs, ['p1', 'p3']); await a.P.flush({ force: true }); assert.deepEqual(n.base.lignes.V1.docs, ['p1', 'p3']); assert.equal(n.base.lignes.V1.km, 5);
+});
+await test('mémoire pleine puis libérée : la saisie gardée dans la page est rangée dès la suivante', () => {
+  const n = navigateur(), a = n.onglet(), poser = a.localStorage.setItem; a.FP.allegerMemoire = () => {}; a.localStorage.setItem = () => { throw new Error('QuotaExceededError'); }; a.P._enqueue(ajout('V1')); a.localStorage.setItem = poser;
+  a.P._enqueue(ajout('V2')); assert.deepEqual(ids(n.onglet()), ['V1', 'V2']);
+});
+await test('retour du réseau dans deux onglets, retraits appris juste après le verrou : rien n\'est renvoyé', async () => {
+  const n = fiche(navigateur()), a = n.onglet(), b = n.onglet(); a.P._enqueue(modif(1)); a.P._enqueue(modif(2)); n.partager(); const t = setInterval(n.partager, 25);
+  n.base.lent = 6; await Promise.all([b.P.flush(), a.P.flush()]); clearInterval(t); assert.equal(n.base.lignes.V1.km, 2); assert.equal(n.base.vus.length, 2);
+});
+await test('« Réessayer » un import refusé n\'écrase pas une modification plus récente et ne recrée pas une fiche supprimée', async () => {
+  const depart = async () => { const n = fiche(navigateur()), a = n.onglet(); a.FP.db.upsert = async (t, l) => { n.base.lignes[l.id] = { ...n.base.lignes[l.id], ...l }; return { error: null }; }; a.FP.db.delete = async (t, id) => { delete n.base.lignes[id]; return { error: null }; };
+    a.P._enqueue({ op: 'upsert', table: 'vehicules', row: { id: 'V1', km: 1, marque: 'Fiat' } }); a.P._echec(a.P._loadQ(), { code: '42501' }); return { n, a }; };
+  let { n, a } = await depart(); await a.P.update('vehicules', 'V1', { km: 2 }); await a.P.flush({ force: true }); assert.deepEqual([n.base.lignes.V1.km, n.base.lignes.V1.marque], [2, 'Fiat']);
+  ({ n, a } = await depart()); await a.P._write({ op: 'delete', table: 'vehicules', id: 'V1' }); await a.P.flush({ force: true }); assert.equal(n.base.lignes.V1, undefined); assert.equal(a.P.pendingCount(), 0);
+});
+await test('ajout refusé, supprimé, puis refait avec le même identifiant : le nouveau part', async () => {
+  const n = navigateur(), a = n.onglet(), inserer = a.FP.db.insert; a.FP.db.insert = async (t, l) => (l.km < 0 ? { error: { code: '42501' } } : inserer(t, l));
+  a.P._enqueue({ op: 'insert', table: 'vehicules', row: { id: 'V4', km: -1 } }); a.P._enqueue({ op: 'delete', table: 'vehicules', id: 'V4' }); a.P._enqueue({ op: 'insert', table: 'vehicules', row: { id: 'V4', km: 4 } });
+  await a.P.flush(); assert.equal((n.base.lignes.V4 || {}).km, 4); assert.equal(a.P.pendingCount(), 0);
+});
+await test('saisie refusée, une autre venue d\'un onglet qui ne la voyait pas, puis la correction : une seule période', async () => {
+  const e = periodes([p('A', 1), p('B', 2)], false); await e.saisir([p('A', 1), p('B', 2)], [p('A', 1), p('B', FAUX)]); await e.saisir([p('A', 1), p('B', 2)], [p('A', 33), p('B', 2)]); await e.saisir([p('A', 33), p('B', FAUX)], [p('A', 33), p('B', 50)]);
+  e.net = true; await e.P.flush(); assert.deepEqual([e.enBase(), e.ecran(), e.P.pendingCount()], [['A:33', 'B:50'], ['A:33', 'B:50'], 0]);
 });
 if (ko) { console.log(`❌ ${ko} échec(s)`); process.exit(1); }
 console.log('✅ Deux onglets : aucune saisie en attente ne se perd.'); process.exit(0);

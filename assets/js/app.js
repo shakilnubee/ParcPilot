@@ -21416,10 +21416,12 @@ FP.persist = {
     return [...q.values()].sort((a, b) => (a._n || 0) - (b._n || 0));
   },
   _poser(it) {
-    const brut = JSON.stringify(it), poser = () => { localStorage.setItem(this._case(it._uid), brut); this._mem.delete(it._uid); };
+    const brut = JSON.stringify(it), poser = () => { localStorage.setItem(this._case(it._uid), brut); this._mem.delete(it._uid); this._ranger(); };
     // Mémoire pleine : on libère d'abord les copies d'autres sociétés, puis celle des listes de celle-ci (elles se relisent) — une saisie, elle, n'existe nulle part ailleurs.
     try { poser(); } catch (e) { try { FP.allegerMemoire(); poser(); } catch (e2) { try { FP.allegerMemoire(true); poser(); } catch (e3) { this._mem.set(it._uid, brut); } } }
   },
+  // La mémoire a de nouveau de la place : ce qui n'y tenait pas la rejoint (sinon perdu à la fermeture de la page).
+  _ranger() { for (const [uid, brut] of [...this._mem]) { try { localStorage.setItem(this._case(uid), brut); this._mem.delete(uid); } catch (e) { return; } } },
   _reecrites: new Set(),   // par cette page : voir _ailleurs
   // Réécrit des saisies DÉJÀ dans la file. Celle qui en est sortie entre-temps (envoyée par un autre onglet) n'y revient pas.
   _changer(lot) {
@@ -21466,19 +21468,23 @@ FP.persist = {
   // arriver la dernière. Onglet figé qui garde le verrou : on n'attend pas plus de 15 s.
   async _verrou(nom, fn) {
     const L = typeof navigator !== 'undefined' && navigator.locks; if (!L || !L.request) return fn();
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 15000); let pris = false;
-    try { return await L.request('pp:' + FP.activeSociete() + ':' + nom, { signal: c.signal }, () => { pris = true; clearTimeout(t); return fn(); }); }
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 15000), le = Date.now(); let pris = false;
+    try { return await L.request('pp:' + FP.activeSociete() + ':' + nom, { signal: c.signal }, async () => {
+      pris = true; clearTimeout(t);
+      if (Date.now() - le > 3) await new Promise(r => setTimeout(r, 60));   // un autre onglet l'avait : le temps d'apprendre ce qu'il vient d'envoyer (les verrous vont plus vite que la mémoire partagée)
+      return fn();
+    }); }
     catch (e) { if (!pris) return fn(); throw e; }
   },
   // Une modification plus récente vient d'être acceptée : ce qu'une plus ancienne, REFUSÉE, voulait mettre dans les mêmes champs est dépassé.
   // Sans ça l'ancienne valeur revenait à l'écran, et « Réessayer » la remettait dans la base.
   _depasser(it) {
-    if (it.op !== 'update' && it.op !== 'upsert') return;
+    if (it.op !== 'update' && it.op !== 'upsert' && it.op !== 'delete') return;
     const l = this._ligne(it), neufs = it.fields || it.row || {}, q = this._loadQ();
     // Plus ancienne et pas marquée refusée : « Réessayer » vient de la relancer, ou elle arrive d'un autre onglet. Ses listes, elles, se fusionnent (_modifier) : on les garde.
-    const vieille = x => x._uid !== it._uid && this._ligne(x) === l && (x._n || 0) <= (it._n || 0) && (x.op === 'update' || (x.failed && x.op === it.op)); if (!q.some(vieille)) return;
-    const vieilles = q.filter(vieille); vieilles.forEach(x => { if (x.op === 'update') Object.keys(neufs).forEach(k => { if (x.failed || !(x.avant && k in x.avant)) { delete x.fields[k]; if (x.avant) delete x.avant[k]; } }); });
-    const vide = x => x.op === 'upsert' || !Object.keys(x.fields).length;
+    const vieille = x => x._uid !== it._uid && this._ligne(x) === l && (x._n || 0) <= (it._n || 0) && (x.op === 'update' || x.op === 'upsert'); if (!q.some(vieille)) return;
+    const vieilles = q.filter(vieille); vieilles.forEach(x => { if (x.op === 'upsert') Object.keys(neufs).forEach(k => { delete x.row[k]; }); else Object.keys(neufs).forEach(k => { if (x.failed || !(x.avant && k in x.avant)) { delete x.fields[k]; if (x.avant) delete x.avant[k]; } }); });
+    const vide = x => it.op === 'delete' || (x.op === 'upsert' ? it.op === 'upsert' || !Object.keys(x.row).some(k => k !== 'id' && k !== 'key' && k !== 'societe') : !Object.keys(x.fields).length);
     this._sortir(vieilles.filter(vide)); this._changer(vieilles.filter(x => !vide(x)));
   },
   // L'envoi a échoué : la saisie RESTE dans la file (pastille visible, cliquable). Refusée par la base → signalée, plus
@@ -21556,7 +21562,10 @@ FP.persist = {
           const file = this._loadQ().filter(x => this._ligne(x) === ligne);
           // Ajout REFUSÉ : l'élément n'existe pas en base. Ce qui suit attend avec lui ; une suppression annule le tout
           // (jamais toucher à la ligne de quelqu'un d'autre qui porterait le même identifiant).
-          if (file.some(x => x.op === 'insert' && x.failed)) { if (file.some(x => x.op === 'delete')) this._sortir(file); return; }
+          if (file.some(x => x.op === 'insert' && x.failed)) {
+            const fin = file.map(x => x.op).lastIndexOf('delete'); if (fin < file.findIndex(x => x.op === 'insert' && x.failed)) return;
+            this._sortir(file.slice(0, fin + 1)); continue;                     // ce qui a été saisi APRÈS la suppression part normalement
+          }
           const it = file.find(x => !x.failed); if (!it) return;
           try { await this._session(); if (!this._encore(it)) continue; const r = await this._executer(it); if (r && r.parti) continue; if (r && r.error) throw r.error; this._noter([it]); this._sortir([it]); this._depasser(it); }
           catch (e) { if (this._estPermanente(e) && this._reprise(it)) continue; this._echec([it], e); if (!this._estPermanente(e)) return; }
@@ -21650,7 +21659,10 @@ FP.persist = {
   // Refus définitif d'une telle saisie alors que la suivante attend déjà : la suivante la reprend.
   _reprise(it) {
     if (it.op !== 'rpc' || !it.remplace || !it.avant) return false;
-    const n = this._loadQ().find(x => x._uid !== it._uid && !x.failed && x.op === 'rpc' && x.fn === it.fn && x.remplace === it.remplace && x.avant && (x._n || 0) > (it._n || 0));
+    // La première des suivantes qui CONNAÎT cette saisie : celles d'un autre onglet qui ne l'avait pas encore reçue sont passées.
+    const T = FP.projections.liste.find(p => p.FN_REMPLACER === it.fn), voulu = it.args[T.ARG_LISTE], tri = l => JSON.stringify(T.fusionner3(l, l, l).map(e => JSON.stringify(e)).sort());
+    const connait = l => tri(T.fusionner3(l, it.avant, voulu)) === tri(l);
+    const n = this._loadQ().find(x => x._uid !== it._uid && !x.failed && x.op === 'rpc' && x.fn === it.fn && x.remplace === it.remplace && x.avant && (x._n || 0) > (it._n || 0) && (connait(x.avant) || connait(x.args[T.ARG_LISTE])));
     if (!n || !this._absorber(it, n)) return false;
     it.failed = true; this._changer([n, it]); this._sortir([it]); return true;       // marquée refusée avant de sortir : l'autre onglet ne la prend pas pour confirmée
   },
