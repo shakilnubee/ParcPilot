@@ -543,6 +543,9 @@
     sansCopie();
     try { const { factures, ...reste } = copie; poser(reste, false); } catch (e) { try { localStorage.removeItem(CK); } catch (e2) {} }
   }
+  // La copie qui ouvre cette page a-t-elle été confirmée par la base il y a moins de 5 min, dans cet onglet et pour CETTE société ? (sinon ses chiffres
+  // datent peut-être d'une autre visite : le tableau de bord attend la base pour les afficher)
+  FP.copieRecente = (() => { try { const [qui, le] = JSON.parse(sessionStorage.getItem('fp_lu') || '[]'); return !!SOC && qui === UID + '|' + SOC && Math.abs(Date.now() - le) < 300000; } catch (e) { return false; } })();
   FP.refreshDataCache = () => { try { ecrireCopie(window.FP_DATA); } catch (e) {} };
 
   // ===== Lecture de la base, puis mise à jour de la page =====
@@ -674,6 +677,7 @@
     if (r.lu) reglagesChanges = rangerReglages(r.data, lus, debut);
     if (!data.erreur) donneesChangees = rangerDonnees(data, debut);
     FP.depart = { donnees: !data.erreur, reglages: r.lu };
+    if (!data.erreur && r.lu) { try { sessionStorage.setItem('fp_lu', JSON.stringify([UID + '|' + SOC, Date.now()])); } catch (e) {} }
     retenter();
     if (data.erreur) {
       console.warn('[FP.db] Supabase indisponible, on reste sur les données en mémoire (copie du navigateur) :', data.erreur);

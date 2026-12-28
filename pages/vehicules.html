@@ -3823,7 +3823,7 @@
         ['Carburant', v.carburant || '—', 'carburant', 'text', 'P.3'],
         ['Prochain CT', ct, 'prochainCT', 'date', 'X.1'],
         ['Dernière révision', revTxt, null, null, '', revSub],
-        ['TVS ' + (FP.TVS_ANNEE || ''), tvsTxt, null, null, '', null, tvsSuffix],
+        ['TVS ' + (FP.TVS_ANNEE || ''), tvsTxt, null, null, '', null, tvsSuffix + FP.tvsMention(td)],
       ];
       // Loyer (LLD/leasing) — readout cockpit. SOURCE CANONIQUE = FP.leasingCoutContrat (forfait OU
       // contrat LLD retrouvé par la plaque) → le loyer s'affiche pour TOUT véhicule en leasing, même
@@ -4314,7 +4314,7 @@
           <div class="flex justify-between"><span class="text-slate-600">Puissance fiscale <span class="text-slate-400 text-xs">(P.6)</span></span><span class="font-medium" data-df="puissanceFiscale" data-dt="number">${(v.puissanceFiscale != null && v.puissanceFiscale !== '') ? FP.num(v.puissanceFiscale) + ' CV' : '<span class="text-slate-400">—</span>'}</span></div>
           <div class="flex justify-between items-center"><span class="text-slate-600">Masse <span class="text-slate-400 text-xs">(champ G)</span></span><span class="font-medium" style="display:inline-flex;align-items:center;gap:4px"><input class="veh-masse" data-id="${v.id}" type="number" value="${((FP.settings.get().vehMasse || {})[v.id]) ?? ''}" placeholder="—" title="Masse en ordre de marche, champ G de la carte grise (kg)" style="width:72px;text-align:right;border:1px solid var(--fp-border);border-radius:6px;padding:2px 6px;font-size:.9rem"> kg</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Autonomie</span><span class="font-medium" data-df="autonomie" data-dt="text">${escapeHtml(v.autonomie) || '<span class="text-slate-400">—</span>'}</span></div>
-          <div class="flex justify-between"><span class="text-slate-600">TVS ${FP.TVS_ANNEE} détail</span><span class="font-medium text-right">${tvsDet.applicable ? ((tvsDet.co2 != null ? `CO₂ ${FP.euro(tvsDet.co2)} + ` : '') + `polluants ${FP.euro(tvsDet.polluant)}` + (tvsDet.co2Manquant ? ' <span class="text-amber-600">· CO₂ à compléter</span>' : '') + (tvsDet.co2AConfirmer ? ` <span class="text-amber-600" title="Barème CO₂ ${tvsDet.anneeTaxe} non encore publié par une source officielle — estimation sur la base du barème CO₂ ${tvsDet.co2BaremeAnnee || tvsDet.baremeAnnee || ''} (la taxe polluants ${tvsDet.anneeTaxe}, elle, est officielle)">· barème CO₂ ${tvsDet.anneeTaxe} à confirmer</span>` : '') + ((tvsDet.prorata && tvsDet.prorata.partiel) ? ` <span class="text-slate-400 text-xs">· proratisé ${tvsDet.prorata.jours}/${tvsDet.prorata.joursAn} j</span>` : '')) : '<span class="text-slate-400">' + (tvsDet.raison || 'Non soumis') + '</span>'}</span></div>
+          <div class="flex justify-between"><span class="text-slate-600">TVS ${FP.TVS_ANNEE} détail</span><span class="font-medium text-right">${tvsDet.applicable ? ((tvsDet.co2 != null ? `CO₂ ${FP.euro(tvsDet.co2)} + ` : '') + `polluants ${FP.euro(tvsDet.polluant)}` + (tvsDet.co2Manquant ? ' <span class="text-amber-600">· CO₂ à compléter</span>' : '') + FP.tvsMention(tvsDet) + (tvsDet.co2AConfirmer ? ` <span class="text-amber-600" title="Barème CO₂ ${tvsDet.anneeTaxe} non encore publié par une source officielle — estimation sur la base du barème CO₂ ${tvsDet.co2BaremeAnnee || tvsDet.baremeAnnee || ''} (la taxe polluants ${tvsDet.anneeTaxe}, elle, est officielle)">· barème CO₂ ${tvsDet.anneeTaxe} à confirmer</span>` : '') + ((tvsDet.prorata && tvsDet.prorata.partiel) ? ` <span class="text-slate-400 text-xs">· proratisé ${tvsDet.prorata.jours}/${tvsDet.prorata.joursAn} j</span>` : '')) : '<span class="text-slate-400">' + (tvsDet.raison || 'Non soumis') + '</span>'}</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Avantage en nature <span class="text-slate-400 text-xs">(forfait)</span></span><span class="font-medium text-right">${(() => {
             if (!aen) return '<span class="text-slate-400">—</span>';
             if (!aen.applicable) return `<span class="text-amber-600" title="Complète la donnée pour calculer l'AEN">${aen.reason || 'à compléter'}</span>`;
@@ -4358,7 +4358,7 @@
           <div class="flex justify-between"><span class="text-slate-600">dont décaissé / an <span class="text-slate-400 text-xs">(trésorerie)</span></span><span class="font-medium text-right">${FP.euro(Math.round(fiscTco.tresorerie))}</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Coût / mois</span><span class="font-medium text-right">${FP.euro(Math.round(fiscTco.economique / 12))}</span></div>` : ''}
           <div class="flex justify-between items-center"><span class="text-slate-600">Genre fiscal <span class="text-slate-400 text-xs">(carte grise)</span></span><select class="veh-genrefiscal" data-id="${v.id}" title="VP = voiture particulière (taxes + plafond d'amortissement) · Utilitaire/Moto = non soumis à la TVS, amortissement intégralement déductible. « Auto » = déduit du modèle/segment." style="border:1px solid var(--fp-border);border-radius:6px;padding:2px 6px;font-size:.85rem;background:var(--fp-card)">${(function(){ const cur = (function(){ try { return (FP.settings.get().vehGenreFiscal||{})[v.id]||''; } catch(e){ return ''; } })(); const det = (FP.categorieFiscale?FP.categorieFiscale(v):'inconnu'); const lab = {VP:'VP (tourisme)',VU:'Utilitaire',moto:'Moto',inconnu:'à vérifier'}[det]||det; const opts=[['','Auto'+(cur?'':' ('+lab+')')],['VP','VP (tourisme)'],['VU','Utilitaire'],['moto','Moto']]; return opts.map(o=>`<option value="${o[0]}"${o[0]===cur?' selected':''}>${o[1]}</option>`).join(''); })()}</select></div>
-          <div class="flex justify-between"><span class="text-slate-600">Taxes annuelles <span class="text-slate-400 text-xs">(CO₂+polluants${(tvsDet.prorata && tvsDet.prorata.partiel) ? ', proratisées' : ''})</span></span><span class="font-medium text-right">${tvsDet.applicable ? (tvsDet.totalAnnee != null ? (FP.euro(tvsDet.totalAnnee) + (tvsDet.co2Manquant ? ' <span class="text-amber-600 text-xs">(Total incomplet)</span>' : '')) : '<span class="text-amber-600">—</span>') : '<span class="text-slate-400">' + (tvsDet.raison || 'non soumis') + '</span>'}</span></div>
+          <div class="flex justify-between"><span class="text-slate-600">Taxes annuelles <span class="text-slate-400 text-xs">(CO₂+polluants${(tvsDet.prorata && tvsDet.prorata.partiel) ? ', proratisées' : ''})</span></span><span class="font-medium text-right">${tvsDet.applicable ? (tvsDet.totalAnnee != null ? (FP.euro(tvsDet.totalAnnee) + (tvsDet.co2Manquant ? ' <span class="text-amber-600 text-xs">(Total incomplet)</span>' : '') + FP.tvsMention(tvsDet)) : '<span class="text-amber-600">—</span>') : '<span class="text-slate-400">' + (tvsDet.raison || 'non soumis') + '</span>'}</span></div>
           ${tvaCarbPct != null ? `<div class="flex justify-between"><span class="text-slate-600">TVA récup. — énergie</span><span class="font-medium text-right">${Math.round(tvaCarbPct)} %</span></div>
           <div class="flex justify-between"><span class="text-slate-600">TVA récup. — achat / loyer</span><span class="font-medium text-right">${Math.round(tvaAchatPct)} %</span></div>` : ''}
           ${fiscAmortLine}
@@ -7427,7 +7427,7 @@
     const jsPDF = window.jspdf.jsPDF;
     const clean = s => String(s == null ? '' : s).replace(/[  -​  ⁠　]/g, ' ').replace(/₂/g, '2');
     const tvsDet = FP.tvsDetail(v);
-    const tvsTxt = tvsDet.applicable ? (tvsDet.totalAnnee != null ? (clean(FP.euro(tvsDet.totalAnnee)) + (tvsDet.co2Manquant ? ' (Total incomplet)' : '')) : 'CO2 a completer') : 'Non soumis';
+    const tvsTxt = tvsDet.applicable ? (tvsDet.totalAnnee != null ? (clean(FP.euro(tvsDet.totalAnnee)) + (tvsDet.co2Manquant ? ' (Total incomplet)' : '') + (FP.tvsMentionTexte(tvsDet) ? ' (' + FP.tvsMentionTexte(tvsDet) + ')' : '')) : 'CO2 a completer') : 'Non soumis';
     const annPdf = String(new Date().getFullYear());
     // ⚠️ Même « Dépensé {année} » que la fiche à l'écran (helper unique : dédup entretien + sinistres).
     const coutAnn = FP.coutExploitAnnee(v, annPdf, data.factures);
@@ -8107,7 +8107,7 @@
       // comparateur et la fiche affichent la MÊME valeur pour un même véhicule.
       coutKm: (km >= 1000 && exploitTotal > 0) ? exploitTotal / km : null,
       entretienAnnee,
-      tvs: FP.tvsAnnuelle ? FP.tvsAnnuelle(v) : 0,
+      tvs: FP.tvsAnnuelle ? FP.tvsAnnuelle(v) : 0, tvsMention: FP.tvsMention(FP.tvsDetail(v)),
       lease, decote: dec ? dec.valeur : null,
       ctJ: FP.joursRestants ? FP.joursRestants(v.prochainCT) : null,
     };
@@ -8237,7 +8237,7 @@
     addRow('Coût au km', km3(sa.coutKm), km3(sb.coutKm), less(sa.coutKm, sb.coutKm));
     addRow('Coûts exploitation cumulés', eur(sa.exploitTotal), eur(sb.exploitTotal), less(sa.exploitTotal, sb.exploitTotal));
     addRow('Entretien ' + new Date().getFullYear(), eur(sa.entretienAnnee), eur(sb.entretienAnnee), less(sa.entretienAnnee, sb.entretienAnnee));
-    addRow('TVS annuelle', eur(sa.tvs), eur(sb.tvs), less(sa.tvs, sb.tvs));
+    addRow('TVS annuelle', eur(sa.tvs) + sa.tvsMention, eur(sb.tvs) + sb.tvsMention, less(sa.tvs, sb.tvs));
     addRow('Forfait leasing', leaseTxt(sa), leaseTxt(sb));
     addRow('Prochain CT', ctTxt(sa), ctTxt(sb), more(sa.ctJ, sb.ctJ));
     addRow('Valeur de revente estimée', eur(sa.decote), eur(sb.decote), more(sa.decote, sb.decote));

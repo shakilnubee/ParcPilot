@@ -2221,7 +2221,7 @@
         <td><span class="cursor-pointer" data-edit-lease="${FP.esc(v.immat)}" title="Modifier la date de fin (et le contrat)">${finContratCell(l)}</span></td>
         <td class="font-semibold">${totalTheo > 0 ? FP.euroPrecis(totalTheo) : '<span class="text-slate-400">—</span>'}</td>
         <td>${moyMens != null && moyMens > 0 ? FP.euroPrecis(moyMens) : '<span class="text-slate-400">—</span>'}</td>
-        <td>${(() => { const d = FP.tvsDetail(v); return (d && d.applicable && d.totalAnnee != null) ? (FP.euro(d.totalAnnee) + (d.co2Manquant ? ' <span style="color:#B45309;font-size:.7em;font-weight:700" title="CO₂ manquant — seuls les polluants sont chiffrés">incomplet</span>' : '')) : '<span class="text-slate-400">—</span>'; })()}</td>
+        <td>${(() => { const d = FP.tvsDetail(v); return (d && d.applicable && d.totalAnnee != null) ? (FP.euro(d.totalAnnee) + (d.co2Manquant ? ' <span style="color:#B45309;font-size:.7em;font-weight:700" title="CO₂ manquant — seuls les polluants sont chiffrés">incomplet</span>' : '') + FP.tvsMention(d)) : '<span class="text-slate-400">—</span>'; })()}</td>
         <td style="white-space:nowrap">
           ${bpceDocsHtml(v.immat)}
           ${(() => { const jf = (l && l.finContrat && !isNaN(l.finContrat)) ? (FP.joursRestants ? FP.joursRestants(l.finContrat) : Math.ceil((l.finContrat - new Date()) / 86400000)) : null; const urg = jf !== null && jf <= 120; return `<button type="button" class="btn btn-outline text-xs !px-2" data-restit-lease="${FP.esc(v.immat)}" title="Checklist de restitution (compte à rebours 120/90/60/30 j)"${urg ? ' style="border-color:var(--fp-accent);color:var(--fp-accent)"' : ''}><i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i></button>`; })()}
@@ -2257,7 +2257,7 @@
           <div><span class="k">Début</span><b>${l && l.debut ? FP.dateNum(l.debut) : '—'}</b></div>
           <div><span class="k">Fin de contrat</span><b>${finContratCell(l)}</b></div>
           <div><span class="k">Total versé ${TOTAL_VERSE_TIP}</span><b>${totalTheo > 0 ? FP.euroPrecis(totalTheo) : '—'}</b></div>
-          <div><span class="k">TVS / an${(tvsD && tvsD.prorata && tvsD.prorata.partiel) ? ' <span class="text-slate-400" style="font-weight:400">(proratisée)</span>' : ''}</span><b>${(tvsD && tvsD.applicable && tvsD.totalAnnee != null) ? (FP.euro(tvsD.totalAnnee) + (tvsD.co2Manquant ? ' <span style="color:#B45309;font-size:.7em">incomplet</span>' : '')) : '—'}</b></div>
+          <div><span class="k">TVS / an${(tvsD && tvsD.prorata && tvsD.prorata.partiel) ? ' <span class="text-slate-400" style="font-weight:400">(proratisée)</span>' : ''}</span><b>${(tvsD && tvsD.applicable && tvsD.totalAnnee != null) ? (FP.euro(tvsD.totalAnnee) + (tvsD.co2Manquant ? ' <span style="color:#B45309;font-size:.7em">incomplet</span>' : '') + FP.tvsMention(tvsD)) : '—'}</b></div>
         </div>
         <div class="ls-actions" style="flex-wrap:wrap">
           ${bpceDocsHtml(v.immat)}
@@ -4709,7 +4709,7 @@
       const projHtml = proj != null ? '~' + FP.num(proj) + ' km' : '<span class="text-slate-400">—</span>';
       const totalVerseHtml = totalVerse != null ? `<span${totalVerseEst ? ' class="cursor-help" title="Estimation basée sur la date de mise en circulation. Clique la date de « Début de contrat » pour saisir la vraie date et obtenir le montant exact."' : ''}>${totalVerseEst ? '~' : ''}${FP.euroPrecis(totalVerse)}</span>` : '<span class="text-slate-400">—</span>';
       const loyerHtml = loyerCourant != null ? FP.euroPrecis(loyerCourant) : '<span class="text-slate-400">—</span>';
-      const tvsHtml = (() => { const d = (linkedV && FP.tvsDetail) ? FP.tvsDetail(linkedV) : null; const val = (d && d.applicable && d.totalAnnee != null) ? d.totalAnnee : tvsEst(c); return FP.euro(val) + ((d && d.co2Manquant) ? ' <span style="color:#B45309;font-size:.7em;font-weight:700">incomplet</span>' : ''); })();
+      const tvsHtml = (() => { const d = (linkedV && FP.tvsDetail) ? FP.tvsDetail(linkedV) : null; const lu = !!(d && d.applicable && d.totalAnnee != null), val = lu ? d.totalAnnee : tvsEst(c); return FP.euro(val) + ((d && d.co2Manquant) ? ' <span style="color:#B45309;font-size:.7em;font-weight:700">incomplet</span>' : '') + (lu ? FP.tvsMention(d) : val ? FP.tvsMention({ applicable: true, energieManquante: !FP.energieRenseignee(c.carburant) }) : ''); })();
       // ⚠️ MÊMES BOUTONS QUE LES LIGNES BPCE (source unique de la forme) : dans le même ordre et le même
       // style → Contrat (téléverser), Restitution, Modifier, Supprimer. Avant, les lignes Ayvens et BPCE
       // avaient des boutons différents dans la dernière colonne.
