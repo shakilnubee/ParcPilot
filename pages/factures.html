@@ -3290,8 +3290,8 @@
       });
       // ⚠️ Factures GLOBALES / multi-véhicules (TotalEnergies, Ulys) : elles n'ont PAS de plaque unique →
       // au lieu d'encombrer « Sans plaque » (qui doit rester « à classer »), on les range dans un dossier
-      // dédié « Factures globales (société) ». Détection via la SOURCE UNIQUE FP.estTotalFleet/FP.estUlys.
-      const _estGlobal = f => { try { if (FP.estNoteFrais(f)) return false; return FP.estCarburantPeage ? FP.estCarburantPeage(f) : ((FP.estTotalFleet && FP.estTotalFleet(f)) || (FP.estUlys && FP.estUlys(f))); } catch (e) { return false; } };
+      // dédié « Factures globales (société) ». Détection via la SOURCE UNIQUE FP.estReleveCarburantPeage.
+      const _estGlobal = f => { try { return FP.estReleveCarburantPeage(f); } catch (e) { return false; } };
       ((window.FP_DATA.factures) || []).forEach(f => { const k = nImmat(f.vehiculeImmat); let vid = (k && vidByImmat[k]) || '__noplate__'; if (vid === '__noplate__' && _estGlobal(f)) vid = '__global__'; (byVeh[vid] = byVeh[vid] || { docs: [], facts: [] }).facts.push(f); });
       return byVeh;
     }

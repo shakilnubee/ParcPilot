@@ -973,7 +973,7 @@
       // PEC confirmée = montant officiellement accepté (ou 0 explicite sur refus/sans-pec) ; jamais une estimation.
       if (fin.pecConfirmee != null || fin.decisionRefus) { pec += (fin.pecConfirmeeEff || 0); hasPec = true; }
       encaisse += (fin.encaisse || 0);
-      if (fin.resteARecevoir != null) { if (fin.enAttente) arecevoir += fin.resteARecevoir; hasAR = true; }   // même périmètre que « Remb. en attente » et le tableau de bord
+      if (fin.attendu != null) { arecevoir += fin.attendu; hasAR = true; }   // même périmètre que « Remb. en attente » et le tableau de bord
       if (fin.resteChargePrev != null) { rcprev += fin.resteChargePrev; hasRcprev = true; }
       if (fin.solde && fin.resteChargeDef != null) { rcdef += fin.resteChargeDef; hasRcdef = true; } // dossiers SOLDÉS uniquement
     });
@@ -1068,7 +1068,7 @@
     const immat = g ? (g.rep.vehiculeImmat || '') : '';
     const totalSoc = arr.reduce((a, v) => a + ((v.destinataire === 'garage') ? 0 : (Number(v.montant) || 0)), 0);
     const totalGar = arr.reduce((a, v) => a + ((v.destinataire === 'garage') ? (Number(v.montant) || 0) : 0), 0);
-    const arecevoir = fin ? fin.resteARecevoir : null;
+    const arecevoir = fin ? fin.attendu : null;
     const inCss = 'font-size:13px;padding:6px 8px;border:1px solid var(--fp-border);border-radius:8px;background:var(--fp-surface,#fff);color:var(--fp-text,#1f2937);width:100%;margin-top:3px';
     const rowsHTML = arr.length ? arr.map((v, i) => `
       <div class="flex items-center" style="gap:10px;padding:8px 0;border-bottom:1px dashed var(--fp-border);font-size:13px">
@@ -1236,7 +1236,7 @@
       { label: 'Envoyé assurance', done: !!(dv.dateDeclaration || dv.numeroDossier), date: dv.dateDeclaration },
       { label: 'Réponse assureur', done: decided, date: dv.dateReponse, extra: decExtra },
       { label: 'Réparation', done: repaired },
-      rembSansObjet ? { label: 'Remboursement', done: true, extra: 'sans objet' } : { label: 'Remboursement', done: reimbursed, extra: cur === 'partiel' && fin.resteARecevoir > 0 ? 'reste ' + FP.euroPrecis(fin.resteARecevoir) : '' },
+      rembSansObjet ? { label: 'Remboursement', done: true, extra: 'sans objet' } : { label: 'Remboursement', done: reimbursed, extra: cur === 'partiel' && fin.attendu > 0 ? 'reste ' + FP.euroPrecis(fin.attendu) : '' },
       { label: 'Clôturé', done: !!dv.dateCloture, date: dv.dateCloture },
     ];
   }
@@ -1294,7 +1294,7 @@
     // Encaissement « réglé » = tout le montant attendu est reçu, OU aucun versement attendu (PEC résolue à 0 → sans objet).
     const encaisse = !!fin.remboursementComplet || (fin.remboursementAttendu === false);
     const solde = !!fin.solde;
-    const reste = fin.resteARecevoir;   // null = inconnu
+    const reste = fin.attendu;   // null = inconnu
     const steps = [
       { n: 1, label: 'Coût', done: coutKnown },
       { n: 2, label: 'Déclaré', done: declared },
@@ -1424,7 +1424,7 @@
       </div>
       <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">④ Synthèse &amp; solde</div>
       <div class="grid grid-cols-3 gap-2 mt-1 text-center">
-        <div style="border:1px solid var(--fp-border);border-radius:10px;padding:8px"><div class="text-[10px] font-bold uppercase text-slate-400">Reste à recevoir${hint('resteARecevoir')}</div><div style="margin-top:3px">${synth(fin.resteARecevoir)}</div></div>
+        <div style="border:1px solid var(--fp-border);border-radius:10px;padding:8px"><div class="text-[10px] font-bold uppercase text-slate-400">Reste à recevoir${hint('resteARecevoir')}</div><div style="margin-top:3px">${synth(fin.attendu)}</div></div>
         <div style="border:1px solid var(--fp-border);border-radius:10px;padding:8px"><div class="text-[10px] font-bold uppercase text-slate-400">Reste à charge prévisionnel${hint('resteChargePrev')}</div><div style="margin-top:3px">${synth(fin.resteChargePrev)}</div></div>
         <div style="border:1px solid var(--fp-border);border-radius:10px;padding:8px;background:#fafbfc"><div class="text-[10px] font-bold uppercase text-slate-400">Reste à charge définitif${hint('resteChargeDef')}</div><div style="margin-top:3px">${fin.solde ? synth(fin.resteChargeDef) : '<span class="text-xs text-slate-400 italic">dossier non soldé</span>'}</div></div>
       </div>
@@ -1715,7 +1715,7 @@
         d: facture ? ('Facturé : ' + eur(fin.coutFacture) + '.') : 'Associe la facture (module Factures) — jamais recréée, jamais additionnée au devis.',
         act: '' },
       { id: 'reglements', t: 'Remboursements', done: encaisse, cur: false, tag: cur === 'partiel' ? 'Partiel' : null,
-        d: (fin.encaisse || 0) > 0 ? ('Encaissé : ' + eur(fin.encaisse) + '.' + (fin.resteARecevoir != null && fin.resteARecevoir > 0 ? ' Reste à recevoir : ' + eur(fin.resteARecevoir) + '.' : '')) : 'Enregistre les versements réellement reçus de l’assurance.',
+        d: (fin.encaisse || 0) > 0 ? ('Encaissé : ' + eur(fin.encaisse) + '.' + (fin.attendu > 0 ? ' Reste à recevoir : ' + eur(fin.attendu) + '.' : '')) : 'Enregistre les versements réellement reçus de l’assurance.',
         act: `<button type="button" class="btn sin-rembours-open" data-key="${g.key}"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Ajouter un remboursement</button>` },
       { id: 'solde', t: 'Solde financier', done: solde, cur: false,
         d: solde ? ('Dossier soldé.' + (fin.resteChargeDef != null ? ' Reste à charge définitif : ' + eur(fin.resteChargeDef) + '.' : '')) : 'Le reste à charge définitif s’affiche une fois le dossier financièrement soldé (≠ clôture administrative).',
@@ -1886,7 +1886,7 @@
             <div class="sin-k"><div class="l">Coût</div><div class="v">${kv(coutKpi)}</div></div>
             <div class="sin-k"><div class="l">Prise en charge</div><div class="v">${pecDisplay(fin, 'span')}${fin.pecAnnonceeFromDevis ? `<div style="font-size:11px;font-weight:600;color:var(--fp-accent);margin-top:2px">≈ ${FP.euroPrecis(fin.pecAnnonceeEff)} <span style="color:#94a3b8;font-weight:500">· estimation devis (à confirmer)</span></div>` : ''}</div></div>
             <div class="sin-k"><div class="l">Remboursé</div><div class="v">${kv(fin.encaisse == null ? 0 : fin.encaisse)}</div></div>
-            <div class="sin-k"><div class="l">Reste à recevoir</div><div class="v">${kv(fin.resteARecevoir)}</div></div>
+            <div class="sin-k"><div class="l">Reste à recevoir</div><div class="v">${kv(fin.attendu)}</div></div>
             <div class="sin-k"><div class="l">Reste à charge</div><div class="v">${fin.resteChargeIncertain ? (FP.euroPrecis(fin.resteChargeMin) + ' – ' + FP.euroPrecis(fin.resteChargeMax) + ' <span style="color:#94a3b8;font-weight:600;font-size:11px">(sous réserve)</span>') : kv(fin.resteChargePrev)}</div></div>
           </div>
         </div>
@@ -2316,12 +2316,15 @@
     const sel = e.target.closest('.sin-stat');
     if (sel) {
       const s = FP.settings.get(); s.sinistreStatut = s.sinistreStatut || {};
-      if (sel.value) s.sinistreStatut[sel.dataset.id] = sel.value; else delete s.sinistreStatut[sel.dataset.id];
+      const key = sel.dataset.id;
+      if (sel.value) s.sinistreStatut[key] = sel.value;
+      else [key].concat(((allGroups().find(x => x.key === key) || {}).lines || []).map(l => l.id)).filter((k, i, t) => s.sinistreStatut[k] != null && t.indexOf(k) === i)   // sinon le statut d'une facture du dossier réapparaît
+        .forEach((k, i) => { if (i) FP.settings.save(s); delete s.sinistreStatut[k]; });   // un par un, comme detach() : l'anti-vidage refuse 2 → 0
       FP.settings.save(s); refreshAll();
       // Les montants enregistrés contredisent le statut choisi : on affiche l'état réel et on dit pourquoi.
-      const g = allGroups().find(x => x.key === sel.dataset.id), fin = g && FP.sinistreFin(g.key, g.lines);
+      const g = allGroups().find(x => x.key === key), fin = g && FP.sinistreFin(g.key, g.lines);
       if (fin && fin.suivi !== sel.value) {
-        FP.toast('Statut affiché : « ' + FP.SINISTRE_SUIVI[fin.suivi] + ' ». ' + (fin.resteARecevoir > 0
+        FP.toast('Statut affiché : « ' + FP.SINISTRE_SUIVI[fin.suivi] + ' ». ' + (fin.resteARecevoir == null ? '' : fin.resteARecevoir > 0
           ? 'Il reste ' + FP.euroPrecis(fin.resteARecevoir) + ' à recevoir : enregistre le versement reçu dans « Suivi financier ».'
           : 'D’après les montants du dossier, il ne reste rien à recevoir.'));
         return;
@@ -4943,7 +4946,7 @@
         resp: dv.resp || '',
         respLabel: dv.resp ? (RESP_EXPORT_LBL[dv.resp] || dv.resp) : '',
         suivi: FP.SINISTRE_SUIVI[fin.suivi] || '',
-        resteARecevoir: fin.resteARecevoir,
+        resteARecevoir: fin.attendu,
         etat: etat || (dv.dateCloture ? 'Clôturé' : (dv.dateReponse ? 'En cours' : 'En attente')),
         cloture: !!dv.dateCloture,
         evalue: coutEstimeOf(g, fin),

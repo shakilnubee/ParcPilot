@@ -1991,8 +1991,14 @@ FP.estTotalFleet = (f) => {
 // Vue carburant/péage GLOBALE (dashboard, stats, budget) : Ulys + Total + TOUT autre prestataire carburant/
 // péage (DKV, Shell…), chaque dépense comptée UNE seule fois. estTotalFleet étant devenu strict, on ré-inclut
 // ici les autres prestataires pour ne pas les faire disparaître des totaux carburant globaux.
+// + une facture sans type (ou « autre ») d'une ENSEIGNE de carburant ou de péage : une dépense, jamais un relevé de carte.
 FP.estCarburantPeage = (f) => {
   if (FP.estNoteFrais(f)) return /^(carburant|peage)$/.test(FP.typeDepense(f));   // lavage, parking, repas : autres frais
+  return FP.estReleveCarburantPeage(f) || (/^\s*(autre)?\s*$/i.test(String((f && f.type) || '')) && /^\s*total\b|\b(shell|ulys|dkv)\b/i.test(String((f && f.fournisseur) || '')));
+};
+// RELEVÉ d'un prestataire, ou facture typée carburant/péage : à utiliser pour tout ce qui concerne les cartes et badges.
+FP.estReleveCarburantPeage = (f) => {
+  if (FP.estNoteFrais(f)) return false;
   if (FP.estUlys(f) || FP.estTotalFleet(f)) return true;
   const src = String((f && f.source) || '').toLowerCase();
   if (/^presta-/.test(src)) return true;                            // tout prestataire = carburant/péage
@@ -2758,12 +2764,17 @@ FP.sinistreStatutOf = (f) => {
 // ⚠️ STATUT « couvert » d'un sinistre — SOURCE UNIQUE. Un dossier « Prise en charge », « Remboursé » OU
 //   « Payé au garage » (assurance versée directement au réparateur) est COUVERT : le coût de la réparation
 //   n'est plus à la charge de la société (seul le reste à charge réel — franchise — compte, via FP.sinistreFin).
-FP.sinistreStatutCouvert = (st) => { st = String(st || '').toLowerCase(); return st === 'pec' || st === 'partiel' || st === 'rembourse' || st === 'paye-garage'; };
+//   « Partiellement remboursé » n'en fait PAS partie : une partie seulement est reçue, le reste compte tant que le montant accordé est inconnu.
+FP.sinistreStatutCouvert = (st) => { st = String(st || '').toLowerCase(); return st === 'pec' || st === 'rembourse' || st === 'paye-garage'; };
 FP.coutSinistre = (f) => {
   try {
     if (!f) return 0;
     const st = FP.sinistreStatutOf(f);
     if (FP.sinistreStatutCouvert(st)) return 0;
+    if (st === 'partiel') {   // montant accordé connu : le reste à charge est suivi par dossier (FP.sinistreFin)
+      const s = FP.settings.get(), d = (s.sinistreAssurance || {})[(s.sinistreGroupes || {})[f.id] || f.id] || {};
+      if ([d.pecConfirmee, d.franchiseAppliquee].some(x => x != null && x !== '')) return 0;
+    }
     const stage = ((FP.settings.get().sinistreStage || {})[f.id] || '').toString().toLowerCase();
     const isDevis = stage ? (stage === 'devis') : /\b(devis|proforma|estimation)\b/i.test(((f.description || '') + ' ' + (f.fournisseur || '')));
     if (isDevis) return 0;
@@ -2893,7 +2904,7 @@ FP.sinistreFin = function (incidentKey, factures) {
   else if (decisionRefus) resteChargePrev = (coutEco != null) ? Math.max(0, coutEco) : null;                   // refus / sans assureur → coût total à charge
   else if (decisionAccord) resteChargePrev = null;                                                             // accord reçu, montant non confirmé → à déterminer
   else if (isPec) resteChargePrev = Math.max(0, franchiseContractuelle != null ? franchiseContractuelle : 0); // legacy « pris en charge » sans décision → franchise (inchangé)
-  else if (coutEco != null) resteChargePrev = Math.max(0, coutEco - encaisse);                                // en attente : coût − encaissé
+  else if (coutEco != null) resteChargePrev = Math.max(0, coutEco - encaisse - (statut === 'partiel' ? (pecGarage || 0) : 0));   // en attente, ou reçu en partie : coût − versé
   const solde = !!dv.solde;
   // ⚠️ ÉTAT DU REMBOURSEMENT — SOURCE UNIQUE (badge, menu, filtres, étapes, alertes, tableau de bord, exports).
   //   DÉDUIT des montants à chaque lecture, jamais réécrit : un dossier enregistré « Remboursé » dès le 1er
@@ -2913,7 +2924,10 @@ FP.sinistreFin = function (incidentKey, factures) {
   // Attend-on encore de l'argent de l'assureur ? Non si le dossier est soldé, refusé, ou si l'étape « Remboursements » est sans objet.
   const sansObjet = !!((s.sinistreEtapeIgnore || {})[incidentKey] || {}).reglements;
   const enAttente = !solde && !sansObjet && (suivi === 'attente' || suivi === 'partiel' || (suivi === 'pec' && resteARecevoir > 0));
-  const regle = !enAttente && (solde || suivi === 'refuse' || FP.sinistreStatutCouvert(suivi));
+  const regle = !enAttente && (solde || suivi === 'refuse' || suivi === 'partiel' || FP.sinistreStatutCouvert(suivi));
+  // ARGENT ENCORE ATTENDU — SEULE valeur à afficher, additionner ou exporter : le reste à recevoir tant que le dossier est en
+  // attente, 0 dès qu'on n'attend plus rien (soldé, payé au garage, refusé, sans objet), null si le montant accordé est inconnu.
+  const attendu = (enAttente || resteARecevoir == null) ? resteARecevoir : 0;
   const remboursementComplet = (verse || suivi === 'rembourse' || suivi === 'paye-garage') && suivi !== 'partiel';
   // Montant annoncé PROVISOIRE issu du devis : si l'accord est reçu, qu'un devis (coutEstime) existe et
   // qu'AUCUN montant annoncé/confirmé n'est saisi, on propose le coût estimé comme estimation provisoire.
@@ -2935,7 +2949,7 @@ FP.sinistreFin = function (incidentKey, factures) {
     pecAnnoncee: pecAnnoncee, pecConfirmee: pecConfirmee, pecConfirmeeEff: pecConfirmeeEff,
     pecResolue: pecResolue, remboursementAttendu: remboursementAttendu, pecGarage: pecGarage, verseGarage: verseGarage,
     versements: versements, encaisse: encaisse,
-    resteARecevoir: resteARecevoir, resteChargePrev: resteChargePrev,
+    resteARecevoir: resteARecevoir, attendu: attendu, resteChargePrev: resteChargePrev,
     resteChargeMin: resteChargeMin, resteChargeMax: resteChargeMax, resteChargeIncertain: resteChargeIncertain,
     solde: solde, resteChargeDef: (solde ? resteChargePrev : null),
     garage: dv.garage || ''
@@ -2957,13 +2971,13 @@ FP.sinistreDecisionLabel = function (fin) {
 // Libellés de l'état du remboursement (FP.sinistreFin().suivi) — SOURCE UNIQUE écran + exports.
 FP.SINISTRE_SUIVI = { '': 'Non suivi', 'attente': 'En attente', 'pec': 'Prise en charge', 'partiel': 'Partiellement remboursé', 'rembourse': 'Remboursé', 'paye-garage': 'Payé au garage', 'refuse': 'Refusé' };
 // Argent encore attendu des assureurs, sur une liste de factures — SOURCE UNIQUE (tableau de bord, alerte, page Sinistres).
-//   total = Σ FP.sinistreFin().resteARecevoir des dossiers en attente ; un montant accordé inconnu est COMPTÉ à part.
+//   total = Σ FP.sinistreFin().attendu des dossiers en attente ; un montant accordé inconnu est COMPTÉ à part.
 FP.sinistresARecevoir = function (factures) {
   const grp = FP.settings.get().sinistreGroupes || {}, par = {};
   (factures || []).forEach(f => { if (f && String(f.type || '').toLowerCase() === 'sinistre') { const k = grp[f.id] || f.id; (par[k] = par[k] || []).push(f); } });
   const dossiers = Object.keys(par).map(k => ({ key: k, lines: par[k], fin: FP.sinistreFin(k, par[k]) })).filter(d => d.fin.enAttente);
-  const connus = dossiers.filter(d => d.fin.resteARecevoir != null);
-  return { dossiers: dossiers, inconnus: dossiers.length - connus.length, total: (dossiers.length && !connus.length) ? null : Math.round(connus.reduce((t, d) => t + d.fin.resteARecevoir, 0) * 100) / 100 };
+  const connus = dossiers.filter(d => d.fin.attendu != null);
+  return { dossiers: dossiers, inconnus: dossiers.length - connus.length, total: (dossiers.length && !connus.length) ? null : Math.round(connus.reduce((t, d) => t + d.fin.attendu, 0) * 100) / 100 };
 };
 FP.resteChargeSinistre = function (factures) {
   try {
@@ -3227,7 +3241,7 @@ FP.facturesZipList = async function (list, opts) {
   try {
     if (!window.JSZip && FP.ocr && FP.ocr.loadScript) { try { await FP.ocr.loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'); } catch (e) {} }
     if (!window.JSZip) { const m = 'Téléchargement ZIP indisponible (connexion requise).'; if (busy) busy.fail(m); else alert(m); return; }
-    const estGlobal = f => { try { if (FP.estNoteFrais(f)) return false; return FP.estCarburantPeage ? FP.estCarburantPeage(f) : ((FP.estTotalFleet && FP.estTotalFleet(f)) || (FP.estUlys && FP.estUlys(f))); } catch (e) { return false; } };
+    const estGlobal = f => { try { return FP.estReleveCarburantPeage(f); } catch (e) { return false; } };
     const clean = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .\-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 70);
     const folderOf = f => { const im = f && f.vehiculeImmat && String(f.vehiculeImmat).trim(); if (im) return (FP.normImmat ? FP.normImmat(im) : im); return estGlobal(f) ? 'Factures_globales' : 'Factures_sans_vehicule'; };
     const zip = new window.JSZip(), used = {}; let inc = 0, fail = 0, nofile = 0; const drive = [];
@@ -18624,7 +18638,7 @@ FP.buildAlertes = (data) => {
         const rep = _byInc[k][0];
         const immat = (rep && rep.vehiculeImmat) || dv.plaque || '';
         const vv = (immat && FP.vehByImmat) ? FP.vehByImmat(immat) : null;
-        const reste = (fin.resteARecevoir != null && fin.resteARecevoir > 0) ? (' · reste à recevoir ' + (FP.euro ? FP.euro(fin.resteARecevoir) : fin.resteARecevoir + ' €')) : '';
+        const reste = fin.attendu > 0 ? (' · reste à recevoir ' + (FP.euro ? FP.euro(fin.attendu) : fin.attendu + ' €')) : '';
         const lbl = ((immat || 'Sinistre') + (vv ? (' · ' + ((vv.marque || '') + ' ' + (vv.modele || '')).trim()) : '')
           + (dv.dateCloture && FP.date ? (' — clôturé le ' + FP.date(dv.dateCloture)) : '') + reste).trim();
         _items.push({ label: lbl, target: 'sinistres.html' + (immat ? ('?veh=' + encodeURIComponent(immat)) : '') });
@@ -19224,7 +19238,7 @@ FP.buildAlertes = (data) => {
       rep: d.lines.reduce((r, f) => ((!r.vehiculeImmat && f.vehiculeImmat) || (!r.description && f.description)) ? f : r) }));
     if (attList.length) {
       out.push({ niveau: 'warn', categorie: 'Sinistres', message: `${attList.length} sinistre(s) en attente de remboursement`, detail: "Vérifie si l'assureur t'a remboursé", sort: 500,
-        vehicules: attList.map(g => ({ label: `${g.rep.vehiculeImmat || '—'} · ${(g.rep.description || 'sinistre').slice(0, 45)}${g.fin.resteARecevoir != null ? ' — reste à recevoir ' + FP.euro(g.fin.resteARecevoir) : ''}`, target: 'sinistres.html' })) });
+        vehicules: attList.map(g => ({ label: `${g.rep.vehiculeImmat || '—'} · ${(g.rep.description || 'sinistre').slice(0, 45)}${g.fin.attendu != null ? ' — reste à recevoir ' + FP.euro(g.fin.attendu) : ''}`, target: 'sinistres.html' })) });
     }
   } catch (e) {}
 
