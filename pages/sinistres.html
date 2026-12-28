@@ -1713,8 +1713,8 @@
       { id: 'decision', t: 'Décision de l’assurance', done: pecConf || !!dv.resp || !!fin.decisionStatut, cur: false,
         tag: (fin.decisionAccord && fin.accordSousCondition && !pecConf) ? 'Accord sous conditions'
           : (fin.decisionAccord && !pecConf && !fin.montantConfirme) ? 'Accord · à confirmer'
-          : (fin.refus && (fin.decision || pecConf) ? 'Refus' : (fin.decision === 'sans-assureur' ? 'Géré sans assureur' : null)),
-        d: (fin.refus && (fin.decision || pecConf)) ? 'Refus de prise en charge — reste à charge = coût total' + (((fin.encaisse || 0) + (fin.pecGarage || 0)) > 0 ? ' moins ce qui a déjà été reçu.' : '.')
+          : (fin.refus ? 'Refus' : (fin.decision === 'sans-assureur' ? 'Géré sans assureur' : null)),
+        d: fin.refus ? 'Refus de prise en charge — reste à charge = coût total' + (((fin.encaisse || 0) + (fin.pecGarage || 0)) > 0 ? ' moins ce qui a déjà été reçu.' : '.')
           : (fin.decision === 'sans-assureur') ? 'Dossier géré sans solliciter l’assurance — reste à charge = coût total.'
           : pecConf ? ('Prise en charge confirmée : ' + eur(fin.pecConfirmee) + '.')
           : (fin.decisionAccord && fin.accordSousCondition) ? ('Accord sous conditions' + (fin.conditionTexte ? ' : ' + escapeHtml(fin.conditionTexte) : ' — condition à préciser') + '. Lève la condition une fois remplie.')
@@ -2338,7 +2338,7 @@
       const key = sel.dataset.id, dvS = (s.sinistreAssurance || {})[key] || {};
       if (sel.value) s.sinistreStatut[key] = sel.value;
       const finS = FP.sinistreFin(key, []), oS = (s.sinistreAssurance || {})[key]; if (oS) delete oS.refusChoisi;
-      if (sel.value === 'refuse' && !finS.decision && (finS.encaisse > 0 || finS.pecGarage > 0)) dvS.refusChoisi = true;   // de l'argent est déjà arrivé : le refus vient après, il tient
+      if (sel.value === 'refuse' && !dvS.decisionStatut && !dvS.decisionRecue && (finS.encaisse > 0 || finS.pecGarage > 0)) dvS.refusChoisi = true;   // de l'argent est déjà arrivé : le refus vient après, il tient
       if (sel.value === 'refuse' && finS.decisionAccord) { dvS.decisionStatut = 'refus'; delete dvS.accordSousCondition; delete dvS.decisionRecue; }   // refus choisi après un accord : c'est la décision la plus récente
       if (!sel.value) [key].concat(((allGroups().find(x => x.key === key) || {}).lines || []).map(l => l.id).filter(k => k === key || (!(s.sinistreAssurance || {})[k] && (s.sinistreStatut[k] === 'attente' || !SD.marque(s, key))))).filter((k, i, t) => s.sinistreStatut[k] != null && t.indexOf(k) === i)   // sinon le statut d'une facture du dossier réapparaît
         .forEach((k, i) => { if (i) FP.settings.save(s); delete s.sinistreStatut[k]; });   // un par un, comme detach() : l'anti-vidage refuse 2 → 0
@@ -4940,7 +4940,7 @@
       const regle = (Number(fin.encaisse) || 0) + (Number(fin.pecGarage) || 0);   // garage : champ dédié ET versements
       const dest = ((fin.pecGarage || 0) > 0 && (fin.encaisse || 0) > 0) ? 'Garage + entreprise'
         : ((fin.pecGarage || 0) > 0 ? 'Garage' : ((fin.encaisse || 0) > 0 ? 'Entreprise' : ''));
-      const pec = (fin.pecConfirmee != null) ? (fin.refus ? 0 : fin.pecConfirmee) : (fin.pecGarage != null ? fin.pecGarage : null);
+      const pec = fin.refus ? 0 : (fin.pecConfirmee != null) ? fin.pecConfirmee : (fin.pecGarage != null ? fin.pecGarage : null);
       const etat = (FP.sinistreDecisionLabel ? (FP.sinistreDecisionLabel(fin) || '') : '');
       return {
         _key: g.key,

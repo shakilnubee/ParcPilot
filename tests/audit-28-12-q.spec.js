@@ -44,7 +44,7 @@ test('Données déjà enregistrées : liste, synthèse, export, Budget, coût co
   await page.locator('#sin-io-mount .fp-export-btn').click(); await page.locator('#fp-xc-all').click(); await page.locator('.fp-xc-card[data-fmt="csv"]').click();
   const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#fp-xc-do').click()]), L = readFileSync(await d.path(), 'utf8').replace(/"/g, '').split(/\r?\n/), h = L.findIndex((x) => x.includes('Montant réglé')), H = L[h].split(';').map(net);
   const col = (im, re) => net(L.find((x) => x.includes(im)).split(';')[H.findIndex((c) => re.test(c))]);
-  for (const [im, charge, regle] of [['ZZ-101', /^1 ?000/, /^—?$/], ['ZZ-102', /^850/, /^150/]]) { expect(col(im, /Reste à charge/)).toMatch(charge); expect(col(im, /Prise en charge/)).toMatch(/^0/); expect(col(im, /Franchise/)).toMatch(/^—?$/); expect(col(im, /Montant réglé/)).toMatch(regle); expect(col(im, /Suivi/)).toBe('Refusé'); }
+  for (const [im, charge, regle] of [['ZZ-101', /^1 ?000/, /^—?$/], ['ZZ-102', /^850/, /^150/]]) { expect(col(im, /Reste à charge/)).toMatch(charge); expect(col(im, /Prise en charge/)).toMatch(/^0/); expect(col(im, /Franchise/)).toMatch(/^—?$/); expect(col(im, /Montant réglé/)).toMatch(regle); expect(col(im, /Suivi/)).toBe('Refusé'); expect(col(im, /État du dossier/)).toBe('Refus de prise en charge'); }
   const c = await page.evaluate((an) => ({ complet: FP.coutCompletFlotte(an + '-01').postes.find((p) => p.key === 'sinistres').montant, rapport: FP.rapportMensuel(an + '-01').coutComplet.postes.find((p) => p.key === 'sinistres').montant, annee: FP_DATA.vehicules.map((v) => FP.coutExploitAnnee(v, an)).filter(Boolean), parts: FP_DATA.factures.map((f) => FP.coutSinistre(f)), dossiers: FP.sinistresDossiers(FP_DATA.factures).reduce((t, x) => t + x.resteCharge, 0), attendu: FP.sinistresARecevoir(FP_DATA.factures).total }), AN);
   expect({ ...c, annee: c.annee.sort(), parts: c.parts.sort() }).toEqual({ complet: 1850, rapport: 1850, annee: [1000, 850], parts: [1000, 850], dossiers: 1850, attendu: 0 });
   expect(net(await page.evaluate(() => JSON.stringify(FP.assistant._toolSinistres ? FP.assistant._toolSinistres({}) : null)))).toContain('"reste_a_charge_eur":1850');
@@ -57,6 +57,15 @@ test('Choisir « Remboursé » au menu alors que la décision est un refus : le 
   await base(context, [SIN('s1', 1)], { sinistreStatut: { s1: 'refuse' }, sinistreAssurance: { s1: { decisionStatut: 'refus', pecConfirmee: 400 } } });
   await aller(page, '/pages/sinistres.html'); await fiche(page, 's1'); await onglets(page, 'histo'); await page.locator('.sin-stat').selectOption('rembourse');
   await expect(page.getByText('change d’abord sa décision')).toBeVisible(); await expect(page.locator('.sin-hero-chip')).toContainText('Refusé'); expect(await reste(page)).toBe(1000);
+});
+
+test('Ancien « Refusé » du menu, sans décision enregistrée : la fiche dit « Refus », rien à recevoir ; le menu rechoisi garde 850 €', async ({ page, context }) => {
+  await base(context, [SIN('s1', 1), SIN('s2', 2)], { sinistreStatut: { s1: 'refuse', s2: 'refuse' }, sinistreAssurance: { s1: { franchiseAppliquee: 300 }, s2: { versements: recu(150), refusChoisi: true } } });
+  await aller(page, '/pages/sinistres.html'); await fiche(page, 's1'); const bloc = page.locator('.sin-decblock');
+  await expect(page.locator('.sin-doss[data-k="decisionStatut"][value="refus"]')).toBeChecked(); await expect(bloc).toContainText('Refus de prise en charge'); await expect(bloc).toContainText(/Franchise saisie avant le refus \(300,00\s€\)/); expect(await kpi(page, /Reste à recevoir/i)).toBe('0,00 €');
+  await page.locator('.sin-detail-back').first().click(); await fiche(page, 's2'); expect(await kpi(page, /Reste à charge/i)).toBe('850,00 €');
+  await onglets(page, 'histo'); await page.locator('.sin-stat').evaluate((e) => e.dispatchEvent(new Event('change', { bubbles: true }))); await expect(page.locator('.sin-hero-chip')).toContainText('Refusé'); expect(await reste(page)).toBe(1850);
+  await onglets(page, 'fin'); await dec(page, ''); await expect(page.locator('.sin-hero-chip')).toContainText('Remboursé'); expect(await page.evaluate(() => FP.sinistreFin('s2', FP_DATA.factures).refus)).toBe(false);
 });
 
 test('Mobile, clair et sombre : la prise en charge refusée tient dans l’écran', async ({ page, context }, info) => {

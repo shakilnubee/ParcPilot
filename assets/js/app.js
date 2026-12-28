@@ -2896,13 +2896,12 @@ FP.sinistreFin = function (incidentKey, factures) {
   const _rawDec = (dv.decisionStatut || (dv.decisionRecue ? 'conditionnel' : '')).toString();
   const decisionAccord = (_rawDec === 'accord' || _rawDec === 'conditionnel' || _rawDec === 'confirme');
   const sansAssureur = (_rawDec === 'sans-assureur' || _rawDec === 'sans-pec');
-  const decision = decisionAccord ? 'accord' : (sansAssureur ? 'sans-assureur' : (_rawDec === 'refus' ? 'refus' : ''));
+  let decision = decisionAccord ? 'accord' : (sansAssureur ? 'sans-assureur' : (_rawDec === 'refus' ? 'refus' : ''));
   const conditionLevee = !!dv.conditionLeveeAt;
   const accordSousCondition = decisionAccord && !conditionLevee && (_rawDec === 'conditionnel' || !!dv.accordSousCondition);
   const conditionTexte = (dv.conditionTexte || '').toString();
   // decisionRefus (ancien sens « aucune PEC » : refus OU géré sans assureur) → calcul du reste à charge inchangé.
-  const decisionRefus = (decision === 'refus' || decision === 'sans-assureur');
-  const decisionStatut = decision;   // compat d'affichage : decisionStatut exposé = valeur normalisée
+  let decisionRefus = (decision === 'refus' || decision === 'sans-assureur');
   // « Accord reçu · montant à confirmer » : accord SANS aucun montant confirmé (ni PEC confirmée, ni franchise appliquée).
   const montantConfirme = (pecConfirmee != null) || (franchiseAppliquee != null);
   const decisionRecue = decisionAccord && !montantConfirme;
@@ -2918,9 +2917,11 @@ FP.sinistreFin = function (incidentKey, factures) {
   //   ne contredit. L'assureur ne paie plus rien : montant accordé et franchise saisis avant ne comptent plus (ils restent enregistrés,
   //   et reviennent si le refus devient un accord) ; seul l'argent réellement reçu, société ou garage, est déduit.
   const refus = decision === 'refus' || (brut === 'refuse' && !decision && (!verse || !!dv.refusChoisi));
+  if (refus) { decision = 'refus'; decisionRefus = true; }   // refus choisi au menu : la fiche, les étapes et l'export disent la même chose qu'avec le bouton
+  const decisionStatut = decision;   // compat d'affichage : decisionStatut exposé = valeur normalisée
   // ⚠️ « Sans PEC » / « Refus » = DÉCISION EXPLICITE que la prise en charge est NULLE → PEC effective = 0 €
   // (valeur CONNUE, pas « à déterminer »). On ne touche jamais la valeur stockée (pecConfirmee) : on dérive.
-  const pecConfirmeeEff = (decisionRefus || (refus && pecConfirmee != null)) ? 0 : pecConfirmee;
+  const pecConfirmeeEff = decisionRefus ? 0 : pecConfirmee;
   // PEC « résolue » = montant connu : soit saisi, soit fixé à 0 par un refus/sans-pec. Sert aux parcours
   // (étape « Prise en charge » faite) et évite de réclamer une PEC qui n'existe pas.
   const pecResolue = (pecConfirmee != null) || decisionRefus;
@@ -2953,9 +2954,10 @@ FP.sinistreFin = function (incidentKey, factures) {
   //   on garde le statut enregistré (rien n'est inventé). Un dossier soldé n'est jamais corrigé. « Refusé » ne tient plus si la
   //   décision enregistrée est un accord, ou si de l'argent est arrivé sans qu'un refus soit enregistré (décision, ou « Refusé » choisi au menu après le versement : `refusChoisi`) : tout se déduit alors des montants.
   //   « Remboursé » mis à la main sans aucun versement reste « Remboursé » : rien à recevoir, versement non renseigné (décision du propriétaire).
-  //   Accord puis refus avant d'avoir tout reçu : « Refusé », même si le statut enregistré est resté « Remboursé » ou « Payé au garage ».
+  //   Refus avant d'avoir tout reçu (le montant accordé, sinon le coût) : « Refusé », même si le statut enregistré est resté « Remboursé » ou « Payé au garage ».
   let suivi = brut;
-  if (!solde && decision === 'refus' && montantConfirme && !(pecConfirmee != null && recu >= pecConfirmee)) suivi = 'refuse';
+  const du = pecConfirmee != null ? pecConfirmee : coutEco, toutRecu = verse && du != null && recu >= du - 0.005;
+  if (!solde && refus && !toutRecu && (montantConfirme || brut === 'partiel' || (verse && du != null))) suivi = 'refuse';
   if (brut === 'refuse' && (decisionAccord || (verse && !decisionRefus && !dv.refusChoisi))) suivi = encaisse > 0 ? 'rembourse' : (verse ? 'paye-garage' : 'attente');
   if (!solde && suivi !== 'refuse' && resteARecevoir != null) {
     if (resteARecevoir > 0) {

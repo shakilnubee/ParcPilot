@@ -17,7 +17,7 @@ const SAISI = [{ pecConfirmee: 400 }, { franchiseAppliquee: 300 }, { pecConfirme
 t('refus après un accord : coût moins l’argent reçu, par le bouton comme par le menu, partout le même chiffre', () => {
   for (const s of SAISI) for (const [r, n] of RECU) for (const [statut, d] of [['refuse', { decisionStatut: 'refus' }], ['rembourse', { decisionStatut: 'refus' }], ['partiel', { decisionStatut: 'refus' }], ['attente', { decisionStatut: 'refus' }], ['pec', { decisionStatut: 'refus' }], ['', { decisionStatut: 'refus' }], ['refuse', { refusChoisi: true }]]) {
     const dit = JSON.stringify([statut, s, r, d]), f = cas(statut, { ...s, ...r, ...d }), attendu = Math.max(0, 1000 - n);
-    assert.deepEqual([f.refus, f.resteChargePrev, FP.resteChargeSinistre(F), FP.coutSinistre(F[0]), f.attendu, f.enAttente], [true, attendu, attendu, attendu, 0, false].map((x, i) => i === 4 && s.pecConfirmee == null && !d.decisionStatut ? null : x), dit);
+    assert.deepEqual([f.refus, f.resteChargePrev, FP.resteChargeSinistre(F), FP.coutSinistre(F[0]), f.attendu, f.enAttente], [true, attendu, attendu, attendu, 0, false], dit);
     if (n < 400) assert.equal(f.suivi, 'refuse', dit);
   }
   assert.equal(cas('refuse', { pecConfirmee: 400 }).resteChargePrev, 1000, 'menu « Refusé », rien reçu, sans décision');
@@ -26,6 +26,18 @@ t('refus après un accord : coût moins l’argent reçu, par le bouton comme pa
 });
 t('sans accord ni franchise : l’argent reçu est déduit de la même façon par les deux chemins', () => {
   for (const [r, n] of RECU) for (const d of [{ decisionStatut: 'refus' }, { refusChoisi: true }]) assert.equal(cas('refuse', { ...r, ...d }).resteChargePrev, Math.max(0, 1000 - n), JSON.stringify([r, d]));
+});
+t('« Refusé » choisi au menu : même décision, rien à recevoir, comme avec le bouton', () => {
+  for (const s of [{}, ...SAISI]) for (const [r] of RECU) {
+    const lu = (d) => { const f = cas('refuse', { ...s, ...r, ...d }); return [f.decision, f.attendu, f.suivi, f.resteChargePrev, f.remboursementAttendu, FP.sinistreDecisionLabel(f)]; };
+    assert.deepEqual(lu({ refusChoisi: true }), lu({ decisionStatut: 'refus' }), JSON.stringify([s, r])); assert.equal(lu({ refusChoisi: true })[5], 'Refus de prise en charge');
+  }
+});
+t('refus avant d’avoir tout reçu : « Refusé », même enregistré « Remboursé » ou « Partiellement remboursé » avant cette version', () => {
+  for (const [statut, d] of [['rembourse', { versements: [v(150)] }], ['paye-garage', { pecGarage: 150 }], ['partiel', { versements: [v(150)] }], ['partiel', {}], ['partiel', { pecConfirmee: 0 }]]) { const f = cas(statut, { decisionStatut: 'refus', ...d }); assert.deepEqual([f.suivi, f.enAttente, f.attendu], ['refuse', false, 0], JSON.stringify([statut, d])); }
+  assert.equal(cas('rembourse', { decisionStatut: 'refus', pecConfirmee: 100, versements: [v(33.3), v(33.3), v(33.4)] }).suivi, 'rembourse', 'tout reçu, au centime près');
+  assert.equal(cas('rembourse', { decisionStatut: 'refus', pecConfirmee: 0.3, versements: [v(0.1), v(0.1), v(0.1)] }).suivi, 'rembourse', 'arrondi');
+  assert.deepEqual(['suivi', 'versementInconnu'].map((k) => cas('rembourse', { decisionStatut: 'refus' })[k]), ['rembourse', true], '« Remboursé » à la main, sans versement ni montant : inchangé');
 });
 t('dossier de deux factures : les parts font bien le reste à charge du dossier', () => {
   assert.equal(cas('rembourse', { decisionStatut: 'refus', pecConfirmee: 400, versements: [v(150)] }, [600, 400]).resteChargePrev, 850);
