@@ -41,6 +41,7 @@ test('import des Paramètres : jour et mois jamais inversés, date illisible ann
   const lancer = (type, texte) => page.evaluate(([t, x]) => { document.getElementById('imp-type').value = t; document.getElementById('imp-text').value = x; document.getElementById('imp-analyze').click(); return document.getElementById('imp-preview').innerText; }, [type, texte]);
   expect(await lancer('factures', 'Date;Fournisseur;Montant TTC;N° facture\n05/03/2026;Péage Exemple;4,60;T0001234\n05/03/2026;Péage Exemple;4,60;T0005678\n05/03/2026;Péage Exemple;4,60;T0005678\n45/03/2026;Garage;10;G1')).toMatch(/3 facture\(s\) à ajouter[\s\S]*1 doublon[\s\S]*1 date\(s\) non reconnue\(s\)[\s\S]*ligne 5 « 45\/03\/2026 »/);
   await page.evaluate(() => document.getElementById('imp-run').click()); await expect.poll(() => base.table('factures').map((f) => (f.numero_facture + ' ' + (f.date || 'vide'))).sort()).toEqual(['G1 vide', 'T0001234 2026-03-05', 'T0005678 2026-03-05']);
+  await expect(page.locator('#imp-preview')).toContainText('ajouté(s)');                                  // le 1er import est vraiment fini
   await lancer('vehicules', 'Immatriculation;Mise en circulation\nZZ904ZZ;05/03/2020'); await page.evaluate(() => document.getElementById('imp-run').click());
   await expect.poll(() => (base.table('vehicules')[0] || {}).date_mise_en_circulation).toBe('2020-03-05');
 });

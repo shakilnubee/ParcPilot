@@ -11089,6 +11089,7 @@ FP.settings = {
           await FP.persist._session();
           const r = await FP.supabase.from('app_settings').select('data,rev').eq('id', soc).maybeSingle();
           if (r.error) throw r.error;
+          const reste = new Set(FP.persist._loadQ().map(it => it._uid)); lot = lot.filter(it => reste.has(it._uid)); if (!lot.length) return;   // partis d'un autre onglet pendant la lecture
           const data = lot.reduce((acc, it) => FP._fusion.rejouer(acc, it), r.data ? (r.data.data || {}) : null);
           const w = r.data
             ? await FP.supabase.from('app_settings').update({ data }).eq('id', soc).eq('rev', r.data.rev).select('id')
@@ -21388,31 +21389,77 @@ FP.quandBaseLue(() => {
 // pendant l'envoi, coupure, session expirée → elle repart toute seule à la prochaine page ouverte dans la MÊME société.
 // Une seule règle, que ce soit le premier envoi ou un renvoi (_executer) : un AJOUT n'écrase jamais une ligne existante,
 // une modification n'envoie que ses champs, et deux écritures sur la même ligne partent l'une après l'autre (_pomper).
-// Couvert par tests/unit/persist-file.mjs.
+// Plusieurs onglets de la même société partagent la file : chaque saisie a SA case dans la mémoire du navigateur, posée puis retirée seule.
+// (Une seule case pour toute la file, relue puis réécrite en entier : un onglet effaçait ce que l'autre venait d'y mettre.)
+// Couvert par tests/unit/persist-file.mjs et tests/unit/file-deux-onglets.mjs.
 FP.persist = {
   _qkey() { return 'fp_pending_writes_' + FP.activeSociete().toLowerCase(); },
-  _memQ: null,   // mémoire du navigateur pleine : la file vit dans la page (l'envoi part quand même)
+  _mem: new Map(),   // mémoire du navigateur pleine : ces saisies-là vivent dans la page (l'envoi part quand même)
   available() { return !!(FP.db && FP.supabase && FP.activeSociete()) && !FP._perimee && !FP._sortie; },
+  _case(uid) { return this._qkey() + '::' + uid; },
+  _sortie(uid, k) { return localStorage.getItem((k || this._qkey()) + ':sortie:' + uid) !== null; },   // voir _ancienne
+  // Rangement d'avant (toute la file dans une case) : lu et vidé au fil des envois, plus jamais rempli d'ici. Un onglet resté ouvert sur la version précédente peut encore y écrire.
+  // Une saisie qui en sort laisse une marque (« :sortie: ») : l'autre onglet, qui réécrit encore cette case avec sa vue d'avant, ne la fait pas revenir.
+  _ancienne(k) {
+    k = k || this._qkey();
+    try { const q = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(q) ? q.filter(Boolean).map((it, i) => ({ ...it, _uid: it._uid || 'w0' + i + 't' + (it.ts || 0), _n: it._n || (it.ts || 0) * 1000 + i })).filter(it => !this._sortie(it._uid, k)) : []; } catch (e) { return []; }
+  },
+  _ecrireAncienne(q) { try { if (q.length) localStorage.setItem(this._qkey(), JSON.stringify(q)); else localStorage.removeItem(this._qkey()); } catch (e) {} },
+  _cases(k) { const l = []; try { for (let i = 0; i < localStorage.length; i++) { const c = localStorage.key(i) || ''; if (c.startsWith(k + '::') && /^w[0-9a-z]+$/i.test(c.slice(k.length + 2)) && !this._sortie(c.slice(k.length + 2), k)) l.push(c); } } catch (e) {} return l; },
+  // Toute la file, dans l'ordre des saisies (_n), tous onglets confondus.
   _loadQ() {
     if (!FP.activeSociete()) return [];
-    try { const q = JSON.parse((this._memQ !== null ? this._memQ : localStorage.getItem(this._qkey())) || '[]'); return Array.isArray(q) ? q.filter(Boolean) : []; } catch (e) { return []; }
+    const q = new Map(), k = this._qkey();
+    this._ancienne().forEach(it => q.set(it._uid, it));
+    this._cases(k).forEach(c => { try { const it = JSON.parse(localStorage.getItem(c)); if (it && it._uid) q.set(it._uid, it); } catch (e) {} });
+    this._mem.forEach((brut, uid) => { if (!this._sortie(uid)) q.set(uid, JSON.parse(brut)); });
+    return [...q.values()].sort((a, b) => (a._n || 0) - (b._n || 0));
   },
-  _saveQ(q) {
-    if (!FP.activeSociete()) return;
-    const brut = JSON.stringify(q), poser = () => { localStorage.setItem(this._qkey(), brut); this._memQ = null; };
+  _poser(it) {
+    const brut = JSON.stringify(it), poser = () => { localStorage.setItem(this._case(it._uid), brut); this._mem.delete(it._uid); this._ranger(); };
     // Mémoire pleine : on libère d'abord les copies d'autres sociétés, puis celle des listes de celle-ci (elles se relisent) — une saisie, elle, n'existe nulle part ailleurs.
-    try { poser(); } catch (e) { try { FP.allegerMemoire(); poser(); } catch (e2) { try { FP.allegerMemoire(true); poser(); } catch (e3) { this._memQ = brut; } } }
+    try { poser(); } catch (e) { try { FP.allegerMemoire(); poser(); } catch (e2) { try { FP.allegerMemoire(true); poser(); } catch (e3) { this._mem.set(it._uid, brut); } } }
+  },
+  // La mémoire a de nouveau de la place : ce qui n'y tenait pas la rejoint (sinon perdu à la fermeture de la page).
+  _ranger() { for (const [uid, brut] of [...this._mem]) { try { localStorage.setItem(this._case(uid), brut); this._mem.delete(uid); } catch (e) { return; } } },
+  _reecrites: new Set(),   // par cette page : voir _ailleurs
+  // Réécrit des saisies DÉJÀ dans la file. Celle qui en est sortie entre-temps (envoyée par un autre onglet) n'y revient pas.
+  _changer(lot) {
+    lot.forEach(it => { if (this._encore(it)) { this._reecrites.add(it._uid); this._poser(it); } });      // sa case prime sur l'ancien rangement
+    if (FP._syncBadge) FP._syncBadge();
+  },
+  // Encore dans la file ? (un autre onglet a pu l'envoyer pendant qu'on attendait le verrou, la session ou une lecture)
+  _encore(it) { try { return !this._sortie(it._uid) && (this._mem.has(it._uid) || localStorage.getItem(this._case(it._uid)) !== null || this._ancienne().some(x => x._uid === it._uid)); } catch (e) { return true; } },
+  // Un autre onglet vient de poser ou de retirer une case (supabase-client). Retirée = finie : elle n'est plus jamais à renvoyer, même si cet onglet, prévenu un peu tard, l'avait réécrite.
+  _ailleurs(cle, valeur) {
+    const uid = cle.slice(this._qkey().length + 2);
+    if (valeur !== null) { try { this._rang = Math.max(this._rang, JSON.parse(valeur)._n || 0); } catch (e) {} return; }
+    this._mem.delete(uid); if (!this._reecrites.delete(uid)) return;
+    try { localStorage.setItem(cle, ''); } catch (e) {}          // notre réécriture n'est pas forcément encore visible d'ici : on repasse dessus avant de retirer
+    try { localStorage.removeItem(cle); } catch (e) {}
+  },
+  _sortir(lot) {
+    const u = new Set(lot.map(it => it._uid)), q = this._ancienne();
+    u.forEach(uid => { this._mem.delete(uid); try { localStorage.removeItem(this._case(uid)); } catch (e) {} });
+    const la = q.filter(x => u.has(x._uid)); if (la.length) { this._ecrireAncienne(q.filter(x => !u.has(x._uid))); la.forEach(x => { try { localStorage.setItem(this._qkey() + ':sortie:' + x._uid, '1'); } catch (e) {} }); }
     if (FP._syncBadge) FP._syncBadge();
   },
   pendingCount() { return this._loadQ().length; },
-  enAttentePour(soc) { try { return JSON.parse(localStorage.getItem('fp_pending_writes_' + String(soc).toLowerCase()) || '[]').length; } catch (e) { return 0; } },   // « Mes sociétés »
+  enAttentePour(soc) { const k = 'fp_pending_writes_' + String(soc).toLowerCase(); return new Set(this._ancienne(k).map(it => it._uid).concat(this._cases(k).map(c => c.slice(k.length + 2)))).size; },   // « Mes sociétés »
   // « Bloqué » = ce que la pastille doit signaler : échec, déjà retenté, ou en attente depuis > 8 s (donc PAS un simple
   // envoi en cours : la pastille ne clignote pas à chaque enregistrement).
   stuckCount() { const now = Date.now(); return this._loadQ().filter(it => it.failed || (it.tries || 0) > 0 || (now - (it.ts || 0)) > 8000).length; },
   failedCount() { return this._loadQ().filter(it => it.failed).length; },   // refusées par la base (pas un souci de réseau)
   _uid() { return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
   saisies: 0,   // nombre d'enregistrements demandés par cette page
-  _enqueue(item) { this.saisies++; Object.assign(item, { _uid: this._uid(), ts: Date.now(), tries: 0, _soc: FP.activeSociete() }); this._saveQ(this._loadQ().concat(item)); return item._uid; },
+  _rang: 0, _rangLu: false,
+  _enqueue(item) {
+    this.saisies++;
+    if (!this._rangLu) { this._rangLu = true; this._rang = this._loadQ().reduce((m, it) => Math.max(m, it._n || 0), this._rang); }                  // horloge reculée depuis : on reste derrière ce qui attend déjà
+    this._rang = Math.max(Date.now() * 1000, this._rang + 1);
+    Object.assign(item, { _uid: this._uid(), _n: this._rang, ts: Date.now(), tries: 0, _soc: FP.activeSociete() });
+    this._poser(item); if (FP._syncBadge) FP._syncBadge(); return item._uid;
+  },
   // Saisies CONFIRMÉES par la base, d'ici ou d'un autre onglet (FP._faites, tenu par supabase-client) : une lecture commencée avant ne les
   // contient pas. aRejouer(debut) = ce qu'il faut remettre sur une lecture commencée à `debut` : le confirmé depuis, puis ce qui attend encore.
   _noter(lot) { const le = Date.now(); FP._faites = (FP._faites || []).slice(-5000).concat(lot.map(it => ({ ...it, _le: le }))); },
@@ -21421,31 +21468,39 @@ FP.persist = {
   // arriver la dernière. Onglet figé qui garde le verrou : on n'attend pas plus de 15 s.
   async _verrou(nom, fn) {
     const L = typeof navigator !== 'undefined' && navigator.locks; if (!L || !L.request) return fn();
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 15000); let pris = false;
-    try { return await L.request('pp:' + FP.activeSociete() + ':' + nom, { signal: c.signal }, () => { pris = true; clearTimeout(t); return fn(); }); }
-    catch (e) { if (!pris) return fn(); throw e; }
+    const cle = 'pp:' + FP.activeSociete() + ':' + nom; let pris = false, t = 0;
+    try {
+      const r = await L.request(cle, { ifAvailable: true }, v => { if (v) { pris = true; return fn(); } }); if (pris) return r;
+      const c = new AbortController(); t = setTimeout(() => c.abort(), 15000);
+      return await L.request(cle, { signal: c.signal }, async () => {
+        pris = true; clearTimeout(t);
+        await new Promise(ok => setTimeout(ok, 60));   // un autre onglet l'avait : le temps d'apprendre ce qu'il vient d'envoyer (les verrous vont plus vite que la mémoire partagée)
+        return fn();
+      });
+    } catch (e) { if (!pris) return fn(); throw e; }
   },
   // Une modification plus récente vient d'être acceptée : ce qu'une plus ancienne, REFUSÉE, voulait mettre dans les mêmes champs est dépassé.
   // Sans ça l'ancienne valeur revenait à l'écran, et « Réessayer » la remettait dans la base.
   _depasser(it) {
-    if (it.op !== 'update' && it.op !== 'upsert') return;
+    if (it.op !== 'update' && it.op !== 'upsert' && it.op !== 'delete') return;
     const l = this._ligne(it), neufs = it.fields || it.row || {}, q = this._loadQ();
-    const vieille = x => x.failed && this._ligne(x) === l && (x.ts || 0) <= (it.ts || 0) && (x.op === 'update' || x.op === it.op); if (!q.some(vieille)) return;
-    this._saveQ(q.filter(x => { if (!vieille(x)) return true; if (x.op === 'upsert') return false; Object.keys(neufs).forEach(k => { delete x.fields[k]; }); return Object.keys(x.fields).length > 0; }));
+    // Plus ancienne et pas marquée refusée : « Réessayer » vient de la relancer, ou elle arrive d'un autre onglet. Ses listes, elles, se fusionnent (_modifier) : on les garde.
+    const vieille = x => x._uid !== it._uid && this._ligne(x) === l && (x._n || 0) <= (it._n || 0) && (x.op === 'update' || x.op === 'upsert'); if (!q.some(vieille)) return;
+    const vieilles = q.filter(vieille); vieilles.forEach(x => { if (x.op === 'upsert') Object.keys(neufs).forEach(k => { delete x.row[k]; }); else Object.keys(neufs).forEach(k => { if (x.failed || !(x.avant && k in x.avant)) { delete x.fields[k]; if (x.avant) delete x.avant[k]; } }); });
+    const vide = x => it.op === 'delete' || (x.op === 'upsert' ? it.op === 'upsert' || !Object.keys(x.row).some(k => k !== 'id' && k !== 'key' && k !== 'societe') : !Object.keys(x.fields).length);
+    this._sortir(vieilles.filter(vide)); this._changer(vieilles.filter(x => !vide(x)));
   },
-  _sortir(lot) { const u = new Set(lot.map(it => it._uid)); this._saveQ(this._loadQ().filter(it => !u.has(it._uid))); },
   // L'envoi a échoué : la saisie RESTE dans la file (pastille visible, cliquable). Refusée par la base → signalée, plus
   // renvoyée toute seule ; souci de réseau ou de session → elle repartira d'elle-même.
   _echec(lot, e) {
-    const u = new Set(lot.map(it => it._uid)), refus = this._estPermanente(e), q = this._loadQ();
+    const u = new Set(lot.map(it => it._uid)), refus = this._estPermanente(e), q = this._loadQ().filter(it => u.has(it._uid));
     let nouveau = false;
     console.error('[FP.persist] pas encore enregistré :', (e && (e.message || e)) || e);
     q.forEach(it => {
-      if (!u.has(it._uid)) return;
       it.tries = (it.tries || 0) + 1; it.error = (e && (e.message || e.code)) || 'erreur inconnue';
       if (refus && !it.failed) { it.failed = true; nouveau = true; }
     });
-    this._saveQ(q);
+    this._changer(q);
     if (nouveau && FP.notifyError) FP.notifyError();
   },
   // Une erreur RENVOYÉE PAR LA BASE (droit refusé, contrainte, garde-fou…) est définitive : la rejouer ne changerait
@@ -21472,15 +21527,15 @@ FP.persist = {
   // Abandonne les saisies refusées (choix de l'utilisateur) — avec ce qui suivait un ajout refusé, qui n'existe pas en base.
   _abandonnerEchecs() {
     const q = this._loadQ(), sansLigne = new Set(q.filter(it => it.failed && it.op === 'insert').map(it => this._ligne(it)));
-    this._saveQ(q.filter(it => !it.failed && !sansLigne.has(this._ligne(it))));
+    this._sortir(q.filter(it => it.failed || sansLigne.has(this._ligne(it))));
   },
   // Un AJOUT refusé dont l'écran a dit « pas enregistré » : on l'oublie, pour que le nouvel essai (même identifiant) reparte de zéro au
   // lieu d'attendre derrière lui pour toujours.
   // `champs` : oublie aussi une MODIFICATION refusée qui ne portait que sur ces champs-là.
   oublierRefus(ids, champs) {
-    if (champs) this._saveQ(this._loadQ().filter(it => !(it.failed && it.op === 'update' && ids.includes(it.id) && Object.keys(it.fields || {}).every(k => champs.includes(k)))));
+    if (champs) this._sortir(this._loadQ().filter(it => it.failed && it.op === 'update' && ids.includes(it.id) && Object.keys(it.fields || {}).every(k => champs.includes(k))));
     const q = this._loadQ(), L = new Set(q.filter(it => it.failed && it.op === 'insert' && ids.includes((it.row || {}).id)).map(it => this._ligne(it)));
-    if (L.size) this._saveQ(q.filter(it => !L.has(this._ligne(it))));
+    if (L.size) this._sortir(q.filter(it => L.has(this._ligne(it))));
   },
   // ⚠️ DONNÉES FRAÎCHES ⇄ FILE : ré-applique à ce que la base vient d'envoyer les saisies pas encore confirmées. Sinon un
   // élément supprimé à l'instant « revient » jusqu'au rechargement suivant.
@@ -21510,10 +21565,13 @@ FP.persist = {
           const file = this._loadQ().filter(x => this._ligne(x) === ligne);
           // Ajout REFUSÉ : l'élément n'existe pas en base. Ce qui suit attend avec lui ; une suppression annule le tout
           // (jamais toucher à la ligne de quelqu'un d'autre qui porterait le même identifiant).
-          if (file.some(x => x.op === 'insert' && x.failed)) { if (file.some(x => x.op === 'delete')) this._sortir(file); return; }
+          if (file.some(x => x.op === 'insert' && x.failed)) {
+            const fin = file.map(x => x.op).lastIndexOf('delete'); if (fin < file.findIndex(x => x.op === 'insert' && x.failed)) return;
+            this._sortir(file.slice(0, fin + 1)); continue;                     // ce qui a été saisi APRÈS la suppression part normalement
+          }
           const it = file.find(x => !x.failed); if (!it) return;
-          try { await this._session(); const r = await this._executer(it); if (r && r.error) throw r.error; this._noter([it]); this._sortir([it]); this._depasser(it); }
-          catch (e) { this._echec([it], e); if (!this._estPermanente(e)) return; }
+          try { await this._session(); if (!this._encore(it)) continue; const r = await this._executer(it); if (r && r.parti) continue; if (r && r.error) throw r.error; this._noter([it]); this._sortir([it]); this._depasser(it); }
+          catch (e) { if (this._estPermanente(e) && this._reprise(it)) continue; this._echec([it], e); if (!this._estPermanente(e)) return; }
         }
       } finally { this._pompes.delete(ligne); }
     }));
@@ -21547,9 +21605,10 @@ FP.persist = {
     return true;
   },
   // Liste rangée dans un champ : on n'applique que le changement fait ici à la liste ACTUELLE de la base, pour garder ce qu'un autre appareil y a ajouté.
-  _listes(champs, avant, ligne) { return avant && ligne ? { ...champs, ...Object.fromEntries(Object.keys(avant).map(k => [k, FP._fusion.mergeArr(ligne[k], champs[k], avant[k])])) } : champs; },
+  _listes(champs, avant, ligne) { return avant && ligne ? { ...champs, ...Object.fromEntries(Object.keys(avant).filter(k => k in champs).map(k => [k, FP._fusion.mergeArr(ligne[k], champs[k], avant[k])])) } : champs; },
   async _modifier(it) {
     const l = it.avant ? await FP.db.ligne(it.table, { [it.table === 'conducteurs' ? 'key' : 'id']: it.id }) : {};
+    if (it.avant && !l.error && !this._encore(it)) return { parti: true };
     return l.error ? l : FP.db.update(it.table, it.id, this._listes(it.fields, it.avant, l.data));
   },
   // Lignes de réglages AUTRES que celle de la société de la page (la sienne passe par FP.settings) : seules celles de la
@@ -21566,6 +21625,7 @@ FP.persist = {
     if (it.avant) {
       const T = FP.projections.liste.find(p => p.FN_REMPLACER === it.fn);
       args[T.ARG_LISTE] = T.fusionner3(await T.relire(FP.supabase, args), it.avant, args[T.ARG_LISTE]);
+      if (!this._encore(it)) return { parti: true };
     }
     return FP.supabase.rpc(it.fn, args);
   },
@@ -21592,13 +21652,31 @@ FP.persist = {
     FP._syncDataCacheSoon(table);
     return this._write({ op: 'delete', table, id });
   },
+  // Liste « remplace tout » : la saisie `x` a été REFUSÉE (pas en base) et `suivante`, faite à partir d'elle, la contient déjà. `suivante` repart de ce
+  // qu'il y avait avant `x` — sinon la fusion chercherait en base une valeur qui n'y est jamais entrée. Faite ailleurs, sans elle : on n'y touche pas.
+  _absorber(x, suivante) {
+    const T = FP.projections.liste.find(p => p.FN_REMPLACER === x.fn), a = suivante.avant, voulu = x.args[T.ARG_LISTE], tri = l => JSON.stringify(l.map(e => JSON.stringify(e)).sort());
+    if (tri(T.fusionner3(a, x.avant, voulu)) !== tri(T.fusionner3(a, a, a))) return false;
+    suivante.avant = T.fusionner3(a, voulu, x.avant); return true;
+  },
+  // Refus définitif d'une telle saisie alors que la suivante attend déjà : la suivante la reprend.
+  _reprise(it) {
+    if (it.op !== 'rpc' || !it.remplace || !it.avant) return false;
+    // La première des suivantes qui CONNAÎT cette saisie : celles d'un autre onglet qui ne l'avait pas encore reçue sont passées.
+    const T = FP.projections.liste.find(p => p.FN_REMPLACER === it.fn), voulu = it.args[T.ARG_LISTE], tri = l => JSON.stringify(T.fusionner3(l, l, l).map(e => JSON.stringify(e)).sort());
+    const connait = l => tri(T.fusionner3(l, it.avant, voulu)) === tri(l);
+    const n = this._loadQ().find(x => x._uid !== it._uid && !x.failed && x.op === 'rpc' && x.fn === it.fn && x.remplace === it.remplace && x.avant && (x._n || 0) > (it._n || 0) && (connait(x.avant) || connait(x.args[T.ARG_LISTE])));
+    if (!n || !this._absorber(it, n)) return false;
+    it.failed = true; this._changer([n, it]); this._sortir([it]); return true;       // marquée refusée avant de sortir : l'autre onglet ne la prend pas pour confirmée
+  },
   // Fonction du serveur, avec la même garantie. `meta.remplace` : clé d'une écriture « remplace tout » (ex. tous les
-  // congés d'un conducteur) — la plus récente REMPLACE celle qui attend encore, et garde son point de départ (`avant`).
+  // congés d'un conducteur) — la plus récente REMPLACE celle qui attend encore. Avec un point de départ (`avant`), elle ne remplace qu'une
+  // écriture REFUSÉE (pas en base, c'est sûr) ; les autres sont peut-être déjà parties : chacune garde le sien et elles partent dans l'ordre.
   async rpc(fn, args, meta) {
     meta = meta || {};
     const item = { op: 'rpc', fn, args, table: meta.table || fn, remplace: meta.remplace || null, avant: meta.avant || null };
-    const vieux = meta.remplace ? this._loadQ().filter(x => x.op === 'rpc' && x.remplace === meta.remplace && !x.avant === !item.avant) : [];
-    if (vieux.length) { if (item.avant) item.avant = vieux[0].avant; this._sortir(vieux); }
+    const vieux = meta.remplace ? this._loadQ().filter(x => x.op === 'rpc' && x.remplace === meta.remplace && !x.avant === !item.avant && (!item.avant || x.failed)) : [];
+    if (vieux.length) this._sortir(item.avant ? vieux.reverse().filter(x => this._absorber(x, item)) : vieux);
     return this._write(item);
   },
   _flushing: false,
@@ -21609,7 +21687,7 @@ FP.persist = {
     if (!q.length) { if (FP._syncBadge) FP._syncBadge(); return; }
     this._flushing = true;
     try {
-      if (force || q.some(it => !it._uid)) { q.forEach(it => { it._uid = it._uid || this._uid(); if (force) it.failed = false; }); this._saveQ(q); }
+      if (force) { const refusees = q.filter(it => it.failed); refusees.forEach(it => { it.failed = false; }); if (refusees.length) this._changer(refusees); }
       const reglage = it => FP.settings._enAttente(it, FP.activeSociete()), reste = q.filter(it => !it.failed);
       if (reste.some(reglage)) await FP.settings._envoyer();
       for (const l of new Set(reste.filter(it => !reglage(it)).map(it => this._ligne(it)))) await Promise.race([this._pomper(l), new Promise(r => setTimeout(r, 20000))]);
@@ -21621,7 +21699,11 @@ FP.persist = {
 // Ancienne file unique, d'avant le rangement par société (PXP était alors la seule).
 try {
   const l = FP.activeSociete() === 'PXP' ? JSON.parse(localStorage.getItem('fp_pending_writes') || '[]') : [];
-  if (l.length) { FP.persist._saveQ(l.concat(FP.persist._loadQ())); localStorage.removeItem('fp_pending_writes'); }
+  if (l.length) { l.filter(Boolean).forEach((it, i) => FP.persist._poser({ ...it, _uid: it._uid || 'w0' + i, _n: (it.ts || 0) * 1000 + i })); localStorage.removeItem('fp_pending_writes'); }
+  // Marques de sortie de l'ancien rangement : plus utiles quand il est vide.
+  const k = FP.persist._qkey(); if (FP.activeSociete() && localStorage.getItem(k) === null) Object.keys(localStorage).filter(c => c.startsWith(k + ':sortie:')).forEach(c => {
+    const la = k + '::' + c.slice((k + ':sortie:').length); if (localStorage.getItem(la) !== null) localStorage.removeItem(la); else localStorage.removeItem(c);   // la marque part une fois la case partie
+  });
 } catch (e) {}
 
 // --- Indicateur de synchro (pastille en bas à droite) ---

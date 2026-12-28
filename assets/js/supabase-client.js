@@ -38,12 +38,17 @@
 
   // Saisies confirmées par la base, d'ici (FP.persist._noter) ou d'un autre onglet (sorties de la file commune) : une lecture commencée avant elles
   // ne les contient pas encore, il faut les remettre dessus (FP.persist.aRejouer).
+  /*<saisies-confirmees>*/
   FP._faites = [];
   window.addEventListener('storage', (e) => {
-    if (!SOC || e.key !== 'fp_pending_writes_' + SOC.toLowerCase()) return;
-    const lire = (v) => { try { return (JSON.parse(v || '[]') || []).filter(Boolean); } catch (x) { return []; } }, reste = new Set(lire(e.newValue).map((it) => it._uid)), le = Date.now();
+    const file = 'fp_pending_writes_' + String(SOC || '').toLowerCase(), k = e.key || '';
+    if (SOC && FP.persist && k.startsWith(file + '::')) FP.persist._ailleurs(k, e.newValue);
+    if (!SOC || !e.oldValue || (k !== file && !(k.startsWith(file + '::') && e.newValue === null))) return;   // une case par saisie ; `file` seule = rangement d'avant
+    const lire = (v) => { try { return [].concat(JSON.parse(v || '[]') || []).filter(Boolean); } catch (x) { return []; } }, reste = new Set(lire(e.newValue).map((it) => it._uid)), le = Date.now();
+    if (k === file && FP.persist) lire(e.oldValue).forEach((it) => { if (it._uid && !reste.has(it._uid)) FP.persist._ailleurs(file + '::' + it._uid, null); });
     FP._faites = FP._faites.slice(-5000).concat(lire(e.oldValue).filter((it) => !it.failed && !reste.has(it._uid)).map((it) => ({ ...it, _le: le })));
   });
+  /*</saisies-confirmees>*/
 
   // Efface tout ce que ce navigateur garde des données du compte (déconnexion, changement de compte). Source unique :
   // window.__fpPurger (pp-depart), qui le fait aussi AVANT tout affichage quand un autre compte ouvre une page.
