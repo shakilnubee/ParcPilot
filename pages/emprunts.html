@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261228a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261228a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261228b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261228a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261228b">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -481,9 +481,9 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261228a"></script>
-<script src="../assets/js/supabase-client.js?v=20261228a"></script>
-<script src="../assets/js/app.min.js?v=20261228a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261228b"></script>
+<script src="../assets/js/supabase-client.js?v=20261228b"></script>
+<script src="../assets/js/app.min.js?v=20261228b"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -1266,20 +1266,23 @@
       { key: 'id',           label: 'ID' },
       { key: 'vehicule',     label: 'Véhicule (immat)' },
       { key: 'emprunteur',   label: 'Emprunteur' },
-      { key: 'dateEmprunt',  label: "Date d'emprunt" },
+      { key: 'dateEmprunt',  label: "Date d'emprunt", date: true },
       { key: 'heureEmprunt', label: "Heure d'emprunt" },
-      { key: 'dateRetour',   label: 'Date de retour' },
+      { key: 'dateRetour',   label: 'Date de retour', date: true },
       { key: 'heureRetour',  label: 'Heure de retour' },
       { key: 'renduPar',     label: 'Rendu par' },
     ],
     getRows: () => filteredEmprunts(),   // ⚠️ exporter la LISTE FILTRÉE (recherche + statut + période), pas tout le cache
     onImport: (records) => {
-      let added = 0, updated = 0;
+      let added = 0, updated = 0; const ko = FP.csv.datesNonLues(records), sansDebut = new Set(ko.filter(d => d.colonne === "Date d'emprunt").map(d => d.ligne));
       records.forEach(({ __line, ...rec }) => {
-        const deja = rec.id && cache.find(x => x.id === rec.id);
+        if (sansDebut.has(__line)) return;            // date d'emprunt illisible : ligne laissée de côté et signalée
+        // Sans identifiant : même véhicule, même emprunteur, même date et heure = déjà enregistré → on complète ses cases vides, jamais un double.
+        const memeHeure = (x) => !x.heureEmprunt || !rec.heureEmprunt || String(x.heureEmprunt).slice(0, 5) === String(rec.heureEmprunt).slice(0, 5).padStart(5, '0');
+        const deja = rec.id ? cache.find(x => x.id === rec.id) : FP.dupe.find('emprunts', rec, cache.filter(memeHeure));
         if (deja) {
           // Mise à jour NON destructive : une case VIDE ne doit pas écraser une valeur existante.
-          const champs = Object.fromEntries(Object.entries(rec).filter(([k, v]) => k !== 'id' && v !== '' && v != null));
+          const champs = Object.fromEntries(Object.entries(rec).filter(([k, v]) => k !== 'id' && v !== '' && v != null && (rec.id || !deja[k])));
           if (!Object.keys(champs).length) return;
           Object.assign(deja, champs); updated++;
           FP.persist.update('emprunts', deja.id, champs);
@@ -1293,6 +1296,7 @@
       });
       lsSet(); sortCache(); render();
       FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour.`);
+      if (ko.length) FP.notifyError(ko.length + ' date(s) non reconnue(s) :\n' + ko.slice(0, 10).map(d => '• ligne ' + d.ligne + ', ' + d.colonne + ' : ' + d.valeur).join('\n') + (ko.length > 10 ? '\n…' : '') + (sansDebut.size ? '\n\nSans date d\'emprunt, la ligne n\'est pas importée.' : '') + '\n\nÉcris-les JJ/MM/AAAA, puis réimporte : rien ne sera créé en double.');
     },
   });
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261228a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <title>Avis de contravention — Parc Pilot</title>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <style>
@@ -23,11 +23,12 @@
 // ouverture (jamais périmé). Le PDF est AFFICHÉ dans la page (cadre plein écran) : l'adresse
 // reste ".../avis.html?<n° d'avis>", le lien technique Supabase n'apparaît pas. Seul le
 // sous-dossier "avis/" est lisible par le rôle anon (voir SQL) ; le reste du stockage reste privé.
-(function () {
-  function fail(msg) {
+// Lancé une fois la page construite : ce script est dans l'en-tête, avant que <body> existe. Sinon un lien invalide laissait « Ouverture… » pour toujours.
+document.addEventListener('DOMContentLoaded', function () {
+  function fail(reseau) {
     document.body.innerHTML = '<div class="center"><div class="box">'
       + '<p style="font-weight:700">Impossible d\'ouvrir l\'avis</p>'
-      + '<p style="color:#64748b;font-size:.9rem">' + (msg || 'Lien invalide ou expiré. Contacte l\'expéditeur.') + '</p></div></div>';
+      + '<p style="color:#64748b;font-size:.9rem">' + (reseau ? 'Connexion impossible. Vérifie ta connexion et réessaie.' : 'Lien invalide ou expiré. Contacte l\'expéditeur.') + '</p></div></div>';
   }
   try {
     var q = new URLSearchParams(location.search);
@@ -40,9 +41,10 @@
 
     var SUPA = 'https://tzjuptlzoywjeigmyfuj.supabase.co';
     var KEY = 'sb_publishable_KC3TZ1zda-ja-0wkyjHUlg_aKohD6tq';
+    if (!window.supabase) { fail(true); return; }      // script pas arrivé : le lien n'y est pour rien
     var client = supabase.createClient(SUPA, KEY);
     client.storage.from('scans').createSignedUrl(d + '/' + f, 3600).then(function (res) {
-      if (!res || !res.data || !res.data.signedUrl) { fail(res && res.error && res.error.message); return; }
+      if (!res || !res.data || !res.data.signedUrl) { var e = res && res.error; fail(!!e && !(e.status || e.statusCode)); return; }   // sans code de réponse : la demande n'a pas abouti
       var url = res.data.signedUrl;
       if (num) document.title = 'Avis de contravention n° ' + num;
       // Affiche le PDF dans la page (l'URL Supabase reste interne au cadre, pas dans la barre d'adresse).
@@ -60,9 +62,9 @@
           setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
         }).catch(function () { window.open(url, '_blank', 'noopener'); });
       });
-    }).catch(function (e) { fail(e && e.message); });
-  } catch (e) { fail(e && e.message); }
-})();
+    }).catch(function () { fail(true); });
+  } catch (e) { fail(); }
+});
 </script>
 </head>
 <body>

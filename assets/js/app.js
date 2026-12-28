@@ -25089,6 +25089,13 @@ FP.dupe = {
   _num(v){ if (v == null || v === '') return null; const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isNaN(n) ? null : n; },
   _amtEq(a, b){ const x = this._num(a), y = this._num(b); return x != null && y != null && Math.abs(x - y) <= 0.02; },
   _same(a, b){ return a && b && a === b; },
+  // Deux numéros de facture lisibles ET différents = deux factures (péages du même jour, loyers identiques). Le même numéro lu avec ou sans
+  // son préfixe de lettres ou de zéros reste le même (« FA-0042 », « 0042 », « 42 »).
+  numerosDifferents(a, b){
+    let x = this._n(a), y = this._n(b); if (!/[1-9]/.test(x) || !/[1-9]/.test(y) || x === y) return false;
+    if (x.length < y.length) [x, y] = [y, x];
+    return !(x.endsWith(y) && /^[a-z]*0*$/.test(x.slice(0, x.length - y.length)));
+  },
   find(table, rec, list){
     if (!rec) return null;
     list = list || [];
@@ -25106,6 +25113,10 @@ FP.dupe = {
             if (ttc != null && f.montantTTC != null) return this._amtEq(f.montantTTC, ttc);
             return true;
           }
+          // Repli fournisseur + TTC + date : seulement si un des deux numéros manque. Deux plaques différentes = deux factures aussi.
+          if (this.numerosDifferents(rec.numeroFacture, f.numeroFacture)) return false;
+          const im = n(rec.vehiculeImmat), fIm = n(f.vehiculeImmat);
+          if (im && fIm && im !== fIm) return false;
           return ttc != null && date && four && this._amtEq(f.montantTTC, ttc) && this._same(f.date, date) && n(f.fournisseur) === four;
         }) || null;
       }
@@ -26531,6 +26542,27 @@ FP.csv = {
   },
   // Helpers de conversion pour les colonnes numériques
   numFormat: (v) => (v === null || v === undefined || v === '') ? '' : String(v).replace('.', ','),
+  // Date d'un fichier importé → 'AAAA-MM-JJ', '' si la case est vide, null si elle n'est pas reconnue (à signaler, jamais écrite). Accepte
+  // JJ/MM/AAAA (aussi - ou .), « 15 mars 2026 », AAAA-MM-JJ, avec ou sans heure, et le numéro de série d'Excel (46096). Toujours jour puis
+  // mois. `passe` : date forcément passée (naissance, 1re mise en circulation), pour une année sur 2 chiffres.
+  dateParse: (v, passe) => {
+    const s = (v == null ? '' : String(v)).trim(); if (!s || /^[—–-]+$/.test(s)) return '';
+    const iso = (a, m, j) => {
+      a = +a; const an = new Date().getFullYear(); if (a < 100) { a += 2000; if (a > (passe ? an : an + 30)) a -= 100; }
+      const d = new Date(Date.UTC(a, m - 1, +j)); return a >= 1900 && a <= 2100 && d.getUTCMonth() === m - 1 && d.getUTCDate() === +j ? d.toISOString().slice(0, 10) : null;
+    };
+    let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/); if (m) return iso(m[1], +m[2], m[3]);
+    m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?: .*)?$/); if (m) return iso(m[3], +m[2], m[1]);
+    m = FP.norm(s).match(/^(?:[a-z]+\.? )?(\d{1,2})(?:er)? ([a-z]+)\.? (\d{4})$/);
+    if (m && m[2].length > 2) {
+      const mois = 'janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre'.split(' '), t = mois.filter(x => x.startsWith(m[2]));
+      return t.length === 1 ? iso(m[3], mois.indexOf(t[0]) + 1, m[1]) : null;
+    }
+    if (/^\d{5}(?:[.,]\d+)?$/.test(s) && +s.slice(0, 5) >= 10000) return new Date(Date.UTC(1899, 11, 30 + +s.slice(0, 5))).toISOString().slice(0, 10);
+    return null;
+  },
+  // Dates non reconnues d'un import (posées par FP.injectDataIO), prêtes pour le bilan. Le reste de la ligne, lui, est importé.
+  datesNonLues: (records) => (records || []).flatMap(r => (r && r.__dates) || []).map(d => ({ ...d, motif: 'Date non reconnue, non importée', action: 'Écris-la JJ/MM/AAAA (ex. 15/03/2026), puis réimporte.', statut: 'aCorriger' })),
   numParse: (v) => {
     const s = (v || '').toString().replace(/[^\d,.\-]/g, '').replace(',', '.');
     return s === '' ? null : parseFloat(s);
@@ -28092,6 +28124,7 @@ FP.bilanImport = {
       + stat('à corriger', bilan.aCorriger || 0, '#dc2626', 'aCorriger')
       + '</div>'
       + (ecart != null ? '<div style="font-size:13px;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:' + (ecart === 0 ? '#f0fdf4' : '#fffbeb') + ';border:1px solid ' + (ecart === 0 ? '#bbf7d0' : '#fde68a') + '"><b>' + E(bilan.attendu) + '</b> attendu(s), <b>' + E(bilan.present) + '</b> présent(s) dans la société' + (ecart === 0 ? ' — <span style="color:#16a34a;font-weight:700">tout concorde ✓</span>' : ' — <span style="color:#b45309;font-weight:700">écart de ' + Math.abs(ecart) + '</span>') + '</div>' : '')
+      + (bilan.datesNonLues ? '<div style="font-size:13px;color:#92400e;margin-bottom:10px"><b>' + bilan.datesNonLues + ' date(s) non reconnue(s)</b> : le reste de ces lignes a bien été importé.</div>' : '')
       + (bilan.remplaces ? '<div style="font-size:12px;color:#b45309;margin-bottom:10px">' + bilan.remplaces + ' valeur(s) existante(s) remplacée(s) après confirmation.</div>' : '')
       + '<div id="fp-bi-detail"></div>'
       + '</div>'
@@ -28109,7 +28142,7 @@ FP.bilanImport = {
     const renderDetail = () => {
       if (!aCorr.length) { detail.innerHTML = ''; return; }
       detail.innerHTML = '<div style="border:1px solid #fecaca;border-radius:10px;overflow:hidden;margin-top:4px">'
-        + '<div style="background:#fef2f2;padding:8px 12px;font-weight:700;color:#b91c1c;font-size:13px">' + aCorr.length + ' ligne(s) à corriger — corrige-les dans le fichier puis réimporte (les fiches déjà enregistrées ne seront pas recréées)</div>'
+        + '<div style="background:#fef2f2;padding:8px 12px;font-weight:700;color:#b91c1c;font-size:13px">À corriger dans le fichier, puis réimporte (les fiches déjà enregistrées ne seront pas recréées)</div>'
         + '<div style="max-height:220px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'
         + ['Ligne', 'Colonne', 'Valeur', 'Motif', 'Action'].map(h => '<th style="text-align:left;padding:6px 10px;background:#fff;border-bottom:1px solid #fee2e2;white-space:nowrap">' + h + '</th>').join('')
         + '</tr></thead><tbody>'
@@ -28262,6 +28295,12 @@ FP.injectDataIO = function (cfg) {
       cells.forEach((cell, i) => {
         const col = map[i]; if (!col) return;
         let val = (cell == null ? '' : String(cell)).trim();
+        // Colonne de DATE ({ date: true } ou { date: 'passe' }) : illisible → signalée, et la case est ignorée.
+        if (col.date) {
+          const d = FP.csv.dateParse(val, col.date === 'passe');
+          if (d === null) { if (!rec.__dates) Object.defineProperty(rec, '__dates', { value: [] }); rec.__dates.push({ ligne: r + 1, colonne: col.label, valeur: val }); rec[col.key] = ''; return; }
+          val = d;
+        }
         if (col.parse) { try { val = col.parse(val); } catch (e) {} }
         rec[col.key] = val;
       });
@@ -28328,16 +28367,19 @@ FP.injectDataIO = function (cfg) {
     if (!nRec) {
       prev.innerHTML = '<div style="color:#94A3B8;font-size:13px;padding:10px 0">Colle tes cellules ci-dessus (avec la ligne d\'en-têtes) pour voir l\'aperçu.</div>';
     } else {
-      const sample = parsed.records.slice(0, 4);
+      const sample = parsed.records.slice(0, 4), ko = FP.csv.datesNonLues(parsed.records);
       const rowsHtml = sample.map(r => '<tr>' + parsed.mapped.map(lbl => {
         const col = cols.find(c => c.label === lbl);
         let v = col ? r[col.key] : '';
         if (Array.isArray(v)) v = v.join(', ');
+        if (col && col.date && v) v = FP.dateNum(v);
         return '<td style="padding:3px 8px;border-bottom:1px solid #EEF2F7;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis">' + esc(v == null ? '' : v) + '</td>';
       }).join('') + '</tr>').join('');
       prev.innerHTML =
         '<div style="font-size:13px;color:#334155;margin-bottom:6px"><b>' + nRec + '</b> ligne(s) · <b>' + nMap + '</b> colonne(s) reconnue(s)'
         + (parsed.ignored.length ? ' · <span style="color:#B45309">ignorée(s) : ' + esc(parsed.ignored.join(', ')) + '</span>' : '') + '</div>'
+        + (ko.length ? '<div id="fp-io-dates" style="font-size:12.5px;line-height:1.5;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:8px 10px;margin-bottom:8px"><b>' + ko.length + ' date(s) non reconnue(s)</b>, qui ne seront pas importées (le reste de la ligne, si) : '
+            + ko.slice(0, 5).map(d => 'ligne ' + d.ligne + ', ' + esc(d.colonne) + ' « ' + esc(d.valeur) + ' »').join(' ; ') + (ko.length > 5 ? ' ; …' : '') + '. Format attendu : JJ/MM/AAAA.</div>' : '')
         + (nMap ? '<div style="overflow:auto;border:1px solid #E2E8F0;border-radius:8px"><table style="font-size:12px;border-collapse:collapse;min-width:100%"><thead><tr>'
           + parsed.mapped.map(l => '<th style="text-align:left;padding:4px 8px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;white-space:nowrap">' + esc(l) + '</th>').join('')
           + '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
