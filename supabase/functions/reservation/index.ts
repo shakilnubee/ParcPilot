@@ -15,6 +15,7 @@
 //  Déploiement : automatique (GitHub Action au push sur main). Table reservations requise (migration).
 // ============================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { expediteurPlateforme, expediteurSociete } from "../_shared/societe.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -164,7 +165,7 @@ function vapidReady(): boolean {
 async function sendPush(db: ReturnType<typeof createClient>, societe: string, payload: { title: string; body: string; url?: string; tag?: string }) {
   try {
     if (!vapidReady()) return;
-    const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", societe || "PXP");
+    const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", societe);
     if (!Array.isArray(data) || !data.length) return;
     const body = JSON.stringify({ title: payload.title || "Parc Pilot", body: payload.body || "", url: payload.url || "./pages/emprunts.html", tag: payload.tag, icon: "./assets/icons/icon-192.png" });
     await Promise.all((data as Array<Record<string, string>>).map(async (s) => {
@@ -174,20 +175,14 @@ async function sendPush(db: ReturnType<typeof createClient>, societe: string, pa
   } catch { /* best-effort */ }
 }
 async function societeConfig(db: ReturnType<typeof createClient>, societe: string, data: Record<string, unknown>): Promise<{ from: string; replyTo: string; to: string[]; nomSoc: string }> {
-  let envFrom = Deno.env.get("EMAIL_FROM") || "";
-  if (!envFrom || /resend\.dev/i.test(envFrom)) envFrom = "Parc Pilot <noreply@projectxparis.fr>";
+  const envFrom = expediteurPlateforme(Deno.env.get("EMAIL_FROM"));
   const p = (data.profil && typeof data.profil === "object") ? data.profil as Record<string, unknown> : {};
   const exp = String(p.mailExpediteur || "").trim();
   const copie = String(p.mailCopie || "").trim();
   const to = Array.from(new Set([exp, copie].filter(Boolean)));
   let nomSoc = String((data.societe && (data.societe as Record<string, unknown>).nom) || "").replace(/[<>"]/g, "").trim();
   if (/^parc\s*pilot$/i.test(nomSoc)) nomSoc = "";
-  if (exp) {
-    const dom = String(p.mailDomaineEnvoi || "").trim().replace(/^@/, "");
-    const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-    return { from: nomSoc ? `${nomSoc} <${fromAddr}>` : fromAddr, replyTo: exp, to, nomSoc };
-  }
-  return { from: envFrom, replyTo: "", to, nomSoc };
+  return { ...expediteurSociete(p, nomSoc, envFrom), to, nomSoc };
 }
 async function sendEmail(key: string, from: string, to: string[], subject: string, html: string, text: string, replyTo?: string) {
   if (!key || !to.length) return;

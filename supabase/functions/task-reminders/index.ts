@@ -40,6 +40,7 @@
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 // ============================================================================
 
+import { expediteurPlateforme, expediteurSociete } from "../_shared/societe.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -254,32 +255,22 @@ Deno.serve(async (req) => {
 
   // Expéditeur e-mail (mirror km-relance / send-email) pour le rappel « la veille ».
   const RESEND_KEY = (Deno.env.get("RESEND_API_KEY") || "").trim();
-  let envFrom = (Deno.env.get("EMAIL_FROM") || "").trim();
-  if (!envFrom || /resend\.dev/i.test(envFrom)) envFrom = "Parc Pilot <noreply@projectxparis.fr>";
+  const envFrom = expediteurPlateforme(Deno.env.get("EMAIL_FROM"));
   const sendMail = async (profil: any, societeNom: string, to: string[], subject: string, html: string, text: string): Promise<boolean> => {
     if (dryRun) return true;
     if (!RESEND_KEY || !to.length) return false;
-    let from = envFrom, replyTo = "";
-    const exp = String((profil && profil.mailExpediteur) || "").trim();
-    if (exp) {
-      const dom = String((profil && profil.mailDomaineEnvoi) || "").trim().replace(/^@/, "");
-      const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-      let nom = String(societeNom || "").replace(/[<>"]/g, "").trim();
-      if (/^parc\s*pilot$/i.test(nom)) nom = "";
-      from = nom ? `${nom} <${fromAddr}>` : fromAddr; replyTo = exp;
-    }
+    const { from, replyTo } = expediteurSociete(profil, societeNom, envFrom);
     const payload: Record<string, unknown> = { from, to, subject, html, text };
     if (replyTo) payload.reply_to = replyTo;
     try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) }); return r.ok; }
     catch { return false; }
   };
 
-  // Regroupe les tâches PAR SOCIÉTÉ (la ligne historique `global` = PXP, comme côté client), en
-  // dédoublonnant par id — évite un double comptage si PXP a par erreur des tâches dans `global` ET `PXP`.
+  // Regroupe les tâches PAR SOCIÉTÉ. La ligne `global` (anciens réglages, gelée) n'est à personne : ses tâches, supprimées depuis, faisaient encore des rappels.
   const bySoc: Record<string, { tasks: Map<string, any>; notif: any; profil: any; societeNom: string; rappels: any[]; faits: any }> = {};
   for (const row of (settingsRows as any[])) {
-    if (!row || !row.id) continue;
-    const soc = row.id === "global" ? "PXP" : String(row.id);
+    if (!row || !row.id || row.id === "global") continue;
+    const soc = String(row.id);
     if (onlySoc && soc !== onlySoc) continue;
     const data = (row.data && typeof row.data === "object") ? row.data : {};
     const taches = Array.isArray(data.taches) ? data.taches : [];

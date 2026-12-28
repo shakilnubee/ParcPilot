@@ -13,6 +13,7 @@
 //  Déploiement : automatique (GitHub Action au push sur main).
 // ============================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { expediteurPlateforme, expediteurSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -59,7 +60,7 @@ function vapidReady(): boolean {
 async function sendPush(db: ReturnType<typeof createClient>, societe: string, payload: { title: string; body: string; url?: string; tag?: string }) {
   try {
     if (!vapidReady()) return;
-    const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", societe || "PXP");
+    const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", societe);
     if (!Array.isArray(data) || !data.length) return;
     const body = JSON.stringify({ title: payload.title || "Parc Pilot", body: payload.body || "", url: payload.url || "./pages/contrats.html?ctab=archive", tag: payload.tag, icon: "./assets/icons/icon-192.png" });
     await Promise.all((data as Array<Record<string, string>>).map(async (s) => {
@@ -71,13 +72,9 @@ async function sendPush(db: ReturnType<typeof createClient>, societe: string, pa
 
 // ─── E-mail de notification au(x) gestionnaire(s) (from calculé depuis la config société, comme send-email) ───
 async function societeConfig(db: ReturnType<typeof createClient>, societe: string): Promise<{ from: string; replyTo: string; to: string[]; nomSoc: string }> {
-  // ⚠️ Repli sur un domaine VÉRIFIÉ dans Resend (seul projectxparis.fr l'est aujourd'hui) : l'adresse de
-  // test onboarding@resend.dev ne peut écrire QU'au titulaire du compte → échec vers un destinataire tiers.
-  // N'affecte QUE le repli (une société avec mailExpediteur configuré garde son adresse scopée ci-dessous).
-  let envFrom = Deno.env.get("EMAIL_FROM") || "";
-  if (!envFrom || /resend\.dev/i.test(envFrom)) envFrom = "Parc Pilot <noreply@projectxparis.fr>";
+  const envFrom = expediteurPlateforme(Deno.env.get("EMAIL_FROM"));
   try {
-    const { data } = await db.from("app_settings").select("data").eq("id", String(societe || "PXP")).maybeSingle();
+    const { data } = await db.from("app_settings").select("data").eq("id", societe).maybeSingle();
     const d = (data && (data as { data?: Record<string, unknown> }).data) || {};
     const p = (d.profil && typeof d.profil === "object") ? d.profil as Record<string, unknown> : {};
     const exp = String(p.mailExpediteur || "").trim();
@@ -85,12 +82,7 @@ async function societeConfig(db: ReturnType<typeof createClient>, societe: strin
     const to = Array.from(new Set([exp, copie].filter(Boolean)));
     let nomSoc = String((d.societe && (d.societe as Record<string, unknown>).nom) || "").replace(/[<>"]/g, "").trim();
     if (/^parc\s*pilot$/i.test(nomSoc)) nomSoc = "";
-    if (exp) {
-      const dom = String(p.mailDomaineEnvoi || "").trim().replace(/^@/, "");
-      const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-      return { from: nomSoc ? `${nomSoc} <${fromAddr}>` : fromAddr, replyTo: exp, to, nomSoc };
-    }
-    return { from: envFrom, replyTo: "", to, nomSoc };
+    return { ...expediteurSociete(p, nomSoc, envFrom), to, nomSoc };
   } catch { return { from: envFrom, replyTo: "", to: [], nomSoc: "" }; }
 }
 async function notifyEmail(db: ReturnType<typeof createClient>, societe: string, row: Record<string, unknown>, ach: Record<string, string>, typeAcheteur: string) {
@@ -155,8 +147,9 @@ Deno.serve(async (req) => {
       if (!token) return json({ error: "Lien incomplet." }, 400);
       const row = await lienRow(db, token);
       if (!row) return json({ error: "Lien invalide ou expiré." }, 404);
+      if (!(row.societe = await societeDuLien(db, row))) return json({ error: REFUS_SOCIETE }, 409);
       let nomSoc = "";
-      try { const cfg = await societeConfig(db, String(row.societe || "PXP")); nomSoc = cfg.nomSoc; } catch { /* ignore */ }
+      try { const cfg = await societeConfig(db, String(row.societe)); nomSoc = cfg.nomSoc; } catch { /* ignore */ }
       return json({ ok: true, plaque: row.plaque || "", marque: row.marque || "", modele: row.modele || "", prix: row.prix || null, societe: nomSoc });
     }
 
@@ -170,6 +163,7 @@ Deno.serve(async (req) => {
       if (!token) return json({ error: "Lien incomplet." }, 400);
       const row = await lienRow(db, token);
       if (!row) return json({ error: "Lien invalide ou expiré." }, 404);
+      if (!(row.societe = await societeDuLien(db, row))) return json({ error: REFUS_SOCIETE }, 409);
 
       const ach = sanitizeAcheteur((body.acheteur && typeof body.acheteur === "object") ? body.acheteur as Record<string, unknown> : {});
       // Validation minimale : une identité est nécessaire.
@@ -187,7 +181,7 @@ Deno.serve(async (req) => {
         marque: row.marque || null,
         modele: row.modele || null,
         prix: row.prix != null ? row.prix : null,
-        societe: row.societe || "PXP",
+        societe: row.societe,
         type_acheteur: typeAcheteur,
         acheteur: ach,
         statut: "recu",
@@ -199,13 +193,13 @@ Deno.serve(async (req) => {
 
       const who = typeAcheteur === "societe" ? (ach.raisonSociale || [ach.repPrenom, ach.repNom].filter(Boolean).join(" ") || "une société") : ([ach.prenom, ach.nom].filter(Boolean).join(" ") || "un particulier");
       // Notifie le(s) gestionnaire(s) : push + e-mail (best-effort, non bloquant pour l'acheteur).
-      await sendPush(db, String(row.societe || "PXP"), {
+      await sendPush(db, String(row.societe), {
         title: "🧾 Nouvelle demande d'achat",
         body: (row.plaque || "Véhicule") + " — " + who + " a rempli le formulaire acheteur.",
         url: "./pages/contrats.html?ctab=archive",
         tag: "offre-" + rec.id,
       });
-      try { await notifyEmail(db, String(row.societe || "PXP"), row, ach, typeAcheteur); } catch { /* best-effort */ }
+      try { await notifyEmail(db, String(row.societe), row, ach, typeAcheteur); } catch { /* best-effort */ }
 
       return json({ ok: true });
     }

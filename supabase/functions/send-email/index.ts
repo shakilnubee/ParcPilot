@@ -11,14 +11,14 @@
 //         EMAIL_FROM     = Parc Pilot <envoi@parc-pilot.fr>   ← « Solution 2 » (domaine plateforme)
 //       ⚠️ « Solution 2 » : une société SANS domaine d'envoi dédié vérifié envoie désormais AU NOM
 //       de sa société depuis le domaine PLATEFORME (adresse déduite de EMAIL_FROM), avec reply-to =
-//       son adresse de contact. Il faut donc VÉRIFIER parc-pilot.fr dans Resend (DNS GoDaddy) puis
-//       régler EMAIL_FROM ci-dessus. Tant que ce n'est pas fait, le repli reste l'adresse PXP
-//       historique (projectxparis.fr, déjà vérifié) — aucun envoi cassé. Les adresses PXP et les
-//       sociétés AVEC leur propre domaine vérifié (option premium) sont inchangées.
+//       son adresse de contact. parc-pilot.fr est vérifié dans Resend : sans EMAIL_FROM, c'est
+//       envoi@parc-pilot.fr (_shared/societe.mjs), jamais l'adresse d'une société. Les sociétés AVEC
+//       leur propre domaine vérifié (option premium) sont inchangées.
 //
 //  Le site appelle cette fonction (utilisateur connecté requis) → elle envoie le mail.
 // ============================================================================
 
+import { expediteurPlateforme } from "../_shared/societe.mjs";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -63,13 +63,7 @@ Deno.serve(async (req) => {
   if (!key) {
     return json({ error: "RESEND_API_KEY absent — ajoute-le dans Supabase → Settings → Edge Functions → Secrets." }, 500);
   }
-  // ⚠️ Repli d'expéditeur sur un domaine VÉRIFIÉ dans Resend. Cible « Solution 2 » : EMAIL_FROM =
-  // « Parc Pilot <envoi@parc-pilot.fr> » (domaine plateforme vérifié, commun à toutes les sociétés).
-  // Tant que ce secret n'est pas mis à jour, on retombe sur l'adresse PXP historique (projectxparis.fr,
-  // déjà vérifié) — le code ci-dessous est compatible avec les deux (il déduit l'adresse plateforme de
-  // EMAIL_FROM). L'adresse de test onboarding@resend.dev ne peut écrire QU'au titulaire du compte Resend.
-  let envFrom = Deno.env.get("EMAIL_FROM") || "";
-  if (!envFrom || /resend\.dev/i.test(envFrom)) envFrom = "Parc Pilot <noreply@projectxparis.fr>";
+  const envFrom = expediteurPlateforme(Deno.env.get("EMAIL_FROM"));
   // Adresse d'envoi PLATEFORME (partie e-mail seule) déduite de EMAIL_FROM : « Nom <a@b> » → « a@b ».
   // Sert au repli « Solution 2 » : envoyer AU NOM d'une société depuis ce domaine vérifié + reply-to client.
   const _pfMatch = envFrom.match(/<([^>]+)>/);

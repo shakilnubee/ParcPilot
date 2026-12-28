@@ -212,7 +212,7 @@ async function sendPush(
 ) {
   try {
     if (!vapidReady()) return;
-    const soc = societe || "PXP";
+    const soc = societe; if (!soc) return;
     const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", soc);
     if (!Array.isArray(data) || !data.length) return;
     const body = JSON.stringify({
@@ -361,7 +361,7 @@ Deno.serve(async (req) => {
           admin.from("amendes").select("numero_avis").eq("societe", soc),
           admin.from("conducteurs").select("email").eq("societe", soc),
           admin.from("factures").select("id,vehicule_immat").eq("societe", soc).eq("type", "sinistre"),
-          admin.from("app_settings").select("id,data").in("id", [soc, "global"]),
+          admin.from("app_settings").select("id,data").eq("id", soc),
           admin.from("factures").select("numero_facture,file_id").eq("societe", soc),
         ]);
         // GARDE ANTI-DOUBLON (backfill surtout) : ne pas re-proposer une facture DÉJÀ ENREGISTRÉE **ET COMPLÈTE**
@@ -402,8 +402,7 @@ Deno.serve(async (req) => {
         //  on laisse passer (ne jamais casser une synchro à cause du garde-fou).
         let iaPlafond = 1000;
         try {
-          const cfgRow = (cfgRows || []).find((r: Record<string, unknown>) => r.id === soc)
-            || (cfgRows || []).find((r: Record<string, unknown>) => r.id === "global");
+          const cfgRow = (cfgRows || []).find((r: Record<string, unknown>) => r.id === soc);
           const d = (cfgRow && cfgRow.data && typeof cfgRow.data === "object") ? cfgRow.data as Record<string, unknown> : {};
           const v = (d.iaPlafondMensuel ?? d.iaPlafond) as unknown;
           if (v != null && Number.isFinite(Number(v))) iaPlafond = Math.max(0, Math.floor(Number(v)));

@@ -160,8 +160,7 @@ async function reserverQuotaIA(callerId: string, destSociete: string): Promise<{
         const v = d && (d.iaPlafondMensuel ?? d.iaPlafond);
         return (v != null && Number.isFinite(Number(v))) ? Math.max(0, Math.floor(Number(v))) : null;
       };
-      let p = await lire(societe);
-      if (p == null && societe === "PXP") p = await lire("global");
+      const p = await lire(societe);
       if (p != null) plafond = p;
     } catch (_) { /* défaut */ }
     if (!plafond || plafond <= 0) return { autorise: true };   // 0 = illimité
