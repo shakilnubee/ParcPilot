@@ -14,7 +14,7 @@ globalThis.window = {
       const k = String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       return ({ ZZ124PJ: { id: 'v1', immat: 'ZZ-124-PJ' }, ZM862PY: { id: 'v2', immat: 'ZM-862-PY' } })[k] || null;
     },
-    prestatairesActifs: () => [{ id: 'total', nom: 'TotalEnergies' }, { id: 'ulys', nom: 'Ulys' }, { id: 'p_dkv', nom: 'DKV' }],
+    prestatairesImportables: () => [{ id: 'total', nom: 'TotalEnergies' }, { id: 'ulys', nom: 'Ulys' }, { id: 'p_dkv', nom: 'DKV' }],
   },
 };
 globalThis.FP = globalThis.window.FP; // en navigateur, FP est un global (= window.FP)

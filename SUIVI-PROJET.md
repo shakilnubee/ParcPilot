@@ -54,6 +54,17 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
+### 28/12/2026 — Prestataires carburant et péage : propres à chaque société 🟡 (PR ouverte, attend l'accord de Shakil)
+- **Avant** : TotalEnergies, Ulys et Sanef étaient affichés chez toutes les sociétés, même neuves.
+- **Maintenant** : un catalogue commun (TotalEnergies, DKV, Ulys, Sanef, ou un autre nom), et chaque société n'affiche que ceux qu'elle a **activés** ou dont elle a **déjà des données**. Une société neuve n'en a aucun.
+- **Gestion** (administrateur) : Contrôle → Cartes & badges → Prestataires — ajouter, renommer, archiver (rien n'est effacé), réactiver, supprimer s'il est vide. Un gestionnaire voit la liste sans pouvoir la changer.
+- **PXP** : rien à régler, ses prestataires restent affichés grâce à ses données. Aucune migration, aucune donnée modifiée.
+- **Corrigé au passage** : un lien vers un prestataire non activé propose de l'activer ; une facture DKV importée avant l'activation a bien son onglet ; un ticket carburant sans fournisseur lu n'est plus attribué d'office à TotalEnergies.
+- **Relecture indépendante** : 14 défauts corrigés avec leurs tests, surtout après un renommage (relevé Ulys absent de son onglet, mails non reconnus, relevé sans numéro compté deux fois). Un passage Sanef n'est plus compté aussi chez Total.
+- **Deux postes en même temps** : quand le même élément d'une liste de réglages est modifié des deux côtés, la fusion se fait champ par champ (`FP._fusion.mergeArr`), au lieu de garder le dernier en entier.
+- **Assureurs, loueurs, garages** : vérifié, une société neuve n'en a aucun.
+- **Tests** : `tests/prestataires.spec.js`.
+
 ### 26/12/2026 — Société contaminée remise au propre, dernières valeurs de PXP sorties du code 🟢 (production, accord de Shakil)
 - **Société concernée** : réglages revenus à leur dernière version saine (22/12), 333 éléments copiés de PXP supprimés, 34 anciennes versions contaminées supprimées. Avant suppression, chaque élément actif a été comparé : tous étaient des copies exactes. PXP vérifiée identique avant et après.
 - **PXP** : 1 poids et 6 forfaits (date de début, prix du km en plus) recopiés du code vers ses réglages, uniquement dans des cases vides. Plus aucune donnée de véhicule n'est écrite dans le code du site, et `check-bugs` refuse désormais toute plaque, sans exception.

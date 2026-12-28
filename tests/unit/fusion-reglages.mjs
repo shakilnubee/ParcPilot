@@ -105,6 +105,15 @@ test('tableau à id : modifié sur un autre appareil, non touché ici → versio
   assert.equal(r.find(t => t.id === 'c2').nom, 'B (ici)');
 });
 
+test('tableau à id : même élément modifié des deux côtés → champ par champ, une valeur vidée ici reste vide', () => {
+  const base = [{ id: 'p', nom: 'DKV', statut: 'actif', note: 'x', opt: { a: 1, b: 1 }, per: { du: '2026-01-01' } }];
+  const serveur = [{ id: 'p', nom: 'Cartes Nord', alias: ['DKV'], statut: 'actif', note: 'x', opt: { a: 2, b: 1 }, per: { du: '2026-02-01' } }];
+  const ici = [{ id: 'p', nom: 'DKV', statut: 'desactive', opt: { a: 1, b: 3 }, per: null }];
+  assert.deepEqual(F.mergeArr(serveur, ici, base), [{ id: 'p', nom: 'Cartes Nord', alias: ['DKV'], statut: 'desactive', opt: { a: 2, b: 3 }, per: null }]);
+  assert.deepEqual(F.mergeArr([], ici, base), ici, 'supprimé ailleurs, modifié ici : gardé (inchangé)');
+  assert.deepEqual(F.mergeArr([{ id: 'p', nom: 'Autre' }], [{ id: 'p', nom: 'Ici' }], []), [{ id: 'p', nom: 'Ici' }], 'sans version de départ : comme avant');
+});
+
 test('tableau sans id : retiré ailleurs, non touché ici → reste retiré ; ajout ici conservé', () => {
   const r = F.mergeArr(['x'], ['x', 'y', 'z'], ['x', 'y']);
   assert.deepEqual(r.sort(), ['x', 'z']);

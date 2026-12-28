@@ -1909,7 +1909,7 @@ FP.releveKm = (function () {
 // Détection carburant / péages — UNE seule règle partagée (dashboard, factures, statistiques) :
 // par TYPE (carburant/peage/ulys) OU par FOURNISSEUR (Ulys, TotalEnergies). Avant, un carburant
 // sans type mais avec le bon fournisseur était compté à un endroit et pas à l'autre.
-FP.estUlys = (f) => { const n = s => String(s || '').toLowerCase(); return n(f && f.type) === 'ulys' || /\bulys\b/.test(n(f && f.fournisseur)); };
+FP.estUlys = (f) => { const n = s => String(s || '').toLowerCase(), src = n(f && f.source); if (/^presta-/.test(src)) return src === 'presta-ulys'; return n(f && f.type) === 'ulys' || /\bulys\b/.test(n(f && f.fournisseur)); };
 // ⚠️ PÉRIMÈTRE STRICT — « Total Fleet » = UNIQUEMENT le prestataire TotalEnergies (jamais DKV, Shell… ni Ulys).
 // Avant, « type carburant/peage → true » ET « source presta-* → true » ramassaient AUSSI les factures DKV
 // (source presta-p_dkv) → gonflaient Total Fleet de toutes les dépenses DKV et les comptaient dans 2 onglets.
@@ -1920,6 +1920,7 @@ FP.estTotalFleet = (f) => {
   if (FP.estUlys(f)) return false;
   const src = String((f && f.source) || '').toLowerCase();
   if (/^presta-/.test(src)) return src === 'presta-total';          // prestataire explicite → Total seul
+  if (src === 'sanef' || /^\s*sanef\s*$/i.test(String((f && f.fournisseur) || ''))) return false;   // passages Sanef : leur propre onglet
   try { const p = FP.prestataireParFournisseur && FP.prestataireParFournisseur(f && f.fournisseur); if (p) return p.id === 'total'; } catch (e) {} // fournisseur = un prestataire connu (DKV…) → pas Total
   const four = String((f && f.fournisseur) || '').toLowerCase();
   if (/total\s*energies|totalenergies/.test(four)) return true;     // TotalEnergies par fournisseur
@@ -6004,19 +6005,21 @@ FP.scanBusy = function (label, sub) {
 //   numKey / vehKey = réglages qui portent le numéro PAR CONDUCTEUR / PAR VÉHICULE ; sans numKey = rien à attribuer (Sanef).
 //   natif = lecteur et onglet intégrés ; cleNom = réglage qui garde le nom choisi par la société.
 FP.CATALOGUE_PRESTATAIRES = [
-  { id: 'total', natif: true, nom: 'TotalEnergies', onglet: 'Total Fleet', type: 'carburant', cleNom: 'prestataireCarte', numKey: 'condCarteTotal', vehKey: 'vehCarteCarb', detail: 'Carte carburant : relevés lus automatiquement, dépenses par conducteur.' },
-  { id: 'p_dkv', nom: 'DKV', type: 'carburant', detail: 'Carte carburant et recharge : factures lues automatiquement.' },
-  { id: 'ulys', natif: true, nom: 'Ulys', type: 'peage', cleNom: 'prestataireBadge', numKey: 'condBadgeUlys', vehKey: 'vehBadge', detail: 'Badges de péage : trajets et montants par badge et par conducteur.' },
+  { id: 'total', natif: true, nom: 'TotalEnergies', onglet: 'Total Fleet', synonymes: ['Total', 'Total Card'], type: 'carburant', cleNom: 'prestataireCarte', numKey: 'condCarteTotal', vehKey: 'vehCarteCarb', detail: 'Carte carburant : relevés lus automatiquement, dépenses par conducteur.' },
+  { id: 'p_dkv', nom: 'DKV', synonymes: ['DKV Euro Service'], type: 'carburant', detail: 'Carte carburant et recharge : factures lues automatiquement.' },
+  { id: 'ulys', natif: true, nom: 'Ulys', synonymes: ['Vinci Autoroutes'], type: 'peage', cleNom: 'prestataireBadge', numKey: 'condBadgeUlys', vehKey: 'vehBadge', detail: 'Badges de péage : trajets et montants par badge et par conducteur.' },
   { id: 'sanef', natif: true, nom: 'Sanef', type: 'peage', cleNom: 'prestataireSanef', detail: 'Péages sans barrière : un justificatif par passage, regroupés par mois.' },
 ];
 FP._normPresta = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 // Prestataires intégrés dont la société a DÉJÀ des données (numéros attribués, factures, véhicules équipés) : affichés sans
 // rien régler, rien n'est jamais caché en silence. Factures relues seulement quand leur nombre change.
 let _prestaVus = null;
+FP._prestaRelire = () => { _prestaVus = null; };   // la base relue peut corriger une facture sans changer leur nombre (appelé par supabase-client)
+try { document.addEventListener('fp:data-ready', FP._prestaRelire); } catch (e) {}
 FP._prestaUtilises = () => {
   const d = window.FP_DATA || {}, facs = d.factures || [], vehs = d.vehicules || [], cle = facs.length + '|' + vehs.length;
-  if (!_prestaVus || _prestaVus.cle !== cle) {
-    const r = { cle, total: false, ulys: false, p_dkv: false, sanef: vehs.some(v => v && v.sanef) };
+  if (!_prestaVus || _prestaVus.cle !== cle || _prestaVus.facs !== facs || _prestaVus.vehs !== vehs) {
+    const r = { cle, facs, vehs, total: false, ulys: false, p_dkv: false, sanef: vehs.some(v => v && v.sanef) };
     facs.forEach(f => {
       const src = String((f && f.source) || '').toLowerCase(), four = String((f && f.fournisseur) || '').toLowerCase();
       if (src === 'presta-total' || (!/^presta-/.test(src) && /total\s*energies/.test(four))) r.total = true;
@@ -6046,7 +6049,7 @@ FP.prestatairesTous = () => {
   const out = FP.CATALOGUE_PRESTATAIRES.filter(c => c.natif).map(c => {
     const nom = String(s[c.cleNom] || '').trim() || c.nom;
     return { id: c.id, nom, onglet: nom === c.nom ? (c.onglet || c.nom) : nom, alias: nom === c.nom ? [] : [c.nom], type: c.type, builtin: true,
-      statut: choix[c.id] ? statut(choix[c.id]) : (vus[c.id] ? 'actif' : 'desactive'), numKey: c.numKey, vehKey: c.vehKey };
+      statut: choix[c.id] ? statut(choix[c.id]) : (vus[c.id] ? 'actif' : 'desactive'), numKey: c.numKey, vehKey: c.vehKey, jamaisActive: !choix[c.id] && !vus[c.id] };
   });
   FP._prestaPerso(s, vus).forEach(x => {
     if (x && x.id && x.nom) out.push({ id: x.id, nom: String(x.nom), onglet: String(x.nom), alias: Array.isArray(x.alias) ? x.alias : [], type: (x.type === 'peage' ? 'peage' : 'carburant'),
@@ -6058,6 +6061,9 @@ FP.prestatairesTous = () => {
 // prestataire désactivé garde ses factures, ses dépenses et ses numéros : seul son affichage disparaît (réactivable).
 FP.prestataires = () => FP.prestatairesTous().filter(p => p.numKey);
 FP.prestatairesActifs = () => FP.prestataires().filter(p => p.statut !== 'desactive');
+// Ceux chez qui on peut importer un relevé reçu : les actifs + Total / Ulys jamais activés (leur premier relevé les affiche).
+// Un prestataire ARCHIVÉ exprès n'est pas proposé.
+FP.prestatairesImportables = () => FP.prestataires().filter(p => p.statut !== 'desactive' || p.jamaisActive);
 FP.prestataireById = (id) => FP.prestatairesTous().find(p => p.id === id) || null;
 FP._nomPresta = (id) => (FP.prestataireById(id) || {}).nom || '';
 FP.prestataireCarte = () => FP._nomPresta('total');
@@ -6096,11 +6102,11 @@ FP.factureDuPresta = (p, f) => {
 FP.addPrestataire = (nom, type, statut) => {
   nom = String(nom || '').trim(); const n = FP._normPresta(nom); if (!n) return null;
   const st = (statut === 'brouillon' || statut === 'desactive') ? statut : 'actif';
-  const cat = FP.CATALOGUE_PRESTATAIRES.find(c => [c.nom, c.onglet].some(x => x && FP._normPresta(x) === n));
-  const ex = (cat && FP.prestataireById(cat.id)) || FP.prestatairesTous().find(p => [p.nom].concat(p.alias || []).some(x => FP._normPresta(x) === n));
+  const cat = FP.CATALOGUE_PRESTATAIRES.find(c => [c.nom, c.onglet].concat(c.synonymes || []).some(x => x && FP._normPresta(x) === n));
+  const ex = FP.prestatairesTous().find(p => [p.nom].concat(p.alias || []).some(x => FP._normPresta(x) === n)) || (cat && FP.prestataireById(cat.id));
   if (ex) {
     const etait = ex.statut; if (etait === 'desactive' && st === 'actif') FP.setPrestataireStatut(ex.id, 'actif');
-    return Object.assign({}, FP.prestataireById(ex.id), { _reuse: etait !== 'desactive', _reactive: etait === 'desactive' });
+    return Object.assign({}, FP.prestataireById(ex.id), { _reuse: etait !== 'desactive', _reactive: etait === 'desactive' && !ex.jamaisActive });
   }
   const s = FP.settings.get(), list = Array.isArray(s.prestatairesPerso) ? s.prestatairesPerso.slice() : [];
   const base = 'p_' + n.slice(0, 14), pris = new Set(list.map(x => x && x.id)); let id = base, i = 1;
@@ -10643,6 +10649,15 @@ FP._fusion = (function () {
     });
     return out;
   };
+  // Élément modifié ici ET ailleurs : seuls les champs changés ici sont appliqués (une valeur vidée ici reste vide).
+  const mergeChamps = (r, o, b) => {
+    const out = { ...r };
+    new Set([...Object.keys(o), ...Object.keys(b)]).forEach(k => {
+      if (same(o[k], b[k])) return;
+      if (o[k] === undefined) delete out[k]; else out[k] = isPlain(o[k]) && isPlain(b[k]) && isPlain(r[k]) ? mergeChamps(r[k], o[k], b[k]) : o[k];
+    });
+    return out;
+  };
   // Tableau : avec id → fusion par id ; sans id → union par valeur. Seuls les éléments AJOUTÉS ou MODIFIÉS par ce
   // poste sont recopiés ; ses suppressions sont honorées ; un élément non touché ici suit le serveur.
   const mergeArr = (remoteV, objV, baseV) => {
@@ -10650,9 +10665,13 @@ FP._fusion = (function () {
     const hasIds = a => a.length > 0 && a.every(t => t && typeof t === 'object' && t.id != null);
     if (hasIds(oA) || hasIds(rA)) {
       const byId = new Map(); rA.forEach(t => { if (t && t.id != null) byId.set(t.id, t); });
-      const baseById = new Map(); bA.forEach(t => { if (t && t.id != null) baseById.set(t.id, JSON.stringify(t)); });
+      const baseById = new Map(); bA.forEach(t => { if (t && t.id != null) baseById.set(t.id, t); });
       const objIds = new Set(oA.map(t => t && t.id).filter(v => v != null));
-      oA.forEach(t => { if (t && t.id != null && baseById.get(t.id) !== JSON.stringify(t)) byId.set(t.id, t); });   // ajoutés / modifiés ici
+      oA.forEach(t => {                                                         // ajoutés / modifiés ici
+        if (!t || t.id == null) return; const b = baseById.get(t.id), r = byId.get(t.id);
+        if (b && same(b, t)) return;
+        byId.set(t.id, b && r && !same(b, r) ? mergeChamps(r, t, b) : t);        // modifié aussi ailleurs → champ par champ
+      });
       bA.forEach(t => { if (t && t.id != null && !objIds.has(t.id)) byId.delete(t.id); });                          // supprimés ici
       return Array.from(byId.values());
     }

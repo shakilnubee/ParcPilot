@@ -1465,12 +1465,13 @@
   A.prestataireDeFacture = function (it) {
     try {
       var presta = [];
-      try { presta = (window.FP && FP.prestatairesActifs) ? FP.prestatairesActifs() : []; } catch (e) {}
+      try { presta = (window.FP && FP.prestatairesImportables) ? FP.prestatairesImportables() : []; } catch (e) {}
       if (!presta.length) return null;
+      var noms = function (p) { return [p.nom].concat(p.alias || []).map(A._norm).filter(Boolean); };   // nom actuel + noms d'avant un renommage
       // Résout une marque/nom détecté → le prestataire CONFIGURÉ correspondant (id + nom).
       var pick = function (brand) {
         var bn = A._norm(brand); if (!bn) return null;
-        var hit = presta.filter(function (p) { var pn = A._norm(p && p.nom); return pn && (pn === bn || pn.indexOf(bn) !== -1 || bn.indexOf(pn) !== -1); })[0];
+        var hit = presta.filter(function (p) { return noms(p).some(function (pn) { return pn.indexOf(bn) !== -1 || bn.indexOf(pn) !== -1; }); })[0];
         if (!hit && /ulys|vinci|autoroute/.test(bn)) hit = presta.filter(function (p) { return p.id === 'ulys' || /ulys/.test(A._norm(p.nom)); })[0];
         if (!hit && /dkv|euroservice/.test(bn)) hit = presta.filter(function (p) { return p.id === 'p_dkv' || /dkv/.test(A._norm(p.nom)); })[0];
         if (!hit && /total/.test(bn)) hit = presta.filter(function (p) { return p.id === 'total' || /total/.test(A._norm(p.nom)); })[0];
@@ -1483,8 +1484,7 @@
         (it && it.objet) || '', (it && it.from_email) || ''].join('  ')).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
       // 1) un prestataire CONFIGURÉ dont le nom apparaît dans le mail/PDF (DKV, TotalEnergies, Ulys, perso…).
       for (var i = 0; i < presta.length; i++) {
-        var nm = A._norm(presta[i] && presta[i].nom);
-        if (nm && nm.length >= 3 && hay.indexOf(nm) !== -1) return { id: presta[i].id, nom: presta[i].nom };
+        if (noms(presta[i]).some(function (nm) { return nm.length >= 3 && hay.indexOf(nm) !== -1; })) return { id: presta[i].id, nom: presta[i].nom };
       }
       // 2) alias d'ÉMETTEUR → marque de destination (sociétés d'autoroute = Ulys ; variantes DKV / Total).
       var aliases = [
@@ -1505,7 +1505,7 @@
             cands.push(A._numFacNorm(base));
             base.split(/[^A-Za-z0-9]+/).forEach(function (t) { if (t && t.length >= 5) cands.push(A._numFacNorm(t)); });
           });
-          var prestaNoms = {}; presta.forEach(function (p) { prestaNoms[A._norm(p && p.nom)] = p; });
+          var prestaNoms = {}; presta.forEach(function (p) { noms(p).forEach(function (n) { prestaNoms[n] = p; }); });
           var hit = cands.length ? facs.filter(function (f) {
             var fnum = A._numFacNorm(f.numeroFacture != null ? f.numeroFacture : f.numero_facture);
             if (!fnum || fnum.length < 5) return false;

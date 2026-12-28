@@ -132,3 +132,48 @@ test('ticket carburant sans fournisseur lu : le fournisseur reste vide, même ch
   const f = await page.evaluate(async () => { const r = await FP2.save({ type_document: 'facture_carburant', champs: [] }, { date: '2026-11-07', montantHT: '51,03', montantTVA: '10,21', montantTTC: '61,24' }, {}); return FP_DATA.factures.find((x) => x.id === r.id); });
   expect({ fournisseur: f.fournisseur, type: f.type, ttc: f.montantTTC }).toEqual({ fournisseur: '', type: 'carburant', ttc: 61.24 });
 });
+
+// ---- renommage, mails, plusieurs postes ----
+const natif = (page, id, nom) => page.evaluate(([i, n]) => FP.renommerPrestataire(i, n), [id, nom]);
+test('Ulys renommé : un relevé importé ensuite reste dans son onglet', async ({ page, context }) => {
+  await neuve(context); await ouvrir(page, '/pages/controle.html?tab=cartes');
+  const r = await page.evaluate(() => { FP.addPrestataire('Ulys'); FP.renommerPrestataire('ulys', 'Badges autoroute');
+    const f = { fournisseur: 'Badges autoroute', type: 'peage', source: 'presta-ulys' }, s = { fournisseur: 'Sanef', type: 'peage', source: 'sanef' };
+    return [FP.estUlys(f), FP.estTotalFleet(f), FP.factureDuPresta(FP.prestataireById('ulys'), f), FP.estUlys({ fournisseur: 'DKV', type: 'peage', source: 'presta-p_dkv' }), FP.estCarburantPeage(s)]; });
+  expect(r).toEqual([true, false, true, false, true]);
+});
+test('PXP : un passage Sanef est compté chez Sanef, pas aussi chez Total', async ({ page, context }) => {
+  await installerFausseBase(context, { profil: compte('PXP', 'admin'), tables: { ...flotteFictive('PXP'), app_settings: [{ id: 'PXP', data: { societe: { nom: 'PXP' } } }] } }); await ouvrir(page, '/pages/aide.html');
+  expect(await page.evaluate(() => { const s = { fournisseur: 'Sanef', type: 'peage', source: 'sanef' }; return [FP.estTotalFleet(s), FP.estCarburantPeage(s), FP.estTotalFleet({ fournisseur: '', type: 'carburant' })]; })).toEqual([false, true, true]);
+});
+test('prestataire renommé : ses mails sont toujours reconnus, et un relevé sans numéro n\'est pas compté deux fois', async ({ page, context }) => {
+  const base = await neuve(context); await ouvrir(page, '/pages/controle.html?tab=cartes');
+  await page.evaluate(() => { FP.addPrestataire('Shell', 'carburant'); });
+  const importer = () => page.evaluate(() => { renderPrestaTabs(); return commitPrestaImport(new File(['%PDF'], 'r.pdf', { type: 'application/pdf' }), FP.prestataireById('p_shell'), { facture: { numero: '', date: '2026-11-30', montantHT: 100, montantTVA: 20, montantTTC: 120 }, tx: [] }); });
+  await importer(); await natif(page, 'p_shell', 'Carburant Nord'); await importer(); expect(await page.evaluate(() => FP_DATA.factures.length)).toBe(1);
+  await expect.poll(() => base.reglages('SOC-C').prestatairesPerso[0].nom).toBe('Carburant Nord');
+  await ouvrir(page, '/pages/notifications.html');
+  expect(await page.evaluate(() => { return FP_AVERIFIER.prestataireDeFacture({ objet: 'Votre facture Shell novembre', from_email: 'factures@shell.test', pieces: [{ filename: 'shell-nov.pdf' }] }); })).toEqual({ id: 'p_shell', nom: 'Carburant Nord' });
+});
+test('société neuve : un relevé Ulys reçu par mail peut être importé, son onglet apparaît ; archivé exprès, il n\'est plus proposé', async ({ page, context }) => {
+  await neuve(context); await ouvrir(page, '/pages/controle.html');
+  expect(await page.evaluate(() => [FP.prestatairesActifs().length, FP.prestatairesImportables().map((p) => p.id)])).toEqual([0, ['total', 'ulys']]);
+  await page.evaluate(() => commitPrestaImport(new File(['%PDF'], 'r.pdf', { type: 'application/pdf' }), FP.prestataireById('ulys'), { facture: { numero: 'U77', date: '2026-11-30', montantHT: 100, montantTVA: 20, montantTTC: 120 }, tx: [] }));
+  expect(await menu(page)).toEqual(['Ulys', 'Contrôle', 'Cartes & badges', 'Relevé KM']); await expect(page.locator('#tab-ulys')).not.toHaveClass(/hidden/);
+  expect(await page.evaluate(() => { FP.setPrestataireStatut('ulys', 'desactive'); return FP.prestatairesImportables().map((p) => p.id); })).toEqual(['total']);
+});
+test('« Total » saisi à la main = TotalEnergies ; première activation annoncée comme un ajout', async ({ page, context }) => {
+  await neuve(context); await ouvrir(page, '/pages/controle.html?tab=cartes'); await page.click('[data-presta-add]'); await page.fill('#fp-np-nom', 'Total'); await page.press('#fp-np-nom', 'Enter');
+  await expect(page.locator('body')).toContainText('« TotalEnergies » est ajouté.'); expect(await page.evaluate(() => FP.prestatairesActifs().map((p) => p.id))).toEqual(['total']);
+});
+test('copie de l\'appareil dépassée : le prestataire est reconnu dès que la base est relue', async ({ page, context }) => {
+  const base = await avecFacture(context, { fournisseur: '', source: null }); await ouvrir(page, '/pages/controle.html'); expect(await menu(page)).not.toContain('Total Fleet');
+  base.tables.factures[0].fournisseur = 'TotalEnergies'; await ouvrir(page, '/pages/controle.html?tab=total');
+  await expect(page.locator('#pane-total')).toBeVisible(); await expect(page.locator('.cb-pr-avis')).toHaveCount(0); expect(await menu(page)).toContain('Total Fleet');
+});
+test('deux postes : archiver sur l\'un garde le nom changé sur l\'autre', async ({ page, context }) => {
+  const base = await neuve(context); await ouvrir(page, '/pages/controle.html?tab=cartes'); const lu = () => (base.reglages('SOC-C').prestatairesPerso || [])[0] || {};
+  await page.evaluate(() => { FP.addPrestataire('DKV'); }); await expect.poll(() => lu().nom).toBe('DKV'); await page.waitForTimeout(300);
+  base.ailleurs('SOC-C', (d) => { d.prestatairesPerso[0] = { ...d.prestatairesPerso[0], nom: 'Cartes Nord', alias: ['DKV'] }; });
+  await page.evaluate(() => FP.setPrestataireStatut('p_dkv', 'desactive')); await expect.poll(lu).toMatchObject({ nom: 'Cartes Nord', alias: ['DKV'], statut: 'desactive' });
+});
