@@ -4111,7 +4111,7 @@
         <i data-lucide="folder" class="drive-folder-ic"></i>
         <div class="drive-folder-name">${escapeHtml(f.plaque)}</div>
         <div class="drive-folder-sub">${f.veh ? escapeHtml(FP.vehNom(f.veh)) : '—'}</div>
-        ${(f.veh && f.veh.chauffeur && String(f.veh.chauffeur).trim() && String(f.veh.chauffeur).trim() !== '—') ? `<div class="drive-folder-sub" style="color:#F97316;font-weight:600">${escapeHtml((FP.prenomAffiche ? FP.prenomAffiche(String(f.veh.chauffeur).trim()) : String(f.veh.chauffeur).trim()))}</div>` : ''}
+        ${(f.veh && f.veh.chauffeur && String(f.veh.chauffeur).trim() && String(f.veh.chauffeur).trim() !== '—') ? `<div class="drive-folder-sub" style="color:#F97316;font-weight:600">${escapeHtml((FP.prenomAffiche ? FP.prenomAffiche(f.veh.chauffeur, f.veh) : String(f.veh.chauffeur).trim()))}</div>` : ''}
         <div class="drive-folder-count">${f.n} fichier${f.n > 1 ? 's' : ''}</div>
       </div>`).join('') + '</div>';
     lucide.createIcons();
@@ -4311,7 +4311,7 @@
       const _vehTxt = _vehObj ? [_vehObj.marque, _vehObj.modele].filter(Boolean).join(' ') : '';
       // Conducteur attribué au véhicule (= qui a envoyé la demande depuis le QR) — même source que le
       // bouton SMS/WhatsApp ci-dessus (v.chauffeur). Affiché en tête pour savoir d'un coup d'œil qui c'est.
-      const _chaufTxt = (_vehObj && _vehObj.chauffeur && _vehObj.chauffeur !== '—') ? String(_vehObj.chauffeur).trim() : '';
+      const _chaufTxt = (_vehObj && _vehObj.chauffeur && _vehObj.chauffeur !== '—') ? FP.chauffeurTexte(_vehObj) : '';
       return `<div style="border:1px solid ${borderCol};border-left:5px solid ${isInfo ? infoBorder : (traite ? '#CBD5E1' : '#EF4444')};border-radius:12px;padding:14px 16px;background:${bgCol};box-shadow:0 2px 8px -4px rgba(15,30,61,.18)" data-decl="${FP.esc(d.id)}">
         <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
           <div class="flex items-center gap-2.5 flex-wrap">

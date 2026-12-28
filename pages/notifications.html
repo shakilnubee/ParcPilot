@@ -2193,7 +2193,7 @@
     const urgBg = (u) => u === 'retard' ? '#FEE2E2' : (u === 'proche' ? '#FEF3C7' : '#F1F5F9');
     const row = (it) => {
       const when = relWhen(it);
-      const who = it.conducteur ? FP.esc(FP.prenomAffiche ? FP.prenomAffiche(it.conducteur) : it.conducteur) : '<span style="color:#94A3B8">conducteur non renseigné</span>';
+      const who = it.conducteur ? FP.esc(FP.prenomAffiche ? FP.prenomAffiche(it.conducteur, /^(amende|edl)$/.test(it.type) ? null : it.veh) : it.conducteur) : '<span style="color:#94A3B8">conducteur non renseigné</span>';
       const hasTel = !!(it.contact && it.contact.tel), hasMail = !!(it.contact && it.contact.email);
       const extra = it.type === 'amende' ? (' · ' + (FP.euro ? FP.euro(it.montant) : (it.montant + ' €'))) : '';
       const chans = [hasTel ? '💬' : '', hasMail ? '📧' : ''].filter(Boolean).join(' ') || '✍️ n° à saisir';
