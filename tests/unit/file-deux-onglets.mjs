@@ -128,5 +128,45 @@ await test('liste « remplace tout » : supprimer un élément pendant que son a
   const w = a.P.rpc('f', { l: ['c'] }, { table: 't', remplace: 'k', avant: [] }); await new Promise((r) => setTimeout(r, 3)); assert.deepEqual(liste, ['c']); n.partager();
   const s = b.P.rpc('f', { l: [] }, { table: 't', remplace: 'k', avant: ['c'] }); g.ouvrir(); await w; n.partager(); await s; assert.deepEqual(liste, []);
 });
+await test('ancien rangement, échec réécrit ici sans que l\'autre onglet le voie : la valeur déjà envoyée ne repart pas, même après réouverture', async () => {
+  const n = fiche(navigateur({ [VIEILLE]: JSON.stringify([{ ...modif(1), _uid: 'wx', ts: 5 }]) })), a = n.onglet(), b = n.onglet();
+  b.P._echec(b.P._loadQ(), { message: 'Failed to fetch' }); await a.P.flush(); await a.P._write(modif(2)); n.partager(); await b.P.flush(); n.partager(); await n.onglet().P.flush(); assert.equal(n.base.lignes.V1.km, 2);
+});
+
+// Listes « remplace tout » (périodes d'un véhicule), avec la vraie fusion. La base refuse un km trop grand, comme la vraie.
+const src = fs.readFileSync(new URL('../../assets/js/app.js', import.meta.url), 'utf8'), pris = (nom) => src.match(new RegExp('/\\*<' + nom + '>\\*/([\\s\\S]*?)/\\*</' + nom + '>\\*/'))[1];
+const p = (conducteur, kmFin) => ({ conducteur, debut: '2026-01-01', fin: '2026-06-01', kmDebut: 1, kmFin }), FAUX = 99999999999;
+function periodes(depart, net = true) {
+  const n = navigateur(), o = n.onglet(), FP = o.FP, e = { base: depart, net, porte: null, P: o.P };
+  new Function('FP', pris('fusion-reglages'))(FP); new Function('FP', pris('affectations-table'))(FP); const T = FP.affectationsTable; FP.projections = { liste: [T] };
+  T.relire = async () => { if (!e.net) throw { message: 'Failed to fetch' }; return e.base.map((x) => T.normaliser(x)); };
+  FP.supabase = { rpc: async (fn, x) => { if (!e.net) return { error: { message: 'Failed to fetch' } }; if (e.porte) await e.porte; if (x.p_periodes.some((y) => y.kmFin > 2147483647)) return { error: { code: '22003', message: 'integer out of range' } }; e.base = JSON.parse(JSON.stringify(x.p_periodes)); return { error: null }; } };
+  e.saisir = (avant, apres) => o.P.rpc(T.FN_REMPLACER, { p_societe: SOC, p_veh_id: 'V', p_periodes: apres }, { table: 'vehicle_assignments', remplace: 'aff:V', avant });
+  const vue = (l) => l.map((x) => x.conducteur + ':' + x.kmFin).sort(); e.enBase = () => vue(e.base); e.ecran = () => vue(T.appliquerFile({ V: e.base.map((x) => T.normaliser(x)) }, o.P._loadQ(), SOC).V || []); return e;
+}
+await test('km mal tapé, refusé, puis corrigé (hors ligne, pendant l\'envoi, après le refus) : une seule période, la bonne', async () => {
+  for (const cas of ['hors ligne', 'pendant', 'après']) {
+    const e = periodes([p('A', null)], cas !== 'hors ligne'); let ouvrir; if (cas === 'pendant') e.porte = new Promise((r) => { ouvrir = r; });
+    const w = e.saisir([p('A', null)], [p('A', FAUX)]); if (cas === 'pendant') await new Promise((r) => setTimeout(r, 3)); else await w;
+    const v = e.saisir([p('A', FAUX)], [p('A', 5000)]); if (ouvrir) ouvrir(); await w; await v; e.net = true; await e.P.flush();
+    assert.deepEqual([cas, e.enBase(), e.ecran(), e.P.pendingCount()], [cas, ['A:5000'], ['A:5000'], 0]);
+  }
+});
+await test('trois saisies de suite, les deux premières refusées : la dernière arrive seule', async () => {
+  const e = periodes([p('A', null)], false); await e.saisir([p('A', null)], [p('A', FAUX)]); await e.saisir([p('A', FAUX)], [p('A', FAUX + 1)]); await e.saisir([p('A', FAUX + 1)], [p('A', 7)]); e.net = true; await e.P.flush(); assert.deepEqual(e.enBase(), ['A:7']); assert.equal(e.P.pendingCount(), 0);
+});
+await test('supprimer après une saisie refusée : la suppression tient, à l\'écran comme en base', async () => {
+  const depart = async () => { const e = periodes([], false); await e.saisir([], [p('B', FAUX)]); await e.saisir([p('B', FAUX)], [p('B', FAUX), p('C', 7)]); e.net = true; await e.P.flush(); return e; };
+  let e = await depart(); await e.saisir([p('C', 7), p('B', FAUX)], [p('B', FAUX)]); assert.deepEqual(e.ecran(), ['B:' + FAUX]); assert.deepEqual(e.enBase(), []);
+  e = await depart(); await e.saisir([p('C', 7), p('B', FAUX)], []); assert.deepEqual([e.enBase(), e.ecran(), e.P.pendingCount()], [[], [], 0]);
+});
+await test('saisie refusée, mais la suivante vient d\'un autre onglet qui ne la voyait pas : elle reste signalée, l\'autre est enregistrée', async () => {
+  const e = periodes([p('A', 1)], false); await e.saisir([p('A', 1)], [p('A', 1), p('B', FAUX)]); await e.saisir([p('A', 1)], [p('A', 1), p('D', 3)]); e.net = true; await e.P.flush(); assert.deepEqual(e.enBase(), ['A:1', 'D:3']); assert.equal(e.P.failedCount(), 1);
+});
+await test('« Réessayer » une modification refusée ne supprime pas les documents déjà en base', async () => {
+  const n = fiche(navigateur()), a = n.onglet(); new Function('FP', pris('fusion-reglages'))(a.FP); n.base.lignes.V1.docs = ['p1']; const refus = { op: 'update', table: 'vehicules', id: 'V1', fields: { km: 5, docs: ['p1', 'p2'] }, avant: { docs: ['p1'] } };
+  a.P._enqueue(refus); a.P._echec(a.P._loadQ(), { code: '42501' }); await a.P.update('vehicules', 'V1', { docs: ['p1', 'p3'] }, { docs: ['p1'] }); assert.deepEqual(n.base.lignes.V1.docs, ['p1', 'p3']);
+  assert.deepEqual(a.P.applyTo({ vehicules: [{ id: 'V1', docs: ['p1', 'p3'] }] }).vehicules[0].docs, ['p1', 'p3']); await a.P.flush({ force: true }); assert.deepEqual(n.base.lignes.V1.docs, ['p1', 'p3']); assert.equal(n.base.lignes.V1.km, 5);
+});
 if (ko) { console.log(`❌ ${ko} échec(s)`); process.exit(1); }
 console.log('✅ Deux onglets : aucune saisie en attente ne se perd.'); process.exit(0);
