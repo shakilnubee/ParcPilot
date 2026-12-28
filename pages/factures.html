@@ -1330,7 +1330,7 @@
     const f = factureDe(state.currentId);
     if (!f) return;
     const label = f.numeroFacture || f.description || 'cette facture';
-    if (!(await FP.confirm(`Supprimer « ${label} » ?\n\nLa facture est retirée définitivement de la base.`))) return;
+    if (!(await FP.confirm(`Supprimer « ${label} » ?\n\nLa facture est retirée définitivement de la base.${f.type === 'sinistre' && FP.sinistreDossier.perdu(f.id) ? '\n\nSon dossier d’assurance (accord, versements, statut) part avec elle.' : ''}`))) return;
     if (FP.history && FP.history.commit) FP.history.commit();
     const rm = (arr) => { const i = arr.findIndex(x => x.id === f.id); if (i >= 0) arr.splice(i, 1); };
     rm(data.factures); rm(factures);
@@ -1344,6 +1344,7 @@
     // Nettoie les réglages orphelins liés à cette facture (statut remboursement sinistre + override
     // « est-ce une révision ? » keyé par id de facture) pour ne pas laisser de fantôme.
     try {
+      if (f.type === 'sinistre') FP.sinistreDossier.oublier(f.id);   // groupe, stade et dossier : même règle que la page Sinistres
       const s = FP.settings.get(); let ch = false; const fid = String(f.id);
       if (s.sinistreStatut && s.sinistreStatut[f.id] != null) { delete s.sinistreStatut[f.id]; ch = true; }
       if (s.revisionOverride && s.revisionOverride[fid] != null) { delete s.revisionOverride[fid]; ch = true; }

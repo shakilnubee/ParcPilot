@@ -2783,7 +2783,7 @@ FP.sinistreStatutOf = (f) => {
     const s = FP.settings.get();
     const grp = s.sinistreGroupes || {}, st = s.sinistreStatut || {};
     const gk = grp[f.id] || f.id;
-    return (st[gk] || (gk !== f.id && (s.sinistreAssurance || {})[f.id] ? '' : st[f.id]) || '').toString().toLowerCase();   // statut d'un dossier mis de côté : ne compte pas
+    return (st[gk] || (gk !== f.id && ((s.sinistreAssurance || {})[f.id] || FP.sinistreDossier.marque(s, gk)) ? '' : st[f.id]) || '').toString().toLowerCase();   // statut d'un dossier mis de côté : ne compte pas
   } catch (e) { return ''; }
 };
 // ⚠️ STATUT « couvert » d'un sinistre — SOURCE UNIQUE. Un dossier « Prise en charge », « Remboursé » OU
@@ -2935,13 +2935,14 @@ FP.sinistreFin = function (incidentKey, factures) {
   //   DÉDUIT des montants à chaque lecture, jamais réécrit : un dossier enregistré « Remboursé » dès le 1er
   //   versement redevient « Partiellement remboursé » tant qu'il reste à recevoir. Montant accordé inconnu →
   //   on garde le statut enregistré (rien n'est inventé). Un dossier soldé n'est jamais corrigé. « Refusé » ne tient plus si la
-  //   décision enregistrée est un accord, ou si de l'argent est arrivé sans qu'un refus soit enregistré : tout se déduit alors des montants.
+  //   décision enregistrée est un accord, ou si de l'argent est arrivé sans qu'un refus soit enregistré (décision, ou « Refusé » choisi au menu après le versement : `refusChoisi`) : tout se déduit alors des montants.
   //   « Remboursé » mis à la main sans aucun versement reste « Remboursé » : rien à recevoir, versement non renseigné (décision du propriétaire).
+  //   Statut absent : celui d'une facture ne sert que si l'incident n'a rien à lui (sinon c'est celui d'un autre dossier).
   let brut = statut;
-  if (!brut) { const l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id] && (f.id === incidentKey || !(s.sinistreAssurance || {})[f.id])); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
+  if (!brut && !(s.sinistreAssurance || {})[incidentKey]) { const l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id] && (f.id === incidentKey || !(s.sinistreAssurance || {})[f.id])); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
   const verse = encaisse > 0 || (pecGarage || 0) > 0;
   let suivi = brut;
-  if (brut === 'refuse' && (decisionAccord || (verse && !decisionRefus))) suivi = encaisse > 0 ? 'rembourse' : (verse ? 'paye-garage' : 'attente');
+  if (brut === 'refuse' && (decisionAccord || (verse && !decisionRefus && !dv.refusChoisi))) suivi = encaisse > 0 ? 'rembourse' : (verse ? 'paye-garage' : 'attente');
   if (!solde && suivi !== 'refuse' && resteARecevoir != null) {
     if (resteARecevoir > 0) {
       if (verse) suivi = 'partiel';
@@ -3020,6 +3021,114 @@ FP.resteChargeSinistre = function (factures) {
     return total;
   } catch (e) { return (factures || []).filter(f => f && (f.type || '').toLowerCase() === 'sinistre').reduce((a, f) => a + (Number(f.montantTTC) || 0), 0); }
 };
+// ⚠️ « CE QUE PORTE UN DOSSIER » de sinistre — SOURCE UNIQUE (associer, détacher, supprimer, reprendre ; pages Sinistres et Factures).
+//   Un dossier = UN BLOC (assurance et clôture, statut, étapes ignorées, étiquettes) rangé sous UNE clé : la facture, ou le groupe.
+//   Il se déplace toujours en entier, par ÉCHANGE de deux clés : rien n'est jamais écrasé. Dans un incident regroupé, le bloc du groupe
+//   compte ; `ligneOrigine` (ou `ligneStatut` s'il n'y avait qu'un « En attente ») dit de quelle facture il vient, donc où il repart.
+//   Les autres restent sous leur facture : « mis de côté », visibles dans la fiche. Un statut décidé à la main vaut un dossier.
+FP.sinistreDossier = (() => {
+  const BLOC = ['sinistreAssurance', 'sinistreStatut', 'sinistreEtapeIgnore', 'sinistreDocCat'], REPERES = ['ligneOrigine', 'ligneStatut'];
+  const estGroupe = k => /^grp_/.test(k), ass = (s, k) => (s.sinistreAssurance || {})[k] || {}, st = (s, k) => String((s.sinistreStatut || {})[k] || '').toLowerCase();
+  const champs = (s, k) => Object.keys(ass(s, k)).some(c => !REPERES.includes(c)) || BLOC.slice(2).some(c => Object.keys((s[c] || {})[k] || {}).length);
+  const vide = (s, k) => !champs(s, k) && !st(s, k);
+  const aDossier = (s, k) => champs(s, k) || !['', 'attente'].includes(st(s, k));
+  const marque = (s, k) => REPERES.some(r => ass(s, k)[r]);
+  // Factures RÉELLES de l'incident : un dossier rangé sous une facture supprimée serait invisible.
+  const lignesDe = (s, k) => ((window.FP_DATA || {}).factures || []).filter(f => f && String(f.type || '').toLowerCase() === 'sinistre' && ((s.sinistreGroupes || {})[f.id] || f.id) === k).map(f => f.id);
+  const origine = (s, k) => { const o = ass(s, k).ligneOrigine || (!aDossier(s, k) && ass(s, k).ligneStatut); return lignesDe(s, k).includes(o) ? o : ''; };
+  const effacer = (s, k) => BLOC.forEach(c => { if (s[c]) delete s[c][k]; });
+  const photos = (s, de, vers) => Object.keys(s.sinistreDocSub || {}).forEach(id => { if (s.sinistreDocSub[id] === 'sin:' + de) s.sinistreDocSub[id] = 'sin:' + vers; });
+  function echanger(s, a, b) {
+    [a, b].forEach(k => { const o = (s.sinistreAssurance || {})[k]; if (o) { REPERES.forEach(r => delete o[r]); if (!Object.keys(o).length) delete s.sinistreAssurance[k]; } });
+    BLOC.forEach(c => { const m = s[c]; if (!m) return; const va = m[a], vb = m[b]; if (vb === undefined) delete m[a]; else m[a] = vb; if (va === undefined) delete m[b]; else m[b] = va; });
+  }
+  // Le bloc de la clé `l` devient celui du groupe `g`.
+  function lever(s, g, l) {
+    echanger(s, g, l); if (vide(s, g)) return;
+    s.sinistreAssurance = s.sinistreAssurance || {}; (s.sinistreAssurance[g] = s.sinistreAssurance[g] || {})[aDossier(s, g) ? 'ligneOrigine' : 'ligneStatut'] = l;
+  }
+  // Un groupe sans dossier alors qu'une de ses factures en a un : il compte de nouveau (`choix`, sinon le premier).
+  function elire(s, g, choix, neuf = marque(s, g)) {
+    if (!estGroupe(g) || aDossier(s, g)) return;
+    const L = lignesDe(s, g), seul = vide(s, g), c = L.filter(l => aDossier(s, l) && (seul || neuf || (s.sinistreAssurance || {})[l]));
+    const l = c.includes(choix) ? choix : c[0] || (seul && L.find(x => !vide(s, x))); if (l) lever(s, g, l);
+  }
+  // Le groupe disparaît : son bloc retourne à sa facture d'origine, sinon à une facture sans dossier. '' = aucune place (rien n'a bougé).
+  function ranger(s, g, lignes, secours) {
+    const tout = lignes.concat(secours), o = origine(s, g), libre = l => !aDossier(s, l), v = l => vide(s, l);
+    if (!vide(s, g)) {
+      const l = lignes.includes(o) ? o : aDossier(s, g) ? lignes.find(v) || lignes.find(libre) || secours.find(libre) : tout.find(v);
+      if (!l && aDossier(s, g)) return '';
+      if (l) echanger(s, g, l);
+      const place = !vide(s, g) && tout.find(v); if (place) echanger(s, g, place);   // le « En attente » qui occupait la place
+      effacer(s, g); if (l) return l;
+    }
+    effacer(s, g); return tout[0];
+  }
+  // Après un départ : un nouveau dossier compte s'il le faut, ou le groupe se dissout s'il n'a plus qu'une facture. → clé à afficher
+  function finir(s, g, sortie, choix, neuf, photosVers) {
+    const L = lignesDe(s, g); let cle = g;
+    if (L.length > 1) elire(s, g, choix, neuf);
+    else { const l = ranger(s, g, L, sortie); if (l) { photos(s, g, photosVers || l); L.forEach(x => delete s.sinistreGroupes[x]); cle = L[0] || l; } }
+    FP.settings.save(s); return cle;
+  }
+  const debut = (g) => { const s = FP.settings.get(); s.sinistreGroupes = s.sinistreGroupes || {}; if (g) elire(s, g); return s; };
+  // Rattache la facture `membre` (et son incident) à l'incident `cle`. Le dossier gardé est celui de l'incident, sauf garder === 'autre'
+  // ou si l'autre est seul à en avoir un. → clé de l'incident ('' : impossible sans perdre un dossier)
+  function associer(cle, membre, garder) {
+    const s = debut(cle), grp = s.sinistreGroupes, autre = grp[membre] || membre; if (autre === cle) return cle;
+    elire(s, autre);
+    const rang = k => aDossier(s, k) ? 2 : vide(s, k) ? 0 : 1, [garde, cote] = garder === 'autre' || rang(autre) > rang(cle) ? [autre, cle] : [cle, autre];
+    const Lg = lignesDe(s, garde), Lc = lignesDe(s, cote), cible = estGroupe(garde) ? garde : 'grp_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    if (estGroupe(cote)) { const o = origine(s, garde), l = ranger(s, cote, Lc, estGroupe(garde) ? Lg.filter(x => x !== o) : []); if (!l) return ''; photos(s, cote, l); }
+    if (cible !== garde) lever(s, cible, garde);
+    Lg.concat(Lc, membre).forEach(id => { grp[id] = cible; }); FP.settings.save(s); return cible;
+  }
+  // Chaque facture restante a déjà son dossier : seule celle qui part peut encore porter celui qui compte.
+  const sansPlace = (s, id, reste) => !aDossier(s, id) && reste.every(l => aDossier(s, l));
+  const autres = (s, g, id) => lignesDe(s, g).filter(l => l !== id);
+  const suit = (s, g, id) => origine(s, g) === id || (aDossier(s, g) && sansPlace(s, id, autres(s, g, id)));
+  // Détache une facture. Le dossier repart avec elle s'il en vient (ou s'il n'a plus de place ailleurs), sinon il reste aux autres. → clé de l'incident restant ('' : impossible)
+  function detacher(id, choix) {
+    const g = (FP.settings.get().sinistreGroupes || {})[id]; if (!g) return id;
+    const s = debut(g);
+    if (!autres(s, g, id).length && aDossier(s, g) && aDossier(s, id)) return '';   // seule facture pour deux dossiers (vieux dossier abîmé) : l'incident les garde
+    const neuf = marque(s, g), part = suit(s, g, id), attente = ass(s, g).ligneStatut === id;
+    if (part) echanger(s, g, id); else if (attente && vide(s, id)) (s.sinistreStatut = s.sinistreStatut || {})[id] = 'attente';   // le dossier rempli depuis reste aux autres, elle retrouve son « En attente »
+    delete s.sinistreGroupes[id]; FP.settings.save(s);   // d'abord cette facture seule : l'anti-vidage refuse qu'une liste passe de 2 à 0 d'un coup
+    return finir(s, g, [id], choix, neuf, part && id);
+  }
+  // Facture supprimée : le dossier qui compte reste à l'incident tant qu'une autre facture peut le porter ; sinon il part avec elle (cf. perdu).
+  function oublier(id, choix) {
+    const g = (FP.settings.get().sinistreGroupes || {})[id], s = debut(g), neuf = marque(s, g), reste = g ? autres(s, g, id) : [];
+    if (s.sinistreStage) delete s.sinistreStage[id];
+    if (reste.length) { if (sansPlace(s, id, reste)) echanger(s, g, id); photos(s, id, g); }
+    effacer(s, id); delete s.sinistreGroupes[id]; FP.settings.save(s);
+    if (reste.length) return finir(s, g, [], choix, neuf);
+    if (g) { effacer(s, g); FP.settings.save(s); } return '';
+  }
+  // Clé du dossier qui disparaîtrait avec cette facture ('' = aucun).
+  function perdu(id) {
+    const s = FP.settings.get(), g = (s.sinistreGroupes || {})[id]; if (!g) return aDossier(s, id) ? id : '';
+    const reste = autres(s, g, id);
+    if (aDossier(s, g) && (!reste.length || sansPlace(s, id, reste))) return g;
+    return aDossier(s, id) ? id : '';
+  }
+  // Factures dont le dossier pourrait compter une fois celle-ci partie : il faut demander lequel (au moins deux).
+  function aChoisir(id, supprime) {
+    const s = FP.settings.get(), g = (s.sinistreGroupes || {})[id], c = g ? aCote(s, g).filter(x => x !== id) : [];
+    const part = g && (supprime ? sansPlace(s, id, autres(s, g, id)) : suit(s, g, id));
+    return c.length > 1 && (part || !aDossier(s, g)) ? c : [];
+  }
+  // Un dossier mis de côté prend la place de celui qui compte, lequel retourne à sa facture.
+  function reprendre(g, id) {
+    const s = debut(), L = autres(s, g, id), o = origine(s, g) || L.find(l => vide(s, l)) || L.find(l => !aDossier(s, l));
+    if (o && o !== id && !vide(s, g)) echanger(s, g, o);
+    lever(s, g, id); FP.settings.save(s);
+  }
+  const aCote = (s, g) => estGroupe(g) ? lignesDe(s, g).filter(l => aDossier(s, l) && ((s.sinistreAssurance || {})[l] || marque(s, g))) : [];
+  return { BLOC, aDossier, marque, aCote, associer, detacher, oublier, perdu, aChoisir, reprendre };
+})();
 // ============================================================================
 // ⚠️ SOURCE UNIQUE — DOSSIERS SINISTRES & RATTACHEMENT CONDUCTEUR (règle métier, consigne explicite) :
 //   • La fiche d'un VÉHICULE montre TOUS ses sinistres (par plaque), quel que soit le conducteur.
@@ -19335,7 +19444,6 @@ FP.buildAlertes = (data) => {
   try {
     const sinGroupes = (FP.settings.get().sinistreGroupes) || {};
     const sinDoss = (FP.settings.get().sinistreAssurance) || {};
-    const sinStatut = (FP.settings.get().sinistreStatut) || {}; // statut de suivi par clé de groupe ou id de facture
     const gkOf = id => sinGroupes[id] || id;
     const incidents = {};
     (data.factures || []).forEach(f => {
@@ -19352,9 +19460,10 @@ FP.buildAlertes = (data) => {
     const RESOLU = new Set(['rembourse', 'partiel', 'pec', 'paye-garage', 'refuse']);
     const sansReponse = Object.values(incidents).filter(g => {
       const d = sinDoss[g.key] || {};
-      // Résolu si : réponse/clôture dans le dossier, OU statut de suivi = remboursé/PEC/refusé
-      // (sur n'importe quelle ligne de l'incident), OU un montant remboursé a été saisi.
-      const statResolu = RESOLU.has((sinStatut[g.key] || '').toLowerCase()) || (g.ids || []).some(id => RESOLU.has((sinStatut[id] || '').toLowerCase()));
+      // Résolu si : réponse/clôture dans le dossier, statut de suivi = remboursé/PEC/refusé (celui de l'incident, jamais celui d'un
+      // dossier mis de côté), OU une décision, un montant accordé ou un versement est enregistré.
+      const fin = FP.sinistreFin(g.key, []);
+      const statResolu = g.ids.some(id => RESOLU.has(FP.sinistreStatutOf({ id }))) || !!fin.decision || fin.pecConfirmee != null || fin.encaisse > 0 || fin.pecGarage > 0;
       // Le courrier de l'assureur STOCKÉ (courrierUrl) ou un n° de dossier saisi = l'assureur A répondu →
       // on éteint l'alerte même si l'IA n'a pas su lire une date dans le courrier.
       if (d.resp || d.dateReponse || d.dateCloture || d.courrierUrl || d.numeroDossier || statResolu || (Number(d.rembourse) || 0) > 0) return false;

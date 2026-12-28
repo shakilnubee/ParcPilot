@@ -864,7 +864,6 @@
 
   // ---------- Association devis ↔ facture (un "incident" = plusieurs documents) ----------
   // Stockage dans les réglages partagés : sinistreGroupes {idDoc: clé de groupe}, sinistreStage {idDoc: 'devis'|'facture'}.
-  const isGroupKey = (k) => /^grp_/.test(k);
   function maps() { const s = FP.settings.get(); return { grp: s.sinistreGroupes || {}, stg: s.sinistreStage || {}, st: s.sinistreStatut || {} }; }
   const groupKeyOf = (id) => maps().grp[id] || id;
   // Stade d'un document : choix manuel s'il existe, sinon détection auto (mot « devis »/« proforma » dans la description ou le fournisseur)
@@ -1126,12 +1125,12 @@
         if (dup && !(await FP.confirm('Un remboursement du même montant à la même date existe déjà. L\'ajouter quand même ?'))) return;
         // Montant déjà dans « PEC payée au garage » : le même paiement ne doit pas compter deux fois.
         const champ = Number(o.pecGarage) || 0; let meme = false;
-        if (rec.destinataire === 'garage' && _rembEdit < 0 && champ > 0) {
+        if (rec.destinataire === 'garage' && champ > 0 && (arr[_rembEdit] || {}).destinataire !== 'garage') {
           const r = await FP.dialog({ title: 'Même paiement ?', message: '« PEC payée au garage » contient déjà ' + FP.euroPrecis(champ) + '. Ce versement de ' + FP.euroPrecis(montant) + ' est-il le même paiement ?', okText: 'Oui, le même', extraText: 'Non, un paiement en plus' });
           if (!r) return; meme = r === true;
         }
         const ei = _rembEdit;
-        _rembMutate(key, (a, o) => { if (meme) { const r = Math.round((champ - montant) * 100) / 100; if (r > 0) o.pecGarage = r; else delete o.pecGarage; } if (ei >= 0 && ei < a.length) a[ei] = rec; else a.push(rec); });
+        _rembMutate(key, (a, o) => { delete o.refusChoisi; if (meme) { const r = Math.round((champ - montant) * 100) / 100; if (r > 0) o.pecGarage = r; else delete o.pecGarage; } if (ei >= 0 && ei < a.length) a[ei] = rec; else a.push(rec); });
         _rembEdit = -1; renderRembModal(key);
         if (FP.toast) FP.toast(ei >= 0 ? 'Remboursement modifié.' : 'Remboursement ajouté.');
         return;
@@ -2203,57 +2202,34 @@
   }
   function refreshAll() { renderKPIs(); renderFinSynthese(); renderTimeline(); renderCharts(); renderConducteursRisque(); coutPeriode.render(); }
 
-  // ── DOSSIER D'ASSURANCE d'un incident = ces réglages, rangés sous sa clé (groupe, ou sinistre seul). Dans un incident regroupé, seul
-  //    celui du groupe compte ; celui qui reste sous une de ses lignes est « mis de côté » : ni compté, ni effacé (cf. dossiersACoteHTML).
-  const DOSSIER = ['sinistreAssurance', 'sinistreStatut', 'sinistreEtapeIgnore', 'sinistreDocCat'];
-  const aDossier = (s, k) => Object.keys((s.sinistreAssurance || {})[k] || {}).some(c => c !== 'ligneOrigine');
-  const lignesDe = (s, k) => isGroupKey(k) ? Object.keys(s.sinistreGroupes || {}).filter(id => s.sinistreGroupes[id] === k) : [k];
-  function deplacerDossier(s, de, vers) {
-    if ((s.sinistreAssurance || {})[de]) delete s.sinistreAssurance[de].ligneOrigine;
-    DOSSIER.forEach(c => { const m = s[c]; if (m && m[de] !== undefined) { m[vers] = m[de]; delete m[de]; } });
-  }
-  // Ligne du groupe où ranger son dossier : celle d'où il vient, sinon une ligne qui n'en a pas (jamais par-dessus un autre).
-  function ligneLibre(s, k) {
-    const l = lignesDe(s, k), o = ((s.sinistreAssurance || {})[k] || {}).ligneOrigine;
-    return l.includes(o) && !aDossier(s, o) ? o : l.find(x => !aDossier(s, x));
-  }
-  const deplacerPhotos = (s, de, vers) => Object.keys(s.sinistreDocSub || {}).forEach(id => { if (s.sinistreDocSub[id] === 'sin:' + de) s.sinistreDocSub[id] = 'sin:' + vers; });
+  // ── DOSSIER D'ASSURANCE d'un incident : ce qu'il porte, où il est rangé et comment il se déplace = FP.sinistreDossier (source unique).
+  const SD = FP.sinistreDossier;
   // Document rangé dans CET incident : sous sa clé, ou sous une de ses lignes (rangé avant le regroupement).
   const docDeIncident = (id, g) => { const s = docSub(id); return s === 'sin:' + g.key || g.lines.some(l => s === 'sin:' + l.id); };
 
   // Joue `action` puis propose « Annuler » : ne remet que ce qu'elle a changé, et rien si l'incident a été modifié depuis.
-  function avecAnnulation(message, action) {
-    const COLS = ['sinistreGroupes', 'sinistreDocSub'].concat(DOSSIER), can = x => FP.elementsReglages.canon(x);
+  function avecAnnulation(message, action, remettre) {   // remettre : annule ce qui n'est pas un réglage
+    const COLS = ['sinistreGroupes', 'sinistreStage', 'sinistreDocSub'].concat(SD.BLOC), can = x => FP.elementsReglages.canon(x);
     const lire = () => { const s = FP.settings.get(); return JSON.parse(JSON.stringify(Object.fromEntries(COLS.map(c => [c, s[c] || {}])))); };
-    const avant = lire(), fiche = sinDetailKey; action();
+    const avant = lire(), fiche = sinDetailKey; if (action() === false) return;
     const apres = lire(), dif = [];
     COLS.forEach(c => new Set(Object.keys(avant[c]).concat(Object.keys(apres[c]))).forEach(k => { if (can(avant[c][k]) !== can(apres[c][k])) dif.push([c, k]); }));
     refreshAll();
     FP.undoToast(message, () => {
       const la = lire(), s = FP.settings.get();
       if (dif.some(([c, k]) => can(la[c][k]) !== can(apres[c][k]))) { FP.toast('Ce dossier a changé depuis : rien n’a été annulé.'); return; }
+      if (remettre) remettre();
       dif.filter(([c, k]) => avant[c][k] !== undefined).forEach(([c, k]) => { (s[c] = s[c] || {})[k] = avant[c][k]; });
       dif.filter(([c, k]) => avant[c][k] === undefined).forEach(([c, k]) => { delete s[c][k]; FP.settings.save(s); });   // un par un : l'anti-vidage refuse 2 → 0
       FP.settings.save(s); if (sinDetailKey) sinDetailKey = fiche; refreshAll();
     });
   }
 
-  // Rattache un sinistre (memberId) à l'incident de clé groupKey. Le dossier d'assurance gardé est celui de l'incident, ou celui du
-  // sinistre rattaché s'il est le seul à en avoir un (ou si garder === 'autre') ; l'autre est mis de côté sous sa ligne.
+  // Rattache un sinistre (memberId) à l'incident de clé groupKey.
   function associate(groupKey, memberId, garder) {
-    const s = FP.settings.get(), grp = s.sinistreGroupes = s.sinistreGroupes || {}, autre = grp[memberId] || memberId;
-    if (autre === groupKey) return;
-    const [garde, cote] = (garder === 'autre' || (!aDossier(s, groupKey) && aDossier(s, autre))) ? [autre, groupKey] : [groupKey, autre];
-    const target = isGroupKey(garde) ? garde : 'grp_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-    const lignes = lignesDe(s, garde).concat(lignesDe(s, cote));
-    if (isGroupKey(cote)) { // le groupe disparaît : son dossier et ses photos passent sous une de ses lignes
-      const l = ligneLibre(s, cote);
-      deplacerPhotos(s, cote, l || lignesDe(s, cote)[0]); if (l) deplacerDossier(s, cote, l);
-    }
-    if (target !== garde) { deplacerDossier(s, garde, target); if (aDossier(s, target)) s.sinistreAssurance[target].ligneOrigine = garde; }
-    lignes.forEach(id => { grp[id] = target; });
-    FP.settings.save(s);
-    if (sinDetailKey === groupKey) sinDetailKey = target;   // la fiche ouverte reste ouverte
+    const cle = SD.associer(groupKey, memberId, garder);
+    if (!cle) { FP.toast('Rattachement impossible : aucun document ne peut garder l’autre dossier. Rien n’a été perdu.'); return false; }
+    if (sinDetailKey === groupKey) sinDetailKey = cle;   // la fiche ouverte reste ouverte
   }
   // Résumé d'un dossier, pour choisir entre deux.
   function resumeDossier(k) {
@@ -2261,9 +2237,18 @@
     return [d.numeroDossier ? 'n° ' + d.numeroDossier : '', FP.sinistreDecisionLabel(f), f.pecConfirmee != null ? e(f.pecConfirmee) + ' accordés' : '', f.encaisse > 0 ? e(f.encaisse) + ' reçus' : '',
       f.pecGarage > 0 ? e(f.pecGarage) + ' payés au garage' : '', FP.SINISTRE_SUIVI[f.suivi] || '', d.dateCloture ? 'clôturé' : ''].filter(Boolean).join(', ');
   }
+  // Plusieurs dossiers mis de côté pourraient compter après le départ d'un document : lequel ? undefined = rien à demander, null = abandon.
+  async function choisirDossier(ids) {
+    let garde = ids[0];
+    for (const id of ids.slice(1)) {
+      const r = await FP.dialog({ title: 'Quel dossier compte ?', okText: 'Le premier', extraText: 'Le second', extraValue: 'autre', message: 'Ce document portait le dossier qui comptait. Lequel prend sa place ?\n\n• Le premier : ' + resumeDossier(garde) + '\n• Le second : ' + resumeDossier(id) + '\n\nL’autre reste de côté, pas effacé.' });
+      if (!r) return null; if (r === 'autre') garde = id;
+    }
+    return garde;
+  }
   async function associerEnDemandant(groupKey, memberId) {
     const s = FP.settings.get(), autre = (s.sinistreGroupes || {})[memberId] || memberId; let garder;
-    if (aDossier(s, groupKey) && aDossier(s, autre)) {
+    if (SD.aDossier(s, groupKey) && SD.aDossier(s, autre)) {
       garder = await FP.dialog({ title: 'Deux dossiers d’assurance', okText: 'Garder celui de cette fiche', extraText: 'Garder celui du sinistre rattaché', extraValue: 'autre',
         message: 'Les deux sinistres ont un dossier. Lequel compte ?\n\n• Cette fiche : ' + resumeDossier(groupKey) + '\n• Sinistre rattaché : ' + resumeDossier(autre) + '\n\nL’autre est mis de côté, pas effacé : tu pourras le reprendre dans « Suivi financier ».' });
       if (!garder) return;
@@ -2272,50 +2257,34 @@
   }
   // Dossiers mis de côté dans un incident regroupé (dont ceux d'anciens rattachements) : visibles, et repris d'un clic.
   function dossiersACoteHTML(g) {
-    const s = FP.settings.get(), l = isGroupKey(g.key) ? g.lines.filter(x => aDossier(s, x.id)) : [];
+    const s = FP.settings.get(), ids = SD.aCote(s, g.key), l = g.lines.filter(x => ids.includes(x.id));
     return l.map(x => `<div class="sin-acote" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--fp-border);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:12px">
       <div style="flex:1;min-width:200px"><b>Autre dossier d’assurance, mis de côté</b> (document du ${FP.date(x.date)})<div style="color:var(--fp-muted,#64748b)">${escapeHtml(resumeDossier(x.id))}. Ses montants ne comptent pas.</div></div>
       <button type="button" class="btn sin-acote-use" data-key="${escapeHtml(g.key)}" data-id="${escapeHtml(x.id)}">Utiliser celui-ci</button></div>`).join('');
   }
-  function utiliserDossier(key, id) {
-    const s = FP.settings.get(), tmp = '_echange';
-    deplacerDossier(s, id, tmp);                                    // les deux dossiers échangent leur place, dans le même enregistrement
-    const o = ((s.sinistreAssurance || {})[key] || {}).ligneOrigine;
-    deplacerDossier(s, key, lignesDe(s, key).includes(o) && !aDossier(s, o) ? o : id);
-    deplacerDossier(s, tmp, key); s.sinistreAssurance[key].ligneOrigine = id;
-    FP.settings.save(s);
+  async function detacherEnDemandant(id) {
+    const choix = await choisirDossier(SD.aChoisir(id)); if (choix === null) return;
+    avecAnnulation('✓ Document détaché.', () => { const de = groupKeyOf(id), cle = SD.detacher(id, choix); if (!cle) { FP.toast('Ce document est seul à porter deux dossiers : il reste dans l’incident.'); return false; } if (sinDetailKey === de) sinDetailKey = cle; });
   }
-
-  // Détache une ligne de son incident (et dissout l'incident s'il ne reste qu'une ligne). Le dossier repart avec la ligne d'où il
-  // vient ; sinon il reste aux autres. Un dossier n'en remplace jamais un autre.
-  function detach(lineId) {
-    const s = FP.settings.get(), grp = s.sinistreGroupes = s.sinistreGroupes || {};
-    const key = grp[lineId]; if (!key) return;
-    delete grp[lineId];
-    FP.settings.save(s);   // d'abord cette ligne seule : l'anti-vidage refuse qu'une liste passe de 2 à 0 d'un coup (dernier incident groupé)
-    const reste = lignesDe(s, key), dernier = reste.length === 1 ? reste[0] : '', libre = k => k && !aDossier(s, k);
-    const origine = ((s.sinistreAssurance || {})[key] || {}).ligneOrigine === lineId;
-    const vers = libre(lineId) && (origine || !reste.length) ? lineId : libre(dernier) ? dernier : (dernier && libre(lineId) ? lineId : '');
-    if (vers) deplacerDossier(s, key, vers);
-    if (dernier && (vers || !aDossier(s, key))) { delete grp[dernier]; deplacerPhotos(s, key, vers || dernier); }
-    FP.settings.save(s);
-    if (sinDetailKey === key && !lignesDe(s, key).length) sinDetailKey = dernier || lineId;
-  }
-
-  // Nettoie les réglages liés à un sinistre supprimé (groupe + stade + son dossier)
-  function forgetSinistre(id) {
-    const s = FP.settings.get(), grp = s.sinistreGroupes = s.sinistreGroupes || {}, key = grp[id];
-    const effacer = k => { DOSSIER.forEach(c => { if (s[c]) delete s[c][k]; }); FP.settings.save(s); };   // un par un, comme detach()
-    delete grp[id]; if (s.sinistreStage) delete s.sinistreStage[id];
-    effacer(id);
-    if (!key) return;
-    const reste = lignesDe(s, key);
-    if (reste.length === 1) {
-      if (!aDossier(s, reste[0])) deplacerDossier(s, key, reste[0]);
-      else if (((s.sinistreAssurance || {})[key] || {}).ligneOrigine === id) effacer(key);
-      if (!aDossier(s, key)) { delete grp[reste[0]]; deplacerPhotos(s, key, reste[0]); }
-    } else if (!reste.length) effacer(key); // ⚠️ nettoyer le dossier assurance orphelin (fantôme dans les réglages)
-    FP.settings.save(s);
+  // Supprime une facture ou un devis (Corbeille). Le dossier reste à l'incident ; s'il doit partir avec le document, la question le dit.
+  async function supprimerLigne(id, question) {
+    const perdu = SD.perdu(id);
+    if (!await FP.confirm(question + (perdu ? '\n\nSon dossier d’assurance part avec lui : ' + resumeDossier(perdu) + '.' : ''))) return;
+    const choix = await choisirDossier(SD.aChoisir(id, true)); if (choix === null) return;
+    const rec = (data.factures || []).find(f => f.id === id), relire = () => {
+      sinistres = (data.factures || []).filter(f => f.type === 'sinistre');
+      // ⚠️ km fantôme (symétrie avec l'ajout qui applique le km au véhicule) : on recale la fiche du véhicule sur les factures RESTANTES (source unique).
+      try { const v = rec && rec.vehiculeImmat && FP.vehByImmat(rec.vehiculeImmat); if (v) FP.recomputeVehiculeFromFactures(v, data.factures, [rec]); } catch (e) {}
+    };
+    if (await FP.persist.delete('factures', id, rec) === false) return;   // refusée par la base (déjà signalé) : la ligne reste
+    avecAnnulation('✓ Document supprimé (Corbeille).', () => {
+      const de = groupKeyOf(id), cle = SD.oublier(id, choix); if (sinDetailKey === de) sinDetailKey = cle || null;
+      data.factures = (data.factures || []).filter(f => f.id !== id); relire();
+    }, () => {
+      if (!rec) return;
+      data.factures.push(rec); FP.persist.insert('factures', rec); relire();
+      const t = FP.trash.list().find(e => e.type === 'factures' && e.rec && e.rec.id === id); if (t) FP.trash.remove(t.id);
+    });
   }
 
   // Mémorise l'état déplié/replié du « Dossier assurance » par incident (capture : l'événement `toggle`
@@ -2380,8 +2349,10 @@
       const s = FP.settings.get(); s.sinistreStatut = s.sinistreStatut || {};
       const key = sel.dataset.id, dvS = (s.sinistreAssurance || {})[key] || {};
       if (sel.value) s.sinistreStatut[key] = sel.value;
-      if (sel.value === 'refuse' && FP.sinistreFin(key, []).decisionAccord) { dvS.decisionStatut = 'refus'; delete dvS.accordSousCondition; delete dvS.decisionRecue; }   // refus choisi après un accord : c'est la décision la plus récente
-      if (!sel.value) [key].concat(((allGroups().find(x => x.key === key) || {}).lines || []).map(l => l.id).filter(k => k === key || !aDossier(s, k))).filter((k, i, t) => s.sinistreStatut[k] != null && t.indexOf(k) === i)   // sinon le statut d'une facture du dossier réapparaît
+      const finS = FP.sinistreFin(key, []), oS = (s.sinistreAssurance || {})[key]; if (oS) delete oS.refusChoisi;
+      if (sel.value === 'refuse' && !finS.decision && (finS.encaisse > 0 || finS.pecGarage > 0)) dvS.refusChoisi = true;   // de l'argent est déjà arrivé : le refus vient après, il tient
+      if (sel.value === 'refuse' && finS.decisionAccord) { dvS.decisionStatut = 'refus'; delete dvS.accordSousCondition; delete dvS.decisionRecue; }   // refus choisi après un accord : c'est la décision la plus récente
+      if (!sel.value) [key].concat(((allGroups().find(x => x.key === key) || {}).lines || []).map(l => l.id).filter(k => k === key || !(SD.marque(s, key) || (s.sinistreAssurance || {})[k]))).filter((k, i, t) => s.sinistreStatut[k] != null && t.indexOf(k) === i)   // sinon le statut d'une facture du dossier réapparaît
         .forEach((k, i) => { if (i) FP.settings.save(s); delete s.sinistreStatut[k]; });   // un par un, comme detach() : l'anti-vidage refuse 2 → 0
       FP.settings.save(s); refreshAll();
       // Les montants enregistrés contredisent le statut choisi : on affiche l'état réel et on dit pourquoi.
@@ -2434,6 +2405,7 @@
       }
       // ⚠️ Décision d'assurance (nouveau vocabulaire : '' / 'accord' / 'refus' / 'sans-assureur').
       if (fld === 'decisionStatut') {
+        delete o.refusChoisi;                                      // la décision est maintenant dite ici
         // Migration douce : repasser un ancien « accord conditionnel/confirmé » par le nouveau radio « Accord
         // reçu » ne doit JAMAIS perdre la condition (legacy conditionnel → on conserve la case « sous condition »).
         if (val === 'accord' && (_prevDec === 'conditionnel' || _prevRecue)) o.accordSousCondition = true;
@@ -3077,15 +3049,7 @@
     const fdel = e.target.closest('.sin-fact-del');
     if (fdel) {
       const id = fdel.dataset.id; if (!id) return;
-      if (!(await FP.confirm('Retirer « ' + (fdel.dataset.lbl || 'cette ligne') + ' » de ce dossier ?\n\n(La ligne va en corbeille, elle est restaurable. Son montant ne compte plus dans le sinistre.)'))) return;
-      (async () => {
-        const _rec = (data.factures || []).find(x => x.id === id) || undefined;
-        if (await FP.persist.delete('factures', id, _rec) === false) return;   // refusée par la base (déjà signalé) : la ligne reste
-        try { data.factures = (data.factures || []).filter(x => x.id !== id); sinistres = (data.factures || []).filter(x => x.type === 'sinistre'); } catch (err) {}
-        try { const ss = FP.settings.get(); if (ss.sinistreGroupes) delete ss.sinistreGroupes[id]; if (ss.sinistreStage) delete ss.sinistreStage[id]; FP.settings.save(ss); } catch (err) {}
-        if (FP.toast) FP.toast('✓ Ligne retirée du dossier (corbeille).');
-        try { refreshAll(); } catch (err) {}
-      })();
+      await supprimerLigne(id, 'Retirer « ' + (fdel.dataset.lbl || 'cette ligne') + ' » de ce dossier ?\n\n(La ligne va en corbeille, elle est restaurable. Son montant ne compte plus dans le sinistre.)');
       return;
     }
     // Document : Voir (lien signé, bucket privé ; repli Drive pour un id hérité).
@@ -3172,24 +3136,16 @@
     if (ed) { editSinField(ed, ed.dataset.sinEdit, ed.dataset.fld, ed.dataset.typ); return; }
 
     const det = e.target.closest('[data-sin-detach]');
-    if (det) { avecAnnulation('✓ Document détaché.', () => detach(det.dataset.sinDetach)); return; }
+    if (det) { await detacherEnDemandant(det.dataset.sinDetach); return; }
     const rep = e.target.closest('.sin-acote-use');
-    if (rep) { avecAnnulation('✓ Dossier repris, l’autre est mis de côté.', () => utiliserDossier(rep.dataset.key, rep.dataset.id)); return; }
+    if (rep) { avecAnnulation('✓ Dossier repris, l’autre est mis de côté.', () => SD.reprendre(rep.dataset.key, rep.dataset.id)); return; }
 
     const del = e.target.closest('[data-sin-del]');
     if (del) {
       const id = del.dataset.sinDel;
       const s = sinistres.find(x => x.id === id);
       const label = s ? `${s.vehiculeImmat || ''} · ${FP.date(s.date)}${s.description ? ' — ' + s.description : ''}` : '';
-      if (!await FP.confirm(`Supprimer définitivement ce sinistre ?\n\n${label}`)) return;
-      forgetSinistre(id);
-      let _sinRec = null; if (data.factures) { const i = data.factures.findIndex(f => f.id === id); if (i !== -1) { _sinRec = data.factures[i]; data.factures.splice(i, 1); } }
-      sinistres = sinistres.filter(x => x.id !== id);
-      FP.persist.delete('factures', id, _sinRec || undefined); // record → Corbeille (restaurable)
-      // ⚠️ km fantôme (symétrie avec l'ajout qui applique le km au véhicule) : on recale la fiche du
-      // véhicule sur les factures RESTANTES, comme factures.html (source unique FP.recomputeVehiculeFromFactures).
-      try { if (_sinRec && _sinRec.vehiculeImmat && FP.recomputeVehiculeFromFactures) { const _v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(_sinRec.vehiculeImmat)); if (_v) FP.recomputeVehiculeFromFactures(_v, data.factures, [_sinRec]); } } catch (e) {}
-      refreshAll();
+      await supprimerLigne(id, `Supprimer définitivement ce sinistre ?\n\n${label}`);
       return;
     }
   });
@@ -3846,10 +3802,10 @@
       // Réglages liés AVANT suppression (groupes, stade, statut, dossier assurance), pour un vrai « Annuler » : ceux des
       // lignes et des incidents supprimés, jamais les collections entières (les autres dossiers peuvent changer d'ici là).
       const s0 = FP.settings.get(), liees = [...new Set(lineIds.concat(keys).map(String))], snap = {};
-      ['sinistreGroupes', 'sinistreStage'].concat(DOSSIER).forEach(c => { snap[c] = {}; liees.forEach(k => { const v = (s0[c] || {})[k]; if (v !== undefined) snap[c][k] = JSON.parse(JSON.stringify(v)); }); });
+      ['sinistreGroupes', 'sinistreStage'].concat(SD.BLOC).forEach(c => { snap[c] = {}; liees.forEach(k => { const v = (s0[c] || {})[k]; if (v !== undefined) snap[c][k] = JSON.parse(JSON.stringify(v)); }); });
       const _touchedImmats = new Set();
       lineIds.forEach(id => {
-        forgetSinistre(id);
+        SD.oublier(id);
         let _rec = null; if (data.factures) { const i = data.factures.findIndex(f => f.id === id); if (i !== -1) { _rec = data.factures[i]; data.factures.splice(i, 1); } }
         if (_rec && _rec.vehiculeImmat && FP.normImmat) _touchedImmats.add(FP.normImmat(_rec.vehiculeImmat));
         FP.persist.delete('factures', id, _rec || undefined); // record → Corbeille
