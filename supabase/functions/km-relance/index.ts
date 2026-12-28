@@ -535,7 +535,7 @@ Deno.serve(async (req) => {
     // société (« Collecte active à partir du… »). Société non configurée = aucun envoi (garde-fou).
     if (!collecteActive(notif)) { bump(soc, "skipped"); details.push({ societe: soc, immat: veh.immat || "", email: "", days: 0, status: "collecte-inactive" }); continue; }
 
-    const list = reqByVeh[String(veh.id)] || [];
+    const list = (reqByVeh[String(veh.id)] || []).filter((r) => !r.societe || String(r.societe).trim() === soc);   // véhicule repris d'une autre société : ses anciennes demandes ne comptent pas
     const startMs = collecteStart(notif, now);
     // DÉCISION (logique PURE partagée collecte.mjs = miroir de l'aperçu client FP.kmCollecte.apercuCollecte).
     // ⚠️ On ne lit QUE km_requests (used_at) pour décider si c'est satisfait : une maj FACTURE (kmMajDates)

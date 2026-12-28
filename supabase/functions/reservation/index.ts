@@ -15,7 +15,7 @@
 //  Déploiement : automatique (GitHub Action au push sur main). Table reservations requise (migration).
 // ============================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { expediteurPlateforme, expediteurSociete } from "../_shared/societe.mjs";
+import { expediteurPlateforme, expediteurSociete, fichierDeLaSociete } from "../_shared/societe.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -52,18 +52,13 @@ const HORS = ["vendu", "vendue", "cede", "cédé", "cedee", "cédée", "hors ser
 //     IMAGES uniquement, durée limitée. On n'expose JAMAIS les PDF (constats signés) ni d'autres documents,
 //     et uniquement les photos des véhicules réservables de CETTE société (le handler filtre déjà). ---
 const RE_IMG = /\.(jpe?g|png|webp|gif|heic|heif|avif)(\?|$)/i;
-function storageRef(u: string): { bucket: string; path: string } | null {
-  const m = String(u || "").match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/([^?]+)/);
-  if (m) return { bucket: decodeURIComponent(m[1]), path: decodeURIComponent(m[2]) };
-  return null;
-}
 // Signe un lot d'URLs de stockage (groupées par bucket). Les URLs hors stockage (Drive/http) passent telles quelles.
-async function signPhotos(db: ReturnType<typeof createClient>, urls: string[], ttl = 3600): Promise<Map<string, string>> {
+async function signPhotos(db: ReturnType<typeof createClient>, urls: string[], societe: string, ttl = 3600): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const byBucket: Record<string, Array<{ u: string; path: string }>> = {};
   for (const u of urls) {
     if (!u) continue;
-    const r = storageRef(u);
+    const r = fichierDeLaSociete(u, societe); if (r === null) continue;   // fichier d'une autre société
     if (r) { (byBucket[r.bucket] = byBucket[r.bucket] || []).push({ u, path: r.path }); }
     else if (/^https?:\/\//.test(u)) out.set(u, u); // Drive / URL déjà publique
   }
@@ -282,7 +277,7 @@ Deno.serve(async (req) => {
       const photosByVeh: Record<string, string[]> = {};
       if (availIds.length) {
         try {
-          const { data: docs } = await db.from("documents").select("vehicule_id,type,url").in("vehicule_id", availIds);
+          const { data: docs } = await db.from("documents").select("vehicule_id,type,url").eq("societe", ctx.societe).in("vehicule_id", availIds);
           (Array.isArray(docs) ? docs : []).forEach((d: Record<string, unknown>) => {
             const u = String(d.url || "");
             if (statutNorm(d.type) === "etat-des-lieux" && RE_IMG.test(u)) {
@@ -303,7 +298,7 @@ Deno.serve(async (req) => {
         photosByVeh[id] = arr.slice(0, CAP);
         photosByVeh[id].forEach((u) => { if (toSign.indexOf(u) < 0) toSign.push(u); });
       });
-      const signed = await signPhotos(db, toSign, 3600);
+      const signed = await signPhotos(db, toSign, ctx.societe);
 
       const list = avail.map((v) => {
         const photos = (photosByVeh[String(v.id)] || []).map((u) => signed.get(u) || "").filter(Boolean);

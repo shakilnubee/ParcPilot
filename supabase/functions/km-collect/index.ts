@@ -17,7 +17,7 @@
 // ============================================================================
 import { cleSeule } from "../_shared/triage.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { expediteurPlateforme, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
+import { dossierSociete, expediteurPlateforme, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -150,13 +150,11 @@ function prochaineRevision(v: Record<string, unknown>, revKm: number, revMois: n
 
 // Signe une URL Supabase Storage (bucket privé) pour qu'elle soit ouvrable depuis la page publique.
 // Les URLs non-Storage (déjà publiques) sont renvoyées telles quelles.
-async function signUrl(db: ReturnType<typeof createClient>, url: string) {
-  const u = String(url || "");
-  const m = u.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/([^?]+)/);
-  if (!m) return url;
-  let path = m[2]; try { path = decodeURIComponent(path); } catch { /* garde */ }
+// Fichier d'une autre société → "" (rien à ouvrir).
+async function signUrl(db: ReturnType<typeof createClient>, url: string, societe: string) {
+  const f = fichierDeLaSociete(url, societe); if (!f) return f === null ? "" : url;
   try {
-    const { data } = await db.storage.from(m[1]).createSignedUrl(path, 86400); // 24 h : marge si la page reste ouverte
+    const { data } = await db.storage.from(f.bucket).createSignedUrl(f.path, 86400); // 24 h : marge si la page reste ouverte
     return (data && data.signedUrl) ? data.signedUrl : url;
   } catch { return url; }
 }
@@ -395,7 +393,7 @@ async function condLangueDe(db: ReturnType<typeof createClient>, societe: string
 
 // Documents consultables du véhicule (carte grise + mémo + autres), depuis la table `documents`
 // et le champ carte grise du véhicule. On ne renvoie que { label, url }.
-async function vehDocs(db: ReturnType<typeof createClient>, vehiculeId: string | null, veh: Record<string, unknown> | null) {
+async function vehDocs(db: ReturnType<typeof createClient>, vehiculeId: string | null, veh: Record<string, unknown> | null, societe: string) {
   const out: { label: string; url: string; type: string }[] = [];
   const seen = new Set<string>();
   // ⚠️ RÈGLE : plus jamais de Google Drive — on n'expose QUE des documents hébergés sur la
@@ -412,7 +410,7 @@ async function vehDocs(db: ReturnType<typeof createClient>, vehiculeId: string |
   // ⚠️ Le conducteur ne voit QUE la carte grise et la carte mémo (pas de PV, contrat, facture,
   //    code de cession, « autre »… — docs internes réservés au gestionnaire).
   const ALLOWED_PORTAL = new Set(["carte-grise", "memo"]);
-  const { data } = await db.from("documents").select("type,label,url").eq("vehicule_id", vehiculeId);
+  const { data } = await db.from("documents").select("type,label,url").eq("vehicule_id", vehiculeId).eq("societe", societe);
   for (const d of (data || [])) {
     if (!d || !d.url) continue;
     if (!ALLOWED_PORTAL.has(String(d.type || ""))) continue;
@@ -428,13 +426,13 @@ async function vehDocs(db: ReturnType<typeof createClient>, vehiculeId: string |
 // Les EDL NON estampillés (anciens, rattachement incertain) sont EXCLUS du portail (fail-closed) — ils
 // restent visibles pour les gestionnaires via l'app (isolation société inchangée). `aff` = affectation
 // en cours ({conducteur, debut}) ; si null → aucun EDL affiché.
-async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | null, aff: { conducteur: string; debut: string; fin: string } | null) {
+async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | null, aff: { conducteur: string; debut: string; fin: string } | null, societe: string) {
   if (!vehiculeId) return [];
   const per = edlPeriode(aff);
   if (!per) return [];   // pas d'affectation connue → on ne montre rien (fail-closed)
   const deb = String((aff && aff.debut) || "").slice(0, 10);
   const fin = String((aff && aff.fin) || "").slice(0, 10);
-  const { data } = await db.from("documents").select("label,url,meta,created_at").eq("vehicule_id", vehiculeId).eq("type", "etat-des-lieux");
+  const { data } = await db.from("documents").select("label,url,meta,created_at").eq("vehicule_id", vehiculeId).eq("societe", societe).eq("type", "etat-des-lieux");
   return (data || []).filter((d: Record<string, unknown>) => {
     if (!d || !d.url) return false;
     // (1) Dépôt conducteur estampillé (meta.periode) → appartient si la clé correspond à l'affectation en cours.
@@ -456,9 +454,9 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
 // Toutes les photos « état des lieux » d'un véhicule (SANS filtre d'affectation) — pour la GALERIE PUBLIQUE
 // d'une annonce de vente (« Véhicules à vendre »), où les photos montrent l'état du véhicule à l'acheteur.
 // ⚠️ Ne JAMAIS utiliser pour l'espace conducteur (lui passe par vehEdl, isolé par affectation).
-async function vehEdlPhotosToutes(db: ReturnType<typeof createClient>, vehiculeId: string | null) {
+async function vehEdlPhotosToutes(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string) {
   if (!vehiculeId) return [] as { url: string; sens: string }[];
-  const { data } = await db.from("documents").select("label,url").eq("vehicule_id", vehiculeId).eq("type", "etat-des-lieux");
+  const { data } = await db.from("documents").select("label,url").eq("vehicule_id", vehiculeId).eq("societe", societe).eq("type", "etat-des-lieux");
   return (data || []).filter((d: Record<string, unknown>) => d && d.url).map((d: Record<string, unknown>) => {
     const sens = _edlSens(String(d.label || "")) === "restitution" ? "restitution" : "prise";
     return { url: String(d.url), sens };
@@ -478,9 +476,9 @@ async function ventesListe(db: ReturnType<typeof createClient>, soc: string) {
     // Toutes les photos (états des lieux, signées) → l'annonce s'affiche EN LIGNE côté portail (avec retour).
     let photos: string[] = [];
     try {
-      const edl = await vehEdlPhotosToutes(db, v.id as string);
+      const edl = await vehEdlPhotosToutes(db, v.id as string, soc);
       const imgs = (Array.isArray(edl) ? edl : []).filter((e) => /^data:image\//i.test(e.url) || /\.(jpe?g|png|gif|webp|heic|bmp|avif)(\?|$)/i.test(e.url));
-      photos = await Promise.all(imgs.map((e) => signUrl(db, e.url)));
+      photos = (await Promise.all(imgs.map((e) => signUrl(db, e.url, soc)))).filter(Boolean);
     } catch { /* pas de photo */ }
     out.push({
       plaque: v.immat || "", marque: v.marque || "", modele: v.modele || "",
@@ -554,10 +552,6 @@ async function portalConfig(db: ReturnType<typeof createClient>, societe: string
 // pour que le client puisse PRÉVENIR l'utilisateur si des photos n'ont pas pu être enregistrées.
 const PHOTO_CAP = 20;
 const PHOTO_MAX_BYTES = 12_000_000;   // 12 Mo/fichier (le repli HEIC brut du client peut être lourd)
-// ⚠️ CLOISONNEMENT DES FICHIERS PAR SOCIÉTÉ (17/10/2026) : tout fichier va dans
-// « societes/<dossier-société>/… ». fpSlug DOIT rester identique à public.fp_slug (SQL) et FP.storageSlug (app.js).
-function fpSlug(s: unknown): string { return String(s || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "societe"; }
-function dossierSociete(societe: unknown): string { if (!societe) throw new Error("société inconnue"); return "societes/" + fpSlug(societe); }
 
 async function uploadPhotosDetail(db: ReturnType<typeof createClient>, photos: unknown, folder: string): Promise<{ urls: string[]; sent: number; saved: number; dropped: number }> {
   const urls: string[] = [];
@@ -838,15 +832,15 @@ Deno.serve(async (req) => {
           // Affectation EN COURS (pour n'afficher QUE les EDL de ce conducteur — isolation).
           const affEnCours = await currentAffectation(db, qr.vehicule_id, qr.societe);
           const [docs0, edl0, portal, conducteur] = await Promise.all([
-            vehDocs(db, qr.vehicule_id, veh),
-            vehEdl(db, qr.vehicule_id, affEnCours),
+            vehDocs(db, qr.vehicule_id, veh, qr.societe),
+            vehEdl(db, qr.vehicule_id, affEnCours, qr.societe),
             portalConfig(db, qr.societe, qr.plaque || ""),
             vehConducteur(db, chauffeurNom, qr.societe),
           ]);
           // Bucket privé → on SIGNE les URLs pour qu'elles s'ouvrent depuis la page publique.
-          const docs = await Promise.all(docs0.map(async (d) => ({ ...d, url: await signUrl(db, d.url) })));
-          const edl = await Promise.all(edl0.map(async (e) => ({ ...e, url: await signUrl(db, e.url) })));
-          if (portal.assistanceNotice) portal.assistanceNotice = await signUrl(db, portal.assistanceNotice);
+          const docs = (await Promise.all(docs0.map(async (d) => ({ ...d, url: await signUrl(db, d.url, qr.societe) })))).filter((d) => d.url);
+          const edl = (await Promise.all(edl0.map(async (e) => ({ ...e, url: await signUrl(db, e.url, qr.societe) })))).filter((e) => e.url);
+          if (portal.assistanceNotice) portal.assistanceNotice = await signUrl(db, portal.assistanceNotice, qr.societe);
           // Masse en service (champ G) pour le stationnement Paris — MÊME ordre de source que la fonction
           // vehMasse() de la fiche véhicule : (1) réglage société vehMasse[vehId] ;
           // (2) repli par modèle. → verdict identique à la fiche.
@@ -997,7 +991,7 @@ Deno.serve(async (req) => {
         if (err) return json({ error: err }, 404);
         const { data } = await db.from("declarations_conducteur")
           .select("id,type,date_incident,lieu,description,tiers,blesses,photos,statut,created_at,reponse,reponse_at")
-          .eq("vehicule_id", qr.vehicule_id)
+          .eq("vehicule_id", qr.vehicule_id).eq("societe", qr.societe)
           .order("created_at", { ascending: false })
           .limit(30);
         const list = (data || []).map((d: Record<string, unknown>) => ({
@@ -1022,7 +1016,7 @@ Deno.serve(async (req) => {
         if (err) return json({ error: err }, 404);
         const id = String(body.id || "").trim();
         if (!id) return json({ error: "Déclaration introuvable." }, 400);
-        const { data: cur } = await db.from("declarations_conducteur").select("id,vehicule_id,statut").eq("id", id).maybeSingle();
+        const { data: cur } = await db.from("declarations_conducteur").select("id,vehicule_id,statut").eq("id", id).eq("societe", qr.societe).maybeSingle();
         if (!cur || cur.vehicule_id !== qr.vehicule_id) return json({ error: "Déclaration introuvable." }, 404);
         if (String(cur.statut || "nouveau") !== "nouveau") return json({ error: "Cette déclaration a déjà été prise en compte par ton gestionnaire — tu ne peux plus la modifier." }, 409);
         const patch: Record<string, unknown> = {};

@@ -6,10 +6,8 @@
 --  trouve des données de production (société PXP ou ligne app_settings PXP).
 --
 --  Contenu : deux sociétés de test, TEST-A et TEST-B, avec véhicules,
---  conducteurs, amendes, factures, documents, emprunts, congés et réglages ;
---  + une ligne SANS société (societe NULL), que la RLS actuelle traite comme
---  « PXP » (coalesce(societe,'PXP')) : sert à vérifier qu'elle ne fuit pas vers
---  TEST-A / TEST-B.
+--  conducteurs, amendes, factures, documents, emprunts, congés et réglages.
+--  (Plus de véhicule sans société : la base le refuse depuis le 28/12/2026.)
 --
 --  Les comptes de test (auth.users) ne sont PAS créés ici : ils se créent dans
 --  Authentication → Users (voir supabase/staging/README.md), puis on rattache
@@ -44,8 +42,7 @@ insert into public.vehicules (id, immat, marque, modele, statut, km, societe) va
   ('T-A-V2', 'ZZ-301-WG', 'Renault', 'Clio',    'actif',    34000, 'TEST-A'),
   ('T-A-V3', 'ZZ-405-EM', 'Tesla',   'Model 3', 'à vendre', 81000, 'TEST-A'),
   ('T-B-V1', 'TB-001-BB', 'Citroën', 'C3',      'actif',     5000, 'TEST-B'),
-  ('T-B-V2', 'ZZ-438-VK', 'Dacia',   'Sandero', 'actif',    22000, 'TEST-B'),
-  ('T-N-V1', 'ZZ-529-HN', 'Fiat',    '500',     'actif',     1000, null);   -- sans société (= « PXP » pour la RLS)
+  ('T-B-V2', 'ZZ-438-VK', 'Dacia',   'Sandero', 'actif',    22000, 'TEST-B');
 
 -- Conducteurs (noms inventés)
 insert into public.conducteurs (key, name, prenom, nom, email, tel, societe) values

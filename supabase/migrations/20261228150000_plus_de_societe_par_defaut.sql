@@ -8,6 +8,7 @@
 --   (scans : garder « not null » ; audit_log : garder « not null », défaut coalesce(fp_societe(), 'PXP'))
 
 begin;
+set local lock_timeout = '5s';   -- base occupée (sauvegarde en cours) : on abandonne au lieu de bloquer le site ; relancer plus tard
 do $mig$
 declare t text; vides bigint;
 begin

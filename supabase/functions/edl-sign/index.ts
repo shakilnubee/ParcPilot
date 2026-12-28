@@ -14,7 +14,7 @@
 // ============================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
-import { expediteurPlateforme, expediteurSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
+import { dossierSociete, expediteurPlateforme, expediteurSociete, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -32,10 +32,6 @@ function admin() {
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
 }
 const BUCKET = "scans";
-// ⚠️ CLOISONNEMENT DES FICHIERS PAR SOCIÉTÉ (17/10/2026) : tout fichier va dans
-// « societes/<dossier-société>/… ». fpSlug DOIT rester identique à public.fp_slug (SQL) et FP.storageSlug (app.js).
-function fpSlug(s: unknown): string { return String(s || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "societe"; }
-function dossierSociete(societe: unknown): string { if (!societe) throw new Error("société inconnue"); return "societes/" + fpSlug(societe); }
 // ⚠️ ISOLATION EDL (même règle que km-collect) : on estampille le PDF signé avec l'affectation EN COURS
 // (conducteur normalisé + début) → SEUL ce conducteur le verra dans son portail. _norm doit être IDENTIQUE
 // à celui de km-collect (sinon les clés ne correspondent pas).
@@ -69,20 +65,13 @@ function edlPeriode(aff: { conducteur: string; debut: string } | null) {
   return aff ? { conducteurKey: _norm(aff.conducteur || ""), debut: String(aff.debut || "") } : null;
 }
 
-// Extrait {bucket, path} d'une URL Supabase Storage (public|sign|authenticated) → pour re-signer.
-function storagePath(url: string): { bucket: string; path: string } | null {
-  const m = String(url || "").match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/([^?]+)/);
-  if (!m) return null;
-  let p = m[2]; try { p = decodeURIComponent(p); } catch { /* garde */ }
-  return { bucket: m[1], path: p };
-}
-async function signedUrl(db: ReturnType<typeof createClient>, url: string, secs = 86400) {
-  const r = storagePath(url); if (!r) return url;
+async function signedUrl(db: ReturnType<typeof createClient>, url: string, societe: string, secs = 86400) {
+  const r = fichierDeLaSociete(url, societe); if (!r) return r === null ? "" : url;   // null = fichier d'une autre société
   try { const { data } = await db.storage.from(r.bucket).createSignedUrl(r.path, secs); return (data && data.signedUrl) || url; } catch { return url; }
 }
-async function fetchBytes(db: ReturnType<typeof createClient>, url: string): Promise<Uint8Array | null> {
+async function fetchBytes(db: ReturnType<typeof createClient>, url: string, societe: string): Promise<Uint8Array | null> {
   try {
-    const r = storagePath(url);
+    const r = fichierDeLaSociete(url, societe); if (r === null) return null;
     if (r) { const dl = await db.storage.from(r.bucket).download(r.path); if (dl.data) return new Uint8Array(await dl.data.arrayBuffer()); }
     const res = await fetch(url); if (res.ok) return new Uint8Array(await res.arrayBuffer());
   } catch { /* rien */ }
@@ -178,7 +167,7 @@ async function resolveSigner(db: ReturnType<typeof createClient>, t: string, who
 // haut-gauche → pdf-lib origine bas-gauche), avec le nom + la date sous la signature.
 async function buildSignedPdf(db: ReturnType<typeof createClient>, row: Record<string, unknown>, signers: Signer[]): Promise<Uint8Array | null> {
   try {
-    const base = await fetchBytes(db, String(row.pdf_url || "")); if (!base) return null;
+    const base = await fetchBytes(db, String(row.pdf_url || ""), String(row.societe)); if (!base) return null;
     const pdf = await PDFDocument.load(base);
     const pages = pdf.getPages();
     let font; try { font = await pdf.embedFont(StandardFonts.Helvetica); } catch { font = undefined; }
@@ -190,7 +179,7 @@ async function buildSignedPdf(db: ReturnType<typeof createClient>, row: Record<s
       if (!field || !field.page) continue;
       const page = pages[Math.max(0, Math.round(Number(field.page)) - 1)]; if (!page) continue;
       const ph = page.getHeight();
-      const sigBytes = await fetchBytes(db, s.sigUrl);
+      const sigBytes = await fetchBytes(db, s.sigUrl, String(row.societe));
       if (sigBytes) {
         let img; try { img = await pdf.embedPng(sigBytes); } catch { img = null; }
         if (img) {
@@ -231,7 +220,7 @@ Deno.serve(async (req) => {
       if (!(found.row.societe = await societeDuLien(db, found.row))) return json({ error: REFUS_SOCIETE }, 409);
       const row = found.row; const who = found.who; const me = found.me;
       if (!me) return json({ error: "Aucun signataire correspondant à ce lien." }, 404);
-      const pdfView = await signedUrl(db, String(row.statut === "signe" && row.signed_pdf_url ? row.signed_pdf_url : row.pdf_url));
+      const pdfView = await signedUrl(db, String(row.statut === "signe" && row.signed_pdf_url ? row.signed_pdf_url : row.pdf_url), String(row.societe));
       return json({
         ok: true, plaque: row.plaque || "", modele: row.modele || "", employe: row.employe || "",
         sens: row.sens || "remise", date: row.date || "", societe: row.societe || "",
@@ -463,7 +452,7 @@ Deno.serve(async (req) => {
 
       // signedUrlOut : lien de téléchargement direct dès que TOUT est signé (bouton sur signer.html).
       let signedUrlOut = "";
-      if (allSigned && signedPdfUrl) { try { signedUrlOut = await signedUrl(db, String(signedPdfUrl)); } catch { signedUrlOut = String(signedPdfUrl); } }
+      if (allSigned && signedPdfUrl) { try { signedUrlOut = await signedUrl(db, String(signedPdfUrl), String(row.societe)); } catch { signedUrlOut = String(signedPdfUrl); } }
       return json({ ok: true, statut, allSigned, signedPdfUrl: signedUrlOut });
     }
 

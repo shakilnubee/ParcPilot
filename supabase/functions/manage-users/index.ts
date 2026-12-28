@@ -85,6 +85,10 @@ Deno.serve(async (req) => {
     if (!t) return "Compte introuvable.";
     if (t.is_admin) return "Vous ne pouvez pas modifier un compte CEO.";
     if ((t.societe || null) !== mySociete) return "Ce compte n'appartient pas à votre société.";
+    // Compte partagé avec une AUTRE société : changer son mot de passe ouvrirait aussi l'autre. Rattachements illisibles = refus.
+    const { data: us, error } = await admin.from("user_societes").select("societe").eq("user_id", targetId);
+    if (error) return "Vérification du compte impossible — réessaie.";
+    if ((us || []).some((r: { societe: string }) => r.societe !== mySociete)) return "Ce compte travaille aussi pour une autre société : seul Parc Pilot peut le modifier.";
     return null;
   };
 
@@ -108,9 +112,10 @@ Deno.serve(async (req) => {
         // Ensemble des sociétés gérées = société active du profil ∪ rattachements. Trié, sans doublon.
         const set = new Set<string>([...(extra[p.id] || [])]);
         if (p.societe) set.add(p.societe);
+        const visibles = isCEO ? [...set] : [...set].filter((s) => s === mySociete);   // un admin ne voit pas le nom des autres clients
         return {
           id: p.id, email: p.email, societe: p.societe,
-          societes: [...set].sort(), acces: profileToAcces(p), self: p.id === caller.id,
+          societes: visibles.sort(), acces: profileToAcces(p), self: p.id === caller.id,
         };
       });
       return json({ ok: true, users, callerAcces, mySociete });

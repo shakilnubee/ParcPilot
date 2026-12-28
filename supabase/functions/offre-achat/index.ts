@@ -13,7 +13,7 @@
 //  Déploiement : automatique (GitHub Action au push sur main).
 // ============================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { expediteurPlateforme, expediteurSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
+import { expediteurPlateforme, expediteurSociete, societeDuLien } from "../_shared/societe.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -147,7 +147,7 @@ Deno.serve(async (req) => {
       if (!token) return json({ error: "Lien incomplet." }, 400);
       const row = await lienRow(db, token);
       if (!row) return json({ error: "Lien invalide ou expiré." }, 404);
-      if (!(row.societe = await societeDuLien(db, row))) return json({ error: REFUS_SOCIETE }, 409);
+      if (!(row.societe = await societeDuLien(db, row))) return json({ error: "Ce lien n'est plus valable. Demandez un nouveau lien au vendeur." }, 409);
       let nomSoc = "";
       try { const cfg = await societeConfig(db, String(row.societe)); nomSoc = cfg.nomSoc; } catch { /* ignore */ }
       return json({ ok: true, plaque: row.plaque || "", marque: row.marque || "", modele: row.modele || "", prix: row.prix || null, societe: nomSoc });
@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
       if (!token) return json({ error: "Lien incomplet." }, 400);
       const row = await lienRow(db, token);
       if (!row) return json({ error: "Lien invalide ou expiré." }, 404);
-      if (!(row.societe = await societeDuLien(db, row))) return json({ error: REFUS_SOCIETE }, 409);
+      if (!(row.societe = await societeDuLien(db, row))) return json({ error: "Ce lien n'est plus valable. Demandez un nouveau lien au vendeur." }, 409);
 
       const ach = sanitizeAcheteur((body.acheteur && typeof body.acheteur === "object") ? body.acheteur as Record<string, unknown> : {});
       // Validation minimale : une identité est nécessaire.

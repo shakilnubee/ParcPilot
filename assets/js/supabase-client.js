@@ -128,7 +128,7 @@
           // partie locale sur ce domaine (ex. contact@envoi.exemple.fr) →
           // Resend accepte l'envoi, et la réponse part vers l'adresse réelle (reply-to).
           const dom = String(prof.mailDomaineEnvoi || '').trim().replace(/^@/, '');
-          const fromAddr = dom ? (exp.split('@')[0] + '@' + dom) : exp;
+          const fromAddr = dom ? (exp.split('@')[0] + '@' + dom) : 'envoi@parc-pilot.fr';   // sans domaine vérifié : adresse commune (sinon l'envoi est refusé), réponses chez la société
           // Nom d'expéditeur = nom de la société (Paramètres → Société), JAMAIS « Parc Pilot ».
           let nom = ''; try { nom = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
           nom = String(nom).replace(/[<>"]/g, '').trim();

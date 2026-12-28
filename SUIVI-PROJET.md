@@ -60,6 +60,9 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 - **E-mails** : une société sans domaine d'envoi écrit à son nom depuis `envoi@parc-pilot.fr`, réponses chez elle. PXP garde son adresse.
 - **Rappels de tâches** : les anciens réglages gelés (ligne `global`) ne sont plus lus. Deux tâches supprimées faisaient encore des rappels.
 - **Badges Ulys** : un compte sans société n'y a plus accès (sauf le CEO).
+- **Fichiers** : les pages ouvertes par QR ou par lien (portail, signature, réservation) n'ouvrent plus que les fichiers de leur société (`fichierDeLaSociete`), et ne lisent plus que ses documents, états des lieux et déclarations. Vérifié en production : aucun fichier existant n'est bloqué.
+- **Comptes** : un admin ne peut plus modifier un compte partagé avec une autre société, ni voir le nom de cette société.
+- **E-mail envoyé par le CEO** pour une société sans domaine : part de l'adresse commune (avant, l'envoi était refusé).
 - **Base** : migration `20261228150000_plus_de_societe_par_defaut.sql`, à appliquer en production après accord. Aucune donnée modifiée.
 - **Vérifié en production, en lecture seule** : les 60 QR, 530 demandes km et 33 signatures ont tous leur société, la même que leur véhicule.
 - **Reste** : 4 662 anciennes lignes de carburant et 1 lien d'achat sans société (la base les montre à PXP, leur seule propriétaire possible). `ULYS_SOCIETE` vaut PXP par défaut : c'est la propriétaire réelle de la clé Ulys.
