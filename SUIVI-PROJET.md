@@ -54,7 +54,21 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 28/12/2026 — Deux onglets de la même société : plus aucune saisie en attente perdue 🟡 (PR ouverte, attend l'accord de Shakil)
+### 28/12/2026 — PXP n'est plus la société de secours du serveur 🟡 (PR ouverte, attend l'accord de Shakil)
+- **Avant** : quand la société d'une demande manquait (QR, lien km, signature, offre d'achat), le serveur la donnait à PXP. L'adresse d'envoi de secours était aussi celle de PXP, et la base mettait « PXP » par défaut dans neuf tables.
+- **Maintenant** (`supabase/functions/_shared/societe.mjs`, règle unique) : la société du lien, sinon celle du véhicule, sinon refus avec un message et rien d'enregistré. Un véhicule passé à une autre société : son ancien lien est refusé.
+- **E-mails** : une société sans domaine d'envoi écrit à son nom depuis `envoi@parc-pilot.fr`, réponses chez elle. PXP garde son adresse.
+- **Rappels de tâches** : les anciens réglages gelés (ligne `global`) ne sont plus lus. Deux tâches supprimées faisaient encore des rappels.
+- **Badges Ulys** : un compte sans société n'y a plus accès (sauf le CEO).
+- **Fichiers** : les pages ouvertes par QR ou par lien (portail, signature, réservation) n'ouvrent plus que les fichiers de leur société (`fichierDeLaSociete`), et ne lisent plus que ses documents, états des lieux et déclarations. Vérifié en production : aucun fichier existant n'est bloqué.
+- **Comptes** : un admin ne peut plus modifier un compte partagé avec une autre société, ni voir le nom de cette société.
+- **E-mail envoyé par le CEO** pour une société sans domaine : part de l'adresse commune (avant, l'envoi était refusé).
+- **Base** : migration `20261228150000_plus_de_societe_par_defaut.sql`, à appliquer en production après accord. Aucune donnée modifiée.
+- **Vérifié en production, en lecture seule** : les 60 QR, 530 demandes km et 33 signatures ont tous leur société, la même que leur véhicule.
+- **Reste** : 4 662 anciennes lignes de carburant et 1 lien d'achat sans société (la base les montre à PXP, leur seule propriétaire possible). `ULYS_SOCIETE` vaut PXP par défaut : c'est la propriétaire réelle de la clé Ulys.
+- **Tests** : `tests/serveur-societe.spec.js` (vrai code des fonctions, sans réseau), `tests/unit/societe-serveur.mjs` (garde-fou contre le retour d'un repli).
+
+### 28/12/2026 — Deux onglets de la même société : plus aucune saisie en attente perdue 🟢 (en ligne le 28/12, accord de Shakil, PR #1833)
 - **Défaut** : la file des enregistrements en attente tenait dans une seule case de la mémoire du navigateur, relue puis réécrite en entier par chaque onglet. Deux onglets au même moment : l'un effaçait ce que l'autre venait d'y mettre.
 - **Correction** (`FP.persist`) : une case par saisie (`fp_pending_writes_<société>::<identifiant>`), posée puis retirée seule. L'ordre des saisies est gardé entre onglets. Un échec noté dans un onglet ne fait pas revenir une saisie déjà envoyée par l'autre.
 - **Corrigé en même temps, dans la même file** (défauts plus anciens) : supprimer un congé ou une affectation pendant que son ajout part encore ne supprimait rien ; un onglet resté bloqué, « Réessayer » ou une mémoire de navigateur pleine pouvaient renvoyer une ancienne valeur par-dessus une plus récente.

@@ -229,7 +229,7 @@ async function reserverQuotaIA(callerId: string, destSociete: string) {
     const societe = (isCeo && destSociete.trim()) ? destSociete.trim() : profSoc;
     if (!societe) return { autorise: true }; // société inconnue → on ne bloque pas
 
-    // 2) Plafond mensuel de la société (app_settings ; repli 'global' pour PXP), défaut 1000.
+    // 2) Plafond mensuel de la société (app_settings), défaut 1000.
     let plafond = IA_PLAFOND_DEFAUT;
     try {
       const lire = async (id: string) => {
@@ -243,8 +243,7 @@ async function reserverQuotaIA(callerId: string, destSociete: string) {
         const v = d && (d.iaPlafondMensuel ?? d.iaPlafond);
         return (v != null && Number.isFinite(Number(v))) ? Math.max(0, Math.floor(Number(v))) : null;
       };
-      let p = await lire(societe);
-      if (p == null && societe === "PXP") p = await lire("global");
+      const p = await lire(societe);
       if (p != null) plafond = p;
     } catch (_) { /* défaut 1000 */ }
 

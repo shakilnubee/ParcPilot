@@ -42,6 +42,7 @@
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 // ============================================================================
 
+import { expediteurPlateforme, expediteurSociete } from "../_shared/societe.mjs";
 import { cleSeule } from "../_shared/triage.mjs";
 import { buildRappelTargets, normMotif } from "./rappel-veille.mjs";
 import { collecteStart, collecteActive, decideCollecteAction } from "./collecte.mjs";
@@ -432,11 +433,7 @@ Deno.serve(async (req) => {
 
   const RESEND_KEY = (Deno.env.get("RESEND_API_KEY") || "").trim();
   const ANTHROPIC_KEY = (Deno.env.get("ANTHROPIC_API_KEY") || "").trim(); // traduction motif libre (EN)
-  // ⚠️ Repli sur un domaine VÉRIFIÉ dans Resend (seul projectxparis.fr l'est aujourd'hui) : l'adresse de
-  // test onboarding@resend.dev ne peut écrire QU'au titulaire du compte → échec vers un destinataire tiers.
-  // N'affecte QUE le repli (une société avec mailExpediteur configuré garde son adresse scopée ci-dessous).
-  let envFrom = Deno.env.get("EMAIL_FROM") || "";
-  if (!envFrom || /resend\.dev/i.test(envFrom)) envFrom = "Parc Pilot <noreply@projectxparis.fr>";
+  const envFrom = expediteurPlateforme(Deno.env.get("EMAIL_FROM"));
   const BASE = (Deno.env.get("KM_FORM_BASE") || "https://parc-pilot.fr/km.html").replace(/\/+$/, "");
   if (!dryRun && !RESEND_KEY) return json({ error: "RESEND_API_KEY absent." }, 500);
 
@@ -477,7 +474,7 @@ Deno.serve(async (req) => {
   (settingsRows as any[]).forEach((r) => { if (r && r.id) cfgBySoc[r.id] = (r.data && typeof r.data === "object") ? r.data : {}; });
   // Conducteurs NON masqués groupés par société (pour résoudre l'e-mail d'une 1re demande auto).
   const condBySoc: Record<string, any[]> = {};
-  (conducteurs as any[]).forEach((c) => { if (!c || c.masque) return; const s = String(c.societe || "PXP"); (condBySoc[s] || (condBySoc[s] = [])).push(c); });
+  (conducteurs as any[]).forEach((c) => { if (!c || c.masque || !c.societe) return; const s = String(c.societe); (condBySoc[s] || (condBySoc[s] = [])).push(c); });
 
   // Demandes groupées par véhicule.
   const reqByVeh: Record<string, any[]> = {};
@@ -503,16 +500,7 @@ Deno.serve(async (req) => {
     if (!ins.ok) { bump(soc, "failed"); details.push({ societe: soc, immat: veh.immat || "", email, days, status: "insert-echec", error: (await ins.text().catch(() => "")).slice(0, 200) }); return; }
     // Expéditeur scopé par société (mirror send-email), sans copie (demande = juste au chauffeur).
     const p = (data.profil && typeof data.profil === "object") ? data.profil : {};
-    const exp = String(p.mailExpediteur || "").trim();
-    let from = envFrom, replyTo = "";
-    if (exp) {
-      const dom = String(p.mailDomaineEnvoi || "").trim().replace(/^@/, "");
-      const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-      let nom = String((data.societe && data.societe.nom) || "").replace(/[<>"]/g, "").trim();
-      if (/^parc\s*pilot$/i.test(nom)) nom = "";
-      from = nom ? `${nom} <${fromAddr}>` : fromAddr;
-      replyTo = exp;
-    }
+    const { from, replyTo } = expediteurSociete(p, data.societe && data.societe.nom, envFrom);
     const logoUrl = /^https?:\/\//.test(String(p.logoUrl || "")) ? String(p.logoUrl) : "";
     const nomSoc = String((data.societe && data.societe.nom) || "").trim();
     const prenom = String(chauffeur || veh.chauffeur || "").trim().split(/\s+/)[0] || "";
@@ -530,7 +518,8 @@ Deno.serve(async (req) => {
   };
 
   for (const veh of (vehicules as any[])) {
-    const soc = String(veh.societe || "PXP");
+    const soc = String(veh.societe || "").trim();
+    if (!soc) { details.push({ societe: "", immat: String(veh.immat || ""), email: "", days: 0, status: "sans-societe" }); continue; }   // jamais rattaché d'office à une autre
     if (onlySoc && soc !== onlySoc) continue;
     if (horsFlotte(veh.statut)) continue;
     // ⚠️ Ne PAS replier sur la config PXP : une société sans réglages enverrait alors ses e-mails sous
@@ -546,7 +535,7 @@ Deno.serve(async (req) => {
     // société (« Collecte active à partir du… »). Société non configurée = aucun envoi (garde-fou).
     if (!collecteActive(notif)) { bump(soc, "skipped"); details.push({ societe: soc, immat: veh.immat || "", email: "", days: 0, status: "collecte-inactive" }); continue; }
 
-    const list = reqByVeh[String(veh.id)] || [];
+    const list = (reqByVeh[String(veh.id)] || []).filter((r) => !r.societe || String(r.societe).trim() === soc);   // véhicule repris d'une autre société : ses anciennes demandes ne comptent pas
     const startMs = collecteStart(notif, now);
     // DÉCISION (logique PURE partagée collecte.mjs = miroir de l'aperçu client FP.kmCollecte.apercuCollecte).
     // ⚠️ On ne lit QUE km_requests (used_at) pour décider si c'est satisfait : une maj FACTURE (kmMajDates)
@@ -596,8 +585,8 @@ Deno.serve(async (req) => {
     const parisYMD = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
     const demain = parisYMD(new Date(now + 86400000));
     for (const veh of (vehicules as any[])) {
-      const soc = String(veh.societe || "PXP");
-      if (onlySoc && soc !== onlySoc) continue;
+      const soc = String(veh.societe || "").trim();
+      if (!soc || (onlySoc && soc !== onlySoc)) continue;
       if (horsFlotte(veh.statut)) continue;
       const data = cfgBySoc[soc] || {};
       // Échéances « demain » à rappeler pour ce véhicule, via la SOURCE UNIQUE partagée avec le test
@@ -615,15 +604,7 @@ Deno.serve(async (req) => {
       const toList = cleanEmails([condEmail, p.mailExpediteur, p.mailCopie]);
       if (!toList.length) { ctBump(soc, "skipped"); ctDetails.push({ societe: soc, immat: veh.immat || "", status: "aucun-destinataire" }); continue; }
       // Identité expéditeur scopée société (mirror `envoyer` / send-email), repli neutre plateforme.
-      let from = envFrom, replyTo = "";
-      const exp = String(p.mailExpediteur || "").trim();
-      if (exp) {
-        const dom = String(p.mailDomaineEnvoi || "").trim().replace(/^@/, "");
-        const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-        let nom = String((data.societe && data.societe.nom) || "").replace(/[<>"]/g, "").trim();
-        if (/^parc\s*pilot$/i.test(nom)) nom = "";
-        from = nom ? `${nom} <${fromAddr}>` : fromAddr; replyTo = exp;
-      }
+      const { from, replyTo } = expediteurSociete(p, data.societe && data.societe.nom, envFrom);
       const logoUrl = /^https?:\/\//.test(String(p.logoUrl || "")) ? String(p.logoUrl) : "";
       const nomSoc = String((data.societe && data.societe.nom) || "").trim();
       const prenom = String(veh.chauffeur || "").trim().split(/\s+/)[0] || "";

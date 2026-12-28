@@ -37,7 +37,7 @@
 //  SECRETS (Supabase → Edge Functions → Secrets) :
 //    ULYS_BEARER / ULYS_INITIATOR = déjà utilisés par `ulys-sync` (jeton API Ulys).
 //    ULYS_BASE      = (option) URL de base Ulys. Défaut = PRODUCTION.
-//    ULYS_SOCIETE   = (option) société propriétaire du compte Ulys. Défaut « PXP ».
+//    ULYS_SOCIETE   = (option) société propriétaire du compte Ulys. Défaut « PXP » : c'est SA clé qui est installée (pas un repli).
 //    ULYS_DAILY_SECRET = secret de la tâche cron (ou réutilise KM_RELANCE_SECRET).
 //    ULYS_ALERT_TO  = (option) destinataire(s) de l'alerte, séparés par des virgules.
 //                     Si absent → on prend l'expéditeur + la copie de la société (réglages).
@@ -48,6 +48,7 @@
 //
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 // ============================================================================
+import { expediteurPlateforme, expediteurSociete } from "../_shared/societe.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const CORS = {
@@ -295,11 +296,7 @@ Deno.serve(async (req) => {
 
   const owner = (Deno.env.get("ULYS_SOCIETE") || "PXP").trim();
   const RESEND_KEY = (Deno.env.get("RESEND_API_KEY") || "").trim();
-  // ⚠️ Repli sur un domaine VÉRIFIÉ dans Resend (seul projectxparis.fr l'est aujourd'hui) : l'adresse de
-  // test onboarding@resend.dev ne peut écrire QU'au titulaire du compte → échec vers un destinataire tiers.
-  // N'affecte QUE le repli (une société avec mailExpediteur configuré garde son adresse scopée ci-dessous).
-  let envFrom = Deno.env.get("EMAIL_FROM") || "";
-  if (!envFrom || /resend\.dev/i.test(envFrom)) envFrom = "Parc Pilot <noreply@projectxparis.fr>";
+  const envFrom = expediteurPlateforme(Deno.env.get("EMAIL_FROM"));
   const BASE = "https://parc-pilot.fr";
 
   const admin = createClient(SUPA, SERVICE, { auth: { autoRefreshToken: false, persistSession: false } });
@@ -331,16 +328,7 @@ Deno.serve(async (req) => {
       const fromCfg = [String(profil.mailExpediteur || "").trim(), String(profil.mailCopie || "").trim()].filter(Boolean);
       const recipients = [...new Set((alertTo.length ? alertTo : fromCfg).map((x) => x.toLowerCase()))];
       if (!recipients.length) return { emailed, skippedSpam };
-      let from = envFrom, replyTo = "";
-      const exp = String(profil.mailExpediteur || "").trim();
-      if (exp) {
-        const dom = String(profil.mailDomaineEnvoi || "").trim().replace(/^@/, "");
-        const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-        let nom = String(societeCfg.nom || "").replace(/[<>"]/g, "").trim();
-        if (/^parc\s*pilot$/i.test(nom)) nom = "";
-        from = nom ? `${nom} <${fromAddr}>` : fromAddr;
-        replyTo = exp;
-      }
+      const { from, replyTo } = expediteurSociete(profil, societeCfg.nom, envFrom);
       const logoUrl = /^https?:\/\//.test(String(profil.logoUrl || "")) ? String(profil.logoUrl) : "";
       const nomSoc = String(societeCfg.nom || "").trim();
       const mail = buildFailureMail({ nomSoc, logoUrl, reason, link: BASE + "/pages/controle.html?tab=ulys" });
@@ -361,10 +349,8 @@ Deno.serve(async (req) => {
   }
   const invList = Array.isArray(inv.data) ? inv.data as any[] : [];
 
-  // 2) N° de factures DÉJÀ en base pour la société propriétaire (anti-doublon). PXP inclut les lignes
-  //    sans étiquette société (rétro-compatibilité, comme filterSociete côté client).
-  const isPXP = owner.toUpperCase() === "PXP";
-  const existQuery = isPXP ? "factures?select=numero_facture&or=(societe.eq.PXP,societe.is.null)" : `factures?select=numero_facture&societe=eq.${encodeURIComponent(owner)}`;
+  // 2) N° de factures DÉJÀ en base pour la société propriétaire (anti-doublon).
+  const existQuery = `factures?select=numero_facture&societe=eq.${encodeURIComponent(owner)}`;
   const existRows = await fetch(`${SUPA}/rest/v1/${existQuery}&limit=100000`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   const have = new Set((Array.isArray(existRows) ? existRows : []).map((f: any) => String(f.numero_facture || "").toUpperCase()).filter(Boolean));
 
@@ -410,16 +396,7 @@ Deno.serve(async (req) => {
     recipients = [...new Set((alertTo.length ? alertTo : fromCfg).map((x) => x.toLowerCase()))];
 
     // Expéditeur scopé société (mirror send-email / km-relance), repli neutre plateforme EMAIL_FROM.
-    let from = envFrom, replyTo = "";
-    const exp = String(profil.mailExpediteur || "").trim();
-    if (exp) {
-      const dom = String(profil.mailDomaineEnvoi || "").trim().replace(/^@/, "");
-      const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-      let nom = String(societeCfg.nom || "").replace(/[<>"]/g, "").trim();
-      if (/^parc\s*pilot$/i.test(nom)) nom = "";
-      from = nom ? `${nom} <${fromAddr}>` : fromAddr;
-      replyTo = exp;
-    }
+    const { from, replyTo } = expediteurSociete(profil, societeCfg.nom, envFrom);
     const logoUrl = /^https?:\/\//.test(String(profil.logoUrl || "")) ? String(profil.logoUrl) : "";
     const nomSoc = String(societeCfg.nom || "").trim();
     const mail = buildAlertMail({ nomSoc, logoUrl, link: BASE + "/pages/factures.html", rows: added });
@@ -494,16 +471,7 @@ Deno.serve(async (req) => {
           const recips = [...new Set((alertTo.length ? alertTo : fromCfg).map((x) => x.toLowerCase()))];
           if (!recips.length) { titulaireMailError = "Aucun destinataire."; }
           else {
-            let from = envFrom, replyTo = "";
-            const exp = String(profil.mailExpediteur || "").trim();
-            if (exp) {
-              const dom = String(profil.mailDomaineEnvoi || "").trim().replace(/^@/, "");
-              const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-              let nom = String(societeCfg.nom || "").replace(/[<>"]/g, "").trim();
-              if (/^parc\s*pilot$/i.test(nom)) nom = "";
-              from = nom ? `${nom} <${fromAddr}>` : fromAddr;
-              replyTo = exp;
-            }
+            const { from, replyTo } = expediteurSociete(profil, societeCfg.nom, envFrom);
             const logoUrl = /^https?:\/\//.test(String(profil.logoUrl || "")) ? String(profil.logoUrl) : "";
             const nomSoc = String(societeCfg.nom || "").trim();
             const mail = buildTitulaireMail({ nomSoc, logoUrl, link: BASE + "/pages/controle.html?tab=ulys", rows: titulaireChanges });

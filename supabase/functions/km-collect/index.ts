@@ -17,6 +17,7 @@
 // ============================================================================
 import { cleSeule } from "../_shared/triage.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { dossierSociete, expediteurPlateforme, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -49,7 +50,8 @@ async function loadReq(db: ReturnType<typeof createClient>, token: string) {
   if (data.expires_at && new Date(data.expires_at).getTime() < Date.now()) {
     return { err: "Ce lien a expiré. Demande un nouveau lien à ton gestionnaire de flotte." };
   }
-  return { req: data };
+  data.societe = await societeDuLien(db, data);
+  return data.societe ? { req: data } : { err: REFUS_SOCIETE };
 }
 
 // Charge un QR PERMANENT (collé dans le véhicule) : token → véhicule. Réutilisable (pas d'expiration).
@@ -67,7 +69,8 @@ async function loadQr(db: ReturnType<typeof createClient>, token: string) {
       if (SORTI.indexOf(s) !== -1) return { err: "Ce véhicule n'est plus dans la flotte : ce QR a été désactivé." };
     }
   } catch { /* en cas de doute, on n'empêche pas l'accès */ }
-  return { qr: data };
+  data.societe = await societeDuLien(db, data);
+  return data.societe ? { qr: data } : { err: REFUS_SOCIETE };
 }
 
 // km actuel connu d'un véhicule (colonne vehicules.km).
@@ -147,13 +150,11 @@ function prochaineRevision(v: Record<string, unknown>, revKm: number, revMois: n
 
 // Signe une URL Supabase Storage (bucket privé) pour qu'elle soit ouvrable depuis la page publique.
 // Les URLs non-Storage (déjà publiques) sont renvoyées telles quelles.
-async function signUrl(db: ReturnType<typeof createClient>, url: string) {
-  const u = String(url || "");
-  const m = u.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/([^?]+)/);
-  if (!m) return url;
-  let path = m[2]; try { path = decodeURIComponent(path); } catch { /* garde */ }
+// Fichier d'une autre société → "" (rien à ouvrir).
+async function signUrl(db: ReturnType<typeof createClient>, url: string, societe: string) {
+  const f = fichierDeLaSociete(url, societe); if (!f) return f === null ? "" : url;
   try {
-    const { data } = await db.storage.from(m[1]).createSignedUrl(path, 86400); // 24 h : marge si la page reste ouverte
+    const { data } = await db.storage.from(f.bucket).createSignedUrl(f.path, 86400); // 24 h : marge si la page reste ouverte
     return (data && data.signedUrl) ? data.signedUrl : url;
   } catch { return url; }
 }
@@ -165,7 +166,7 @@ function _norm(s: string) { return String(s || "").toLowerCase().normalize("NFD"
 async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: string, societe: string) {
   const name = String(chauffeur || "").trim();
   if (!name || name === "—") return null;
-  const rows = ((await db.from("conducteurs").select("prenom,nom,poste,name,key,tel").eq("societe", societe || "PXP")).data || []) as Record<string, unknown>[];
+  const rows = ((await db.from("conducteurs").select("prenom,nom,poste,name,key,tel").eq("societe", societe)).data || []) as Record<string, unknown>[];
   const key = _norm(name);
   // 1) Correspondance sur le NOM COMPLET (prénom+nom OU champ `name`).
   let hit = rows.find((c) => _norm(String(c.prenom || "") + String(c.nom || "")) === key || _norm(String(c.name || "")) === key);
@@ -193,7 +194,7 @@ async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: str
 // est le montant DÛ (majoré si l'amende est marquée majorée, sinon le montant courant).
 async function vehAmendes(db: ReturnType<typeof createClient>, societe: string, conducteur: Record<string, unknown> | null) {
   if (!conducteur) return [];
-  const soc = societe || "PXP";
+  const soc = societe;
   const { data } = await db.from("amendes").select("*").eq("societe", soc);
   if (!Array.isArray(data)) return [];
   // ⚠️ CONFIDENTIALITÉ (PII) — on ne rattache une amende à CE conducteur que si le lien est CERTAIN :
@@ -242,7 +243,7 @@ async function vehAmendes(db: ReturnType<typeof createClient>, societe: string, 
 // PRÉNOM (jamais le nom complet, ni le montant, ni les points) — juste l'ordre du classement.
 async function amendesPodium(db: ReturnType<typeof createClient>, societe: string) {
   try {
-    const soc = societe || "PXP";
+    const soc = societe;
     const _norm = (s: string) => String(s || "").trim();
     const counts: Record<string, number> = {};
     // Comptage des amendes par prénom (1er mot). On ne liste QUE les conducteurs ayant au moins 1 amende.
@@ -277,7 +278,7 @@ async function chauffeurActuel(db: ReturnType<typeof createClient>, vehiculeId: 
   const direct = String(vehChauffeur || "").trim();
   if (direct && direct !== "—") return direct;
   if (!vehiculeId) return "";
-  const soc = societe || "PXP";
+  const soc = societe;
   // ⚠️ F18 — SOURCE DE VÉRITÉ = table `vehicle_assignments` (et non plus la copie dans app_settings).
   // L'affectation « en cours » = `fin` vide (sinon la plus récente). Repli SÛR anti-régression ci-dessous.
   try {
@@ -307,7 +308,7 @@ async function chauffeurActuel(db: ReturnType<typeof createClient>, vehiculeId: 
 // Renvoie null s'il n'y a pas d'affectation nommée → dans ce cas le portail n'affiche AUCUN EDL (fail-closed).
 async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<{ conducteur: string; debut: string; fin: string } | null> {
   if (!vehiculeId) return null;
-  const soc = societe || "PXP";
+  const soc = societe;
   const pickFrom = (rows: Record<string, unknown>[]): { conducteur: string; debut: string; fin: string } | null => {
     const withNom = (rows || []).filter((a) => a && a.conducteur);
     if (!withNom.length) return null;
@@ -376,7 +377,7 @@ function _edlAppartientSens(date: string, sens: string, deb: string, fin: string
 async function condLangueDe(db: ReturnType<typeof createClient>, societe: string, chauffeur: string) {
   const name = String(chauffeur || "").trim();
   if (!name || name === "—") return "fr";
-  const soc = societe || "PXP";
+  const soc = societe;
   const [{ data: st }, { data: cs }] = await Promise.all([
     db.from("app_settings").select("data").eq("id", soc).maybeSingle(),
     db.from("conducteurs").select("key,prenom,nom,name").eq("societe", soc),
@@ -392,7 +393,7 @@ async function condLangueDe(db: ReturnType<typeof createClient>, societe: string
 
 // Documents consultables du véhicule (carte grise + mémo + autres), depuis la table `documents`
 // et le champ carte grise du véhicule. On ne renvoie que { label, url }.
-async function vehDocs(db: ReturnType<typeof createClient>, vehiculeId: string | null, veh: Record<string, unknown> | null) {
+async function vehDocs(db: ReturnType<typeof createClient>, vehiculeId: string | null, veh: Record<string, unknown> | null, societe: string) {
   const out: { label: string; url: string; type: string }[] = [];
   const seen = new Set<string>();
   // ⚠️ RÈGLE : plus jamais de Google Drive — on n'expose QUE des documents hébergés sur la
@@ -409,7 +410,7 @@ async function vehDocs(db: ReturnType<typeof createClient>, vehiculeId: string |
   // ⚠️ Le conducteur ne voit QUE la carte grise et la carte mémo (pas de PV, contrat, facture,
   //    code de cession, « autre »… — docs internes réservés au gestionnaire).
   const ALLOWED_PORTAL = new Set(["carte-grise", "memo"]);
-  const { data } = await db.from("documents").select("type,label,url").eq("vehicule_id", vehiculeId);
+  const { data } = await db.from("documents").select("type,label,url").eq("vehicule_id", vehiculeId).eq("societe", societe);
   for (const d of (data || [])) {
     if (!d || !d.url) continue;
     if (!ALLOWED_PORTAL.has(String(d.type || ""))) continue;
@@ -425,13 +426,13 @@ async function vehDocs(db: ReturnType<typeof createClient>, vehiculeId: string |
 // Les EDL NON estampillés (anciens, rattachement incertain) sont EXCLUS du portail (fail-closed) — ils
 // restent visibles pour les gestionnaires via l'app (isolation société inchangée). `aff` = affectation
 // en cours ({conducteur, debut}) ; si null → aucun EDL affiché.
-async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | null, aff: { conducteur: string; debut: string; fin: string } | null) {
+async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | null, aff: { conducteur: string; debut: string; fin: string } | null, societe: string) {
   if (!vehiculeId) return [];
   const per = edlPeriode(aff);
   if (!per) return [];   // pas d'affectation connue → on ne montre rien (fail-closed)
   const deb = String((aff && aff.debut) || "").slice(0, 10);
   const fin = String((aff && aff.fin) || "").slice(0, 10);
-  const { data } = await db.from("documents").select("label,url,meta,created_at").eq("vehicule_id", vehiculeId).eq("type", "etat-des-lieux");
+  const { data } = await db.from("documents").select("label,url,meta,created_at").eq("vehicule_id", vehiculeId).eq("societe", societe).eq("type", "etat-des-lieux");
   return (data || []).filter((d: Record<string, unknown>) => {
     if (!d || !d.url) return false;
     // (1) Dépôt conducteur estampillé (meta.periode) → appartient si la clé correspond à l'affectation en cours.
@@ -453,9 +454,9 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
 // Toutes les photos « état des lieux » d'un véhicule (SANS filtre d'affectation) — pour la GALERIE PUBLIQUE
 // d'une annonce de vente (« Véhicules à vendre »), où les photos montrent l'état du véhicule à l'acheteur.
 // ⚠️ Ne JAMAIS utiliser pour l'espace conducteur (lui passe par vehEdl, isolé par affectation).
-async function vehEdlPhotosToutes(db: ReturnType<typeof createClient>, vehiculeId: string | null) {
+async function vehEdlPhotosToutes(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string) {
   if (!vehiculeId) return [] as { url: string; sens: string }[];
-  const { data } = await db.from("documents").select("label,url").eq("vehicule_id", vehiculeId).eq("type", "etat-des-lieux");
+  const { data } = await db.from("documents").select("label,url").eq("vehicule_id", vehiculeId).eq("societe", societe).eq("type", "etat-des-lieux");
   return (data || []).filter((d: Record<string, unknown>) => d && d.url).map((d: Record<string, unknown>) => {
     const sens = _edlSens(String(d.label || "")) === "restitution" ? "restitution" : "prise";
     return { url: String(d.url), sens };
@@ -463,22 +464,21 @@ async function vehEdlPhotosToutes(db: ReturnType<typeof createClient>, vehiculeI
 }
 
 // Liste des véhicules « à vendre » de LA MÊME société (rubrique « Véhicules à vendre » du portail QR).
-// Isolation : on ne garde que la société du QR scanné (convention societe || "PXP", comme km-relance).
+// Isolation : la requête ne lit que les véhicules de la société du QR scanné.
 // Chaque item = plaque, marque/modèle, prix, 1re photo (signée) + jeton pour ouvrir son annonce.
-async function ventesListe(db: ReturnType<typeof createClient>, socRaw: string | null) {
-  const soc = String(socRaw || "PXP");
+async function ventesListe(db: ReturnType<typeof createClient>, soc: string) {
   const { data: vs } = await db.from("vehicules")
     .select("id,immat,marque,modele,carburant,boite,couleur,km,date_mise_en_circulation,statut,societe")
-    .ilike("statut", "%vendre%");   // « à vendre » (et variantes) — exclut « vendu » (pas de « vendre »)
-  const list = (Array.isArray(vs) ? vs : []).filter((v: Record<string, unknown>) => String(v.societe || "PXP") === soc);
+    .eq("societe", soc).ilike("statut", "%vendre%");   // « à vendre » (et variantes) — exclut « vendu » (pas de « vendre »)
+  const list = Array.isArray(vs) ? vs : [];
   const out: Array<Record<string, unknown>> = [];
   for (const v of list) {
     // Toutes les photos (états des lieux, signées) → l'annonce s'affiche EN LIGNE côté portail (avec retour).
     let photos: string[] = [];
     try {
-      const edl = await vehEdlPhotosToutes(db, v.id as string);
+      const edl = await vehEdlPhotosToutes(db, v.id as string, soc);
       const imgs = (Array.isArray(edl) ? edl : []).filter((e) => /^data:image\//i.test(e.url) || /\.(jpe?g|png|gif|webp|heic|bmp|avif)(\?|$)/i.test(e.url));
-      photos = await Promise.all(imgs.map((e) => signUrl(db, e.url)));
+      photos = (await Promise.all(imgs.map((e) => signUrl(db, e.url, soc)))).filter(Boolean);
     } catch { /* pas de photo */ }
     out.push({
       plaque: v.immat || "", marque: v.marque || "", modele: v.modele || "",
@@ -497,7 +497,7 @@ async function ventesListe(db: ReturnType<typeof createClient>, socRaw: string |
 // (même logique que FP.assureurOf / FP.assistanceOf / FP.noticeOf côté client), avec repli sur la config
 // globale (assuranceContrat + portail) — pour que le conducteur voie l'assistance de SON véhicule.
 async function portalConfig(db: ReturnType<typeof createClient>, societe: string, plaque = "") {
-  const soc = societe || "PXP";
+  const soc = societe;
   const { data } = await db.from("app_settings").select("data").eq("id", soc).maybeSingle();
   const s = (data && data.data && typeof data.data === "object") ? data.data as Record<string, unknown> : {};
   const p = (s.portail && typeof s.portail === "object") ? s.portail as Record<string, unknown> : {};
@@ -552,10 +552,6 @@ async function portalConfig(db: ReturnType<typeof createClient>, societe: string
 // pour que le client puisse PRÉVENIR l'utilisateur si des photos n'ont pas pu être enregistrées.
 const PHOTO_CAP = 20;
 const PHOTO_MAX_BYTES = 12_000_000;   // 12 Mo/fichier (le repli HEIC brut du client peut être lourd)
-// ⚠️ CLOISONNEMENT DES FICHIERS PAR SOCIÉTÉ (17/10/2026) : tout fichier va dans
-// « societes/<dossier-société>/… ». fpSlug DOIT rester identique à public.fp_slug (SQL) et FP.storageSlug (app.js).
-function fpSlug(s: unknown): string { return String(s || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "societe"; }
-function dossierSociete(societe: unknown): string { return "societes/" + fpSlug(societe || "PXP"); }
 
 async function uploadPhotosDetail(db: ReturnType<typeof createClient>, photos: unknown, folder: string): Promise<{ urls: string[]; sent: number; saved: number; dropped: number }> {
   const urls: string[] = [];
@@ -621,7 +617,7 @@ async function logScan(
     const { data: recent } = await db.from("qr_scans")
       .select("id").eq("vehicule_id", vehId).gte("scanned_at", since).limit(1);
     if (Array.isArray(recent) && recent.length) return; // déjà scanné très récemment → on ignore
-    const soc = qr.societe ? String(qr.societe) : "PXP";
+    const soc = String(qr.societe || ""); if (!soc) return;
     const ins = await db.from("qr_scans").insert({
       vehicule_id: vehId, plaque: qr.plaque ? String(qr.plaque) : "", societe: soc,
       mode: mode || "portail", user_agent: (userAgent || "").slice(0, 300),
@@ -643,7 +639,7 @@ async function sendPush(
 ) {
   try {
     if (!vapidReady()) return;
-    const soc = societe || "PXP";
+    const soc = societe;
     const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", soc);
     if (!Array.isArray(data) || !data.length) return;
     const body = JSON.stringify({
@@ -670,7 +666,7 @@ async function sendPush(
 
 // Adresses e-mail de la société (gestionnaire) depuis app_settings.data.profil — comme FP.societeProfil côté client.
 async function societeMail(db: ReturnType<typeof createClient>, societe: string) {
-  const soc = societe || "PXP";
+  const soc = societe;
   try {
     const { data } = await db.from("app_settings").select("data").eq("id", soc).maybeSingle();
     const s = (data && data.data && typeof data.data === "object") ? data.data as Record<string, unknown> : {};
@@ -692,7 +688,7 @@ async function sendDeclEmail(
 ) {
   try {
     const KEY = Deno.env.get("RESEND_API_KEY"); if (!KEY) return;
-    const soc = String(qr.societe || "PXP");
+    const soc = String(qr.societe);
     const m = await societeMail(db, soc);
     // Destinataires = la boîte du gestionnaire (adresse d'envoi + copies configurées de la société).
     const dedup = new Set<string>(); const to: string[] = [];
@@ -700,7 +696,7 @@ async function sendDeclEmail(
       if (a.includes("@") && !dedup.has(a.toLowerCase())) { dedup.add(a.toLowerCase()); to.push(a); }
     });
     if (!to.length) return;                                  // aucune adresse → pas d'envoi (push déjà fait)
-    const FROM = (Deno.env.get("EMAIL_FROM") || "Parc Pilot <envoi@parc-pilot.fr>").trim();
+    const FROM = expediteurPlateforme(Deno.env.get("EMAIL_FROM"));
     const plaque = String(rec.plaque || qr.plaque || "");
     const type = String(rec.type || "sinistre");
     const titre = type === "probleme" ? "Problème signalé par un conducteur" : "Déclaration de sinistre reçue";
@@ -808,7 +804,7 @@ Deno.serve(async (req) => {
         if (err) return json({ error: err }, 404);
         // Rubrique « Véhicules à vendre » (portail QR) : liste des véhicules à vendre de la MÊME société.
         if (url.searchParams.get("ventes") === "1") {
-          const ventes = await ventesListe(db, qr.societe || "PXP");
+          const ventes = await ventesListe(db, qr.societe);
           return json({ ok: true, ventes });
         }
         const kmConnu = await vehKm(db, qr.vehicule_id);
@@ -832,19 +828,19 @@ Deno.serve(async (req) => {
         if (url.searchParams.get("full") === "1") {
           const veh = await vehInfo(db, qr.vehicule_id);
           // Nom du conducteur : champ `chauffeur` du véhicule, sinon l'affectation en cours (historique).
-          const chauffeurNom = await chauffeurActuel(db, qr.vehicule_id, qr.societe || "PXP", veh ? String(veh.chauffeur || "") : "");
+          const chauffeurNom = await chauffeurActuel(db, qr.vehicule_id, qr.societe, veh ? String(veh.chauffeur || "") : "");
           // Affectation EN COURS (pour n'afficher QUE les EDL de ce conducteur — isolation).
-          const affEnCours = await currentAffectation(db, qr.vehicule_id, qr.societe || "PXP");
+          const affEnCours = await currentAffectation(db, qr.vehicule_id, qr.societe);
           const [docs0, edl0, portal, conducteur] = await Promise.all([
-            vehDocs(db, qr.vehicule_id, veh),
-            vehEdl(db, qr.vehicule_id, affEnCours),
-            portalConfig(db, qr.societe || "PXP", qr.plaque || ""),
-            vehConducteur(db, chauffeurNom, qr.societe || "PXP"),
+            vehDocs(db, qr.vehicule_id, veh, qr.societe),
+            vehEdl(db, qr.vehicule_id, affEnCours, qr.societe),
+            portalConfig(db, qr.societe, qr.plaque || ""),
+            vehConducteur(db, chauffeurNom, qr.societe),
           ]);
           // Bucket privé → on SIGNE les URLs pour qu'elles s'ouvrent depuis la page publique.
-          const docs = await Promise.all(docs0.map(async (d) => ({ ...d, url: await signUrl(db, d.url) })));
-          const edl = await Promise.all(edl0.map(async (e) => ({ ...e, url: await signUrl(db, e.url) })));
-          if (portal.assistanceNotice) portal.assistanceNotice = await signUrl(db, portal.assistanceNotice);
+          const docs = (await Promise.all(docs0.map(async (d) => ({ ...d, url: await signUrl(db, d.url, qr.societe) })))).filter((d) => d.url);
+          const edl = (await Promise.all(edl0.map(async (e) => ({ ...e, url: await signUrl(db, e.url, qr.societe) })))).filter((e) => e.url);
+          if (portal.assistanceNotice) portal.assistanceNotice = await signUrl(db, portal.assistanceNotice, qr.societe);
           // Masse en service (champ G) pour le stationnement Paris — MÊME ordre de source que la fonction
           // vehMasse() de la fiche véhicule : (1) réglage société vehMasse[vehId] ;
           // (2) repli par modèle. → verdict identique à la fiche.
@@ -853,7 +849,7 @@ Deno.serve(async (req) => {
           let revAlerteKm = 1000, revAlerteJours = 30; // seuils d'alerte révision (proche → orange)
           let kmRevRef: number | null = null;        // km À LA RÉVISION (base stable du seuil) — app_settings.revisionKmRef
           try {
-            const { data: setRow } = await db.from("app_settings").select("data").eq("id", qr.societe || "PXP").maybeSingle();
+            const { data: setRow } = await db.from("app_settings").select("data").eq("id", qr.societe).maybeSingle();
             const sd = (setRow && setRow.data) as Record<string, unknown> | undefined;
             const vm = (sd && sd.vehMasse) as Record<string, unknown> | undefined;
             const raw = vm && qr.vehicule_id ? vm[qr.vehicule_id] : null;
@@ -910,9 +906,9 @@ Deno.serve(async (req) => {
           delete (portal as Record<string, unknown>).condLangues;   // pas besoin de l'exposer au client
           const conducteur2 = conducteur ? { ...conducteur, langue } : { langue };
           // Amendes du conducteur (montant + n° d'avis) pour l'onglet « Mes amendes » du portail (sans PDF).
-          const amendes = await vehAmendes(db, qr.societe || "PXP", conducteur as Record<string, unknown> | null);
+          const amendes = await vehAmendes(db, qr.societe, conducteur as Record<string, unknown> | null);
           // Podium des amendes (prénom + rang seulement) — classement de la flotte, affiché en tête de l'onglet.
-          const podium = await amendesPodium(db, qr.societe || "PXP");
+          const podium = await amendesPodium(db, qr.societe);
           // ⚠️ La page v.html lit `portail` (français) → on émet cette clé (pas `portal`).
           return json({ ...base, veh: info, docs, edl, portail: portal, conducteur: conducteur2, amendes, podium, langue });
         }
@@ -927,7 +923,7 @@ Deno.serve(async (req) => {
       // (valeur figée à l'envoi) uniquement si la fiche n'a pas de km.
       let kmConnu = await vehKm(db, r.vehicule_id);
       if (kmConnu == null || kmConnu === "") kmConnu = r.km_avant;
-      const langue = await condLangueDe(db, r.societe || "PXP", r.chauffeur || "");  // e-mail dans la langue du conducteur
+      const langue = await condLangueDe(db, r.societe, r.chauffeur || "");  // e-mail dans la langue du conducteur
       const kmDate = await dernierReleveDate(db, r.vehicule_id);
       return json({
         ok: true, mode: "mail",
@@ -965,7 +961,7 @@ Deno.serve(async (req) => {
         const _up = await uploadPhotosDetail(db, body.photos, dossierSociete(qr.societe) + "/declarations/" + (qr.plaque || "veh"));
         const photos = _up.urls;
         const rec = {
-          id: declId, vehicule_id: qr.vehicule_id, plaque: qr.plaque || "", societe: qr.societe || "PXP",
+          id: declId, vehicule_id: qr.vehicule_id, plaque: qr.plaque || "", societe: qr.societe,
           type, date_incident: String(body.dateIncident || "").slice(0, 120), lieu: String(body.lieu || "").slice(0, 240),
           description: description.slice(0, 4000), tiers: String(body.tiers || "").slice(0, 600),
           blesses: String(body.blesses || "").slice(0, 240), photos, statut: "nouveau",
@@ -976,7 +972,7 @@ Deno.serve(async (req) => {
           if (_ct && String((ins.error as { code?: string }).code || "") === "23505") return json({ ok: true, type, duplicate: true });
           return json({ error: "Échec de l'enregistrement. Réessaie." }, 500);
         }
-        await sendPush(db, qr.societe || "PXP", {
+        await sendPush(db, qr.societe, {
           title: type === "probleme" ? "⚠️ Problème signalé" : "🚨 Sinistre déclaré",
           body: `${qr.plaque || "Véhicule"} — un conducteur vient de faire une déclaration.`,
           url: "./pages/sinistres.html", tag: "decl-" + (qr.vehicule_id || ""),
@@ -995,7 +991,7 @@ Deno.serve(async (req) => {
         if (err) return json({ error: err }, 404);
         const { data } = await db.from("declarations_conducteur")
           .select("id,type,date_incident,lieu,description,tiers,blesses,photos,statut,created_at,reponse,reponse_at")
-          .eq("vehicule_id", qr.vehicule_id)
+          .eq("vehicule_id", qr.vehicule_id).eq("societe", qr.societe)
           .order("created_at", { ascending: false })
           .limit(30);
         const list = (data || []).map((d: Record<string, unknown>) => ({
@@ -1020,7 +1016,7 @@ Deno.serve(async (req) => {
         if (err) return json({ error: err }, 404);
         const id = String(body.id || "").trim();
         if (!id) return json({ error: "Déclaration introuvable." }, 400);
-        const { data: cur } = await db.from("declarations_conducteur").select("id,vehicule_id,statut").eq("id", id).maybeSingle();
+        const { data: cur } = await db.from("declarations_conducteur").select("id,vehicule_id,statut").eq("id", id).eq("societe", qr.societe).maybeSingle();
         if (!cur || cur.vehicule_id !== qr.vehicule_id) return json({ error: "Déclaration introuvable." }, 404);
         if (String(cur.statut || "nouveau") !== "nouveau") return json({ error: "Cette déclaration a déjà été prise en compte par ton gestionnaire — tu ne peux plus la modifier." }, 409);
         const patch: Record<string, unknown> = {};
@@ -1049,11 +1045,11 @@ Deno.serve(async (req) => {
         const label = sens === "restitution" ? "Sortie" : "Entrée";
         // ⚠️ ISOLATION : on ESTAMPILLE l'EDL avec l'affectation EN COURS (conducteur + début), pour que
         // SEUL ce conducteur le voie dans le portail (jamais le suivant). Source unique edlPeriode().
-        const affEdl = await currentAffectation(db, qr.vehicule_id, qr.societe || "PXP");
+        const affEdl = await currentAffectation(db, qr.vehicule_id, qr.societe);
         const perEdl = edlPeriode(affEdl);
         const rows = photos.map((u) => ({
           id: genId("D"), vehicule_id: qr.vehicule_id, type: "etat-des-lieux",
-          label, url: u, societe: qr.societe || "PXP",
+          label, url: u, societe: qr.societe,
           meta: perEdl ? { periode: perEdl } : {},
         }));
         const ins = await db.from("documents").insert(rows);
@@ -1073,7 +1069,7 @@ Deno.serve(async (req) => {
         // Inspection datée (frise véhicule) — créée pour CHAQUE envoi conducteur (avec ou sans km).
         // La fusion « delta » côté client (rev) préserve cet ajout serveur lors des sauvegardes suivantes.
         try {
-          const soc = qr.societe || "PXP";
+          const soc = qr.societe;
           const rec = {
             id: "INS" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
             date: new Date().toISOString().slice(0, 10),
@@ -1112,7 +1108,7 @@ Deno.serve(async (req) => {
         try {
           const kmTxt = kmValid ? ` · ${kmEdl.toLocaleString("fr-FR")} km` : "";
           await db.from("declarations_conducteur").insert({
-            id: genId("dc"), vehicule_id: qr.vehicule_id, plaque: qr.plaque || "", societe: qr.societe || "PXP",
+            id: genId("dc"), vehicule_id: qr.vehicule_id, plaque: qr.plaque || "", societe: qr.societe,
             type: "etat_lieux",
             // Date du jour (comme un sinistre via date_incident) → l'inbox/alerte affiche une date, pas un vide.
             date_incident: new Date().toISOString().slice(0, 10),
@@ -1120,7 +1116,7 @@ Deno.serve(async (req) => {
             photos, statut: "nouveau",
           });
         } catch (_e) { /* la table d'alerte peut manquer : l'envoi des photos réussit quand même */ }
-        await sendPush(db, qr.societe || "PXP", {
+        await sendPush(db, qr.societe, {
           title: "📸 État des lieux reçu",
           body: `${qr.plaque || "Véhicule"} — ${photos.length} photo(s) · ${label === "Sortie" ? "restitution" : "prise en main"}${kmValid ? ` · ${kmEdl.toLocaleString("fr-FR")} km` : ""}.`,
           url: "./pages/notifications.html?tab=alertes", tag: "edl-" + (qr.vehicule_id || ""),
@@ -1148,7 +1144,7 @@ Deno.serve(async (req) => {
         const _up = await uploadPhotosDetail(db, body.photos, dossierSociete(qr.societe) + "/questions/" + (qr.plaque || "veh"));
         const photos = _up.urls;
         const ins = await db.from("declarations_conducteur").insert({
-          id: quesId, vehicule_id: qr.vehicule_id, plaque: qr.plaque || "", societe: qr.societe || "PXP",
+          id: quesId, vehicule_id: qr.vehicule_id, plaque: qr.plaque || "", societe: qr.societe,
           type: "question",
           date_incident: new Date().toISOString().slice(0, 10),
           description: question.slice(0, 4000), photos, statut: "nouveau",
@@ -1157,7 +1153,7 @@ Deno.serve(async (req) => {
           if (_ctq && String((ins.error as { code?: string }).code || "") === "23505") return json({ ok: true, type: "question", duplicate: true });
           return json({ error: "Échec de l'envoi. Réessaie." }, 500);
         }
-        await sendPush(db, qr.societe || "PXP", {
+        await sendPush(db, qr.societe, {
           title: "❓ Question d'un conducteur",
           body: `${qr.plaque || "Véhicule"} — ${question.slice(0, 90)}`,
           url: "./pages/notifications.html?tab=alertes", tag: "question-" + (qr.vehicule_id || ""),
@@ -1219,14 +1215,14 @@ Deno.serve(async (req) => {
         // si la table manque, le relevé km reste enregistré dans km_requests.
         try {
           await db.from("declarations_conducteur").insert({
-            id: genId("dc"), vehicule_id: vehiculeId, plaque: plaque || "", societe: societe || "PXP",
+            id: genId("dc"), vehicule_id: vehiculeId, plaque: plaque || "", societe,
             type: "km",
             date_incident: now.slice(0, 10),
             description: `Relevé kilométrique : ${km.toLocaleString("fr-FR")} km`,
             photos: [], statut: "nouveau",
           });
         } catch (_e) { /* l'alerte est best-effort */ }
-        await sendPush(db, societe || "PXP", {
+        await sendPush(db, societe, {
           title: "🛣️ Nouveau relevé km",
           body: `${plaque || "Véhicule"} — ${km.toLocaleString("fr-FR")} km relevés par le conducteur.`,
           url: "./pages/vehicules.html" + (plaque ? ("?immat=" + encodeURIComponent(String(plaque))) : ""), tag: "km-" + (vehiculeId || ""),
