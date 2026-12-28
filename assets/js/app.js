@@ -6016,21 +6016,30 @@ let _prestaVus = null;
 FP._prestaUtilises = () => {
   const d = window.FP_DATA || {}, facs = d.factures || [], vehs = d.vehicules || [], cle = facs.length + '|' + vehs.length;
   if (!_prestaVus || _prestaVus.cle !== cle) {
-    const r = { cle, total: false, ulys: false, sanef: vehs.some(v => v && v.sanef) };
+    const r = { cle, total: false, ulys: false, p_dkv: false, sanef: vehs.some(v => v && v.sanef) };
     facs.forEach(f => {
       const src = String((f && f.source) || '').toLowerCase(), four = String((f && f.fournisseur) || '').toLowerCase();
       if (src === 'presta-total' || (!/^presta-/.test(src) && /total\s*energies/.test(four))) r.total = true;
       if (src === 'presta-ulys' || /\bulys\b/.test(four) || String((f && f.type) || '').toLowerCase() === 'ulys') r.ulys = true;
       if (src === 'sanef' || /^\s*sanef\s*$/.test(four)) r.sanef = true;
+      if (/^presta-(p_)?dkv$/.test(src) || /\bdkv\b/.test(four)) r.p_dkv = true;
     });
     _prestaVus = r;
   }
   const s = FP.settings.get(), rempli = (k) => Object.values(s[k] || {}).some(v => String(v || '').trim());
   return { total: _prestaVus.total || !!s.prestataireCarte || rempli('condCarteTotal') || rempli('vehCarteCarb'),
-    ulys: _prestaVus.ulys || !!s.prestataireBadge || rempli('condBadgeUlys') || rempli('vehBadge'), sanef: _prestaVus.sanef };
+    ulys: _prestaVus.ulys || !!s.prestataireBadge || rempli('condBadgeUlys') || rempli('vehBadge'), sanef: _prestaVus.sanef,
+    p_dkv: _prestaVus.p_dkv };
 };
 // TOUS les prestataires de la société (intégrés + ajoutés à la main), avec leur statut : brouillon | actif | desactive.
 // `onglet` = libellé dans le menu ; `alias` = anciens noms, pour reconnaître les factures d'avant un renommage.
+// Prestataires ajoutés par la société + ceux du catalogue (non intégrés) dont elle a déjà des factures : un relevé importé
+// avant l'activation est classé chez son prestataire, il faut que son onglet existe.
+FP._prestaPerso = (s, vus) => {
+  const l = Array.isArray(s.prestatairesPerso) ? s.prestatairesPerso.filter(Boolean) : []; vus = vus || FP._prestaUtilises();
+  const connus = l.flatMap(x => [x.id, x.nom].concat(x.alias || []).map(FP._normPresta));   // « DKV Mobility » déjà créé = DKV
+  return l.concat(FP.CATALOGUE_PRESTATAIRES.filter(c => !c.natif && vus[c.id] && !connus.some(k => k.includes(FP._normPresta(c.nom)))).map(c => ({ id: c.id, nom: c.nom, type: c.type, statut: 'actif' })));
+};
 FP.prestatairesTous = () => {
   const s = FP.settings.get(), choix = s.prestatairesNatifs || {}, vus = FP._prestaUtilises();
   const statut = (v) => (v === 'brouillon' || v === 'desactive') ? v : 'actif';
@@ -6039,7 +6048,7 @@ FP.prestatairesTous = () => {
     return { id: c.id, nom, onglet: nom === c.nom ? (c.onglet || c.nom) : nom, alias: nom === c.nom ? [] : [c.nom], type: c.type, builtin: true,
       statut: choix[c.id] ? statut(choix[c.id]) : (vus[c.id] ? 'actif' : 'desactive'), numKey: c.numKey, vehKey: c.vehKey };
   });
-  (Array.isArray(s.prestatairesPerso) ? s.prestatairesPerso : []).forEach(x => {
+  FP._prestaPerso(s, vus).forEach(x => {
     if (x && x.id && x.nom) out.push({ id: x.id, nom: String(x.nom), onglet: String(x.nom), alias: Array.isArray(x.alias) ? x.alias : [], type: (x.type === 'peage' ? 'peage' : 'carburant'),
       builtin: false, statut: statut(x.statut), numKey: 'condNum_' + x.id, vehKey: 'vehNum_' + x.id });
   });
@@ -6104,7 +6113,7 @@ FP.setPrestataireStatut = (id, statut) => {
   const p = FP.prestataireById(id), s = FP.settings.get(); if (!p) return false;
   const st = (statut === 'brouillon' || statut === 'desactive') ? statut : 'actif';
   if (p.builtin) s.prestatairesNatifs = Object.assign({}, s.prestatairesNatifs, { [id]: st });
-  else s.prestatairesPerso = s.prestatairesPerso.map(x => (x && x.id === id) ? Object.assign({}, x, { statut: st }) : x);
+  else s.prestatairesPerso = FP._prestaPerso(s).map(x => (x.id === id) ? Object.assign({}, x, { statut: st }) : x);
   FP.settings.save(s); return true;
 };
 // Change le nom affiché. L'ancien nom reste reconnu sur les factures déjà enregistrées. false = nom vide ou déjà pris.
@@ -6113,7 +6122,7 @@ FP.renommerPrestataire = (id, nom) => {
   if (!n || !p || FP.prestatairesTous().some(x => x.id !== id && FP._normPresta(x.nom) === n)) return false;
   const s = FP.settings.get();
   if (p.builtin) s[FP.CATALOGUE_PRESTATAIRES.find(c => c.id === id).cleNom] = nom;
-  else s.prestatairesPerso = s.prestatairesPerso.map(x => (x && x.id === id) ? Object.assign({}, x, { nom, alias: [...new Set((x.alias || []).concat(x.nom))].filter(a => FP._normPresta(a) !== n) }) : x);
+  else s.prestatairesPerso = FP._prestaPerso(s).map(x => (x.id === id) ? Object.assign({}, x, { nom, alias: [...new Set((x.alias || []).concat(x.nom))].filter(a => FP._normPresta(a) !== n) }) : x);
   FP.settings.save(s); return true;
 };
 // Retire la DÉFINITION d'un prestataire perso (onglet + colonne). ⚠️ NON destructif : ses factures,
@@ -12490,7 +12499,7 @@ FP.assistant._aideAnswer = async function (question) {
   if (!kb) return { ok: false, message: 'Je ne peux pas charger l’aide tout de suite. Réessaie dans un instant, ou ouvre le manuel.', link: { href: '/pages/manuel.html', label: 'Ouvrir le manuel' } };
   const hits = A._kbSearch(kb, question);
   if (!hits.length || hits[0].s < 2) {
-    return { ok: false, message: 'Je n’ai pas trouvé ça dans le manuel 🙂 Reformule, ou ouvre le manuel — ex. « comment ajouter un véhicule ? », « où attribuer une carte DKV ? », « comment déclarer un sinistre ? ».', link: { href: '/pages/manuel.html', label: 'Ouvrir le manuel' } };
+    return { ok: false, message: 'Je n’ai pas trouvé ça dans le manuel 🙂 Reformule, ou ouvre le manuel — ex. « comment ajouter un véhicule ? », « où attribuer une carte carburant ? », « comment déclarer un sinistre ? ».', link: { href: '/pages/manuel.html', label: 'Ouvrir le manuel' } };
   }
   const best = hits[0].e;
   const href = '/' + String(best.route || 'pages/manuel.html').replace(/^\/+/, '');
@@ -12664,7 +12673,7 @@ FP.assistant.compute = function (p) {
     }
     case 'depense_fournisseur': {
       const q = A._norm(p.fournisseur || '');
-      if (!q) return { t: 'Quel fournisseur ?', v: 'Précise le fournisseur, ex. « combien dépensé chez DKV cette année ».', link: { href: 'budget.html', label: 'Ouvrir le budget' } };
+      if (!q) return { t: 'Quel fournisseur ?', v: 'Précise le fournisseur, ex. « combien dépensé chez mon garage cette année ».', link: { href: 'budget.html', label: 'Ouvrir le budget' } };
       const per = A._per(p, null);
       const ded = FP.dedupeFactures ? FP.dedupeFactures(D.factures || []) : (D.factures || []);
       const fs = ded.filter(f => A._norm(f.fournisseur || '').indexOf(q) >= 0 && inPer(f, per));

@@ -2793,7 +2793,7 @@
     : '<span class="text-slate-300">—</span>';
 
   // case montrée aux sociétés qui se servent de Sanef : un véhicule coché, ou un passage importé (Contrôle → Sanef)
-  const sanefUtilise = () => data.vehicules.some(v => v.sanef) || data.factures.some(f => f.source === 'sanef' || /^sanef$/i.test(f.fournisseur || ''));
+  const sanefUtilise = () => (FP.prestataireById('sanef') || {}).statut !== 'desactive';   // affiché = activé, ou déjà des données (règle commune)
   // === Définition des colonnes du tableau ===
   // key (id stable), label (titre), defaultWidth (px), render(v), cellCls (classes optionnelles)
   const DATA_COLUMNS = [

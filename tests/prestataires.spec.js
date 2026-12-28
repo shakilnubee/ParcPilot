@@ -83,3 +83,52 @@ test('fenêtre d\'ajout et panneau : rien ne dépasse sur un téléphone, en cla
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+// Société neuve qui a seulement importé une facture (aucun prestataire réglé).
+const avecFacture = (context, o) => installerFausseBase(context, { profil: compte('SOC-C', 'admin'), tables: { app_settings: [{ id: 'SOC-C', data: { societe: { nom: 'SOC-C' } } }], conducteurs: cond('SOC-C'),
+  factures: [{ ...flotteFictive('SOC-C').factures[0], id: 'F-TEST', date: '2026-11-05', type: 'carburant', ...o, societe: 'SOC-C' }] } });
+
+test('lien vers un prestataire non activé : on propose de l\'activer, sans fenêtre surprise ; un gestionnaire est renvoyé vers l\'admin', async ({ page, context }) => {
+  const base = await neuve(context); await ouvrir(page, '/pages/controle.html?tab=ulys');
+  const avis = page.locator('.cb-pr-avis'); await expect(avis).toContainText('Ulys n\'est pas activé'); await expect(page.locator('[role="dialog"]:visible')).toHaveCount(0);
+  expect((base.reglages('SOC-C').prestatairesNatifs || {}).ulys, 'rien activé sans clic').toBeUndefined();
+  await avis.locator('[data-presta-active]').click(); await expect(page.locator('#pane-ulys')).toBeVisible(); expect(await menu(page)).toContain('Ulys');
+  await expect.poll(() => (base.reglages('SOC-C').prestatairesNatifs || {}).ulys).toBe('actif');
+});
+test('lien vers un prestataire non activé, vu par un gestionnaire : pas de bouton', async ({ page, context }) => {
+  await neuve(context, 'gestionnaire'); await ouvrir(page, '/pages/controle.html?tab=total');
+  await expect(page.locator('.cb-pr-avis')).toContainText('Demande à ton administrateur'); await expect(page.locator('[data-presta-active]')).toHaveCount(0);
+});
+test('premier passage sur un appareil : l\'onglet demandé s\'ouvre dès que les factures sont lues, sans dire « pas activé »', async ({ page, context }) => {
+  await avecFacture(context, { numeroFacture: 'T1', fournisseur: 'TotalEnergies', source: 'presta-total' });
+  await ouvrir(page, '/pages/controle.html?tab=total'); await expect(page.locator('#pane-total')).toBeVisible(); await expect(page.locator('.cb-pr-avis')).toHaveCount(0);
+  expect(await menu(page)).toEqual(['Total Fleet', 'Contrôle', 'Cartes & badges', 'Relevé KM']);
+});
+test('facture DKV importée avant toute activation : son onglet existe, elle y est, et on peut le renommer ou l\'archiver', async ({ page, context }) => {
+  const base = await avecFacture(context, { numeroFacture: 'D1', fournisseur: 'DKV EURO SERVICE', source: 'presta-dkv' });
+  await ouvrir(page, '/pages/controle.html?tab=p_dkv'); await expect(page.locator('#pane-p_dkv')).toBeVisible(); await expect(page.locator('#pane-p_dkv')).toContainText('D1');
+  await page.evaluate(() => switchTab('cartes', true)); const ligne = page.locator('.cb-pr'); await expect(ligne).toHaveCount(1); await expect(ligne).toContainText('1 facture');
+  await ligne.locator('[data-presta-off]').click(); await expect(ligne).toContainText('Archivé'); expect(await menu(page)).not.toContain('DKV');
+  await expect.poll(() => (base.reglages('SOC-C').prestatairesPerso || []).map((x) => x.id + ':' + x.statut)).toEqual(['p_dkv:desactive']);
+  expect(await page.evaluate(() => { const s = FP.settings.get(); s.prestatairesPerso = [{ id: 'p_dkvmobility', nom: 'DKV Mobility', type: 'carburant', statut: 'actif' }]; return FP.prestatairesTous().filter((p) => /dkv/i.test(p.nom)).length; }), 'pas de second DKV').toBe(1);
+});
+test('société neuve : aucun assureur, loueur, garage ni fournisseur', async ({ page, context }) => {
+  await neuve(context); await ouvrir(page, '/pages/contrats.html');
+  const r = await page.evaluate(() => { const s = FP.settings.get(), n = (v) => Array.isArray(v) ? v.length : Object.keys(v || {}).length;
+    return { assureurs: n(s.assureurs), loueurs: n(s.loueurs), garages: n(s.garages), prestataires: n(s.prestataires), persos: n(s.prestatairesPerso), actifs: FP.prestatairesActifs().length, contrats: n(s.localeaseContrats) }; });
+  expect(r).toEqual({ assureurs: 0, loueurs: 0, garages: 0, prestataires: 0, persos: 0, actifs: 0, contrats: 0 });
+});
+test('menu de gauche : même hauteur au premier affichage, une fois les données lues, et au retour d\'une autre page', async ({ page, context }) => {
+  await avecFacture(context, { numeroFacture: 'T1', fournisseur: 'TotalEnergies', source: 'presta-total' });
+  const haut = () => page.evaluate(() => [...document.querySelectorAll('aside nav > a[data-nav]')].filter((a) => a.offsetParent).map((a) => a.dataset.nav + ':' + Math.round(a.getBoundingClientRect().top)).join(' '));
+  await ouvrir(page, '/pages/factures.html'); const a = await haut(); await page.waitForTimeout(500); expect(await haut()).toBe(a);
+  await page.goto('/pages/controle.html', { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => document.querySelectorAll('aside nav > a[data-nav]').length > 3); const m0 = await menu(page), h0 = await haut();
+  expect(m0, 'le prestataire est là dès le premier affichage').toContain('Total Fleet'); await attendre(page); await page.waitForTimeout(500); expect(await menu(page), 'mémoire déjà remplie : rien ne bouge').toEqual(m0); expect(await haut()).toBe(h0);
+  await page.goBack(); await attendre(page); await page.waitForTimeout(300); expect(await haut()).toBe(a);
+});
+test('ticket carburant sans fournisseur lu : le fournisseur reste vide, même chez PXP', async ({ page, context }) => {
+  await installerFausseBase(context, { profil: compte('PXP', 'admin'), tables: { ...flotteFictive('PXP'), app_settings: [{ id: 'PXP', data: { societe: { nom: 'PXP' } } }] } });
+  await ouvrir(page, '/pages/scanner.html');
+  const f = await page.evaluate(async () => { const r = await FP2.save({ type_document: 'facture_carburant', champs: [] }, { date: '2026-11-07', montantHT: '51,03', montantTVA: '10,21', montantTTC: '61,24' }, {}); return FP_DATA.factures.find((x) => x.id === r.id); });
+  expect({ fournisseur: f.fournisseur, type: f.type, ttc: f.montantTTC }).toEqual({ fournisseur: '', type: 'carburant', ttc: 61.24 });
+});

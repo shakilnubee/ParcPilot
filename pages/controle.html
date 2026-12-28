@@ -190,6 +190,7 @@
   .cb-pr-t { font-size:.95rem; font-weight:800; color:var(--fp-text); }
   .cb-pr-i { flex:1 1 260px; min-width:0; } .cb-pr-i > b { margin-right:.35rem; color:var(--fp-text); }
   .cb-pr-b { display:flex; gap:.4rem; flex-wrap:wrap; }
+  .cb-pr-avis { display:flex; align-items:center; justify-content:space-between; gap:.6rem 1rem; flex-wrap:wrap; padding:.8rem 1rem; margin-bottom:.75rem; border:1px solid var(--fp-border); border-left:4px solid var(--fp-accent); border-radius:.75rem; background:var(--fp-surface); font-size:.88rem; line-height:1.45; }
   .cb-pr-m { font-size:.8rem; color:var(--fp-muted); line-height:1.45; }
   .cb-pr .badge:not([class*="badge-"]) { background:var(--fp-bg); color:var(--fp-muted); }
   .cb-pb { padding:.25rem .7rem; font-size:.78rem; }
@@ -402,7 +403,7 @@
   const mfr = (m) => { const p = String(m || '').split('-'); return (p.length >= 2 ? p[1] + '/' + p[0] : (m || '')); };
 
   // ===== Sous-onglets (dynamiques : Total, Ulys, prestataires PERSO, Contrôle, Cartes) =====
-  let _tab = 'controle';
+  let _tab = 'controle', _tabVoulu = '', _prestaDemande = '';
   // Onglets prestataires = persos NON désactivés (un prestataire désactivé est archivé : onglet masqué,
   // données conservées). On réutilise FP.prestatairesActifs (source unique du cycle de vie).
   const customPres = () => (FP.prestatairesActifs ? FP.prestatairesActifs() : (FP.prestataires ? FP.prestataires() : [])).filter(p => !p.builtin);
@@ -453,7 +454,7 @@
     if (tabNames().indexOf(name) < 0) name = 'controle';
     const names = ['total', 'ulys', 'sanef'].concat(customPres().map(p => p.id), ['controle', 'cartes', 'relevekm']);   // tous les panneaux, pour masquer aussi celui d'un prestataire qu'on vient de désactiver
     _tab = name;
-    if (choisi) FP.lastTab.set('controle', name);
+    if (choisi) { _tabVoulu = ''; FP.lastTab.set('controle', name); }
     names.forEach(k => { const pane = $('pane-' + k); if (pane) pane.classList.toggle('hidden', k !== name); });
     names.forEach(k => { const b = $('tab-' + k); if (b) { b.classList.toggle('active', k === name); b.setAttribute('aria-selected', k === name ? 'true' : 'false'); } });
     // Total Fleet / Ulys : NATIFS via le module partagé (fleet-views.js), chargé À LA DEMANDE
@@ -985,7 +986,13 @@
   // synchrone = temporal dead zone = ReferenceError = page bloquée sur « Chargement… ». En différant,
   // tout est déjà défini quand l'onglet s'ouvre. + repli sur « Contrôle » en cas d'erreur.
   { const t = new URLSearchParams(location.search).get('tab');
-    const choisi = tabNames().includes(t), _target = choisi ? t : FP.lastTab.get('controle', 'controle');
+    const choisi = tabNames().includes(t);
+    const _target = choisi ? t : FP.lastTab.get('controle', 'controle');
+    // Onglet demandé mais pas affiché : on attend la base avant de conclure (premier passage sur cet appareil). S'il s'agit
+    // d'un prestataire non activé (relevé reconnu ailleurs), « Cartes & badges » propose de l'activer.
+    if (t && !choisi) { _tabVoulu = t; FP.quandBaseLue(() => { const v = _tabVoulu; if (!v) return; _tabVoulu = ''; renderPrestaTabs();
+      if (tabNames().includes(v)) switchTab(v, true);
+      else if (FP.prestataireById(v) && !new URLSearchParams(location.search).get('gmailpresta')) { _prestaDemande = v; switchTab('cartes'); } }); }
     setTimeout(function(){ try { switchTab(_target, choisi); } catch (e) { console.error('[controle init]', e); try { switchTab('controle'); } catch (_) {} } }, 0); }
 
   // ===== Depuis « Suivi & alertes → À vérifier (mails) » : « Vérifier dans <prestataire> » =====
@@ -1601,7 +1608,7 @@
           '<div style="border-top:1px solid #EEF2F7;padding:.45rem 0"><b>' + esc(r.nom) + '</b><br>'
           + 'Congés : <b>' + (r.cg || '—') + '</b><br>'
           + 'Dépenses datées : <b>' + r.nTx + '</b> · dont <b style="color:' + (r.nIn ? '#B91C1C' : '#16a34a') + '">' + r.nIn + '</b> pendant un congé'
-          + (!r.nTx ? ' <span class="text-amber-600">→ aucune dépense datée en base pour lui (le détail de son relevé se complète tout seul à l\'ouverture de « Total Fleet » ; s\'il reste à 0, c\'est que le relevé n\'a pas de PDF stocké → réimporte-le une fois).</span>' : (r.nTx && !r.nIn ? ' <span class="text-emerald-600">→ rien pendant ses congés 👍</span>' : ''))
+          + (!r.nTx ? ' <span class="text-amber-600">→ aucune dépense datée en base pour lui (le détail de son relevé se complète tout seul à l\'ouverture de l\'onglet de son prestataire ; s\'il reste à 0, c\'est que le relevé n\'a pas de PDF stocké → réimporte-le une fois).</span>' : (r.nTx && !r.nIn ? ' <span class="text-emerald-600">→ rien pendant ses congés 👍</span>' : ''))
           + (r.sample.length ? '<div class="text-xs mt-1" style="max-height:150px;overflow:auto">' + r.sample.map(t => { const d = t.dateTx || t.date_tx; const mt = (t.montantTtc != null ? t.montantTtc : t.montant_ttc); const inc = FP.congeCouvrant(r.key, d); return '<div style="padding:1px 0;color:' + (inc ? '#B91C1C' : '#94A3B8') + '">' + (inc ? '<b>⛔ pendant congé</b> · ' : 'hors congé · ') + dfr(d) + ' · ' + esc(t.produit || t.categorie || '') + ' · ' + euro(mt) + '</div>'; }).join('') + '</div>' : '')
           + '</div>'
         ).join('') + '</div></details>';
@@ -1701,7 +1708,7 @@
       if (!_tx.length && !_ulys.length && !window.FP_DATA.factures.some(f => FP.estCarburantPeage(f))) {
         diag = '<div class="card p-6 text-center text-slate-500">Aucune consommation pour le moment. Importe un relevé de carte carburant ou de badge péage depuis le menu Contrôle : les dépenses à vérifier s\'afficheront ici.</div>';
       } else if (!_tx.length && !_ulys.length) {
-        diag = '<div class="card p-3 mb-4" style="border-left:4px solid var(--fp-warn);background:#FFFBEB;font-size:.86rem;line-height:1.55">⚠️ <b>Aucune conso datée en base.</b> La détection « conso pendant un congé » au <b>jour</b> près a besoin du <b>détail transaction par transaction</b>. Ouvre <b>« Total Fleet »</b> (menu Contrôle) : il se complète tout seul, en quelques secondes, à partir des relevés dont le PDF est enregistré. S\'il reste vide, réimporte le relevé <b>détaillé</b> (PDF ou CSV). ' + (nConges ? '' : 'Et saisis les <b>congés</b> sur les fiches conducteurs.') + '</div>';
+        diag = '<div class="card p-3 mb-4" style="border-left:4px solid var(--fp-warn);background:#FFFBEB;font-size:.86rem;line-height:1.55">⚠️ <b>Aucune conso datée en base.</b> La détection « conso pendant un congé » au <b>jour</b> près a besoin du <b>détail transaction par transaction</b>. Ouvre <b>l\'onglet de ton prestataire</b> (menu Contrôle) : il se complète tout seul, en quelques secondes, à partir des relevés dont le PDF est enregistré. S\'il reste vide, réimporte le relevé <b>détaillé</b> (PDF ou CSV). ' + (nConges ? '' : 'Et saisis les <b>congés</b> sur les fiches conducteurs.') + '</div>';
       } else if (!nConges && FP.baseLue()) {
         diag = '<div class="card p-3 mb-4" style="border-left:4px solid #3B82F6;background:#EFF6FF;font-size:.86rem;line-height:1.55">ℹ️ <b>' + _tx.length + '</b> conso datée(s) chargée(s), mais <b>aucun congé saisi</b> sur les fiches conducteurs. Renseigne les congés (fiche conducteur → « Congés / absences ») pour détecter les conso faites pendant un congé.</div>';
       } else if (!_findings.length) {
@@ -1874,7 +1881,7 @@
         const actionnables = inv.items.filter(x => x.statut !== 'detail');
         invHtml = '<div style="border:1px solid var(--fp-border);border-radius:.75rem;padding:10px 12px;margin-bottom:12px;background:#F8FAFC">'
           + '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:.84rem">'
-          + '<b>Relevés TotalEnergies : ' + s.total + '</b>'
+          + '<b>Relevés ' + esc(FP.prestataireCarte()) + ' : ' + s.total + '</b>'
           + '<span style="color:#047857;font-weight:700">✓ ' + s.detail + ' avec détail</span>'
           + (s.reconstruisible ? '<span style="color:#B45309;font-weight:700">⟳ ' + s.reconstruisible + ' à reconstruire (PDF dispo)</span>' : '')
           + (s.sanspdf ? '<span style="color:#B91C1C;font-weight:700">⛔ ' + s.sanspdf + ' sans PDF</span>' : '')
@@ -1884,7 +1891,7 @@
           const lignes = actionnables.map(x => '<tr style="border-top:1px solid var(--fp-border)"><td style="font-family:monospace">' + esc(x.num) + '</td><td style="white-space:nowrap">' + dFR(x.date) + '</td><td style="text-align:right">' + euro(x.ttc) + '</td><td>' + (x.statut === 'reconstruisible' ? '<span style="color:#B45309;font-weight:700">⟳ détail à reconstruire</span>' : '<span style="color:#B91C1C;font-weight:700">⛔ pas de PDF</span>') + '</td></tr>').join('');
           invHtml += '<div class="scrollable" style="max-height:200px;margin-top:8px"><table class="ctrl-tbl" style="font-size:12px"><thead><tr><th>N° facture</th><th>Date</th><th style="text-align:right">TTC</th><th>État du détail</th></tr></thead><tbody>' + lignes + '</tbody></table></div>';
         }
-        invHtml += '<div style="font-size:.76rem;color:#64748B;margin-top:6px">Le détail se complète <b>tout seul</b>, à partir des PDF enregistrés, à l\'ouverture de « Total Fleet ». « Sans PDF » = ré-importe le relevé (onglet Total Fleet) pour récupérer son détail. <b>Aucune facture n\'est supprimée.</b></div>'
+        invHtml += '<div style="font-size:.76rem;color:#64748B;margin-top:6px">Le détail se complète <b>tout seul</b>, à partir des PDF enregistrés, à l\'ouverture de son onglet. « Sans PDF » = ré-importe le relevé dans cet onglet pour récupérer son détail. <b>Aucune facture n\'est supprimée.</b></div>'
           + '</div>';
       }
     } catch (e) { console.warn('[cb-inventaire]', e); }
@@ -1914,7 +1921,9 @@
       return '<div class="cb-pr"><div class="cb-pr-i"><b>' + esc(p.nom) + '</b> ' + etat + '<div class="cb-pr-m">' + (p.type === 'peage' ? 'Péage' : 'Carte carburant') + ' · ' + pl(_prestaFacs(p).length, 'facture') + ' · ' + (p.numKey ? pl(n, 'conducteur') : pl(n, 'véhicule')) + '</div></div><div class="cb-pr-b">'
         + (gerer ? btn('data-presta-nom', p.id, 'Renommer') + btn(off ? 'data-presta-on' : 'data-presta-off', p.id, off ? 'Réactiver' : plein ? 'Archiver' : 'Désactiver') + (!p.builtin && !plein ? btn('data-rm-presta', p.id, 'Supprimer', true) : '') : '') + '</div></div>';
     });
-    $('cb-presta-manage').innerHTML = '<div class="card p-4 mb-3"><div class="cb-pr-h"><div class="cb-pr-t" role="heading" aria-level="2">Prestataires</div>' + (gerer ? '<button type="button" class="btn ' + (lignes.length ? 'btn-outline' : 'btn-dark') + ' text-sm" data-presta-add><i data-lucide="plus" class="w-4 h-4"></i> Ajouter un prestataire</button>' : '') + '</div>'
+    const dem = FP.prestataireById(_prestaDemande), avis = dem && dem.statut === 'desactive'
+      ? '<div class="cb-pr-avis"><div><b>' + esc(dem.nom) + ' n\'est pas activé.</b> ' + (gerer ? 'Active-le pour importer ses relevés.' : 'Demande à ton administrateur de l\'activer pour importer ses relevés.') + '</div>' + (gerer ? '<button type="button" class="btn btn-dark text-sm" data-presta-active="' + esc(dem.id) + '">Activer ' + esc(dem.nom) + '</button>' : '') + '</div>' : '';
+    $('cb-presta-manage').innerHTML = avis + '<div class="card p-4 mb-3"><div class="cb-pr-h"><div class="cb-pr-t" role="heading" aria-level="2">Prestataires</div>' + (gerer ? '<button type="button" class="btn ' + (lignes.length ? 'btn-outline' : 'btn-dark') + ' text-sm" data-presta-add><i data-lucide="plus" class="w-4 h-4"></i> Ajouter un prestataire</button>' : '') + '</div>'
       + (lignes.length ? lignes.join('') + '<p class="cb-pr-m" style="margin-top:.6rem">Archiver un prestataire masque son onglet et sa colonne. Ses factures, ses dépenses et ses numéros sont conservés.</p>'
         : '<p class="cb-pr-m">Aucune carte carburant ni badge de péage pour l\'instant. Ajoute ton fournisseur : tu pourras importer ses relevés et attribuer un numéro à chaque conducteur.</p>') + '</div>';
     if (window.lucide) lucide.createIcons();
@@ -1922,6 +1931,7 @@
   $('cb-presta-manage').addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b || !_peutGerer()) return;
     if (b.hasAttribute('data-presta-add')) { ajouterPrestataire(); return; }
+    if (b.dataset.prestaActive) { const q = b.dataset.prestaActive; _prestaDemande = ''; FP.setPrestataireStatut(q, 'actif'); _majPresta(); switchTab(q, true); FP.toast('« ' + FP._nomPresta(q) + ' » est activé.'); return; }
     const id = b.dataset.prestaNom || b.dataset.prestaOn || b.dataset.prestaOff || b.dataset.rmPresta, p = FP.prestataireById(id); if (!p) return;
     if (b.dataset.prestaNom) {
       const nom = await FP.prompt('Nom affiché dans Parc Pilot. Les factures déjà enregistrées restent rattachées.', p.nom, { title: 'Renommer le prestataire' });

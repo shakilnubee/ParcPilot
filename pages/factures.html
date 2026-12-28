@@ -2096,9 +2096,10 @@
     // Factures : on renvoie l'utilisateur vers la page Contrôle (onglet Total Fleet ou Ulys).
     const routeStatements = () => {
       const n = totalFiles.length + ulysFiles.length;
-      const dest = totalFiles.length ? 'controle.html?tab=total' : 'controle.html?tab=ulys';
-      body.innerHTML = `<div style="line-height:1.6"><p class="font-semibold text-slate-900 mb-1">🔎 ${n} relevé(s) Total Fleet / Ulys détecté(s)</p>`
-        + `<p class="text-sm text-slate-600">Les relevés carburant &amp; péages se gèrent désormais dans la page <b>Contrôle</b>. Ouvre-la, puis dépose-les dans l'onglet <b>Total Fleet</b> ou <b>Ulys</b> (bouton « Importer un relevé »).</p>`
+      const vus = [totalFiles.length && 'total', ulysFiles.length && 'ulys'].filter(Boolean).map(id => FP.prestataireById(id)), noms = vus.map(p => FP.esc(p.onglet)).join(' / ');
+      const dest = 'controle.html?tab=' + vus[0].id;
+      body.innerHTML = `<div style="line-height:1.6"><p class="font-semibold text-slate-900 mb-1">🔎 ${n} relevé(s) ${noms} détecté(s)</p>`
+        + `<p class="text-sm text-slate-600">Les relevés carburant &amp; péages se gèrent désormais dans la page <b>Contrôle</b>. Ouvre-la, puis dépose-les dans l'onglet <b>${noms}</b> (bouton « Importer un relevé »).</p>`
         + `<div class="mt-3 flex gap-2"><a href="${dest}" class="btn btn-dark text-sm"><i data-lucide="shield-alert" class="w-4 h-4"></i> Ouvrir la page Contrôle</a><button type="button" id="fabulk-close2" class="btn btn-outline text-sm">Fermer</button></div></div>`;
       if (window.lucide) lucide.createIcons();
       const c = $('fabulk-close2'); if (c) c.addEventListener('click', () => modal.classList.remove('open'));
