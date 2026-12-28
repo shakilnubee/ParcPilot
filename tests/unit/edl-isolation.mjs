@@ -166,11 +166,11 @@ test('km-collect : la galerie de VENTE utilise toutes les photos (sans filtre af
 });
 test('km-collect : dépôt conducteur estampillé + portail câblé sur l\'affectation en cours', () => {
   assert.match(km, /meta: perEdl \? \{ periode: perEdl \} : \{\}/);
-  assert.match(km, /const affEnCours = await currentAffectation\(db, qr\.vehicule_id, qr\.societe \|\| "PXP"\);/);
+  assert.match(km, /const affEnCours = await currentAffectation\(db, qr\.vehicule_id, qr\.societe\);/);
   assert.match(km, /vehEdl\(db, qr\.vehicule_id, affEnCours\)/);
 });
 test('edl-sign : PDF signé estampillé avec l\'affectation en cours', () => {
-  assert.match(sign, /const perSign = edlPeriode\(await currentAffectation\(db, String\(row\.vehicule_id\), String\(row\.societe \|\| "PXP"\)\)\)/);
+  assert.match(sign, /const perSign = edlPeriode\(await currentAffectation\(db, String\(row\.vehicule_id\), String\(row\.societe\)\)\)/);
   assert.match(sign, /meta: perSign \? \{ periode: perSign \} : \{\}/);
 });
 test('_norm identique côté km-collect et edl-sign (clés compatibles)', () => {
