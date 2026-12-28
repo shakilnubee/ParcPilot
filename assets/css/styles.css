@@ -112,6 +112,11 @@ html[data-fp-back="1"] main:not(:has(> .fp-back)) > :nth-child(1 of :not(style, 
 #fp-totop::after { left: 0; right: 0; bottom: -3px; }   /* il monte de 2 px au survol */
 #fp-totop.fp-ecarte::after { left: 50%; right: -15px; }
 @media (min-width: 641px) { #fp-totop { --fp-marge: 18px; --fp-sens: -1; } #fp-totop.fp-ecarte::after { left: -19px; right: 50%; } }   /* « remonter » est à gauche : il s'écarte à gauche */
+/* Au doigt : zone de clic = la partie visible, exactement. Si elle sort de l'écran, Chrome (vu sur la version 130) vise à côté quand on touche tout au bord. */
+@media (hover: none) {
+  #fp-asst-fab.fp-ecarte::after, #fp-fab.fp-ecarte .fp-fab-btn::after, #fp-totop.fp-ecarte::after { left: 0; right: auto; width: var(--fp-languette); }
+  @media (min-width: 641px) { #fp-totop.fp-ecarte::after { left: auto; right: 0; } }
+}
 #fp-asst-fab.fp-ecarte, #fp-fab.fp-ecarte:not(.open), #fp-totop.on.fp-ecarte { transform: translateX(calc(var(--fp-sens, 1) * (var(--fp-marge) + var(--fp-taille) - var(--fp-languette) - var(--fp-barre, 0px)))); --fp-coupe: calc(var(--fp-taille) - var(--fp-languette)); }
 #fp-asst-fab.fp-ecarte:focus-visible, #fp-fab.fp-ecarte:focus-within, #fp-totop.on.fp-ecarte:focus-visible { transform: none; --fp-coupe: calc(var(--fp-barre, 0px) - var(--fp-marge)); }
 @media (hover: hover) { #fp-asst-fab.fp-ecarte:hover, #fp-fab.fp-ecarte:hover, #fp-totop.on.fp-ecarte:hover { transform: none; --fp-coupe: calc(var(--fp-barre, 0px) - var(--fp-marge)); } }

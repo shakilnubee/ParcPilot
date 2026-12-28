@@ -38,6 +38,7 @@ const cliquer = async (page, bord) => {
   for (const [id, sel] of FLOTTANTS) {
     const f = page.locator('#' + id); if (id === 'fp-totop' && page.viewportSize().width > 640) continue;   // à gauche sur ordinateur : test « tout en bas »
     if (!(await f.isVisible()) || !(await f.evaluate((e) => e.classList.contains('fp-ecarte')))) continue;
+    await expect.poll(async () => { const a = await page.locator(sel).boundingBox(); await page.waitForTimeout(250); return a.x === (await page.locator(sel).boundingBox()).x; }, { message: id + ' immobile avant la mesure', timeout: 10000 }).toBe(true);
     const b = await page.locator(sel).boundingBox(), y = Math.round(b.y + b.height / 2); expect(b.x, id + ' : on en voit une partie').toBeLessThan(bord - 8);
     for (const x of [bord - 1, bord - 6, Math.ceil(b.x) + 3]) for (const attente of [0, 350]) {
       await page.mouse.move(300, 200); await page.evaluate((h) => (document.querySelector('#drawer.open') || document.scrollingElement).scrollTo({ top: h, behavior: 'instant' }), 300 + Math.round(attente / 10)); await page.waitForTimeout(550); await page.evaluate((i) => { window.__clic = 0; const e = document.getElementById(i); if (!e.__ecoute) { e.__ecoute = 1; e.addEventListener('click', (ev) => { window.__clic++; ev.stopImmediatePropagation(); }, true); } }, id);
