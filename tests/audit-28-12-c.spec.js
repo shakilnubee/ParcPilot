@@ -23,7 +23,7 @@ for (const [nom, o] of Object.entries(PROFILS)) test('dossier d\'achat : la vers
   await expect.poll(() => d().version).toBe('TCe 90 Test'); expect(d()).not.toHaveProperty('type_pneus'); expect(d().societe).toBe(S);
   await ouvrir(page, '/pages/a-vendre.html?tab=achat'); await expect(page.locator('#achat-pipeline')).toContainText('TCe 90 Test');
   await page.locator('.ach-edit').first().evaluate((b) => b.click()); await expect(page.locator('#ach-version')).toHaveValue('TCe 90 Test');
-  await page.fill('#ach-version', 'TCe 110 Test'); await page.click('#achat-save'); await expect.poll(() => d().version).toBe('TCe 110 Test');
+  await page.fill('#ach-version', 'TCe 110 Test'); await page.click('#achat-save'); await expect.poll(() => d().version).toBe('TCe 110 Test'); await expect(page.locator('#achat-modal')).toBeHidden();   // la liste est redessinée : avant, on viserait l'ancienne ligne
   await page.locator('.ach-statut').first().selectOption('livre'); await expect.poll(() => d().statut).toBe('livre');
   await page.locator('.ach-tofleet').first().evaluate((b) => b.click()); await page.locator('.fp-dlg-backdrop button', { hasText: /confirmer|oui|ok|continuer|créer/i }).last().click();
   await expect.poll(() => (base.table('vehicules')[0] || {}).type_pneus, 'véhicule créé : version dans sa colonne à lui').toBe('TCe 110 Test');
