@@ -1065,7 +1065,7 @@ FP.rapportMensuel = function (ym, opts) {
   const facMois = (y) => ded.filter((f) => f && (f.date || '').slice(0, 7) === y && (FP.coutFactureExploit ? FP.coutFactureExploit(f) : true));
 
   const coutTotal = (y) => (FP.coutMois ? FP.coutMois(data, y, ded) : facMois(y).reduce((s, f) => s + n(f.montantTTC), 0));
-  const estCarb = (f) => { const t = norm(f.type); const src = norm(f.source); return /carburant|peage/.test(t) || src.indexOf('presta') === 0 || /total|ulys|dkv|shell/.test(norm(f.fournisseur)); };
+  const estCarb = (f) => FP.estCarburantPeage ? FP.estCarburantPeage(f) : /carburant|peage/.test(norm(f.type));   // même règle que le Budget et l'assistant
   const carbMois = (y) => facMois(y).filter(estCarb).reduce((s, f) => s + n(f.montantTTC), 0);
   const entretienMois = (y) => facMois(y).filter((f) => FP.estEntretien && FP.estEntretien(f)).reduce((s, f) => s + n(f.montantTTC), 0);
   const dateAmende = (a) => (a.dateRecu || a.date || a.dateInfraction || '').slice(0, 7);
@@ -1909,8 +1909,26 @@ FP.releveKm = (function () {
 // Détection carburant / péages — UNE seule règle partagée (dashboard, factures, statistiques) :
 // par TYPE (carburant/peage/ulys) OU par FOURNISSEUR (Ulys, TotalEnergies). Avant, un carburant
 // sans type mais avec le bon fournisseur était compté à un endroit et pas à l'autre.
-FP.estUlys = (f) => { const n = s => String(s || '').toLowerCase(), src = n(f && f.source); if (/^presta-/.test(src)) return src === 'presta-ulys'; return n(f && f.type) === 'ulys' || /\bulys\b/.test(n(f && f.fournisseur))
+FP.estUlys = (f) => { if (FP.estNoteFrais(f)) return false; const n = s => String(s || '').toLowerCase(), src = n(f && f.source); if (/^presta-/.test(src)) return src === 'presta-ulys'; return n(f && f.type) === 'ulys' || /\bulys\b/.test(n(f && f.fournisseur))
     || (!!(FP.settings && FP.settings.get().prestataireBadge) && (FP.prestataireParFournisseur(f && f.fournisseur) || {}).id === 'ulys'); };   // renommé par la société
+// ⚠️ SOURCE UNIQUE — NOTE DE FRAIS (dépense avancée par un salarié). Ce n'est JAMAIS un relevé de carte ou de badge, même
+// payée chez TotalEnergies : elle reste hors des onglets prestataires. Sa nature de dépense = la catégorie choisie.
+FP.estNoteFrais = (f) => !!f && (String(f.type || '').toLowerCase() === 'note-frais' || String(f.source || '').toLowerCase() === 'note-frais');
+// Catégorie écrite dans un texte (tableur, objet, commerçant). Les mots de la dépense priment sur l'enseigne : « TotalEnergies, lavage » = lavage.
+FP.categorieNoteFrais = (texte) => {
+  const s = String(texte == null ? '' : texte).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  if (!s) return '';
+  const r = [['carburant', /carburant|essence|gazole|diesel|gasoil/], ['peage', /peage/], ['lavage', /lavage/], ['parking', /parking|stationnement/], ['repas', /repas|restaurant|resto|dejeuner/],
+    ['peage', /autoroute|sanef|\bulys\b|vinci/], ['carburant', /total ?energies|\bdkv\b|\bshell\b|\besso\b/]].find(x => x[1].test(s));
+  return r ? r[0] : 'autre';
+};
+// Nature d'une dépense : le type de la facture ; pour une note de frais, sa catégorie (carburant, peage, lavage, parking, repas, autre).
+FP.typeDepense = (f) => {
+  const t = String((f && f.type) || '').toLowerCase();
+  if (!FP.estNoteFrais(f) || (t && t !== 'note-frais' && t !== 'autre')) return t;
+  const c = String(f.categorie || '').toLowerCase();
+  return ['carburant', 'peage', 'lavage', 'parking', 'repas', 'autre'].includes(c) ? c : (FP.categorieNoteFrais([f.categorie, f.description, f.fournisseur].filter(Boolean).join(' ')) || 'autre');
+};
 // ⚠️ PÉRIMÈTRE STRICT — « Total Fleet » = UNIQUEMENT le prestataire TotalEnergies (jamais DKV, Shell… ni Ulys).
 // Avant, « type carburant/peage → true » ET « source presta-* → true » ramassaient AUSSI les factures DKV
 // (source presta-p_dkv) → gonflaient Total Fleet de toutes les dépenses DKV et les comptaient dans 2 onglets.
@@ -1918,7 +1936,7 @@ FP.estUlys = (f) => { const n = s => String(s || '').toLowerCase(), src = n(f &&
 // reconnu comme un AUTRE prestataire actif (FP.prestataireParFournisseur) est exclu ; sinon TotalEnergies par
 // fournisseur, ou carburant/péage historique sans prestataire identifié (anciennes factures Total sans source).
 FP.estTotalFleet = (f) => {
-  if (FP.estUlys(f)) return false;
+  if (FP.estNoteFrais(f) || FP.estUlys(f)) return false;
   const src = String((f && f.source) || '').toLowerCase();
   if (/^presta-/.test(src)) return src === 'presta-total';          // prestataire explicite → Total seul
   if (src === 'sanef' || /^\s*sanef\s*$/i.test(String((f && f.fournisseur) || ''))) return false;   // passages Sanef : leur propre onglet
@@ -1932,6 +1950,7 @@ FP.estTotalFleet = (f) => {
 // péage (DKV, Shell…), chaque dépense comptée UNE seule fois. estTotalFleet étant devenu strict, on ré-inclut
 // ici les autres prestataires pour ne pas les faire disparaître des totaux carburant globaux.
 FP.estCarburantPeage = (f) => {
+  if (FP.estNoteFrais(f)) return /^(carburant|peage)$/.test(FP.typeDepense(f));   // lavage, parking, repas : autres frais
   if (FP.estUlys(f) || FP.estTotalFleet(f)) return true;
   const src = String((f && f.source) || '').toLowerCase();
   if (/^presta-/.test(src)) return true;                            // tout prestataire = carburant/péage
@@ -3132,7 +3151,7 @@ FP.facturesZipList = async function (list, opts) {
   try {
     if (!window.JSZip && FP.ocr && FP.ocr.loadScript) { try { await FP.ocr.loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'); } catch (e) {} }
     if (!window.JSZip) { const m = 'Téléchargement ZIP indisponible (connexion requise).'; if (busy) busy.fail(m); else alert(m); return; }
-    const estGlobal = f => { try { return FP.estCarburantPeage ? FP.estCarburantPeage(f) : ((FP.estTotalFleet && FP.estTotalFleet(f)) || (FP.estUlys && FP.estUlys(f))); } catch (e) { return false; } };
+    const estGlobal = f => { try { if (FP.estNoteFrais(f)) return false; return FP.estCarburantPeage ? FP.estCarburantPeage(f) : ((FP.estTotalFleet && FP.estTotalFleet(f)) || (FP.estUlys && FP.estUlys(f))); } catch (e) { return false; } };
     const clean = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w .\-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 70);
     const folderOf = f => { const im = f && f.vehiculeImmat && String(f.vehiculeImmat).trim(); if (im) return (FP.normImmat ? FP.normImmat(im) : im); return estGlobal(f) ? 'Factures_globales' : 'Factures_sans_vehicule'; };
     const zip = new window.JSZip(), used = {}; let inc = 0, fail = 0, nofile = 0; const drive = [];
@@ -6030,6 +6049,7 @@ FP._prestaUtilises = () => {
   if (!_prestaVus || _prestaVus.cle !== cle || _prestaVus.facs !== facs || _prestaVus.vehs !== vehs) {
     const r = { cle, facs, vehs, total: false, ulys: false, p_dkv: false, sanef: vehs.some(v => v && v.sanef) };
     facs.forEach(f => {
+      if (FP.estNoteFrais(f)) return;   // un plein avancé par un salarié n'active pas un prestataire
       const src = String((f && f.source) || '').toLowerCase(), four = String((f && f.fournisseur) || '').toLowerCase();
       if (src === 'presta-total' || (!/^presta-/.test(src) && /total\s*energies/.test(four))) r.total = true;
       if (src === 'presta-ulys' || /\bulys\b/.test(four) || String((f && f.type) || '').toLowerCase() === 'ulys') r.ulys = true;
@@ -6103,7 +6123,7 @@ FP.prestataireParFournisseur = (fournisseur) => {
 };
 // Une facture vient-elle de CE prestataire ? (rangée chez lui, ou même fournisseur, y compris sous un ancien nom)
 FP.factureDuPresta = (p, f) => {
-  if (!p || !f) return false;
+  if (!p || !f || FP.estNoteFrais(f)) return false;
   if (p.id === 'total') return FP.estTotalFleet(f);
   if (p.id === 'ulys') return FP.estUlys(f);
   const four = FP._normPresta(f.fournisseur);
@@ -26905,7 +26925,7 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
 // ============================================================
 (function () {
   const SPACE_RE = /[\u00A0\u2000-\u200B\u202F\u205F\u2060\u3000]/g;
-  const clean = (s) => String(s == null ? '' : s).replace(SPACE_RE, ' ').replace(/₂/g, '2');
+  const clean = (s) => String(s == null ? '' : s).replace(SPACE_RE, ' ').replace(/₂/g, '2').replace(/\u2212/g, '-');   // « − » absent de la police du PDF : illisible sinon
   const escH = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
   const LOGO = '<svg width="118" height="27" viewBox="0 0 154 36" xmlns="http://www.w3.org/2000/svg"><line x1="2" y1="10" x2="24" y2="10" stroke="#FB923C" stroke-width="3" stroke-linecap="round"/><line x1="0" y1="18" x2="28" y2="18" stroke="#F97316" stroke-width="3" stroke-linecap="round"/><line x1="6" y1="26" x2="22" y2="26" stroke="#FB923C" stroke-width="3" stroke-linecap="round"/><text x="34" y="26" font-size="20" font-weight="900" font-style="italic" fill="#fff">Parc</text><text x="86" y="26" font-size="20" font-weight="900" font-style="italic" fill="#F97316">Pilot</text></svg>';
   let modal = null, prev = null, cur = null, curDoc = null, curName = '';

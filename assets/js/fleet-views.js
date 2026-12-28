@@ -887,7 +887,7 @@
         const _facAutrePresta = new Set();
         try {
           (window.FP_DATA && FP_DATA.factures || []).forEach(f => {
-            if (FP.estCarburantPeage && FP.estCarburantPeage(f) && !(FP.estTotalFleet && FP.estTotalFleet(f)) && !(FP.estUlys && FP.estUlys(f))) {
+            if (FP.estCarburantPeage && FP.estCarburantPeage(f) && !FP.estNoteFrais(f) && !(FP.estTotalFleet && FP.estTotalFleet(f)) && !(FP.estUlys && FP.estUlys(f))) {
               const n = String(f.numeroFacture || f.numero_facture || '').trim(); if (n) _facAutrePresta.add(n);
             }
           });

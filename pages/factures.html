@@ -3281,7 +3281,7 @@
       // ⚠️ Factures GLOBALES / multi-véhicules (TotalEnergies, Ulys) : elles n'ont PAS de plaque unique →
       // au lieu d'encombrer « Sans plaque » (qui doit rester « à classer »), on les range dans un dossier
       // dédié « Factures globales (société) ». Détection via la SOURCE UNIQUE FP.estTotalFleet/FP.estUlys.
-      const _estGlobal = f => { try { return FP.estCarburantPeage ? FP.estCarburantPeage(f) : ((FP.estTotalFleet && FP.estTotalFleet(f)) || (FP.estUlys && FP.estUlys(f))); } catch (e) { return false; } };
+      const _estGlobal = f => { try { if (FP.estNoteFrais(f)) return false; return FP.estCarburantPeage ? FP.estCarburantPeage(f) : ((FP.estTotalFleet && FP.estTotalFleet(f)) || (FP.estUlys && FP.estUlys(f))); } catch (e) { return false; } };
       ((window.FP_DATA.factures) || []).forEach(f => { const k = nImmat(f.vehiculeImmat); let vid = (k && vidByImmat[k]) || '__noplate__'; if (vid === '__noplate__' && _estGlobal(f)) vid = '__global__'; (byVeh[vid] = byVeh[vid] || { docs: [], facts: [] }).facts.push(f); });
       return byVeh;
     }
@@ -3942,7 +3942,7 @@
         desc: colIndex(headers, ['libelle', 'commercant', 'description', 'objet', 'detail']),
       };
       // Mapping catégorie texte → clé interne.
-      const catKey = (v) => { const s = FP.norm(v); if (/carburant|essence|gazole|diesel|gasoil/.test(s)) return 'carburant'; if (/peage|autoroute|sanef|ulys|vinci/.test(s)) return 'peage'; if (/lavage/.test(s)) return 'lavage'; if (/parking|stationnement/.test(s)) return 'parking'; if (/repas|restaurant|resto|dejeuner/.test(s)) return 'repas'; return s ? 'autre' : ''; };
+      const catKey = FP.categorieNoteFrais;
       let ok = 0, dup = 0, fail = 0;
       for (let r = 1; r < matrix.length; r++) {
         const row = matrix[r] || [];
