@@ -56,6 +56,7 @@ Deno.serve(async (req) => {
       if (!u.ok) return json({ error: "Session expirée — reconnecte-toi." }, 401);
       const uj = await u.json().catch(() => null);
       callerId = (uj && (uj.id || (uj.user && uj.user.id))) || "";
+      if (!callerId) return json({ error: "Session expirée — reconnecte-toi." }, 401);
     } catch (_) { return json({ error: "Non autorisé." }, 401); }
   }
 
@@ -93,6 +94,9 @@ Deno.serve(async (req) => {
       const rest = (path: string) => fetch(`${SUPA}/rest/v1/${path}`, { headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       const profRows = await rest(`profiles?id=eq.${encodeURIComponent(callerId)}&select=is_admin,role,societe`);
       const me = Array.isArray(profRows) ? profRows[0] : null;
+      if (Array.isArray(profRows) && !(me && (me.is_admin || (me.societe && me.role !== "chauffeur")))) return json({ error: "Ce compte n'est rattaché à aucune société : envoi refusé." }, 403);
+      // Page restée sur une société alors que le compte est passé sur une autre : le mail partirait au nom de la mauvaise.
+      if (me && !me.is_admin && msg.societe && String(msg.societe) !== String(me.societe)) return json({ error: "Tu travailles maintenant dans une autre société. Recharge la page, puis renvoie l'e-mail." }, 409);
       if (me && me.is_admin) {
         provenCEO = true; // source de vérité = profiles (jamais user_metadata)
       } else {

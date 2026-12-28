@@ -256,6 +256,8 @@ body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; c
 .fp-bg-accent { background-color: var(--fp-accent); }
 
 /* --- Boutons --- */
+.fp-carte-repliee > [data-collapse-keep] { display: none !important; }
+.btn[hidden] { display: none !important; }
 .btn { display: inline-flex; align-items: center; gap: .5rem; padding: .75rem 1.25rem; border-radius: .625rem; font-weight: 600; transition: all .15s ease; }
 .btn-primary { background: var(--fp-accent); color: #fff; }
 .btn-primary:hover { background: var(--fp-accent-2); transform: translateY(-1px); box-shadow: 0 10px 25px -10px rgba(249,115,22,.5); }

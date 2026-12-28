@@ -8,7 +8,7 @@ function stubFP(status) {
   const suite = () => { const q = { then: (a, b) => Promise.resolve({ data: [], count: 0, error: null }).then(a, b) }; ['select', 'or', 'eq', 'order', 'limit', 'range'].forEach((m) => { q[m] = () => q; }); return q; };
   window.FP = {
     esc: esc,
-    activeSociete: () => 'PXP',
+    isCEO: () => true, canManageSociete: () => true, activeSociete: () => 'PXP',
     toast() {}, notifyError() {}, deLaSociete: (q) => q,
     supabase: {
       from: suite,

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261228d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261228d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261228e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261228d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261228e">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1348,12 +1348,12 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261228d"></script>
-<script src="../assets/js/supabase-client.js?v=20261228d"></script>
-<script src="../assets/js/fleet-docs.js?v=20261228d"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261228d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261228e"></script>
+<script src="../assets/js/supabase-client.js?v=20261228e"></script>
+<script src="../assets/js/fleet-docs.js?v=20261228e"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261228e"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261228d"></script><script>
+<script src="../assets/js/app.min.js?v=20261228e"></script><script>
   lucide.createIcons();
 
   const data = window.FP_DATA;
@@ -1418,10 +1418,10 @@
           <button class="grp-hidden-chip" id="grp-hidden-chip"><i data-lucide="eye-off" class="w-3.5 h-3.5"></i> ${hidden.length} masqué${hidden.length > 1 ? 's' : ''}</button>
           <div class="grp-hidden-pop" id="grp-hidden-pop">${hidden.map(k => `<button data-grp-show="${k}"><span class="dot dot-${k}" style="width: 10px; height: 10px; border-radius: 50%; display: inline-block"></span>${FP.esc(FP.groupeLabel(k))}<span style="margin-left: auto; color: var(--fp-accent); font-weight: 600">Réafficher</span></button>`).join('')}</div>
         </span>` : ''}
-      <button type="button" class="group-tab group-tab-add" id="grp-add-btn" title="Créer un nouveau groupe (modale Parc Pilot)" style="border-style:dashed;align-items:center;justify-content:center;text-align:center;color:var(--fp-muted)">
+      ${FP.canManageSociete() ? `<button type="button" class="group-tab group-tab-add" id="grp-add-btn" title="Créer un nouveau groupe (modale Parc Pilot)" style="border-style:dashed;align-items:center;justify-content:center;text-align:center;color:var(--fp-muted)">
         <div style="font-size:1.6rem;line-height:1;font-weight:800;color:var(--fp-accent)">+</div>
         <div><div class="gnm" style="font-size:.92rem">Ajouter</div><div class="gct">un groupe</div></div>
-      </button>
+      </button>` : ''}
     `;
     // Ré-attache les listeners de clic (filtre / édition) — EXCLUT le bouton « + Ajouter » (pas un filtre).
     tabsEl.querySelectorAll('.group-tab:not(.group-tab-add)').forEach(tab => {
@@ -4807,6 +4807,7 @@
     $('grp-edit-title').textContent = `Groupe : ${FP.groupeLabel(k)}`;
     $('grp-label').value = FP.groupeLabel(k);
     $('grp-color').value = FP.groupeColor(k);
+    $('grp-label').disabled = $('grp-color').disabled = !FP.canManageSociete();   // nom et couleur = configuration ; masquer reste permis
     $('grp-hidden').checked = (FP.settings.get().groupesHidden || []).includes(k);
     $('grp-modal-backdrop').classList.add('open');
   }
@@ -4816,7 +4817,7 @@
     const k = editingGroupKey;
     FP.history.commit();
     const cur = FP.settings.get();
-    cur.groupes = { ...cur.groupes, [k]: { ...cur.groupes[k], label: ($('grp-label').value.trim() || FP.groupeLabel(k)), color: $('grp-color').value } };
+    if (FP.canManageSociete()) cur.groupes = { ...cur.groupes, [k]: { ...cur.groupes[k], label: ($('grp-label').value.trim() || FP.groupeLabel(k)), color: $('grp-color').value } };
     const hidden = new Set(cur.groupesHidden || []);
     if ($('grp-hidden').checked) { hidden.add(k); if (state.groupe === k) state.groupe = 'all'; }
     else hidden.delete(k);
@@ -6789,7 +6790,7 @@
         sel.appendChild(opt);
       });
       // Option de création (menu « + Ajouter au groupe… » seulement) → modale commune.
-      if (selId === 'bulk-add-groupe') {
+      if (selId === 'bulk-add-groupe' && FP.canManageSociete()) {
         const nw = document.createElement('option');
         nw.value = '__new__'; nw.textContent = '➕ Créer un groupe…';
         sel.appendChild(nw);

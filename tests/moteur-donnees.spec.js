@@ -12,8 +12,8 @@ const attendu = (lire, valeur) => expect.poll(lire).toEqual(valeur);
 // Deux appareils (navigateurs séparés) de la même société, sur la même base.
 async function deuxAppareils(browser, baseURL, adresse, tables) {
   const o = { baseURL, serviceWorkers: 'block' }, ici = await browser.newContext(o), la = await browser.newContext(o);
-  const base = await installerFausseBase(ici, { profil: compte('SOC-A'), tables });
-  await installerFausseBase(la, { base, profil: compte('SOC-A'), utilisateur: { id: 'uid-2', email: 'b2@exemple.test' } });
+  const base = await installerFausseBase(ici, { profil: compte('SOC-A', 'admin'), tables });
+  await installerFausseBase(la, { base, profil: compte('SOC-A', 'admin'), utilisateur: { id: 'uid-2', email: 'b2@exemple.test' } });
   const a = await ici.newPage(), b = await la.newPage();
   await Promise.all([ouvrir(a, adresse), ouvrir(b, adresse)]);
   return { base, a, b };
@@ -93,7 +93,7 @@ test.describe('« Annuler » ne défait que l\'action voulue', () => {
     await page.evaluate(() => FP.history.redo()); await attendu(km, 2000); expect(saisies()).toEqual([1, 1]);
   });
   test('deux onglets : ce qui a été saisi dans l\'autre reste', async ({ context }) => {
-    const base = await installerFausseBase(context, { profil: compte('SOC-A'), tables: { conducteurs: [BOB('SOC-A')], app_settings: reglages } });
+    const base = await installerFausseBase(context, { profil: compte('SOC-A', 'admin'), tables: { conducteurs: [BOB('SOC-A')], app_settings: reglages } });
     const un = await context.newPage(), deux = await context.newPage(); await Promise.all([ouvrir(un, '/pages/aide.html'), ouvrir(deux, '/pages/aide.html')]);
     const etat = () => [base.reglages('SOC-A').platformColor || '', base.reglages('SOC-A').loueurs.length, base.table('driver_absences').length, base.table('lease_contracts').length];
     await un.evaluate(() => { FP.history.commit(); FP.settings.save({ platformColor: '#123456' }); }); await attendu(() => etat()[0], '#123456');
@@ -149,7 +149,7 @@ test.describe('Base capricieuse', () => {
     await expect.poll(() => page.evaluate(() => FP.baseLue()), { timeout: 12000 }).toBe(true);
   });
   test('restaurer une ancienne version garde ce qui a été ajouté depuis', async ({ page, context }) => {
-    const base = await installerFausseBase(context, { profil: compte('SOC-A'), tables: { conducteurs: [BOB('SOC-A')], app_settings: [{ id: 'SOC-A', data: { societe: { nom: 'SOC-A' }, loueurs: [{ id: 'l1', nom: 'Loueur 1' }], vehNotes: { 'V-1': [{ ts: '1', text: 'note 1' }] }, amendeMontantPaye: { 'A-1': 45 } } }] } });
+    const base = await installerFausseBase(context, { profil: compte('SOC-A', 'admin'), tables: { conducteurs: [BOB('SOC-A')], app_settings: [{ id: 'SOC-A', data: { societe: { nom: 'SOC-A' }, loueurs: [{ id: 'l1', nom: 'Loueur 1' }], vehNotes: { 'V-1': [{ ts: '1', text: 'note 1' }] }, amendeMontantPaye: { 'A-1': 45 } } }] } });
     await ouvrir(page, '/pages/aide.html'); const version = JSON.parse(JSON.stringify(base.reglages('SOC-A')));
     await page.evaluate(() => { const s = FP.settings.get(); s.loueurs = s.loueurs.concat({ id: 'l2', nom: 'Loueur 2' }); s.vehNotes['V-1'] = s.vehNotes['V-1'].concat({ ts: '2', text: 'note 2' }); s.amendeMontantPaye = { ...s.amendeMontantPaye, 'A-1': 99, 'A-2': 90 }; FP.settings.save(s); });
     await attendu(() => base.reglages('SOC-A').loueurs.length, 2);

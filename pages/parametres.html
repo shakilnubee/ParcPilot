@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261228d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261228d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261228e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261228d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261228e">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -784,7 +784,7 @@
       </div>
 
       <!-- Supervision des tâches planifiées (lecture seule) — audit F22 -->
-      <div class="set-sub" style="border-color:#C7D2FE;background:linear-gradient(135deg,#F8FAFF,#EEF2FF);max-width:640px" id="cron-super">
+      <div class="set-sub" style="border-color:#C7D2FE;background:linear-gradient(135deg,#F8FAFF,#EEF2FF);max-width:640px" id="cron-super" data-collapse-keep>
         <div class="set-sub-h"><i data-lucide="activity"></i> Tâches automatiques — dernière exécution</div>
         <p class="set-sub-d">Les envois automatiques (relances km, rappels de rendez-vous, import des péages Ulys, rappels de tâches) tournent <strong>tout seuls chaque jour</strong> sur le serveur. Voici quand chacun s'est exécuté pour la dernière fois, et combien d'envois. <strong>Rien à régler ici</strong> — c'est un simple tableau de contrôle.</p>
         <div id="cron-super-list" class="text-sm" style="display:grid;gap:8px"><span class="text-slate-400">Chargement…</span></div>
@@ -1063,9 +1063,9 @@
 <!-- Toast -->
 <div class="toast" id="toast">Enregistré ✓</div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261228d"></script>
-<script src="../assets/js/supabase-client.js?v=20261228d"></script>
-<script src="../assets/js/app.min.js?v=20261228d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261228e"></script>
+<script src="../assets/js/supabase-client.js?v=20261228e"></script>
+<script src="../assets/js/app.min.js?v=20261228e"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -1085,7 +1085,7 @@
     const isCustom = (k) => !FP.settings.defaults.groupes[k]; // groupe créé par l'utilisateur (supprimable)
     form.innerHTML = FP.groupeKeys().map(k => {
       const g = settings.groupes[k];
-      const delBtn = isCustom(k)
+      const delBtn = !FP.canManageSociete() ? '' : isCustom(k)
         ? `<button type="button" class="grp-del" data-grp-del="${k}" title="Supprimer ce groupe" style="border:none;background:none;cursor:pointer;color:#DC2626;padding:0 4px;font-size:1rem">🗑</button>`
         : `<span title="Groupe par défaut (non supprimable)" style="color:#CBD5E1;padding:0 4px;font-size:.9rem">🔒</span>`;
       return `
@@ -1147,6 +1147,7 @@
   }
 
   async function resetGroupes() {
+    if (!FP.canManageSociete()) return FP.notifyError('Réservé à l\'administrateur.');
     if (!await FP.confirm('Réinitialiser les groupes par défaut (noms, couleurs, ordre, masquage) ? Tes groupes personnalisés sont conservés.')) return;
     FP.history.commit();
     const current = FP.settings.get();
@@ -1601,7 +1602,7 @@
       const ph = escAttr(c.ph || '');
       const field = (c.type === 'textarea')
         ? `<textarea class="field-input" id="prof-${c.key}" rows="5" placeholder="${ph}" style="resize:vertical;font-family:inherit;line-height:1.4">${escHtml(raw)}</textarea>`
-        : `<input class="field-input" id="prof-${c.key}" type="${c.type === 'email' ? 'email' : 'text'}" placeholder="${ph}" value="${escAttr(raw)}" />`;
+        : `<input class="field-input" id="prof-${c.key}" type="${c.type === 'email' ? 'email' : 'text'}" placeholder="${ph}" value="${escAttr(raw)}"${c.key === 'mailDomaineEnvoi' && !FP.isCEO() ? ' readonly title="Réglé par Parc Pilot : le domaine doit d\'abord être vérifié."' : ''} />`;
       return `<div style="margin-bottom:.7rem"><div class="field-label">${c.label}</div>${field}</div>`;
     };
     const placed = new Set();
@@ -1820,6 +1821,7 @@
   // ---------- Supprimer un groupe personnalisé (réaffecte ses véhicules à « Non classé ») ----------
   $('groupes-form').addEventListener('click', async (e) => {
     const del = e.target.closest('[data-grp-del]'); if (!del) return;
+    if (!FP.canManageSociete()) return FP.notifyError('Réservé à l\'administrateur.');   // sinon les véhicules seraient déclassés et le groupe resterait
     const key = del.getAttribute('data-grp-del');
     const cur = FP.settings.get();
     const g = cur.groupes[key]; if (!g) return;
@@ -2781,7 +2783,7 @@
     // correctif app_settings (un gestionnaire peut de nouveau écrire ses DONNÉES de travail), la
     // protection de la config est assurée ICI, par l'interface : on CACHE les boutons « Enregistrer »
     // de la config pour un gestionnaire (même modèle de droits que le reste de la plateforme).
-    ['btn-save-groupes', 'btn-save-notif'].forEach(id => {
+    ['btn-save-groupes', 'btn-reset-groupes', 'btn-add-groupe', 'btn-save-notif', 'btn-reset-notif'].forEach(id => {
       const b = document.getElementById(id); if (!b) return;
       b.style.display = 'none';
       if (b.parentNode && !b.parentNode.querySelector('.fp-config-ro-note')) {
@@ -3155,6 +3157,7 @@
     load();
     const saveBtn = g('btn-save-notif');
     if (saveBtn) saveBtn.addEventListener('click', () => {
+      if (!FP.canManageSociete()) return setSt('Réservé à l\'administrateur.', false);
       if (!(window.FP && FP.settings)) return setSt('Réglages indisponibles.', false);
       const s = FP.settings.get() || {};
       s.notif = {
@@ -3484,7 +3487,7 @@
     bConn.addEventListener('click', function () {
       bConn.disabled = true;
       invoke('auth-url').then(function (d) {
-        if (d && d.url) { window.location.href = d.url; }
+        if (d && d.url) { try { sessionStorage.setItem('fp_gmail_state', new URL(d.url).searchParams.get('state') || ''); } catch (e) {} window.location.href = d.url; }
         else { bConn.disabled = false; if (FP.toast) FP.toast((d && d.error) || "Impossible d'ouvrir la fenêtre Google."); }
       }).catch(function (e) { bConn.disabled = false; if (FP.notifyError) FP.notifyError(e); else alert(e.message || 'Erreur'); });
     });

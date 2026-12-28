@@ -101,6 +101,7 @@
   const _parseEmails = (v) => String(v == null ? '' : v).split(/[,;]+/).map(s => s.trim()).filter(s => s.includes('@'));
   FP.sendEmail = async (msg) => {
     msg = msg || {};
+    if (!msg.societe && FP.activeSociete) msg.societe = FP.activeSociete() || undefined;   // le serveur refuse si le compte est passé sur une autre société
     try {
       const prof = (FP.societeProfil && FP.societeProfil()) || {};
       // ⚠️ COPIE SYSTÉMATIQUE (traçabilité légale) : toute personne configurée dans Paramètres →

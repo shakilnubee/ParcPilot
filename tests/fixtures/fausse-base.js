@@ -29,6 +29,19 @@ const PRECIEUSES = (() => {
   const sql = readFileSync('supabase/migrations/20261017120000_app_settings_anti_vidage.sql', 'utf8')      /* (tests lancés depuis la racine du projet) */;
   return [...sql.match(/precieuses text\[\] := array\[([\s\S]*?)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
 })();
+// Configuration réservée à l'admin, et réglages réservés au CEO : mêmes listes que la garde de la vraie base.
+const GARDE = readFileSync('supabase/migrations/20261228190000_droits_par_role.sql', 'utf8');
+const listeSql = (motif) => [...GARDE.match(motif)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+export const CONFIG = listeSql(/config text\[\] := array\[([\s\S]*?)\]/), RESERVE_CEO = listeSql(/foreach k in array array\[('archivee'[^\]]*)\]/);
+const pareil = (a, b) => JSON.stringify(trier(a ?? null)) === JSON.stringify(trier(b ?? null));
+function gardeReglages(p, avant, apres) {
+  if (!p || (p.is_admin && !p.societe)) return null;
+  const a = avant || {}, b = apres || {}, non = (k) => ({ data: null, count: null, error: { code: '42501', message: 'Configuration societe (' + k + ') reservee a l\'administrateur.' } }), dom = (x) => (x.profil && x.profil.mailDomaineEnvoi) || '';
+  const k = RESERVE_CEO.find((c) => !pareil(a[c], b[c])) || (dom(a) !== dom(b) && 'domaine d\'envoi'); if (k) return non(k);
+  if (p.role === 'admin') return null;
+  const c = CONFIG.find((x) => !pareil(a[x], b[x])); if (c) return non(c);
+  const sans = (x) => { const { logoUrl, ...r } = x.profil || {}; return r; }; return pareil(sans(a), sans(b)) ? null : non('profil');
+}
 // Colonnes de date : la vraie base refuse un texte (« » ou « — »), et toute la ligne avec.
 const DATE_BASE = /^(date(_.+)?|derniere_revision|prochain_ct|anti_pollution|permis_(obtention|expiration))$/;
 const malTypee = (t, l) => { const k = TELLES_QUELLES.includes(t) ? null : Object.keys(l).find((c) => DATE_BASE.test(c) && typeof l[c] === 'string' && !/^\d{4}-\d{2}-\d{2}/.test(l[c])); return k ? { data: null, count: null, error: { code: '22007', message: 'invalid input syntax for type date: "' + l[k] + '" (' + t + '.' + k + ')' } } : null; };
@@ -83,7 +96,7 @@ class Base {
       const faites = [];
       for (const l of lignes) {
         const deja = l[cle] == null ? null : T.find((x) => String(x[cle]) === String(l[cle]));
-        if (deja) { const e = this._modifier(q.table, deja, l); if (e) { noter({ op: 'ecriture', cible: societe, refuse: 'garde-fou' }); return e; } faites.push(deja); }
+        if (deja) { const e = this._modifier(q.table, deja, l, uid); if (e) { noter({ op: 'ecriture', cible: societe, refuse: 'garde-fou' }); return e; } faites.push(deja); }
         else { const neuve = { ...(q.table === 'app_settings' ? { rev: 0 } : defaut), ...copie(l) }; if (neuve[cle] == null) neuve[cle] = 'auto-' + (this.n++); T.push(neuve); faites.push(neuve); }
       }
       noter({ op: 'ecriture', cible: societe, n: lignes.length }); return this._rendre(q, faites);
@@ -93,12 +106,13 @@ class Base {
     { const e = malTypee(q.table, q.valeur); if (e) { noter({ op: 'ecriture', cible, refuse: 'type' }); return e; } }
     for (const l of visees) {
       if (!this._permis(uid, q.table, { ...l, ...q.valeur })) { noter({ op: 'ecriture', cible, refuse: 'droits' }); return REFUS; }
-      const e = this._modifier(q.table, l, q.valeur); if (e) { noter({ op: 'ecriture', cible, refuse: 'garde-fou' }); return e; }
+      const e = this._modifier(q.table, l, q.valeur, uid); if (e) { noter({ op: 'ecriture', cible, refuse: 'garde-fou' }); return e; }
     }
     noter({ op: 'ecriture', cible, n: visees.length }); return this._rendre(q, visees);
   }
-  _modifier(t, ligne, v) {
+  _modifier(t, ligne, v, uid) {
     if (t === 'app_settings') {
+      const g = v.data && gardeReglages(this.comptes[uid], ligne.data, v.data); if (g) return g;
       const vide = v.data && PRECIEUSES.find((k) => taille((ligne.data || {})[k]) >= 2 && taille(v.data[k]) === 0);
       if (vide) return { data: null, count: null, error: { code: 'P0001', message: 'Enregistrement refusé : la liste « ' + vide + ' » aurait été vidée d\'un coup.' } };
       ligne.rev = (ligne.rev || 0) + 1;
