@@ -93,12 +93,21 @@ html[data-fp-back="1"] main:not(:has(> .fp-back)) > :nth-child(1 of :not(style, 
 .fp-fab-item { display: inline-flex; align-items: center; gap: .5rem; background: #0F1E3D; color: #fff; padding: .55rem .85rem; border-radius: 9999px; font-size: .85rem; font-weight: 600; text-decoration: none; box-shadow: 0 8px 22px -10px rgba(0,0,0,.5); white-space: nowrap; }
 .fp-fab-item:hover { background: #16305c; }
 .fp-fab-item svg { width: 16px; height: 16px; color: var(--fp-accent); }
-@media print { #fp-fab { display: none !important; } }
+/* Impression : rien de ce qui flotte au-dessus de la page (boutons ronds, assistant, barres du bas, messages) — SOURCE UNIQUE. */
+@media print {
+  #fp-fab, #fp-asst-fab, #fp-asst-panel, #fp-totop, #fp-toast, #fp-tp-wrap, #fp-sync-badge, #fp-update-banner, #fp-install-banner, .fp-notify, .fp-tip,
+  .fp-tabbar, .fp-qa-sheet, .fp-qa-scrim, .fp-fsheet, .fp-nav-toggle, .bulk-bar, .toast { display: none !important; }
+}
 /* Bouton flottant sur un élément cliquable → il s'écarte dans la marge de droite (FP.degagerFlottants). --fp-languette = ce qui dépasse. */
 :root { --fp-languette: 12px; }
 @media (min-width: 1025px) { :root { --fp-languette: 28px; } }
 #fp-fab { transition: transform .18s; }
-#fp-asst-fab.fp-ecarte, #fp-fab.fp-ecarte { transform: translateX(calc(1.1rem + 54px - var(--fp-languette))); }
+/* Au survol il revient à sa place, donc s'éloigne du bord : sa zone de clic va jusqu'au bord (invisible), sinon il se dérobait sous la souris. */
+#fp-asst-fab.fp-ecarte::after, #fp-fab.fp-ecarte .fp-fab-btn::after, #fp-totop::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; right: calc(-1.1rem - 1px); }
+.fp-fab-btn { position: relative; }
+#fp-totop::after { left: 0; right: 0; bottom: -3px; }   /* il monte de 2 px au survol */
+#fp-totop.fp-ecarte::after { left: 50%; right: -15px; }
+#fp-asst-fab.fp-ecarte, #fp-fab.fp-ecarte:not(.open) { transform: translateX(calc(1.1rem + 54px - var(--fp-languette))); }
 #fp-totop.on.fp-ecarte { transform: translateX(calc(14px + 44px - var(--fp-languette))); }
 #fp-asst-fab.fp-ecarte:focus-visible, #fp-fab.fp-ecarte:focus-within, #fp-totop.on.fp-ecarte:focus-visible { transform: none; }
 @media (hover: hover) { #fp-asst-fab.fp-ecarte:hover, #fp-fab.fp-ecarte:hover, #fp-totop.on.fp-ecarte:hover { transform: none; } }

@@ -49,6 +49,17 @@ document.addEventListener('click', (e) => {
 // cours… ») n'a pas de bouton fermer → elle est exclue, donc Échap ne l'interrompt jamais ; (2) fermer la
 // fenêtre via SON PROPRE bouton (respecte la logique de remise à zéro de la page). Source unique.
 const FP_MODAL_CLOSE_SEL = '[data-edl-x],[data-close],[data-modal-close],#fp-lb-x,[aria-label="Fermer"],[aria-label="Close"],[aria-label="Annuler"],[id$="-close"],[id$="-cancel"],[id$="-x"]';
+// Bouton qui ferme une fenêtre : par ce sélecteur, sinon un bouton « Annuler » ou « Fermer » (fenêtres où il n'a pas de nom reconnu).
+const _fpBoutonFermer = (ov) => {
+  const l = Array.from(ov.querySelectorAll('#drawer-close')).concat(Array.from(ov.querySelectorAll(FP_MODAL_CLOSE_SEL + ', .modal-close')));
+  return l.find((b) => b.getClientRects().length) || l[0] || Array.from(ov.querySelectorAll('button')).find((b) => /^\s*(annuler|fermer)\s*$/i.test(b.textContent)) || null;
+};
+// Ferme par ce bouton, comme un vrai clic : s'il n'écoute que l'appui (pointerdown, mousedown), il le reçoit aussi. Échap ne reste jamais sans effet.
+const _fpCliquerFermer = (ov, btn) => {
+  const etat = () => ov.className + '|' + ov.style.cssText, avant = etat(); btn.click();
+  if (btn.disabled || !btn.isConnected || etat() !== avant || document.querySelector('.fp-dlg-backdrop')) return;
+  ['pointerdown', 'mousedown'].forEach((t) => { if (btn.isConnected && getComputedStyle(ov).display !== 'none') btn.dispatchEvent(new (t === 'pointerdown' && window.PointerEvent ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true })); });
+};
 function _fpAdHocOverlays(naissante) {   // naissante : compte aussi la fenêtre qui s'ouvre à l'instant (encore transparente)
   try {
     // Affichée = ce que calcule le navigateur. La classe « hidden » seule ne suffit pas : elle reste posée sur une fenêtre fermée puis
@@ -72,8 +83,7 @@ function _fpAdHocOverlays(naissante) {   // naissante : compte aussi la fenêtre
       // chargement #fp-busy, qui n'a pas de bouton fermer → une opération en cours n'est jamais interrompue).
       const z = parseInt(cs.zIndex, 10) || 0;
       const isDialog = el.matches('[role="dialog"],[aria-modal="true"]') || !!el.querySelector('[role="dialog"],[aria-modal="true"]');
-      const hasClose = !!el.querySelector(FP_MODAL_CLOSE_SEL);
-      return isDialog || (z >= 20 && hasClose);
+      return isDialog || (z >= 20 && !!_fpBoutonFermer(el));
     });
     // ⚠️ TRI PAR Z-INDEX EFFECTIF (ascendant → la PLUS HAUTE en dernier). Les appelants prennent
     // `list[list.length-1]` comme « couche du dessus » (garde Échap, clic-dehors). Avant, l'ordre était
@@ -141,9 +151,9 @@ window.addEventListener('keydown', (e) => {
   if (couches.length < 2) return;
   const haut = couches[couches.length - 1], a = document.activeElement;
   if (a && haut.contains(a) && a.classList.contains('cell-edit')) return;              // saisie dans une case : Échap l'annule
-  const btn = haut.querySelector('#drawer-close') || haut.querySelector(FP_MODAL_CLOSE_SEL + ', .modal-close');
+  const btn = _fpBoutonFermer(haut);
   if (!btn) return;
-  fait(); btn.click();
+  fait(); _fpCliquerFermer(haut, btn);
 }, true);
 // Focus : on mémorise le bouton/lien qui a OUVERT une fenêtre (dernier déclencheur cliqué alors
 // qu'aucune fenêtre n'était ouverte) pour y revenir après fermeture par Échap (accessibilité clavier).
@@ -182,7 +192,8 @@ document.addEventListener('keydown', (e) => {
   // fiche ne se fermait pas quand un champ à l'intérieur avait le focus (bug réel). Les menus/calendriers
   // déroulants gardent leur propre ÉCHAP (ils se ferment en premier via leurs écouteurs).
   if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && !/^(checkbox|radio|button|submit)$/.test(ae.type)
-      && !(ae.closest && ae.closest('#fp-xc-ov, #fp-fiche-ov, .modal-backdrop, .fiche-ov, .sc-ov, .fp-dlg-backdrop, [role="dialog"], [aria-modal="true"]'))) return;
+      && !(ae.closest && ae.closest('#fp-xc-ov, #fp-fiche-ov, .modal-backdrop, .fiche-ov, .sc-ov, .fp-dlg-backdrop, [role="dialog"], [aria-modal="true"]'))
+      && (ae.classList.contains('cell-edit') || !_fpCouches(true).some((c) => c.contains(ae) && !c.matches('.drawer')))) return;
   // ⚠️ ÉCHAP ferme UNE SEULE couche à la fois — la PLUS HAUTE — « une étape en arrière ».
   // Avant, ÉCHAP fermait TOUT d'un coup (ex. le QR par-dessus une fiche fermait aussi la fiche).
   // Ordre du plus haut au plus bas : menus/popovers → fenêtres modales (QR, etc.) → tiroir (fiche).
@@ -212,8 +223,8 @@ document.addEventListener('keydown', (e) => {
   const _adhoc = _fpAdHocOverlays();
   if (_adhoc.length) {
     const ov = _adhoc[_adhoc.length - 1];   // la plus haute
-    const x = ov.querySelector(FP_MODAL_CLOSE_SEL);
-    if (x) { try { x.click(); } catch (_) {} }   // bouton de fermeture propre (gère display:none, remove, etc.)
+    const x = _fpBoutonFermer(ov);
+    if (x) { try { _fpCliquerFermer(ov, x); } catch (_) {} }   // bouton de fermeture propre (gère display:none, remove, etc.)
     else {
       // Aucun bouton trouvé (rare) : repli minimal — on masque/retire SANS jamais toucher la fiche derrière.
       try { if (ov.classList.contains('open')) ov.classList.remove('open'); else ov.style.display = 'none'; } catch (_) {}
@@ -253,7 +264,9 @@ document.addEventListener('keydown', (e) => {
     // on les traite comme des « modal » → fermer CETTE couche (clic dehors / ×) ne ferme plus la fiche
     // en dessous (la modale gère sa propre fermeture via son handler). Correctif « revenir sur la fiche ».
     // `true` : une fenêtre qui apparaît encore (transparente) compte déjà, sinon un clic rapide dedans fermait la fiche derrière.
-    _fpAdHocOverlays(true).forEach(el => push(el, 'modal'));
+    // « couche » : fenêtre reconnue seulement à son bouton « Annuler ». Elle protège la fiche, mais un clic sur son fond ne la ferme pas d'ici : c'est à
+    // elle de décider (des signatures en cours seraient perdues).
+    _fpAdHocOverlays(true).forEach(el => push(el, el.matches('[role="dialog"],[aria-modal="true"]') || el.querySelector(FP_MODAL_CLOSE_SEL + ',[role="dialog"],[aria-modal="true"]') ? 'modal' : 'couche'));
     document.querySelectorAll('.fp-search-results').forEach(el => {
       if (el.style.display !== 'none' && (el.innerHTML || '').trim()) push(el, 'search');
     });
@@ -278,12 +291,13 @@ document.addEventListener('keydown', (e) => {
         // ⚠️ Une couche est ouverte AU-DESSUS de la fiche (fenêtre modale QR/import, menu, popover…) :
         // ce clic ferme CETTE couche-là, PAS la fiche. On ne ferme jamais la fiche tant qu'un niveau
         // supérieur est ouvert → fermeture « une étape à la fois » (le QR ne ferme plus la fiche derrière).
-        if (snap.some(o => o.type === 'modal' || o.type === 'float')) return;
+        if (snap.some(o => o.type === 'modal' || o.type === 'couche' || o.type === 'float')) return;
         if (t.closest('.modal-backdrop.open, [id$="-modal"], [id$="-backdrop"], .fp-menu, .popover, .fp-popover')) return;
         el.classList.remove('open');
         document.querySelectorAll('.drawer-backdrop').forEach(bd => bd.classList.remove('open'));
         return;
       }
+      if (type === 'couche') return;
       if (type === 'modal') {
         if (downInside) return;                     // sélection/édition démarrée dans le panneau : on garde
         if (t === el) { el.classList.add('hidden'); el.classList.remove('open'); if (el.style && el.style.display) el.style.display = 'none'; }
@@ -1965,11 +1979,21 @@ FP.categorieNoteFrais = (texte) => {
     ['peage', /autoroute|sanef|\bulys\b|vinci/], ['carburant', /total ?energies|\bdkv\b|\bshell\b|\besso\b/]].find(x => x[1].test(s));
   return r ? r[0] : 'autre';
 };
+// Note rangée depuis un mail (`mailPiece`) : « autre » y a été mis d'office, personne ne l'a choisi (l'écran des mails ne demande pas la
+// catégorie, et une note ne se modifie pas ensuite). On la relit dans l'objet et l'enseigne, sans toucher à la donnée.
+FP._natureNoteMail = (f) => {
+  const c = FP.categorieNoteFrais([f.description, f.fournisseur].filter(Boolean).join(' '));
+  if (c && c !== 'autre') return c;
+  if (/^\s*total\b/i.test(f.fournisseur || '')) return 'carburant';
+  const p = FP.prestataireParFournisseur && FP.prestataireParFournisseur(f.fournisseur);
+  return p ? (p.type === 'peage' ? 'peage' : 'carburant') : 'autre';
+};
 // Nature d'une dépense : le type de la facture ; pour une note de frais, sa catégorie (carburant, peage, lavage, parking, repas, autre).
 FP.typeDepense = (f) => {
   const t = String((f && f.type) || '').toLowerCase();
   if (!FP.estNoteFrais(f) || (t && t !== 'note-frais' && t !== 'autre')) return t;
   const c = String(f.categorie || '').toLowerCase();
+  if (c === 'autre' && f.mailPiece) return FP._natureNoteMail(f);
   return ['carburant', 'peage', 'lavage', 'parking', 'repas', 'autre'].includes(c) ? c : (FP.categorieNoteFrais([f.categorie, f.description, f.fournisseur].filter(Boolean).join(' ')) || 'autre');
 };
 // ⚠️ PÉRIMÈTRE STRICT — « Total Fleet » = UNIQUEMENT le prestataire TotalEnergies (jamais DKV, Shell… ni Ulys).
@@ -4402,16 +4426,15 @@ FP.carnetEntretienModal = function (v) {
       ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);display:none;align-items:center;justify-content:center;z-index:10001;padding:1rem';
       document.body.appendChild(ov);
       if (!document.getElementById('fp-carnet-css')) { const st = document.createElement('style'); st.id = 'fp-carnet-css'; st.textContent = '.carnet-row{display:flex;gap:.6rem;align-items:center;padding:.55rem .2rem;border-bottom:1px solid var(--fp-border,#E3E8F0)}.carnet-row:last-child{border-bottom:0}.carnet-row[data-carnet-fid]:hover{background:var(--fp-bg,#EEF1F6)}'; document.head.appendChild(st); }
-      ov.addEventListener('click', (e) => { if (e.target === ov) ov.style.display = 'none'; });
-      ov.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('#fp-carnet-x')) { ov.style.display = 'none'; return; }
+      ov.addEventListener('click', (e) => {
+        if (e.target === ov || e.target.closest('#fp-carnet-x')) { ov.style.display = 'none'; return; }
         const r = e.target.closest('[data-carnet-fid]'); if (r) { const fid = r.getAttribute('data-carnet-fid'); if (fid) location.href = ov.dataset.pref + 'factures.html?facture=' + encodeURIComponent(fid); }
       });
     }
     ov.dataset.pref = pref;
     ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border-radius:1rem;max-width:560px;width:100%;max-height:90vh;display:flex;flex-direction:column;padding:1.25rem 1.4rem">'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:.3rem"><div><h2 style="font-size:1.15rem;font-weight:800;color:var(--fp-primary,#0F1E3D)">📖 Carnet d\'entretien</h2><div style="font-size:.8rem;color:var(--fp-muted)">' + esc(v.immat || '') + (v.marque || v.modele ? ' · ' + esc([v.marque, v.modele].filter(Boolean).join(' ')) : '') + '</div></div>'
-      + '<button type="button" id="fp-carnet-x" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1">✕</button></div>'
+      + '<button type="button" id="fp-carnet-x" aria-label="Fermer" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1">✕</button></div>'
       + '<div style="font-size:.8rem;color:var(--fp-muted);margin-bottom:.6rem">' + facts.length + ' intervention' + (facts.length > 1 ? 's' : '') + ' · total entretien ' + (FP.euro ? FP.euro(total) : total + ' €') + ' <span style="opacity:.7">(hors leasing/sinistre/achat)</span></div>'
       + '<div style="overflow:auto;flex:1 1 auto;min-height:0">' + rows + '</div></div>';
     ov.style.display = 'flex';
@@ -13369,7 +13392,7 @@ FP.assistant._css = function () {
 // sur un téléphone modeste, et on ne touche rien en défilant), au redimensionnement et quand la page change.
 FP.degagerFlottants = function () {
   if (FP._flottants) return; FP._flottants = true;
-  const IDS = ['fp-asst-fab', 'fp-fab', 'fp-totop'], ACTION = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="checkbox"],[data-nav-href],[data-doc-url],[onclick]';
+  const IDS = ['fp-asst-fab', 'fp-fab', 'fp-totop'], ACTION = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="checkbox"],[data-nav-href],[data-doc-url],[onclick]', SURVOL = window.matchMedia('(hover: hover)');
   const gene = (el) => {
     const x = el.offsetLeft, y = el.offsetTop, l = el.offsetWidth, h = el.offsetHeight, vus = new Set();   // sa place NORMALE (offset* ignore le décalage)
     for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) {
@@ -13384,6 +13407,7 @@ FP.degagerFlottants = function () {
   };
   const verifier = () => IDS.map((id) => {                                                                    // on lit tout, PUIS on écrit : un seul calcul de mise en page
     const el = document.getElementById(id); if (!el || !el.offsetWidth || el.classList.contains('open')) return null;
+    if (SURVOL.matches && el.matches(':hover')) { el.addEventListener('mouseleave', bientot, { once: true }); return null; }   // jamais de mouvement sous la souris : on revérifie quand elle part
     return [el, el.offsetLeft >= innerWidth / 2 && gene(el)];                                                 // « remonter » est à gauche sur ordinateur : il ne gêne pas
   }).forEach((r) => { if (r) r[0].classList.toggle('fp-ecarte', r[1]); });
   let t = null, debut = 0;
@@ -19954,7 +19978,7 @@ FP.rapportRSE = (data) => {
 // écriture en base échoue DÉFINITIVEMENT (rejet base : RLS, colonne, contrainte…),
 // pour ne jamais laisser croire à un faux « enregistré ».
 FP.notifyError = (msg) => {
-  const el = document.createElement('div');
+  const el = document.createElement('div'); el.className = 'fp-notify';
   el.textContent = '⚠️ ' + (msg || 'Échec de l’enregistrement dans la base. Réessaie ou vérifie ta connexion.');
   el.style.cssText = 'position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:#dc2626;color:#fff;padding:.7rem 1.1rem;border-radius:8px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,.2);font-weight:600;max-width:90vw;text-align:center';
   document.body.appendChild(el);
@@ -30966,7 +30990,8 @@ FP.suivi = {
     if (this._ctxP && !force) return this._ctxP;
     this._ctxP = (async () => {
       const out = { docs: {}, km: {} };
-      try { if (FP.db && FP.db.select) { const r = await FP.db.select('documents'); (r && r.data || []).forEach(d => { if (d && d.vehiculeId) (out.docs[d.vehiculeId] = out.docs[d.vehiculeId] || []).push(d); }); } } catch (e) {}
+      try { if (FP.db && FP.db.select) { const r = await FP.db.select('documents'); (r && r.data || []).forEach(d => { if (d && d.vehiculeId) (out.docs[d.vehiculeId] = out.docs[d.vehiculeId] || []).push(d); }); if (r && r.error) out.rate = true; } } catch (e) { out.rate = true; }
+      if (out.rate) this._ctxP = null;   // documents pas lus : relus au prochain appel, jamais gardés vides
       try { if (FP.kmCollecte) { if (FP.kmCollecte.load && !(FP.kmCollecte._cache && FP.kmCollecte._cache.length)) await FP.kmCollecte.load(); out.km = FP.kmCollecte._byVeh || {}; } } catch (e) {}
       return out;
     })();
