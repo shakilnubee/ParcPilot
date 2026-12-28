@@ -371,7 +371,9 @@
     el.querySelectorAll('.gpj-gr,.gpj-ignorer,.gpj-meme').forEach((x) => { x.inert = !!(e.occupe || e.fait); x.style.opacity = x.inert ? '.55' : ''; });   // en cours : plus rien ne bouge, ce qui part est ce qu'on voit
     const r = valeurs(i), P = r.type && T.parcours(r.type, S.it), manque = T.manque(r), faux = !P && T.incoherence(r, S.it), d = !P && e.doublon, q = (c) => el.querySelector(c), mettre = (c, t) => { const x = q(c); x.style.display = t ? '' : 'none'; if (x.textContent !== (t || '')) x.innerHTML = '<b>' + esc(t || '') + '</b>'; };
     const ferme = P && p.analysable === false && P.ecran !== 'Sinistres' ? 'Ce format ne s’ouvre pas dans ' + P.ecran + '. Enregistre le document en PDF, ou choisis un autre type.' : '', pasPret = ferme || (manque && !(P && P.faire === 'presta' && e.presta) ? manque : '');
-    mettre('.gpj-faux', faux); mettre('.gpj-deja', d ? d.texte + '.' : ''); q('.gpj-va').classList.toggle('att', !!pasPret); q('.gpj-va').innerHTML = pasPret ? esc(pasPret) : '<b>Ira dans :</b> ' + esc(T.destination(r, S.it));
+    mettre('.gpj-faux', faux); mettre('.gpj-deja', d ? d.texte + '.' : '');
+    if (d && d.table === 'factures') q('.gpj-deja').insertAdjacentHTML('beforeend', ' <a href="' + FP._pagePrefix() + 'factures.html?facture=' + encodeURIComponent(d.id) + '" target="_blank" rel="noopener" style="text-decoration:underline;color:inherit">Voir la facture ↗</a>');
+    q('.gpj-va').classList.toggle('att', !!pasPret); q('.gpj-va').innerHTML = pasPret ? esc(pasPret) : '<b>Ira dans :</b> ' + esc(T.destination(r, S.it));
     q('.gpj-meme').style.display = d ? '' : 'none'; const ok = q('.gpj-ok'), t = e.occupe ? 'Enregistrement…' : P ? 'Continuer dans ' + P.ecran : (d && !d.elle) || faux ? 'Enregistrer quand même' : 'Enregistrer cette pièce'; ok.disabled = !!(pasPret || e.lit || e.occupe || (d && d.elle)); if (ok.textContent !== t) ok.textContent = t;
     const cs = q('select[data-c="contrat"]'); if (cs && document.activeElement !== cs && cs.value !== r.contrat) cs.value = r.contrat;
   }

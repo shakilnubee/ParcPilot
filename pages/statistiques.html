@@ -872,7 +872,7 @@
       // €/km : coût cumulé ÷ km compteur cumulé → n'a de sens qu'en « toutes années » ; sinon 0 (« — »).
       // Dénominateur = FP.kmActuel (source unique, comme la fiche véhicule), pas v.km brut.
       const kmA = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
-      return { id: v.id, immat: v.immat, modele: `${v.marque} ${v.modele}`.trim(), km: kmA, fact: factTotal, assur, tvs, amendes, total, perKm: (annee === 'all' && kmA >= MIN_KM_PERKM) ? total / kmA : 0, nb: fv.length, achatDate: achatF ? achatF.date : '', hf: FP.horsFlotte ? FP.horsFlotte(v) : false };
+      return { id: v.id, immat: v.immat, modele: FP.vehNom(v), km: kmA, fact: factTotal, assur, tvs, amendes, total, perKm: (annee === 'all' && kmA >= MIN_KM_PERKM) ? total / kmA : 0, nb: fv.length, achatDate: achatF ? achatF.date : '', hf: FP.horsFlotte ? FP.horsFlotte(v) : false };
     }).sort((a, b) => b.total - a.total);
     renderTcoTable();
     renderPodiumPerKm(annee);

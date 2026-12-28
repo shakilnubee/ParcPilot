@@ -2345,7 +2345,7 @@
         if (FP.history && FP.history.commit) FP.history.commit();
         a.prenom = nm;
         FP.persist.update('amendes', a.id, { prenom: nm });
-        $('drawer-subtitle').textContent = `${a.prenom || '—'} · ${FP.date(a.date)}`;
+        $('drawer-subtitle').textContent = `${FP.prenomAffiche(a.prenom) || '—'} · ${FP.date(a.date)}`;
         renderKPIs(); renderTable(); renderCharts(); // renderCharts → podium conducteurs rafraîchi après réaffectation
         if (FP.toast) FP.toast('Conducteur : ' + nm);
       } });
@@ -4250,7 +4250,7 @@
       filtered: all, selected: sel, noun: 'amende', nounPlural: 'amendes',
       name: 'Avis_Parc_Pilot' + per.replace(/[^\w-]/g, ''),
       urlOf: a => a.avisUrl || '',
-      folderOf: a => prenomDe(a),
+      folderOf: a => prenomDe(a).replace(/\.$/, ''),   // Windows refuse un dossier qui finit par un point
       nameOf: a => (String(a.date || '').slice(0, 10) + ' ' + prenomDe(a) + (a.numeroAvis ? ' ' + a.numeroAvis : '')),
       csvHeader: ['Date', 'Conducteur', 'Motif', 'Montant dû', 'N° avis', 'Statut'],
       rowOf: a => [String(a.date || '').slice(0, 10), prenomDe(a), a.motif || '', (FP.montantDu ? FP.euro(FP.montantDu(a)) : (a.montant || '')), a.numeroAvis || '', a.statut || ''],

@@ -453,7 +453,7 @@
                 <span class="price">${prixSugg ? FP.euro(prixSugg) : '—'}</span>
               </div>
               <div class="text-xs text-slate-600 mb-1">${FP.esc(v.marque)} ${FP.esc(v.modele)}</div>
-              <div class="text-xs text-slate-400">${FP.num(FP.kmActuel ? FP.kmActuel(v) : v.km)} km · ${FP.esc(v.chauffeur ? (FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) : '—')}</div>
+              <div class="text-xs text-slate-400">${FP.num(FP.kmActuel ? FP.kmActuel(v) : v.km)} km · ${FP.esc(v.chauffeur ? (FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur) : '—')}</div>
               ${estim ? `<div class="text-xs mt-1" style="color:var(--fp-accent)" title="Estimation indicative : valeur d'achat, âge et kilométrage">💡 Cote estimée : <b>${FP.euro(estim)}</b></div>` : ''}
               <div class="qr-vente" data-qrv="${FP.esc(v.id)}" style="display:none"></div>
               <input type="number" class="price-input" data-field="prixVente" data-id="${v.id}" placeholder="Prix visé (€)" value="${v.prixVente || ''}" />

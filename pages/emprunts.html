@@ -523,7 +523,7 @@
 
   function vehLabel(immat) {
     const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(immat));
-    return v ? `${v.immat} · ${v.marque} ${v.modele}` : (immat || '—');
+    return v ? FP.vehTitre(v) : (immat || '—');
   }
   // Nom d'emprunteur / rendu par : ré-unifié à l'affichage (un nom de famille ajouté APRÈS coup sur la
   // fiche conducteur se reflète ici). Si le nom ne correspond à personne (externe), il est laissé tel quel.
@@ -559,7 +559,7 @@
     cache.forEach(e => { if (e.vehicule && !e.dateRetour) enUsage.add(nrm(e.vehicule)); });
     _vehOpts = empDispoVehs().filter(v => !enUsage.has(nrm(v.immat))).slice()
       .sort((a, b) => (a.immat || '').localeCompare(b.immat || ''))
-      .map(v => `${v.immat} · ${v.marque} ${v.modele}`);
+      .map(v => FP.vehTitre(v));
   }
   // Menu déroulant personnalisé (aux couleurs de la plateforme) sur un input
   function setupAutocomplete(input, getOptions) {
@@ -613,7 +613,7 @@
     const up = val.toUpperCase();
     const byImmat = (data.vehicules || []).find(v => FP.normImmat(v.immat) === FP.normImmat(up));
     if (byImmat) return byImmat.immat;
-    const byText = (data.vehicules || []).find(v => `${v.immat} ${v.marque} ${v.modele}`.toLowerCase().includes(val.toLowerCase()));
+    const byText = (data.vehicules || []).find(v => `${v.immat} ${FP.vehNom(v)}`.toLowerCase().includes(val.toLowerCase()));
     return byText ? byText.immat : val;
   }
   // Convertit une date saisie (JJ/MM/AAAA ou AAAA-MM-JJ) en AAAA-MM-JJ
@@ -999,7 +999,7 @@
     const nq = (window.FP && FP.norm) ? FP.norm(q || '') : String(q || '').toLowerCase();
     const list = (data.vehicules || []).filter(v => !(window.FP && FP.horsFlotte && FP.horsFlotte(v)))  // pas de véhicule sorti de flotte (vendu/cédé/restitué/HS) dans la config de prêt
       .slice().sort((a, b) => (a.immat || '').localeCompare(b.immat || ''))
-      .filter(v => !nq || ((window.FP && FP.norm) ? FP.norm(`${v.immat} ${v.marque} ${v.modele}`) : `${v.immat} ${v.marque} ${v.modele}`.toLowerCase()).includes(nq));
+      .filter(v => !nq || ((window.FP && FP.norm) ? FP.norm(`${v.immat} ${FP.vehNom(v)}`) : `${v.immat} ${FP.vehNom(v)}`.toLowerCase()).includes(nq));
     $('dispo-vehs').innerHTML = list.length ? list.map(v => {
       const on = _dispoSel.v.has(v.id);
       return `<label style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer"><input type="checkbox" class="dispo-v" data-id="${_escD(v.id)}" ${on ? 'checked' : ''} style="width:16px;height:16px;accent-color:#0f766e"><span class="text-sm">${_escD(v.immat || '?')} · ${_escD(v.marque || '')} ${_escD(v.modele || '')}</span></label>`;
@@ -1198,7 +1198,7 @@
     const nq = (window.FP && FP.norm) ? FP.norm(q || '') : String(q || '').toLowerCase();
     const list = (data.vehicules || []).filter(v => !(window.FP && FP.horsFlotte && FP.horsFlotte(v)))
       .slice().sort((a, b) => (a.immat || '').localeCompare(b.immat || ''))
-      .filter(v => !nq || ((window.FP && FP.norm) ? FP.norm(`${v.immat} ${v.marque} ${v.modele}`) : `${v.immat} ${v.marque} ${v.modele}`.toLowerCase()).includes(nq));
+      .filter(v => !nq || ((window.FP && FP.norm) ? FP.norm(`${v.immat} ${FP.vehNom(v)}`) : `${v.immat} ${FP.vehNom(v)}`.toLowerCase()).includes(nq));
     $('rsv-vehs').innerHTML = list.length ? list.map(v => {
       const on = _rsvSel.v.has(v.id);
       return `<label style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer"><input type="checkbox" class="rsv-v" data-id="${_escD(v.id)}" ${on ? 'checked' : ''} style="width:16px;height:16px;accent-color:#0f766e"><span class="text-sm">${_escD(v.immat || '?')} · ${_escD(v.marque || '')} ${_escD(v.modele || '')}</span></label>`;

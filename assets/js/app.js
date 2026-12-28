@@ -1584,7 +1584,7 @@ FP.releveKm = (function () {
     const acRow = (a) => {
       const M = AC_META[a.etat] || AC_META.demande;
       const v = a.v;
-      const who = (v.chauffeur && v.chauffeur !== '—') ? esc(v.chauffeur) : '<span style="color:var(--fp-muted)">sans conducteur</span>';
+      const who = (v.chauffeur && v.chauffeur !== '—') ? esc(FP.chauffeurTexte(v)) : '<span style="color:var(--fp-muted)">sans conducteur</span>';
       const mail = a.email ? `<span class="ac-mail">${esc(a.email)}</span>` : '';
       return `<div class="ac-row">
         <span class="ac-badge" style="background:${M.bg};color:${M.c}"><i data-lucide="${M.ico}" class="w-3.5 h-3.5"></i>${M.label}</span>
@@ -1619,7 +1619,7 @@ FP.releveKm = (function () {
       const S = RK_STATUT[r.statut];
       const v = r.v;
       const km = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
-      const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? esc(v.chauffeur) : '<span style="color:var(--fp-muted)">— sans chauffeur</span>';
+      const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? esc(FP.chauffeurTexte(v)) : '<span style="color:var(--fp-muted)">— sans chauffeur</span>';
       const lastTxt = r.lastDate
         ? `${FP.dateNum(r.last.used_at)} <span class="rk-since">(il y a ${r.daysSince} j · ${rkChannel(r.last)})</span>`
         : '<span style="color:var(--fp-muted)">jamais</span>';
@@ -1777,7 +1777,7 @@ FP.releveKm = (function () {
     const byId = (id) => flotte.find(v => String(v.id) === String(id));
     const rowHtml = (v) => {
       const on = !FP.kmSuivi || FP.kmSuivi(v);
-      const ch = (v.chauffeur && v.chauffeur !== '—') ? E(v.chauffeur) : '—';
+      const ch = (v.chauffeur && v.chauffeur !== '—') ? E(FP.chauffeurTexte(v)) : '—';
       return `<label style="display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--fp-border);cursor:pointer">
         <input type="checkbox" class="km-cfg-cb" data-id="${E(v.id)}" ${on ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--fp-accent);flex:none">
         <span style="flex:1;min-width:0"><span style="font-family:monospace;font-weight:700">${E(v.immat || '—')}</span><span style="color:var(--fp-muted);font-size:.85rem"> · ${E(v.marque || '')} ${E(v.modele || '')}</span><span style="display:block;color:var(--fp-muted);font-size:.78rem">${ch}</span></span>
@@ -4120,7 +4120,7 @@ FP.carnetEntretien = function (v, factures) {
         montant: (f.montantTTC != null && f.montantTTC !== '') ? Number(f.montantTTC) : null,
         fournisseur: f.fournisseur || '',
         km: (f.km != null && f.km !== '') ? Number(f.km) : null,
-        fileId: f.fileId || '',
+        fileId: f.fileId || '', factureId: f.id || '',
         revision: !!(FP.estRevision && FP.estRevision(f))
       });
     });
@@ -4341,7 +4341,7 @@ FP.carnetEntretienModal = function (v) {
       const montantCell = e.inclusLeasing ? '<span style="font-size:.72rem;font-weight:800;color:#1E3A8A">🚗 Inclus au leasing</span>' : (e.montant != null ? '<b>' + (FP.euroPrecis ? FP.euroPrecis(e.montant) : e.montant + ' €') + '</b>' : '<span style="color:var(--fp-muted)">—</span>');
       const right = e.jalon ? '' : `<div style="text-align:right;white-space:nowrap">${montantCell}${(e.km != null) ? `<div style="font-size:.72rem;color:var(--fp-muted)">${FP.num ? FP.num(e.km) : e.km} km</div>` : ''}</div>`;
       const sub = [e.fournisseur, e.revision ? 'révision' : '', e.inclusLeasing ? 'inclus au leasing' : ''].filter(Boolean).map(esc).join(' · ');
-      const open = (!e.jalon && e.fileId) ? ` data-carnet-fid="${esc(e.fileId)}" style="cursor:pointer"` : '';
+      const open = (!e.jalon && e.factureId) ? ` data-carnet-fid="${esc(e.factureId)}" style="cursor:pointer"` : '';
       return `<div class="carnet-row" ${open}><div style="min-width:0;flex:1"><div style="font-weight:600">${icon(e)} ${esc(e.label)}</div><div style="font-size:.74rem;color:var(--fp-muted)">${dOf(e.date)}${sub ? ' · ' + sub : ''}</div></div>${right}</div>`;
     }).join('') : '<div style="color:var(--fp-muted);padding:1rem 0;text-align:center">Aucun entretien enregistré pour ce véhicule.</div>';
     let ov = document.getElementById('fp-carnet-ov');
@@ -12667,7 +12667,7 @@ FP.assistant.compute = function (p) {
       const actifs = A._actifs().filter(match);
       const vendus = (D.vehicules || []).filter(v => match(v) && FP.estVendu && FP.estVendu(v)).length;
       const nom = (p.marque || '').toUpperCase();
-      const items = actifs.slice(0, 10).map(v => ({ label: (v.immat || '') + (v.modele ? ' · ' + v.modele : ''), pill: (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur) : '' }));
+      const items = actifs.slice(0, 10).map(v => ({ label: (v.immat || '') + (v.modele ? ' · ' + v.modele : ''), pill: (v.chauffeur && v.chauffeur !== '—') ? (FP.chauffeurTexte ? FP.chauffeurTexte(v) : String(v.chauffeur)) : '' }));
       return { t: 'Véhicules ' + esc(nom), v: actifs.length + ' ' + esc(nom) + ' en service', items,
         sub: 'Filtré sur la marque' + (vendus ? ' · ' + vendus + ' vendu(s)/sorti(s) non compté(s)' : '') + '.', link: { href: 'vehicules.html', label: 'Voir les véhicules' } };
     }
@@ -13770,7 +13770,7 @@ FP.automations = {
         try {
           (FP_DATA.conducteurs || []).filter(c => c && c.masque !== true).forEach(c => {
             const docs = FP.docsRequis.condDocs(c);
-            FP.docsRequis.manquants('conducteur', c.key, docs).forEach(m => out.push({ key: 'doc:c:' + c.key + ':' + m.req.type, label: ((c.prenom || c.nom || c.key) + ' — ' + FP.docsRequis.typeLabel('conducteur', m.req.type) + ' (' + (m.code === 'expire' ? 'expiré' : m.code === 'bientot' ? 'expire bientôt' : 'manquant') + ')'), condKey: c.key, email: c.email || '' }));
+            FP.docsRequis.manquants('conducteur', c.key, docs).forEach(m => out.push({ key: 'doc:c:' + c.key + ':' + m.req.type, label: ((FP.conducteurs.displayName(c) || c.key) + ' — ' + FP.docsRequis.typeLabel('conducteur', m.req.type) + ' (' + (m.code === 'expire' ? 'expiré' : m.code === 'bientot' ? 'expire bientôt' : 'manquant') + ')'), condKey: c.key, email: c.email || '' }));
           });
         } catch (e) {}
       } else if (rule.trigger.type === 'amende-apayer') {
@@ -13894,6 +13894,10 @@ FP.cleanModele = (marque, modele) => {
   }
   return m;
 };
+// ⚠️ HELPER UNIQUE — nom d'un véhicule à afficher : « Marque Modèle », sans jamais écrire « null » quand l'un des deux manque
+// ('' si les deux manquent). FP.vehTitre ajoute la plaque devant : « ZZ-001-ZZ · Marque Modèle », ou la plaque seule.
+FP.vehNom = (v) => [v && v.marque, v && v.modele].map(x => String(x == null ? '' : x).trim()).filter(x => x && !/^(null|undefined)$/i.test(x)).join(' ');
+FP.vehTitre = (v) => [(v && v.immat) || '?', FP.vehNom(v)].filter(Boolean).join(' · ');
 // Normalise en mémoire les noms de véhicules (idempotent) : enlève les doublons de marque
 FP.normalizeVehicleNames = (liste) => {
   (Array.isArray(liste) ? liste : (window.FP_DATA && window.FP_DATA.vehicules) || []).forEach(v => { if (v && v.modele) v.modele = FP.cleanModele(v.marque, v.modele); });
@@ -13914,7 +13918,10 @@ FP.normPrenom = (s) => (s || '').toString().trim().split(/\s+/)[0].toLowerCase()
 // conducteur de façon informelle (listes relevé km, suivi flotte…), on affiche UNIQUEMENT le prénom,
 // de façon cohérente. Priorité au champ `prenom` de la fiche (le plus juste, gère les prénoms composés),
 // sinon le 1er mot du nom. (À NE PAS utiliser là où le nom complet est voulu : fiche, exports, EDL légal.)
-FP.prenomAffiche = function (nameOrKey) {
+// DEUX CONDUCTEURS AU MÊME PRÉNOM → l'initiale du nom est ajoutée (« Alex D. » / « Alex M. »), seulement dans ce cas.
+// `cleOuVeh` (facultatif) = clé du conducteur, ou véhicule qu'il conduit : dit QUI est « Alex » quand la donnée n'a que le
+// prénom. Si rien ne permet de le savoir, le prénom reste seul : on n'invente pas une identité.
+FP.prenomAffiche = function (nameOrKey, cleOuVeh) {
   if (!nameOrKey) return '';
   const s = String(nameOrKey).trim();
   if (!s || s === '—') return s;
@@ -13939,6 +13946,10 @@ FP.prenomAffiche = function (nameOrKey) {
   //  1) le `nom` de la fiche s'il est présent à la fin du prénom ;
   //  2) à défaut, les mots de PATRONYME en MAJUSCULES à la fin (convention « Prénom NOM »).
   // On PRÉSERVE les prénoms composés normalement capitalisés (« Marie Claire », « Anne-Sophie »).
+  const seul = FP._prenomSansNom(base, nom);
+  try { return seul + FP._initialeHomonyme(seul, s, cleOuVeh); } catch (e) { return seul; }
+};
+FP._prenomSansNom = function (base, nom) {
   if (nom && base.toLowerCase().endsWith(' ' + nom.toLowerCase())) base = base.slice(0, base.length - nom.length).trim();
   const parts = base.split(/\s+/);
   while (parts.length > 1) {
@@ -13950,6 +13961,31 @@ FP.prenomAffiche = function (nameOrKey) {
   }
   return parts.join(' ') || base.split(/\s+/)[0] || base;
 };
+// '' s'il n'y a pas d'homonyme (ou si on ne sait pas lequel c'est), sinon ' D.' — ou le début du nom qui suffit à les
+// distinguer (' Dup.' / ' Dur.'), le nom entier au besoin.
+FP._initialeHomonyme = function (prenom, texte, cleOuVeh) {
+  const N = FP.normNomComplet, p = N(prenom); if (!p) return '';
+  const nomDe = (c) => {                                   // nom de famille d'une fiche au même prénom, sinon null
+    const brut = String(c.prenom || c.name || c.key || '').trim(), nom = String(c.nom || '').trim(), seul = FP._prenomSansNom(brut, nom);
+    return N(seul) === p ? (nom || brut.slice(seul.length).trim()) : null;
+  };
+  const noms = FP.conducteurs.list().map(nomDe).filter(n => n !== null);
+  if (!noms.length) return '';
+  let nom = N(texte).startsWith(p + ' ') ? String(texte).trim().slice(prenom.length).trim() : '';   // « Alex DURAND » : écrit dans la donnée
+  if (!nom && noms.length > 1 && cleOuVeh) {
+    const c = typeof cleOuVeh === 'object' ? FP.condFicheDeVehicule(cleOuVeh) : FP.conducteursTous().find(x => x.key === cleOuVeh);
+    nom = (c && nomDe(c)) || '';
+  }
+  const n = N(nom); if (!n) return '';
+  const meme = (a) => !!a && (a.startsWith(n) || n.startsWith(a)), connu = noms.some(a => meme(N(a)));
+  const autres = noms.map(N).filter(a => a ? !meme(a) : connu);   // même nom = même personne ; fiche sans nom : une autre, si celle-ci existe déjà
+  if (!autres.length) return '';
+  let k = 1; while (k < nom.length && autres.some(a => a.slice(0, k) === n.slice(0, k))) k++;
+  return ' ' + nom.charAt(0).toUpperCase() + (k > 1 ? nom.slice(1, k).toLowerCase() : '') + (k < nom.length || nom.length === 1 ? '.' : '');
+};
+// Conducteur d'un véhicule dans un texte (alertes, listes) : le nom tel qu'enregistré ; réduit à un prénom porté par
+// plusieurs conducteurs, il reçoit l'initiale. Les textes sans homonyme ne changent pas (une alerte déjà « Vue » le reste).
+FP.chauffeurTexte = (v) => { const ch = String((v && v.chauffeur) || '').trim(); return ch && ch !== '—' && !/\s/.test(ch) ? ch + FP._initialeHomonyme(ch, ch, v) : ch; };
 // ⚠️ HELPER CANONIQUE — nom COMPLET normalisé (prénom + nom, accents/casse/espaces neutralisés).
 // Sert à distinguer deux homonymes de prénom (« Jean Dupont » ≠ « Jean Martin ») SANS casser le
 // rapprochement historique par prénom seul (qui reste le repli quand la donnée n'a qu'un prénom).
@@ -18413,7 +18449,7 @@ FP.buildAlertes = (data) => {
     const d = new Date(v.prochainCT);
     if (isNaN(d)) return;
     const diff = days(v.prochainCT);
-    const veh = `${v.immat} · ${v.marque} ${v.modele}${v.chauffeur ? ' (' + v.chauffeur + ')' : ''}`;
+    const veh = `${FP.vehTitre(v)}${v.chauffeur ? ' (' + FP.chauffeurTexte(v) + ')' : ''}`;
     const tgt = 'vehicules.html?veh=' + v.id; // ouvre directement la fiche du véhicule
     const mk = 'ct|' + v.id + '|' + v.prochainCT;
     // Les 3 paliers (rouge / orange / info) se calent sur l'anticipation configurée (ctJours) :
@@ -18438,7 +18474,7 @@ FP.buildAlertes = (data) => {
     const fin = ech && String(ech.fin || '').trim(); if (!fin) return;
     const d = new Date(fin); if (isNaN(d)) return;
     const diff = days(fin);
-    const veh = `${v.immat} · ${v.marque} ${v.modele}${v.chauffeur && v.chauffeur !== '—' ? ' (' + v.chauffeur + ')' : ''}`;
+    const veh = `${FP.vehTitre(v)}${v.chauffeur && v.chauffeur !== '—' ? ' (' + FP.chauffeurTexte(v) + ')' : ''}`;
     const tgt = 'contrats.html?tab=assurance';
     const mk = 'assur|' + v.id + '|' + fin;
     const _aI = FP.notifCfg().ctJours, _aW = Math.round(_aI * 2 / 3), _aD = Math.round(_aI / 3);
@@ -18529,7 +18565,7 @@ FP.buildAlertes = (data) => {
     const d = new Date(v.antiPollution);
     if (isNaN(d)) return;
     const diff = days(v.antiPollution);
-    const veh = `${v.immat} · ${v.marque} ${v.modele}${v.chauffeur ? ' (' + v.chauffeur + ')' : ''}`;
+    const veh = `${FP.vehTitre(v)}${v.chauffeur ? ' (' + FP.chauffeurTexte(v) + ')' : ''}`;
     const tgt = 'vehicules.html?veh=' + v.id;
     const mk = 'pol|' + v.id + '|' + v.antiPollution;
     const _polI = FP.notifCfg().ctJours, _polW = Math.round(_polI * 2 / 3), _polD = Math.round(_polI / 3);
@@ -18568,7 +18604,7 @@ FP.buildAlertes = (data) => {
       if (_KC && _KC.aJour && _KC.aJour(v)) return;  // à jour → rien
       const _stt = (_KC && _KC.statusFor) ? _KC.statusFor(v) : null;
       if (_stt && _stt.sent_at && !_stt.used_at) return;   // relance déjà envoyée → traité par « relance km sans réponse »
-      const veh = `${v.immat} · ${v.marque} ${v.modele}${v.chauffeur && v.chauffeur !== '—' ? ' (' + v.chauffeur + ')' : ''}`;
+      const veh = `${FP.vehTitre(v)}${v.chauffeur && v.chauffeur !== '—' ? ' (' + FP.chauffeurTexte(v) + ')' : ''}`;
       const tgt = 'vehicules.html?veh=' + v.id;
       const _reads = (_KC && _KC.recusComptesDe) ? _KC.recusComptesDe(v) : [];
       const last = _reads[0] ? new Date(_reads[0].used_at) : null;
@@ -18606,7 +18642,7 @@ FP.buildAlertes = (data) => {
         if (kmUpd && !isNaN(kmUpd) && kmUpd.getTime() >= sent.getTime()) return;
         const j = Math.floor((today - sent) / 86400000);
         if (j < relanceJours) return;
-        const veh = `${v.immat} · ${v.marque} ${v.modele}${v.chauffeur && v.chauffeur !== '—' ? ' (' + v.chauffeur + ')' : ''}`;
+        const veh = `${FP.vehTitre(v)}${v.chauffeur && v.chauffeur !== '—' ? ' (' + FP.chauffeurTexte(v) + ')' : ''}`;
         relances.push({ label: `${veh} — envoyée il y a ${j} j, sans réponse`, target: 'vehicules.html?veh=' + v.id });
       });
       if (relances.length) out.push({ niveau: 'warn', categorie: 'Relevé km', message: `${relances.length} relance${relances.length > 1 ? 's' : ''} relevé km`, detail: `Demande envoyée par mail, toujours sans réponse du chauffeur. Une relance est renvoyée automatiquement tous les ${relanceJours} jours (jusqu'à quelques rappels) ; tu peux aussi rouvrir la fiche pour renvoyer tout de suite.`, sort: 470, muteKey: 'relevekm-relance', vehicules: relances });
@@ -18901,7 +18937,7 @@ FP.buildAlertes = (data) => {
   (data.vehicules || []).forEach(v => {
     if (horsFlotte(v)) return; // on ignore vendus / à vendre / hors service
     const r = FP.revisionInfo(v);
-    const veh = `${v.immat} · ${v.marque} ${v.modele}${v.chauffeur && v.chauffeur !== '—' ? ' (' + v.chauffeur + ')' : ''}`;
+    const veh = `${FP.vehTitre(v)}${v.chauffeur && v.chauffeur !== '—' ? ' (' + FP.chauffeurTexte(v) + ')' : ''}`;
     const tgt = 'vehicules.html?veh=' + v.id;
     // ⚠️ Aucune date de révision ET le véhicule a déjà parcouru au moins un intervalle complet
     // (ex. ≥ 15 000 km) → la révision est due (ou pas enregistrée). Alerte prioritaire.
@@ -18947,7 +18983,7 @@ FP.buildAlertes = (data) => {
     if (horsFlotte(v)) return;
     const l = FP.leasingInfo(v);
     if (!l || !l.niveau) return;
-    const veh = `${v.immat} · ${v.marque} ${v.modele}${v.chauffeur && v.chauffeur !== '—' ? ' (' + v.chauffeur + ')' : ''}`;
+    const veh = `${FP.vehTitre(v)}${v.chauffeur && v.chauffeur !== '—' ? ' (' + FP.chauffeurTexte(v) + ')' : ''}`;
     let msg;
     if (l.niveau === 'danger') msg = `Dépassement leasing projeté : ~${FP.num(l.projectionFin)} km (forfait ${FP.num(l.kmContrat)} km, +${FP.num(l.depassementProjete)} km)`;
     else if (l.niveau === 'warn') msg = `Leasing à surveiller : projection ~${FP.num(l.projectionFin)} km / ${FP.num(l.kmContrat)} km`;
@@ -18963,7 +18999,7 @@ FP.buildAlertes = (data) => {
     const l = FP.leasingInfo(v);
     if (!l || !l.finContrat || isNaN(l.finContrat)) return;
     const diff = days(l.finContrat);
-    const veh = `${v.immat} · ${v.marque} ${v.modele}${v.chauffeur && v.chauffeur !== '—' ? ' (' + v.chauffeur + ')' : ''}`;
+    const veh = `${FP.vehTitre(v)}${v.chauffeur && v.chauffeur !== '—' ? ' (' + FP.chauffeurTexte(v) + ')' : ''}`;
     const finStr = FP.date(l.finContrat.toISOString());
     // Seuil configurable (Paramètres → Notifications) : « danger » à X mois de la fin (défaut 2),
     // « warn » pendant les 3 mois qui précèdent ce seuil.
@@ -18992,7 +19028,7 @@ FP.buildAlertes = (data) => {
       const im = immo[v.id]; if (!im || !im.since || im.leveLe) return;   // leveLe = immobilisation levée (tombstone)
       const j = Math.floor((t0 - new Date(im.since)) / 86400000);
       // immoId → la page Alertes affiche un bouton « Lever l'immobilisation » directement sur la ligne.
-      if (j >= seuilJ) items.push({ label: `${v.immat} · ${v.marque} ${v.modele} — immobilisé depuis ${j} j`, target: `vehicules.html?immat=${encodeURIComponent(v.immat || '')}`, immoId: v.id });
+      if (j >= seuilJ) items.push({ label: `${FP.vehTitre(v)} — immobilisé depuis ${j} j`, target: `vehicules.html?immat=${encodeURIComponent(v.immat || '')}`, immoId: v.id });
     });
     if (items.length) out.push({ niveau: 'warn', categorie: 'Immobilisation', message: `${items.length} véhicule(s) immobilisé(s) depuis + de ${seuilJ} j`, detail: 'Au garage / hors service trop longtemps — à débloquer', sort: 400, vehicules: items });
   } catch (e) {}
@@ -19026,7 +19062,7 @@ FP.buildAlertes = (data) => {
       const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(im));
       if (!v || horsFlotte(v)) return;
       const pct = Math.round((val / avg - 1) * 100);
-      out.push({ niveau: 'info', categorie: 'Carburant', message: `${im} : carburant +${pct}% en ${last} (${FP.euro(val)} vs moy. ${FP.euro(avg)})`, detail: 'Dépense inhabituelle — vérifie (gros plein, fuite, usage) ou masque si c\'est normal', sort: 350, target: 'factures.html', muteKey: 'conso|' + v.id, vehLabel: `${v.immat} · ${v.marque} ${v.modele}` });
+      out.push({ niveau: 'info', categorie: 'Carburant', message: `${im} : carburant +${pct}% en ${last} (${FP.euro(val)} vs moy. ${FP.euro(avg)})`, detail: 'Dépense inhabituelle — vérifie (gros plein, fuite, usage) ou masque si c\'est normal', sort: 350, target: 'factures.html', muteKey: 'conso|' + v.id, vehLabel: FP.vehTitre(v) });
     });
   } catch (e) {}
 
@@ -19041,7 +19077,7 @@ FP.buildAlertes = (data) => {
         const d = (st[mapKey] || {})[v.id]; if (!d) return;
         const dt = new Date(d); if (isNaN(dt)) return;
         const diff = Math.ceil((dt - t0e) / 86400000);
-        const veh = `${v.immat} · ${v.marque} ${v.modele}`;
+        const veh = FP.vehTitre(v);
         const mk = 'exp' + mapKey + '|' + v.id;
         if (diff < 0)                              out.push({ niveau: 'danger', categorie: lib, message: `${lib} EXPIRÉE depuis ${-diff}j (${v.immat})`, detail: veh, sort: diff, target: 'vehicules.html', muteKey: mk, vehLabel: veh });
         else if (diff < FP.notifCfg().carteExpJours) out.push({ niveau: 'warn',   categorie: lib, message: `${lib} expire dans ${diff}j (${v.immat})`, detail: veh, sort: diff, target: 'vehicules.html', muteKey: mk, vehLabel: veh });
@@ -19154,7 +19190,7 @@ FP.buildAlertes = (data) => {
           message: `${over.length} véhicule(s) au-dessus du budget entretien ${yr}`,
           detail: 'Dépenses d\'entretien supérieures au budget défini',
           sort: 600,
-          vehicules: over.map(o => ({ label: `${o.v.immat} · ${o.v.marque} ${o.v.modele} — ${FP.euro(o.spent)} / ${FP.euro(o.b)} (+${FP.euro(o.spent - o.b)})`, target: 'vehicules.html?immat=' + encodeURIComponent(o.v.immat) })),
+          vehicules: over.map(o => ({ label: `${FP.vehTitre(o.v)} — ${FP.euro(o.spent)} / ${FP.euro(o.b)} (+${FP.euro(o.spent - o.b)})`, target: 'vehicules.html?immat=' + encodeURIComponent(o.v.immat) })),
         });
       }
     }
@@ -19266,7 +19302,7 @@ FP.buildAlertes = (data) => {
         message: `${manque.length} état${manque.length > 1 ? 's' : ''} des lieux d'entrée manquant${manque.length > 1 ? 's' : ''}`,
         detail: 'Un conducteur a changé mais aucun état des lieux de prise en main n\'a été enregistré pour le nouveau — à faire (photos + km) pour être couvert en cas de litige.',
         sort: 250, muteKey: 'edlmanque|' + manque.map(m => (m.v.immat || '') + ':' + (m.cur.conducteur || '')).join(','),
-        vehicules: manque.map(m => ({ label: `${m.v.immat || '—'} · ${m.v.marque || ''} ${m.v.modele || ''} — ${m.cur.conducteur}`, target: 'vehicules.html?immat=' + encodeURIComponent(m.v.immat || '') })),
+        vehicules: manque.map(m => ({ label: `${FP.vehTitre(m.v)} — ${m.cur.conducteur}`, target: 'vehicules.html?immat=' + encodeURIComponent(m.v.immat || '') })),
       });
     }
   } catch (e) {}
@@ -19470,7 +19506,7 @@ FP.buildEcheances = (data) => {
 
   (data.vehicules || []).forEach(v => {
     if ((FP.horsFlotte && FP.horsFlotte(v)) || (FP.alertesOff && FP.alertesOff(v))) return; // même règle que les alertes : pas d'échéance sur un véhicule sorti (vendu / à vendre…)
-    const veh = `${v.immat} · ${v.marque} ${v.modele}`;
+    const veh = FP.vehTitre(v);
     const tgt = 'vehicules.html?veh=' + v.id;
     if (v.prochainCT && v.prochainCT !== '—' && !FP.ctIgnored(v)) push(v.prochainCT, 'Contrôle technique', 'CT — ' + v.immat, veh, tgt);
     if (FP.concerneAntiPollution(v) && v.antiPollution && v.antiPollution !== '—') push(v.antiPollution, 'Anti-pollution', 'Anti-pollution — ' + v.immat, veh, tgt);
@@ -20961,7 +20997,7 @@ FP.lienConducteur = function (name, label, key) {
   const raw = (name == null ? '' : String(name)).trim();
   // Règle GLOBALE : on affiche le PRÉNOM SEUL du conducteur (source unique FP.prenomAffiche) — sauf si
   // l'appelant impose un `label`. Le lien pointe toujours vers la fiche complète du conducteur.
-  const txt = FP._escLien(label != null ? label : (FP.prenomAffiche ? FP.prenomAffiche(raw) : raw));
+  const txt = FP._escLien(label != null ? label : (FP.prenomAffiche ? FP.prenomAffiche(raw, key) : raw));
   // EMPLACEMENTS (lieu/état, PAS une personne) : « Dépôt », « Siège », « Navette ». Identifiés 📍 + grisé,
   // et désormais CLIQUABLES → ouvrent une FICHE EMPLACEMENT (liste des véhicules rattachés) au lieu d'une
   // fiche conducteur inexistante. Source unique FP.estEmplacement → interprétation IDENTIQUE partout.
@@ -26569,7 +26605,7 @@ FP.searchAll = (q) => {
   (D.vehicules || []).forEach(v => {
     const text = FP.norm([v.immat, v.marque, v.modele, v.chauffeur, v.vin, v.assurance, v.proprietaire, v.categorie, v.carburant, v.version].filter(Boolean).join(' '));
     if (hit(text)) {
-      out.push({ type: 'véh.', icon: '🚗', label: `${v.immat || ''} · ${v.marque || ''} ${v.modele || ''}`.trim(), sub: [v.chauffeur, v.assurance].filter(x => x && x !== '—').join(' · '), url: pref + 'vehicules.html?veh=' + encodeURIComponent(v.id) });
+      out.push({ type: 'véh.', icon: '🚗', label: FP.vehTitre(v), sub: [FP.chauffeurTexte(v), v.assurance].filter(x => x && x !== '—').join(' · '), url: pref + 'vehicules.html?veh=' + encodeURIComponent(v.id) });
     }
   });
   // Conducteurs (fiche) — nom complet, e-mail, téléphone
@@ -26592,7 +26628,7 @@ FP.searchAll = (q) => {
     const text = FP.norm([f.vehiculeImmat, f.fournisseur, f.description, f.numeroFacture, f.type, dstr(f.date)].filter(Boolean).join(' '));
     if (hit(text)) {
       const isSin = f.type === 'sinistre';
-      out.push({ type: f.type || 'fact.', icon: isSin ? '⚠️' : '📄', label: `${f.vehiculeImmat || ''} · ${f.fournisseur || ''}`.trim(), sub: [clip(f.description, 48), FP.date(f.date)].filter(Boolean).join(' · '), url: pref + (isSin ? 'sinistres.html' : 'factures.html?facture=' + encodeURIComponent(f.fileId || '')) });
+      out.push({ type: f.type || 'fact.', icon: isSin ? '⚠️' : '📄', label: `${f.vehiculeImmat || ''} · ${f.fournisseur || ''}`.trim(), sub: [clip(f.description, 48), FP.date(f.date)].filter(Boolean).join(' · '), url: pref + (isSin ? 'sinistres.html' : 'factures.html?facture=' + encodeURIComponent(f.id || f.fileId || '')) });
     }
   });
   return out;

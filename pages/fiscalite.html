@@ -544,7 +544,7 @@
     var rows=aenRows();
     var th='<thead><tr><th>Conducteur</th><th>Véhicule</th><th>Société</th><th>Méthode</th><th class="fx-num">AEN /mois</th><th class="fx-num">AEN /an</th><th class="fx-num">Cotisations /an</th></tr></thead>';
     var body=rows.map(function(r){ var meth=r.d.officiel?('officiel '+(r.d.source||'loueur')):(r.d.method+(r.d.bareme?' · '+(r.d.bareme==='ancien'?'ancien bar.':'nouv. bar.'):''));
-      return '<tr><td><b>'+esc((window.FP&&FP.prenomAffiche)?FP.prenomAffiche(r.v.chauffeur):r.v.chauffeur)+'</b></td><td>'+esc(r.v.immat||'')+'</td><td>'+esc(FP.activeSociete())+'</td><td>'+esc(meth)+'</td><td class="fx-num">'+euro(r.d.netMensuel)+'</td><td class="fx-num">'+euro(r.d.netAnnuel)+'</td><td class="fx-num">'+(r.e&&r.e.applicable?euro(r.e.cotisationsAnnuelles):'—')+'</td></tr>'; }).join('');
+      return '<tr><td><b>'+esc((window.FP&&FP.prenomAffiche)?FP.prenomAffiche(r.v.chauffeur, r.v):r.v.chauffeur)+'</b></td><td>'+esc(r.v.immat||'')+'</td><td>'+esc(FP.activeSociete())+'</td><td>'+esc(meth)+'</td><td class="fx-num">'+euro(r.d.netMensuel)+'</td><td class="fx-num">'+euro(r.d.netAnnuel)+'</td><td class="fx-num">'+(r.e&&r.e.applicable?euro(r.e.cotisationsAnnuelles):'—')+'</td></tr>'; }).join('');
     var tM=rows.reduce(function(a,r){return a+(r.d.netMensuel||0);},0), tA=rows.reduce(function(a,r){return a+(r.d.netAnnuel||0);},0), tC=rows.reduce(function(a,r){return a+((r.e&&r.e.cotisationsAnnuelles)||0);},0);
     var tf='<tfoot><tr><td colspan="4">Total ('+rows.length+')</td><td class="fx-num">'+euro(tM)+'</td><td class="fx-num">'+euro(tA)+'</td><td class="fx-num">'+euro(tC)+'</td></tr></tfoot>';
     $('fx-aen-tbl').innerHTML=rows.length?(th+'<tbody>'+body+'</tbody>'+tf):'<tbody><tr><td style="padding:1.4rem;color:var(--fp-muted)">Aucun avantage en nature applicable (aucun véhicule avec usage privé détecté).</td></tr></tbody>';
@@ -559,7 +559,7 @@
     if(!_open){ FP.notifyError('Export indisponible.'); return; }
     var rows=aenRows();
     _open({ key:'aen-paie', title:'AEN paie (estimations) — '+(new Date()).toLocaleDateString('fr-FR'), rows:rows, cols:[
-      {id:'cond',label:'Conducteur',def:true,get:function(r){return (window.FP&&FP.prenomAffiche)?FP.prenomAffiche(r.v.chauffeur):(r.v.chauffeur||'');}},
+      {id:'cond',label:'Conducteur',def:true,get:function(r){return (window.FP&&FP.prenomAffiche)?FP.prenomAffiche(r.v.chauffeur, r.v):(r.v.chauffeur||'');}},
       {id:'veh',label:'Véhicule',def:true,get:function(r){return r.v.immat||'';}},
       {id:'soc',label:'Société',def:true,get:function(){return FP.activeSociete();}},
       {id:'meth',label:'Méthode',def:true,get:function(r){return r.d.officiel?('officiel '+(r.d.source||'loueur')):r.d.method;}},

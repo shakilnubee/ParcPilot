@@ -3890,7 +3890,7 @@
   async function delDossier(pl){
     const files = sinDocs.filter(d => normPl(d.vehiculeId) === normPl(pl));
     const veh = (data.vehicules || []).find(v => normPl(v.immat) === normPl(pl));
-    const nom = pl + (veh ? (' — ' + veh.marque + ' ' + veh.modele) : '');
+    const nom = pl + (veh ? (FP.vehNom(veh) && ' — ' + FP.vehNom(veh)) : '');
     if (files.length){
       if (!await FP.confirm('Le dossier « ' + nom + ' » contient ' + files.length + ' fichier(s). Supprimer le dossier ET ces fichiers ?')) return;
       files.forEach(d => { FP.persist.delete('documents', d.id); });
@@ -4076,7 +4076,7 @@
     }
     fs.sort((a, b) => {
       if (driveSort === 'plaque-desc') return b.plaque.localeCompare(a.plaque);
-      if (driveSort === 'modele') return ((a.veh ? a.veh.marque + ' ' + a.veh.modele : 'zzz')).localeCompare(b.veh ? b.veh.marque + ' ' + b.veh.modele : 'zzz') || a.plaque.localeCompare(b.plaque);
+      if (driveSort === 'modele') return ((a.veh ? FP.vehNom(a.veh) : 'zzz')).localeCompare(b.veh ? FP.vehNom(b.veh) : 'zzz') || a.plaque.localeCompare(b.plaque);
       if (driveSort === 'fichiers') return (b.n - a.n) || a.plaque.localeCompare(b.plaque);
       return a.plaque.localeCompare(b.plaque);
     });
@@ -4092,7 +4092,7 @@
         <button type="button" class="drive-folder-del" data-dossier-del="${escapeHtml(f.plaque)}" title="Supprimer le dossier">✕</button>
         <i data-lucide="folder" class="drive-folder-ic"></i>
         <div class="drive-folder-name">${escapeHtml(f.plaque)}</div>
-        <div class="drive-folder-sub">${f.veh ? escapeHtml(f.veh.marque + ' ' + f.veh.modele) : '—'}</div>
+        <div class="drive-folder-sub">${f.veh ? escapeHtml(FP.vehNom(f.veh)) : '—'}</div>
         ${(f.veh && f.veh.chauffeur && String(f.veh.chauffeur).trim() && String(f.veh.chauffeur).trim() !== '—') ? `<div class="drive-folder-sub" style="color:#F97316;font-weight:600">${escapeHtml((FP.prenomAffiche ? FP.prenomAffiche(String(f.veh.chauffeur).trim()) : String(f.veh.chauffeur).trim()))}</div>` : ''}
         <div class="drive-folder-count">${f.n} fichier${f.n > 1 ? 's' : ''}</div>
       </div>`).join('') + '</div>';
