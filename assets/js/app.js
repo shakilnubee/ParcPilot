@@ -49,9 +49,11 @@ document.addEventListener('click', (e) => {
 // cours… ») n'a pas de bouton fermer → elle est exclue, donc Échap ne l'interrompt jamais ; (2) fermer la
 // fenêtre via SON PROPRE bouton (respecte la logique de remise à zéro de la page). Source unique.
 const FP_MODAL_CLOSE_SEL = '[data-edl-x],[data-close],[data-modal-close],#fp-lb-x,[aria-label="Fermer"],[aria-label="Close"],[aria-label="Annuler"],[id$="-close"],[id$="-cancel"],[id$="-x"]';
-function _fpAdHocOverlays() {
+function _fpAdHocOverlays(naissante) {   // naissante : compte aussi la fenêtre qui s'ouvre à l'instant (encore transparente)
   try {
-    const vis = (el) => el && !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
+    // Affichée = ce que calcule le navigateur. La classe « hidden » seule ne suffit pas : elle reste posée sur une fenêtre fermée puis
+    // rouverte par son style, et Échap ne la voyait plus.
+    const vis = (el) => el && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
     // Exclus : les couches DÉJÀ reconnues par les sélecteurs standards + la fiche elle-même + backdrops connus.
     const excl = '.modal-backdrop, [id$="-modal"], [id$="-backdrop"], .fp-dlg-backdrop, .fp-menu, .popover, .fp-popover, .drawer, .drawer-backdrop, .fp-sidebar-backdrop';
     const list = Array.from(document.body.children).filter((el) => {
@@ -60,7 +62,7 @@ function _fpAdHocOverlays() {
       if (!vis(el)) return false;
       const cs = getComputedStyle(el);
       if (cs.position !== 'fixed') return false;
-      if (parseFloat(cs.opacity || '1') < 0.05 || cs.pointerEvents === 'none') return false;
+      if ((!naissante && parseFloat(cs.opacity || '1') < 0.05) || cs.pointerEvents === 'none') return false;
       const big = el.offsetWidth >= window.innerWidth * 0.5 && el.offsetHeight >= window.innerHeight * 0.5;
       if (!big) return false;                       // doit COUVRIR l'écran (≥ 50 % en largeur ET hauteur)
       // Vraie fenêtre modale = rôle de dialogue OU (au-dessus du contenu + possède un bouton de fermeture).
@@ -87,6 +89,62 @@ function _fpAdHocOverlays() {
     });
   } catch (e) { return []; }
 }
+// ═══ FENÊTRES EMPILÉES — SOURCE UNIQUE : la dernière ouverte est devant, et Échap ferme celle du dessus ═══
+// Rang réel d'une fenêtre : le z-index de son ancêtre le plus haut qui en a un (c'est lui qui la place dans la page).
+const _fpRang = (el) => { let z = 0; for (let n = el; n && n !== document.body; n = n.parentElement) { const v = parseInt(getComputedStyle(n).zIndex, 10); if (Number.isFinite(v)) z = v; } return z; };
+// Toutes les fenêtres ouvertes (fiche, formulaires des pages, fenêtres créées à la volée), de la plus basse à la plus haute.
+function _fpCouches(naissante) {
+  try {
+    const page = Array.from(document.querySelectorAll('.modal-backdrop, [id$="-modal"], [id$="-backdrop"], .drawer.open, .fiche-ov.open, .sc-ov.open')).filter((el) => {
+      if (el.matches('.drawer-backdrop, .fp-sidebar-backdrop')) return false;
+      const cs = getComputedStyle(el);
+      return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.position === 'fixed' && cs.pointerEvents !== 'none' && el.getClientRects().length > 0;
+    });
+    const l = Array.from(new Set(page.concat(_fpAdHocOverlays(naissante))));
+    return l.filter((el) => !l.some((x) => x !== el && x.contains(el)))
+      .map((el) => ({ el, z: _fpRang(el) }))
+      .sort((a, b) => a.z - b.z || ((a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1)).map((x) => x.el);
+  } catch (e) { return []; }
+}
+// Une fenêtre qui s'ouvre passe DEVANT celles déjà ouvertes, quel que soit le numéro écrit dans son style (« Nouveau conducteur »
+// s'ouvrait derrière « Changement de conducteur »). Elle reste sous les listes, les calendriers et les messages (--z-popover, --z-dialog).
+(function () {
+  const PLAFOND = 2147483540;                                  // --z-modal (styles.css)
+  const ouvertes = new Set();
+  const suivre = (el) => { if (el instanceof HTMLElement) obs.observe(el, { attributes: true, attributeFilter: ['style', 'class'] }); };
+  const obs = new MutationObserver((mut) => {
+    const touchees = new Set();
+    mut.forEach((m) => { if (m.type === 'childList') m.addedNodes.forEach((n) => { suivre(n); touchees.add(n); }); else touchees.add(m.target); });
+    ouvertes.forEach((el) => { if (!el.isConnected || getComputedStyle(el).display === 'none') ouvertes.delete(el); });
+    const neuves = Array.from(touchees).filter((el) => el instanceof HTMLElement && el.parentElement === document.body && !ouvertes.has(el) && getComputedStyle(el).position === 'fixed' && getComputedStyle(el).display !== 'none');
+    if (!neuves.length) return;
+    const couches = _fpCouches(true);
+    neuves.filter((el) => couches.includes(el)).forEach((el) => {
+      const dessous = couches.filter((x) => x !== el && !neuves.includes(x)).map(_fpRang), haut = dessous.length ? Math.max(...dessous) : -1;
+      if (!el.matches('.drawer') && haut >= _fpRang(el)) el.style.zIndex = String(Math.min(haut + 1, PLAFOND));
+      ouvertes.add(el);
+    });
+  });
+  const partir = () => { Array.from(document.body.children).forEach(suivre); obs.observe(document.body, { childList: true }); };
+  try { if (document.body) partir(); else document.addEventListener('DOMContentLoaded', partir); } catch (e) {}
+})();
+// Échap, AVANT tous les autres gardes : plusieurs fenêtres ouvertes → seule celle du dessus se ferme, par son propre bouton. Une liste
+// déroulante ou un calendrier ouvert se ferme d'abord. Une seule fenêtre ouverte : les gardes habituels, plus bas, s'en chargent.
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' && e.keyCode !== 27) return;
+  if (document.querySelector('.fp-dlg-backdrop, .pp-dlg-bk, .fpdr-full')) return;      // message ou plein écran : ils gèrent leur Échap
+  const couches = _fpCouches(true); if (!couches.length) return;
+  const fait = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (document.querySelector('.fp-dp') && FP.datePicker) { fait(); FP.datePicker.close(); return; }
+  const listes = Array.from(document.querySelectorAll('.fp-jsmenu, .fp-dtp-menu')).filter((m) => getComputedStyle(m).display !== 'none');
+  if (listes.length) { fait(); listes.forEach((m) => { m.style.display = 'none'; }); return; }
+  if (couches.length < 2) return;
+  const haut = couches[couches.length - 1], a = document.activeElement;
+  if (a && haut.contains(a) && a.classList.contains('cell-edit')) return;              // saisie dans une case : Échap l'annule
+  const btn = haut.querySelector('#drawer-close') || haut.querySelector(FP_MODAL_CLOSE_SEL + ', .modal-close');
+  if (!btn) return;
+  fait(); btn.click();
+}, true);
 // Focus : on mémorise le bouton/lien qui a OUVERT une fenêtre (dernier déclencheur cliqué alors
 // qu'aucune fenêtre n'était ouverte) pour y revenir après fermeture par Échap (accessibilité clavier).
 let _fpLastTrigger = null;
@@ -130,7 +188,7 @@ document.addEventListener('keydown', (e) => {
   // Ordre du plus haut au plus bas : menus/popovers → fenêtres modales (QR, etc.) → tiroir (fiche).
   // ⚠️ PAS de test offsetParent : les modales/QR sont en position:fixed → offsetParent === null même
   // ouvertes. On se base sur la classe .hidden et le display calculé (fiable pour ces couches).
-  const _vis = (el) => el && !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none';
+  const _vis = (el) => el && getComputedStyle(el).display !== 'none';
   let closed = false;
   // 1) Menus / popovers (couche la plus haute)
   document.querySelectorAll('.hidden-cols-popover.open, .fp-hidden-cols-popover.open, .popover.open, .fp-popover.open, #soc-menu, #mobile-menu, [id$="-menu"], [id$="-popover"], .fp-menu').forEach(el => {
@@ -4640,7 +4698,7 @@ FP.newProprietaireModal = function (prefill) {
     let ov = document.getElementById('fp-newprop-ov');
     if (!ov) {
       ov = document.createElement('div');
-      ov.id = 'fp-newprop-ov';
+      ov.id = 'fp-newprop-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
       ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);display:none;align-items:center;justify-content:center;z-index:10001;padding:1rem';
       ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border-radius:1rem;max-width:480px;width:100%;max-height:90vh;overflow:auto;padding:1.5rem">'
         + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem"><h2 id="fp-np-title" style="font-size:1.2rem;font-weight:800;color:var(--fp-primary,#0F1E3D)">Nouvelle entité (propriétaire juridique)</h2>'
@@ -8578,11 +8636,11 @@ FP.newConducteurModal = function (prefillName) {
     let ov = document.getElementById('fp-newcond-ov');
     if (!ov) {
       ov = document.createElement('div');
-      ov.id = 'fp-newcond-ov';
+      ov.id = 'fp-newcond-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Nouveau conducteur');
       ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);display:none;align-items:center;justify-content:center;z-index:10001;padding:1rem';
-      ov.innerHTML = '<div style="background:#fff;border-radius:1rem;max-width:470px;width:100%;max-height:90vh;overflow:auto;padding:1.5rem">'
+      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border-radius:1rem;max-width:470px;width:100%;max-height:90vh;overflow:auto;padding:1.5rem">'
         + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem"><h2 style="font-size:1.2rem;font-weight:800;color:var(--fp-primary)">Nouveau conducteur</h2>'
-        + '<button type="button" id="fp-nc-x" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1">✕</button></div>'
+        + '<button type="button" id="fp-nc-x" aria-label="Fermer" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1">✕</button></div>'
         + '<p style="font-size:.8rem;color:var(--fp-muted);margin-bottom:1rem">Ce nom n\'existe pas encore — renseigne ses infos pour l\'enregistrer.</p>'
         + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem">'
         + '<div><div class="field-label">Prénom <span style="color:var(--fp-accent);font-weight:700">(affiché partout)</span></div><input class="field-input" id="fp-nc-prenom" placeholder="Prénom uniquement" autocomplete="given-name"></div>'
@@ -16753,6 +16811,7 @@ FP.affectations = {
     if (!veh) return null;
     const cur = this.courante(veh.id);
     if (cur && cur.debut) return cur.debut;
+    if (cur && cur.debutAConfirmer) return null;               // on l'a demandée, elle n'est pas connue : rien à deviner
     // Date non héritée : si le véhicule a DÉJÀ changé de mains (une période clôturée existe) et que le
     // conducteur actuel n'a pas encore de date de début réelle, on n'affiche RIEN (« à confirmer ») plutôt
     // que la 1re mise en circulation (qui serait trompeuse). 1er conducteur seulement → repli sur la MEC.
@@ -16844,7 +16903,11 @@ FP.affectations = {
   // record : ferme l'entrée en cours si le nom change, en ouvre une nouvelle si un conducteur est désigné.
   // `km` (optionnel) = km AU COMPTEUR au moment du changement → stampé en km de FIN de l'ancienne période
   // ET en km de DÉBUT de la nouvelle (consigne : « quand tu mets le début/fin, tu mets aussi le km »).
-  record(vehId, nouveauConducteur, dateISO, ancienConducteur, km) {
+  // ⚠️ DATE NON SAISIE (dateISO vide) : pour une RELÈVE (un conducteur rend, un autre prend) c'est le jour du changement. Mais un
+  // véhicule SANS conducteur en face (premier conducteur, véhicule libre ou au dépôt) : on ne sait pas depuis quand il l'a → la date
+  // et le km restent VIDES, la période est marquée « à confirmer », et l'écran le demande (proposerDepart). Jamais la date du jour.
+  // opts : kmSaisi (le km vient d'une saisie, on le garde) ; conducteurKey (fiche du conducteur, si on la connaît).
+  record(vehId, nouveauConducteur, dateISO, ancienConducteur, km, opts) {
     if (!vehId) return;
     const nom = this._norm(nouveauConducteur);
     const vide = !nom || nom === '—';
@@ -16869,9 +16932,63 @@ FP.affectations = {
     const cleCur = encours ? this._cle(encours.conducteur) : '';
     if (cleCur !== cleNew) {   // vrai changement (clé canonique, pas le libellé affiché)
       if (encours) { encours.fin = jour; if (kmN != null && encours.kmFin == null) encours.kmFin = kmN; changed = true; } // on clôt l'affectation précédente
-      if (!vide) { list.push({ conducteur: nom, debut: jour, fin: null, kmDebut: kmN }); changed = true; }
+      if (!vide) {
+        const lieu = x => !!(FP.estEmplacement && FP.estEmplacement(x)), sortant = encours ? encours.conducteur : (ancien !== '—' ? ancien : '');
+        const inconnu = !dateISO && !lieu(nom) && (!sortant || lieu(sortant));
+        const p = { conducteur: nom, debut: inconnu ? null : jour, fin: null, kmDebut: (inconnu && !(opts && opts.kmSaisi)) ? null : kmN };
+        if (inconnu) p.debutAConfirmer = true;
+        if (dateISO) p.debutManuel = true;
+        if (opts && opts.kmSaisi && kmN != null) p.kmDebutManuel = true;
+        if (opts && opts.conducteurKey) p.conducteurKey = String(opts.conducteurKey);
+        list.push(p); changed = true;
+      }
     }
     if (changed) { s.affectations[vehId] = list; this._sauver(s, [vehId]); }
+  },
+  // Demande la date et le km de départ du conducteur qui vient d'être donné au véhicule, si on ne les connaît pas. À appeler après
+  // `record` PARTOUT où un conducteur est donné. La période est déjà enregistrée : « Plus tard » ne perd rien, elle reste « à confirmer ».
+  // La date est vide (jamais proposée) ; le km connu du véhicule est proposé, en le disant. Renvoie une promesse (true = renseigné).
+  _aConfirmer(vehId) { const l = this.forVeh(vehId); for (let i = l.length - 1; i >= 0; i--) if (l[i] && !l[i].fin && l[i].debutAConfirmer && !l[i].debut) return i; return -1; },
+  proposerDepart(veh) {
+    return new Promise((fini) => {
+      const i0 = veh && veh.id != null ? this._aConfirmer(veh.id) : -1;
+      if (i0 < 0 || typeof document === 'undefined') { fini(false); return; }
+      const esc = FP.esc, per = this.forVeh(veh.id)[i0], connu = FP.kmActuel(veh), km0 = per.kmDebut != null ? per.kmDebut : (connu > 0 ? connu : '');
+      const vieux = document.getElementById('fp-depart-modal'); if (vieux) vieux.remove();
+      const ov = document.createElement('div');
+      ov.id = 'fp-depart-modal'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'fp-dep-titre');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.5);display:flex;align-items:center;justify-content:center;z-index:10001;padding:1rem';
+      const aide = 'font-size:.78rem;color:var(--fp-muted);margin-top:.3rem;line-height:1.45';
+      ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);border:1px solid var(--fp-border);border-radius:1rem;max-width:440px;width:100%;max-height:90vh;overflow:auto;padding:1.4rem">'
+        + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem"><h2 id="fp-dep-titre" style="font-size:1.12rem;font-weight:800;color:var(--fp-text)">Départ de l\'affectation</h2>'
+        + '<button type="button" id="fp-dep-x" aria-label="Fermer" style="border:none;background:none;cursor:pointer;font-size:1.3rem;color:var(--fp-muted);line-height:1">✕</button></div>'
+        + '<p style="font-size:.88rem;color:var(--fp-muted);line-height:1.5;margin:.35rem 0 1rem">Depuis quand le véhicule <b style="color:var(--fp-text);white-space:nowrap">' + esc(veh.immat || '') + '</b> est-il confié à <b style="color:var(--fp-text)">' + esc(per.conducteur) + '</b> ? Ces deux informations servent aux kilomètres parcourus et aux amendes.</p>'
+        + '<label class="field-label" for="fp-dep-date">Date de départ</label><input type="date" class="field-input" id="fp-dep-date" min="1990-01-01" max="2100-12-31" style="width:100%">'
+        + '<div style="' + aide + '">À renseigner. Si tu ne la connais pas, laisse vide : elle restera « à confirmer » dans la fiche du véhicule.</div>'
+        + '<label class="field-label" for="fp-dep-km" style="display:block;margin-top:.9rem">Km au départ</label><input type="number" min="0" inputmode="numeric" class="field-input" id="fp-dep-km" value="' + esc(km0) + '" placeholder="km au compteur" style="width:100%">'
+        + '<div style="' + aide + '">' + (per.kmDebut != null ? 'Km saisi à l\'instant.' : (connu > 0 ? 'Proposé : ' + FP.num(connu) + ' km, le dernier km connu du véhicule. Corrige-le si le départ est plus ancien.' : 'Laisse vide si tu ne le connais pas.')) + '</div>'
+        + '<div id="fp-dep-err" role="alert" style="color:var(--fp-danger,#EF4444);font-size:.82rem;margin-top:.7rem" hidden></div>'
+        + '<div style="display:flex;gap:.5rem;margin-top:1.1rem"><button type="button" class="btn btn-outline" id="fp-dep-cancel" style="flex:1;justify-content:center">Plus tard</button>'
+        + '<button type="button" class="btn btn-dark" id="fp-dep-ok" style="flex:1;justify-content:center">Enregistrer</button></div></div>';
+      document.body.appendChild(ov);
+      const q = (id) => ov.querySelector('#' + id), finir = (r) => { ov.remove(); fini(r); };
+      const dire = (t) => { q('fp-dep-err').textContent = t; q('fp-dep-err').hidden = false; };
+      q('fp-dep-x').onclick = q('fp-dep-cancel').onclick = () => finir(false);
+      ov.addEventListener('mousedown', (e) => { if (e.target === ov) finir(false); });
+      q('fp-dep-ok').onclick = () => {
+        const d = q('fp-dep-date').value, k = this._km(q('fp-dep-km').value), avant = this._sinceCourante(veh.id);
+        if (q('fp-dep-date').validity.badInput || (d && !FP.dateIsoValide(d))) { dire('Date incomplète : jour, mois et année.'); return; }
+        const dernier = this.forVeh(veh.id).filter(x => x.fin && !(FP.estEmplacement && FP.estEmplacement(x.conducteur))).map(x => String(x.fin).slice(0, 10)).sort().pop();
+        if (d && avant && dernier && d < dernier) { dire('Le conducteur précédent a rendu le véhicule le ' + FP.dateNum(dernier) + ' : la date de départ ne peut pas être avant.'); return; }
+        const i = this._aConfirmer(veh.id); if (i < 0) { finir(false); return; }       // relu : la liste a pu changer pendant la saisie
+        const champs = { ...(d ? { debut: d } : {}), ...(k != null ? { kmDebut: k } : {}) };
+        if (!Object.keys(champs).length) { finir(false); return; }
+        this.setEntry(veh.id, i, champs);
+        if (FP.toast) FP.toast(d ? '✓ Départ enregistré' : '✓ Km enregistré — date de départ à confirmer');
+        finir(true);
+      };
+      try { FP.enterValide(ov, { button: '#fp-dep-ok' }); } catch (e) {}
+    });
   },
   // ===== CLÔTURE EXPLICITE par RESTITUTION DÉFINITIVE (bouton « Clôturer l'affectation ») =====
   // Ferme la période EN COURS (date + km de la restitution), puis laisse le véhicule SANS conducteur
@@ -16910,7 +17027,7 @@ FP.affectations = {
     if (!list || !list[index]) return;
     // Date de début SAISIE À LA MAIN = verrouillée (marqueur « manuel ») → jamais écrasée par le raccord
     // auto de la date d'un état des lieux (vider le champ rend la main à l'auto). Même règle que le km.
-    if ('debut' in patch) { list[index].debut = patch.debut || null; list[index].debutManuel = !!patch.debut; }
+    if ('debut' in patch) { list[index].debut = patch.debut || null; list[index].debutManuel = !!patch.debut; if (patch.debut) delete list[index].debutAConfirmer; }
     if ('fin' in patch) list[index].fin = patch.fin || null;
     // ⚠️ VALEUR SAISIE À LA MAIN = VERROUILLÉE : on pose un marqueur « manuel » pour qu'AUCUN ré-ancrage
     // automatique (reanchorCurrent/reanchorEdlOnce, lecture EDL) ne vienne l'écraser ensuite. (Mettre le
@@ -16951,6 +17068,7 @@ FP.affectations = {
     // l'historique est relié par identifiant, pas par le nom (à l'épreuve des homonymes). Conservé dans
     // `extra` côté table (fp_affectations_remplacer : `e.a - cles`), donc round-trip garanti, sans casse.
     if (opts && opts.conducteurKey) _per.conducteurKey = String(opts.conducteurKey);
+    if (opts && opts.debutAConfirmer && !_per.debut) _per.debutAConfirmer = true;
     list.push(_per);
     s.affectations[vehId] = list;
     this._sauver(s, [vehId]);
@@ -16989,7 +17107,7 @@ FP.affectations = {
       const rem = this._remise(v.id, cur.debut || since);
       // On ne REMPLIT QUE le vide (jamais d'écrasement d'une valeur saisie/corrigée). Sources STABLES.
       if (cur.kmDebut == null && rem.km != null) { cur.kmDebut = this._km(rem.km); changed++; touches.push(v.id); }
-      if (!cur.debut) { const d = rem.date || (since ? null : (v.dateMiseEnCirculation || null)); if (d) { cur.debut = d; changed++; touches.push(v.id); } }
+      if (!cur.debut) { const d = rem.date || ((since || cur.debutAConfirmer) ? null : (v.dateMiseEnCirculation || null)); if (d) { cur.debut = d; delete cur.debutAConfirmer; changed++; touches.push(v.id); } }
     });
     if (changed) this._sauver(s, touches);                         // n'écrit QUE si quelque chose a été posé
     return changed;
@@ -17026,7 +17144,7 @@ FP.affectations = {
       // la DATE était réécrite sans condition → un EDL d'une autre période (ex. 2019) faisait « basculer »
       // la date de début (et donc les km parcourus) à chaque chargement = oscillation visible à l'écran.
       if (rem.km != null && cur.kmDebut == null) { cur.kmDebut = this._km(rem.km); changed++; did = true; }
-      if (rem.date && !cur.debut) { cur.debut = rem.date; changed++; did = true; }
+      if (rem.date && !cur.debut) { cur.debut = rem.date; delete cur.debutAConfirmer; changed++; did = true; }
       if (did) { touchedVeh++; touches.push(v.id); }
     });
     s._edlReanchorV1 = true;                                        // drapeau persistant → une seule fois
@@ -17067,7 +17185,7 @@ FP.affectations = {
       // ⚠️ FILL-ONLY STRICT (même correctif) : on complète UNIQUEMENT un km/une date ABSENTS. On ne
       // réécrit JAMAIS un km ou une date déjà posés → plus d'oscillation « 42 000 / 2026 » ↔ « 0 / 2019 ».
       if (rem.km != null && al[0].kmDebut == null) { al[0].kmDebut = this._km(rem.km); did = true; }
-      if (rem.date && !al[0].debut) { al[0].debut = rem.date; did = true; }
+      if (rem.date && !al[0].debut) { al[0].debut = rem.date; delete al[0].debutAConfirmer; did = true; }
       if (did) this._sauver(s, [vehId]);
       return did;
     } catch (e) { return false; }
@@ -17120,7 +17238,7 @@ FP.affectations = {
       // ⚠️ DATE : on ne REMPLIT que si la date de début est VIDE, ou on CORRIGE seulement vers une date PLUS
       // ANCIENNE. On ne POUSSE JAMAIS le début vers l'avant — sinon un EDL généré lors d'une COLLECTE de km
       // (daté du jour de la collecte) écrasait la vraie date de remise et faussait la période (bug signalé).
-      if (!isSortie && d && !list[idx].debutManuel && (!list[idx].debut || d < list[idx].debut)) { list[idx].debut = d; did = true; }
+      if (!isSortie && d && !list[idx].debutManuel && (!list[idx].debut || d < list[idx].debut)) { list[idx].debut = d; delete list[idx].debutAConfirmer; did = true; }
       if (did || k != null) this._sauver(s, [vehId]);                  // on persiste aussi le marqueur « manuel »
       this._propagerKm(vehId, k);     // 🔗 le km signé de l'EDL remonte au compteur du véhicule (raise-only)
       return did;
@@ -17219,8 +17337,11 @@ FP.changeConducteur = (function () {
       const overlap = (D.oldName && D.restDate && D.startDate && D.startDate < D.restDate);
       return `<p style="font-weight:800;font-size:1.05rem;margin:0 0 3px">3 · Nouvelle affectation</p>`
         + `<p style="color:var(--fp-muted,#64748b);font-size:.85rem;margin:0 0 6px">Pour <b>${esc(D.newName || '—')}</b>${D.newSoc ? ` · ${esc(D.newSoc)}` : ''}.</p>`
-        + fieldDate('Date réelle de remise (à confirmer)', 'startDate', D.startDate, "Proposée = aujourd'hui, modifiable. Jamais reprise d'un ancien état des lieux ni du conducteur précédent.")
+        + (D.releve
+          ? fieldDate('Date réelle de remise (à confirmer)', 'startDate', D.startDate, "Proposée = aujourd'hui, modifiable. Jamais reprise d'un ancien état des lieux ni du conducteur précédent.")
+          : fieldDate('Date de remise', 'startDate', D.startDate, 'À renseigner : le jour où il a reçu le véhicule. Si tu ne la connais pas, laisse vide : elle restera « à confirmer » dans la fiche.'))
         + fieldNum('Km au départ', 'startKm', D.startKm, 'km compteur')
+        + (D.startKm != null && D.startKm === D.kmPropose ? `<div style="font-size:.73rem;color:var(--fp-faint,#94a3b8);margin-top:4px">Proposé : le dernier km connu du véhicule. Corrige-le si besoin.</div>` : '')
         + (overlap ? warnBox('⚠️ La date de début est <b>avant</b> la date de restitution de l\'ancien conducteur — vérifie les dates.') : '');
     }
     if (step === 3) {
@@ -17236,7 +17357,7 @@ FP.changeConducteur = (function () {
       + `<div style="border:1px solid var(--fp-border,#e5e7eb);border-radius:12px;padding:4px 14px">`
       + (D.oldName ? recapRow('Ancien conducteur', `${esc(D.oldName)} — restitué le ${dnum(D.restDate)}${D.restKm != null ? ' · ' + FP.num(D.restKm) + ' km' : ''}`) : recapRow('Ancien conducteur', '—'))
       + recapRow('Nouveau conducteur', `${esc(D.newName)}${D.newSoc ? ' · ' + esc(D.newSoc) : ''}`)
-      + recapRow('Date de début', dnum(D.startDate) + (D.startKm != null ? ' · ' + FP.num(D.startKm) + ' km' : ''))
+      + recapRow('Date de début', (D.startDate ? dnum(D.startDate) : 'à confirmer') + (D.startKm != null ? ' · ' + FP.num(D.startKm) + ' km' : ''))
       + recapRow("État des lieux d'entrée", D.makeEdl ? 'à générer après (photos + signature)' : 'plus tard')
       + `</div>`;
   }
@@ -17277,7 +17398,7 @@ FP.changeConducteur = (function () {
   function onNext() {
     readInputs();
     if (step === 1 && !D.newCond) { if (FP.toast) FP.toast('Choisis (ou crée) un conducteur.'); return; }
-    if (step < STEPS.length - 1) { step++; if (step === 2 && D.startKm == null) D.startKm = (D.restKm != null ? D.restKm : kmOf(veh)); render(); return; }
+    if (step < STEPS.length - 1) { step++; if (step === 2 && D.startKm == null) { D.startKm = (D.oldName && D.restKm != null ? D.restKm : kmOf(veh)); D.kmPropose = D.startKm; } render(); return; }
     apply();
   }
 
@@ -17293,9 +17414,9 @@ FP.changeConducteur = (function () {
       if (D.oldName && (D.restKm != null || D.restDate)) { try { FP.affectations.ensureInspection(vid, { sens: 'Sortie', date: D.restDate || today(), km: D.restKm }); } catch (e) {} }
       // 3) Ouvrir la NOUVELLE période — date SAISIE (debutManuel) → jamais héritée/écrasée. On stocke la
       //    CLÉ du conducteur choisi (identité fiable, homonyme-safe) en plus du nom complet.
-      FP.affectations.addEntry(vid, D.newName, D.startDate || today(), null, D.startKm, null, { debutManuel: true, conducteurKey: (D.newCond && D.newCond.key) || null });
+      FP.affectations.addEntry(vid, D.newName, D.startDate || null, null, D.startKm, null, { debutManuel: true, debutAConfirmer: true, conducteurKey: (D.newCond && D.newCond.key) || null });
       // 4) Inspection d'ENTRÉE (km/date de prise en main).
-      if (D.startKm != null || D.startDate) { try { FP.affectations.ensureInspection(vid, { sens: 'Entrée', date: D.startDate || today(), km: D.startKm }); } catch (e) {} }
+      if (D.startDate) { try { FP.affectations.ensureInspection(vid, { sens: 'Entrée', date: D.startDate, km: D.startKm }); } catch (e) {} }
       // 5) Conducteur actuel du véhicule → persistance par le chemin de la page (onDone).
       veh.chauffeur = D.newName;
       if (opts && typeof opts.onDone === 'function') { try { await opts.onDone(veh); } catch (e) { console.warn('[changeConducteur onDone]', e); } }
@@ -17314,7 +17435,10 @@ FP.changeConducteur = (function () {
     veh = v; opts = o || {};
     const cur = (FP.affectations && FP.affectations.courante) ? FP.affectations.courante(v.id) : null;
     const oldName = (cur && cur.conducteur) || ((v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '');
-    D = { oldName, restDate: today(), restKm: kmOf(v), newCond: null, newName: '', newSoc: '', startDate: today(), startKm: null, makeEdl: false };
+    // Relève (quelqu'un rend le véhicule, un autre le prend) : la date du jour est proposée à l'écran. Premier conducteur, véhicule libre
+    // ou au dépôt : on ne sait pas depuis quand il l'a, la date reste vide et on invite à la renseigner.
+    const releve = !!oldName && !(FP.estEmplacement && FP.estEmplacement(oldName));
+    D = { oldName, releve, restDate: today(), restKm: kmOf(v), newCond: null, newName: '', newSoc: '', startDate: releve ? today() : null, startKm: null, makeEdl: false };
     step = 0;
     ensureOv();
     ov.style.display = 'flex';
@@ -25325,7 +25449,7 @@ FP.dupe = {
   // Petite modale à 3 choix (au style du site) → résout 'merge' | 'add' | 'cancel'.
   _choiceModal({ title, html, buttons }){
     return new Promise(resolve => {
-      const ov = document.createElement('div');
+      const ov = document.createElement('div'); ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
       ov.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55);backdrop-filter:blur(2px);padding:16px;';
       const box = document.createElement('div');
       box.style.cssText = 'background:var(--fp-surface,#fff);color:var(--fp-text,#111A2B);max-width:460px;width:100%;border-radius:16px;box-shadow:var(--fp-shadow-lg,0 20px 60px rgba(0,0,0,.35));padding:20px 22px;font-family:inherit;';
@@ -25335,7 +25459,7 @@ FP.dupe = {
       const done = (val) => { try { document.removeEventListener('keydown', onKey); } catch(e){} ov.remove(); resolve(val); };
       buttons.forEach(b => {
         const btn = document.createElement('button');
-        btn.textContent = b.label;
+        btn.textContent = b.label; if (b.value === 'cancel') btn.setAttribute('data-close', '');   // Échap = Annuler
         const base = 'padding:9px 14px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid transparent;transition:filter .15s;';
         const styles = {
           primary: base + 'background:var(--fp-accent,#F97316);color:#fff;',

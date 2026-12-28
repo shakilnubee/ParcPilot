@@ -1712,11 +1712,11 @@
       clampList(affRows.map(a => {
         const v = _vAll.find(x => x.id === a.vehId);
         const immat = v ? v.immat : a.vehId;
-        const periode = (FP.dateNum ? FP.dateNum(a.debut) : a.debut) + ' → ' + (a.fin ? (FP.dateNum ? FP.dateNum(a.fin) : a.fin) : 'en cours');
+        const periode = (a.debut || a.fin ? FP.dateNum(a.debut) : 'début à confirmer') + ' → ' + (a.fin ? (FP.dateNum ? FP.dateNum(a.fin) : a.fin) : 'en cours');
         // Km parcourus par ce conducteur sur ce véhicule (km fin − km début saisis).
         const kmP = (FP.affectations && FP.affectations.kmParcouru) ? FP.affectations.kmParcouru(a) : null;
         const kmTxt = (kmP != null && kmP > 0) ? ` · <span title="Km parcourus (km fin − km début)" style="font-weight:700;color:var(--fp-primary,#0f766e)">${FP.num ? FP.num(kmP) : kmP} km</span>` : '';
-        return `<div class="fiche-line"><span class="flex items-center gap-2 min-w-0"><a href="vehicules.html?immat=${encodeURIComponent(immat || '')}" title="Voir la fiche véhicule" style="text-decoration:none" onclick="event.stopPropagation()"><span class="plate-badge" style="cursor:pointer">${escapeHtml(immat)}</span></a>${v ? `<span class="text-xs text-slate-500 truncate">${escapeHtml(v.marque || '')} ${escapeHtml(v.modele || '')}</span>` : ''}</span><span class="flex items-center gap-1 flex-shrink-0"><span class="text-xs ${a.fin ? 'text-slate-500' : 'text-emerald-600 font-medium'}">${escapeHtml(periode)}${kmTxt}</span><button type="button" data-cond-aff-del data-veh="${escapeHtml(a.vehId)}" data-debut="${escapeHtml(a.debut || '')}" data-fin="${escapeHtml(a.fin || '')}" data-cond="${escapeHtml(a.conducteur || '')}" title="Supprimer cette ligne de l'historique d'affectation" style="background:none;border:none;cursor:pointer;color:#dc2626;font-size:12px;line-height:1;padding:2px 4px">🗑</button></span></div>`;
+        return `<div class="fiche-line"><span class="flex items-center gap-2 min-w-0"><a href="vehicules.html?immat=${encodeURIComponent(immat || '')}" title="Voir la fiche véhicule" style="text-decoration:none" onclick="event.stopPropagation()"><span class="plate-badge" style="cursor:pointer">${escapeHtml(immat)}</span></a>${v ? `<span class="text-xs text-slate-500 truncate">${escapeHtml(v.marque || '')} ${escapeHtml(v.modele || '')}</span>` : ''}</span><span class="flex items-center gap-1 flex-shrink-0"><span class="text-xs ${a.fin ? 'text-slate-500' : 'text-emerald-600 font-medium'}">${escapeHtml(periode)}${kmTxt}</span>${v && !a.fin && a.debutAConfirmer ? `<button type="button" class="btn btn-outline text-xs" data-cond-aff-depart="${escapeHtml(a.vehId)}">Renseigner</button>` : ''}<button type="button" data-cond-aff-del data-veh="${escapeHtml(a.vehId)}" data-debut="${escapeHtml(a.debut || '')}" data-fin="${escapeHtml(a.fin || '')}" data-cond="${escapeHtml(a.conducteur || '')}" title="Supprimer cette ligne de l'historique d'affectation" style="background:none;border:none;cursor:pointer;color:#dc2626;font-size:12px;line-height:1;padding:2px 4px">🗑</button></span></div>`;
       }));
 
     // États des lieux du conducteur : rattachés à ses périodes d'affectation (source unique FP.edlHisto).
@@ -2025,6 +2025,8 @@
   // début + fin + conducteur) dans l'ordre stocké puis FP.affectations.removeEntry (même mécanisme que le
   // bouton « Supprimer » de la fiche véhicule). Confirmation obligatoire ; EDL/photos du véhicule NON touchés.
   document.addEventListener('click', async (e) => {
+    const dep = e.target && e.target.closest && e.target.closest('[data-cond-aff-depart]');   // date et km de départ à confirmer
+    if (dep) { e.preventDefault(); e.stopPropagation(); if (await FP.affectations.proposerDepart(FP.vehById(dep.getAttribute('data-cond-aff-depart'))) && currentDriverKey) openDrawer(currentDriverKey); return; }
     const b = e.target && e.target.closest && e.target.closest('[data-cond-aff-del]');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
@@ -2198,11 +2200,16 @@
     const arrivee = ($('f-arrivee') && $('f-arrivee').value) || '';
     if (arrivee) { try { const s = FP.settings.get(); s.condArrivee = (s.condArrivee && typeof s.condArrivee === 'object') ? s.condArrivee : {}; s.condArrivee[key] = arrivee; FP.settings.save(s); } catch (e) {} }
     // 3) Attribution d'un véhicule (met à jour son chauffeur).
-    let vehLabel = '';
+    let vehLabel = '', vehRemis = null;
     const vid = $('f-vehicule') ? $('f-vehicule').value : '';
     if (vid) {
       const v = ((window.FP_DATA && FP_DATA.vehicules) || []).find(x => String(x.id) === String(vid));
-      if (v) { v.chauffeur = name; vehLabel = v.immat || ''; FP.persist.update('vehicules', v.id, { chauffeur: name }); }
+      if (v) {
+        const ancien = v.chauffeur; v.chauffeur = name; vehLabel = v.immat || ''; FP.persist.update('vehicules', v.id, { chauffeur: name });
+        // Historique d'affectation, puis date et km de départ s'ils ne sont pas connus (la date d'arrivée du salarié n'est pas celle du véhicule).
+        FP.affectations.record(v.id, name, null, ancien, v.km, { conducteurKey: key });
+        vehRemis = v;
+      }
     }
     drivers = buildDrivers();
     closeModal();
@@ -2210,6 +2217,7 @@
     renderGrid();
     // 4) Checklist d'arrivée (ce qui reste à faire).
     showOnboardChecklist(key, name, { vehLabel, permis: !!($('f-permis-num') && $('f-permis-num').value.trim()) });
+    if (vehRemis) FP.affectations.proposerDepart(vehRemis);
   }
   function showOnboardChecklist(key, name, o) {
     o = o || {};

@@ -1045,7 +1045,7 @@
     if (FP.normNomComplet && FP.normNomComplet(old || '') === FP.normNomComplet(val === '—' ? '' : val)) return false; // pas de changement réel
     v.chauffeur = val;
     FP.persist.update('vehicules', v.id, { chauffeur: v.chauffeur });
-    try { if (FP.affectations && FP.affectations.record) FP.affectations.record(v.id, v.chauffeur, null, old, v.km); } catch (e) {}
+    try { if (FP.affectations && FP.affectations.record) FP.affectations.record(v.id, v.chauffeur, null, old, v.km); FP.affectations.proposerDepart(v); } catch (e) {}
     return true;
   }
   // Change le LOUEUR d'un véhicule = écrit son champ « propriétaire » (= étiquette du loueur, ce qui
@@ -4908,6 +4908,7 @@
       if (rec.co2 != null) veh.co2 = rec.co2;
       data.vehicules.push(veh);
       FP.persist.insert('vehicules', veh);
+      if (veh.chauffeur) { FP.affectations.record(veh.id, veh.chauffeur, null, '', veh.km); FP.affectations.proposerDepart(veh); }
       try { rebuildLeasingData(); } catch (e) {}
       return true;
     } catch (e) { console.warn('[autoCreateVehFromContrat]', e); return false; }

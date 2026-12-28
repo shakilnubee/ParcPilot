@@ -2353,7 +2353,7 @@
           </div>
           <div class="flex flex-wrap items-end gap-2">
             <label class="text-xs text-slate-500">Début<br><input type="date" data-affect-debut value="${a.debut || ''}" class="border border-slate-200 rounded-lg px-2 py-1 text-sm"></label>
-            <label class="text-xs text-slate-500">Km au début<br><input type="number" min="0" inputmode="numeric" data-affect-kmdebut value="${a.kmDebut != null ? a.kmDebut : ''}" placeholder="km compteur" class="border border-slate-200 rounded-lg px-2 py-1 text-sm" style="width:110px"></label>
+            <label class="text-xs text-slate-500">Km au début<br><input type="number" min="0" inputmode="numeric" data-affect-kmdebut value="${a.kmDebut != null ? a.kmDebut : ''}" placeholder="${!a.fin && _vAff && FP.kmActuel(_vAff) ? 'connu : ' + FP.kmActuel(_vAff) : 'km compteur'}" class="border border-slate-200 rounded-lg px-2 py-1 text-sm" style="width:110px"></label>
             <label class="text-xs text-slate-500">Fin (vide = en cours)<br><input type="date" data-affect-fin value="${a.fin || ''}" class="border border-slate-200 rounded-lg px-2 py-1 text-sm"></label>
             <label class="text-xs text-slate-500">Km à la fin<br><input type="number" min="0" inputmode="numeric" data-affect-kmfin value="${a.kmFin != null ? a.kmFin : ''}" placeholder="km compteur" class="border border-slate-200 rounded-lg px-2 py-1 text-sm" style="width:110px"></label>
             <button type="button" class="btn btn-dark text-xs" data-affect-save="${i}"><i data-lucide="check" class="w-3.5 h-3.5"></i> Enregistrer</button>
@@ -2410,7 +2410,7 @@
           <span class="fp-aff-chev text-slate-400" style="flex:none;margin-top:3px;transition:transform .2s">▾</span>
         </summary>
         <div style="padding:2px 13px 13px;border-top:1px solid var(--fp-border)">
-          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-outline text-xs" data-affect-edit="${i}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Corriger les dates / km</button>${enCours ? `<button type="button" class="btn btn-dark text-xs" data-affect-cloturer="${i}" data-veh="${escapeHtml(vehId)}" data-rdate="${_isoIn(a, 'restitution') || ''}" title="Restitution définitive : clôture la période de ce conducteur ; le véhicule devient SANS conducteur affecté"><i data-lucide="flag" class="w-3.5 h-3.5"></i> ✅ Clôturer — restitution définitive</button>` : ''}</div>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-outline text-xs" data-affect-edit="${i}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> ${enCours && !a.debut ? 'Renseigner la date et le km de départ' : 'Corriger les dates / km'}</button>${enCours ? `<button type="button" class="btn btn-dark text-xs" data-affect-cloturer="${i}" data-veh="${escapeHtml(vehId)}" data-rdate="${_isoIn(a, 'restitution') || ''}" title="Restitution définitive : clôture la période de ce conducteur ; le véhicule devient SANS conducteur affecté"><i data-lucide="flag" class="w-3.5 h-3.5"></i> ✅ Clôturer — restitution définitive</button>` : ''}</div>
           ${dupN > 1 ? `<div style="margin-top:10px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);border-radius:9px;padding:9px 11px;font-size:.79rem;color:var(--fp-text,#7c5300)">⚠️ <b>${dupN} enregistrements identiques</b> pour cette période (doublon). On n'affiche qu'une ligne ; les ${dupN} existent encore en base.<div style="margin-top:7px"><button type="button" class="btn btn-dark text-xs" data-cc-merge="${escapeHtml(vehId)}" data-cc-dup="${dupIdx}"><i data-lucide="layers" class="w-3.5 h-3.5"></i> Nettoyer les doublons (garder 1 ligne)</button></div></div>` : ''}
           <div style="font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:var(--fp-faint,#94a3b8);margin:13px 0 0">États des lieux</div>
           ${edlBlock}
@@ -2764,7 +2764,7 @@
         if (!nom) { FP.alert('Indique le nom du conducteur.'); return; }
         if (debut && fin && fin < debut) { FP.alert('La date de fin ne peut pas être avant la date de début.'); return; }
         if (kmDebut != null && kmFin != null && +kmFin < +kmDebut) { FP.alert('Le km à la fin ne peut pas être inférieur au km au début.'); return; }
-        FP.affectations.addEntry(vehId, nom, debut, fin, kmDebut, kmFin, { debutManuel: true });
+        FP.affectations.addEntry(vehId, nom, debut, fin, kmDebut, kmFin, { debutManuel: true, debutAConfirmer: !fin });
         box.innerHTML = ''; box.dataset.open = '0';
         refreshAffect(vehId, null);
         if (FP.toast) FP.toast('✓ Période ajoutée');
@@ -5266,7 +5266,7 @@
       try {
         const _nc = (payload.chauffeur || '').trim();
         if (updated && FP.edl && _nc && _nc !== '—' && _nc.toLowerCase() !== (_oldChauffeur || '').trim().toLowerCase()) {
-          setTimeout(async () => { if (await FP.confirm(`Générer l'état des lieux de remise du véhicule à « ${_nc} » ?`)) FP.edl.open(updated, { conducteur: _nc }); }, 200);
+          setTimeout(async () => { await demanderDepart(updated); if (await FP.confirm(`Générer l'état des lieux de remise du véhicule à « ${_nc} » ?`)) FP.edl.open(updated, { conducteur: _nc }); }, 200);
         }
       } catch (e) {}
     } else {
@@ -5286,6 +5286,7 @@
           renderKPIs();
           renderTable();
           persistVehFields(g.existing, Object.keys(g.patch));
+          if (g.patch.chauffeur) donnerConducteur(g.existing, '');
           return;
         }
         // action === 'add' → on continue et on ajoute un nouveau véhicule.
@@ -5293,7 +5294,7 @@
       data.vehicules.push(newV);
       try { if (FP.affectations && (newV.chauffeur || '').trim() && newV.chauffeur !== '—') FP.affectations.record(newV.id, newV.chauffeur, null, null, newV.km); } catch (e) {}
       // Véhicule créé avec un conducteur → proposer l'état des lieux de remise.
-      try { const _nc = (newV.chauffeur || '').trim(); if (FP.edl && _nc && _nc !== '—') setTimeout(async () => { if (await FP.confirm(`Générer l'état des lieux de remise du véhicule à « ${_nc} » ?`)) FP.edl.open(newV, { conducteur: _nc }); }, 200); } catch (e) {}
+      try { const _nc = (newV.chauffeur || '').trim(); if (FP.edl && _nc && _nc !== '—') setTimeout(async () => { await demanderDepart(newV); if (await FP.confirm(`Générer l'état des lieux de remise du véhicule à « ${_nc} » ?`)) FP.edl.open(newV, { conducteur: _nc }); }, 200); } catch (e) {}
       saveMasse(newV.id); saveGenre(newV.id);
       closeModal();
       if (window.FP && FP.toast) FP.toast('✓ Véhicule ajouté');
@@ -5336,6 +5337,8 @@
       return;
     }
     const today = new Date().toISOString().slice(0, 10);
+    // Remise d'un véhicule qui n'avait pas de conducteur (ou dont le départ n'est pas connu) : la date du jour n'est pas proposée d'office.
+    const enPlace = FP.affectations.courante(v.id), dateConnue = cat !== 'prise' || !!(enPlace && enPlace.debut && !FP.estEmplacement(enPlace.conducteur));
     const kmA = (FP.kmActuel ? FP.kmActuel(v) : v.km); const kmVal = (kmA != null && kmA !== '') ? kmA : '';
     const kmLbl = cat === 'sortieFlotte' ? 'de sortie' : (cat === 'prise' ? 'de remise' : 'de restitution');
     const titre = cat === 'prise' ? 'Infos de remise (tout est facultatif)' : 'Finaliser — infos à enregistrer';
@@ -5344,7 +5347,7 @@
       <label class="block"><span class="text-xs text-slate-600">Kilométrage ${kmLbl}</span>
         <input id="proc-km" type="number" min="0" class="field-input w-full mt-1" value="${esc(kmVal)}" placeholder="km au compteur"></label>
       <label class="block"><span class="text-xs text-slate-600">Date</span>
-        <input id="proc-date" type="date" class="field-input w-full mt-1" value="${today}"></label>`;
+        <input id="proc-date" type="date" class="field-input w-full mt-1" value="${dateConnue ? today : ''}">${dateConnue ? '' : '<span class="text-xs text-slate-400 block mt-1">À renseigner : le jour où le conducteur a reçu le véhicule. Laisse vide si tu ne la connais pas : elle restera « à confirmer ».</span>'}</label>`;
     if (cat === 'restitution') {
       html += `<label class="block"><span class="text-xs text-slate-600">Nouveau conducteur <span class="text-slate-400">(laisse vide pour libérer le véhicule)</span></span>
         <input id="proc-newcond" type="text" class="field-input w-full mt-1" placeholder="Choisir ou créer un conducteur…" autocomplete="off"></label>`;
@@ -5441,6 +5444,8 @@
     const date = (($('proc-date') || {}).value) || new Date().toISOString().slice(0, 10);
     const note = (($('proc-note') || {}).value || '').trim();
     const ancien = (v.chauffeur || '').trim();
+    const dateSaisie = !!(($('proc-date') || {}).value);
+    if (cat === 'prise' && note && !dateSaisie) { FP.notifyError('Indique la date de la remise pour enregistrer la note.'); return; }
     if (cat === 'sortieFlotte') {
       const ok = FP.confirm ? await FP.confirm(`Confirmer la CESSION de ${v.immat || 'ce véhicule'} ?\n\nIl passera en « vendu » et sortira de la flotte active (il reste consultable dans « À vendre »).`) : confirm('Confirmer la cession ?');
       if (!ok) return;
@@ -5461,7 +5466,7 @@
       const nouveau = (($('proc-newcond') || {}).value || '').trim();
       // Affecte le conducteur seulement s'il est renseigné ET différent de l'actuel (ouvre une période).
       if (nouveau && nouveau !== ancien) {
-        try { if (FP.affectations) FP.affectations.record(v.id, nouveau, date, ancien, kmOk ? km : null); } catch (e) {}
+        try { if (FP.affectations) FP.affectations.record(v.id, nouveau, dateSaisie ? date : null, ancien, kmOk ? km : null, { kmSaisi: true }); } catch (e) {}
         v.chauffeur = nouveau;
         const pf = ['chauffeur'];
         if (kmOk && km >= (FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0))) { v.km = km; pf.push('km'); }
@@ -5469,7 +5474,7 @@
       } else if (kmOk && km >= (FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0))) {
         v.km = km; await persistVehFields(v, ['km']);
       }
-      if (note || kmOk) recordInspection(v.id, kmOk ? km : null, date, note || 'Remise au conducteur', 'Remise');
+      if (dateSaisie && (note || kmOk)) recordInspection(v.id, kmOk ? km : null, date, note || 'Remise au conducteur', 'Remise');
       if (FP.toast) FP.toast('✓ Remise enregistrée' + (nouveau ? ' — ' + nouveau : ''));
     } else { // restitution
       const nouveau = (($('proc-newcond') || {}).value || '').trim();
@@ -5957,6 +5962,11 @@
   const MODE_DETENTION_OPTIONS = ['', 'Achat', 'Leasing (LLD)', 'LOA', 'Crédit-bail', 'Location courte durée', 'Mise à disposition', 'Autre'];
   const PAYS_IMMAT_OPTIONS = ['', 'France', 'Italie', 'Allemagne', 'Pays-Bas', 'Belgique', 'Espagne', 'Luxembourg', 'Portugal', 'Autre'];
 
+  // Conducteur donné au véhicule → historique d'affectation, puis date et km de départ s'ils ne sont pas connus (jamais devinés).
+  async function demanderDepart(v) {
+    if (await FP.affectations.proposerDepart(v) && drawerVehId === v.id && $('drawer').classList.contains('open')) openDrawer(v.id);
+  }
+  function donnerConducteur(v, ancien) { FP.affectations.record(v.id, v.chauffeur, null, ancien, v.km); demanderDepart(v); }
   function commitVehField(v, field) {
     // Date de MAJ du km AUSSI sur édition rapide (clic sur le km), comme à l'enregistrement du formulaire.
     try {
@@ -6114,6 +6124,7 @@
         else nv = nv.trim();
         FP.history.commit();
         v[field] = nv;
+        if (field === 'chauffeur' && nv !== String(cur).trim()) donnerConducteur(v, String(cur));
         commitVehField(v, field);
       } else { renderTable(); if (drawerVehId && $('drawer').classList.contains('open')) openDrawer(drawerVehId); }
     };
