@@ -41,18 +41,19 @@ test('registre prestataires dynamique : un nouveau prestataire apparaît automat
     let store = {};
     window.FP.settings = { get: () => store, save: (s) => { store = s; return true; } };
     const avant = (window.FP.prestatairesActifs() || []).map(p => p.nom);
-    const rec = window.FP.addPrestataire('Shell', 'carburant');       // ajout dynamique
+    window.FP.addPrestataire('Shell', 'carburant');                   // ajout dynamique
+    const natif = window.FP.addPrestataire('total énergies', 'peage'); // un nom du catalogue active le prestataire intégré, sans doublon
     const apres = (window.FP.prestatairesActifs() || []);
     const shell = apres.find(p => p.nom === 'Shell');
     return {
-      avant,
-      aNatifs: avant.length >= 2,                     // Total + Ulys toujours là
+      avant, noms: apres.map(p => p.nom), natif: [natif.id, natif.type],
       shellPresent: !!shell,
       shellNumKey: shell && shell.numKey,             // condNum_<id> → map générique keyée providerId+condKey
       persiste: !!(store.prestatairesPerso || []).find(x => x.nom === 'Shell')
     };
   });
-  expect(out.aNatifs).toBe(true);
+  expect(out.avant).toEqual([]);                     // rien d'activé, rien d'affiché
+  expect(out.noms).toEqual(['TotalEnergies', 'Shell']); expect(out.natif).toEqual(['total', 'carburant']);
   expect(out.shellPresent).toBe(true);               // apparaît tout seul
   expect(out.shellNumKey).toMatch(/^condNum_/);      // stockage générique par prestataire
   expect(out.persiste).toBe(true);                   // persisté dans app_settings.prestatairesPerso

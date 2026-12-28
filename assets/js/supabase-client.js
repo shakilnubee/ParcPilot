@@ -606,6 +606,7 @@
     if (FP.normalizeVehicleNames) FP.normalizeVehicleNames(data.vehicules);
     const change = _fpDataSig(window.FP_DATA) !== _fpDataSig(data);
     FP.history.horsAction(() => LISTES.forEach((k) => { if (Array.isArray(data[k])) { replaceArrayInPlace(window.FP_DATA[k], data[k]); FP._listesAbsentes = FP._listesAbsentes.filter((x) => x !== k); } }));
+    if (FP._prestaRelire) FP._prestaRelire();   // prestataires reconnus d'après les factures
     listesARelire = LISTES.filter((k) => !Array.isArray(data[k]));
     ecrireCopie(data, true);
     return change;

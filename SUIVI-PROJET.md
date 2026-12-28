@@ -54,7 +54,7 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 28/12/2026 — Pertes silencieuses de l'audit du 15/12 🟡 (PR ouverte, attend l'accord de Shakil ; remplace la PR #1720)
+### 28/12/2026 — Pertes silencieuses de l'audit du 15/12 🟢 (accord de Shakil, PR #1832 ; remplace la PR #1720)
 - **Dates des fichiers importés** : une date JJ/MM/AAAA était enregistrée vide, ou jour et mois inversés dans l'import des Paramètres. Une seule lecture pour tous les imports (`FP.csv.dateParse`, colonnes `date: true` de `FP.injectDataIO`). Date non reconnue : annoncée avant l'import et dans le bilan.
 - **Doublons de factures** : deux numéros différents = deux factures (`FP.dupe`). Le repli fournisseur + date + montant ne sert que si un numéro manque. Règle unique `FP.dupe.numerosDifferents` (« FA-0042 » et « 42 » restent le même numéro), partagée par le bandeau de la page Factures.
 - **Document reçu par mail** (contrôle technique, assurance, carte grise, cession…) : s'il ne peut pas être rangé, c'est dit, rien n'est changé et le mail reste à vérifier. L'ancien document n'est supprimé qu'une fois le nouveau accepté par la base.
@@ -63,6 +63,18 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 - **Limite connue** : onglet fermé pile entre l'envoi du nouveau document et la réponse de la base, l'ancien peut rester à côté du nouveau. Rien n'est perdu.
 - **Déjà réglés autrement depuis, non repris** : fiche véhicule restée ouverte, restauration des réglages. Des tests le vérifient.
 - **Tests** : `tests/audit-15-12.spec.js` (ceux des quatre défauts échouent sur la version d'avant), `tests/unit/import-dates.mjs`, `tests/unit/dupe-factures.mjs`.
+
+### 28/12/2026 — Prestataires carburant et péage : propres à chaque société 🟢 (en ligne le 28/12, accord de Shakil, PR #1830)
+- **Avant** : TotalEnergies, Ulys et Sanef étaient affichés chez toutes les sociétés, même neuves.
+- **Maintenant** : un catalogue commun (TotalEnergies, DKV, Ulys, Sanef, ou un autre nom), et chaque société n'affiche que ceux qu'elle a **activés** ou dont elle a **déjà des données**. Une société neuve n'en a aucun.
+- **Gestion** (administrateur) : Contrôle → Cartes & badges → Prestataires — ajouter, renommer, archiver (rien n'est effacé), réactiver, supprimer s'il est vide. Un gestionnaire voit la liste sans pouvoir la changer.
+- **PXP** : rien à régler, ses prestataires restent affichés grâce à ses données. Aucune migration, aucune donnée modifiée.
+- **Corrigé au passage** : un lien vers un prestataire non activé propose de l'activer ; une facture DKV importée avant l'activation a bien son onglet ; un ticket carburant sans fournisseur lu n'est plus attribué d'office à TotalEnergies.
+- **Deux relectures indépendantes** (14 puis 10 défauts), corrigés avec leurs tests, surtout autour du renommage : relevé absent de son onglet, mails non reconnus, relevé sans numéro compté deux fois, « Garage Ulysse » pris pour Ulys. Les noms se comparent désormais par mots entiers (`FP._nomPrestaDans`).
+- **Deux postes en même temps** : pour les prestataires seulement, un élément modifié des deux côtés est fusionné champ par champ. Ne pas l'étendre aux autres listes (montant de l'un avec la période de l'autre ; tâches et contrats ont en plus leur propre table).
+- **Repéré, déjà présent en ligne, à traiter à part** : deux onglets de la même société partagent la file d'enregistrement ; une écriture faite à la même milliseconde peut disparaître.
+- **Assureurs, loueurs, garages** : vérifié, une société neuve n'en a aucun.
+- **Tests** : `tests/prestataires.spec.js`.
 
 ### 26/12/2026 — Société contaminée remise au propre, dernières valeurs de PXP sorties du code 🟢 (production, accord de Shakil)
 - **Société concernée** : réglages revenus à leur dernière version saine (22/12), 333 éléments copiés de PXP supprimés, 34 anciennes versions contaminées supprimées. Avant suppression, chaque élément actif a été comparé : tous étaient des copies exactes. PXP vérifiée identique avant et après.

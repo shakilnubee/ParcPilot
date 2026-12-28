@@ -10,8 +10,8 @@ async function load(page, factures) {
     const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     window.FP = {
       esc: esc, euro: (x) => (x == null ? '—' : x + ' €'), immatEq: (a, b) => a === b,
-      activeSociete: () => 'PXP',
-      prestatairesActifs: () => [{ id: 'total', nom: 'TotalEnergies' }, { id: 'ulys', nom: 'Ulys' }, { id: 'p_dkv', nom: 'DKV' }],
+      activeSociete: () => 'PXP', _nomPrestaDans: (n, t) => (' ' + String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + String(n).toLowerCase() + ' '),
+      prestatairesImportables: () => [{ id: 'total', nom: 'TotalEnergies' }, { id: 'ulys', nom: 'Ulys' }, { id: 'p_dkv', nom: 'DKV' }],
       supabase: {}, selectAllPaged: async () => ({ data: facs, error: null })
     };
     window.FP_DATA = { factures: [] };
@@ -56,7 +56,7 @@ test('verifierFacturePrestataire → handoff Contrôle (sessionStorage fp_gmailp
   await page.evaluate(() => {
     const esc = (x) => String(x == null ? '' : x);
     window.FP = { esc, activeSociete: () => 'PXP', notifyError() {}, toast() {},
-      prestatairesActifs: () => [{ id: 'ulys', nom: 'Ulys' }] };
+      prestatairesImportables: () => [{ id: 'ulys', nom: 'Ulys' }] };
     document.body.innerHTML = '<div id="host"></div>';
   });
   await page.addScriptTag({ path: path.resolve('assets/js/gmail-a-verifier.js') });
