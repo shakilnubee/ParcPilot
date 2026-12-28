@@ -113,19 +113,22 @@
   .remember{display:flex; align-items:center; gap:.55rem; margin:.2rem 0 1.3rem; cursor:pointer; font-size:.85rem; color:var(--muted)}
   .remember input{width:16px;height:16px;accent-color:var(--orange);cursor:pointer}
 
-  #btn-login{width:100%; display:flex; align-items:center; justify-content:center; gap:.5rem; padding:.85rem 1rem; border:none; border-radius:.7rem; cursor:pointer;
+  #btn-login,#btn-pwd{width:100%; display:flex; align-items:center; justify-content:center; gap:.5rem; padding:.85rem 1rem; border:none; border-radius:.7rem; cursor:pointer;
     font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:.98rem; color:#150a02;
     background:linear-gradient(135deg,var(--amber),var(--orange)); box-shadow:0 12px 30px -10px rgba(249,115,22,.7), inset 0 1px 0 rgba(255,255,255,.35);
     transition:transform .15s, box-shadow .2s, filter .2s; position:relative; overflow:hidden}
   #btn-login:hover{transform:translateY(-2px); box-shadow:0 18px 40px -10px rgba(249,115,22,.85), inset 0 1px 0 rgba(255,255,255,.4)}
   #btn-login:active{transform:translateY(0)}
-  #btn-login:disabled{filter:saturate(.6) brightness(.9); cursor:wait}
+  #btn-login:disabled,#btn-pwd:disabled{filter:saturate(.6) brightness(.9); cursor:wait}
   /* reflet qui balaye le bouton */
   #btn-login::after{content:"";position:absolute;top:0;left:-120%;width:60%;height:100%;
     background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);transform:skewX(-18deg);animation:sheen 3.4s ease-in-out infinite}
   @keyframes sheen{0%,60%{left:-120%}100%{left:150%}}
 
   .error-box{background:rgba(220,38,38,.14); border:1px solid rgba(248,113,113,.45); color:#fecaca; padding:.65rem .85rem; border-radius:.6rem; font-size:.85rem; margin-bottom:1rem; font-family:'Space Mono',monospace}
+  /* Lien reçu par e-mail : choix du mot de passe, à la place du formulaire de connexion */
+  #pwd-form .aide{font-size:.85rem; line-height:1.5; color:var(--muted); margin:0 0 1.1rem}
+  .mode-mdp #login-form,.mode-mdp #login-error,.mode-mdp .footnote,.mode-mdp .demo-row,body:not(.mode-mdp) #pwd-form{display:none}
   .footnote{font-size:.75rem; color:var(--muted); margin-top:1.3rem; text-align:center}
   .demo-row{margin-top:1.15rem; padding-top:1.1rem; border-top:1px solid var(--line); text-align:center}
   .demo-row .lbl{display:block; font-size:.78rem; color:var(--muted); margin-bottom:.55rem}
@@ -225,6 +228,24 @@
         <button type="submit" id="btn-login">
           <i data-lucide="log-in" class="w-4 h-4"></i> Se connecter
         </button>
+      </form>
+
+      <!-- Invitation ou « Mot de passe oublié » : la personne choisit son mot de passe ici. -->
+      <form id="pwd-form">
+        <p class="aide">8 caractères minimum. Évite un mot de passe déjà utilisé ailleurs.</p>
+        <div id="pwd-error" class="error-box hidden" role="alert"></div>
+        <div class="field">
+          <label for="pwd-new">Nouveau mot de passe</label>
+          <div class="inwrap">
+            <input type="password" id="pwd-new" autocomplete="new-password" required />
+            <i data-lucide="lock" class="inico"></i>
+          </div>
+        </div>
+        <label class="remember">
+          <input type="checkbox" id="pwd-voir" />
+          <span>Afficher le mot de passe</span>
+        </label>
+        <button type="submit" id="btn-pwd">Enregistrer et ouvrir Parc Pilot</button>
       </form>
 
       <p class="footnote">Pas encore de compte ? Contacte l'admin pour qu'il t'en crée un.</p>
@@ -418,28 +439,69 @@
       alert(error ? ('Erreur : ' + error.message) : ('Email de réinitialisation envoyé à ' + email + '.\nOuvre le lien dans le mail pour choisir un nouveau mot de passe.'));
     });
 
-    // Retour depuis le lien de réinitialisation : on demande le nouveau mot de passe
-    client.auth.onAuthStateChange(async (event) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        const newPwd = await PPprompt('Choisis ton nouveau mot de passe (6 caractères minimum) :');
-        if (!newPwd) return;
-        const { error } = await client.auth.updateUser({ password: newPwd });
-        alert(error ? ('Erreur : ' + error.message) : 'Mot de passe mis à jour ✓ Tu peux maintenant te connecter.');
-      }
+    // ---- LIEN REÇU PAR E-MAIL (invitation, « Mot de passe oublié ») : la personne choisit son mot de passe ----
+    // • ?token_hash=… (e-mails de Parc Pilot) : le lien n'est utilisé qu'au moment d'ENREGISTRER. Un antivirus de messagerie
+    //   qui ouvre les liens avant leur destinataire ne l'use donc plus, et recharger la page ne le perd pas.
+    // • #access_token=…&type=recovery (e-mail « Mot de passe oublié », anciennes invitations) : déjà utilisé par le service de
+    //   connexion, qui a ouvert une session. Tant que le mot de passe n'est pas choisi, on le redemande (?motdepasse=1).
+    // • #error=… : lien expiré, déjà utilisé, ou remplacé par un plus récent → on le dit.
+    // Dans tous ces cas, jamais de passage direct au tableau de bord : la personne garderait un mot de passe qu'elle ne connaît
+    // pas, ou se retrouverait dans la session d'un autre compte ouverte sur cet appareil.
+    const _lienQ = new URLSearchParams(location.search), _lienH = new URLSearchParams(location.hash.slice(1));
+    const _lienDe = (k) => _lienQ.get(k) || _lienH.get(k) || '';
+    let _jetonLien = _lienQ.get('token_hash') || '';
+    const _typeLien = /^(recovery|invite)$/.test(_lienDe('type')) ? _lienDe('type') : '';
+    const _lienMort = !!(_lienDe('error') || _lienDe('error_code'));
+    const _lienEmail = !!(_jetonLien || _typeLien || _lienMort || _lienQ.get('motdepasse'));
+    const titreEl = document.querySelector('.title'), sousTitreEl = document.querySelector('.subtitle'), pwdErr = document.getElementById('pwd-error'), pwdNew = document.getElementById('pwd-new'), btnPwd = document.getElementById('btn-pwd');
+    const _titres = [titreEl.textContent, sousTitreEl.textContent];
+    const demanderMdp = () => {
+      if (document.body.classList.contains('mode-mdp')) return;
+      document.body.classList.add('mode-mdp'); titreEl.textContent = 'Ton mot de passe'; sousTitreEl.textContent = 'Choisis celui que tu utiliseras pour te connecter';
+      if (!_jetonLien) history.replaceState(null, '', location.pathname + '?motdepasse=1');
+      setTimeout(() => pwdNew.focus(), 60);
+    };
+    const lienInutilisable = () => {
+      _jetonLien = ''; document.body.classList.remove('mode-mdp'); [titreEl.textContent, sousTitreEl.textContent] = _titres; history.replaceState(null, '', location.pathname);
+      const el = document.getElementById('login-error'); el.setAttribute('role', 'alert'); el.classList.remove('hidden');
+      el.textContent = 'Ce lien ne fonctionne plus : il a expiré, il a déjà servi, ou un e-mail plus récent l\'a remplacé. Si tu as déjà choisi ton mot de passe, connecte-toi. Sinon, saisis ton e-mail puis clique sur « Mot de passe oublié ? », ou demande une nouvelle invitation.';
+    };
+    const erreurMdp = (e) => {
+      const c = (e && e.code) || '', m = (e && e.message) || '';
+      if (c === 'weak_password') return 'Ce mot de passe est refusé car trop facile à deviner, ou déjà apparu dans une fuite de données. Choisis-en un autre, plus long, avec des lettres, des chiffres et un symbole.';
+      if (c === 'same_password') return 'C\'est déjà ton mot de passe actuel. Choisis-en un autre.';
+      if (e && e.status === 429) return 'Trop d\'essais à la suite. Attends une minute, puis réessaie.';
+      if (/fetch|network/i.test(m) || (e && e.name === 'AuthRetryableFetchError')) return 'La connexion à internet a échoué. Réessaie.';
+      return 'Le mot de passe n\'a pas pu être enregistré' + (m ? ' (' + m + ')' : '') + '. Réessaie.';
+    };
+    client.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY' && !_jetonLien) demanderMdp(); });
+    if (_jetonLien) demanderMdp();
+    else if (_lienMort) lienInutilisable();
+    else client.auth.getSession().then(({ data: { session } }) => {
+      if (_lienEmail) { if (session) demanderMdp(); else lienInutilisable(); }
+      else if (session) window.location.href = 'dashboard.html';   // déjà connecté
     });
-
-    // Si déjà connecté, redirige automatiquement vers le dashboard.
-    // ⚠️ EXCEPTION : arrivée via un lien de DÉFINITION DE MOT DE PASSE (invitation « Inviter par
-    // e-mail » OU « Mot de passe oublié »). Ces liens ouvrent une session temporaire (type=recovery/
-    // invite dans l'URL) → sans ce garde, on filerait au dashboard AVANT que la personne ait choisi
-    // son mot de passe (elle resterait avec un mot de passe aléatoire inconnu). On laisse alors la
-    // main au handler PASSWORD_RECOVERY ci-dessous.
-    var _authFlow = /\b(type=recovery|type=invite)\b/.test(location.hash || '') || /\b(type=recovery|type=invite)\b/.test(location.search || '');
-    if (!_authFlow) {
-      client.auth.getSession().then(({ data: { session } }) => {
-        if (session) window.location.href = 'dashboard.html';
-      });
-    }
+    document.getElementById('pwd-voir').addEventListener('change', (e) => { pwdNew.type = e.target.checked ? 'text' : 'password'; });
+    document.getElementById('pwd-form').addEventListener('submit', async (e) => {
+      e.preventDefault(); if (btnPwd.disabled) return;
+      const dire = (t) => { pwdErr.textContent = t; pwdErr.classList.remove('hidden'); btnPwd.disabled = false; btnPwd.textContent = 'Enregistrer et ouvrir Parc Pilot'; pwdNew.focus(); };
+      pwdErr.classList.add('hidden');
+      if (pwdNew.value.length < 8) return dire('Il faut au moins 8 caractères.');
+      btnPwd.disabled = true; btnPwd.textContent = 'Enregistrement…';
+      try {
+        if (_jetonLien) {
+          const { error } = await client.auth.verifyOtp({ token_hash: _jetonLien, type: _typeLien || 'recovery' });
+          if (error && !(error.status >= 400 && error.status < 429)) return dire(erreurMdp(error));
+          if (error) { dire(''); return lienInutilisable(); }
+          _jetonLien = ''; history.replaceState(null, '', location.pathname + '?motdepasse=1');   // lien utilisé : si le mot de passe est refusé, on peut recommencer
+        }
+        const { error } = await client.auth.updateUser({ password: pwdNew.value });
+        if (error && /^(AuthSessionMissingError)$/.test(error.name)) { dire(''); return lienInutilisable(); }
+        if (error) return dire(erreurMdp(error));
+      } catch (x) { return dire(erreurMdp(x)); }
+      try { sessionStorage.setItem('fp_session_alive', '1'); } catch (x) {}
+      window.location.replace('dashboard.html');
+    });
 
     const form = document.getElementById('login-form');
     const errorEl = document.getElementById('login-error');

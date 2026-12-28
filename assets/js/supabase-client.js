@@ -627,6 +627,7 @@
     if (u.id !== UID) { FP.pagePerimee('compte'); return false; }
     try { const em = String(u.email || '').toLowerCase(); localStorage.setItem('fp_email', em); FP.userEmail = em; } catch (e) {}
     let pr = null; try { pr = await client.from('profiles').select('societe,is_admin,role').eq('id', u.id).maybeSingle(); } catch (e) {}
+    FP._sansProfil = !!pr && !pr.error && !pr.data;               // la base a répondu : ce compte n'a pas de profil
     if (!pr || pr.error || !pr.data) return true;                 // profil illisible (réseau) → on garde celui déjà connu
     const avant = lireJson('fp_profile'), p = { uid: UID, societe: pr.data.societe || null, is_admin: pr.data.is_admin === true, role: pr.data.role || null };
     try { localStorage.setItem('fp_profile', JSON.stringify(p)); } catch (e) {}
