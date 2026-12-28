@@ -430,13 +430,14 @@
       // N-1 uniquement pour les postes HISTORIQUES (factures/amendes) — les postes « annuel »
       // (leasing/assurance/TVS) viennent de la config actuelle, pas d'un historique daté.
       const reelN1 = p.annuel ? null : Math.round(p.reel(yearN1) || 0);
-      postesData.push({ label: p.label, annuel: !!p.annuel, prevu, reel, reelN1, ecart: (prevu || (aBudget && reel)) ? prevu - reel : null, note: p.note ? p.note() : '' });
+      const note = p.note ? p.note() : '';
+      postesData.push({ label: p.label, annuel: !!p.annuel, prevu, reel, reelN1, ecart: (prevu || (aBudget && reel)) ? prevu - reel : null, note });
       const ecart = prevu - reel; // >0 = reste ; <0 = dépassement. Poste sans budget : toute la dépense est en écart, comme dans le TOTAL.
       const pct = prevu > 0 ? Math.min(100, Math.round(reel / prevu * 100)) : (reel > 0 ? 100 : 0);
       const over = prevu > 0 && reel > prevu;
       const barCol = over ? 'var(--fp-danger)' : (pct > 85 ? 'var(--fp-warn)' : '#059669');
       return `<tr>
-        <td><b>${p.label}</b>${p.annuel ? ' <span class="text-xs text-slate-400">(annuel)</span>' : ''}${p.note ? '<div class="text-xs" style="color:#B45309">dont ' + p.note + '</div>' : ''}</td>
+        <td><b>${p.label}</b>${p.annuel ? ' <span class="text-xs text-slate-400">(annuel)</span>' : ''}${note ? '<div class="text-xs" style="color:#B45309">dont ' + FP.esc(note) + '</div>' : ''}</td>
         <td class="r"><input type="text" inputmode="decimal" class="bud-in" data-key="${p.key}" value="${prevu || ''}" placeholder="—" style="width:110px;text-align:right;font-size:13px;padding:4px 8px;border:1px solid var(--fp-border);border-radius:6px"></td>
         <td class="r font-semibold">${reel ? euro(reel) : '—'}</td>
         <td class="r" style="color:${ecart < 0 ? 'var(--fp-danger)' : '#059669'};font-weight:600">${(prevu || (aBudget && reel)) ? ((ecart < 0 ? '−' : '+') + euro(Math.abs(ecart))) : '—'}</td>
