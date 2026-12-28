@@ -2756,7 +2756,8 @@ FP.vehiculeDeleteMessage = (v, data) => {
 // ⚠️ HELPER CANONIQUE — coût RESTANT À CHARGE d'une facture de sinistre : 0 si remboursé/pris en charge
 // (sinistreStatut ∈ {rembourse, pec}) ou si c'est un simple devis (sinistreStage ou mots devis/proforma/
 // estimation), sinon le TTC. Même règle que la page Sinistres et le KPI Statistiques.
-// Statut de suivi d'un sinistre (— / attente / pec / rembourse / refuse), SOURCE UNIQUE.
+// Statut de suivi ENREGISTRÉ d'un sinistre (— / attente / pec / partiel / rembourse / paye-garage / refuse).
+// ⚠️ L'état à AFFICHER ou à filtrer est FP.sinistreFin(...).suivi (déduit des montants), jamais ce code brut.
 // Le statut est saisi PAR INCIDENT (clé de groupe sinistreGroupes[id] || id) dans la page Sinistres,
 // mais l'import le pose parfois par id de facture. On résout donc via la clé de groupe D'ABORD,
 // puis repli sur l'id de facture → page, alertes et coûts lisent toujours la même valeur.
@@ -2772,7 +2773,7 @@ FP.sinistreStatutOf = (f) => {
 // ⚠️ STATUT « couvert » d'un sinistre — SOURCE UNIQUE. Un dossier « Prise en charge », « Remboursé » OU
 //   « Payé au garage » (assurance versée directement au réparateur) est COUVERT : le coût de la réparation
 //   n'est plus à la charge de la société (seul le reste à charge réel — franchise — compte, via FP.sinistreFin).
-FP.sinistreStatutCouvert = (st) => { st = String(st || '').toLowerCase(); return st === 'pec' || st === 'rembourse' || st === 'paye-garage'; };
+FP.sinistreStatutCouvert = (st) => { st = String(st || '').toLowerCase(); return st === 'pec' || st === 'partiel' || st === 'rembourse' || st === 'paye-garage'; };
 FP.coutSinistre = (f) => {
   try {
     if (!f) return 0;
@@ -2890,7 +2891,7 @@ FP.sinistreFin = function (incidentKey, factures) {
   // Reste à RECEVOIR par l'ENTREPRISE = PEC effective − déjà encaissé − part payée directement au garage
   // (un paiement direct au garage n'est JAMAIS « à recevoir » par l'entreprise → pas de fausse créance).
   // Sur un sans-pec/refus, PEC effective = 0 → reste à recevoir = 0 (plus « à déterminer »).
-  const resteARecevoir = (pecConfirmeeEff != null) ? Math.max(0, pecConfirmeeEff - encaisse - (pecGarage || 0)) : null;
+  const resteARecevoir = (pecConfirmeeEff != null) ? Math.max(0, Math.round((pecConfirmeeEff - encaisse - (pecGarage || 0)) * 100) / 100) : null;
   // Un remboursement est-il ATTENDU ? Non si la PEC est résolue à 0 (sans-pec/refus, hors part garage) → l'étape
   // « Remboursement » devient SANS OBJET (jamais une étape manquante). Tant que la PEC n'est pas résolue, on
   // ne préjuge pas (attendu = true). Jamais déduit de la seule absence de courrier (il faut decisionStatut).
@@ -2909,6 +2910,26 @@ FP.sinistreFin = function (incidentKey, factures) {
   else if (isPec) resteChargePrev = Math.max(0, franchiseContractuelle != null ? franchiseContractuelle : 0); // legacy « pris en charge » sans décision → franchise (inchangé)
   else if (coutEco != null) resteChargePrev = Math.max(0, coutEco - encaisse);                                // en attente : coût − encaissé
   const solde = !!dv.solde;
+  // ⚠️ ÉTAT DU REMBOURSEMENT — SOURCE UNIQUE (badge, menu, filtres, étapes, alertes, tableau de bord, exports).
+  //   DÉDUIT des montants à chaque lecture, jamais réécrit : un dossier enregistré « Remboursé » dès le 1er
+  //   versement redevient « Partiellement remboursé » tant qu'il reste à recevoir. Montant accordé inconnu →
+  //   on garde le statut enregistré (rien n'est inventé). « Refusé » et un dossier soldé ne sont jamais corrigés.
+  let brut = statut;
+  if (!brut) { const l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id]); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
+  const verse = encaisse > 0 || (pecGarage || 0) > 0;
+  let suivi = brut;
+  if (!solde && brut !== 'refuse' && resteARecevoir != null) {
+    if (resteARecevoir > 0) {
+      if (verse) suivi = 'partiel';
+      else if (brut !== 'pec' && brut !== 'paye-garage') suivi = 'attente';
+    } else if (verse) suivi = encaisse > 0 ? 'rembourse' : 'paye-garage';
+    else if (decisionRefus && brut === 'attente') suivi = 'refuse';
+  }
+  // Attend-on encore de l'argent de l'assureur ? Non si le dossier est soldé, refusé, ou si l'étape « Remboursements » est sans objet.
+  const sansObjet = !!((s.sinistreEtapeIgnore || {})[incidentKey] || {}).reglements;
+  const enAttente = !solde && !sansObjet && (suivi === 'attente' || suivi === 'partiel' || (suivi === 'pec' && resteARecevoir > 0));
+  const regle = !enAttente && (solde || suivi === 'refuse' || FP.sinistreStatutCouvert(suivi));
+  const remboursementComplet = (verse || suivi === 'rembourse' || suivi === 'paye-garage') && suivi !== 'partiel';
   // Montant annoncé PROVISOIRE issu du devis : si l'accord est reçu, qu'un devis (coutEstime) existe et
   // qu'AUCUN montant annoncé/confirmé n'est saisi, on propose le coût estimé comme estimation provisoire.
   // DÉRIVÉ (jamais stocké) → se met à jour si le devis change. Dès qu'un montant annoncé est saisi (même 0),
@@ -2918,6 +2939,7 @@ FP.sinistreFin = function (incidentKey, factures) {
   const pecAnnonceeEff = (pecAnnoncee != null) ? pecAnnoncee : (pecAnnonceeFromDevis ? coutEstime : null);
   return {
     incidentKey: incidentKey, statut: statut, isPec: isPec,
+    suivi: suivi, enAttente: enAttente, regle: regle, remboursementComplet: remboursementComplet,
     pecAnnonceeFromDevis: pecAnnonceeFromDevis, pecAnnonceeEff: pecAnnonceeEff,
     decision: decision, decisionAccord: decisionAccord, accordSousCondition: accordSousCondition,
     conditionTexte: conditionTexte, conditionLevee: conditionLevee, conditionLeveeAt: dv.conditionLeveeAt || '',
@@ -2946,6 +2968,17 @@ FP.sinistreDecisionLabel = function (fin) {
     return fin.montantConfirme ? 'Accord reçu' : 'Accord reçu · montant à confirmer';
   }
   return '';
+};
+// Libellés de l'état du remboursement (FP.sinistreFin().suivi) — SOURCE UNIQUE écran + exports.
+FP.SINISTRE_SUIVI = { '': 'Non suivi', 'attente': 'En attente', 'pec': 'Prise en charge', 'partiel': 'Partiellement remboursé', 'rembourse': 'Remboursé', 'paye-garage': 'Payé au garage', 'refuse': 'Refusé' };
+// Argent encore attendu des assureurs, sur une liste de factures — SOURCE UNIQUE (tableau de bord, alerte, page Sinistres).
+//   total = Σ FP.sinistreFin().resteARecevoir des dossiers en attente ; un montant accordé inconnu est COMPTÉ à part.
+FP.sinistresARecevoir = function (factures) {
+  const grp = FP.settings.get().sinistreGroupes || {}, par = {};
+  (factures || []).forEach(f => { if (f && String(f.type || '').toLowerCase() === 'sinistre') { const k = grp[f.id] || f.id; (par[k] = par[k] || []).push(f); } });
+  const dossiers = Object.keys(par).map(k => ({ key: k, lines: par[k], fin: FP.sinistreFin(k, par[k]) })).filter(d => d.fin.enAttente);
+  const connus = dossiers.filter(d => d.fin.resteARecevoir != null);
+  return { dossiers: dossiers, inconnus: dossiers.length - connus.length, total: (dossiers.length && !connus.length) ? null : Math.round(connus.reduce((t, d) => t + d.fin.resteARecevoir, 0) * 100) / 100 };
 };
 FP.resteChargeSinistre = function (factures) {
   try {
@@ -11041,7 +11074,7 @@ FP.settings = {
     docColsOrder: [], // ordre des colonnes du tableau Documents (vide = ordre par défaut)
     vehDin: {}, // puissance DIN (ch) par véhicule { vehId: nombre } — pas de colonne DB dédiée
     vehGenreFiscal: {}, // genre fiscal carte grise par véhicule { vehId: 'VP'|'VU'|'moto' } — fiabilise la fiscalité, pas de colonne DB dédiée
-    sinistreStatut: {}, // suivi remboursement sinistre { factureId: 'attente'|'rembourse'|'refuse' }
+    sinistreStatut: {}, // suivi remboursement sinistre { factureId: 'attente'|'pec'|'partiel'|'rembourse'|'paye-garage'|'refuse' }
     permisMasque: {}, // permis intégré (FP_DOCS) masqué par l'utilisateur { conducteurKey: true }
     condDocs: {}, // documents perso d'un conducteur { conducteurKey: [ {id,type,label,url,date,createdAt} ] }
     // CHAMPS PERSONNALISÉS (par société) : définitions + valeurs par fiche. Chaque société adapte ses fiches
@@ -19168,20 +19201,11 @@ FP.buildAlertes = (data) => {
   // Un incident peut avoir plusieurs factures (clé de groupe settings.sinistreGroupes[id] || id) :
   // on compte les INCIDENTS, pas les factures (sinon un incident à 3 factures = « 3 en attente »).
   try {
-    const sinGrp = (FP.settings.get().sinistreGroupes) || {};
-    const gk = id => sinGrp[id] || id;
-    const att = {};
-    (data.factures || []).forEach(f => {
-      if (f.type !== 'sinistre' || FP.sinistreStatutOf(f) !== 'attente') return;
-      const k = gk(f.id);
-      const g = att[k] || (att[k] = { rep: f, ttc: 0 });
-      g.ttc += (+f.montantTTC || 0);
-      if ((!g.rep.vehiculeImmat && f.vehiculeImmat) || (!g.rep.description && f.description)) g.rep = f;
-    });
-    const attList = Object.values(att);
+    const attList = FP.sinistresARecevoir(data.factures).dossiers.map(d => ({ fin: d.fin,
+      rep: d.lines.reduce((r, f) => ((!r.vehiculeImmat && f.vehiculeImmat) || (!r.description && f.description)) ? f : r) }));
     if (attList.length) {
       out.push({ niveau: 'warn', categorie: 'Sinistres', message: `${attList.length} sinistre(s) en attente de remboursement`, detail: "Vérifie si l'assureur t'a remboursé", sort: 500,
-        vehicules: attList.map(g => ({ label: `${g.rep.vehiculeImmat || '—'} · ${(g.rep.description || 'sinistre').slice(0, 45)}${g.ttc ? ' — ' + FP.euro(g.ttc) : ''}`, target: 'sinistres.html' })) });
+        vehicules: attList.map(g => ({ label: `${g.rep.vehiculeImmat || '—'} · ${(g.rep.description || 'sinistre').slice(0, 45)}${g.fin.resteARecevoir != null ? ' — reste à recevoir ' + FP.euro(g.fin.resteARecevoir) : ''}`, target: 'sinistres.html' })) });
     }
   } catch (e) {}
 
@@ -19204,8 +19228,8 @@ FP.buildAlertes = (data) => {
     });
     const today0 = new Date(); today0.setHours(0, 0, 0, 0);
     const SIN_RELANCE_J = FP.notifCfg().sinistreRelanceJours; // délai sans réponse → on relance (défaut 21 j)
-    // Un statut « remboursé / prise en charge / refusé » = l'assureur A répondu → plus « sans réponse ».
-    const RESOLU = new Set(['rembourse', 'pec', 'refuse']);
+    // Un statut « remboursé (même en partie) / prise en charge / payé au garage / refusé » = l'assureur A répondu → plus « sans réponse ».
+    const RESOLU = new Set(['rembourse', 'partiel', 'pec', 'paye-garage', 'refuse']);
     const sansReponse = Object.values(incidents).filter(g => {
       const d = sinDoss[g.key] || {};
       // Résolu si : réponse/clôture dans le dossier, OU statut de suivi = remboursé/PEC/refusé
@@ -20155,9 +20179,12 @@ try { window.alert = function (m) { FP.alert(m); }; } catch (e) {}
     const txt = textOf(el); if (!txt) return;
     const t = ensure(); t.textContent = txt; t.style.opacity = '0'; t.classList.add('on');
     // mesure puis positionne (au-dessus, centré ; sinon en dessous)
-    const r = el.getBoundingClientRect(); const tw = t.offsetWidth, th = t.offsetHeight;
+    const r = el.getBoundingClientRect(), vh = window.innerHeight || 0; t.style.maxWidth = '';
+    // aide longue qui ne tient ni au-dessus ni en dessous : on l'élargit, puis on la garde entière à l'écran
+    if (r.top - t.offsetHeight < 15 && r.bottom + t.offsetHeight + 15 > vh) t.style.maxWidth = Math.min(620, (window.innerWidth || 0) - 12) + 'px';
+    const tw = t.offsetWidth, th = t.offsetHeight;
     let x = r.left + r.width / 2 - tw / 2, y = r.top - th - 9;
-    if (y < 6) y = r.bottom + 9;
+    if (y < 6) y = Math.max(6, Math.min(r.bottom + 9, vh - th - 6));
     x = Math.max(6, Math.min(x, (window.innerWidth || 0) - tw - 6));
     t.style.left = x + 'px'; t.style.top = y + 'px'; t.style.opacity = '1';
   };
