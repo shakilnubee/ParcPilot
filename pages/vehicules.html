@@ -1563,7 +1563,7 @@
           if (FP.scanEdlKm) {
             const _sbk = (window.FP && FP.scanBusy) ? FP.scanBusy('de l\'état des lieux', 'Lecture du kilométrage') : null;
             let r = null; try { r = await FP.scanEdlKm(f); } finally { if (_sbk) _sbk.close(); }
-            if (r && r.km != null && createEdlInspection(vehId, { sens, date: (r.date || iso), km: r.km })) {
+            if (r && r.km != null && createEdlInspection(vehId, { sens, date: (r.date || iso), km: r.km, conducteur: b.getAttribute('data-cond') || '' })) {
               // Le départ manquait : c'est cette remise, si elle est bien au conducteur de la ligne (sa date ne compte que si elle a été lue).
               const range = (sens === 'remise' && FP.affectations._aConfirmer(vehId) >= 0) ? FP.affectations.applyEdlKm(vehId, sens, r.km, r.date || iso, { conducteur: b.getAttribute('data-cond') || '', dateLue: !!r.date }) : true;
               reanchorVehEdl(vehId);
@@ -1593,11 +1593,11 @@
     try {
       const s = FP.settings.get(); s.inspections = s.inspections || {};
       const listv = s.inspections[vehId] || [];
-      const existing = listv.find(x => x && x.date === d && x.sens === sensNorm);
+      const nom = String(o.conducteur || '').trim(), existing = FP.affectations._inspection(listv, d, sensNorm, nom);
       // ⚠️ MISE À JOUR du km : si l'inspection existe déjà mais avec un km ABSENT ou DIFFÉRENT de celui
       // relu sur l'EDL (ex. 0 figé par erreur → vrai km 20), on la CORRIGE. L'EDL fait foi (c'est son relevé).
-      if (existing) { if (kmN != null && existing.km !== kmN) { existing.km = kmN; created = true; } }
-      else { s.inspections[vehId] = [{ id: 'INS' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: d, sens: sensNorm, km: kmN, items: {}, note: (kmN != null ? 'Km lu automatiquement' : 'Date lue automatiquement') + ' sur l\'état des lieux importé' }, ...listv]; created = true; }
+      if (existing) { if (kmN != null && existing.km !== kmN) { existing.km = kmN; created = true; } if (nom && !existing.pour) existing.pour = nom; }
+      else { s.inspections[vehId] = [{ id: 'INS' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: d, sens: sensNorm, km: kmN, items: {}, note: (kmN != null ? 'Km lu automatiquement' : 'Date lue automatiquement') + ' sur l\'état des lieux importé', ...(nom ? { pour: nom } : {}) }, ...listv]; created = true; }
       FP.settings.save(s);
     } catch (e) { return false; }
     // Met à jour le km COURANT du véhicule seulement s'il est plus élevé (ne baisse jamais un km).
@@ -5474,7 +5474,7 @@
       }
       // Affecte le conducteur seulement s'il est renseigné ET différent de l'actuel (ouvre une période).
       if (nouveau && nouveau !== ancien) {
-        try { if (FP.affectations) FP.affectations.record(v.id, nouveau, dateSaisie ? date : null, ancien, kmOk ? km : null, { kmSaisi: true }); } catch (e) {}
+        try { if (FP.affectations) FP.affectations.record(v.id, nouveau, dateSaisie ? date : null, ancien, kmOk ? km : null, { kmSaisi: true, kmPropose: $('proc-km').value === $('proc-km').defaultValue }); } catch (e) {}
         v.chauffeur = nouveau;
         const pf = ['chauffeur'];
         if (kmOk && km >= (FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0))) { v.km = km; pf.push('km'); }

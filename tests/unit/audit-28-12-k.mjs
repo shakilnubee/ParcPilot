@@ -40,10 +40,10 @@ test('vrai doute : rien n\'est écrit dans une période, on le dit, et le rechar
   const doutes = { 'pris et rendu le même jour par un autre': [[BOB(), P('Zoé TEST', J, J, { kmDebut: 50000 }), LEA()], 'remise', J], 'véhicule rendu, personne ne l\'a encore': [[BOB()], 'remise', J], 'rendu depuis longtemps': [[BOB('2026-11-01')], 'remise', J], 'état des lieux d\'avant la relève': [[P('Bob ESSAI', '2026-06-01', HIER, { kmDebut: 10 }), LEA()], 'remise', '2026-05-01'], 'restitution tardive de Bob, Léa l\'a déjà': [[BOB('2026-12-20'), P('Léa TEST', '2026-12-25', null, { kmDebut: 50000 })], 'restitution', '2026-12-22'] };
   for (const [n, [L, sens, d]] of Object.entries(doutes)) { const x = monter(structuredClone(L)); assert.equal(x.edl(sens, 50000, d), null, n); assert.deepEqual(x.L(), L, n); assert.equal(x.dits.length, 1, n); assert.match(x.dits[0], /on ne sait pas à qui/); if (x.L().some((p) => !p.fin)) assert.deepEqual(x.recharger(), L, n + ' (rechargé)'); }
 });
-test('le nom écrit sur l\'état des lieux tranche ; au nom de quelqu\'un d\'autre : le km reste, la date non', () => {
+test('le nom écrit sur l\'état des lieux tranche ; au nom de quelqu\'un d\'autre : ni km ni date pour celui qui a le véhicule', () => {
   const x = monter([BOB(), P('Zoé TEST', J, J), LEA()]); x.edl('remise', 50000, J, { conducteur: 'Léa TEST' }); assert.deepEqual(vu(x.L()[2]), [J, 50000, null, false]);
   const y = monter([BOB(), LEA()]); assert.equal(y.edl('remise', 50000, J, { conducteur: 'Bob ESSAI' }), null); assert.deepEqual(y.L(), [BOB(), LEA()]);
-  const z = monter([BOB(), LEA()]); z.edl('remise', 50000, J, { conducteur: 'Inconnu DIVERS' }); assert.deepEqual(vu(z.L()[1]), [null, 50000, null, true]); assert.deepEqual(vu(z.recharger()[1]), [null, 50000, null, true]);
+  const z = monter([BOB(), LEA()]); z.edl('remise', 50000, J, { conducteur: 'Inconnu DIVERS' }); assert.deepEqual(vu(z.L()[1]), [null, null, null, true]); assert.deepEqual(vu(z.recharger()[1]), [null, null, null, true]);
 });
 test('date non lue sur le document : km gardé, départ toujours « à confirmer », même après rechargement', () => {
   const x = monter([BOB('2026-11-01'), LEA()]); x.edl('remise', 50000, J, { conducteur: 'Léa TEST', dateLue: false }); assert.deepEqual(vu(x.L()[1]), [null, 50000, null, true]); assert.deepEqual(vu(x.recharger()[1]), [null, 50000, null, true]);

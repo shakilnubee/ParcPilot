@@ -15,7 +15,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 import { dossierSociete, expediteurPlateforme, expediteurSociete, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
-import { edlCertain, trierAffectations } from "../_shared/edl-periode.mjs";
+import { edlPour, trierAffectations } from "../_shared/edl-periode.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -330,16 +330,16 @@ Deno.serve(async (req) => {
               // ⚠️ ISOLATION : on estampille le PDF signé avec l'affectation EN COURS → seul ce conducteur le
               // verra dans son portail (jamais le suivant). Même clé que km-collect (edlPeriode).
               const perSign = edlPeriode(await currentAffectation(db, String(row.vehicule_id), String(row.societe)));
-              // Signé après une relève, l'état des lieux peut être celui du conducteur PRÉCÉDENT (restitution…) : dans le doute, aucun nom n'est posé
-              // (il reste visible du gestionnaire, rangé par sa date et son sens).
+              // Signé après une relève, l'état des lieux peut être celui du conducteur PRÉCÉDENT (restitution…) : c'est le nom du salarié signataire qui le dit.
+              // S'il n'est pas au conducteur en cours, seul ce nom est gardé (meta.nom) ; sans nom et dans le doute, rien : le gestionnaire le voit toujours.
               const enCours = perSign ? await currentAffectation(db, String(row.vehicule_id), String(row.societe)) : null;
-              const certain = !!enCours && edlCertain(row.date, row.sens, enCours, enCours.autres);
+              const nom = String(row.employe || "").trim(), certain = !!enCours && edlPour(nom, row.date, row.sens, enCours, enCours.autres);
               await db.from("documents").insert({
                 id: genId("D"), vehicule_id: row.vehicule_id, type: "etat-des-lieux",
                 label: "État des lieux " + (row.sens === "restitution" ? "restitution" : "remise") + " — signé " + String(row.date || "").slice(0, 10),
                 url: signedPdfUrl, societe: row.societe,
                 meta: perSign ? { periode: perSign } : {},
-                ...(certain ? {} : { meta: {} }),
+                ...(certain ? {} : { meta: nom ? { nom } : {} }),
               });
             } catch (e) { console.error("[edl-sign] documents insert échec (PDF signé récupérable via edl_signatures.signed_pdf_url)", e); }
           }
