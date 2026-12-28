@@ -1740,7 +1740,7 @@
           const _isComplC = (dd) => !!(FP.edlCompl && FP.edlCompl.estCompl(dd));
           edlInner = egroups.map(g => {
             const v = _vAll.find(x => x.id === g.vehId); const immat = v ? v.immat : g.vehId;
-            const per = (g.debut ? (FP.dateNum ? FP.dateNum(g.debut) : g.debut) : 'origine') + ' → ' + (g.fin ? (FP.dateNum ? FP.dateNum(g.fin) : g.fin) : 'en cours');
+            const per = (g.debut ? (FP.dateNum ? FP.dateNum(g.debut) : g.debut) : (g.debutAConfirmer ? 'début à confirmer' : 'origine')) + ' → ' + (g.fin ? (FP.dateNum ? FP.dateNum(g.fin) : g.fin) : 'en cours');
             // Photos complémentaires (ajoutées après coup / après signature) sorties des galeries initiales.
             const remIni = g.remise.filter(dd => !_isComplC(dd));
             const resIni = g.restitution.filter(dd => !_isComplC(dd));

@@ -963,7 +963,7 @@
   async function prevenirRevision(vehId, relance) {
     const v = (data.vehicules || []).find(x => String(x.id) === String(vehId)); if (!v || !FP.msg) return;
     const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-    const c = (FP.conducteurContact ? FP.conducteurContact(chauffeur) : {}) || {};
+    const c = (FP.conducteurContact ? FP.conducteurContact(chauffeur, v) : {}) || {};
     const prenom = chauffeur.split(/\s+/)[0] || '';
     const plaque = v.immat || '';
     const lang = (FP.langueChauffeurVeh ? (FP.langueChauffeurVeh(v) === 'en') : (FP.condLangue && FP.condLangue(chauffeur) === 'en')) ? 'en' : 'fr';
@@ -1006,7 +1006,7 @@
     if (!v || !FP.msg) return;
     info = info || {};
     const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-    const c = (FP.conducteurContact ? FP.conducteurContact(chauffeur) : {}) || {};
+    const c = (FP.conducteurContact ? FP.conducteurContact(chauffeur, v) : {}) || {};
     const prenom = chauffeur.split(/\s+/)[0] || '';
     const plaque = v.immat || '';
     const lang = (FP.langueChauffeurVeh ? (FP.langueChauffeurVeh(v) === 'en') : (FP.condLangue && FP.condLangue(chauffeur) === 'en')) ? 'en' : 'fr';
@@ -1047,7 +1047,7 @@
     };
     // Conducteur + contact : on propose de le prévenir de la date (coché d'office s'il a un e-mail/tél).
     const ch = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-    const cc = (ch && FP.conducteurContact) ? (FP.conducteurContact(ch) || {}) : {};
+    const cc = (ch && FP.conducteurContact) ? (FP.conducteurContact(ch, v) || {}) : {};
     const hasContact = !!(cc.email || cc.tel);
     const fields = [
       { key: 'date', label: 'Date du rendez-vous', type: 'date', value: (prefill.date || cur.rdvDate || (rdvCur.date ? String(rdvCur.date).slice(0, 10) : '')), required: true },
@@ -1093,7 +1093,7 @@
     const targets = [];
     late.forEach(({ v, ri }) => {
       const ch = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-      const c = (FP.conducteurContact ? FP.conducteurContact(ch) : {}) || {};
+      const c = (FP.conducteurContact ? FP.conducteurContact(ch, v) : {}) || {};
       if (c.email) targets.push({ v, email: c.email, chauffeur: ch, due: (ri && ri.prochaineDate) || v.prochaineRevisionDate || '' });
     });
     const sansMail = late.length - targets.length;

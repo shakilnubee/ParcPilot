@@ -713,8 +713,8 @@
       const rendu = !!e.dateRetour;
       const retard = estEnRetard(e);
       // Contact de l'emprunteur (pour le bouton « Relancer » 3 canaux sur les retards) — source unique.
-      const _c = (!rendu && retard && FP.conducteurContact) ? FP.conducteurContact(empNom(e.emprunteur) || e.emprunteur) : null;
-      const _relText = 'Bonjour ' + (empNom(e.emprunteur) || '') + ', le véhicule ' + (e.vehicule || '') + ' emprunté le ' + FP.date(e.dateEmprunt) + ' n\'a pas encore été rendu (' + joursDepuis(e.dateEmprunt) + ' j). Merci de le rapporter dès que possible.';
+      const _c = (!rendu && retard && FP.conducteurContact) ? FP.conducteurContact(e.emprunteur) : null;
+      const _relText = 'Bonjour ' + FP.prenomSeul(e.emprunteur) + ', le véhicule ' + (e.vehicule || '') + ' emprunté le ' + FP.date(e.dateEmprunt) + ' n\'a pas encore été rendu (' + joursDepuis(e.dateEmprunt) + ' j). Merci de le rapporter dès que possible.';
       return `<tr data-id="${escapeHtml(e.id)}" class="${retard ? 'is-retard' : ''}" style="cursor:pointer" title="Cliquer pour modifier cet emprunt">
         <td class="font-mono font-semibold">${escapeHtml(vehLabel(e.vehicule))}</td>
         <td class="font-medium">${escapeHtml(empNom(e.emprunteur) || '—')}</td>
@@ -892,8 +892,11 @@
     lucide.createIcons();
   }
   let editingResaId = null;
-  function afficherConflits(L, refusee) {
-    $('resa-conflit').innerHTML = L.length ? '<b>' + (refusee ? 'Réservation non enregistrée : véhicule déjà pris sur cette période.' : 'Véhicule déjà pris sur cette période : réservation impossible.') + '</b>' + L.map(c => '<div>' + FP.esc(FP.conflitTexte(c)) + '</div>').join('') + '<div class="text-xs mt-1">Change les dates, les heures ou le véhicule.</div>' : '';
+  // Réservation déjà enregistrée, même véhicule, créneau inchangé ou raccourci (note, nom…) : elle ne prend rien de plus, on ne la bloque pas.
+  const nePrendRienDePlus = (champs, liste, id) => { const r = id ? liste.find(x => x.id === id) : null; return !!r && FP.immatEq(r.vehicule, champs.vehicule) && FP.creneauContenu(champs, r); };
+  function afficherConflits(L, refusee, permis) {
+    $('resa-conflit').innerHTML = L.length && permis ? '<b>Attention : véhicule déjà pris sur cette période.</b>' + L.map(c => '<div>' + FP.esc(FP.conflitTexte(c)) + '</div>').join('') + '<div class="text-xs mt-1">Tu peux corriger ou raccourcir cette réservation, pas l\'allonger.</div>'
+      : L.length ? '<b>' + (refusee ? 'Réservation non enregistrée : véhicule déjà pris sur cette période.' : 'Véhicule déjà pris sur cette période : réservation impossible.') + '</b>' + L.map(c => '<div>' + FP.esc(FP.conflitTexte(c)) + '</div>').join('') + '<div class="text-xs mt-1">Change les dates, les heures ou le véhicule.</div>' : '';
     $('resa-conflit').classList.toggle('hidden', !L.length);
   }
   function checkResaConflit() {
@@ -902,7 +905,8 @@
     const debut = parseFrDate($('r-debut').value), fin = parseFrDate($('r-fin').value) || debut;
     if (!immat || !debut) { box.classList.add('hidden'); return; }
     // Aperçu pendant la saisie, avec ce que la page connaît ; l'enregistrement revérifie en base (saveResa).
-    afficherConflits(FP.conflitsVehicule(immat, { debut, heureDebut: $('r-heure-debut').value, fin, heureFin: $('r-heure-fin').value }, { reservations: getResas(), emprunts: cache, blocages: FP.reservations._rows, societe: FP.activeSociete(), sauf: editingResaId }));
+    const champs = { vehicule: immat, debut, heureDebut: $('r-heure-debut').value, fin, heureFin: $('r-heure-fin').value };
+    afficherConflits(FP.conflitsVehicule(immat, champs, { reservations: getResas(), emprunts: cache, blocages: FP.reservations._rows, societe: FP.activeSociete(), sauf: editingResaId }), false, nePrendRienDePlus(champs, getResas(), editingResaId));
   }
   function openResa() {
     editingResaId = null;
@@ -947,7 +951,7 @@
     let occ; try { occ = await FP.reservations.occupations(); } finally { btn.disabled = false; }
     if (!$('modal-resa').classList.contains('open') || editingResaId !== sauf) return;   // fenêtre fermée pendant la vérification
     const conflits = FP.conflitsVehicule(immat, champs, { ...occ, emprunts: occ.emprunts || cache, sauf });
-    if (conflits.length) {
+    if (conflits.length && !nePrendRienDePlus(champs, occ.enBase ? occ.reservations : getResas(), sauf)) {
       afficherConflits(conflits, true); $('resa-conflit').scrollIntoView({ block: 'nearest' });
       if (occ.enBase) { cache = occ.emprunts; lsSet(); sortCache(); render(); FP.refreshSettings(); }   // la réservation d'un collègue apparaît aussi dans la liste
       return;
@@ -964,7 +968,7 @@
     editingResaId = null;
     $('modal-resa').classList.remove('open');
     renderResas();
-    FP.toast(occ.enBase ? 'Réservation enregistrée' : 'Réservation enregistrée, mais la base n\'a pas répondu : les réservations faites sur un autre poste n\'ont pas pu être vérifiées.');
+    FP.toast(conflits.length ? '⚠️ Réservation enregistrée, mais le véhicule est déjà pris sur cette période. ' + FP.conflitTexte(conflits[0]) : occ.enBase ? 'Réservation enregistrée' : 'Réservation enregistrée, mais la base n\'a pas répondu : les réservations faites sur un autre poste n\'ont pas pu être vérifiées.', conflits.length ? { duration: 8000 } : null);
   }
   async function delResa(id) {
     if (!(await FP.confirm('Supprimer cette réservation ?'))) return;

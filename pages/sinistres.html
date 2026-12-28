@@ -4287,7 +4287,7 @@
       if (!isEdl && !isKm) {
         const veh = (data.vehicules || []).find(v => (FP.immatEq ? FP.immatEq(v.immat, d.plaque || '') : (FP.normImmat(v.immat) === FP.normImmat(d.plaque || ''))));
         const chauffeur = (veh && veh.chauffeur && veh.chauffeur !== '—') ? String(veh.chauffeur).trim() : '';
-        const _contact = (FP.conducteurContact ? (FP.conducteurContact(chauffeur) || {}) : {});
+        const _contact = (FP.conducteurContact ? (FP.conducteurContact(chauffeur, veh) || {}) : {});
         const tel = _contact.tel || '';
         const email = _contact.email || '';
         const prenom = chauffeur ? chauffeur.split(/\s+/)[0] : '';
@@ -4436,7 +4436,7 @@
       try {
         const veh = (data.vehicules || []).find(v => (FP.immatEq ? FP.immatEq(v.immat, d.plaque || '') : (FP.normImmat(v.immat) === FP.normImmat(d.plaque || ''))));
         const chauffeur = (veh && veh.chauffeur && veh.chauffeur !== '—') ? String(veh.chauffeur).trim() : '';
-        const contact = (chauffeur && FP.conducteurContact) ? FP.conducteurContact(chauffeur) : {};
+        const contact = (chauffeur && FP.conducteurContact) ? FP.conducteurContact(chauffeur, veh) : {};
         const email = String((contact && contact.email) || '').trim();
         if (!email) { if (FP.toast) FP.toast('Réponse enregistrée — le conducteur la verra dans son espace (aucune adresse e-mail connue).'); return; }
         if (!FP.sendEmail) { if (FP.toast) FP.toast('Réponse enregistrée (envoi e-mail indisponible ici).'); return; }

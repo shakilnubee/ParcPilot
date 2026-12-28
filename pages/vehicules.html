@@ -1564,6 +1564,7 @@
             const _sbk = (window.FP && FP.scanBusy) ? FP.scanBusy('de l\'état des lieux', 'Lecture du kilométrage') : null;
             let r = null; try { r = await FP.scanEdlKm(f); } finally { if (_sbk) _sbk.close(); }
             if (r && r.km != null && createEdlInspection(vehId, { sens, date: (r.date || iso), km: r.km })) {
+              if (sens === 'remise' && FP.affectations._aConfirmer(vehId) >= 0) FP.affectations.applyEdlKm(vehId, sens, r.km, r.date || iso);   // le départ manquait : c'est cette remise
               reanchorVehEdl(vehId);
               if (FP.toast) FP.toast('✓ Km lu : ' + FP.num(r.km) + ' km — enregistré');
               openDrawer(vehId);
@@ -2370,7 +2371,7 @@
       const enCours = !a.fin;
       // Date non héritée : une période en cours sans date de début réelle affiche « début à confirmer »
       // (plutôt qu'une date devinée) → l'utilisateur la saisit via « Corriger les dates / km ».
-      const periode = enCours ? (a.debut ? `depuis ${FP.dateNum(a.debut)}` : 'début à confirmer') : `${a.debut ? FP.dateNum(a.debut) : 'origine'} → ${FP.dateNum(a.fin)}`;
+      const periode = enCours ? (a.debut ? `depuis ${FP.dateNum(a.debut)}` : 'début à confirmer') : `${a.debut ? FP.dateNum(a.debut) : (a.debutAConfirmer ? 'début à confirmer' : 'origine')} → ${FP.dateNum(a.fin)}`;
       // Km parcourus (source unique kmParcouruAffect) + km compteur début→fin.
       const kmP = _vAff ? kmParcouruAffect(_vAff, a) : null;
       const kmRange = (a.kmDebut != null || a.kmFin != null) ? `${a.kmDebut != null ? FP.num(a.kmDebut) : '—'} → ${a.kmFin != null ? FP.num(a.kmFin) : '…'} km` : '';
@@ -2569,7 +2570,7 @@
             const veh = (data.vehicules || []).find(v => String(v.id) === String(vid));
             const ch = veh && veh.chauffeur ? String(veh.chauffeur).trim() : '';
             if (veh && ch && ch !== '—' && FP.msg && FP.mailModeleProfilL && FP.fillTags) {
-              const c = (FP.conducteurContact ? FP.conducteurContact(veh.chauffeur) : {}) || {};
+              const c = (FP.conducteurContact ? FP.conducteurContact(veh.chauffeur, veh) : {}) || {};
               const prenom = ch.split(/\s+/)[0] || '';
               // Langue du conducteur (fr / autre→en) — résolue sur la fiche EN COURS du véhicule (clé),
               // fiable pour les homonymes (source unique FP.langueChauffeurVeh).
@@ -5464,6 +5465,12 @@
       if (FP.toast) FP.toast('✓ Véhicule cédé — visible dans « À vendre » (Vendu)');
     } else if (cat === 'prise') { // remise au conducteur — EN TEMPS RÉEL, tout facultatif
       const nouveau = (($('proc-newcond') || {}).value || '').trim();
+      // Conducteur déjà en place, départ « à confirmer » : la date saisie ici EST son départ (le km déjà connu n'est pas remplacé).
+      const iDepart = (nouveau && nouveau === ancien && dateSaisie) ? FP.affectations._aConfirmer(v.id) : -1;
+      if (iDepart >= 0) {
+        const refus = FP.affectations._departRefuse(v.id, date); if (refus) { FP.notifyError(refus); return; }
+        FP.affectations.setEntry(v.id, iDepart, { debut: date, ...(kmOk && FP.affectations.forVeh(v.id)[iDepart].kmDebut == null ? { kmDebut: km } : {}) });
+      }
       // Affecte le conducteur seulement s'il est renseigné ET différent de l'actuel (ouvre une période).
       if (nouveau && nouveau !== ancien) {
         try { if (FP.affectations) FP.affectations.record(v.id, nouveau, dateSaisie ? date : null, ancien, kmOk ? km : null, { kmSaisi: true }); } catch (e) {}
@@ -6452,7 +6459,7 @@
     else b.addEventListener('click', () => sendAccesLot().catch(e => { console.error(e); FP.notifyError('Erreur pendant l\'envoi.'); }));
   } }
   async function sendAccesLot() {
-    const emailOf = (v) => { try { const c = FP.conducteurContact ? FP.conducteurContact(v.chauffeur) : {}; return c.email || ''; } catch (e) { return ''; } };
+    const emailOf = (v) => { try { const c = FP.conducteurContact ? FP.conducteurContact(v.chauffeur, v) : {}; return c.email || ''; } catch (e) { return ''; } };
     const sel = data.vehicules.filter(v => state.selectedIds.has(v.id));
     const grp = state.groupe;
     let base = sel.length ? sel : data.vehicules.filter(v => grp === 'all' ? !FP.estVendu(v) : FP.vehGroupes(v).includes(grp));
@@ -7824,7 +7831,7 @@
   { const _sms = $('drawer-sms'); if (_sms) _sms.addEventListener('click', async () => {
       const v = data.vehicules.find(x => x.id === drawerVehId); if (!v || !(window.FP && FP.msg)) return;
       const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-      const _contact = FP.conducteurContact ? FP.conducteurContact(chauffeur) : {};
+      const _contact = FP.conducteurContact ? FP.conducteurContact(chauffeur, v) : {};
       const tel = _contact.tel || '';
       const email = _contact.email || '';   // → bouton « Email » dans FP.msg (règle : SMS + WhatsApp + Email toujours)
       const prenom = chauffeur ? chauffeur.split(/\s+/)[0] : '';
@@ -7924,7 +7931,7 @@
   //       véhicules COCHÉS (tous par défaut). Brandé société (FP.mailBrand), personnalisé (prénom +
   //       plaque). Réutilise le même pipeline d'envoi que « Envoyer l'accès à tous ». =====
   let msgVehChecked = new Set();
-  const msgVehEmailOf = (v) => { try { const c = FP.conducteurContact ? FP.conducteurContact(v.chauffeur) : {}; return (c && c.email) || ''; } catch (e) { return ''; } };
+  const msgVehEmailOf = (v) => { try { const c = FP.conducteurContact ? FP.conducteurContact(v.chauffeur, v) : {}; return (c && c.email) || ''; } catch (e) { return ''; } };
   const msgVehTargets = () => (data.vehicules || [])
     .filter(v => !FP.estVendu(v) && v.chauffeur && String(v.chauffeur).trim() && String(v.chauffeur).trim() !== '—')
     .sort((a, b) => String(a.immat || '').localeCompare(String(b.immat || '')));

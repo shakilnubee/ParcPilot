@@ -3716,6 +3716,7 @@
               ? '⚠️ Date d\'infraction non lue — conducteur à vérifier (saisis-le manuellement).'
               : (hist.statut === 'ambigu'
                 ? '⚠️ Plusieurs conducteurs affectés au ' + FP.date(parsed.date) + ' — conducteur à vérifier.'
+                : hist.aConfirmer ? '⚠️ Date de départ du conducteur à confirmer sur la fiche du véhicule — conducteur à vérifier.'
                 : '⚠️ Aucune affectation connue au ' + FP.date(parsed.date) + ' — conducteur à vérifier.');
           }
         }
