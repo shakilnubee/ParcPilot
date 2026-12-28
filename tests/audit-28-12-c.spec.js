@@ -15,6 +15,11 @@ const periodes = (base, veh = 'V-1') => base.table('vehicle_assignments').filter
 let erreurs; test.beforeEach(({ page }) => { erreurs = []; page.on('pageerror', (e) => erreurs.push(e.message)); }); test.afterEach(() => { expect(erreurs, 'erreurs JavaScript').toEqual([]); });
 
 // ───── 5. Dossier d'achat ─────
+test('dossier d\'achat : le curseur ne quitte pas le champ où l\'on écrit, même sur un poste lent', async ({ page, context }) => {
+  await installer(context, {}); await ouvrir(page, '/pages/a-vendre.html?tab=achat');
+  const r = await page.evaluate(async () => { document.getElementById('btn-new-achat').click(); const debut = document.activeElement.id; document.getElementById('ach-version').focus(); await new Promise((f) => setTimeout(f, 200)); return [debut, document.activeElement.id]; });
+  expect(r).toEqual(['ach-marque', 'ach-version']);
+});
 for (const [nom, o] of Object.entries(PROFILS)) test('dossier d\'achat : la version est enregistrée, relue, modifiée, puis suit le véhicule (' + nom + ')', async ({ page, context }) => {
   const base = await installer(context, {}, o); await ouvrir(page, '/pages/a-vendre.html?tab=achat');   // société vide
   await page.evaluate(() => document.getElementById('btn-new-achat').click());

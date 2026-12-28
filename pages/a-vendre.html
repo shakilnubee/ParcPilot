@@ -1231,7 +1231,7 @@
     const err = $('achat-modal-err'); if (err) { err.style.display = 'none'; err.hidden = true; }
     try { if (_achScan && _achScan.setStatus) _achScan.setStatus(''); } catch (e) {}
     $('achat-modal').style.display = 'flex';
-    setTimeout(() => { try { $('ach-marque').focus(); } catch (e) {} }, 50);
+    $('ach-marque').focus();   // tout de suite : remis plus tard, il volait la saisie d'un autre champ sur un poste lent
     if (window.lucide) try { lucide.createIcons(); } catch (e) {}
   }
   function closeAchatModal() { $('achat-modal').style.display = 'none'; _achatEditId = null; }
