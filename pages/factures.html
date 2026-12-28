@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261226d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261226d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261228a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261228a">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -735,12 +735,12 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261226d"></script>
-<script src="../assets/js/supabase-client.js?v=20261226d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261228a"></script>
+<script src="../assets/js/supabase-client.js?v=20261228a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261226d"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261226d"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261226d" defer></script>
+<script src="../assets/js/app.min.js?v=20261228a"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261228a"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261228a" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2096,9 +2096,10 @@
     // Factures : on renvoie l'utilisateur vers la page Contrôle (onglet Total Fleet ou Ulys).
     const routeStatements = () => {
       const n = totalFiles.length + ulysFiles.length;
-      const dest = totalFiles.length ? 'controle.html?tab=total' : 'controle.html?tab=ulys';
-      body.innerHTML = `<div style="line-height:1.6"><p class="font-semibold text-slate-900 mb-1">🔎 ${n} relevé(s) Total Fleet / Ulys détecté(s)</p>`
-        + `<p class="text-sm text-slate-600">Les relevés carburant &amp; péages se gèrent désormais dans la page <b>Contrôle</b>. Ouvre-la, puis dépose-les dans l'onglet <b>Total Fleet</b> ou <b>Ulys</b> (bouton « Importer un relevé »).</p>`
+      const vus = [totalFiles.length && 'total', ulysFiles.length && 'ulys'].filter(Boolean).map(id => FP.prestataireById(id)), noms = vus.map(p => FP.esc(p.onglet)).join(' / ');
+      const dest = 'controle.html?tab=' + vus[0].id;
+      body.innerHTML = `<div style="line-height:1.6"><p class="font-semibold text-slate-900 mb-1">🔎 ${n} relevé(s) ${noms} détecté(s)</p>`
+        + `<p class="text-sm text-slate-600">Les relevés carburant &amp; péages se gèrent désormais dans la page <b>Contrôle</b>. Ouvre-la, puis dépose-les dans l'onglet <b>${noms}</b> (bouton « Importer un relevé »).</p>`
         + `<div class="mt-3 flex gap-2"><a href="${dest}" class="btn btn-dark text-sm"><i data-lucide="shield-alert" class="w-4 h-4"></i> Ouvrir la page Contrôle</a><button type="button" id="fabulk-close2" class="btn btn-outline text-sm">Fermer</button></div></div>`;
       if (window.lucide) lucide.createIcons();
       const c = $('fabulk-close2'); if (c) c.addEventListener('click', () => modal.classList.remove('open'));
@@ -2211,8 +2212,8 @@
       } catch (e) {}
       const res = await FP.presta.ecrireTx(num, parsed.tx, { fournisseur: fourN, prestaId: prestaId, type: typ });
       if (!opts.quiet) { try { renderTable(); } catch (e) {} }
-      const presNom = fourN || 'ce prestataire';
-      if (!opts.quiet && FP.toast) FP.toast('✓ Relevé ' + presNom + ' : ' + res.ok + ' transaction(s) rattachée(s) à la facture ' + num + (res.ko ? ' · ⚠️ ' + res.ko + ' non enregistrée(s)' : '') + ' — classée dans Contrôle → ' + presNom + ' (pas dans Factures de garage).');
+      const presNom = (presReso && presReso.nom) || fourN || 'ce prestataire', archive = !!presReso && (FP.prestataireById(presReso.id) || {}).statut === 'desactive';
+      if (!opts.quiet && FP.toast) FP.toast('✓ Relevé ' + presNom + ' : ' + res.ok + ' transaction(s) rattachée(s) à la facture ' + num + (res.ko ? ' · ⚠️ ' + res.ko + ' non enregistrée(s)' : '') + (archive ? ' — ' + presNom + ' est archivé : réactive-le dans Contrôle → Cartes & badges pour voir le détail.' : ' — classée dans Contrôle → ' + presNom + ' (pas dans Factures de garage).'));
       return { ok: res.ok, ko: res.ko, presta: presNom };
     } catch (e) { console.warn('[facture presta tx]', e); }
   }
@@ -3347,7 +3348,7 @@
             ${_ndoc ? `<span role="button" tabindex="0" data-folder-del="${escapeHtml(e.vid)}" data-folder-name="${escapeHtml(e.immat)}" data-folder-n="${_ndoc}" title="Supprimer ce dossier (met ses ${_ndoc} document(s) à la corbeille)" style="position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#b91c1c;background:#fff;border:1px solid #fecaca;cursor:pointer;opacity:.85"><i data-lucide="trash-2" style="width:13px;height:13px"></i></span>` : ''}
             <i data-lucide="${e.vid === '__noplate__' ? 'folder-search' : (e.vid === '__global__' ? 'building-2' : 'folder')}" style="width:40px;height:40px;color:${e.vid === '__noplate__' ? '#94a3b8' : (e.vid === '__global__' ? '#0e7490' : '#F59E0B')}"></i>
             <div style="font-family:monospace;font-weight:800;color:#0f1e3d">${escapeHtml(e.immat)}</div>
-            <div style="font-size:11px;color:#64748b">${e.vid === '__noplate__' ? 'À classer (non rattachées)' : (e.vid === '__global__' ? escapeHtml(FP.prestataireCarte() + ', ' + FP.prestataireBadge()) + '… (multi-véhicules)' : (e.veh ? escapeHtml(e.veh.marque + ' ' + e.veh.modele) : '—'))}</div>
+            <div style="font-size:11px;color:#64748b">${e.vid === '__noplate__' ? 'À classer (non rattachées)' : (e.vid === '__global__' ? escapeHtml([...FP.prestatairesActifs().map(p => p.nom), 'multi-véhicules'].join(', ')) : (e.veh ? escapeHtml(e.veh.marque + ' ' + e.veh.modele) : '—'))}</div>
             ${e.ch ? `<div style="font-size:11px;color:#F97316;font-weight:600">${escapeHtml(e.ch)}</div>` : ''}
             <div style="font-size:11px;color:#94a3b8">${e.n} doc${e.n > 1 ? 's' : ''}</div>
           </button>`;

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261226d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261226d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261228a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261228a">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -743,11 +743,11 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261226d"></script>
-<script src="../assets/js/supabase-client.js?v=20261226d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261228a"></script>
+<script src="../assets/js/supabase-client.js?v=20261228a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261226d"></script>
-<script src="../assets/js/app.min.js?v=20261226d"></script>
+<script src="../assets/js/fleet-docs.js?v=20261228a"></script>
+<script src="../assets/js/app.min.js?v=20261228a"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1618,8 +1618,9 @@
     const _congeLines = _conges.length
       ? _conges.map((c, i) => `<div class="flex justify-between items-center gap-2 py-1"><span>📅 ${FP.date(c.debut)} → ${FP.date(c.fin)}${c.motif ? ' · <span class="text-slate-500">' + escapeHtml(c.motif) + '</span>' : ''}</span><button type="button" class="text-red-500 hover:text-red-700 font-bold px-1" data-conge-del="${i}" data-key="${escapeHtml(d.key)}" title="Retirer ce congé">✕</button></div>`).join('')
       : '<p class="text-slate-400">Aucun congé enregistré.</p>';
-    const carteInner = `<div class="text-sm space-y-2">
-        ${(FP.prestatairesActifs ? FP.prestatairesActifs() : (FP.prestataires ? FP.prestataires() : [])).map(p => { const lbl = (p.type === 'peage' ? 'Badge télépéage' : 'Carte carburant'); return `<div class="flex flex-col gap-1.5"><span class="text-slate-600">${lbl} <b>${escapeHtml(p.nom)}</b> (n°)</span>${FP.badgeChipsHTML({ scope: 'cond', numkey: p.numKey, key: d.key, placeholder: (p.type === 'peage' ? 'N° de badge…' : 'N° de carte…') })}</div>`; }).join('')}
+    const _prest = FP.prestatairesActifs();
+    const carteInner = !_prest.length ? `<p class="text-sm" style="color:var(--fp-muted);line-height:1.5">Aucun prestataire de carte carburant ni de badge de péage pour l'instant.${FP.canManageSociete() ? ' <a href="controle.html?tab=cartes" style="color:var(--fp-accent);font-weight:600">Ajouter un prestataire</a>' : ''}</p>` : `<div class="text-sm space-y-2">
+        ${_prest.map(p => { const lbl = (p.type === 'peage' ? 'Badge télépéage' : 'Carte carburant'); return `<div class="flex flex-col gap-1.5"><span class="text-slate-600">${lbl} <b>${escapeHtml(p.nom)}</b> (n°)</span>${FP.badgeChipsHTML({ scope: 'cond', numkey: p.numKey, key: d.key, placeholder: (p.type === 'peage' ? 'N° de badge…' : 'N° de carte…') })}</div>`; }).join('')}
         <p class="text-xs text-slate-400" style="line-height:1.45">🔗 <b>Le n° est rattaché au CONDUCTEUR</b> (le badge/la carte suit la personne). Tu peux l'<b>ajouter / retirer</b> ici, et c'est <b>la même donnée</b> que dans <b>Contrôle → 💳 Cartes &amp; badges</b> et sur la fiche du véhicule qu'il conduit : le modifier à un endroit le change <b>partout</b>. C'est ce numéro qui rattache les dépenses de carburant et de péage au bon conducteur.</p>
         <div class="pt-1 mt-1 border-t border-slate-100">
           <button type="button" class="btn btn-outline text-xs" data-cartes-periodes data-key="${escapeHtml(d.key)}"><i data-lucide="history" class="w-3.5 h-3.5"></i> Changement de titulaire (périodes)</button>

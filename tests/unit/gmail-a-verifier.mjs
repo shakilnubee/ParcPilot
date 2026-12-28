@@ -14,10 +14,13 @@ globalThis.window = {
       const k = String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       return ({ ZZ124PJ: { id: 'v1', immat: 'ZZ-124-PJ' }, ZM862PY: { id: 'v2', immat: 'ZM-862-PY' } })[k] || null;
     },
-    prestatairesActifs: () => [{ id: 'total', nom: 'TotalEnergies' }, { id: 'ulys', nom: 'Ulys' }, { id: 'p_dkv', nom: 'DKV' }],
+    prestatairesImportables: () => [{ id: 'total', nom: 'TotalEnergies' }, { id: 'ulys', nom: 'Ulys' }, { id: 'p_dkv', nom: 'DKV' }],
   },
 };
 globalThis.FP = globalThis.window.FP; // en navigateur, FP est un global (= window.FP)
+// Comparaison des noms de prestataires : la vraie fonction du site.
+{ const { readFileSync } = await import('node:fs'), app = readFileSync(new URL('../../assets/js/app.js', import.meta.url), 'utf8');
+  for (const nom of ['_nomPrestaDans', '_normPresta']) { const i = app.indexOf('FP.' + nom + ' = '), f = app.indexOf('\n', nom === '_normPresta' ? i : app.indexOf('\n};', i) + 1); new Function('FP', app.slice(i, f))(globalThis.FP); } }
 const A = require('../../assets/js/gmail-a-verifier.js');
 
 let ok = 0, ko = 0;

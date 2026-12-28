@@ -357,8 +357,8 @@
       // véhicule même quand la plaque n'a pas été lue mais que le VIN correspond à un véhicule enregistré.
       let _vehImmat = FP.normImmat ? FP.normImmat(g('immat')) : (g('immat') || '').toUpperCase();
       try { if (FP.vehiculeDepuisScan) { const _m = FP.vehiculeDepuisScan({ immat: g('immat'), vin: g('vin'), marque: g('marque'), modele: g('modele') }, data.vehicules || []); if (_m && _m.veh) _vehImmat = FP.normImmat ? FP.normImmat(_m.veh.immat) : (_m.veh.immat || '').toUpperCase(); } } catch (e) {}
-      // Fournisseur non lu → vide, à compléter (chez PXP, une carte carburant est toujours TotalEnergies).
-      const fournisseur = g('fournisseur') || (factureType === 'carburant' && societe() === 'PXP' ? 'TotalEnergies' : '');
+      // Fournisseur non lu → vide, à compléter. Jamais deviné : une société peut avoir plusieurs cartes carburant.
+      const fournisseur = g('fournisseur') || '';
       const rec = { id: uid('F'), societe: societe(), date: g('date') || '', fournisseur, numeroFacture: g('numero') || '',
         montantHT: num(g('montantHT')), montantTVA: num(g('montantTVA')), montantTTC: num(g('montantTTC')),
         vehiculeImmat: _vehImmat, km: intv(g('km')), description: g('description') || '', type: factureType,
