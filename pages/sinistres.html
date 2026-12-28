@@ -316,9 +316,9 @@
   .sin-tablewrap { grid-column: 1 / -1; overflow: hidden; background: var(--fp-surface); border: 1px solid var(--fp-border); border-radius: 14px; box-shadow: var(--fp-shadow-sm, 0 1px 2px rgba(16,26,45,.06)); }
   .sin-tbl-scroll { overflow-x: auto; }
   .sin-tbl { width: 100%; border-collapse: collapse; min-width: 900px; }
-  .sin-tbl th { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--fp-faint, #8a93a3); text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--fp-border); white-space: nowrap; background: var(--fp-surface-2, #f8fafc); font-weight: 700; }
+  .sin-tbl th { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--fp-faint, #8a93a3); text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--fp-border); white-space: nowrap; background: var(--fp-surface-2, #f8fafc); font-weight: 700; }
   body.fp-dark .sin-tbl th { background: #0f1829; }
-  .sin-tbl td { padding: 10px 12px; border-bottom: 1px solid var(--fp-border); vertical-align: middle; font-size: 13px; }
+  .sin-tbl td { padding: 10px 8px; border-bottom: 1px solid var(--fp-border); vertical-align: middle; font-size: 13px; }
   .sin-tbl tr:last-child td { border-bottom: none; }
   .sin-tbl tbody tr:hover { background: var(--fp-bg); } body.fp-dark .sin-tbl tbody tr:hover { background: #0f1829; }
   .sin-tbl tr.row-selected { background: var(--fp-accent-soft, #FFF3EA); } body.fp-dark .sin-tbl tr.row-selected { background: #1b2639; }
@@ -510,9 +510,9 @@
         <div class="kpi-value" id="kpi-total">—</div>
       </div><div class="kpi-ic danger"><i data-lucide="alert-octagon"></i></div></div></div>
       <div class="kpi"><div class="flex justify-between items-start gap-2"><div>
-        <div class="kpi-label" title="Total des réparations facturées, AVANT remboursement de l'assurance">Total réparé</div>
+        <div class="kpi-label" title="Total des réparations, AVANT remboursement de l'assurance : factures, sinon devis pour les dossiers pas encore facturés">Total réparé</div>
         <div class="kpi-value" id="kpi-cout" style="color: var(--fp-danger)">—</div>
-        <div class="kpi-delta">avant remboursement</div>
+        <div class="kpi-delta" id="kpi-cout-delta">avant remboursement</div>
       </div><div class="kpi-ic danger"><i data-lucide="euro"></i></div></div></div>
       <div class="kpi"><div class="flex justify-between items-start gap-2"><div>
         <div class="kpi-label" title="Montant déjà remboursé par l'assurance (champ « Remboursé » des dossiers), sur la période.">Remboursé par l'assurance</div>
@@ -699,8 +699,8 @@
       <div class="flex flex-wrap gap-2 mb-4" id="sin-filters">
         <button type="button" class="sin-chip sin-chip-prio" data-remb="action" title="Dossiers qui attendent une action de ta part"><span class="sin-chip-dot" aria-hidden="true"></span>Action requise <span class="n" id="sin-n-action">0</span></button>
         <button type="button" class="sin-chip active" data-remb="all">Tous</button>
-        <button type="button" class="sin-chip" data-remb="attente" title="Suivi financier : remboursement attendu de l'assureur">Remb. en attente <span class="n" id="sin-n-attente">0</span></button>
-        <button type="button" class="sin-chip" data-remb="regles" title="Suivi financier : pris en charge, remboursé ou refusé">Réglés <span class="n" id="sin-n-regles">0</span></button>
+        <button type="button" class="sin-chip" data-remb="attente" title="Suivi financier : argent encore attendu de l'assureur (rien reçu, ou reçu en partie)">Remb. en attente <span class="n" id="sin-n-attente">0</span></button>
+        <button type="button" class="sin-chip" data-remb="regles" title="Suivi financier : plus rien à recevoir (remboursé, payé au garage, pris en charge, refusé ou soldé)">Réglés <span class="n" id="sin-n-regles">0</span></button>
         <button type="button" class="sin-chip" data-remb="clotures" title="Dossiers terminés (date de clôture renseignée)">Clôturés <span class="n" id="sin-n-clotures">0</span></button>
       </div>
       <!-- Sélection multiple (barre injectée par FP.bulkSelect) -->
@@ -736,14 +736,11 @@
   let sinistres = (data.factures || []).filter(f => f.type === 'sinistre');
   let sinBulk = null; // barre de sélection multiple (instanciée à l'init)
   const state = { search: '', annee: 'all', vehicule: 'all', conducteur: 'all', assureur: 'all', resp: 'all', remb: 'all', dateFrom: '', dateTo: '', sortKey: 'date', sortDir: 'desc' };
-  const REGLES = ['rembourse', 'pec', 'refuse'];
-  const rembOf = (g) => { try { return (FP.settings.get().sinistreStatut || {})[g.key] || ''; } catch (e) { return ''; } };
-  // Étape « Remboursements » (id 'reglements') IGNORÉE / sans objet pour ce dossier ?
-  const rembEtapeIgnoree = (key) => { try { return !!(((FP.settings.get().sinistreEtapeIgnore || {})[key] || {})['reglements']); } catch (e) { return false; } };
-  // Statut EFFECTIF « remboursement en attente » — SOURCE UNIQUE (filtre + badge onglet + compteur bas de
-  // page) : explicitement 'attente' ET l'étape Remboursements n'est NI ignorée NI sans objet. Un montant
-  // remboursé à 0 € ou un reste à charge positif ne suffisent pas (on se fie au statut, pas aux montants).
-  const rembEnAttente = (g) => rembOf(g) === 'attente' && !rembEtapeIgnoree(g.key);
+  // État du remboursement : DÉDUIT des montants par FP.sinistreFin (jamais le code enregistré brut).
+  const rembOf = (g) => FP.sinistreFin(g.key, g.lines).suivi;
+  // « Remboursement en attente » / « Réglé » — mêmes règles que le tableau de bord et les alertes (FP.sinistreFin).
+  const rembEnAttente = (g) => FP.sinistreFin(g.key, g.lines).enAttente;
+  const rembRegle = (g) => FP.sinistreFin(g.key, g.lines).regle;
   // Dossier clôturé = date de clôture renseignée (source unique : sinistreAssurance).
   const clotOf = (g) => { try { return !!(((FP.settings.get().sinistreAssurance || {})[g.key]) || {}).dateCloture; } catch (e) { return false; } };
   // « Action requise » = le parcours du dossier attend une action de TA part (même source
@@ -753,7 +750,7 @@
   function filterByTab(groups) {
     if (state.remb === 'action') return groups.filter(actionRequiseOf);
     if (state.remb === 'attente') return groups.filter(rembEnAttente);
-    if (state.remb === 'regles') return groups.filter(g => REGLES.includes(rembOf(g)));
+    if (state.remb === 'regles') return groups.filter(rembRegle);
     if (state.remb === 'clotures') return groups.filter(clotOf);
     return groups;
   }
@@ -901,6 +898,12 @@
     });
     return out;
   }
+  // Coût ESTIMÉ d'un dossier : montant saisi, sinon devis déposé le plus élevé. Jamais mélangé au coût facturé.
+  function coutEstimeOf(g, fin) {
+    if (fin.coutEstime != null) return fin.coutEstime;
+    const devis = g.lines.filter(l => stageOf(l.id) === 'devis').map(l => Number(l.montantTTC) || 0).filter(v => v > 0);
+    return devis.length ? Math.max(...devis) : null;
+  }
   // Groupes visibles (un groupe apparaît si AU MOINS une de ses lignes passe le filtre) — on ne casse pas un incident.
   function visibleGroups() {
     return buildGroups(sinistres).filter(g => g.lines.some(matchFilter))
@@ -916,6 +919,8 @@
     const doss = FP.settings.get().sinistreAssurance || {};
     $('kpi-total').textContent = groups.length;
     $('kpi-cout').textContent = FP.euro(groups.reduce((s, g) => s + g.cost, 0));
+    const surDevis = groups.reduce((s, g) => s + (FP.sinistreFin(g.key, g.lines).coutFacture == null ? g.cost : 0), 0);
+    $('kpi-cout-delta').textContent = surDevis > 0 ? 'dont ' + FP.euro(surDevis) + ' estimés (devis)' : 'avant remboursement';
     $('kpi-vehicules').textContent = new Set(groups.map(g => g.rep.vehiculeImmat).filter(Boolean)).size;
     // La carte « Cette année » devient « Sur la période » quand une période est choisie.
     const cy = new Date().getFullYear().toString();
@@ -968,7 +973,7 @@
       // PEC confirmée = montant officiellement accepté (ou 0 explicite sur refus/sans-pec) ; jamais une estimation.
       if (fin.pecConfirmee != null || fin.decisionRefus) { pec += (fin.pecConfirmeeEff || 0); hasPec = true; }
       encaisse += (fin.encaisse || 0);
-      if (fin.resteARecevoir != null) { arecevoir += fin.resteARecevoir; hasAR = true; }
+      if (fin.resteARecevoir != null) { if (fin.enAttente) arecevoir += fin.resteARecevoir; hasAR = true; }   // même périmètre que « Remb. en attente » et le tableau de bord
       if (fin.resteChargePrev != null) { rcprev += fin.resteChargePrev; hasRcprev = true; }
       if (fin.solde && fin.resteChargeDef != null) { rcdef += fin.resteChargeDef; hasRcdef = true; } // dossiers SOLDÉS uniquement
     });
@@ -1036,13 +1041,15 @@
     o.versements = _rembArr(o); delete o.rembourse; delete o.dateRemboursement;
     fn(o.versements);
     if (!o.versements.length) delete o.versements;
-    // Cohérence du statut : un encaissement bascule « en attente » → « remboursé » (une seule source).
-    if ((o.versements || []).length) {
-      s.sinistreStatut = s.sinistreStatut || {};
-      const c = String(s.sinistreStatut[key] || '').toLowerCase();
+    // Cohérence du statut enregistré : un encaissement le fait sortir de « en attente », la suppression du dernier
+    // versement l'y ramène. « Partiellement remboursé » ou « Remboursé » se déduit ensuite des montants (FP.sinistreFin).
+    s.sinistreStatut = s.sinistreStatut || {};
+    const c = String(s.sinistreStatut[key] || '').toLowerCase();
+    if (!(o.versements || []).length) { if (['partiel', 'rembourse', 'paye-garage'].includes(c)) s.sinistreStatut[key] = 'attente'; }
+    else {
       // Un encaissement bascule « en attente » → « Remboursé » SI la société a reçu quelque chose ; si les
       // versements ne sont QUE des paiements directs au garage → « Payé au garage » (plus de mélange des deux).
-      if (!c || c === 'attente') {
+      if (!c || c === 'attente' || c === 'rembourse' || c === 'paye-garage') {
         const encSoc = FP.sinistreEncaisse ? FP.sinistreEncaisse(o) : o.versements.reduce((a, v) => a + ((v.destinataire === 'garage') ? 0 : (Number(v.montant) || 0)), 0);
         s.sinistreStatut[key] = (encSoc > 0) ? 'rembourse' : 'paye-garage';
       }
@@ -1127,8 +1134,8 @@
   })();
 
   // Suivi du remboursement (stocké dans les réglages partagés)
-  const STAT_LABELS = { '': '— suivi remb.', 'attente': '⏳ En attente', 'pec': '🛡️ Prise en charge', 'rembourse': '✓ Remboursé', 'paye-garage': '🔧 Payé au garage', 'refuse': '✗ Refusé' };
-  const statColor = (cur) => (cur === 'rembourse' || cur === 'pec' || cur === 'paye-garage') ? '#047857' : cur === 'attente' ? '#B45309' : cur === 'refuse' ? '#B91C1C' : '#94A3B8';
+  const STAT_LABELS = { '': '— suivi remb.', 'attente': '⏳ En attente', 'pec': '🛡️ Prise en charge', 'partiel': '⏳ Partiellement remboursé', 'rembourse': '✓ Remboursé', 'paye-garage': '🔧 Payé au garage', 'refuse': '✗ Refusé' };
+  const statColor = (cur) => (cur === 'rembourse' || cur === 'pec' || cur === 'paye-garage') ? '#047857' : (cur === 'attente' || cur === 'partiel') ? '#B45309' : cur === 'refuse' ? '#B91C1C' : '#94A3B8';
   // ── AIDE « Comprendre les statuts » — SOURCE UNIQUE des définitions (réutilisée partout où ce menu apparaît). ──
   const STATUTS_REMB_HELP = [
     'Suivi du remboursement — ce que signifie chaque statut :',
@@ -1136,18 +1143,21 @@
     '— suivi remb. : aucun statut renseigné (valeur par défaut).',
     'En attente : on attend la suite — la réponse de l’assurance OU le virement attendu (le détail de la décision se renseigne dans « Suivi financier »).',
     'Prise en charge : l’assurance a accepté de couvrir tout ou partie des frais. Le paiement peut encore être en attente.',
-    'Remboursé : votre société a reçu le remboursement attendu (dès le 1er versement reçu ; le total reçu et le reste à recevoir sont dans « Suivi financier »).',
+    'Partiellement remboursé : une partie du montant accordé est arrivée, il reste de l’argent à recevoir. Le dossier reste dans « Remb. en attente ».',
+    'Remboursé : tout le montant accordé a été reçu. Si le montant accordé n’est pas saisi, le dossier passe à « Remboursé » dès le 1er versement : saisis-le pour voir ce qu’il reste à recevoir.',
     'Payé au garage : l’assurance a versé directement au garage le montant qu’elle prend en charge. Votre société n’attend aucun remboursement pour cette somme. Une franchise ou des frais non couverts peuvent rester à sa charge.',
     'Refusé : l’assurance a refusé la prise en charge.',
+    '',
+    'Exemple d’un paiement en deux fois : 400 € accordés, 150 € reçus → Partiellement remboursé, il reste 250 € à recevoir. Les 250 € arrivent → Remboursé.',
+    'Ces deux statuts se mettent à jour tout seuls selon les versements enregistrés.',
     '',
     'Exemple : réparation de 1 000 €, franchise de 300 €. L’assurance confirme qu’elle paiera 700 € → Prise en charge. Votre société reçoit les 700 € → Remboursé. Si le garage reçoit les 700 € directement → Payé au garage (votre société n’attend aucun virement pour cette somme).',
     '',
     '« Payé au garage » se saisit aussi dans « Suivi financier » (versement → destinataire « Le garage ») : ce montant se déduit du solde dû au garage, pas de vos « Remboursements à recevoir ».',
   ].join('\n');
-  function statutSelect(id) {
-    const cur = (FP.settings.get().sinistreStatut || {})[id] || '';
+  function statutSelect(id, cur) {
     const opts = Object.keys(STAT_LABELS).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${STAT_LABELS[k]}</option>`).join('');
-    return `<select class="sin-stat" data-id="${id}" style="font-size:12px;border:1px solid var(--fp-border);border-radius:8px;padding:4px 6px;color:${statColor(cur)};font-weight:700;cursor:pointer">${opts}</select>`;
+    return `<select class="sin-stat" data-id="${id}" style="font-size:12px;border:1px solid var(--fp-border);border-radius:8px;padding:4px 26px 4px 6px;color:${statColor(cur)};font-weight:700;cursor:pointer">${opts}</select>`;
   }
 
   const STAGE_LABELS = { devis: 'Devis', facture: 'Facture', autre: 'Autre' };
@@ -1217,7 +1227,8 @@
     const decExtra = dv.resp ? RESP_LABEL[dv.resp] : (fin.decision === 'sans-assureur' ? 'Géré sans assureur' : (fin.decision === 'refus' ? 'Refus' : (fin.decisionAccord ? (fin.accordSousCondition ? 'Accord sous conditions' : 'Accord reçu') : '')));
     // « Remboursement » = argent RÉELLEMENT reçu par la société OU payé au garage. Le seul statut « Prise en
     // charge » (pec, assurance a accepté) ne vaut PAS remboursement : on ne coche pas tant que rien n'est versé.
-    const reimbursed = (FP.sinistreEncaisse ? FP.sinistreEncaisse(dv) : (Number(dv.rembourse) || 0)) > 0 || cur === 'rembourse' || cur === 'paye-garage';
+    // Un versement partiel ne termine pas l'étape : il reste de l'argent à recevoir.
+    const reimbursed = !!fin.remboursementComplet;
     // Remboursement SANS OBJET quand aucun versement n'est attendu (PEC résolue à 0 : sans-pec/refus).
     const rembSansObjet = (fin.remboursementAttendu === false);
     return [
@@ -1225,7 +1236,7 @@
       { label: 'Envoyé assurance', done: !!(dv.dateDeclaration || dv.numeroDossier), date: dv.dateDeclaration },
       { label: 'Réponse assureur', done: decided, date: dv.dateReponse, extra: decExtra },
       { label: 'Réparation', done: repaired },
-      rembSansObjet ? { label: 'Remboursement', done: true, extra: 'sans objet' } : { label: 'Remboursement', done: reimbursed },
+      rembSansObjet ? { label: 'Remboursement', done: true, extra: 'sans objet' } : { label: 'Remboursement', done: reimbursed, extra: cur === 'partiel' && fin.resteARecevoir > 0 ? 'reste ' + FP.euroPrecis(fin.resteARecevoir) : '' },
       { label: 'Clôturé', done: !!dv.dateCloture, date: dv.dateCloture },
     ];
   }
@@ -1280,8 +1291,8 @@
     const declared = !!(dv.dateDeclaration || dv.numeroDossier) || answered;
     // PEC « confirmée » au sens parcours = montant connu (saisi) OU fixé à 0 par refus/sans-pec (fin.pecResolue).
     const pecConf = !!fin.pecResolue || (fin.pecConfirmee != null);
-    // Encaissement « réglé » = un versement reçu, OU aucun versement attendu (PEC résolue à 0 → sans objet).
-    const encaisse = (fin.encaisse || 0) > 0 || (fin.remboursementAttendu === false);
+    // Encaissement « réglé » = tout le montant attendu est reçu, OU aucun versement attendu (PEC résolue à 0 → sans objet).
+    const encaisse = !!fin.remboursementComplet || (fin.remboursementAttendu === false);
     const solde = !!fin.solde;
     const reste = fin.resteARecevoir;   // null = inconnu
     const steps = [
@@ -1662,7 +1673,7 @@
     const facture = (fin.coutFacture != null);
     const answered = !!(dv.resp || dv.dateReponse);
     const pecConf = fin.pecConfirmee != null;
-    const encaisse = (fin.encaisse || 0) > 0;
+    const encaisse = !!fin.remboursementComplet;
     const solde = !!fin.solde;
     const respLbl = dv.resp ? (RESP_LABEL[dv.resp] || dv.resp) : '';
     const immat = escapeHtml(s.vehiculeImmat || '');
@@ -1703,7 +1714,7 @@
       { id: 'facture', t: 'Facture définitive', done: facture, cur: false,
         d: facture ? ('Facturé : ' + eur(fin.coutFacture) + '.') : 'Associe la facture (module Factures) — jamais recréée, jamais additionnée au devis.',
         act: '' },
-      { id: 'reglements', t: 'Remboursements', done: encaisse, cur: false,
+      { id: 'reglements', t: 'Remboursements', done: encaisse, cur: false, tag: cur === 'partiel' ? 'Partiel' : null,
         d: (fin.encaisse || 0) > 0 ? ('Encaissé : ' + eur(fin.encaisse) + '.' + (fin.resteARecevoir != null && fin.resteARecevoir > 0 ? ' Reste à recevoir : ' + eur(fin.resteARecevoir) + '.' : '')) : 'Enregistre les versements réellement reçus de l’assurance.',
         act: `<button type="button" class="btn sin-rembours-open" data-key="${g.key}"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Ajouter un remboursement</button>` },
       { id: 'solde', t: 'Solde financier', done: solde, cur: false,
@@ -1789,8 +1800,7 @@
   function renderSinDetail(g) {
     const s = g.rep;
     const dv = (FP.settings.get().sinistreAssurance || {})[g.key] || {};
-    const cur = (FP.settings.get().sinistreStatut || {})[g.key] || '';
-    const fin = (FP.sinistreFin ? FP.sinistreFin(g.key, g.lines) : {}) || {};
+    const fin = FP.sinistreFin(g.key, g.lines), cur = fin.suivi;
     const veh = (data.vehicules || []).find(v => FP.normImmat(v.immat) === FP.normImmat(s.vehiculeImmat));
     const vehCh = (veh && veh.chauffeur && veh.chauffeur !== '—') ? veh.chauffeur : '';
     const marqueModele = veh ? (`${veh.marque || ''} ${veh.modele || ''}`).trim() : '';
@@ -1833,7 +1843,7 @@
         ${multi ? '' : `<div class="sin-det-row"><span class="lab">Réparateur / fournisseur</span><span class="val">${_ed('fournisseur', s.fournisseur ? escapeHtml(s.fournisseur) : '<span class="sin-edit-empty">+ ajouter</span>', '', 'Fournisseur / réparateur')}</span></div>`}
         ${multi ? '' : `<div class="sin-det-row"><span class="lab">Montant TTC</span><span class="val">${_ed('montantTTC', s.montantTTC ? eur(s.montantTTC) : '<span class="sin-edit-empty">+ montant</span>', 'number', 'Montant TTC (€)')}</span></div>`}
         <div class="sin-det-row"><span class="lab">Description</span><span class="val" style="text-align:left;max-width:60%;white-space:pre-wrap;word-break:break-word">${_ed('description', s.description ? escapeHtml(declCatDisplay(s.description)) : '<span class="sin-edit-empty">+ description</span>', '', 'Description')}</span></div>
-        <div class="sin-det-row"><span class="lab">Suivi remboursement ${FP.infoHint(STATUTS_REMB_HELP, { label: 'Comprendre les statuts' })}</span><span class="val">${statutSelect(g.key)}</span></div>
+        <div class="sin-det-row"><span class="lab">Suivi remboursement ${FP.infoHint(STATUTS_REMB_HELP, { label: 'Comprendre les statuts' })}</span><span class="val">${statutSelect(g.key, cur)}</span></div>
       </div>`;
     // Candidats à rattacher (autres sinistres du même véhicule) — panneau « Associer », identique à l'ancienne carte.
     const candidats = sinistres.filter(c => FP.immatEq(c.vehiculeImmat, s.vehiculeImmat) && groupKeyOf(c.id) !== g.key);
@@ -1931,9 +1941,8 @@
     const s = g.rep;
     const veh = (data.vehicules || []).find(v => FP.normImmat(v.immat) === FP.normImmat(s.vehiculeImmat));
     const vm = veh ? (`${veh.marque || ''} ${veh.modele || ''}`).trim() : '';
-    const cur = (FP.settings.get().sinistreStatut || {})[g.key] || '';
     const dv = (FP.settings.get().sinistreAssurance || {})[g.key] || {};
-    const fin = (FP.sinistreFin ? FP.sinistreFin(g.key, g.lines) : {}) || {};
+    const fin = FP.sinistreFin(g.key, g.lines), cur = fin.suivi;
     const _condR = sinConducteurResolu(s, dv);
     const cond = _condR.nom;
     const condAVerifier = _condR.aVerifier;
@@ -2013,14 +2022,15 @@
           <td class="nowrap">${FP.date(s.date)}</td>
           <td>${i.condDisp}</td>
           <td><span class="sin-tbadge" style="color:${col};background:${col}1a">${escapeHtml(lab)}</span></td>
-          <td class="nowrap">${money(i.fin.coutFacture != null ? i.fin.coutFacture : (i.fin.coutEstime != null ? i.fin.coutEstime : null))}</td>
+          <td class="nowrap">${coutEstimeOf(g, fin) == null && fin.coutFacture != null ? '—' : money(coutEstimeOf(g, fin))}</td>
+          <td class="nowrap">${fin.coutFacture == null ? '<span style="color:var(--fp-muted)" title="Aucune facture enregistrée">—</span>' : money(fin.coutFacture)}</td>
           <td class="nowrap">${dueTxt}</td>
           <td class="next-c">${i.parc.next.tone === 'do' ? '<span class="pin">▶ </span>' : ''}${escapeHtml(i.parc.next.text)}</td>
           <td style="text-align:right"><button type="button" class="btn-open-sm" data-sin-open="${escapeHtml(g.key)}"><i data-lucide="maximize-2" class="w-3 h-3"></i> Ouvrir</button></td>
         </tr>`;
     }).join('');
     return `<div class="sin-tablewrap"><div class="sin-tbl-scroll"><table class="sin-tbl">
-        <thead><tr><th style="width:26px"></th><th>Véhicule</th><th>Date</th><th>Conducteur</th><th>Statut</th><th>Coût facturé</th><th>Reste à charge</th><th>Prochaine action</th><th></th></tr></thead>
+        <thead><tr><th style="width:26px"></th><th>Véhicule</th><th>Date</th><th>Conducteur</th><th>Statut</th><th>Coût estimé</th><th>Coût facturé</th><th>Reste à charge</th><th>Prochaine action</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table></div></div>`;
   }
   // Reflète le mode actif sur le sélecteur de vue (injecté dans la barre de filtres).
@@ -2058,7 +2068,7 @@
     { const all = allGroups();
       const nac = $('sin-n-action'); if (nac) nac.textContent = all.filter(actionRequiseOf).length;
       const na = $('sin-n-attente'); if (na) na.textContent = all.filter(rembEnAttente).length;
-      const nr = $('sin-n-regles'); if (nr) nr.textContent = all.filter(g => REGLES.includes(rembOf(g))).length;
+      const nr = $('sin-n-regles'); if (nr) nr.textContent = all.filter(rembRegle).length;
       const nc = $('sin-n-clotures'); if (nc) nc.textContent = all.filter(clotOf).length;
       document.querySelectorAll('#sin-filters .sin-chip').forEach(ch => ch.classList.toggle('active', ch.dataset.remb === state.remb));
     }
@@ -2307,7 +2317,15 @@
     if (sel) {
       const s = FP.settings.get(); s.sinistreStatut = s.sinistreStatut || {};
       if (sel.value) s.sinistreStatut[sel.dataset.id] = sel.value; else delete s.sinistreStatut[sel.dataset.id];
-      FP.settings.save(s); renderTimeline();
+      FP.settings.save(s); refreshAll();
+      // Les montants enregistrés contredisent le statut choisi : on affiche l'état réel et on dit pourquoi.
+      const g = allGroups().find(x => x.key === sel.dataset.id), fin = g && FP.sinistreFin(g.key, g.lines);
+      if (fin && fin.suivi !== sel.value) {
+        FP.toast('Statut affiché : « ' + FP.SINISTRE_SUIVI[fin.suivi] + ' ». ' + (fin.resteARecevoir > 0
+          ? 'Il reste ' + FP.euroPrecis(fin.resteARecevoir) + ' à recevoir : enregistre le versement reçu dans « Suivi financier ».'
+          : 'D’après les montants du dossier, il ne reste rien à recevoir.'));
+        return;
+      }
       // Retour visible (règle anti-écriture-silencieuse) : l'utilisateur voit que le statut est bien pris en compte.
       if (FP.toast) { const lbl = (STAT_LABELS[sel.value] || 'Statut').replace(/^[^\wÀ-ÿ]+\s*/, ''); FP.toast('✓ Statut enregistré : ' + lbl); }
       return;
@@ -4900,7 +4918,7 @@
     return visibleGroups().map(g => {
       const rep = g.rep || {};
       const dv = doss[g.key] || {};
-      const fin = FP.sinistreFin ? FP.sinistreFin(g.key, sinistres) : {};
+      const fin = FP.sinistreFin(g.key, g.lines);
       // Date du SINISTRE = date de l'ÉVÉNEMENT (ligne la plus ANCIENNE du groupe), pas la date de la
       // facture/du devis (souvent postérieure). Garage = la ligne qui porte un fournisseur.
       const linesAsc = (g.lines || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
@@ -4924,9 +4942,11 @@
         police: dv.police || '',
         resp: dv.resp || '',
         respLabel: dv.resp ? (RESP_EXPORT_LBL[dv.resp] || dv.resp) : '',
+        suivi: FP.SINISTRE_SUIVI[fin.suivi] || '',
+        resteARecevoir: fin.resteARecevoir,
         etat: etat || (dv.dateCloture ? 'Clôturé' : (dv.dateReponse ? 'En cours' : 'En attente')),
         cloture: !!dv.dateCloture,
-        evalue: (fin.coutEstime != null ? fin.coutEstime : null),
+        evalue: coutEstimeOf(g, fin),
         facture: (fin.coutFacture != null ? fin.coutFacture : null),
         pec: pec,
         franchise: (fin.franchiseAppliquee != null ? fin.franchiseAppliquee : null),
@@ -4954,6 +4974,8 @@
       { key: 'franchise',     label: 'Franchise appliquée (€)', format: FP.csv.numFormat },
       { key: 'regle',         label: 'Montant réglé (€)',       format: FP.csv.numFormat },
       { key: 'destinataire',  label: 'Destinataire du règlement' },
+      { key: 'suivi',         label: 'Suivi du remboursement' },
+      { key: 'resteARecevoir', label: 'Reste à recevoir (€)',   format: FP.csv.numFormat },
       { key: 'resteCharge',   label: 'Reste à charge (€)',      format: FP.csv.numFormat },
       { key: 'description',   label: 'Description' },
     ],
@@ -4984,6 +5006,8 @@
         { id: 'franchise',     label: 'Franchise',       def: false, align: 'right', get: r => r.franchise != null ? eur(r.franchise) : '—', sum: r => r.franchise, fmt: eur },
         { id: 'regle',         label: 'Montant réglé',   def: false, align: 'right', get: r => r.regle != null ? eur(r.regle) : '—', sum: r => r.regle, fmt: eur },
         { id: 'destinataire',  label: 'Destinataire',    def: false, get: r => r.destinataire || '—' },
+        { id: 'suivi',         label: 'Suivi remb.',     def: false, get: r => r.suivi || '—' },
+        { id: 'resteARecevoir', label: 'Reste à recevoir', def: false, align: 'right', get: r => r.resteARecevoir != null ? eur(r.resteARecevoir) : '—', sum: r => r.resteARecevoir, fmt: eur },
         { id: 'resteCharge',   label: 'Reste à charge',  def: true,  align: 'right', get: r => r.resteCharge != null ? eur(r.resteCharge) : '—', sum: r => r.resteCharge, fmt: eur },
         { id: 'description',   label: 'Description',      def: false, get: r => r.description || '—' },
       ],
@@ -5155,7 +5179,7 @@
       if (!cond) { const v = FP.vehByImmat ? FP.vehByImmat(immat) : null; cond = (v && v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : ''; }
       let statut;
       if (d.dateCloture) { const dc = String(d.dateCloture).slice(0, 10); statut = 'Clôturé' + (dc ? (' le ' + FP.dateNum(dc)) : ''); }
-      else { const code = (st.sinistreStatut || {})[g.key] || ''; statut = ({ '': 'En cours', 'attente': 'Remb. en attente', 'pec': 'Pris en charge', 'rembourse': 'Remboursé', 'refuse': 'Refusé' })[code] || 'En cours'; }
+      else { const code = rembOf(g); statut = ({ '': 'En cours', 'attente': 'Remb. en attente' })[code] || FP.SINISTRE_SUIVI[code] || 'En cours'; }
       return {
         key: g.key, immat, date: String(rep.date || '').slice(0, 10), desc: (rep.description || '').trim(),
         garage: (rep.fournisseur || '').trim(), conducteur: cond, ref: (d.numeroDossier || '').trim(), statut,
