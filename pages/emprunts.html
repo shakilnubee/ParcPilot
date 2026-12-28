@@ -1008,7 +1008,8 @@
   // Transforme une réservation en emprunt réel (le véhicule est pris maintenant)
   const startEmpruntFromResa = (id) => uneSeuleFois(async () => {
     const occ = await relireOccupations(), r = occ.reservations.find(x => x.id === id);
-    if (!r) { FP.notifyError('Cette réservation a déjà été démarrée ou supprimée sur un autre poste : aucun emprunt n\'a été créé.'); FP.refreshSettings(); return; }
+    const plusLa = () => { FP.notifyError('Cette réservation a déjà été démarrée ou supprimée sur un autre poste : aucun emprunt n\'a été créé.'); FP.refreshSettings(); };
+    if (!r) return plusLa();
     const now = new Date();
     const obj = {
       id: FP.nouvelId('E'),
@@ -1018,7 +1019,10 @@
     };
     // De maintenant à la fin prévue, sans compter cette réservation elle-même.
     const conflits = conflitsAutres(obj, { debut: obj.dateEmprunt, heureDebut: obj.heureEmprunt, fin: r.fin || r.debut, heureFin: r.heureFin }, { ...occ, sauf: id });
+    const question = conflits.length || FP.dupe.find('emprunts', obj, cache);
     if (!(await confirmerEmprunt(obj, conflits, occ, 'Démarrer'))) return;
+    // Question restée ouverte : un collègue a pu démarrer cette réservation pendant ce temps.
+    if (question && occ.enBase && !(await relireOccupations()).reservations.some(x => x.id === id)) return plusLa();
     cache.unshift(obj);
     FP.persist.insert('emprunts', obj); lsSet();
     saveResas(getResas().filter(x => x.id !== id));

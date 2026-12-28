@@ -80,6 +80,11 @@ test('démarrer une réservation déjà démarrée sur un autre poste : dit, et 
   await page.click('[data-start="R1"]'); await expect(page.getByText(/déjà été démarrée ou supprimée/).first()).toBeVisible(); await page.waitForTimeout(300); expect(emprunts(base)).toEqual([]);
   await expect(page.locator('[data-start="R1"]')).toHaveCount(0);
 });
+test('démarrer : la réservation est démarrée ailleurs pendant que la question est ouverte : aucun second emprunt', async ({ page, context }) => {
+  const base = await installer(context, { emprunts: [E()], resas: [R()] }); await ouvrir(page); await page.click('[data-start="R1"]'); await expect(question(page)).toBeVisible();
+  base.ailleurs(S, (d) => { d.reservations = []; }); await bouton(page, 'Démarrer quand même');
+  await expect(page.getByText(/déjà été démarrée ou supprimée/).first()).toBeVisible(); await page.waitForTimeout(300); expect(emprunts(base)).toEqual(['Beta TEST']);
+});
 test('téléphone 390 px : la question tient à l\'écran, le nom est échappé', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await installer(context, { emprunts: [E()], resas: [R({ personne: 'Alpha-Maximilien DE LA TESTERIE-LONGUEVILLE <b>x</b>' })] }); await ouvrir(page);
   await saisir(page); await envoyer(page); await expect(question(page)).toContainText('<b>x</b>'); if (process.env.CAPTURE) { await page.waitForTimeout(300); await page.screenshot({ path: process.env.CAPTURE }); }
