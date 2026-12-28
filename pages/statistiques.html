@@ -640,12 +640,12 @@
     // ⚠️ ATTRIBUTION HISTORIQUE (audit V2027 — P1) : chaque accident revient au conducteur qui avait le
     //   véhicule À LA DATE de l'accident (FP.conducteurHistoriqueVeh), PAS au chauffeur ACTUEL (un accident
     //   d'il y a 6 mois était à tort imputé au nouveau conducteur — même source que la page Sinistres).
-    //   Repli sur le chauffeur courant uniquement quand l'historique d'affectation ne tranche pas.
+    //   Repli sur le chauffeur courant uniquement quand l'historique d'affectation ne tranche pas (jamais s'il a un « début à confirmer »).
     const condCount = {};
     (accidents || []).forEach(({ immat, date }) => {
-      let ch = '';
-      try { const h = (FP.conducteurHistoriqueVeh && date) ? FP.conducteurHistoriqueVeh(immat, date) : null; if (h && h.statut === 'certain' && h.nom) ch = h.nom.trim(); } catch (e) {}
-      if (!ch) ch = immatChauffeur[immat] || '';
+      let ch = '', h = null;
+      try { h = (FP.conducteurHistoriqueVeh && date) ? FP.conducteurHistoriqueVeh(immat, date) : null; if (h && h.statut === 'certain' && h.nom) ch = h.nom.trim(); } catch (e) {}
+      if (!ch && !(h && h.aConfirmer)) ch = immatChauffeur[immat] || '';
       if (!ch || ch === '—' || FP.NON_CHAUFFEURS.includes(ch)) ch = '(non attribué)';
       condCount[ch] = (condCount[ch] || 0) + 1;
     });

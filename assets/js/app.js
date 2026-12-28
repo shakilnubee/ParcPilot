@@ -4632,6 +4632,8 @@ FP.conflitsVehicule = function (immat, creneau, sources) {
   });
   return out.sort((a, b) => a.debut - b.debut);
 };
+// Le nouveau créneau tient-il tout entier dans l'ancien ? (réservation corrigée sans prendre plus de temps). Sans heure = journée entière.
+FP.creneauContenu = (n, a) => { const b = (r) => [String(r.debut || '').slice(0, 10) + (r.heureDebut || '00:00'), String(r.fin || r.debut || '').slice(0, 10) + (r.heureFin || '24:00')], [nd, nf] = b(n), [ad, af] = b(a); return nd >= ad && nf <= af; };
 // Le même conflit en clair : par qui, et de quand à quand. Texte brut (à échapper s'il part dans du HTML).
 FP.conflitTexte = function (c) {
   const n = (x) => String(x).padStart(2, '0'), jj = (d) => n(d.getDate()) + '/' + n(d.getMonth() + 1) + '/' + d.getFullYear();
@@ -7698,6 +7700,19 @@ FP.trouvailleResolue = function (genre, a) { const st = FP.controleStatut(FP.tro
 // Libellé lisible d'une catégorie de conso (carte carburant / péage).
 FP.consoCatLabel = (cat) => ({ carburant: 'plein carburant', peage: 'péage', boutique: 'achat boutique', lavage: 'lavage', parking: 'parking', adblue: 'AdBlue' })[String(cat || '').toLowerCase()] || 'achat';
 
+// ⚠️ SOURCE UNIQUE — ce conducteur avait-il le véhicule à cette date, d'après sa période d'affectation ? 'oui' | 'non' | 'peut-etre'.
+// Période « début à confirmer » (debutAConfirmer, sans date) : on sait qu'il a le véhicule, pas depuis quand → 'peut-etre', JAMAIS 'oui'.
+// On n'attribue rien (amende, sinistre, conso, état des lieux) sur un 'peut-etre', et on n'accuse personne non plus.
+// Ancienne période sans début et SANS ce marqueur = « depuis l'origine », comme toujours.
+FP.periodeCouvre = (p, date) => {
+  const d = String(date || '').slice(0, 10); if (!p || !d) return 'non';
+  if (p.fin && d > String(p.fin).slice(0, 10)) return 'non';
+  if (!p.debut) return p.debutAConfirmer ? 'peut-etre' : 'oui';
+  return String(p.debut).slice(0, 10) <= d ? 'oui' : 'non';
+};
+// Clé de tri « la plus récente » d'une période : son début ; « à confirmer » → sa fin, ou tout en haut si elle est en cours.
+FP.periodeRang = (p) => String(p.debut || (p.debutAConfirmer ? (p.fin || '9999') : ''));
+
 // ⚠️ SOURCE UNIQUE — principe « carte/badge = MAISON VÉHICULE » : la conso d'un véhicule appartient à
 // celui qui le CONDUISAIT ce jour-là (historique d'affectation FP.affectations), PAS à l'ancien porteur
 // du badge resté sur sa fiche conducteur. Renvoie la CLÉ du conducteur affecté au véhicule d'une PLAQUE
@@ -7710,9 +7725,7 @@ FP.condDuVehALaDate = (plaque, dtx) => {
   try {
     const veh = FP.vehByImmat ? FP.vehByImmat(plaque) : null;
     if (!veh || veh.id == null) return null;
-    const d = String(dtx).slice(0, 10);
-    const hit = FP.affectations.forVeh(veh.id).find(p =>
-      (!p.debut || String(p.debut).slice(0, 10) <= d) && (!p.fin || d <= String(p.fin).slice(0, 10)));
+    const hit = FP.affectations.forVeh(veh.id).find(p => FP.periodeCouvre(p, dtx) === 'oui');
     return (hit && hit.conducteur && FP.condGroupKey) ? FP.condGroupKey(hit.conducteur) : null;
   } catch (e) { return null; }
 };
@@ -7728,7 +7741,6 @@ FP.vehDuConducteurALaDate = (condKey, dtx) => {
   const res = { statut: 'inconnu', veh: null, plaque: '' };
   try {
     if (!condKey || !dtx || !FP.affectations || !FP.affectations.all) return res;
-    const d = String(dtx).slice(0, 10);
     const map = FP.affectations.all();
     const vehIds = new Set();
     Object.keys(map).forEach((vehId) => {
@@ -7736,7 +7748,7 @@ FP.vehDuConducteurALaDate = (condKey, dtx) => {
         if (!p || !p.conducteur) return;
         const k = FP.condGroupKey ? FP.condGroupKey(p.conducteur) : String(p.conducteur || '').trim();
         if (k !== condKey) return;
-        if ((!p.debut || String(p.debut).slice(0, 10) <= d) && (!p.fin || d <= String(p.fin).slice(0, 10))) vehIds.add(String(vehId));
+        if (FP.periodeCouvre(p, dtx) === 'oui') vehIds.add(String(vehId));
       });
     });
     const ids = Array.from(vehIds);
@@ -7758,7 +7770,8 @@ FP.vehDuConducteurALaDate = (condKey, dtx) => {
 //   • 'ambigu'  : plusieurs conducteurs distincts couvrent la date (chevauchement / changement le jour même)
 //                 → NE PAS choisir, demander une vérification manuelle.
 //   • 'inconnu' : aucune période ne couvre la date (historique absent/incomplet, ou plaque/date inconnue)
-//                 → « conducteur à vérifier », ne rien deviner.
+//                 → « conducteur à vérifier », ne rien deviner. `aConfirmer: true` en plus si un conducteur « début à confirmer »
+//                 l'avait peut-être déjà : l'écran ne doit alors pas se rabattre sur le conducteur actuel.
 // Un véhicule inchangé depuis l'infraction renvoie naturellement 'certain' sur le conducteur courant
 // (sa période ouverte couvre la date) — ce n'est donc jamais « le conducteur actuel par défaut », mais
 // bien celui qui conduisait ce jour-là.
@@ -7768,10 +7781,9 @@ FP.conducteurHistoriqueVeh = (immat, date) => {
     if (!immat || !date || !FP.affectations || !FP.affectations.forVeh) return res;
     const veh = FP.vehByImmat ? FP.vehByImmat(immat) : null;
     if (!veh || veh.id == null) return res;
-    const d = String(date).slice(0, 10);
-    const periods = (FP.affectations.forVeh(veh.id) || []).filter(p => p && p.conducteur &&
-      (!p.debut || String(p.debut).slice(0, 10) <= d) && (!p.fin || d <= String(p.fin).slice(0, 10)));
-    if (!periods.length) return res;
+    const toutes = (FP.affectations.forVeh(veh.id) || []).filter(p => p && p.conducteur);
+    const periods = toutes.filter(p => FP.periodeCouvre(p, date) === 'oui');
+    if (!periods.length) { if (toutes.some(p => FP.periodeCouvre(p, date) === 'peut-etre')) res.aConfirmer = true; return res; }
     const byKey = {};
     periods.forEach(p => { const k = FP.condGroupKey ? FP.condGroupKey(p.conducteur) : String(p.conducteur || '').trim(); if (k && !byKey[k]) byKey[k] = p; });
     const keys = Object.keys(byKey);
@@ -7824,7 +7836,7 @@ FP.consoApresDepart = (txList) => {
   } catch (e) {}
   const vehByImmat = {};
   try { ((window.FP_DATA && FP_DATA.vehicules) || []).forEach(v => { if (v.immat && FP.normImmat) vehByImmat[FP.normImmat(v.immat)] = v; }); } catch (e) {}
-  const couvre = (ps, dtx) => ps.some(p => (!p.debut || String(p.debut) <= dtx) && (!p.fin || dtx <= String(p.fin)));
+  const couvre = (ps, dtx) => ps.some(p => FP.periodeCouvre(p, dtx) !== 'non');   // « peut-être » compris : on n'accuse pas dans le doute
   (txList || []).forEach(t => {
     if (!t) return;
     if (FP.estFraisConso && FP.estFraisConso(t)) return; // frais fournisseur = pas une conso du collaborateur
@@ -7907,7 +7919,7 @@ FP._condParNumero = (settingKey, lu) => {
       const condDuVeh = (v) => {
         let k = FP.condKeyDuVehicule ? FP.condKeyDuVehicule(v) : null;
         if (!k && FP.affectations && FP.affectations.forVeh && FP.condKeyParNom) {
-          const hist = FP.affectations.forVeh(v.id).slice().sort((x, y) => String(y.debut || '').localeCompare(String(x.debut || '')));
+          const hist = FP.affectations.forVeh(v.id).slice().sort((x, y) => FP.periodeRang(y).localeCompare(FP.periodeRang(x)));
           for (const h of hist) { if (h && h.conducteur) { const kk = FP.condKeyParNom(h.conducteur); if (kk) { k = kk; break; } } }
         }
         return k;
@@ -13097,7 +13109,7 @@ FP.assistant._toolSinistres = function (input) {
       if (!cond && imm) {
         let h = null; try { h = (FP.conducteurHistoriqueVeh && f.date) ? FP.conducteurHistoriqueVeh(imm, f.date) : null; } catch (e) {}
         if (h && h.statut === 'certain' && h.nom) cond = h.nom;
-        else if (FP.vehByImmat) { const v = FP.vehByImmat(imm); cond = (v && v.chauffeur) || ''; }
+        else if (FP.vehByImmat && !(h && h.aConfirmer)) { const v = FP.vehByImmat(imm); cond = (v && v.chauffeur) || ''; }
       }
       return FP.normPrenom && FP.normPrenom(cond) === r.prenom;
     });
@@ -13875,7 +13887,7 @@ FP.automations = {
   _vehActifs() { try { return (FP_DATA.vehicules || []).filter(v => !(FP.horsFlotte && FP.horsFlotte(v)) && !(FP.alertesOff && FP.alertesOff(v))); } catch (e) { return (typeof FP_DATA !== 'undefined' && FP_DATA.vehicules) || []; } },
   // E-mail du conducteur d'un véhicule (pour que l'action e-mail parte sur un déclencheur VÉHICULE —
   // CT, doc-véhicule : avant, l'item n'avait pas d'e-mail → envoi ignoré en silence). Source unique FP.conducteurContact.
-  _emailVeh(v) { try { return (v && v.chauffeur && FP.conducteurContact) ? (FP.conducteurContact(v.chauffeur).email || '') : ''; } catch (e) { return ''; } },
+  _emailVeh(v) { try { return (v && v.chauffeur && FP.conducteurContact) ? (FP.conducteurContact(v.chauffeur, v).email || '') : ''; } catch (e) { return ''; } },
   _grpOk(v, groupe) { if (!groupe || groupe === 'all') return true; return FP.vehGroupes(v).includes(groupe); },
   // Évalue UNE règle → [{ key, label, vehId?, immat?, condKey?, email?, amendeId? }]. key = identifiant stable anti-doublon.
   // ctx.docsMap = { vehId: [documents de la table] } (chargé par run() pour le déclencheur doc-manquant).
@@ -14052,9 +14064,11 @@ FP.normPrenom = (s) => (s || '').toString().trim().split(/\s+/)[0].toLowerCase()
 // de façon cohérente. Priorité au champ `prenom` de la fiche (le plus juste, gère les prénoms composés),
 // sinon le 1er mot du nom. (À NE PAS utiliser là où le nom complet est voulu : fiche, exports, EDL légal.)
 // DEUX CONDUCTEURS AU MÊME PRÉNOM → l'initiale du nom est ajoutée (« Alex D. » / « Alex M. »), seulement dans ce cas.
+// ⚠️ Texte d'ÉCRAN seulement : ne jamais s'en servir pour retrouver une personne (→ le nom enregistré) ni pour la saluer (→ FP.prenomSeul).
 // `cleOuVeh` (facultatif) = clé du conducteur, ou véhicule qu'il conduit : dit QUI est « Alex » quand la donnée n'a que le
 // prénom. Si rien ne permet de le savoir, le prénom reste seul : on n'invente pas une identité.
-FP.prenomAffiche = function (nameOrKey, cleOuVeh) {
+FP.prenomSeul = (nameOrKey) => FP.prenomAffiche(nameOrKey, null, true);   // pour écrire à la personne : « Bonjour Alex, », sans l'initiale
+FP.prenomAffiche = function (nameOrKey, cleOuVeh, sansInitiale) {
   if (!nameOrKey) return '';
   const s = String(nameOrKey).trim();
   if (!s || s === '—') return s;
@@ -14079,7 +14093,7 @@ FP.prenomAffiche = function (nameOrKey, cleOuVeh) {
   //  1) le `nom` de la fiche s'il est présent à la fin du prénom ;
   //  2) à défaut, les mots de PATRONYME en MAJUSCULES à la fin (convention « Prénom NOM »).
   // On PRÉSERVE les prénoms composés normalement capitalisés (« Marie Claire », « Anne-Sophie »).
-  const seul = FP._prenomSansNom(base, nom);
+  const seul = FP._prenomSansNom(base, nom); if (sansInitiale) return seul;
   try { return seul + FP._initialeHomonyme(seul, s, cleOuVeh); } catch (e) { return seul; }
 };
 FP._prenomSansNom = function (base, nom) {
@@ -16958,13 +16972,16 @@ FP.affectations = {
     const since = this._sinceCourante(veh.id);
     const rem = this._remise(veh.id, since);
     const date = rem.date || (since ? null : (veh.dateMiseEnCirculation || null));
-    this.addEntry(veh.id, ch, date, null, rem.km, null, { auto: true });
+    this.addEntry(veh.id, ch, date, null, rem.km, null, { auto: true, debutAConfirmer: !!since });   // après un autre conducteur et sans date : « à confirmer », pas « depuis l'origine »
     return this.courante(veh.id);
   },
   // Remise (état des lieux d'ENTRÉE) servant de point de départ d'une affectation : la 1re prise en main
   // à partir de `since` (début de période), sinon la 1re tout court. Source UNIQUE pour le km + la date de
   // début (lien avec l'état des lieux signé). Renvoie { km, date } (null si aucune remise connue).
-  _remise(vehId, since) {
+  // `per` (facultatif) = la période à compléter : « début à confirmer » et jamais de conducteur avant lui → un état des lieux déjà présent
+  // peut être celui de quelqu'un d'autre (avant l'historique) : on ne le prend pas, l'écran demande la date.
+  _remise(vehId, since, per) {
+    if (per && per.debutAConfirmer && !per.debut && !this._sinceCourante(vehId)) return { km: null, date: null };
     try {
       const insp = (((FP.settings.get().inspections) || {})[vehId] || [])
         .filter(x => x && x.date && x.sens !== 'Sortie' && (!since || String(x.date) >= String(since)))
@@ -17031,10 +17048,11 @@ FP.affectations = {
   // par états des lieux. Renvoie null si l'un des deux km manque ou si l'écart est négatif (aberrant).
   kmParcouru(a) { if (!a) return null; const d = this._km(a.kmDebut), f = this._km(a.kmFin); if (d == null || f == null) return null; const diff = f - d; return diff >= 0 ? diff : null; },
   // Cette période est-elle la 1re (le PREMIER conducteur) du véhicule ? = celle dont la date de début
-  // est la plus ancienne (début vide = origine → considéré le plus ancien).
+  // est la plus ancienne (début vide = origine → considéré le plus ancien). « Début à confirmer » : on ne sait pas, jamais la 1re.
   _estPremierePeriode(veh, a) {
     if (!veh || veh.id == null || !a) return false;
-    const list = this.forVeh(veh.id); if (!list.length) return true;
+    const floue = x => !!(x && x.debutAConfirmer && !x.debut); if (floue(a)) return false;
+    const list = this.forVeh(veh.id).filter(x => !floue(x)); if (!list.length) return true;
     const rank = x => (x && x.debut) ? String(x.debut) : '';   // '' = origine = le plus ancien
     let first = list[0]; list.forEach(x => { if (rank(x) < rank(first)) first = x; });
     return first === a || (!!first && first.conducteur === a.conducteur && (first.debut || null) === (a.debut || null) && (first.fin || null) === (a.fin || null));
@@ -17053,7 +17071,7 @@ FP.affectations = {
       if (veh && veh.id != null) {
         const insp = (((FP.settings.get().inspections) || {})[veh.id] || [])
           .filter(x => x && x.km != null && String(x.km).trim() !== '' && Number.isFinite(+x.km) && x.date);
-        const inP = (d) => (!a.debut || d >= a.debut) && (!a.fin || d <= a.fin);
+        const inP = (d) => FP.periodeCouvre(a, d) === 'oui';
         const entries = insp.filter(x => x.sens !== 'Sortie' && inP(x.date)).sort((p, q) => String(p.date).localeCompare(q.date));
         const exits = insp.filter(x => x.sens === 'Sortie' && inP(x.date)).sort((p, q) => String(p.date).localeCompare(q.date));
         entryKm = entries.length ? +entries[0].km : null;
@@ -17118,6 +17136,11 @@ FP.affectations = {
   // `record` PARTOUT où un conducteur est donné. La période est déjà enregistrée : « Plus tard » ne perd rien, elle reste « à confirmer ».
   // La date est vide (jamais proposée) ; le km connu du véhicule est proposé, en le disant. Renvoie une promesse (true = renseigné).
   _aConfirmer(vehId) { const l = this.forVeh(vehId); for (let i = l.length - 1; i >= 0; i--) if (l[i] && !l[i].fin && l[i].debutAConfirmer && !l[i].debut) return i; return -1; },
+  // Date de départ impossible (le conducteur précédent avait encore le véhicule) → la raison à afficher, sinon ''.
+  _departRefuse(vehId, d) {
+    const dernier = this.forVeh(vehId).filter(x => x.fin && !(FP.estEmplacement && FP.estEmplacement(x.conducteur))).map(x => String(x.fin).slice(0, 10)).sort().pop();
+    return d && dernier && d < dernier ? 'Le conducteur précédent a rendu le véhicule le ' + FP.dateNum(dernier) + ' : la date de départ ne peut pas être avant.' : '';
+  },
   proposerDepart(veh) {
     return new Promise((fini) => {
       const i0 = veh && veh.id != null ? this._aConfirmer(veh.id) : -1;
@@ -17145,10 +17168,9 @@ FP.affectations = {
       q('fp-dep-x').onclick = q('fp-dep-cancel').onclick = () => finir(false);
       ov.addEventListener('mousedown', (e) => { if (e.target === ov) finir(false); });
       q('fp-dep-ok').onclick = () => {
-        const d = q('fp-dep-date').value, k = this._km(q('fp-dep-km').value), avant = this._sinceCourante(veh.id);
+        const d = q('fp-dep-date').value, k = this._km(q('fp-dep-km').value), refus = this._departRefuse(veh.id, d);
         if (q('fp-dep-date').validity.badInput || (d && !FP.dateIsoValide(d))) { dire('Date incomplète : jour, mois et année.'); return; }
-        const dernier = this.forVeh(veh.id).filter(x => x.fin && !(FP.estEmplacement && FP.estEmplacement(x.conducteur))).map(x => String(x.fin).slice(0, 10)).sort().pop();
-        if (d && avant && dernier && d < dernier) { dire('Le conducteur précédent a rendu le véhicule le ' + FP.dateNum(dernier) + ' : la date de départ ne peut pas être avant.'); return; }
+        if (refus) { dire(refus); return; }
         const i = this._aConfirmer(veh.id); if (i < 0) { finir(false); return; }       // relu : la liste a pu changer pendant la saisie
         const champs = { ...(d ? { debut: d } : {}), ...(k != null ? { kmDebut: k } : {}) };
         if (!Object.keys(champs).length) { finir(false); return; }
@@ -17267,13 +17289,13 @@ FP.affectations = {
       let cur = [...list].reverse().find(x => !x.fin) || null;
       if (!cur) {
         // Pas d'affectation ouverte : on en crée une (début rempli plus bas depuis la remise / MEC).
-        cur = { conducteur: ch, debut: null, fin: null }; list.push(cur); s.affectations[v.id] = list; changed++; touches.push(v.id);
+        cur = { conducteur: ch, debut: null, fin: null }; if (this._sinceCourante(v.id)) cur.debutAConfirmer = true; list.push(cur); s.affectations[v.id] = list; changed++; touches.push(v.id);
       }
       // Remise (état des lieux d'entrée) de la période en cours = km + date de prise en main signés.
       // ⚠️ DATE NON HÉRITÉE : on borne la recherche de remise APRÈS la dernière période clôturée (handover)
       //    → jamais l'EDL d'un conducteur précédent/homonyme. Repli MEC uniquement pour le 1er conducteur.
       const since = this._sinceCourante(v.id);
-      const rem = this._remise(v.id, cur.debut || since);
+      const rem = this._remise(v.id, cur.debut || since, cur);
       // On ne REMPLIT QUE le vide (jamais d'écrasement d'une valeur saisie/corrigée). Sources STABLES.
       if (cur.kmDebut == null && rem.km != null) { cur.kmDebut = this._km(rem.km); changed++; touches.push(v.id); }
       if (!cur.debut) { const d = rem.date || ((since || cur.debutAConfirmer) ? null : (v.dateMiseEnCirculation || null)); if (d) { cur.debut = d; delete cur.debutAConfirmer; changed++; touches.push(v.id); } }
@@ -17305,7 +17327,7 @@ FP.affectations = {
       if (!list || !list.length) return;
       if (list.length > 1) { skippedMulti++; return; }              // plusieurs périodes → ambigu, on laisse
       const cur = list[0]; if (cur.fin) return;                     // la seule période doit être EN COURS
-      const rem = this._remise(v.id, null);                        // remise la plus ancienne (prise en main)
+      const rem = this._remise(v.id, null, cur);                        // remise la plus ancienne (prise en main)
       if (rem.km == null && !rem.date) { noEdl++; return; }         // pas d'état des lieux → on ne touche à rien
       let did = false;
       // ⚠️ FILL-ONLY STRICT (correctif « données qui partent et reviennent ») : on NE REMPLIT QUE LE VIDE.
@@ -17350,7 +17372,7 @@ FP.affectations = {
       if (!this._autoOk()) return false;                                     // table pas encore lue
       const s = FP.settings.get(); const al = (s.affectations || {})[vehId];
       if (!Array.isArray(al) || al.length !== 1 || al[0].fin) return false;   // 1 seule période ouverte
-      const rem = this._remise(vehId, null); let did = false;
+      const rem = this._remise(vehId, null, al[0]); let did = false;
       // ⚠️ FILL-ONLY STRICT (même correctif) : on complète UNIQUEMENT un km/une date ABSENTS. On ne
       // réécrit JAMAIS un km ou une date déjà posés → plus d'oscillation « 42 000 / 2026 » ↔ « 0 / 2019 ».
       if (rem.km != null && al[0].kmDebut == null) { al[0].kmDebut = this._km(rem.km); did = true; }
@@ -17646,11 +17668,8 @@ FP.edlHisto = {
   // 'YYYY-MM-DD' dans [debut, fin] ? (debut vide = origine ; fin null = en cours)
   dansPeriode(date, a) {
     if (!date) return false;
-    const deb = (a && a.debut) ? String(a.debut).slice(0, 10) : '';
-    const fin = (a && a.fin) ? String(a.fin).slice(0, 10) : '';
-    if (deb && date < deb) return false;
-    if (fin && date > fin) return false;
-    return true;
+    const c = FP.periodeCouvre(a || {}, date);
+    return c === 'oui' || (c === 'peut-etre' && !!a.fin && date === String(a.fin).slice(0, 10));   // « à confirmer » : seul son jour de fin est sûr
   },
   // ⚠️ RÈGLE DE BORNE PARTAGÉE (source unique) : la FIN d'une période = le DÉBUT de la suivante (ex. Samira
   // finit le 23/10, Enguerrand commence le 23/10). Un EDL daté sur cette borne appartient aux DEUX périodes
@@ -19417,7 +19436,7 @@ FP.buildAlertes = (data) => {
       const cur = FP.affectations.courante ? FP.affectations.courante(v.id) : null;
       if (!cur || !cur.conducteur || String(cur.conducteur).trim() === '' || cur.conducteur === '—') return;
       const list = Array.isArray(insp[v.id]) ? insp[v.id] : [];
-      const hasEntree = list.some(x => x && x.sens !== 'Sortie' && x.date && (!cur.debut || String(x.date) >= String(cur.debut)));
+      const hasEntree = list.some(x => x && x.sens !== 'Sortie' && x.date && String(x.date) >= String(cur.debut || (cur.debutAConfirmer && FP.affectations._sinceCourante(v.id)) || ''));
       if (!hasEntree) manque.push({ v, cur });
     });
     if (manque.length) {
@@ -20475,7 +20494,7 @@ FP.ulysApi = (function () {
     // connu dans l'historique d'affectation (FP.affectations) — la conso lui revient.
     if (!condKey && veh && FP.affectations && FP.affectations.forVeh) {
       try {
-        const hist = FP.affectations.forVeh(veh.id).slice().sort((a, b) => String(b.debut || '').localeCompare(String(a.debut || '')));
+        const hist = FP.affectations.forVeh(veh.id).slice().sort((a, b) => FP.periodeRang(b).localeCompare(FP.periodeRang(a)));
         for (const h of hist) { if (h && h.conducteur) { const k = FP.condKeyParNom(h.conducteur); if (k) { condKey = k; via = 'historique'; break; } } }
       } catch (e) {}
     }
@@ -28883,16 +28902,22 @@ FP.injectDataIO = function (cfg) {
 FP.undoToast = (message, onUndo, opts) =>
   FP.toast(message, Object.assign({ actionLabel: '↶ Annuler', onAction: onUndo, duration: 7000 }, opts || {}));
 
-// Coordonnées d'un conducteur (par nom/prénom) → { tel, email } depuis la table conducteurs.
-FP.conducteurContact = (name) => {
+// Coordonnées d'un conducteur (par son nom ENREGISTRÉ, jamais le texte affiché) → { tel, email } depuis la table conducteurs.
+// `veh` (facultatif) = le véhicule qu'il conduit : dit QUI est « Alex » quand plusieurs conducteurs ont ce prénom. Sinon → {} : on
+// n'écrit pas à la première fiche venue.
+FP.conducteurContact = (name, veh) => {
   try {
     if (!name) return {};
     const list = (window.FP_DATA && Array.isArray(FP_DATA.conducteurs)) ? FP_DATA.conducteurs : [];
     // Résolution surname-aware : on cible la VRAIE fiche via la clé canonique (distingue deux
     // homonymes de prénom qui ont chacun leur nom de famille — sinon on renvoyait le 1er trouvé).
     let c = null;
-    try { const k = FP.condGroupKey ? FP.condGroupKey(name) : null; if (k) c = list.find(x => x.key === k) || null; } catch (e) {}
-    if (!c) { const norm = (x) => FP.normPrenom ? FP.normPrenom(x) : String(x || '').toLowerCase().trim(); const n = norm(name); if (n) c = list.find(c => [c.name, c.prenom, c.key, c.nom].filter(Boolean).map(norm).includes(n)) || null; }
+    try { if (veh) c = FP.condFicheDeVehicule(veh); } catch (e) {}
+    try { const k = c ? null : FP.condKeyParNom(name); if (k) c = list.find(x => x.key === k) || null; } catch (e) {}
+    if (!c) {
+      const n = FP.normPrenom(name), memes = n ? list.filter(c => [c.name, c.prenom, c.key, c.nom].filter(Boolean).map(FP.normPrenom).includes(n)) : [], actifs = memes.filter(c => !c.masque), L = actifs.length ? actifs : memes;
+      if (L.length === 1) c = L[0];
+    }
     return c ? { tel: c.tel || '', email: c.email || '' } : {};
   } catch (e) { return {}; }
 };
@@ -29578,7 +29603,7 @@ FP.releveKmInbox = (function () {
     const line = (lbl, val) => val ? `<div class="text-sm"><span class="text-slate-500">${lbl} :</span> <b>${esc(val)}</b></div>` : '';
     // Prévenir le conducteur (accusé de réception) : 3 canaux (SMS + WhatsApp + Email) via le helper commun.
     let msgBtn = '';
-    const _c = chauf && FP.conducteurContact ? (FP.conducteurContact(chauf) || {}) : {};
+    const _c = chauf && FP.conducteurContact ? (FP.conducteurContact(chauf, v) || {}) : {};
     const prenom = chauf ? chauf.split(/\s+/)[0] : '';
     if (_c.tel || _c.email) {
       const txt = `Bonjour ${prenom},\n👍 Ton relevé de kilométrage pour ${d.plaque ? ('le véhicule ' + d.plaque) : 'ton véhicule'} est bien reçu. Merci !`;
@@ -30889,8 +30914,8 @@ FP.suivi = {
     { k: 'badge', emo: '🅿️', label: 'Badge télépéage', auto: (v) => !!FP.suivi._num(v, 'vehBadge') },
     { k: 'cg', emo: '🪪', label: 'Carte grise', auto: (v, c) => FP.suivi._hasCg(v, c) },
     { k: 'cond', emo: '👤', label: 'Conducteur', auto: (v) => !!(v.chauffeur && String(v.chauffeur).trim() && String(v.chauffeur).trim() !== '—') },
-    { k: 'tel', emo: '📞', label: 'Tél. conducteur', auto: (v) => { try { return !!(FP.conducteurContact && String(FP.conducteurContact(v.chauffeur).tel || '').trim()); } catch (e) { return false; } } },
-    { k: 'email', emo: '📧', label: 'Email conducteur', auto: (v) => { try { return !!(FP.conducteurContact && String(FP.conducteurContact(v.chauffeur).email || '').trim()); } catch (e) { return false; } } },
+    { k: 'tel', emo: '📞', label: 'Tél. conducteur', auto: (v) => { try { return !!(FP.conducteurContact && String(FP.conducteurContact(v.chauffeur, v).tel || '').trim()); } catch (e) { return false; } } },
+    { k: 'email', emo: '📧', label: 'Email conducteur', auto: (v) => { try { return !!(FP.conducteurContact && String(FP.conducteurContact(v.chauffeur, v).email || '').trim()); } catch (e) { return false; } } },
     { k: 'assur', emo: '🛡️', label: 'Assurance', auto: (v, c) => FP.suivi._hasAssur(v, c) },
     { k: 'leasing', emo: '📄', label: 'Contrat leasing', auto: (v) => FP.suivi._leasing(v) },
     { k: 'edlr', emo: '🔙', label: 'EDL restitution', auto: (v, c) => FP.suivi._edlRestit(v, c) }
@@ -31162,7 +31187,7 @@ FP.relances = {
   _fdate(d) { try { return FP.date ? FP.date(d) : d; } catch (e) { return d; } },
   _win() { try { const c = FP.notifCfg ? FP.notifCfg() : {}; return Math.max(1, c.relanceEntretienJours || 7); } catch (e) { return 7; } },
   _urg(j) { if (j == null) return 'ok'; if (j < 0) return 'retard'; if (j <= this._win()) return 'proche'; return 'ok'; },
-  _contact(name) { try { return FP.conducteurContact ? FP.conducteurContact(name) : {}; } catch (e) { return {}; } },
+  _contact(name, veh) { try { return FP.conducteurContact ? FP.conducteurContact(name, veh) : {}; } catch (e) { return {}; } },
   // Portail + lien km du véhicule (async, via FP.qr, comme le bouton « Prévenir » de la fiche).
   async _liens(v) { const out = { portail: '', kmLink: '' }; try { const qd = await FP.qr.dataFor(v); if (qd && qd.url) { out.portail = qd.url; const tok = decodeURIComponent((qd.url.split('h=')[1] || '')); if (tok) out.kmLink = 'https://parc-pilot.fr/km.html?q=' + encodeURIComponent(tok); } } catch (e) {} return out; },
 
@@ -31198,7 +31223,7 @@ FP.relances = {
   },
   _vehItem(v, type, date, j) {
     const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-    return { type, veh: v, immat: v.immat || '', conducteur: chauffeur, contact: this._contact(chauffeur), dueDate: date, joursRestants: j, urgence: this._urg(j) };
+    return { type, veh: v, immat: v.immat || '', conducteur: chauffeur, contact: this._contact(chauffeur, v), dueDate: date, joursRestants: j, urgence: this._urg(j) };
   },
 
   // --- RENDEZ-VOUS GARAGE saisis à la main (settings.vehRdvGarage) — regroupés avec CT / révision ---
