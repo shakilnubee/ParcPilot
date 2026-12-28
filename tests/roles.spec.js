@@ -46,8 +46,16 @@ test('Véhicules : le gestionnaire ne crée ni ne renomme un groupe, mais peut e
   await page.check('#grp-hidden', { force: true }); await page.click('#grp-save'); await expect.poll(() => base.reglages('SOC-A').groupesHidden).toEqual(['direction']); expect(base.reglages('SOC-A').groupes).toEqual(REGLAGES().groupes); expect(refus(base)).toEqual([]);
 });
 
+test('« À vérifier (mails) » : le gestionnaire a l\'onglet, sa pastille et la carte du tableau de bord, sans la récupération réservée au CEO', async ({ page, context }) => {
+  const mail = { id: 'm1', message_id: 'g1', societe: 'SOC-A', statut: 'a_verifier', domaine: 'facture', objet: 'Facture de révision', expediteur: 'garage@exemple.test', recu_le: '2026-12-20T09:00:00Z', cree_le: '2026-12-20T09:00:00Z', pieces: [] };
+  await ouvrir(page, context, 'gestionnaire', '/pages/notifications.html?tab=averifier', { gmail_a_verifier: [mail, { ...mail, id: 'm2', societe: 'SOC-B', objet: 'Mail de SOC-B' }] });
+  await expect(page.locator('#tab-averifier')).toBeVisible(); await expect(page.locator('#tab-averifier')).toContainText('1'); await expect(page.locator('#suivi-averifier')).toContainText('Facture de révision'); await expect(page.locator('#suivi-averifier')).not.toContainText('SOC-B');
+  await expect(page.locator('#gav-backfill')).toHaveCount(0); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await page.goto('/dashboard.html'); await page.waitForFunction(() => window.FP && !window.__fpChargement); await expect(page.locator('#dash-mails-card')).toBeVisible(); await expect(page.locator('#dash-mails-list')).toContainText('Facture de révision');
+});
+
 test('Gmail, assureurs : rien de réservé à l\'admin n\'est proposé au gestionnaire', async ({ page, context }) => {
-  await ouvrir(page, context, 'gestionnaire', '/pages/factures.html'); await expect(page.locator('#btn-gmail-box')).toBeHidden();
+  await ouvrir(page, context, 'gestionnaire', '/pages/factures.html'); await expect(page.locator('#btn-gmail-box')).toBeHidden(); await expect(page.locator('#btn-import-lot')).toBeVisible();
   await page.goto('/pages/contrats.html'); await page.waitForFunction(() => window.FP && !window.__fpChargement); await page.waitForTimeout(600); await expect(page.locator('[data-assur-cta]')).toHaveCount(0);
 });
 
@@ -61,4 +69,16 @@ test('Connexion Gmail : un lien reçu, non demandé depuis Parc Pilot, ne branch
   await ouvrir(page, context, 'admin', '/pages/aide.html'); let appels = 0; await page.route('**/functions/v1/gmail-oauth', (r) => { appels++; return r.fulfill({ json: { ok: true, email: 'boite@exemple.test' } }); });
   await page.goto('/gmail-callback.html?code=x&state=SOC-A::a'); await expect(page.locator('#err')).toBeVisible(); expect(appels).toBe(0);
   await page.evaluate(() => sessionStorage.setItem('fp_gmail_state', 'SOC-A::a')); await page.goto('/gmail-callback.html?code=x&state=SOC-A::a'); await expect(page.locator('#ok')).toBeVisible(); expect(appels).toBe(1);
+});
+
+test('Notifications : un compte passé dans une autre société pendant que sa page est ouverte est réinscrit dans la nouvelle, sans changer d\'onglet', async ({ page, context }) => {
+  await context.addInitScript(() => {
+    const sub = { endpoint: 'https://push.test/1', toJSON: () => ({ endpoint: 'https://push.test/1', keys: { p256dh: 'k', auth: 'a' } }), unsubscribe: async () => true }, reg = { pushManager: { getSubscription: async () => sub, subscribe: async () => sub } };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register: async () => reg, ready: Promise.resolve(reg), getRegistration: async () => reg, addEventListener() {} } });
+    window.PushManager = window.PushManager || function () {}; const N = function () {}; N.permission = 'granted'; N.requestPermission = async () => 'granted'; window.Notification = N;
+  });
+  const base = await ouvrir(page, context, 'gestionnaire', '/pages/aide.html', { app_settings: ['SOC-A', 'SOC-B'].map((id) => ({ id, data: { societe: { nom: id } } })), push_subscriptions: [{ id: 'd1', societe: 'SOC-A', user_id: 'uid-test', endpoint: 'https://push.test/1' }] });
+  await page.evaluate(() => localStorage.setItem('fp_push_uid', window.__fpUid)); await page.reload(); await page.waitForFunction(() => /SOC-A/.test(sessionStorage.getItem('fp_push_vu') || ''), null, { timeout: 15000 });
+  base.comptes['uid-test'].societe = 'SOC-B'; base.tables.push_subscriptions = [];                      // ce que fait le serveur quand le compte change de société
+  await page.reload(); await expect.poll(() => base.table('push_subscriptions').map((x) => x.societe), { timeout: 20000 }).toEqual(['SOC-B']);
 });

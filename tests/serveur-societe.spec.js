@@ -21,7 +21,7 @@ async function charger(info, nom) {
   const D = path.resolve('supabase/functions', nom), s = readFileSync(path.join(D, 'index.ts'), 'utf8').replace(/from "([^"]+)"/g, (m, x) => 'from ' + JSON.stringify(pathToFileURL(/^\./.test(x) ? path.resolve(D, x) : faux).href));
   writeFileSync(copie, s); let f; globalThis.Deno = { env: { get: (k) => ENV[k] }, serve: (x) => { f = x; } }; await import(pathToFileURL(copie).href); return (VUS[nom] = f);
 }
-const ENV = { SUPABASE_URL: 'https://base.test', SUPABASE_SERVICE_ROLE_KEY: 'x', SUPABASE_ANON_KEY: 'x', VAPID_PUBLIC_KEY: 'p', VAPID_PRIVATE_KEY: 'q', RESEND_API_KEY: 'r', KM_RELANCE_SECRET: 's', ANTHROPIC_API_KEY: 'a', ULYS_BEARER: 'b', ULYS_INITIATOR: 'i' };
+const ENV = { SUPABASE_URL: 'https://base.test', SUPABASE_SERVICE_ROLE_KEY: 'x', SUPABASE_ANON_KEY: 'x', VAPID_PUBLIC_KEY: 'p', VAPID_PRIVATE_KEY: 'q', RESEND_API_KEY: 'r', KM_RELANCE_SECRET: 's', ANTHROPIC_API_KEY: 'a', GMAIL_OAUTH_CLIENT_ID: 'i', GMAIL_OAUTH_CLIENT_SECRET: 's', ULYS_BEARER: 'b', ULYS_INITIATOR: 'i' };
 const V = (id, societe, o = {}) => ({ id, immat: 'ZZ-10' + id.slice(-1) + '-ZZ', societe, km: 1000, statut: 'actif', chauffeur: '', ...o });
 const reglages = (id) => ({ id, data: { societe: { nom: 'Nom ' + id }, profil: { mailExpediteur: 'contact@' + id.toLowerCase() + '.test' } } });
 function depart(lignes = {}) {
@@ -83,6 +83,7 @@ test('comptes : changer de société retire l\'ancienne ; on ne perd pas ses pro
   poser('ceo', ['SOC-A', 'SOC-B'], ['SOC-A', 'SOC-B']); expect((await envoyer(f, { action: 'updateRole', id: 'g', acces: 'gestionnaire', societe: 'SOC-B' }, h)).ok).toBe(true); expect(etat()).toEqual(['gestionnaire', 'SOC-B', ['SOC-A', 'SOC-B'], ['SOC-A', 'SOC-B']]);   // toujours rattaché aux deux
   poser('ceo', ['SOC-A', 'SOC-B']); expect((await envoyer(f, { action: 'updateRole', id: 'g', acces: 'admin', societe: 'SOC-A' }, h)).s).toBe(400); expect(etat()[0]).toBe('gestionnaire');
   poser('ceo', ['SOC-A', 'SOC-B'], ['SOC-A', 'SOC-B']); expect((await envoyer(f, { action: 'set_societes', id: 'g', societes: ['SOC-B'] }, h)).ok).toBe(true); expect(etat()).toEqual(['gestionnaire', 'SOC-B', ['SOC-B'], ['SOC-B']]);
+  poser('ceo', ['SOC-A', 'SOC-B'], ['SOC-A']); SRV.dejaCree = true; const inv = await envoyer(f, { action: 'invite', email: 'g@exemple.test', acces: 'gestionnaire', societe: 'SOC-C' }, h); expect([inv.s, inv.error]).toEqual([400, expect.stringContaining('SOC-A, SOC-B')]); expect(etat()).toEqual(['gestionnaire', 'SOC-A', ['SOC-A', 'SOC-B'], ['SOC-A']]);
   for (const moi of ['ceo', 'a']) { poser(moi); SRV.dejaCree = true; expect((await envoyer(f, { action: 'invite', email: moi + '@exemple.test', acces: 'gestionnaire', societe: 'SOC-A' }, h)).s, moi).toBe(400); expect([profil('ceo').is_admin, profil('a').role]).toEqual([true, 'admin']); }
   for (const moi of ['vide', 'ch']) { poser(moi); for (const action of ['list', 'create', 'resetPassword']) expect((await envoyer(f, { action, id: 'g', email: 'n@exemple.test', password: 'motdepasse', acces: 'gestionnaire' }, h)).s, moi + ' ' + action).toBe(403); expect(ecritures()).toEqual([]); }
 });
@@ -94,6 +95,13 @@ test('e-mails et IA : un compte sans société n\'obtient rien ; un e-mail prép
   for (const societe of ['SOC-B', undefined]) { qui(G); expect((await envoyer(m, { ...mail, societe }, h)).s).toBe(200); expect(SRV.mails[0].from).toBe('Nom SOC-B <envoi@parc-pilot.fr>'); }
   const ia = [['assistant', { question: 'combien ?', mode: 'x' }], ['rapport-ia', { stats: { a: 1 } }], ['scan-doc', { fileBase64: 'AAAA', mediaType: 'image/png' }]];
   for (const [nom, corps] of ia) { const f = await charger(info, nom); qui({ role: 'admin', societe: null, is_admin: false }); const r = await envoyer(f, corps, h); expect([nom, r.s, /rattaché à aucune société/.test(r.error || '')]).toEqual([nom, 403, true]); }
+});
+test('boîte Gmail : le gestionnaire n\'ouvre que les pièces des mails proposés dans SA société ; ni la boîte, ni sa configuration', async ({}, info) => {
+  const f = await charger(info, 'gmail-read'), h = { authorization: 'Bearer j' }, P = (role) => { depart({ profiles: [{ id: 'moi', role, societe: 'SOC-B', is_admin: false }], gmail_connexions: [{ societe: 'SOC-B', refresh_token: 'r', email: 'b@exemple.test' }], gmail_a_verifier: [{ id: 'x', societe: 'SOC-B', message_id: 'vu' }, { id: 'y', societe: 'PXP', message_id: 'autre' }] }); SRV.user = { id: 'moi' };
+    globalThis.fetch = async (u) => ({ ok: true, status: 200, json: async () => (/oauth2/.test(u) ? { access_token: 't' } : { data: 'QUJD' }), text: async () => '' }); }, piece = (m) => ({ action: 'attachment', messageId: m, attachmentId: 'p' });
+  P('gestionnaire'); expect((await envoyer(f, piece('vu'), h))).toMatchObject({ s: 200, dataB64: 'QUJD' }); for (const m of ['autre', 'inconnu']) expect((await envoyer(f, piece(m), h)).s, m).toBe(403); expect((await envoyer(f, { action: 'status' }, h)).s).toBe(200);
+  for (const action of ['list', 'labels', 'test', undefined]) expect((await envoyer(f, { action }, h)).s, String(action)).toBe(403);
+  P('admin'); expect((await envoyer(f, piece('inconnu'), h)).s).toBe(200); P('chauffeur'); expect((await envoyer(f, piece('vu'), h)).s).toBe(403);
 });
 test('tâches automatiques : un véhicule sans société n\'est relancé pour personne, les anciens réglages gelés ne font plus de rappel', async ({}, info) => {
   const h = { 'x-cron-secret': 's' }, hier = '2026-01-02', T = (id) => ({ id, titre: 'Tâche ' + id, statut: 'todo', echeance: hier }), k = await charger(info, 'km-relance'); depart();

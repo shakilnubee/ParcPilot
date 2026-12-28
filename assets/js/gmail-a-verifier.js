@@ -16,7 +16,7 @@
  *  retire le mail quand il a terminé. (Un libellé ne doit jamais promettre une écriture
  *  qui n'a pas lieu.)
  *
- *  Réservé CEO/Admin (mêmes droits que l'accès serveur aux mails/PDF, gmail-read).
+ *  Administrateurs et gestionnaires (FP.canTraiterMails) ; côté serveur, gmail-read ne donne au gestionnaire que les pièces des mails proposés.
  *  Aucune suppression : un item change de statut (traçabilité). Lecture/MAJ via
  *  FP.supabase avec erreur VISIBLE (FP.notifyError). Tout rendu échappé (FP.esc).
  *
@@ -763,6 +763,7 @@
       // RÉCUPÉRER (backfill) : relit Gmail sur une fenêtre choisie (même anciens/archivés) et re-trie — utile
       // après une reconnexion, ou pour rattraper des factures/amendes reçues avant la connexion de la boîte.
       + (function () {
+          if (!FP.isCEO()) return '<span style="margin-left:auto"></span>';   // le serveur la réserve au CEO ; les mails arrivent seuls toutes les 15 minutes
           var sel = A._bfSel || '90';
           var du = esc(A._bfDu || ''), au = esc(A._bfAu || '');
           var opt = function (v, lbl) { return '<option value="' + v + '"' + (sel === v ? ' selected' : '') + '>' + lbl + '</option>'; };
@@ -798,7 +799,7 @@
     if (A._conn && A._conn.probleme) {
       connB = '<div class="gav-clean" style="background:#FEF3C7;border-color:#FDE68A;color:#92400E">'
         + '<span>⚠️ <b>' + esc(A._conn.titre) + '</b> — ' + esc(A._conn.detail) + '</span>'
-        + '<a href="parametres.html" class="btn btn-dark" style="white-space:nowrap;text-decoration:none">Reconnecter Gmail</a></div>';
+        + (FP.canManageSociete() ? '<a href="parametres.html" class="btn btn-dark" style="white-space:nowrap;text-decoration:none">Reconnecter Gmail</a>' : '<b style="font-size:13px">Préviens ton administrateur.</b>') + '</div>';
     }
     var sel = items.filter(function (x) { return x.id === A._selId; })[0] || null;
     var pbTxt = (A._conn && A._conn.probleme) ? ('<br><span style="font-size:.78rem;color:#B45309">La récupération des mails est interrompue : ' + esc(A._conn.titre.toLowerCase()) + ' (voir le bandeau ci-dessus).</span>') : '<br><span style="font-size:.78rem">Les mails de flotte détectés apparaîtront ici.</span>';

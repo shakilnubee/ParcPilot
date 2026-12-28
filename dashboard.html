@@ -850,7 +850,7 @@
   window.addEventListener('fp:data-ready', renderDashTaches);
 
   // ===== Carte « Mails à vérifier » — APERÇU cliquable (SOURCE UNIQUE = onglet « À vérifier », FP_AVERIFIER) =====
-  // Réservée CEO/Admin (mêmes droits que l'onglet, cf. gateAVerifierTab). Le compteur = TOTAL de la file (même
+  // Mêmes droits que l'onglet (FP.canTraiterMails). Le compteur = TOTAL de la file (même
   // règle _estPending que l'onglet et la pastille) ; la carte n'affiche que les 3 plus récents. AUCUN traitement
   // ici : chaque ligne OUVRE le mail dans Suivi & alertes → À vérifier (une seule file de traitement partagée).
   // Rafraîchi par le MÊME mécanisme que le reste du dashboard (fp:data-ready + focus + visibilitychange).
@@ -860,7 +860,7 @@
     const cnt = document.getElementById('dash-mails-count');
     if (!card || !list) return;
     const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const autorise = () => { try { const r = (window.FP && FP.role) ? (FP.role() || '') : ''; return r === 'ceo' || r === 'admin'; } catch (e) { return false; } };
+    const autorise = () => FP.canTraiterMails();
     const AV = () => window.FP_AVERIFIER || null;
     const typeLabel = it => { const A = AV(); const m = (A && A.DOMAINE_LABEL) || {}; return m[it && it.domaine] || m.inconnu || '❓ À qualifier'; };
     // Véhicule concerné si identifié, sinon dossier (avis/sinistre) si renseigné — sinon rien (on n'invente pas).
@@ -874,7 +874,7 @@
     };
     let _busy = false;
     function renderMails() {
-      if (!autorise()) { card.hidden = true; return; }        // gestionnaire/chauffeur : pas d'accès aux mails → pas de carte
+      if (!autorise()) { card.hidden = true; return; }        // chauffeur : pas d'accès aux mails → pas de carte
       const A = AV();
       if (!A || !A.loadPending) { card.hidden = true; return; }
       card.hidden = false;

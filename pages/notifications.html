@@ -1827,12 +1827,11 @@
   // réutilise le compteur déjà calculé par le module (FP_AVERIFIER.updateTabBadge).
   function gateAVerifierTab() {
     try {
-      var _r = (window.FP && FP.role) ? (FP.role() || '') : '';
-      var ok = (_r === 'ceo' || _r === 'admin');
+      var ok = FP.canTraiterMails();
       if (tabV) tabV.style.display = ok ? '' : 'none';
       if (ok && window.FP_AVERIFIER && FP_AVERIFIER.updateTabBadge) FP_AVERIFIER.updateTabBadge(tabV);
       // SOURCE UNIQUE : alimente le compteur « à vérifier » lu par la pastille du menu + le sous-onglet.
-      // Non autorisé (gestionnaire/chauffeur) → 0 (pas d'accès aux mails) pour ne pas garder un reliquat.
+      // Non autorisé (chauffeur) → 0 (pas d'accès aux mails) pour ne pas garder un reliquat.
       try {
         if (!FP.notifCountsCache) return;
         if (ok && window.FP_AVERIFIER && FP_AVERIFIER.loadPending) FP_AVERIFIER.loadPending(function (res) { if (res) FP.notifCountsCache.set({ aVerifier: res.count }); });

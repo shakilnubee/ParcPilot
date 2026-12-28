@@ -282,6 +282,9 @@ Deno.serve(async (req) => {
         } else {
           const { data: ex } = await admin.from("profiles").select("id,is_admin,role,societe").eq("email", email).maybeSingle();
           if (!ex?.id) return json({ error: cErr?.message || "Compte existant introuvable." }, 400);
+          // Déjà rattaché à plusieurs sociétés : l'invitation lui retirerait les autres sans le dire.
+          const liees = await rattachements(ex.id);
+          if (isCEO && liees && liees.length && !liees.includes(societe || "")) return json({ error: "Ce compte gère déjà : " + liees.join(", ") + ". Pour lui ajouter une société, utilise le bouton « société(s) » dans la liste des comptes." }, 400);
           // Inviter sa propre adresse, ou celle d'un CEO, retirerait ses droits sans le dire.
           if (ex.id === caller.id) return json({ error: "C'est ton propre compte : il a déjà un accès." }, 400);
           if (ex.is_admin && acces !== "ceo") return json({ error: "Ce compte est CEO. Change d'abord son accès dans la liste des comptes." }, 400);

@@ -4907,6 +4907,8 @@ FP.canManageSociete = () => FP.profileConfirmed() && FP.isAdmin();
 // La portée réelle (une seule société pour l'Admin) est appliquée CÔTÉ SERVEUR par la fonction manage-users.
 // Fail-closed : sans profil confirmé, pas de gestion de comptes (le serveur re-vérifie de toute façon).
 FP.canManageUsers = () => FP.profileConfirmed() && FP.isAdmin();
+// Traiter « À vérifier (mails) » : toute personne qui gère la flotte (choix de Shakil, 28/12/2026). Connecter la boîte Gmail reste à l'admin.
+FP.canTraiterMails = () => ['ceo', 'admin', 'gestionnaire'].includes(FP.role());
 FP.roleLabel = () => ({ ceo: 'CEO', admin: 'Admin', gestionnaire: 'Gestionnaire', chauffeur: 'Salarié' }[FP.role()] || 'Admin');
 FP.ROLE_LABELS = { ceo: 'CEO', admin: 'Admin', gestionnaire: 'Gestionnaire' };
 // Personnalisation de l'apparence (renommer titres/colonnes/onglets) : autorisée admin + gestionnaire.
@@ -10175,12 +10177,13 @@ FP.push = {
       if (qui === window.__fpUid) localStorage.setItem('fp_push_uid', qui); else await this.unsubscribe();
     } catch (e) {}
   },
-  // Compte passé dans une autre société : le serveur a retiré cet appareil de l'ancienne, on l'inscrit dans la nouvelle (vérifié une fois par session).
+  // Compte passé dans une autre société : le serveur a retiré cet appareil de l'ancienne, on l'inscrit dans la nouvelle (vérifié une fois par session et par société).
   async _reinscrire() {
-    if (sessionStorage.getItem('fp_push_vu')) return; sessionStorage.setItem('fp_push_vu', '1');
+    const cle = window.__fpUid + '|' + this._societe(); if (sessionStorage.getItem('fp_push_vu') === cle) return;
     const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (!sub) return;
     const r = await FP.supabase.from('push_subscriptions').select('id').eq('endpoint', sub.endpoint).maybeSingle();
-    if (!r.error && !r.data) await this.subscribe();   // encore inscrit dans une autre de ses sociétés : la base refuse, rien ne change
+    if (r.error) return; sessionStorage.setItem('fp_push_vu', cle);
+    if (!r.data) await this.subscribe();   // encore inscrit dans une autre de ses sociétés : la base refuse, rien ne change
   },
   // Désactive sur CET appareil : désabonne le navigateur + supprime la ligne Supabase.
   async unsubscribe() {
@@ -14559,10 +14562,9 @@ FP.NAV_SUBMENUS = {
     { label: 'À compléter', tab: 'complet' },
     { label: 'Suivi flotte', tab: 'suivi' },
     { label: 'Décisions', tab: 'decisions' },
-    // « À vérifier » (automatisation Gmail) : réservé aux ADMINISTRATEURS (CEO/Admin) de la société —
-    // mêmes droits que l'onglet de la page ET que l'accès serveur aux mails/PDF (gmail-read). Le prédicat
+    // « À vérifier » (automatisation Gmail) : mêmes droits que l'onglet de la page (FP.canTraiterMails). Le prédicat
     // `when` est réévalué par applyNavSubmenus, notamment sur fp:data-ready quand le rôle est confirmé.
-    { label: 'À vérifier', tab: 'averifier', when: function () { try { var r = (window.FP && FP.role) ? FP.role() : ''; return r === 'ceo' || r === 'admin'; } catch (e) { return false; } } },
+    { label: 'À vérifier', tab: 'averifier', when: () => FP.canTraiterMails() },
   ],
 };
 // ============================================================================
