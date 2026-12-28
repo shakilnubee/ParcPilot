@@ -21468,13 +21468,16 @@ FP.persist = {
   // arriver la dernière. Onglet figé qui garde le verrou : on n'attend pas plus de 15 s.
   async _verrou(nom, fn) {
     const L = typeof navigator !== 'undefined' && navigator.locks; if (!L || !L.request) return fn();
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 15000), le = Date.now(); let pris = false;
-    try { return await L.request('pp:' + FP.activeSociete() + ':' + nom, { signal: c.signal }, async () => {
-      pris = true; clearTimeout(t);
-      if (Date.now() - le > 3) await new Promise(r => setTimeout(r, 60));   // un autre onglet l'avait : le temps d'apprendre ce qu'il vient d'envoyer (les verrous vont plus vite que la mémoire partagée)
-      return fn();
-    }); }
-    catch (e) { if (!pris) return fn(); throw e; }
+    const cle = 'pp:' + FP.activeSociete() + ':' + nom; let pris = false, t = 0;
+    try {
+      const r = await L.request(cle, { ifAvailable: true }, v => { if (v) { pris = true; return fn(); } }); if (pris) return r;
+      const c = new AbortController(); t = setTimeout(() => c.abort(), 15000);
+      return await L.request(cle, { signal: c.signal }, async () => {
+        pris = true; clearTimeout(t);
+        await new Promise(ok => setTimeout(ok, 60));   // un autre onglet l'avait : le temps d'apprendre ce qu'il vient d'envoyer (les verrous vont plus vite que la mémoire partagée)
+        return fn();
+      });
+    } catch (e) { if (!pris) return fn(); throw e; }
   },
   // Une modification plus récente vient d'être acceptée : ce qu'une plus ancienne, REFUSÉE, voulait mettre dans les mêmes champs est dépassé.
   // Sans ça l'ancienne valeur revenait à l'écran, et « Réessayer » la remettait dans la base.

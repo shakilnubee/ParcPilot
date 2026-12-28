@@ -12,7 +12,9 @@ const SOC = 'SOC-B', VIEILLE = 'fp_pending_writes_soc-b';
 function navigateur(depart = {}) {
   const disque = new Map(Object.entries(depart)), onglets = []; let courrier = [];
   const base = { lignes: {}, vus: [], panne: false }, verrous = new Map();
-  const locks = { request: (nom, o, fn) => { const p = (verrous.get(nom) || Promise.resolve()).then(() => fn()); verrous.set(nom, p.catch(() => {})); return p; } };
+  const tenus = new Map(), locks = { request: (nom, o, fn) => {
+    if (o.ifAvailable && tenus.get(nom)) return Promise.resolve(fn(null)); tenus.set(nom, (tenus.get(nom) || 0) + 1);
+    const p = (verrous.get(nom) || Promise.resolve()).then(() => fn({})).finally(() => tenus.set(nom, tenus.get(nom) - 1)); verrous.set(nom, p.catch(() => {})); return p; } };
   function onglet() {
     const vu = new Map(disque), ecoutes = [];
     const change = (k, v) => { const avant = vu.has(k) ? vu.get(k) : null; if (v === null) vu.delete(k); else vu.set(k, v); if (v === null) disque.delete(k); else disque.set(k, v); courrier.push({ de: o, key: k, oldValue: avant, newValue: v }); };
