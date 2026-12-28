@@ -54,9 +54,9 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 28/12/2026 — Droits de chaque rôle : vérifiés, et refusés par la base 🟡 (PR ouverte, attend l'accord de Shakil)
+### 28/12/2026 — Droits de chaque rôle : vérifiés, et refusés par la base 🟢 (en ligne le 28/12, accord de Shakil, PR #1836)
 - **Vérification** : copie locale de la structure de production (aucune donnée), sociétés fictives, chaque rôle essayé sur les 44 tables et les fichiers. Aucun rôle ne lit, ne modifie ni ne supprime chez une autre société. Six relectures, puis contre-vérification de chaque constat.
-- **Base** (`20261228190000_droits_par_role.sql`, à appliquer en production après accord) : toute la configuration refusée au gestionnaire (avant, 8 blocs seulement) ; domaine d'envoi, archivage et listes de sociétés réservés au CEO ; copies de secours des réglages en lecture seule ; prospects réservés au CEO ; le contrôle de doublon de conducteur ne renseigne plus les autres sociétés ; auteur et heure du journal et du support fixés par la base.
+- **Base** (`20261228190000_droits_par_role.sql`, appliquée en production le 28/12) : toute la configuration refusée au gestionnaire (avant, 8 blocs seulement) ; domaine d'envoi, archivage et listes de sociétés réservés au CEO ; copies de secours des réglages en lecture seule ; prospects réservés au CEO ; le contrôle de doublon de conducteur ne renseigne plus les autres sociétés ; auteur et heure du journal et du support fixés par la base.
 - **Comptes** : un compte changé de société perd l'ancienne (accès et notifications) ; un compte multi-sociétés ne peut pas devenir admin ; on ne peut plus se retirer ses droits en s'invitant ; compte sans société ou au rôle inconnu : ni comptes, ni e-mails, ni IA.
 - **E-mails** : refusé si la page est restée sur une autre société que celle du compte.
 - **« À vérifier (mails) »** : ouvert aux gestionnaires (choix de Shakil), avec sa pastille et la carte du tableau de bord ; ils n'ouvrent que les pièces des mails proposés dans leur société. Connecter la boîte Gmail reste à l'admin. « Récupérer les mails » n'est montré qu'au CEO : le serveur le refusait déjà aux autres.
