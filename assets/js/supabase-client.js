@@ -230,36 +230,38 @@
     // (petit t) alors que le frontend lit "prochainCT" / "dateDernierCT".
     'prochain_ct':          'prochainCT',
     'date_dernier_ct':      'dateDernierCT',
-    // La colonne historique "note_pneus" (champ "Note pneus" retiré de la fiche) est
-    // réutilisée pour stocker l'autonomie du véhicule → propriété frontend "autonomie".
-    'note_pneus':           'autonomie',
-    // De même, "type_pneus" (champ "Type" retiré) est réutilisée pour la version/finition
-    // du véhicule (lue sur la facture d'achat) → propriété frontend "version".
-    'type_pneus':           'version',
   };
+  // Colonnes d'UNE table qui portent un autre nom dans l'application. Fiche véhicule : la colonne "note_pneus" (champ retiré)
+  // range l'autonomie, et "type_pneus" (champ retiré) la version / finition. Les autres tables ont leurs propres colonnes :
+  // « version » d'un dossier d'achat est une vraie colonne, l'envoyer dans "type_pneus" la perdait.
+  const COLONNES_PAR_TABLE = { vehicules: { note_pneus: 'autonomie', type_pneus: 'version' } };
+  const CHAMPS_PAR_TABLE = {};
+  Object.entries(COLONNES_PAR_TABLE).forEach(([t, c]) => { CHAMPS_PAR_TABLE[t] = Object.fromEntries(Object.entries(c).map(([s, k]) => [k, s])); });
   const CAMEL_TO_SNAKE_OVERRIDES = {};
   Object.entries(SNAKE_TO_CAMEL_OVERRIDES).forEach(([s, c]) => { CAMEL_TO_SNAKE_OVERRIDES[c] = s; });
 
-  function snakeToCamel(key) {
+  function snakeToCamel(key, table) {
+    const propre = (COLONNES_PAR_TABLE[table] || {})[key]; if (propre) return propre;
     if (SNAKE_TO_CAMEL_OVERRIDES[key]) return SNAKE_TO_CAMEL_OVERRIDES[key];
     return key.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
   }
-  function camelToSnake(key) {
+  function camelToSnake(key, table) {
+    const propre = (CHAMPS_PAR_TABLE[table] || {})[key]; if (propre) return propre;
     if (CAMEL_TO_SNAKE_OVERRIDES[key]) return CAMEL_TO_SNAKE_OVERRIDES[key];
     return key.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
   }
 
-  function remapKeys(obj, fn) {
+  function remapKeys(obj, fn, table) {
     if (!obj || typeof obj !== 'object') return obj;
     const out = {};
-    for (const [k, v] of Object.entries(obj)) out[fn(k)] = v;
+    for (const [k, v] of Object.entries(obj)) out[fn(k, table)] = v;
     return out;
   }
-  const toClient = (row) => remapKeys(row, snakeToCamel);
+  const toClient = (table, row) => remapKeys(row, snakeToCamel, table);
   // Date ou nombre vidé à l'écran (« » ou « — ») = pas de valeur : la base refuse ces textes dans une colonne de date ou de nombre,
   // et TOUTE la ligne serait perdue (véhicule remis par « Annuler » ou par la Corbeille).
   const SANS_TEXTE = /^(date(_.+)?|derniere_revision|prochain_ct|anti_pollution|permis_(obtention|expiration)|km(_dernier_releve)?|montant(_.+)?|points|retrait_points|co2|puissance_fiscale|prix_vente|valeur_achat)$/;
-  const toDb     = (row) => { const o = remapKeys(row, camelToSnake); for (const k in o) if ((o[k] === '' || o[k] === '—') && SANS_TEXTE.test(k)) o[k] = null; return o; };
+  const toDb     = (table, row) => { const o = remapKeys(row, camelToSnake, table); for (const k in o) if ((o[k] === '' || o[k] === '—') && SANS_TEXTE.test(k)) o[k] = null; return o; };
 
   // Cohérence compteur : le « km à jour » ne peut jamais être INFÉRIEUR au « km de la dernière
   // révision » (un véhicule roule toujours vers l'avant). Certaines lignes importées ont un
@@ -304,7 +306,7 @@
   };
   // Ligne prête à enregistrer : étiquetée (société explicite de la ligne > société décidée à la saisie > société de la page).
   const pourBase = (table, row, pin) => {
-    const snake = toDb(row), cle = pkColumn(table);
+    const snake = toDb(table, row), cle = pkColumn(table);
     if (table === 'app_settings') return snake;
     if (snake.societe == null) snake.societe = pin || SOC;
     if (snake[cle] != null) snake[cle] = idBase(table, snake[cle], snake.societe);
@@ -393,23 +395,23 @@
         throw new Error(errors.map(e => e.message).join(' | '));
       }
       return {
-        vehicules: filterSociete((v.data || []).map(toClient).map(reconcileVehKm)),
-        amendes:   filterSociete((a.data || []).map(toClient)),
-        factures:  filterSociete((f.data || []).map(toClient)),
+        vehicules: filterSociete((v.data || []).map((r) => toClient('vehicules', r)).map(reconcileVehKm)),
+        amendes:   filterSociete((a.data || []).map((r) => toClient('amendes', r))),
+        factures:  filterSociete((f.data || []).map((r) => toClient('factures', r))),
         // ⚠️ conducteurs = requête NON bloquante : en cas d'erreur (blip réseau sur CETTE table seule), on
         // renvoie null (PAS []) → l'appelant ne doit PAS écraser les conducteurs déjà chargés par un tableau
         // vide (sinon disparition en mémoire + cache, bug « 46 → 0 »). Les gardes Array.isArray + ecrireCopie
         // (repli sur window.FP_DATA) préservent l'existant.
-        conducteurs: c.error ? null : filterSociete((c.data || []).map(toClient)),
+        conducteurs: c.error ? null : filterSociete((c.data || []).map((r) => toClient('conducteurs', r))),
         // interventions (entretien inclus leasing, sans facture) : non bloquant, même règle (erreur → null, on garde l'existant).
-        interventions: iv.error ? null : filterSociete((iv.data || []).map(toClient)),
+        interventions: iv.error ? null : filterSociete((iv.data || []).map((r) => toClient('interventions', r))),
       };
     },
 
     /** Met à jour partiellement une ligne de la société de la page. Renvoie { error } si échec. */
     async update(table, id, fields) {
       if (!SOC) return { data: null, error: SANS_SOCIETE };
-      const res = await writeResilient(table, toDb(fields), p => surLaLigne(surLaSociete(table, client.from(table).update(p)), table, id).select(pkColumn(table)));
+      const res = await writeResilient(table, toDb(table, fields), p => surLaLigne(surLaSociete(table, client.from(table).update(p)), table, id).select(pkColumn(table)));
       // Aucune ligne touchée = rien d'enregistré : c'est un échec, à signaler comme tel.
       if (!res.error && res.data && !res.data.length) res.error = { code: 'PP005', message: 'élément introuvable (supprimé entre-temps, ou accès refusé)' };
       if (res.error) console.error(`[FP.db.update ${table}#${id}]`, res.error);
@@ -431,7 +433,7 @@
     async select(table) {
       const res = await FP.selectAllPaged(table);
       if (res.error) { console.error(`[FP.db.select ${table}]`, res.error); return { data: [], error: res.error }; }
-      return { data: filterSociete((res.data || []).map(toClient)), error: null };
+      return { data: filterSociete((res.data || []).map((r) => toClient(table, r))), error: null };
     },
 
     /** Insère ou met à jour (upsert) une ligne par sa clé primaire. */
@@ -467,7 +469,7 @@
       const la = await idConnu(table, row[cle]);
       if (la.error) return { data: null, error: la.error };
       const r = await client.from(table).select('*').eq(cle, la.id || snake[cle]).maybeSingle();
-      return { data: r.data ? pourAppli(table, toClient(r.data)) : null, error: r.error || null };
+      return { data: r.data ? pourAppli(table, toClient(table, r.data)) : null, error: r.error || null };
     },
   };
   FP._clientLoaded = true; // marqueur : supabase-client.js a bien fini de s'initialiser
