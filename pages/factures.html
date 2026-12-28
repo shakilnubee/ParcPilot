@@ -1330,23 +1330,23 @@
     const f = factureDe(state.currentId);
     if (!f) return;
     const label = f.numeroFacture || f.description || 'cette facture';
-    if (!(await FP.confirm(`Supprimer « ${label} » ?\n\nLa facture est retirée définitivement de la base.${f.type === 'sinistre' && FP.sinistreDossier.perdu(f.id) ? '\n\nSon dossier d’assurance (accord, versements, statut) part avec elle.' : ''}`))) return;
+    const SD = f.type === 'sinistre' ? FP.sinistreDossier : null, perdu = SD && SD.perdu(f.id);   // même règle et mêmes questions que la page Sinistres
+    if (!(await FP.confirm(`Supprimer « ${label} » ?\n\nLa facture est retirée définitivement de la base.${perdu ? '\n\nSon dossier d’assurance part avec elle : ' + SD.resume(perdu) + '. Il revient si tu restaures la facture depuis la Corbeille.' : ''}`))) return;
+    const choix = SD ? await SD.choisir(f.id, true) : undefined; if (choix === null) return;
+    if (FP.persist && await FP.persist.delete('factures', f.id, f) === false) return;   // record → Corbeille (restaurable) ; refusée par la base (déjà signalé) : rien ne bouge
     if (FP.history && FP.history.commit) FP.history.commit();
     const rm = (arr) => { const i = arr.findIndex(x => x.id === f.id); if (i >= 0) arr.splice(i, 1); };
     rm(data.factures); rm(factures);
-    if (FP.persist) FP.persist.delete('factures', f.id, f); // record → Corbeille (restaurable)
     // ⚠️ Symétrie avec l'ajout : si c'était une facture d'entretien, recaler la fiche véhicule sur les
     // factures RESTANTES (sinon « dernière révision » / km / pneus fantômes). Source unique app.js.
     if (f.vehiculeImmat && FP.recomputeVehiculeFromFactures) {
       const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(f.vehiculeImmat));
       if (v) { const rc = FP.recomputeVehiculeFromFactures(v, data.factures, [f]); if (rc && FP.toast) FP.toast('Fiche véhicule recalculée : ' + v.immat); }
     }
-    // Nettoie les réglages orphelins liés à cette facture (statut remboursement sinistre + override
-    // « est-ce une révision ? » keyé par id de facture) pour ne pas laisser de fantôme.
+    // Sinistre : le dossier reste à l'incident, ou attend sa facture sous sa clé. Le réglage « est-ce une révision ? » de la facture, lui, est retiré.
     try {
-      if (f.type === 'sinistre') FP.sinistreDossier.oublier(f.id);   // groupe, stade et dossier : même règle que la page Sinistres
+      if (SD) SD.oublier(f.id, choix);
       const s = FP.settings.get(); let ch = false; const fid = String(f.id);
-      if (s.sinistreStatut && s.sinistreStatut[f.id] != null) { delete s.sinistreStatut[f.id]; ch = true; }
       if (s.revisionOverride && s.revisionOverride[fid] != null) { delete s.revisionOverride[fid]; ch = true; }
       if (ch) FP.settings.save(s);
     } catch (e) {}

@@ -122,7 +122,8 @@ test('5. Associer deux dossiers : la question est posée, rien n’est effacé, 
   expect([await reglage(page, 'sinistreAssurance'), await reglage(page, 'sinistreStatut')]).toEqual([R.sinistreAssurance, R.sinistreStatut]);
   // un autre choix (garder celui de la fiche), puis suppression du second : le premier garde son dossier
   await page.locator('.sin-detail-back').click(); await fiche(page, 's1'); await associer(page, 's2'); await dlg.getByText('Garder celui de cette fiche').click(); await expect.poll(() => total(page)).toBe(900);
-  await page.locator('[data-sin-del="s2"]').click(); await dlg.locator('.fp-dlg-ok').click(); await expect.poll(() => reglage(page, 'sinistreAssurance')).toEqual({ s1: R.sinistreAssurance.s1 });
+  await page.locator('[data-sin-del="s2"]').click(); await dlg.locator('.fp-dlg-ok').click(); await expect.poll(() => reglage(page, 'sinistreGroupes')).toEqual({});
+  expect(await reglage(page, 'sinistreAssurance')).toEqual(R.sinistreAssurance); expect(await total(page)).toBe(900);   // celui du second attend sa facture (Corbeille) et ne compte pas
 });
 
 test('5. Deux incidents déjà regroupés, chacun avec son dossier : aucun n’est perdu', async ({ page, context }) => {

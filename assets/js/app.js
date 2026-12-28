@@ -2783,7 +2783,7 @@ FP.sinistreStatutOf = (f) => {
     const s = FP.settings.get();
     const grp = s.sinistreGroupes || {}, st = s.sinistreStatut || {};
     const gk = grp[f.id] || f.id;
-    return (st[gk] || (gk !== f.id && ((s.sinistreAssurance || {})[f.id] || FP.sinistreDossier.marque(s, gk)) ? '' : st[f.id]) || '').toString().toLowerCase();   // statut d'un dossier mis de côté : ne compte pas
+    return (st[gk] || (gk !== f.id && ((s.sinistreAssurance || {})[f.id] || (st[f.id] !== 'attente' && FP.sinistreDossier.marque(s, gk))) ? '' : st[f.id]) || '').toString().toLowerCase();   // statut d'un dossier mis de côté : ne compte pas (« En attente » n'affirme rien : il reste repris)
   } catch (e) { return ''; }
 };
 // ⚠️ STATUT « couvert » d'un sinistre — SOURCE UNIQUE. Un dossier « Prise en charge », « Remboursé » OU
@@ -2937,9 +2937,9 @@ FP.sinistreFin = function (incidentKey, factures) {
   //   on garde le statut enregistré (rien n'est inventé). Un dossier soldé n'est jamais corrigé. « Refusé » ne tient plus si la
   //   décision enregistrée est un accord, ou si de l'argent est arrivé sans qu'un refus soit enregistré (décision, ou « Refusé » choisi au menu après le versement : `refusChoisi`) : tout se déduit alors des montants.
   //   « Remboursé » mis à la main sans aucun versement reste « Remboursé » : rien à recevoir, versement non renseigné (décision du propriétaire).
-  //   Statut absent : celui d'une facture ne sert que si l'incident n'a rien à lui (sinon c'est celui d'un autre dossier).
+  //   Statut absent : « En attente » d'une facture est repris ; un statut décidé à la main ne l'est que si l'incident n'a rien à lui (sinon c'est celui d'un autre dossier).
   let brut = statut;
-  if (!brut && !(s.sinistreAssurance || {})[incidentKey]) { const l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id] && (f.id === incidentKey || !(s.sinistreAssurance || {})[f.id])); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
+  if (!brut) { const a = s.sinistreAssurance || {}, l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id] && (f.id === incidentKey || (!a[f.id] && (!a[incidentKey] || s.sinistreStatut[f.id] === 'attente')))); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
   const verse = encaisse > 0 || (pecGarage || 0) > 0;
   let suivi = brut;
   if (brut === 'refuse' && (decisionAccord || (verse && !decisionRefus && !dv.refusChoisi))) suivi = encaisse > 0 ? 'rembourse' : (verse ? 'paye-garage' : 'attente');
@@ -3026,12 +3026,16 @@ FP.resteChargeSinistre = function (factures) {
 //   Il se déplace toujours en entier, par ÉCHANGE de deux clés : rien n'est jamais écrasé. Dans un incident regroupé, le bloc du groupe
 //   compte ; `ligneOrigine` (ou `ligneStatut` s'il n'y avait qu'un « En attente ») dit de quelle facture il vient, donc où il repart.
 //   Les autres restent sous leur facture : « mis de côté », visibles dans la fiche. Un statut décidé à la main vaut un dossier.
+//   `ouvertChoisi` : suivi encore ouvert gardé exprès face à un dossier → aucun dossier de côté ne prend sa place tout seul.
+//   Facture supprimée : son dossier reste sous sa clé. Rien ne le lit tant qu'elle est absente ; restaurée, elle le retrouve.
 FP.sinistreDossier = (() => {
-  const BLOC = ['sinistreAssurance', 'sinistreStatut', 'sinistreEtapeIgnore', 'sinistreDocCat'], REPERES = ['ligneOrigine', 'ligneStatut'];
+  const BLOC = ['sinistreAssurance', 'sinistreStatut', 'sinistreEtapeIgnore', 'sinistreDocCat'], REPERES = ['ligneOrigine', 'ligneStatut', 'ouvertChoisi'];
   const estGroupe = k => /^grp_/.test(k), ass = (s, k) => (s.sinistreAssurance || {})[k] || {}, st = (s, k) => String((s.sinistreStatut || {})[k] || '').toLowerCase();
   const champs = (s, k) => Object.keys(ass(s, k)).some(c => !REPERES.includes(c)) || BLOC.slice(2).some(c => Object.keys((s[c] || {})[k] || {}).length);
   const vide = (s, k) => !champs(s, k) && !st(s, k);
   const aDossier = (s, k) => champs(s, k) || !['', 'attente'].includes(st(s, k));
+  const nu = (s, k) => !Object.keys(ass(s, k)).some(c => !REPERES.includes(c));   // rien sur l'assurance : au plus un statut
+  const ouvert = (s, g) => !aDossier(s, g) && !!ass(s, g).ouvertChoisi;
   const marque = (s, k) => REPERES.some(r => ass(s, k)[r]);
   // Factures RÉELLES de l'incident : un dossier rangé sous une facture supprimée serait invisible.
   const lignesDe = (s, k) => ((window.FP_DATA || {}).factures || []).filter(f => f && String(f.type || '').toLowerCase() === 'sinistre' && ((s.sinistreGroupes || {})[f.id] || f.id) === k).map(f => f.id);
@@ -3049,7 +3053,7 @@ FP.sinistreDossier = (() => {
   }
   // Un groupe sans dossier alors qu'une de ses factures en a un : il compte de nouveau (`choix`, sinon le premier).
   function elire(s, g, choix, neuf = marque(s, g)) {
-    if (!estGroupe(g) || aDossier(s, g)) return;
+    if (!estGroupe(g) || aDossier(s, g) || ouvert(s, g)) return;
     const L = lignesDe(s, g), seul = vide(s, g), c = L.filter(l => aDossier(s, l) && (seul || neuf || (s.sinistreAssurance || {})[l]));
     const l = c.includes(choix) ? choix : c[0] || (seul && L.find(x => !vide(s, x))); if (l) lever(s, g, l);
   }
@@ -3057,10 +3061,11 @@ FP.sinistreDossier = (() => {
   function ranger(s, g, lignes, secours) {
     const tout = lignes.concat(secours), o = origine(s, g), libre = l => !aDossier(s, l), v = l => vide(s, l);
     if (!vide(s, g)) {
-      const l = lignes.includes(o) ? o : aDossier(s, g) ? lignes.find(v) || lignes.find(libre) || secours.find(libre) : tout.find(v);
+      const l = lignes.includes(o) && libre(o) ? o : aDossier(s, g) ? lignes.find(v) || lignes.find(libre) || secours.find(libre) : tout.find(v);
       if (!l && aDossier(s, g)) return '';
       if (l) echanger(s, g, l);
       const place = !vide(s, g) && tout.find(v); if (place) echanger(s, g, place);   // le « En attente » qui occupait la place
+      const sans = !place && st(s, g) === 'attente' && tout.find(x => !st(s, x)); if (sans) s.sinistreStatut[sans] = 'attente';   // sinon, un dossier sans statut le garde
       effacer(s, g); if (l) return l;
     }
     effacer(s, g); return tout[0];
@@ -3073,41 +3078,53 @@ FP.sinistreDossier = (() => {
     FP.settings.save(s); return cle;
   }
   const debut = (g) => { const s = FP.settings.get(); s.sinistreGroupes = s.sinistreGroupes || {}; if (g) elire(s, g); return s; };
-  // Rattache la facture `membre` (et son incident) à l'incident `cle`. Le dossier gardé est celui de l'incident, sauf garder === 'autre'
-  // ou si l'autre est seul à en avoir un. → clé de l'incident ('' : impossible sans perdre un dossier)
+  // Faut-il demander quel suivi compte ? Oui si les deux ont un dossier (sauf le même statut et rien d'autre), ou si un suivi encore ouvert
+  // (« En attente », ou sans statut avec un coût) rencontre un statut final mis à la main.
+  function aDemander(a, b) {
+    const s = FP.settings.get(), da = aDossier(s, a), db = aDossier(s, b); if (da && db) return !(nu(s, a) && nu(s, b) && st(s, a) === st(s, b));
+    const [fini, reste] = da ? [a, b] : [b, a]; if (da === db || !nu(s, fini) || !st(s, fini) || st(s, fini) === 'attente') return false;
+    const f = FP.sinistreFin(reste, (window.FP_DATA || {}).factures); return f.statutBrut === 'attente' || f.coutFacture > 0;
+  }
+  // Rattache la facture `membre` (et son incident) à l'incident `cle`. `garder` = réponse à aDemander : 'autre', ou true pour l'incident ;
+  // sans réponse, celui de l'incident, sauf si l'autre est seul à en avoir un. → clé de l'incident ('' : impossible sans perdre un dossier)
   function associer(cle, membre, garder) {
     const s = debut(cle), grp = s.sinistreGroupes, autre = grp[membre] || membre; if (autre === cle) return cle;
     elire(s, autre);
-    const rang = k => aDossier(s, k) ? 2 : vide(s, k) ? 0 : 1, [garde, cote] = garder === 'autre' || rang(autre) > rang(cle) ? [autre, cle] : [cle, autre];
+    const rang = k => aDossier(s, k) ? 2 : vide(s, k) && !ouvert(s, k) ? 0 : 1, [garde, cote] = garder === 'autre' || (!garder && rang(autre) > rang(cle)) ? [autre, cle] : [cle, autre], deux = rang(cote) === 2, ouvre = rang(garde) < 2 && (ouvert(s, cote) || (garder && deux));
     const Lg = lignesDe(s, garde), Lc = lignesDe(s, cote), cible = estGroupe(garde) ? garde : 'grp_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
     if (estGroupe(cote)) { const o = origine(s, garde), l = ranger(s, cote, Lc, estGroupe(garde) ? Lg.filter(x => x !== o) : []); if (!l) return ''; photos(s, cote, l); }
     if (cible !== garde) lever(s, cible, garde);
+    if (ouvre || (deux && !marque(s, cible))) { s.sinistreAssurance = s.sinistreAssurance || {}; (s.sinistreAssurance[cible] = s.sinistreAssurance[cible] || {})[ouvre ? 'ouvertChoisi' : 'ligneOrigine'] = ouvre || cible; }   // dossier propre à l'incident : aucune facture d'origine
     Lg.concat(Lc, membre).forEach(id => { grp[id] = cible; }); FP.settings.save(s); return cible;
   }
   // Chaque facture restante a déjà son dossier : seule celle qui part peut encore porter celui qui compte.
   const sansPlace = (s, id, reste) => !aDossier(s, id) && reste.every(l => aDossier(s, l));
   const autres = (s, g, id) => lignesDe(s, g).filter(l => l !== id);
-  const suit = (s, g, id) => origine(s, g) === id || (aDossier(s, g) && sansPlace(s, id, autres(s, g, id)));
+  const suit = (s, g, id) => (!ouvert(s, g) && origine(s, g) === id) || ((aDossier(s, g) || ouvert(s, g)) && sansPlace(s, id, autres(s, g, id)));
+  // Elle part avec le bloc de l'incident. Son propre « En attente » reste à elle : ce bloc ne le remplace que s'il dit autre chose.
+  const emporter = (s, g, id) => { const att = st(s, id) === 'attente'; if (vide(s, g)) return void (s.sinistreAssurance && delete s.sinistreAssurance[g]); echanger(s, g, id); if (att && !st(s, id)) { s.sinistreStatut[id] = 'attente'; delete s.sinistreStatut[g]; } };
+  // Elle part sans le bloc de l'incident : elle retrouve son « En attente », et n'est plus son origine.
+  const quitter = (s, g, id) => { const o = ass(s, g); if (o.ligneStatut === id && vide(s, id)) (s.sinistreStatut = s.sinistreStatut || {})[id] = 'attente'; REPERES.forEach(r => { if (o[r] === id) o[r] = g; }); };
   // Détache une facture. Le dossier repart avec elle s'il en vient (ou s'il n'a plus de place ailleurs), sinon il reste aux autres. → clé de l'incident restant ('' : impossible)
   function detacher(id, choix) {
     const g = (FP.settings.get().sinistreGroupes || {})[id]; if (!g) return id;
     const s = debut(g);
     if (!autres(s, g, id).length && aDossier(s, g) && aDossier(s, id)) return '';   // seule facture pour deux dossiers (vieux dossier abîmé) : l'incident les garde
-    const neuf = marque(s, g), part = suit(s, g, id), attente = ass(s, g).ligneStatut === id;
-    if (part) echanger(s, g, id); else if (attente && vide(s, id)) (s.sinistreStatut = s.sinistreStatut || {})[id] = 'attente';   // le dossier rempli depuis reste aux autres, elle retrouve son « En attente »
+    const neuf = marque(s, g), part = suit(s, g, id);
+    if (part) emporter(s, g, id); else quitter(s, g, id);
     delete s.sinistreGroupes[id]; FP.settings.save(s);   // d'abord cette facture seule : l'anti-vidage refuse qu'une liste passe de 2 à 0 d'un coup
     return finir(s, g, [id], choix, neuf, part && id);
   }
-  // Facture supprimée : le dossier qui compte reste à l'incident tant qu'une autre facture peut le porter ; sinon il part avec elle (cf. perdu).
+  // Facture supprimée (une fois la base d'accord) : le dossier qui compte reste à l'incident tant qu'une autre facture peut le porter ; sinon il
+  // la suit (cf. perdu). Rien n'est effacé ; seule dans son incident, il n'y a rien à faire. → clé de l'incident restant ('' : aucun)
   function oublier(id, choix) {
-    const g = (FP.settings.get().sinistreGroupes || {})[id], s = debut(g), neuf = marque(s, g), reste = g ? autres(s, g, id) : [];
-    if (s.sinistreStage) delete s.sinistreStage[id];
-    if (reste.length) { if (sansPlace(s, id, reste)) echanger(s, g, id); photos(s, id, g); }
-    effacer(s, id); delete s.sinistreGroupes[id]; FP.settings.save(s);
-    if (reste.length) return finir(s, g, [], choix, neuf);
-    if (g) { effacer(s, g); FP.settings.save(s); } return '';
+    const g = (FP.settings.get().sinistreGroupes || {})[id], reste = g ? autres(FP.settings.get(), g, id) : []; if (!reste.length) return '';
+    const s = debut(g), neuf = marque(s, g);
+    if (sansPlace(s, id, reste)) emporter(s, g, id); else quitter(s, g, id);
+    photos(s, id, g); delete s.sinistreGroupes[id]; FP.settings.save(s);
+    return finir(s, g, [], choix, neuf);
   }
-  // Clé du dossier qui disparaîtrait avec cette facture ('' = aucun).
+  // Clé du dossier qui partirait avec cette facture ('' = aucun).
   function perdu(id) {
     const s = FP.settings.get(), g = (s.sinistreGroupes || {})[id]; if (!g) return aDossier(s, id) ? id : '';
     const reste = autres(s, g, id);
@@ -3118,7 +3135,8 @@ FP.sinistreDossier = (() => {
   function aChoisir(id, supprime) {
     const s = FP.settings.get(), g = (s.sinistreGroupes || {})[id], c = g ? aCote(s, g).filter(x => x !== id) : [];
     const part = g && (supprime ? sansPlace(s, id, autres(s, g, id)) : suit(s, g, id));
-    return c.length > 1 && (part || !aDossier(s, g)) ? c : [];
+    const l = c.filter((x, i) => !nu(s, x) || !c.slice(0, i).some(y => nu(s, y) && st(s, y) === st(s, x)));   // deux fois le même statut seul : rien à choisir
+    return l.length > 1 && (part || !(aDossier(s, g) || ouvert(s, g))) ? l : [];
   }
   // Un dossier mis de côté prend la place de celui qui compte, lequel retourne à sa facture.
   function reprendre(g, id) {
@@ -3127,7 +3145,23 @@ FP.sinistreDossier = (() => {
     lever(s, g, id); FP.settings.save(s);
   }
   const aCote = (s, g) => estGroupe(g) ? lignesDe(s, g).filter(l => aDossier(s, l) && ((s.sinistreAssurance || {})[l] || marque(s, g))) : [];
-  return { BLOC, aDossier, marque, aCote, associer, detacher, oublier, perdu, aChoisir, reprendre };
+  const aMontrer = (s, g) => aCote(s, g).filter(l => !nu(s, l) || st(s, l) !== st(s, g));   // le même statut seul n'apprend rien
+  // Résumé d'un dossier, pour choisir entre deux.
+  function resume(k) {
+    const f = FP.sinistreFin(k, (window.FP_DATA || {}).factures), d = ass(FP.settings.get(), k), e = FP.euroPrecis;
+    return [d.numeroDossier ? 'n° ' + d.numeroDossier : '', FP.sinistreDecisionLabel(f), f.pecConfirmee != null ? e(f.pecConfirmee) + ' accordés' : '', f.encaisse > 0 ? e(f.encaisse) + ' reçus' : '',
+      f.pecGarage > 0 ? e(f.pecGarage) + ' payés au garage' : '', FP.SINISTRE_SUIVI[f.suivi] || '', d.dateCloture ? 'clôturé' : ''].filter(Boolean).join(', ');
+  }
+  // Plusieurs dossiers mis de côté pourraient compter après le départ d'un document : lequel ? undefined = rien à demander, null = abandon.
+  async function choisir(id, supprime) {
+    const ids = aChoisir(id, supprime); let garde = ids[0];
+    for (const x of ids.slice(1)) {
+      const r = await FP.dialog({ title: 'Quel dossier compte ?', okText: 'Le premier', extraText: 'Le second', extraValue: 'autre', message: 'Ce document portait le dossier qui comptait. Lequel prend sa place ?\n\n• Le premier : ' + resume(garde) + '\n• Le second : ' + resume(x) + '\n\nL’autre reste de côté, pas effacé.' });
+      if (!r) return null; if (r === 'autre') garde = x;
+    }
+    return garde;
+  }
+  return { BLOC, aDossier, marque, aCote, aMontrer, aDemander, associer, detacher, oublier, perdu, aChoisir, choisir, resume, reprendre };
 })();
 // ============================================================================
 // ⚠️ SOURCE UNIQUE — DOSSIERS SINISTRES & RATTACHEMENT CONDUCTEUR (règle métier, consigne explicite) :
@@ -18824,7 +18858,6 @@ FP.buildAlertes = (data) => {
       const _grp = _s.sinistreGroupes || {}, _doss = _s.sinistreAssurance || {};
       const _byInc = {};
       (data.factures || []).forEach(f => { if (f && String(f.type || '').toLowerCase() === 'sinistre') { const k = _grp[f.id] || f.id; (_byInc[k] = _byInc[k] || []).push(f); } });
-      Object.keys(_doss).forEach(k => { if (!_byInc[k] && !_grp[k]) _byInc[k] = []; });   // dossiers ouverts sans facture (sauf ceux mis de côté dans un incident regroupé)
       const _items = [];
       Object.keys(_byInc).forEach(k => {
         const dv = _doss[k] || {};
