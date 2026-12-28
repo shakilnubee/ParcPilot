@@ -291,6 +291,8 @@
     comptable:'Comptable : charges + amortissement (acheté) + taxes + cotisations. L\'amortissement remplace le décaissement d\'achat.',
     fiscal:'Fiscal : part non déductible (amortissement au-delà du plafond, loyer non déductible) et effet IS estimé.'
   };
+  function mention(t){ return t&&t.taxesMention ? FP.tvsMention({applicable:true,energieManquante:true}) : ''; }
+  function energieTxt(r){ return (r.t&&r.t.taxesMention) ? 'non renseignée (taxe estimée)' : (r.v.carburant||''); }   // exports : la précision suit le montant
   function tcoOf(v){ try { return (window.FP&&FP.tco)?FP.tco(v,{factures:(FP_DATA&&FP_DATA.factures)||[]}):null; } catch(e){ return null; } }
   function readVal(t){ if(!t)return 0; if(curRead==='fiscal')return t.economique; return t[curRead]!=null?t[curRead]:t.economique; }
 
@@ -304,7 +306,7 @@
     var kpis = [
       ['Coût flotte / an (TCO)', euro(sum.eco), rows.length+' véhicules'],
       ['Décaissé / an', euro(sum.tres), 'trésorerie'],
-      ['Taxes annuelles', euro(sum.taxes), 'CO₂ + polluants'],
+      ['Taxes annuelles', euro(sum.taxes), 'CO₂ + polluants'+(FP.tvsNoteFlotte(rows)?' · dont '+FP.tvsNoteFlotte(rows):'')],
       ['Surcoût social AEN', euro(sum.cotis), 'cotisations est.'],
       ['Charges non déductibles', euro(sum.nonded), 'réintégration fiscale'],
       ['Économie d\'impôt est.', euro(sum.is), 'effet IS']
@@ -314,7 +316,7 @@
     var nbCompleter = data.filter(function(d){return d.t&&(d.t.aCompleter||d.t.categorieAVerifier);}).length;
     var body = data.map(function(d){ var v=d.v,t=d.t; var mode=(t&&t.mode==='location')?'Location':(t&&t.mode==='achat'?'Achat':'—');
       var flag=''; if(t&&t.aCompleter) flag=' <span class="fx-badge" style="background:#FEF3C7;color:#92400E" title="'+esc((t.manques||[]).join(', ')||'donnée de coût manquante')+'">à compléter</span>'; else if(t&&t.categorieAVerifier) flag=' <span class="fx-badge" style="background:#FEF3C7;color:#92400E" title="genre fiscal non déterminé">à vérifier</span>';
-      return '<tr><td><b>'+esc(v.immat||'—')+'</b> '+esc(((v.marque||'')+' '+(v.modele||'')).trim())+flag+'</td><td>'+esc(v.carburant||'—')+'</td><td>'+mode+'</td><td class="fx-num">'+(t?euro(readVal(t)):'—')+'</td><td class="fx-num">'+(t?euro(t.composantes.taxes):'—')+'</td><td class="fx-num">'+(t?euro(t.composantes.cotisationsAEN):'—')+'</td><td class="fx-num">'+(t?euro(t.fiscal.nonDeductible):'—')+'</td></tr>'; }).join('');
+      return '<tr><td><b>'+esc(v.immat||'—')+'</b> '+esc(((v.marque||'')+' '+(v.modele||'')).trim())+flag+'</td><td>'+esc(v.carburant||'—')+'</td><td>'+mode+'</td><td class="fx-num">'+(t?euro(readVal(t)):'—')+'</td><td class="fx-num">'+(t?euro(t.composantes.taxes)+mention(t):'—')+'</td><td class="fx-num">'+(t?euro(t.composantes.cotisationsAEN):'—')+'</td><td class="fx-num">'+(t?euro(t.fiscal.nonDeductible):'—')+'</td></tr>'; }).join('');
     var tf='<tfoot><tr><td colspan="3">Total</td><td class="fx-num">'+euro(curRead==='tresorerie'?sum.tres:(curRead==='comptable'?sum.comp:sum.eco))+'</td><td class="fx-num">'+euro(sum.taxes)+'</td><td class="fx-num">'+euro(sum.cotis)+'</td><td class="fx-num">'+euro(sum.nonded)+'</td></tr></tfoot>';
     $('fx-dash-tbl').innerHTML = th+'<tbody>'+body+'</tbody>'+tf;
     if(window.lucide)try{lucide.createIcons();}catch(e){}
@@ -343,7 +345,7 @@
       cols:[
         {id:'immat',label:'Immatriculation',def:true,get:function(r){return r.v.immat||'';}},
         {id:'veh',label:'Véhicule',def:true,get:function(r){return ((r.v.marque||'')+' '+(r.v.modele||'')).trim();}},
-        {id:'energie',label:'Énergie',def:true,get:function(r){return r.v.carburant||'';}},
+        {id:'energie',label:'Énergie',def:true,get:energieTxt},
         {id:'genre',label:'Genre fiscal',def:false,get:function(r){return genreLabel(r.v);}},
         {id:'mode',label:'Mode',def:true,get:function(r){return r.t?(r.t.mode==='location'?'Location':'Achat'):'';}},
         C('tco','TCO éco/an',true,function(t){return t.economique;}),
@@ -378,7 +380,7 @@
     var sSynth={ name:'Synthèse', opts:{total:true}, columns:[
       {label:'Immat',value:function(r){return r.v.immat||'';}},
       {label:'Véhicule',value:function(r){return ((r.v.marque||'')+' '+(r.v.modele||'')).trim();}},
-      {label:'Énergie',value:function(r){return r.v.carburant||'';}},
+      {label:'Énergie',value:energieTxt},
       {label:'Genre fiscal',value:function(r){return genreLabel(r.v);}},
       {label:'Mode',value:function(r){return r.t?(r.t.mode==='location'?'Location':'Achat'):'';}},
       {label:'TCO éco/an',value:function(r){return r.t?Math.round(r.t.economique):null;},number:true},
@@ -446,6 +448,7 @@
       var veh=(r.v.immat||'')+' '+((r.v.marque||'')+' '+(r.v.modele||'')).trim();
       if(r.t&&r.t.aCompleter) anomRows.push({veh:veh,type:'TCO partiel — à compléter',detail:(r.t.manques||[]).join(', ')});
       else if(r.t&&r.t.categorieAVerifier) anomRows.push({veh:veh,type:'Genre fiscal à vérifier',detail:'préciser VP / utilitaire / moto'});
+      if(FP.tvsMentionTexte(r.tvs)) anomRows.push({veh:veh,type:'Énergie non renseignée',detail:'taxe annuelle estimée comme pour une essence récente'});
       if(r.tvs&&r.tvs.applicable&&r.tvs.co2Manquant) anomRows.push({veh:veh,type:'CO₂ manquant',detail:'taxe CO₂ non calculée (polluants seuls)'});
     });
     if(!anomRows.length) anomRows.push({veh:'—',type:'Aucune anomalie',detail:'toutes les données de coût sont présentes'});
@@ -502,7 +505,7 @@
         + row('Coût exploitation/an', t?euro(t.composantes.exploit):'—')
         + row('Loyer ou amort./an', t?euro(t.mode==='location'?t.composantes.leasingAnnuel:t.composantes.amortAnnuel):'—')
         + row('Assurance/an', t?euro(t.composantes.assurance||0):'—')
-        + row('Taxes annuelles', t?euro(t.composantes.taxes):'—')
+        + row('Taxes annuelles', t?euro(t.composantes.taxes)+mention(t):'—')
         + row('Surcoût social AEN', t?euro(t.composantes.cotisationsAEN):'—')
         + row('Non déductible/an', t?euro(t.fiscal.nonDeductible):'—')
         + '<div class="fx-row" style="background:var(--fp-bg,#eef1f6)"><span class="k" style="font-weight:800;color:var(--fp-primary)">TCO économique/an</span><span class="v" style="color:'+(isBest?'#047857':'inherit')+'">'+(t?euro(t.economique):'—')+'</span></div>'

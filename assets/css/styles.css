@@ -94,6 +94,15 @@ html[data-fp-back="1"] main:not(:has(> .fp-back)) > :nth-child(1 of :not(style, 
 .fp-fab-item:hover { background: #16305c; }
 .fp-fab-item svg { width: 16px; height: 16px; color: var(--fp-accent); }
 @media print { #fp-fab { display: none !important; } }
+/* Bouton flottant sur un élément cliquable → il s'écarte dans la marge de droite (FP.degagerFlottants). --fp-languette = ce qui dépasse. */
+:root { --fp-languette: 12px; }
+@media (min-width: 1025px) { :root { --fp-languette: 28px; } }
+#fp-fab { transition: transform .18s; }
+#fp-asst-fab.fp-ecarte, #fp-fab.fp-ecarte { transform: translateX(calc(1.1rem + 54px - var(--fp-languette))); }
+#fp-totop.on.fp-ecarte { transform: translateX(calc(14px + 44px - var(--fp-languette))); }
+#fp-asst-fab.fp-ecarte:focus-visible, #fp-fab.fp-ecarte:focus-within, #fp-totop.on.fp-ecarte:focus-visible { transform: none; }
+@media (hover: hover) { #fp-asst-fab.fp-ecarte:hover, #fp-fab.fp-ecarte:hover, #fp-totop.on.fp-ecarte:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #fp-fab, #fp-asst-fab, #fp-totop { transition: none !important; } }
 
 /* ===== Tour guidé (1re visite) — FP.injectTour ===== */
 #fp-tour { position: fixed; inset: 0; z-index: 10000; background: rgba(15,30,61,.55); display: flex; align-items: center; justify-content: center; padding: 1rem; }
@@ -2371,7 +2380,8 @@ textarea:-webkit-autofill, select:-webkit-autofill {
 #fp-totop svg { width: 20px; height: 20px; }
 /* Mobile : le « + » est au CENTRE de la barre du bas et le bouton « Retour » des pages est en
    bas-À-GAUCHE → on met le retour-en-haut en bas-À-DROITE (coin libre) pour éviter tout chevauchement. */
-@media (max-width: 640px) { #fp-totop { right: 14px; left: auto; bottom: 76px; } }
+/* … AU-DESSUS du bouton de l'assistant (qui le recouvrait entièrement). */
+@media (max-width: 640px) { #fp-totop { right: 14px; left: auto; bottom: calc(148px + env(safe-area-inset-bottom)) !important; } }
 
 /* ⚠️ INDICATEUR « MODIFICATIONS NON ENREGISTRÉES » : sur mobile il était en bas-à-droite, donc CACHÉ
    derrière la barre du bas → l'utilisateur ne voyait JAMAIS qu'une sauvegarde avait échoué (perte

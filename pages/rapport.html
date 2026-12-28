@@ -446,6 +446,7 @@
         doc.setFont('helvetica','normal'); doc.setTextColor(90,100,120); T(p.label, L, y);
         doc.setFontSize(8); doc.setTextColor(p.nature==='reel'?21:67, p.nature==='reel'?128:56, p.nature==='reel'?61:202); T(p.nature==='reel'?'réel':'estimé', L + 92, y);
         doc.setFontSize(10); doc.setFont('helvetica','bold'); doc.setTextColor(ink[0],ink[1],ink[2]); T(euro(p.montant), L + 120, y); y += 6;
+        if (p.precision) { doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(180,83,9); T('dont ' + p.precision, L + 4, y - 2); doc.setFontSize(10); y += 3; }
       });
       doc.setDrawColor(226,232,240); doc.line(L, y - 2, L + 140, y - 2); y += 2;
       doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(ink[0],ink[1],ink[2]); T('Coût complet (tout compris)', L, y); T(euro(cc.total), L + 120, y); y += 6;

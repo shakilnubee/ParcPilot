@@ -298,30 +298,6 @@ const FP = {
     const m = map[statut] || { cls: 'badge-info', label: (FP.esc ? FP.esc(statut) : statut) };
     return `<span class="badge ${m.cls}">${m.pulse ? '<span class="badge-dot"></span>' : ''}${m.label}</span>`;
   },
-  // Anime un nombre de 0 → valeur finale (compteur), en gardant préfixe/suffixe (€, km…).
-  // Appeler APRÈS avoir posé la valeur finale dans l'élément. Idempotent (1 seule fois).
-  countUp(el, durationMs) {
-    if (!el || el.dataset.counted === '1') return;
-    try { if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { el.dataset.counted = '1'; return; } } catch (e) {}
-    const txt = (el.textContent || '').trim();
-    // On n'anime PAS les valeurs décimales (ex. « 0,09 €/km ») pour ne pas les déformer.
-    if (/\d[.,]\d/.test(txt)) return;
-    const m = txt.match(/^(\D*?)([\d  ]*\d)(.*)$/s);
-    if (!m) return;
-    const target = parseInt(m[2].replace(/[^\d]/g, ''), 10);
-    if (!isFinite(target) || target <= 0) { el.dataset.counted = '1'; return; }
-    el.dataset.counted = '1';
-    const pre = m[1], suf = m[3], dur = durationMs || 800, t0 = performance.now();
-    let pose = el.textContent;
-    const step = (t) => {
-      if (el.textContent !== pose) return;               // une valeur plus récente vient d'être affichée : on la laisse
-      const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      el.textContent = p < 1 ? pre + _fpFmt('num', () => new Intl.NumberFormat('fr-FR')).format(Math.round(target * e)) + suf : txt;
-      pose = el.textContent;
-      if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  },
   // Petite explosion de confettis (succès). Respecte prefers-reduced-motion.
   celebrate(opts) {
     opts = opts || {};
@@ -571,6 +547,13 @@ FP.tvsProrata = (v, annee) => {
   const jours = Math.max(0, Math.min(joursAn, Math.round((fin - d0) / 86400000) + 1)); // du jour de MEC au 31/12 inclus
   return { coef: jours / joursAn, jours: jours, joursAn: joursAn, depuis: mecRaw.slice(0, 10), partiel: jours < joursAn };
 };
+// Énergie absente (vide, « — », « inconnu »…) : la taxe est quand même calculée, comme pour une essence récente, mais on le DIT
+// partout où le montant s'affiche (un électrique serait à 0 €, un diesel au tarif le plus élevé). SOURCE UNIQUE de la mention :
+// tvsMentionTexte (exports, PDF), tvsMention (écran, HTML sans donnée saisie), tvsNoteFlotte (totaux).
+FP.energieRenseignee = (carburant) => { const c = String(carburant == null ? '' : carburant).trim(); return !!c && !/^[-—–?.\s]*$/.test(c) && !/^(inconnue?|non renseign[ée]e?|[àa] compl[ée]ter|n\/?a|null|undefined)$/i.test(c); };
+FP.tvsMentionTexte = (d) => (d && d.applicable && d.energieManquante) ? 'estimé, énergie non renseignée' : '';
+FP.tvsMention = (d) => { const t = FP.tvsMentionTexte(d); return t ? ' <span class="fp-tvs-estime" style="color:#B45309;font-size:.75rem;font-weight:700" title="L’énergie du véhicule n’est pas renseignée : montant calculé comme pour une essence récente. Complète l’énergie dans sa fiche pour avoir le bon montant.">' + t + '</span>' : ''; };
+FP.tvsNoteFlotte = (vehicules) => { const n = (vehicules || []).filter((v) => !(FP.horsFlotte && FP.horsFlotte(v)) && FP.tvsMentionTexte(FP.tvsDetail(v))).length; return n ? n + (n > 1 ? ' véhicules estimés' : ' véhicule estimé') + ' (énergie non renseignée)' : ''; };
 FP.tvsDetail = (v) => {
   const genre = FP.categorieFiscale ? FP.categorieFiscale(v) : 'VP';
   const carb = v.carburant || '';
@@ -593,6 +576,7 @@ FP.tvsDetail = (v) => {
   // réellement dus sur l'année (.totalAnnee/.co2Annee/.polluantAnnee) proratisés sur la période de détention.
   // Les écrans affichent .totalAnnee (montant réel) ; .total reste dispo pour le détail « plein » du barème.
   const pr = FP.tvsProrata(v, FP.TVS_ANNEE);
+  base.energieManquante = !FP.energieRenseignee(carb);
   base.prorata = pr;
   base.totalAnnee = (base.total != null) ? Math.round(base.total * pr.coef) : null;
   base.co2Annee = (base.co2 != null) ? Math.round(base.co2 * pr.coef) : null;
@@ -1014,7 +998,7 @@ FP.coutCompletFlotte = function (ym, opts) {
 
   // 4) TVS — barème annuel (plein) ÷ 12, véhicules soumis possédés.
   let tvsAnnuelle = 0; try { owned.forEach((v) => { const t = FP.tvsDetail ? FP.tvsDetail(v) : null; if (t && t.applicable && t.total != null) tvsAnnuelle += n(t.total); }); } catch (e) {}
-  const tvs = r2(tvsAnnuelle / 12);
+  const tvs = r2(tvsAnnuelle / 12), tvsNote = FP.tvsNoteFlotte ? FP.tvsNoteFlotte(owned) : '';
 
   // 5) Amendes dues reçues ce mois (montant RÉELLEMENT dû, source unique FP.montantDu).
   const dateAmende = (a) => (a.dateRecu || a.date || a.dateInfraction || '').slice(0, 7);
@@ -1033,7 +1017,7 @@ FP.coutCompletFlotte = function (ym, opts) {
     { key: 'exploitation', label: 'Co\u00fbt d\u2019exploitation', montant: r2(exploitation), nature: 'reel', note: 'Factures du mois (entretien, carburant, p\u00e9ages, r\u00e9paration)' },
     { key: 'leasing', label: 'Loyers leasing', montant: r2(leasing), nature: 'estime', note: leasingNb + ' v\u00e9hicule' + (leasingNb > 1 ? 's' : '') + ' en leasing' + (leasingManquant ? ' \u00b7 ' + leasingManquant + ' sans loyer saisi' : '') },
     { key: 'assurance', label: 'Assurance (prorata mensuel)', montant: assurance, nature: 'estime', note: assurAnnuelle > 0 ? (r2(assurAnnuelle) + ' \u20ac / an \u00f7 12') : 'Prime annuelle non saisie' },
-    { key: 'tvs', label: 'TVS (prorata mensuel)', montant: tvs, nature: 'estime', note: tvsAnnuelle > 0 ? (r2(tvsAnnuelle) + ' \u20ac / an \u00f7 12') : 'Aucune TVS due' },
+    { key: 'tvs', label: 'TVS (prorata mensuel)', montant: tvs, nature: 'estime', precision: tvsNote, note: tvsAnnuelle > 0 ? (r2(tvsAnnuelle) + ' \u20ac / an \u00f7 12' + (tvsNote ? ' \u00b7 ' + tvsNote : '')) : 'Aucune TVS due' },
     { key: 'amendes', label: 'Amendes dues (re\u00e7ues ce mois)', montant: r2(amendesDues), nature: 'reel', note: '' },
     { key: 'sinistres', label: 'Reste \u00e0 charge sinistres', montant: r2(sinistres), nature: 'reel', note: sinistreADet ? (sinistreADet + ' incident' + (sinistreADet > 1 ? 's' : '') + ' \u00e0 d\u00e9terminer (non compt\u00e9)') : '' },
   ];
@@ -2447,13 +2431,14 @@ FP.tco = function (v, opts) {
   if (am.mode === 'achat' && !(am.base > 0)) manques.push("prix d'achat");
   if (am.mode === 'location' && !(am.loyerAnnuel > 0)) manques.push('loyer');
   if (categorieAVerifier) manques.push('genre fiscal');
+  const taxesMention = tvs ? FP.tvsMentionTexte(tvs) : ''; if (taxesMention) manques.push('énergie');
   return {
     annee: annee, mode: am.mode, genre: am.genre || (FP.categorieFiscale ? FP.categorieFiscale(v) : 'VP'),
     composantes: { exploit: exploit, leasingAnnuel: leasingAnnuel, amortAnnuel: amortAnnuel, taxes: taxes, cotisationsAEN: cotis, assurance: assurance },
     tresorerie: tresorerie, comptable: comptable,
     fiscal: { nonDeductible: nonDeductible, deductible: deductible, effetISEstime: effetISEstime },
     economique: economique,
-    fiabilite: fiabilite, aCompleter: aCompleter, categorieAVerifier: categorieAVerifier, manques: manques
+    fiabilite: fiabilite, aCompleter: aCompleter, categorieAVerifier: categorieAVerifier, taxesMention: taxesMention, manques: manques
   };
 };
 /*</fiscalite>*/
@@ -13160,7 +13145,7 @@ FP.assistant._css = function () {
   const st = document.createElement('style'); st.id = 'fp-asst-css';
   st.textContent =
     '#fp-asst-fab{position:fixed;right:1.1rem;bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9997;width:54px;height:54px;border-radius:50%;border:none;cursor:pointer;background:linear-gradient(135deg,var(--fp-accent),#fb923c);color:#fff;box-shadow:0 10px 28px -8px rgba(249,115,22,.6);display:flex;align-items:center;justify-content:center;font-size:24px;transition:transform .18s}' +
-    '#fp-asst-fab:hover{transform:scale(1.06)}' +
+    '#fp-asst-fab:not(.fp-ecarte):hover{transform:scale(1.06)}' +
     '#fp-asst-panel{position:fixed;right:1.1rem;bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9998;width:520px;max-width:calc(100vw - 2rem);height:78vh;max-height:min(78vh,760px);background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e3e8f0);border-radius:16px;box-shadow:0 24px 60px -18px rgba(11,18,32,.5);display:none;flex-direction:column;overflow:hidden;animation:fp-pop-in .16s ease}' +
     '#fp-asst-panel.full{right:12px;left:12px;top:12px;bottom:12px;width:auto;max-width:none;height:auto;max-height:none;border-radius:16px}' +
     '.fp-asst-exp{margin-left:auto;background:none;border:none;color:#8ea0bd;cursor:pointer;font-size:16px;line-height:1;padding:2px 4px}.fp-asst-exp:hover{color:#fff}' +
@@ -13193,6 +13178,39 @@ FP.assistant._css = function () {
     'body.fp-dark .fp-asst-bulle{background:#0f1a30}body.fp-dark .fp-asst-chip{background:#13203a;color:#e8eefa}body.fp-dark .fp-asst-inp{background:#0f1a30}';
   document.head.appendChild(st);
 };
+// BOUTONS FLOTTANTS DE DROITE (assistant, « + », remonter) : ils ne recouvrent JAMAIS un bouton ou un lien de la page. Dès que
+// l'un d'eux se trouve sur un élément cliquable, il s'écarte contre le bord droit (il en reste une languette, qui répond au clic et ressort au
+// survol ou au clavier) ; la place libre, il revient. Vérifié au défilement, au redimensionnement et quand la page change.
+FP.degagerFlottants = function () {
+  if (FP._flottants) return; FP._flottants = true;
+  const IDS = ['fp-asst-fab', 'fp-fab', 'fp-totop'], ACTION = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="checkbox"],[data-nav-href],[data-doc-url],[onclick]';
+  const gene = (el) => {
+    const x = el.offsetLeft, y = el.offsetTop, l = el.offsetWidth, h = el.offsetHeight, vus = new Set();   // sa place NORMALE (offset* ignore le décalage)
+    for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) {
+      for (const n of document.elementsFromPoint(Math.min(x + 1 + (l - 2) * i / 5, innerWidth - 1), y + 1 + (h - 2) * j / 5)) {
+        if (vus.has(n)) continue; vus.add(n);
+        if (IDS.some((id) => { const f = document.getElementById(id); return f && f.contains(n); })) continue;
+        const a = n.closest(ACTION); if (!a) continue;
+        const r = a.getBoundingClientRect(); if (r.width * r.height < 40000) return true;                   // (une grande carte reste cliquable partout ailleurs)
+      }
+    }
+    return false;
+  };
+  const verifier = () => IDS.forEach((id) => {
+    const el = document.getElementById(id); if (!el || !el.offsetWidth || el.classList.contains('open')) return;
+    if (el.offsetLeft < innerWidth / 2) { el.classList.remove('fp-ecarte'); return; }                         // « remonter » est à gauche sur ordinateur
+    el.classList.toggle('fp-ecarte', gene(el));
+  });
+  let t = null, fin = null, dernier = 0;
+  const bientot = () => {                                                                                    // au plus 8 fois par seconde, puis une dernière fois à l'arrêt (lignes arrivées après le défilement)
+    clearTimeout(t); clearTimeout(fin); fin = setTimeout(verifier, 300); const ecoule = Date.now() - dernier;
+    t = setTimeout(() => { dernier = Date.now(); verifier(); }, ecoule > 120 ? 0 : 120 - ecoule);
+  };
+  window.addEventListener('scroll', bientot, { capture: true, passive: true }); window.addEventListener('resize', bientot);
+  document.addEventListener('click', () => setTimeout(bientot, 350));                                         // onglet, fenêtre ou volet ouvert par ce clic
+  new MutationObserver(bientot).observe(document.body, { childList: true, subtree: true });
+  bientot();
+};
 FP.injectAssistant = function () {
   try {
     if (document.getElementById('fp-asst-fab') || !document.body) return;
@@ -13218,6 +13236,7 @@ FP.injectAssistant = function () {
       '<div class="fp-asst-foot"><div class="fp-asst-inp"><textarea id="fp-asst-input" rows="1" autocomplete="off" placeholder="Pose ta question… (Entrée = envoyer · Maj+Entrée = ligne)"></textarea><button class="fp-asst-send" id="fp-asst-send" aria-label="Envoyer">↑</button></div>' +
       '<div class="fp-asst-cap">🔒 Tes données de flotte restent dans Parc Pilot — seule ta question peut être lue par l’IA pour être comprise ; les chiffres, eux, sont calculés depuis tes données.</div></div>';
     document.body.appendChild(fab); document.body.appendChild(panel);
+    FP.degagerFlottants();
 
     const body = panel.querySelector('#fp-asst-body');
     const input = panel.querySelector('#fp-asst-input');
@@ -19543,7 +19562,7 @@ FP.rapportDirection = (data) => {
           ${kpi('Valeur du parc', eur(valeurParc), "prix d'acquisition", '#7c3aed')}
           ${kpi('Coûts du mois', eur(coutMois), 'entretien, répa…', '#F97316')}
           ${kpi('Coûts 12 mois', eur(cout12), 'glissants', '#F97316')}
-          ${kpi('TVS annuelle', eur(tvsTotal), 'taxe estimée', '#DC2626')}
+          ${kpi('TVS annuelle', eur(tvsTotal), FP.tvsNoteFlotte(vehs) ? 'dont ' + FP.tvsNoteFlotte(vehs) : 'taxe estimée', '#DC2626')}
           ${kpi('CO₂ estimé', (Math.round(co2T * 10) / 10).toLocaleString('fr-FR') + ' t', '/ an (15 000 km)', '#10B981')}
           ${kpi('Amendes', eur(amTot), am.length + ' au total', '#F59E0B')}
         </div>
@@ -26538,7 +26557,7 @@ FP.smartAnswers = (q) => {
   });
 
   // 5) TVS / CO₂ (totaux flotte)
-  if (has('tvs', 'taxe')) { const t = FP.tvsAnnuelleFlotte(vehs); out.push({ icon: '🏛️', label: `${eur(t)} — TVS annuelle`, sub: 'estimée sur la flotte', url: pref + 'statistiques.html' }); }
+  if (has('tvs', 'taxe')) { const t = FP.tvsAnnuelleFlotte(vehs); out.push({ icon: '🏛️', label: `${eur(t)} — TVS annuelle`, sub: 'estimée sur la flotte' + (FP.tvsNoteFlotte(vehs) ? ' · dont ' + FP.tvsNoteFlotte(vehs) : ''), url: pref + 'statistiques.html' }); }
   if (has('co2', 'carbone', 'emission')) { let g = 0; vehs.forEach(v => { const cat = (v.categorie || '').toLowerCase(); if (/moto|utilit|engin|remorque/.test(cat) || FP.estVendu(v)) return; const c = Number(v.co2); if (/lectri|hydrog/.test((v.carburant || '').toLowerCase())) return; if (Number.isFinite(c) && c > 0) g += c * 15000; }); out.push({ icon: '🌱', label: `${(Math.round(g / 1e5) / 10).toLocaleString('fr-FR')} t CO₂/an`, sub: 'estimation (15 000 km/an)', url: pref + 'statistiques.html' }); }
 
   const seen = new Set();
@@ -28567,25 +28586,6 @@ FP.injectDataIO = function (cfg) {
 
   btn.addEventListener('click', open);
 };
-
-// Compteurs animés GLOBAUX : anime tous les chiffres « .kpi-value » (montée depuis 0) au
-// chargement de N'IMPORTE QUELLE page, puis à chaque arrivée de données Supabase. Idempotent
-// (chaque valeur n'est animée qu'une fois) et sans toucher aux valeurs décimales.
-// ⚡ PERF ressentie (décision utilisateur 04/12/2026) : l'animation ne joue que sur la 1re page ouverte de la
-// session. Ensuite, changer d'onglet affiche les chiffres tout de suite (avant : 0 → valeur pendant 0,8 s à
-// chaque onglet, parfois 2 fois, ce qui donnait l'impression que la page chargeait encore).
-(function () {
-  const KEY = 'fp_kpi_anim_done';
-  let play = true;
-  try { play = !sessionStorage.getItem(KEY); sessionStorage.setItem(KEY, '1'); } catch (e) {}
-  if (!play) return;
-  function animateKpis() {
-    if (!FP.countUp) return;
-    document.querySelectorAll('.kpi-value').forEach(el => FP.countUp(el));
-  }
-  document.addEventListener('DOMContentLoaded', () => setTimeout(animateKpis, 130));
-  document.addEventListener('fp:data-ready', () => setTimeout(animateKpis, 40));
-})();
 
 // =====================================================================
 // === Confort transversal : Annuler (undo), contacts cliquables, bouton +, tour, vue mobile ===

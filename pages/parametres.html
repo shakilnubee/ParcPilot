@@ -98,6 +98,11 @@
   .set-hint { font-size: .75rem; color: var(--fp-muted); margin-top: .35rem; line-height: 1.45; }
   body.fp-dark .set-sub { background: #121a2b; border-color: #243044; }
   body.fp-dark .set-sub.muted { background: #0f1726; }
+  /* Lecture seule (gestionnaire) : grisé, non modifiable — la valeur reste lisible. */
+  .settings-section input.field-input:disabled { background: var(--fp-bg, #f1f5f9); color: var(--fp-muted); -webkit-text-fill-color: var(--fp-muted); opacity: 1; box-shadow: none; cursor: not-allowed; }
+  .settings-section input.color-input:disabled { opacity: .55; cursor: not-allowed; }
+  .groupe-row.lecture-seule .grp-drag { opacity: .35; cursor: default; }
+  .groupe-row.lecture-seule label { cursor: not-allowed; opacity: .7; }
   .color-input { width: 48px; height: 38px; border: 1px solid var(--fp-border); border-radius: .55rem; cursor: pointer; padding: 0; }
   .color-input::-webkit-color-swatch-wrapper { padding: 0; }
   .color-input::-webkit-color-swatch { border: none; border-radius: .45rem; }
@@ -1082,6 +1087,7 @@
     const settings = FP.settings.get();
     const hidden = settings.groupesHidden || [];
     const form = $('groupes-form');
+    const fige = FP.canManageSociete() ? '' : ' disabled';   // gestionnaire : les groupes se lisent, ne se modifient pas
     const isCustom = (k) => !FP.settings.defaults.groupes[k]; // groupe créé par l'utilisateur (supprimable)
     form.innerHTML = FP.groupeKeys().map(k => {
       const g = settings.groupes[k];
@@ -1089,12 +1095,12 @@
         ? `<button type="button" class="grp-del" data-grp-del="${k}" title="Supprimer ce groupe" style="border:none;background:none;cursor:pointer;color:#DC2626;padding:0 4px;font-size:1rem">🗑</button>`
         : `<span title="Groupe par défaut (non supprimable)" style="color:#CBD5E1;padding:0 4px;font-size:.9rem">🔒</span>`;
       return `
-        <div class="groupe-row" draggable="true" data-key="${k}">
-          <span class="grp-drag" title="Glisser pour réordonner">⋮⋮</span>
+        <div class="groupe-row${fige ? ' lecture-seule' : ''}" draggable="${fige ? 'false' : 'true'}" data-key="${k}">
+          <span class="grp-drag"${fige ? '' : ' title="Glisser pour réordonner"'}>⋮⋮</span>
           <span class="dot dot-${k}" style="width: 22px; height: 22px; border-radius: 50%; display: inline-block"></span>
-          <input class="field-input" type="text" data-grp-label="${k}" value="${g.label.replace(/"/g, '&quot;')}" />
-          <input class="color-input" type="color" data-grp-color="${k}" value="${g.color}" />
-          <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer"><input type="checkbox" class="accent-teal-600 w-4 h-4" data-grp-hide="${k}" ${hidden.includes(k) ? 'checked' : ''} /> Masquer</label>
+          <input class="field-input" type="text" data-grp-label="${k}" value="${g.label.replace(/"/g, '&quot;')}"${fige} />
+          <input class="color-input" type="color" data-grp-color="${k}" value="${g.color}"${fige} />
+          <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer"><input type="checkbox" class="accent-teal-600 w-4 h-4" data-grp-hide="${k}" ${hidden.includes(k) ? 'checked' : ''}${fige} /> Masquer</label>
           ${delBtn}
         </div>
       `;
@@ -2786,13 +2792,16 @@
     ['btn-save-groupes', 'btn-reset-groupes', 'btn-add-groupe', 'btn-save-notif', 'btn-reset-notif'].forEach(id => {
       const b = document.getElementById(id); if (!b) return;
       b.style.display = 'none';
-      if (b.parentNode && !b.parentNode.querySelector('.fp-config-ro-note')) {
+      if (b.parentNode && !b.closest('.settings-section').querySelector('.fp-config-ro-note')) {
         const note = document.createElement('div');
         note.className = 'fp-config-ro-note text-xs text-slate-500 mt-2';
         note.textContent = '🔒 Configuration réservée à l’administrateur (lecture seule).';
         b.parentNode.insertBefore(note, b.nextSibling);
       }
     });
+    // Et les seuils eux-mêmes ne se modifient pas (les groupes : renderGroupesForm, redessiné à chaque lecture). Le reste de
+    // l'onglet — notifications de CET appareil, récap par e-mail —, « Affichage » et « Compte » restent à lui.
+    document.querySelectorAll('.settings-section[data-sec="notifications"] input[id^="notif-"]').forEach(i => { i.disabled = true; });
   })();
 
   // ===== Référentiel des PROPRIÉTAIRES JURIDIQUES (config société — admin ; caché au gestionnaire) =====
@@ -3191,6 +3200,7 @@
     });
     const resetBtn = g('btn-reset-notif');
     if (resetBtn) resetBtn.addEventListener('click', () => {
+      if (!FP.canManageSociete()) return setSt('Réservé à l\'administrateur.', false);
       if (!(window.FP && FP.settings)) return;
       const s = FP.settings.get() || {}; delete s.notif; delete s.pleinSeuilAnormal;
       // Les seuils carte carburant (tfSeuils) se gèrent dans Contrôle → on n'y touche plus ici.

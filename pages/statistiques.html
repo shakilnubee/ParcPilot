@@ -404,7 +404,7 @@
     const totalTVS = FP.tvsAnnuelleFlotte ? FP.tvsAnnuelleFlotte(data.vehicules) : soumisVehs.reduce((s, v) => { const d = FP.tvsDetail(v); return s + (d.applicable && d.totalAnnee != null ? d.totalAnnee : 0); }, 0);
     const nbSoumis = soumisVehs.filter(v => { const d = FP.tvsDetail(v); return d.applicable && d.total != null && !d.elec; }).length;
     $('kpi-tvs').textContent = FP.euro(totalTVS);
-    $('kpi-tvs-sub').textContent = `${nbSoumis} véhicule${nbSoumis > 1 ? 's' : ''} soumis`;
+    $('kpi-tvs-sub').textContent = `${nbSoumis} véhicule${nbSoumis > 1 ? 's' : ''} soumis` + (FP.tvsNoteFlotte(data.vehicules) ? ' · dont ' + FP.tvsNoteFlotte(data.vehicules) : '');
     // AEN — total annuel des véhicules de fonction (avec conducteur affecté). Source unique FP.aenAnnuelFlotte.
     try {
       if ($('kpi-aen') && FP.aenAnnuelFlotte) {
@@ -872,7 +872,7 @@
       // €/km : coût cumulé ÷ km compteur cumulé → n'a de sens qu'en « toutes années » ; sinon 0 (« — »).
       // Dénominateur = FP.kmActuel (source unique, comme la fiche véhicule), pas v.km brut.
       const kmA = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
-      return { id: v.id, immat: v.immat, modele: `${v.marque} ${v.modele}`.trim(), km: kmA, fact: factTotal, assur, tvs, amendes, total, perKm: (annee === 'all' && kmA >= MIN_KM_PERKM) ? total / kmA : 0, nb: fv.length, achatDate: achatF ? achatF.date : '', hf: FP.horsFlotte ? FP.horsFlotte(v) : false };
+      return { id: v.id, immat: v.immat, modele: `${v.marque} ${v.modele}`.trim(), km: kmA, fact: factTotal, assur, tvs, tvsD, amendes, total, perKm: (annee === 'all' && kmA >= MIN_KM_PERKM) ? total / kmA : 0, nb: fv.length, achatDate: achatF ? achatF.date : '', hf: FP.horsFlotte ? FP.horsFlotte(v) : false };
     }).sort((a, b) => b.total - a.total);
     renderTcoTable();
     renderPodiumPerKm(annee);
@@ -962,7 +962,7 @@
     { key: 'km',        label: 'Km',           defaultWidth: 100, render: t => FP.num(t.km) + ' km' },
     { key: 'fact',      label: 'Factures & leasing', defaultWidth: 140, render: t => t.fact ? FP.euro(t.fact) : '<span class="text-slate-400">—</span>' },
     { key: 'assur',     label: 'Assurance',    defaultWidth: 120, render: t => t.assur ? FP.euro(t.assur) : '<span class="text-slate-400">—</span>' },
-    { key: 'tvs',       label: 'TVS',          defaultWidth: 110, render: t => t.tvs ? FP.euro(t.tvs) : '<span class="text-slate-400">—</span>' },
+    { key: 'tvs',       label: 'TVS',          defaultWidth: 110, render: t => t.tvs ? FP.euro(t.tvs) + FP.tvsMention(t.tvsD) : '<span class="text-slate-400">—</span>' },
     { key: 'amendes',   label: 'Amendes',      defaultWidth: 110, render: t => t.amendes ? FP.euro(t.amendes) : '<span class="text-slate-400">—</span>' },
     { key: 'total',     label: 'Coût total',   defaultWidth: 130, cellCls: 'font-extrabold', render: t => FP.euro(t.total) },
     { key: 'perKm',     label: '€/km (tout compris)',   defaultWidth: 130, render: t => `<span title="Coût TOTAL de possession (usage + leasing + assurance + TVS + amendes) ÷ km — différent du « Coût au km » d'exploitation de la fiche véhicule" class="${t.perKm > 1 ? 'text-red-600 font-semibold' : t.perKm > 0.5 ? 'text-amber-600' : 'text-slate-700'}">${t.perKm > 0 ? FP.euroPrecis(t.perKm) : '—'}</span>` },
@@ -1076,6 +1076,7 @@
       { label: 'Coût / km (€)',   value: t => t.perKm ? Math.round(t.perKm * 1000) / 1000 : null, number: true, noTotal: true },
       { label: 'Nb factures',     value: t => Number(t.nb) || 0, number: true, noTotal: true },
       { label: 'Dernier achat',   value: t => t.achatDate || '' },
+      { label: 'Précision TVS',   value: t => t.tvs ? FP.tvsMentionTexte(t.tvsD) : '' },
     ],
     // ⚠️ MÊME périmètre que le tableau/podium à l'écran (règle « export = écran ») : on exclut les véhicules
     // SORTIS de flotte (FP.horsFlotte, flag t.hf), sinon l'export gonflait le total avec les vendus/cédés/HS.
