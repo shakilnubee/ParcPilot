@@ -1039,12 +1039,12 @@
     const s = FP.settings.get(); s.sinistreAssurance = s.sinistreAssurance || {};
     const o = s.sinistreAssurance[key] = s.sinistreAssurance[key] || {};
     o.versements = _rembArr(o); delete o.rembourse; delete o.dateRemboursement;
-    fn(o.versements);
+    fn(o.versements, o);
     if (!o.versements.length) delete o.versements;
     // Cohérence du statut enregistré : un encaissement le fait sortir de « en attente », la suppression du dernier
     // versement l'y ramène. « Partiellement remboursé » ou « Remboursé » se déduit ensuite des montants (FP.sinistreFin).
     s.sinistreStatut = s.sinistreStatut || {};
-    const c = String(s.sinistreStatut[key] || '').toLowerCase();
+    const _g = allGroups().find(x => x.key === key), c = _g ? FP.sinistreFin(key, _g.lines).statutBrut : String(s.sinistreStatut[key] || '').toLowerCase();   // statut du dossier, ou d'une de ses factures
     if (!(o.versements || []).length) { if (['partiel', 'rembourse', 'paye-garage'].includes(c)) s.sinistreStatut[key] = 'attente'; }
     else {
       // Un encaissement bascule « en attente » → « Remboursé » SI la société a reçu quelque chose ; si les
@@ -1124,8 +1124,14 @@
         const s = FP.settings.get(); const o = (s.sinistreAssurance || {})[key] || {}; const arr = _rembArr(o);
         const dup = arr.some((v, ix) => ix !== _rembEdit && Number(v.montant) === montant && (v.date || '') === rec.date);
         if (dup && !(await FP.confirm('Un remboursement du même montant à la même date existe déjà. L\'ajouter quand même ?'))) return;
+        // Montant déjà dans « PEC payée au garage » : le même paiement ne doit pas compter deux fois.
+        const champ = Number(o.pecGarage) || 0; let meme = false;
+        if (rec.destinataire === 'garage' && _rembEdit < 0 && champ > 0) {
+          const r = await FP.dialog({ title: 'Même paiement ?', message: '« PEC payée au garage » contient déjà ' + FP.euroPrecis(champ) + '. Ce versement de ' + FP.euroPrecis(montant) + ' est-il le même paiement ?', okText: 'Oui, le même', extraText: 'Non, un paiement en plus' });
+          if (!r) return; meme = r === true;
+        }
         const ei = _rembEdit;
-        _rembMutate(key, a => { if (ei >= 0 && ei < a.length) a[ei] = rec; else a.push(rec); });
+        _rembMutate(key, (a, o) => { if (meme) { const r = Math.round((champ - montant) * 100) / 100; if (r > 0) o.pecGarage = r; else delete o.pecGarage; } if (ei >= 0 && ei < a.length) a[ei] = rec; else a.push(rec); });
         _rembEdit = -1; renderRembModal(key);
         if (FP.toast) FP.toast(ei >= 0 ? 'Remboursement modifié.' : 'Remboursement ajouté.');
         return;
@@ -1144,7 +1150,7 @@
     'En attente : on attend la suite — la réponse de l’assurance OU le virement attendu (le détail de la décision se renseigne dans « Suivi financier »).',
     'Prise en charge : l’assurance a accepté de couvrir tout ou partie des frais. Le paiement peut encore être en attente.',
     'Partiellement remboursé : une partie du montant accordé est arrivée, il reste de l’argent à recevoir. Le dossier reste dans « Remb. en attente ».',
-    'Remboursé : tout le montant accordé a été reçu. Si le montant accordé n’est pas saisi, le dossier passe à « Remboursé » dès le 1er versement : saisis-le pour voir ce qu’il reste à recevoir.',
+    'Remboursé : tout le montant accordé a été reçu. Si le montant accordé n’est pas saisi, le dossier passe à « Remboursé » dès le 1er versement : saisis-le pour voir ce qu’il reste à recevoir. Choisi à la main sans versement : « versement non renseigné », plus rien n’est attendu.',
     'Payé au garage : l’assurance a versé directement au garage le montant qu’elle prend en charge. Votre société n’attend aucun remboursement pour cette somme. Une franchise ou des frais non couverts peuvent rester à sa charge.',
     'Refusé : l’assurance a refusé la prise en charge.',
     '',
@@ -1236,7 +1242,7 @@
       { label: 'Envoyé assurance', done: !!(dv.dateDeclaration || dv.numeroDossier), date: dv.dateDeclaration },
       { label: 'Réponse assureur', done: decided, date: dv.dateReponse, extra: decExtra },
       { label: 'Réparation', done: repaired },
-      rembSansObjet ? { label: 'Remboursement', done: true, extra: 'sans objet' } : { label: 'Remboursement', done: reimbursed, extra: cur === 'partiel' && fin.attendu > 0 ? 'reste ' + FP.euroPrecis(fin.attendu) : '' },
+      rembSansObjet ? { label: 'Remboursement', done: true, extra: 'sans objet' } : { label: 'Remboursement', done: reimbursed, extra: fin.versementInconnu ? 'versement non renseigné' : cur === 'partiel' && fin.attendu > 0 ? 'reste ' + FP.euroPrecis(fin.attendu) : '' },
       { label: 'Clôturé', done: !!dv.dateCloture, date: dv.dateCloture },
     ];
   }
@@ -1267,6 +1273,10 @@
       : { lbl: '✓ Clôturé · à solder', col: '#b45309' };
     if (fin && fin.solde) return { lbl: '✓ Soldé', col: '#047857' };
     return { lbl: (STAT_LABELS[cur] || 'À suivre'), col: statColor(cur) };
+  }
+  // « Remboursé » mis à la main sans versement : dit discrètement (liste, tableau, aperçu, fiche), jamais une alerte.
+  function sinVersInconnu(fin, dv, coul) {
+    return fin.versementInconnu ? ` <span class="sin-vers-nr" style="font-size:11px;font-weight:600;white-space:normal;color:${coul || 'var(--fp-muted,#64748b)'}">${(dv.dateCloture || fin.solde) ? 'Remboursé · ' : ''}versement non renseigné</span>` : '';
   }
   // 💶 Affichage de la « Prise en charge » — SOURCE UNIQUE : un refus/sans-pec = PEC connue à 0 € (« Sans PEC »),
   // jamais « À déterminer ». `wrap` = 'b' pour <b> (aperçu) ou 'span' (fiche/tableau).
@@ -1365,7 +1375,7 @@
           <label class="text-xs text-slate-500">Montant annoncé (€) <span class="text-slate-400">provisoire</span>${hintT('Montant de prise en charge annoncé par l’assurance, pas encore définitif.')}<input class="sin-doss" data-key="${key}" data-k="pecAnnoncee" type="number" step="0.01" value="${fin.pecAnnonceeEff == null ? '' : fin.pecAnnonceeEff}" placeholder="—" style="${css}">${fin.pecAnnonceeFromDevis ? `<span class="text-[11px]" style="color:var(--fp-accent);display:block;margin-top:2px">Estimation issue du devis — modifiable (saisis le montant annoncé par l’assureur quand tu l’as)</span>` : ''}</label>
           <label class="text-xs text-slate-500">Montant confirmé (€) <span class="text-slate-400">PEC · facultatif</span>${hintT('Montant que l’assurance a officiellement accepté de prendre en charge. Facultatif : sans lui, l’accord reste « montant à confirmer ».')}${money('pecConfirmee', fin.pecConfirmee)}</label>
           <label class="text-xs text-slate-500">Franchise appliquée (€)${hintT('Franchise effectivement retenue par l’assurance pour CE sinistre. À renseigner lorsqu’elle est confirmée.')}${money('franchiseAppliquee', fin.franchiseAppliquee)}</label>
-          <label class="text-xs text-slate-500">PEC payée au garage (€)${hintT('Montant versé par l’assureur DIRECTEMENT au réparateur (ne transite pas par l’entreprise).')}${money('pecGarage', fin.pecGarage)}</label>
+          <label class="text-xs text-slate-500">PEC payée au garage (€)${hintT('Montant versé par l’assureur DIRECTEMENT au réparateur (ne transite pas par l’entreprise).')}${money('pecGarage', fin.pecGarage)}${fin.verseGarage > 0 ? `<span class="text-[11px]" style="color:var(--fp-muted,#64748b);display:block;margin-top:2px">Total, dont ${FP.euroPrecis(fin.verseGarage)} dans les versements</span>` : ''}</label>
         </div>
         ${(fin.franchiseAppliquee == null && fin.franchiseContractuelle != null) ? `<div style="margin-top:7px"><button type="button" class="sin-franch-confirm" data-key="${key}" data-val="${fin.franchiseContractuelle}" style="font-size:12px;font-weight:700;color:var(--fp-accent);background:color-mix(in srgb,var(--fp-accent) 10%,transparent);border:1px solid var(--fp-accent);border-radius:8px;padding:5px 11px;cursor:pointer">↳ Confirmer la franchise du contrat (${FP.euroPrecis(fin.franchiseContractuelle)}) comme appliquée</button></div>` : ''}
         ${(fin.franchiseAppliquee != null && fin.pecConfirmee == null && fin.coutEco != null) ? `<div class="text-[11px] mt-2" style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:6px 9px;line-height:1.45">⚠️ Reste à charge = <b>franchise appliquée</b> (${FP.euroPrecis(fin.franchiseAppliquee)}). <b>Hypothèse</b> : l'assurance couvre le reste (${FP.euroPrecis(fin.coutEco)} − ${FP.euroPrecis(fin.franchiseAppliquee)} = <b>${FP.euroPrecis(Math.max(0, fin.coutEco - fin.franchiseAppliquee))}</b>). Saisis le <b>Montant confirmé</b> pour remplacer cette hypothèse par le montant réel.</div>` : ''}
@@ -1419,7 +1429,7 @@
       ${sinDecisionBlockHTML(g, dv, fin)}
       <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">③ Versements${hint('remboursements')}</div>
       <div class="flex items-center justify-between gap-2 flex-wrap" style="padding:2px 0 2px">
-        <div class="text-xs">${vers.length ? `<b>Total reçu par la société : ${eur(fin.encaisse)}</b> <span class="text-slate-400">· ${vers.length} versement${vers.length > 1 ? 's' : ''}</span>${(fin.verseGarage || 0) > 0 ? ` · <span class="text-slate-500">payé au garage : ${eur(fin.verseGarage)}</span>` : ''}` : '<span class="text-slate-400 italic">Aucun versement enregistré.</span>'}</div>
+        <div class="text-xs">${vers.length ? `<b>Total reçu par la société : ${eur(fin.encaisse)}</b> <span class="text-slate-400">· ${vers.length} versement${vers.length > 1 ? 's' : ''}</span>${(fin.pecGarage || 0) > 0 ? ` · <span class="text-slate-500">payé au garage : ${eur(fin.pecGarage)}</span>` : ''}` : `<span class="text-slate-400 italic">${fin.versementInconnu ? 'Remboursé, mais versement non renseigné.' : 'Aucun versement enregistré.'}</span>`}</div>
         <button type="button" class="sin-rembours-open" data-key="${escapeHtml(g.key)}" style="font-size:12px;font-weight:700;color:#fff;background:var(--fp-accent);border:none;border-radius:8px;padding:5px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:5px"><i data-lucide="${vers.length ? 'pencil' : 'plus'}" class="w-3.5 h-3.5"></i> ${vers.length ? 'Gérer les versements' : 'Enregistrer un versement'}</button>
       </div>
       <div class="text-[11px] font-semibold text-slate-400 uppercase mt-3 mb-1">④ Synthèse &amp; solde</div>
@@ -1566,9 +1576,9 @@
       : '';
     let _autres = [];
     try {
-      const _sub = 'sin:' + g.key, _seen = new Set();
+      const _seen = new Set();
       const _inCC = new Set([].concat(sinDocUrls(dv, 'courrier'), sinDocUrls(dv, 'constat')).map(String));
-      _autres = (sinDocs || []).filter(d => d && d.type === 'sinistre-doc' && docSub(d.id) === _sub && !isImg(d.url) && !_inCC.has(String(d.url)))
+      _autres = (sinDocs || []).filter(d => d && d.type === 'sinistre-doc' && docDeIncident(d.id, g) && !isImg(d.url) && !_inCC.has(String(d.url)))
         .filter(d => { const k = String(d.url || ''); if (!k || _seen.has(k)) return false; _seen.add(k); return true; });
     } catch (e) {}
     const _autresBlock = _autres.length
@@ -1581,8 +1591,8 @@
     // Séparées des courriers/constats (lus par l'IA). Ajout via le bouton (plusieurs photos / appareil photo).
     let _sinPhotos = [];
     try {
-      const _sub = 'sin:' + g.key, _seen = new Set();
-      _sinPhotos = (sinDocs || []).filter(d => d && d.type === 'sinistre-doc' && isImg(d.url) && docSub(d.id) === _sub)
+      const _seen = new Set();
+      _sinPhotos = (sinDocs || []).filter(d => d && d.type === 'sinistre-doc' && isImg(d.url) && docDeIncident(d.id, g))
         .filter(d => { const k = String(d.url || ''); if (!k || _seen.has(k)) return false; _seen.add(k); return true; });
       // + photos de DÉCLARATION (lignes sinistre dont le fichier est une image sans montant) — déplacées ici
       //   depuis « Factures & devis ». Pas de bouton supprimer (elles appartiennent à l'incident lui-même).
@@ -1715,7 +1725,7 @@
         d: facture ? ('Facturé : ' + eur(fin.coutFacture) + '.') : 'Associe la facture (module Factures) — jamais recréée, jamais additionnée au devis.',
         act: '' },
       { id: 'reglements', t: 'Remboursements', done: encaisse, cur: false, tag: cur === 'partiel' ? 'Partiel' : null,
-        d: (fin.encaisse || 0) > 0 ? ('Encaissé : ' + eur(fin.encaisse) + '.' + (fin.attendu > 0 ? ' Reste à recevoir : ' + eur(fin.attendu) + '.' : '')) : 'Enregistre les versements réellement reçus de l’assurance.',
+        d: (fin.encaisse || 0) > 0 ? ('Encaissé : ' + eur(fin.encaisse) + '.' + (fin.attendu > 0 ? ' Reste à recevoir : ' + eur(fin.attendu) + '.' : '')) : fin.versementInconnu ? 'Remboursé, versement non renseigné : tu peux l’ajouter dans « Suivi financier » si tu connais le montant.' : 'Enregistre les versements réellement reçus de l’assurance.',
         act: `<button type="button" class="btn sin-rembours-open" data-key="${g.key}"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Ajouter un remboursement</button>` },
       { id: 'solde', t: 'Solde financier', done: solde, cur: false,
         d: solde ? ('Dossier soldé.' + (fin.resteChargeDef != null ? ' Reste à charge définitif : ' + eur(fin.resteChargeDef) + '.' : '')) : 'Le reste à charge définitif s’affiche une fois le dossier financièrement soldé (≠ clôture administrative).',
@@ -1821,7 +1831,7 @@
     sinDocUrls(dv, 'courrier').forEach(u => { if (u) _docSet.add(String(u)); });
     sinDocUrls(dv, 'constat').forEach(u => { if (u) _docSet.add(String(u)); });
     (g.lines || []).forEach(l => { const u = _urlOf(l); if (u) _docSet.add(String(u)); });
-    try { const _sub = 'sin:' + g.key; (sinDocs || []).forEach(d => { if (d && d.type === 'sinistre-doc' && isImg(d.url) && docSub(d.id) === _sub && d.url) _docSet.add(String(d.url)); }); } catch (e) {}
+    try { (sinDocs || []).forEach(d => { if (d && d.type === 'sinistre-doc' && isImg(d.url) && docDeIncident(d.id, g) && d.url) _docSet.add(String(d.url)); }); } catch (e) {}
     const nDocs = _docSet.size;
     const toneCss = { do: 'sin-cta-do', wait: 'sin-cta-wait', done: 'sin-cta-done' };
     const tab = sinDetailTab || 'fin';
@@ -1874,6 +1884,7 @@
               </div>
               <span class="sin-hero-chip" style="background:${chipCol}">${chipLbl}</span>
             </div>
+            ${fin.versementInconnu ? '<div style="text-align:right;margin-top:4px">' + sinVersInconnu(fin, dv, '#cbd5e1') + '</div>' : ''}
             ${s.description ? `<p class="sin-hero-desc">${escapeHtml(declCatDisplay(s.description))}</p>` : ''}
             <div class="sin-cta ${toneCss[parc.next.tone] || 'sin-cta-do'}">
               <i data-lucide="${parc.next.tone === 'done' ? 'check-circle-2' : (parc.next.tone === 'wait' ? 'clock' : 'arrow-right-circle')}" class="w-5 h-5" style="flex:0 0 auto"></i>
@@ -1885,7 +1896,7 @@
           <div class="sin-kpis">
             <div class="sin-k"><div class="l">Coût</div><div class="v">${kv(coutKpi)}</div></div>
             <div class="sin-k"><div class="l">Prise en charge</div><div class="v">${pecDisplay(fin, 'span')}${fin.pecAnnonceeFromDevis ? `<div style="font-size:11px;font-weight:600;color:var(--fp-accent);margin-top:2px">≈ ${FP.euroPrecis(fin.pecAnnonceeEff)} <span style="color:#94a3b8;font-weight:500">· estimation devis (à confirmer)</span></div>` : ''}</div></div>
-            <div class="sin-k"><div class="l">Remboursé</div><div class="v">${kv(fin.encaisse == null ? 0 : fin.encaisse)}</div></div>
+            <div class="sin-k"><div class="l">Remboursé</div><div class="v">${fin.versementInconnu ? '<span style="font-size:13px;color:var(--fp-muted,#64748b)">Non renseigné</span>' : kv(fin.encaisse == null ? 0 : fin.encaisse)}</div></div>
             <div class="sin-k"><div class="l">Reste à recevoir</div><div class="v">${kv(fin.attendu)}</div></div>
             <div class="sin-k"><div class="l">Reste à charge</div><div class="v">${fin.resteChargeIncertain ? (FP.euroPrecis(fin.resteChargeMin) + ' – ' + FP.euroPrecis(fin.resteChargeMax) + ' <span style="color:#94a3b8;font-weight:600;font-size:11px">(sous réserve)</span>') : kv(fin.resteChargePrev)}</div></div>
           </div>
@@ -1904,7 +1915,7 @@
             ${tabBtn('tiers', 'Tiers')}
             ${tabBtn('histo', 'Historique')}
           </div>
-          ${pane('fin', sinFinHTML(g, dv, cur, { noParcours: true }))}
+          ${pane('fin', dossiersACoteHTML(g) + sinFinHTML(g, dv, cur, { noParcours: true }))}
           ${pane('assurance', sinAssureFieldsHTML(g, dv, vehCh))}
           ${pane('docs', sinDocsSectionHTML(g, s, dv, true))}
           ${pane('tiers', sinTiersFieldsHTML(g, dv))}
@@ -1954,7 +1965,7 @@
   function sinMiniRowHTML(g) {
     const i = sinRowInfo(g); const _chip = sinStatutChip(i.fin, i.dv, i.cur); const col = _chip.col, lab = _chip.lbl;
     return `<button type="button" class="sin-mini${g.key === sinSelKey ? ' sel' : ''}" data-sel="${escapeHtml(g.key)}" style="border-left-color:${col}">
-        <div class="grow"><div class="l1"><span class="sin-plate-l">${escapeHtml(i.s.vehiculeImmat || '—')}</span> <span class="sin-mini-badge" style="color:${col}">${escapeHtml(lab)}</span></div>
+        <div class="grow"><div class="l1"><span class="sin-plate-l">${escapeHtml(i.s.vehiculeImmat || '—')}</span> <span class="sin-mini-badge" style="color:${col}">${escapeHtml(lab)}</span>${sinVersInconnu(i.fin, i.dv)}</div>
         <div class="l2">${FP.date(i.s.date)} · ${i.condDisp}${i.vm ? ' · ' + escapeHtml(i.vm) : ''}</div></div>
         ${i.parc.next.tone === 'do' ? '<span class="sin-mini-prio" title="Action requise"></span>' : (i.parc.next.tone === 'wait' ? '<span class="sin-mini-prio wait" title="En attente d\'un tiers"></span>' : '')}
       </button>`;
@@ -1986,14 +1997,14 @@
         <h3><span class="sin-plate">${escapeHtml(s.vehiculeImmat || '—')}</span> ${escapeHtml(i.vm || '')}</h3>
         <div class="pv-sub">Sinistre du <b>${FP.date(s.date)}</b>${i.cond ? ' · ' + escapeHtml(i.cond) : (i.condAVerifier ? ' · <b style="color:#fbbf24">Conducteur à vérifier</b>' : '')}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
         ${sinRefsRowHTML(g, i.dv)}
-        <span class="pv-chip" style="background:${chipCol}">${escapeHtml(chipLbl)}</span></div>
+        <span class="pv-chip" style="background:${chipCol}">${escapeHtml(chipLbl)}</span>${sinVersInconnu(fin, i.dv, '#cbd5e1')}</div>
       <div class="pv-body">
         <div class="pv-cta pv-${i.parc.next.tone}"><i data-lucide="${i.parc.next.tone === 'done' ? 'check-circle-2' : (i.parc.next.tone === 'wait' ? 'clock' : 'arrow-right-circle')}" class="w-4 h-4" style="flex:0 0 auto"></i><div style="min-width:0"><div class="pv-k">Prochaine action</div><div class="pv-t">${escapeHtml(i.parc.next.text)}</div></div></div>
         ${s.description ? `<div class="pv-desc">${escapeHtml(declCatDisplay(s.description))}</div>` : ''}
         <div><div class="sin-det-sec" style="padding:0 0 5px">Résumé financier</div><div class="pv-fin">
           <div class="pv-fc"><div class="k">${coutApercLbl}</div><div class="v">${kv(coutAperc)}</div></div>
           <div class="pv-fc"><div class="k">Prise en charge</div><div class="v">${pecDisplay(fin, 'b')}</div></div>
-          <div class="pv-fc"><div class="k">Remboursé</div><div class="v">${kv(fin.encaisse == null ? 0 : fin.encaisse)}</div></div>
+          <div class="pv-fc"><div class="k">Remboursé</div><div class="v">${fin.versementInconnu ? '<span style="font-size:12px;color:var(--fp-muted,#64748b)">Non renseigné</span>' : kv(fin.encaisse == null ? 0 : fin.encaisse)}</div></div>
           <div class="pv-fc"><div class="k">Reste à charge</div><div class="v">${fin.resteChargeIncertain ? (FP.euroPrecis(fin.resteChargeMin) + ' – ' + FP.euroPrecis(fin.resteChargeMax) + ' (sous réserve)') : kv(fin.resteChargePrev)}</div></div>
         </div></div>
         <div><div class="sin-det-sec" style="padding:0 0 5px">Parcours du dossier</div>${sinTimelineHTML(sinSteps(g, i.dv, i.cur, i.fin))}</div>
@@ -2021,7 +2032,7 @@
           <td><div class="veh-cell"><span class="sin-plate-l">${escapeHtml(s.vehiculeImmat || '—')}</span><span class="vm">${escapeHtml(i.vm || '')}</span></div></td>
           <td class="nowrap">${FP.date(s.date)}</td>
           <td>${i.condDisp}</td>
-          <td><span class="sin-tbadge" style="color:${col};background:${col}1a">${escapeHtml(lab)}</span></td>
+          <td><span class="sin-tbadge" style="color:${col};background:${col}1a">${escapeHtml(lab)}</span>${sinVersInconnu(fin, i.dv)}</td>
           <td class="nowrap">${coutEstimeOf(g, fin) == null && fin.coutFacture != null ? '—' : money(coutEstimeOf(g, fin))}</td>
           <td class="nowrap">${fin.coutFacture == null ? '<span style="color:var(--fp-muted)" title="Aucune facture enregistrée">—</span>' : money(fin.coutFacture)}</td>
           <td class="nowrap">${dueTxt}</td>
@@ -2192,67 +2203,118 @@
   }
   function refreshAll() { renderKPIs(); renderFinSynthese(); renderTimeline(); renderCharts(); renderConducteursRisque(); coutPeriode.render(); }
 
-  // Rattache un sinistre (memberId) à l'incident de clé groupKey
-  function associate(groupKey, memberId) {
-    const s = FP.settings.get();
-    const grp = s.sinistreGroupes = s.sinistreGroupes || {};
-    const st = s.sinistreStatut = s.sinistreStatut || {};
-    const assur = s.sinistreAssurance = s.sinistreAssurance || {}; // ⚠️ dossier (franchise/remboursé/resp/conducteur) : à migrer comme le statut
-    let target = groupKey;
-    if (!isGroupKey(groupKey)) { // l'incident était encore un sinistre seul → on crée un vrai groupe
-      target = 'grp_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-      grp[groupKey] = target;
-      if (st[groupKey]) { st[target] = st[groupKey]; delete st[groupKey]; }
-      if (assur[groupKey]) { assur[target] = assur[groupKey]; delete assur[groupKey]; } // sinon le dossier assurance devient orphelin
+  // ── DOSSIER D'ASSURANCE d'un incident = ces réglages, rangés sous sa clé (groupe, ou sinistre seul). Dans un incident regroupé, seul
+  //    celui du groupe compte ; celui qui reste sous une de ses lignes est « mis de côté » : ni compté, ni effacé (cf. dossiersACoteHTML).
+  const DOSSIER = ['sinistreAssurance', 'sinistreStatut', 'sinistreEtapeIgnore', 'sinistreDocCat'];
+  const aDossier = (s, k) => Object.keys((s.sinistreAssurance || {})[k] || {}).some(c => c !== 'ligneOrigine');
+  const lignesDe = (s, k) => isGroupKey(k) ? Object.keys(s.sinistreGroupes || {}).filter(id => s.sinistreGroupes[id] === k) : [k];
+  function deplacerDossier(s, de, vers) {
+    if ((s.sinistreAssurance || {})[de]) delete s.sinistreAssurance[de].ligneOrigine;
+    DOSSIER.forEach(c => { const m = s[c]; if (m && m[de] !== undefined) { m[vers] = m[de]; delete m[de]; } });
+  }
+  // Ligne du groupe où ranger son dossier : celle d'où il vient, sinon une ligne qui n'en a pas (jamais par-dessus un autre).
+  function ligneLibre(s, k) {
+    const l = lignesDe(s, k), o = ((s.sinistreAssurance || {})[k] || {}).ligneOrigine;
+    return l.includes(o) && !aDossier(s, o) ? o : l.find(x => !aDossier(s, x));
+  }
+  const deplacerPhotos = (s, de, vers) => Object.keys(s.sinistreDocSub || {}).forEach(id => { if (s.sinistreDocSub[id] === 'sin:' + de) s.sinistreDocSub[id] = 'sin:' + vers; });
+  // Document rangé dans CET incident : sous sa clé, ou sous une de ses lignes (rangé avant le regroupement).
+  const docDeIncident = (id, g) => { const s = docSub(id); return s === 'sin:' + g.key || g.lines.some(l => s === 'sin:' + l.id); };
+
+  // Joue `action` puis propose « Annuler » : ne remet que ce qu'elle a changé, et rien si l'incident a été modifié depuis.
+  function avecAnnulation(message, action) {
+    const COLS = ['sinistreGroupes', 'sinistreDocSub'].concat(DOSSIER), can = x => FP.elementsReglages.canon(x);
+    const lire = () => { const s = FP.settings.get(); return JSON.parse(JSON.stringify(Object.fromEntries(COLS.map(c => [c, s[c] || {}])))); };
+    const avant = lire(), fiche = sinDetailKey; action();
+    const apres = lire(), dif = [];
+    COLS.forEach(c => new Set(Object.keys(avant[c]).concat(Object.keys(apres[c]))).forEach(k => { if (can(avant[c][k]) !== can(apres[c][k])) dif.push([c, k]); }));
+    refreshAll();
+    FP.undoToast(message, () => {
+      const la = lire(), s = FP.settings.get();
+      if (dif.some(([c, k]) => can(la[c][k]) !== can(apres[c][k]))) { FP.toast('Ce dossier a changé depuis : rien n’a été annulé.'); return; }
+      dif.filter(([c, k]) => avant[c][k] !== undefined).forEach(([c, k]) => { (s[c] = s[c] || {})[k] = avant[c][k]; });
+      dif.filter(([c, k]) => avant[c][k] === undefined).forEach(([c, k]) => { delete s[c][k]; FP.settings.save(s); });   // un par un : l'anti-vidage refuse 2 → 0
+      FP.settings.save(s); if (sinDetailKey) sinDetailKey = fiche; refreshAll();
+    });
+  }
+
+  // Rattache un sinistre (memberId) à l'incident de clé groupKey. Le dossier d'assurance gardé est celui de l'incident, ou celui du
+  // sinistre rattaché s'il est le seul à en avoir un (ou si garder === 'autre') ; l'autre est mis de côté sous sa ligne.
+  function associate(groupKey, memberId, garder) {
+    const s = FP.settings.get(), grp = s.sinistreGroupes = s.sinistreGroupes || {}, autre = grp[memberId] || memberId;
+    if (autre === groupKey) return;
+    const [garde, cote] = (garder === 'autre' || (!aDossier(s, groupKey) && aDossier(s, autre))) ? [autre, groupKey] : [groupKey, autre];
+    const target = isGroupKey(garde) ? garde : 'grp_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    const lignes = lignesDe(s, garde).concat(lignesDe(s, cote));
+    if (isGroupKey(cote)) { // le groupe disparaît : son dossier et ses photos passent sous une de ses lignes
+      const l = ligneLibre(s, cote);
+      deplacerPhotos(s, cote, l || lignesDe(s, cote)[0]); if (l) deplacerDossier(s, cote, l);
     }
-    const memberKey = grp[memberId] || memberId;
-    if (isGroupKey(memberKey)) { // le membre était lui-même un groupe → on déplace toutes ses lignes
-      Object.keys(grp).forEach(id => { if (grp[id] === memberKey) grp[id] = target; });
-      if (st[memberKey] && !st[target]) st[target] = st[memberKey];
-      if (st[memberKey]) delete st[memberKey];
-      if (assur[memberKey] && !assur[target]) assur[target] = assur[memberKey];
-      if (assur[memberKey]) delete assur[memberKey];
+    if (target !== garde) { deplacerDossier(s, garde, target); if (aDossier(s, target)) s.sinistreAssurance[target].ligneOrigine = garde; }
+    lignes.forEach(id => { grp[id] = target; });
+    FP.settings.save(s);
+    if (sinDetailKey === groupKey) sinDetailKey = target;   // la fiche ouverte reste ouverte
+  }
+  // Résumé d'un dossier, pour choisir entre deux.
+  function resumeDossier(k) {
+    const f = FP.sinistreFin(k, []), d = (FP.settings.get().sinistreAssurance || {})[k] || {}, e = FP.euroPrecis;
+    return [d.numeroDossier ? 'n° ' + d.numeroDossier : '', FP.sinistreDecisionLabel(f), f.pecConfirmee != null ? e(f.pecConfirmee) + ' accordés' : '', f.encaisse > 0 ? e(f.encaisse) + ' reçus' : '',
+      f.pecGarage > 0 ? e(f.pecGarage) + ' payés au garage' : '', FP.SINISTRE_SUIVI[f.suivi] || '', d.dateCloture ? 'clôturé' : ''].filter(Boolean).join(', ');
+  }
+  async function associerEnDemandant(groupKey, memberId) {
+    const s = FP.settings.get(), autre = (s.sinistreGroupes || {})[memberId] || memberId; let garder;
+    if (aDossier(s, groupKey) && aDossier(s, autre)) {
+      garder = await FP.dialog({ title: 'Deux dossiers d’assurance', okText: 'Garder celui de cette fiche', extraText: 'Garder celui du sinistre rattaché', extraValue: 'autre',
+        message: 'Les deux sinistres ont un dossier. Lequel compte ?\n\n• Cette fiche : ' + resumeDossier(groupKey) + '\n• Sinistre rattaché : ' + resumeDossier(autre) + '\n\nL’autre est mis de côté, pas effacé : tu pourras le reprendre dans « Suivi financier ».' });
+      if (!garder) return;
     }
-    grp[memberId] = target;
+    avecAnnulation('✓ Sinistre rattaché.', () => associate(groupKey, memberId, garder));
+  }
+  // Dossiers mis de côté dans un incident regroupé (dont ceux d'anciens rattachements) : visibles, et repris d'un clic.
+  function dossiersACoteHTML(g) {
+    const s = FP.settings.get(), l = isGroupKey(g.key) ? g.lines.filter(x => aDossier(s, x.id)) : [];
+    return l.map(x => `<div class="sin-acote" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--fp-border);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:12px">
+      <div style="flex:1;min-width:200px"><b>Autre dossier d’assurance, mis de côté</b> (document du ${FP.date(x.date)})<div style="color:var(--fp-muted,#64748b)">${escapeHtml(resumeDossier(x.id))}. Ses montants ne comptent pas.</div></div>
+      <button type="button" class="btn sin-acote-use" data-key="${escapeHtml(g.key)}" data-id="${escapeHtml(x.id)}">Utiliser celui-ci</button></div>`).join('');
+  }
+  function utiliserDossier(key, id) {
+    const s = FP.settings.get(), tmp = '_echange';
+    deplacerDossier(s, id, tmp);                                    // les deux dossiers échangent leur place, dans le même enregistrement
+    const o = ((s.sinistreAssurance || {})[key] || {}).ligneOrigine;
+    deplacerDossier(s, key, lignesDe(s, key).includes(o) && !aDossier(s, o) ? o : id);
+    deplacerDossier(s, tmp, key); s.sinistreAssurance[key].ligneOrigine = id;
     FP.settings.save(s);
   }
 
-  // Détache une ligne de son incident (et dissout l'incident s'il ne reste qu'une ligne)
+  // Détache une ligne de son incident (et dissout l'incident s'il ne reste qu'une ligne). Le dossier repart avec la ligne d'où il
+  // vient ; sinon il reste aux autres. Un dossier n'en remplace jamais un autre.
   function detach(lineId) {
-    const s = FP.settings.get();
-    const grp = s.sinistreGroupes = s.sinistreGroupes || {};
-    const st = s.sinistreStatut = s.sinistreStatut || {};
-    const assur = s.sinistreAssurance = s.sinistreAssurance || {}; // ⚠️ migrer le dossier assurance comme le statut
+    const s = FP.settings.get(), grp = s.sinistreGroupes = s.sinistreGroupes || {};
     const key = grp[lineId]; if (!key) return;
     delete grp[lineId];
     FP.settings.save(s);   // d'abord cette ligne seule : l'anti-vidage refuse qu'une liste passe de 2 à 0 d'un coup (dernier incident groupé)
-    const remaining = Object.keys(grp).filter(id => grp[id] === key);
-    if (remaining.length <= 1) {
-      if (remaining.length === 1) { const last = remaining[0]; delete grp[last]; if (st[key]) st[last] = st[key]; if (assur[key]) assur[last] = assur[key]; }
-      if (st[key]) delete st[key];
-      if (assur[key]) delete assur[key];
-    }
+    const reste = lignesDe(s, key), dernier = reste.length === 1 ? reste[0] : '', libre = k => k && !aDossier(s, k);
+    const origine = ((s.sinistreAssurance || {})[key] || {}).ligneOrigine === lineId;
+    const vers = libre(lineId) && (origine || !reste.length) ? lineId : libre(dernier) ? dernier : (dernier && libre(lineId) ? lineId : '');
+    if (vers) deplacerDossier(s, key, vers);
+    if (dernier && (vers || !aDossier(s, key))) { delete grp[dernier]; deplacerPhotos(s, key, vers || dernier); }
     FP.settings.save(s);
+    if (sinDetailKey === key && !lignesDe(s, key).length) sinDetailKey = dernier || lineId;
   }
 
-  // Nettoie les réglages liés à un sinistre supprimé (groupe + stage + statut)
+  // Nettoie les réglages liés à un sinistre supprimé (groupe + stade + son dossier)
   function forgetSinistre(id) {
-    const s = FP.settings.get();
-    const grp = s.sinistreGroupes = s.sinistreGroupes || {};
-    const stg = s.sinistreStage = s.sinistreStage || {};
-    const st = s.sinistreStatut = s.sinistreStatut || {};
-    const assur = s.sinistreAssurance = s.sinistreAssurance || {}; // dossier (franchise/remboursé/resp/conducteur)
-    const key = grp[id];
-    delete grp[id]; delete stg[id];
-    if (key) {
-      FP.settings.save(s);   // en deux temps, comme detach()
-      const remaining = Object.keys(grp).filter(x => grp[x] === key);
-      if (remaining.length <= 1) {
-        if (remaining.length === 1) { const last = remaining[0]; delete grp[last]; if (st[key]) st[last] = st[key]; if (assur[key]) assur[last] = assur[key]; }
-        if (st[key]) delete st[key];
-        if (assur[key]) delete assur[key]; // ⚠️ nettoyer le dossier assurance orphelin (fantôme dans les réglages)
-      }
-    } else if (st[id]) { delete st[id]; if (assur[id]) delete assur[id]; }
+    const s = FP.settings.get(), grp = s.sinistreGroupes = s.sinistreGroupes || {}, key = grp[id];
+    const effacer = k => { DOSSIER.forEach(c => { if (s[c]) delete s[c][k]; }); FP.settings.save(s); };   // un par un, comme detach()
+    delete grp[id]; if (s.sinistreStage) delete s.sinistreStage[id];
+    effacer(id);
+    if (!key) return;
+    const reste = lignesDe(s, key);
+    if (reste.length === 1) {
+      if (!aDossier(s, reste[0])) deplacerDossier(s, key, reste[0]);
+      else if (((s.sinistreAssurance || {})[key] || {}).ligneOrigine === id) effacer(key);
+      if (!aDossier(s, key)) { delete grp[reste[0]]; deplacerPhotos(s, key, reste[0]); }
+    } else if (!reste.length) effacer(key); // ⚠️ nettoyer le dossier assurance orphelin (fantôme dans les réglages)
     FP.settings.save(s);
   }
 
@@ -2316,9 +2378,10 @@
     const sel = e.target.closest('.sin-stat');
     if (sel) {
       const s = FP.settings.get(); s.sinistreStatut = s.sinistreStatut || {};
-      const key = sel.dataset.id;
+      const key = sel.dataset.id, dvS = (s.sinistreAssurance || {})[key] || {};
       if (sel.value) s.sinistreStatut[key] = sel.value;
-      else [key].concat(((allGroups().find(x => x.key === key) || {}).lines || []).map(l => l.id)).filter((k, i, t) => s.sinistreStatut[k] != null && t.indexOf(k) === i)   // sinon le statut d'une facture du dossier réapparaît
+      if (sel.value === 'refuse' && FP.sinistreFin(key, []).decisionAccord) { dvS.decisionStatut = 'refus'; delete dvS.accordSousCondition; delete dvS.decisionRecue; }   // refus choisi après un accord : c'est la décision la plus récente
+      if (!sel.value) [key].concat(((allGroups().find(x => x.key === key) || {}).lines || []).map(l => l.id).filter(k => k === key || !aDossier(s, k))).filter((k, i, t) => s.sinistreStatut[k] != null && t.indexOf(k) === i)   // sinon le statut d'une facture du dossier réapparaît
         .forEach((k, i) => { if (i) FP.settings.save(s); delete s.sinistreStatut[k]; });   // un par un, comme detach() : l'anti-vidage refuse 2 → 0
       FP.settings.save(s); refreshAll();
       // Les montants enregistrés contredisent le statut choisi : on affiche l'état réel et on dit pourquoi.
@@ -2352,6 +2415,12 @@
       const NUM = ['franchise', 'rembourse', 'coutEstime', 'franchiseContractuelle', 'franchiseAppliquee', 'pecAnnoncee', 'pecConfirmee', 'pecGarage'];
       if (doss.type === 'checkbox') { val = doss.checked ? true : null; }
       else if (NUM.indexOf(fld) !== -1) { val = (val === '' ? null : parseFloat(String(val).replace(',', '.'))); if (typeof val === 'number' && isNaN(val)) val = null; }
+      // « PEC payée au garage » affiche le TOTAL (champ + versements au garage) : on n'enregistre ici que ce qui n'est pas déjà un versement.
+      if (fld === 'pecGarage' && val != null) {
+        const deja = FP.sinistreVerseGarage(o);
+        if (deja > 0 && val < deja - 0.005) { FP.toast(FP.euroPrecis(deja) + ' sont déjà enregistrés comme versement au garage : corrige-les dans « Gérer les versements ».'); renderTimeline(); return; }
+        val = Math.round((val - deja) * 100) / 100; if (deja > 0 && !val) val = null;
+      }
       if (val === '' || val == null) delete o[fld]; else o[fld] = val;
       if (!Object.keys(o).length) delete s.sinistreAssurance[key];
       // ⚠️ Cohérence des statuts : si on saisit un REMBOURSÉ > 0 alors que le dossier est encore « à traiter »,
@@ -2372,11 +2441,11 @@
         if (o.decisionRecue) delete o.decisionRecue;               // on abandonne l'ancien drapeau (source = decisionStatut)
         // « Refus » / « Géré sans assureur » → aucun remboursement attendu : bascule le suivi sur « Refusé » (sort
         // du filtre « En attente ») seulement s'il était vide/attente (jamais un choix explicite déjà posé).
+        s.sinistreStatut = s.sinistreStatut || {};
+        const _g = allGroups().find(x => x.key === key), _cur = _g ? FP.sinistreFin(key, _g.lines).statutBrut : String(s.sinistreStatut[key] || '').toLowerCase();
         if (val === 'sans-assureur' || val === 'refus') {
-          s.sinistreStatut = s.sinistreStatut || {};
-          const _cur = String(s.sinistreStatut[key] || '').toLowerCase();
           if (!_cur || _cur === 'attente') s.sinistreStatut[key] = 'refuse';
-        }
+        } else if (_cur === 'refuse') s.sinistreStatut[key] = 'attente';   // l'assureur est revenu sur son refus : le suivi repart
       }
       // ⚠️ refreshAll (pas seulement renderTimeline) : les KPI « Sinistres responsables » / « Reste à charge »
       // vivent dans renderKPIs → sans ça, le haut de page reste périmé après un changement de dossier.
@@ -2794,7 +2863,7 @@
       if (garage) {
         const cur = (FP.settings.get().sinistreAssurance || {})[key] || {};
         const exists = _rembArr(cur).some(v => v.destinataire === 'garage' && Math.abs((Number(v.montant) || 0) - garage.raw) < 0.01 && String(v.date || '').slice(0, 10) === String(garage.extraDate || '').slice(0, 10));
-        if (!exists) { _rembMutate(key, arr => arr.push({ date: garage.extraDate || '', montant: garage.raw, destinataire: 'garage', libelle: 'Payé au garage (lu sur le courrier)' })); n++; }
+        if (!exists) { _rembMutate(key, (arr, o) => { if (Math.abs((Number(o.pecGarage) || 0) - garage.raw) < 0.01) delete o.pecGarage; arr.push({ date: garage.extraDate || '', montant: garage.raw, destinataire: 'garage', libelle: 'Payé au garage (lu sur le courrier)' }); }); n++; }
       }
       if (FP.toast) FP.toast(n ? ('✓ ' + n + ' information' + (n > 1 ? 's' : '') + ' enregistrée' + (n > 1 ? 's' : '')) : 'Aucune modification');
       close(); refreshAll();
@@ -3095,7 +3164,7 @@
     if (ok) {
       const panel = ok.closest('[data-assoc-panel]');
       const pick = panel && panel.querySelector('.sin-assoc-pick');
-      if (pick && pick.value) { associate(ok.dataset.sinAssocOk, pick.value); refreshAll(); }
+      if (pick && pick.value) await associerEnDemandant(ok.dataset.sinAssocOk, pick.value);
       return;
     }
 
@@ -3103,7 +3172,9 @@
     if (ed) { editSinField(ed, ed.dataset.sinEdit, ed.dataset.fld, ed.dataset.typ); return; }
 
     const det = e.target.closest('[data-sin-detach]');
-    if (det) { detach(det.dataset.sinDetach); refreshAll(); return; }
+    if (det) { avecAnnulation('✓ Document détaché.', () => detach(det.dataset.sinDetach)); return; }
+    const rep = e.target.closest('.sin-acote-use');
+    if (rep) { avecAnnulation('✓ Dossier repris, l’autre est mis de côté.', () => utiliserDossier(rep.dataset.key, rep.dataset.id)); return; }
 
     const del = e.target.closest('[data-sin-del]');
     if (del) {
@@ -3775,7 +3846,7 @@
       // Réglages liés AVANT suppression (groupes, stade, statut, dossier assurance), pour un vrai « Annuler » : ceux des
       // lignes et des incidents supprimés, jamais les collections entières (les autres dossiers peuvent changer d'ici là).
       const s0 = FP.settings.get(), liees = [...new Set(lineIds.concat(keys).map(String))], snap = {};
-      ['sinistreGroupes', 'sinistreStage', 'sinistreStatut', 'sinistreAssurance'].forEach(c => { snap[c] = {}; liees.forEach(k => { const v = (s0[c] || {})[k]; if (v !== undefined) snap[c][k] = JSON.parse(JSON.stringify(v)); }); });
+      ['sinistreGroupes', 'sinistreStage'].concat(DOSSIER).forEach(c => { snap[c] = {}; liees.forEach(k => { const v = (s0[c] || {})[k]; if (v !== undefined) snap[c][k] = JSON.parse(JSON.stringify(v)); }); });
       const _touchedImmats = new Set();
       lineIds.forEach(id => {
         forgetSinistre(id);
@@ -4059,7 +4130,7 @@
         // facture") pour ne rien perdre. Dédupliquées par URL — et jamais en double avec une facture.
         const _seenU = new Set(facts.map(f => String(factDocUrl(f))));
         const photos = vehPhotos.filter(d => {
-          const s = docSub(d.id); if (!(s === ('sin:' + key) || (onlyOne && (s === y || !s)))) return false;
+          const s = docSub(d.id); if (!(s === ('sin:' + key) || (g && docDeIncident(d.id, g)) || (onlyOne && (s === y || !s)))) return false;
           const u = String(d.url || ''); if (!u || _seenU.has(u)) return false; _seenU.add(u); return true;
         });
         // Anti-perte : une photo de déclaration présente UNIQUEMENT sur la ligne (pas de document de même URL)
@@ -4928,9 +4999,9 @@
       const event = linesAsc[0] || rep;
       const garageLine = (g.lines || []).find(l => l && l.fournisseur) || rep;
       const cond = sinConducteurResolu(event, dv);
-      const regle = (Number(fin.encaisse) || 0) + (Number(fin.verseGarage) || 0);
-      const dest = ((fin.verseGarage || 0) > 0 && (fin.encaisse || 0) > 0) ? 'Garage + entreprise'
-        : ((fin.verseGarage || 0) > 0 ? 'Garage' : ((fin.encaisse || 0) > 0 ? 'Entreprise' : ''));
+      const regle = (Number(fin.encaisse) || 0) + (Number(fin.pecGarage) || 0);   // garage : champ dédié ET versements
+      const dest = ((fin.pecGarage || 0) > 0 && (fin.encaisse || 0) > 0) ? 'Garage + entreprise'
+        : ((fin.pecGarage || 0) > 0 ? 'Garage' : ((fin.encaisse || 0) > 0 ? 'Entreprise' : ''));
       const pec = (fin.pecConfirmee != null) ? fin.pecConfirmee : (fin.pecGarage != null ? fin.pecGarage : null);
       const etat = (FP.sinistreDecisionLabel ? (FP.sinistreDecisionLabel(fin) || '') : '');
       return {
@@ -4945,7 +5016,7 @@
         police: dv.police || '',
         resp: dv.resp || '',
         respLabel: dv.resp ? (RESP_EXPORT_LBL[dv.resp] || dv.resp) : '',
-        suivi: FP.SINISTRE_SUIVI[fin.suivi] || '',
+        suivi: FP.sinistreSuiviLabel(fin),
         resteARecevoir: fin.attendu,
         etat: etat || (dv.dateCloture ? 'Clôturé' : (dv.dateReponse ? 'En cours' : 'En attente')),
         cloture: !!dv.dateCloture,

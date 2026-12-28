@@ -2759,7 +2759,7 @@ FP.sinistreStatutOf = (f) => {
     const s = FP.settings.get();
     const grp = s.sinistreGroupes || {}, st = s.sinistreStatut || {};
     const gk = grp[f.id] || f.id;
-    return (st[gk] || st[f.id] || '').toString().toLowerCase();
+    return (st[gk] || (gk !== f.id && (s.sinistreAssurance || {})[f.id] ? '' : st[f.id]) || '').toString().toLowerCase();   // statut d'un dossier mis de côté : ne compte pas
   } catch (e) { return ''; }
 };
 // ⚠️ STATUT « couvert » d'un sinistre — SOURCE UNIQUE. Un dossier « Prise en charge », « Remboursé » OU
@@ -2910,25 +2910,29 @@ FP.sinistreFin = function (incidentKey, factures) {
   // ⚠️ ÉTAT DU REMBOURSEMENT — SOURCE UNIQUE (badge, menu, filtres, étapes, alertes, tableau de bord, exports).
   //   DÉDUIT des montants à chaque lecture, jamais réécrit : un dossier enregistré « Remboursé » dès le 1er
   //   versement redevient « Partiellement remboursé » tant qu'il reste à recevoir. Montant accordé inconnu →
-  //   on garde le statut enregistré (rien n'est inventé). « Refusé » et un dossier soldé ne sont jamais corrigés.
+  //   on garde le statut enregistré (rien n'est inventé). Un dossier soldé n'est jamais corrigé. « Refusé » ne tient plus si la
+  //   décision enregistrée est un accord, ou si de l'argent est arrivé sans qu'un refus soit enregistré : tout se déduit alors des montants.
+  //   « Remboursé » mis à la main sans aucun versement reste « Remboursé » : rien à recevoir, versement non renseigné (décision du propriétaire).
   let brut = statut;
-  if (!brut) { const l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id]); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
+  if (!brut) { const l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id] && (f.id === incidentKey || !(s.sinistreAssurance || {})[f.id])); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
   const verse = encaisse > 0 || (pecGarage || 0) > 0;
   let suivi = brut;
-  if (!solde && brut !== 'refuse' && resteARecevoir != null) {
+  if (brut === 'refuse' && (decisionAccord || (verse && !decisionRefus))) suivi = encaisse > 0 ? 'rembourse' : (verse ? 'paye-garage' : 'attente');
+  if (!solde && suivi !== 'refuse' && resteARecevoir != null) {
     if (resteARecevoir > 0) {
       if (verse) suivi = 'partiel';
-      else if (brut !== 'pec' && brut !== 'paye-garage') suivi = 'attente';
+      else if (suivi !== 'pec' && suivi !== 'paye-garage' && suivi !== 'rembourse') suivi = 'attente';
     } else if (verse) suivi = encaisse > 0 ? 'rembourse' : 'paye-garage';
-    else if (decisionRefus && brut === 'attente') suivi = 'refuse';
+    else if (decisionRefus && (suivi === 'attente' || suivi === 'pec')) suivi = 'refuse';
   }
+  const versementInconnu = suivi === 'rembourse' && !verse;
   // Attend-on encore de l'argent de l'assureur ? Non si le dossier est soldé, refusé, ou si l'étape « Remboursements » est sans objet.
   const sansObjet = !!((s.sinistreEtapeIgnore || {})[incidentKey] || {}).reglements;
   const enAttente = !solde && !sansObjet && (suivi === 'attente' || suivi === 'partiel' || (suivi === 'pec' && resteARecevoir > 0));
   const regle = !enAttente && (solde || suivi === 'refuse' || suivi === 'partiel' || FP.sinistreStatutCouvert(suivi));
   // ARGENT ENCORE ATTENDU — SEULE valeur à afficher, additionner ou exporter : le reste à recevoir tant que le dossier est en
   // attente, 0 dès qu'on n'attend plus rien (soldé, payé au garage, refusé, sans objet), null si le montant accordé est inconnu.
-  const attendu = (enAttente || resteARecevoir == null) ? resteARecevoir : 0;
+  const attendu = !versementInconnu && (enAttente || resteARecevoir == null) ? resteARecevoir : 0;
   const remboursementComplet = (verse || suivi === 'rembourse' || suivi === 'paye-garage') && suivi !== 'partiel';
   // Montant annoncé PROVISOIRE issu du devis : si l'accord est reçu, qu'un devis (coutEstime) existe et
   // qu'AUCUN montant annoncé/confirmé n'est saisi, on propose le coût estimé comme estimation provisoire.
@@ -2939,7 +2943,7 @@ FP.sinistreFin = function (incidentKey, factures) {
   const pecAnnonceeEff = (pecAnnoncee != null) ? pecAnnoncee : (pecAnnonceeFromDevis ? coutEstime : null);
   return {
     incidentKey: incidentKey, statut: statut, isPec: isPec,
-    suivi: suivi, enAttente: enAttente, regle: regle, remboursementComplet: remboursementComplet,
+    statutBrut: brut, suivi: suivi, versementInconnu: versementInconnu, enAttente: enAttente, regle: regle, remboursementComplet: remboursementComplet,
     pecAnnonceeFromDevis: pecAnnonceeFromDevis, pecAnnonceeEff: pecAnnonceeEff,
     decision: decision, decisionAccord: decisionAccord, accordSousCondition: accordSousCondition,
     conditionTexte: conditionTexte, conditionLevee: conditionLevee, conditionLeveeAt: dv.conditionLeveeAt || '',
@@ -2971,6 +2975,7 @@ FP.sinistreDecisionLabel = function (fin) {
 };
 // Libellés de l'état du remboursement (FP.sinistreFin().suivi) — SOURCE UNIQUE écran + exports.
 FP.SINISTRE_SUIVI = { '': 'Non suivi', 'attente': 'En attente', 'pec': 'Prise en charge', 'partiel': 'Partiellement remboursé', 'rembourse': 'Remboursé', 'paye-garage': 'Payé au garage', 'refuse': 'Refusé' };
+FP.sinistreSuiviLabel = (fin) => (FP.SINISTRE_SUIVI[fin.suivi] || '') + (fin.versementInconnu ? ' (versement non renseigné)' : '');
 // Argent encore attendu des assureurs, sur une liste de factures — SOURCE UNIQUE (tableau de bord, alerte, page Sinistres).
 //   total = Σ FP.sinistreFin().attendu des dossiers en attente ; un montant accordé inconnu est COMPTÉ à part.
 FP.sinistresARecevoir = function (factures) {
@@ -18648,7 +18653,7 @@ FP.buildAlertes = (data) => {
       const _grp = _s.sinistreGroupes || {}, _doss = _s.sinistreAssurance || {};
       const _byInc = {};
       (data.factures || []).forEach(f => { if (f && String(f.type || '').toLowerCase() === 'sinistre') { const k = _grp[f.id] || f.id; (_byInc[k] = _byInc[k] || []).push(f); } });
-      Object.keys(_doss).forEach(k => { if (!_byInc[k]) _byInc[k] = []; });   // dossiers ouverts sans facture
+      Object.keys(_doss).forEach(k => { if (!_byInc[k] && !_grp[k]) _byInc[k] = []; });   // dossiers ouverts sans facture (sauf ceux mis de côté dans un incident regroupé)
       const _items = [];
       Object.keys(_byInc).forEach(k => {
         const dv = _doss[k] || {};
