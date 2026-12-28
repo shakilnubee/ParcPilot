@@ -978,8 +978,8 @@
   setTimeout(() => { suiviTard = true; if (!suiviLu) peindreSuivi(); }, 8000);
   function peindreSuivi() {
     if (!suiviLu) FP.suivi.ctx().then(c => { if (!suiviLu || suiviLu.rate) { suiviLu = c; peindreSuivi(); } }, () => {});
-    const sous = document.getElementById('kpi-suivi-delta'), rate = suiviLu && suiviLu.rate && FP.baseLue();   // les listes sont lues, mais pas les documents : on réessaie
-    if (rate && !suiviReprise) suiviReprise = setTimeout(() => { suiviReprise = suiviLu = null; peindreSuivi(); }, 10000);
+    const sous = document.getElementById('kpi-suivi-delta'), rate = suiviLu && suiviLu.rate;   // documents pas lus (en panne, hors ligne, refusés) : jamais de compte sans eux
+    if (rate && FP.baseLue() && !suiviReprise) suiviReprise = setTimeout(() => { suiviReprise = suiviLu = null; peindreSuivi(); }, 10000);
     if (!suiviLu || rate) { if ((suiviTard || rate) && chiffres.surs) { poserChiffre('kpi-suivi', '—'); sous.textContent = 'non disponible'; } return; }
     try {
       const ctx = suiviLu, c = FP.suivi.counts(data.vehicules, ctx), el = document.getElementById('kpi-suivi');

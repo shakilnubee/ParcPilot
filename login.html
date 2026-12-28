@@ -399,7 +399,7 @@
         okb.onclick=function(){done(type==='prompt'?(inp?inp.value:''):true);};
         if(cab)cab.onclick=function(){done(cancelVal);};
         bk.addEventListener('click',function(e){if(e.target===bk)done(cancelVal);});
-        function onk(e){if(e.key==='Escape'){e.preventDefault();done(cancelVal);}else if(e.key==='Enter'){e.preventDefault();okb.click();}}
+        function onk(e){if([].slice.call(document.querySelectorAll('.pp-dlg-bk')).pop()!==bk)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();done(cancelVal);}else if(e.key==='Enter'){e.preventDefault();okb.click();}}
         document.addEventListener('keydown',onk,true);setTimeout(function(){try{(inp||okb).focus();}catch(e){}},40);
       });}
     window.PPprompt=function(m,d,o){return dlg(Object.assign({type:'prompt',message:m,defaultValue:d},o||{}));};

@@ -138,13 +138,16 @@ function _fpCouches(naissante) {
   const partir = () => { Array.from(document.body.children).forEach(suivre); obs.observe(document.body, { childList: true }); };
   try { if (document.body) partir(); else document.addEventListener('DOMContentLoaded', partir); } catch (e) {}
 })();
+// Message (FP.alert, FP.confirm, FP.prompt, FP.dialog) du dessus. Déjà répondu, il s'efface encore un instant : il ne compte plus.
+const _fpMessage = () => Array.from(document.querySelectorAll('.fp-dlg-backdrop')).filter((m) => m._annuler).pop() || null;
 // Échap, AVANT tous les autres gardes : plusieurs fenêtres ouvertes → seule celle du dessus se ferme, par son propre bouton. Une liste
 // déroulante ou un calendrier ouvert se ferme d'abord. Une seule fenêtre ouverte : les gardes habituels, plus bas, s'en chargent.
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' && e.keyCode !== 27) return;
-  if (document.querySelector('.fp-dlg-backdrop, .pp-dlg-bk, .fpdr-full')) return;      // message ou plein écran : ils gèrent leur Échap
-  const couches = _fpCouches(true); if (!couches.length) return;
   const fait = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (document.querySelector('.fp-dlg-backdrop')) { fait(); const m = _fpMessage(); if (m) m._annuler(); return; }   // message ou confirmation : lui seul, quelle que soit la fenêtre dessous
+  if (document.querySelector('.pp-dlg-bk, .fpdr-full')) return;                        // plein écran : il gère son Échap
+  const couches = _fpCouches(true); if (!couches.length) return;
   if (document.querySelector('.fp-dp') && FP.datePicker) { fait(); FP.datePicker.close(); return; }
   const listes = Array.from(document.querySelectorAll('.fp-jsmenu, .fp-dtp-menu')).filter((m) => getComputedStyle(m).display !== 'none');
   if (listes.length) { fait(); listes.forEach((m) => { m.style.display = 'none'; }); return; }
@@ -13410,11 +13413,21 @@ FP.degagerFlottants = function () {
     }
     return false;
   };
+  // Largeur de la barre de défilement d'une fenêtre plein écran (fiche véhicule) à cette hauteur, contre le bord droit : le bouton écarté s'arrête
+  // avant elle (--fp-barre, styles.css). Celle de la page n'a pas besoin de l'être : rien ne peut la recouvrir.
+  const barre = (el) => {
+    const W = document.documentElement.clientWidth;
+    for (const n of document.elementsFromPoint(W - 1, el.offsetTop + el.offsetHeight / 2)) {
+      const l = n.offsetWidth - n.clientWidth - n.clientLeft * 2;
+      if (l > 0 && n.clientWidth && n !== document.documentElement && !IDS.includes(n.id) && /auto|scroll/.test(getComputedStyle(n).overflowY) && Math.abs(n.getBoundingClientRect().right - W) < 2) return l;
+    }
+    return 0;
+  };
   const verifier = () => IDS.map((id) => {                                                                    // on lit tout, PUIS on écrit : un seul calcul de mise en page
     const el = document.getElementById(id); if (!el || !el.offsetWidth || el.classList.contains('open')) return null;
     if (SURVOL.matches && el.matches(':hover')) { el.addEventListener('mouseleave', bientot, { once: true }); return null; }   // jamais de mouvement sous la souris : on revérifie quand elle part
-    return [el, el.offsetLeft >= innerWidth / 2 && gene(el)];                                                 // « remonter » est à gauche sur ordinateur : il ne gêne pas
-  }).forEach((r) => { if (r) r[0].classList.toggle('fp-ecarte', r[1]); });
+    const loin = el.offsetLeft >= innerWidth / 2 && gene(el); return [el, loin, loin ? barre(el) : 0];   // « remonter » est à gauche sur ordinateur : il ne gêne pas
+  }).forEach((r) => { if (r) { r[0].classList.toggle('fp-ecarte', r[1]); r[0].classList.toggle('fp-barree', r[2] > 0); r[0].style.setProperty('--fp-barre', r[2] + 'px'); } });
   let t = null, debut = 0;
   const bientot = (e) => {                                                                                   // 150 ms après le dernier mouvement ; une page qui change sans arrêt n'attend pas plus de 600 ms, sauf pendant qu'elle défile
     const n = Date.now(); if (!t || (e && e.type === 'scroll')) debut = n;
@@ -20220,7 +20233,7 @@ FP.dialog = function (opts) {
 
     const prevFocus = document.activeElement;
     const cleanup = () => {
-      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keydown', onKey, true); back._annuler = null;
       back.style.opacity = '0'; back.style.transition = 'opacity .15s';
       setTimeout(() => { try { back.remove(); } catch (e) {} }, 150);
       try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (e) {}
@@ -20233,9 +20246,10 @@ FP.dialog = function (opts) {
     if (extraBtn) extraBtn.addEventListener('click', onExtra);
     if (cancelBtn) cancelBtn.addEventListener('click', onCancel);
     back.addEventListener('click', (e) => { if (e.target === back) onCancel(); });
+    back._annuler = onCancel;                                  // Échap : garde « AVANT tous les autres » (début du fichier)
     const onKey = (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
-      else if (e.key === 'Enter') {
+      if (_fpMessage() !== back) return;                       // un autre message est par-dessus
+      if (e.key === 'Enter') {
         // Dans une zone de texte (multiline), Entrée = saut de ligne ; on ne valide qu'avec Ctrl/⌘+Entrée.
         if (opts.multiline && e.target === input) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); onOk(); } return; }
         if (extraBtn && e.target === extraBtn) { e.preventDefault(); onExtra(); return; } // Entrée sur l'option secondaire = elle (jamais la suppression)
