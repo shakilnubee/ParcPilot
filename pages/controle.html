@@ -1713,7 +1713,7 @@
     let diag = '';
     const nConges = Object.keys((FP.getAllConges && FP.getAllConges()) || {}).length;
     if (_txReady) {
-      if (!_tx.length && !_ulys.length && !window.FP_DATA.factures.some(f => FP.estCarburantPeage(f))) {
+      if (!_tx.length && !_ulys.length && !window.FP_DATA.factures.some(f => FP.estCarburantPeage(f) && !FP.estNoteFrais(f))) {
         diag = '<div class="card p-6 text-center text-slate-500">Aucune consommation pour le moment. Importe un relevé de carte carburant ou de badge péage depuis le menu Contrôle : les dépenses à vérifier s\'afficheront ici.</div>';
       } else if (!_tx.length && !_ulys.length) {
         diag = '<div class="card p-3 mb-4" style="border-left:4px solid var(--fp-warn);background:#FFFBEB;font-size:.86rem;line-height:1.55">⚠️ <b>Aucune conso datée en base.</b> La détection « conso pendant un congé » au <b>jour</b> près a besoin du <b>détail transaction par transaction</b>. Ouvre <b>l\'onglet de ton prestataire</b> (menu Contrôle) : il se complète tout seul, en quelques secondes, à partir des relevés dont le PDF est enregistré. S\'il reste vide, réimporte le relevé <b>détaillé</b> (PDF ou CSV). ' + (nConges ? '' : 'Et saisis les <b>congés</b> sur les fiches conducteurs.') + '</div>';

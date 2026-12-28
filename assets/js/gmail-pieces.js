@@ -225,7 +225,7 @@
         const c = contratId && FP.assureursListe().find((a) => a.id === contratId), note = type === 'note-frais';
         const plus = { type: TYPE_FACTURE[type], fileName: file.name || null, mailPiece: ctx.mail.message_id + ':' + ctx.piece.attachmentId, vehiculeImmat: v ? FP.normImmat(v.immat) : null };
         if (type === 'facture-assurance') plus.description = 'Assurance automobile' + (c && c.police ? ', contrat ' + c.police : r.champs.numeroPolice ? ', contrat ' + r.champs.numeroPolice : '');
-        if (note) Object.assign(plus, { source: 'note-frais', categorie: 'autre', conducteur: r.cond ? FP.conducteurNomUnifie('', r.cond) : null });
+        if (note) Object.assign(plus, { source: 'note-frais', categorie: FP.categorieNoteFrais([g.description, g.fournisseur].filter(Boolean).join(' ')) || 'autre', conducteur: r.cond ? FP.conducteurNomUnifie('', r.cond) : null });
         await scan({ id: 'FA-' + cle, champs: plus });
         if (v) { const apres = {}; C.forEach((k) => { if (!pareil(v0[k], v[k])) apres[k] = v[k]; }); if (Object.keys(apres).length) traces.push({ t: 'champs', table: 'vehicules', id: v.id, avant: v0, apres }); }
         texte = (note ? 'Notes de frais' : 'Factures' + (type === 'facture-assurance' ? ', catégorie Assurance' : '')) + (v ? ', ' + v.immat : '');
