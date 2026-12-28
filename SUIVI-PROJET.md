@@ -54,6 +54,14 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
+### 28/12/2026 — Audit à quatre profils : 18 points 🟡 (PR ouverte, à essayer avant la mise en ligne)
+- **Argent** : sinistre remboursé en partie (l'état se déduit des montants, source unique `FP.sinistreFin`), coût estimé séparé du coût facturé, écart du budget identique partout, notes de frais carburant et péage dans le bon poste.
+- **Données et blocages** : version du dossier d'achat enregistrée (colonnes par table), date et km de départ demandés au premier conducteur, fenêtres et Échap dans l'ordre d'ouverture, factures sans PDF ouvrables, réservation refusée si le véhicule est pris, invitation qui survit à un antivirus et à un mot de passe refusé.
+- **Séparation des sociétés** : une fuite trouvée et corrigée. Au changement de compte sur le même navigateur, l'effacement de la copie locale sautait des éléments (Chrome réordonne la liste pendant l'effacement). Contenu réel des exports et droits en base ajoutés aux tests.
+- **Affichage** : leasing, « null null », homonymes, bouton de l'assistant, chiffres du tableau de bord, taxe estimée sans énergie, champs du gestionnaire grisés.
+- **Aucune migration**, aucune donnée modifiée. À la fusion, la fonction `manage-users` est redéployée : renvoyer une invitation à ceux qui ne se sont pas encore connectés.
+- **Reste** : page publique de réservation (heures lues à l'heure du serveur) ; modèle d'e-mail « mot de passe oublié » à changer dans Supabase ; deux réservations enregistrées au même instant (demanderait une migration).
+
 ### 28/12/2026 — Droits de chaque rôle : vérifiés, et refusés par la base 🟢 (en ligne le 28/12, accord de Shakil, PR #1836)
 - **Vérification** : copie locale de la structure de production (aucune donnée), sociétés fictives, chaque rôle essayé sur les 44 tables et les fichiers. Aucun rôle ne lit, ne modifie ni ne supprime chez une autre société. Six relectures, puis contre-vérification de chaque constat.
 - **Base** (`20261228190000_droits_par_role.sql`, appliquée en production le 28/12) : toute la configuration refusée au gestionnaire (avant, 8 blocs seulement) ; domaine d'envoi, archivage et listes de sociétés réservés au CEO ; copies de secours des réglages en lecture seule ; prospects réservés au CEO ; le contrôle de doublon de conducteur ne renseigne plus les autres sociétés ; auteur et heure du journal et du support fixés par la base.

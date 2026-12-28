@@ -517,8 +517,7 @@
   FP.allegerMemoire = function (tout) {
     try {
       if (tout) { sansCopie(); [window.FP_CACHE_KEY, window.FP_CACHE_KEY + '::ok'].forEach((k) => localStorage.removeItem(k)); }
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const k = localStorage.key(i) || '';
+      for (const k of Object.keys(localStorage)) {   // liste prise d'abord : effacer pendant le parcours en saute
         if (k.indexOf('fp_bak_') === 0) { const l = lireJson(k); if (Array.isArray(l) && l.length > 2) localStorage.setItem(k, JSON.stringify(l.slice(0, 2))); }
         else if (/^(fp_data_cache_v4_|fp_ctrl_|fp_docs_cache|fp_cond_cache)/.test(k) && k.indexOf('_' + SOC) < 0) localStorage.removeItem(k);
       }
