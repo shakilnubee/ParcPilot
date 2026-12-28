@@ -60,7 +60,7 @@ const _fpCliquerFermer = (ov, btn) => {
   if (btn.disabled || !btn.isConnected || etat() !== avant || document.querySelector('.fp-dlg-backdrop')) return;
   ['pointerdown', 'mousedown'].forEach((t) => { if (btn.isConnected && getComputedStyle(ov).display !== 'none') btn.dispatchEvent(new (t === 'pointerdown' && window.PointerEvent ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true })); });
 };
-function _fpAdHocOverlays(naissante) {   // naissante : compte aussi la fenêtre qui s'ouvre à l'instant (encore transparente)
+function _fpAdHocOverlays() {
   try {
     // Affichée = ce que calcule le navigateur. La classe « hidden » seule ne suffit pas : elle reste posée sur une fenêtre fermée puis
     // rouverte par son style, et Échap ne la voyait plus.
@@ -73,7 +73,7 @@ function _fpAdHocOverlays(naissante) {   // naissante : compte aussi la fenêtre
       if (!vis(el)) return false;
       const cs = getComputedStyle(el);
       if (cs.position !== 'fixed') return false;
-      if ((!naissante && parseFloat(cs.opacity || '1') < 0.05) || cs.pointerEvents === 'none') return false;
+      if (cs.pointerEvents === 'none') return false;   // une fenêtre qui s'ouvre à l'instant (encore transparente) compte déjà
       const big = el.offsetWidth >= window.innerWidth * 0.5 && el.offsetHeight >= window.innerHeight * 0.5;
       if (!big) return false;                       // doit COUVRIR l'écran (≥ 50 % en largeur ET hauteur)
       // Vraie fenêtre modale = rôle de dialogue OU (au-dessus du contenu + possède un bouton de fermeture).
@@ -103,14 +103,14 @@ function _fpAdHocOverlays(naissante) {   // naissante : compte aussi la fenêtre
 // Rang réel d'une fenêtre : le z-index de son ancêtre le plus haut qui en a un (c'est lui qui la place dans la page).
 const _fpRang = (el) => { let z = 0; for (let n = el; n && n !== document.body; n = n.parentElement) { const v = parseInt(getComputedStyle(n).zIndex, 10); if (Number.isFinite(v)) z = v; } return z; };
 // Toutes les fenêtres ouvertes (fiche, formulaires des pages, fenêtres créées à la volée), de la plus basse à la plus haute.
-function _fpCouches(naissante) {
+function _fpCouches() {
   try {
-    const page = Array.from(document.querySelectorAll('.modal-backdrop, [id$="-modal"], [id$="-backdrop"], .drawer.open, .fiche-ov.open, .sc-ov.open')).filter((el) => {
+    const page = Array.from(document.querySelectorAll('.modal-backdrop, [id$="-modal"], [id$="-backdrop"], .drawer.open, .fiche-ov.open, .sc-ov.open, #fp-asst-panel.open')).filter((el) => {
       if (el.matches('.drawer-backdrop, .fp-sidebar-backdrop')) return false;
       const cs = getComputedStyle(el);
       return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.position === 'fixed' && cs.pointerEvents !== 'none' && el.getClientRects().length > 0;
     });
-    const l = Array.from(new Set(page.concat(_fpAdHocOverlays(naissante))));
+    const l = Array.from(new Set(page.concat(_fpAdHocOverlays())));
     return l.filter((el) => !l.some((x) => x !== el && x.contains(el)))
       .map((el) => ({ el, z: _fpRang(el) }))
       .sort((a, b) => a.z - b.z || ((a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1)).map((x) => x.el);
@@ -128,7 +128,7 @@ function _fpCouches(naissante) {
     ouvertes.forEach((el) => { if (!el.isConnected || getComputedStyle(el).display === 'none') ouvertes.delete(el); });
     const neuves = Array.from(touchees).filter((el) => el instanceof HTMLElement && el.parentElement === document.body && !ouvertes.has(el) && getComputedStyle(el).position === 'fixed' && getComputedStyle(el).display !== 'none');
     if (!neuves.length) return;
-    const couches = _fpCouches(true);
+    const couches = _fpCouches();
     neuves.filter((el) => couches.includes(el)).forEach((el) => {
       const dessous = couches.filter((x) => x !== el && !neuves.includes(x)).map(_fpRang), haut = dessous.length ? Math.max(...dessous) : -1;
       if (!el.matches('.drawer') && haut >= _fpRang(el)) el.style.zIndex = String(Math.min(haut + 1, PLAFOND));
@@ -147,7 +147,7 @@ window.addEventListener('keydown', (e) => {
   const fait = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   if (document.querySelector('.fp-dlg-backdrop')) { fait(); const m = _fpMessage(); if (m) m._annuler(); return; }   // message ou confirmation : lui seul, quelle que soit la fenêtre dessous
   if (document.querySelector('.pp-dlg-bk, .fpdr-full')) return;                        // plein écran : il gère son Échap
-  const couches = _fpCouches(true); if (!couches.length) return;
+  const couches = _fpCouches(); if (!couches.length) return;
   if (document.querySelector('.fp-dp') && FP.datePicker) { fait(); FP.datePicker.close(); return; }
   const listes = Array.from(document.querySelectorAll('.fp-jsmenu, .fp-dtp-menu')).filter((m) => getComputedStyle(m).display !== 'none');
   if (listes.length) { fait(); listes.forEach((m) => { m.style.display = 'none'; }); return; }
@@ -196,7 +196,7 @@ document.addEventListener('keydown', (e) => {
   // déroulants gardent leur propre ÉCHAP (ils se ferment en premier via leurs écouteurs).
   if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && !/^(checkbox|radio|button|submit)$/.test(ae.type)
       && !(ae.closest && ae.closest('#fp-xc-ov, #fp-fiche-ov, .modal-backdrop, .fiche-ov, .sc-ov, .fp-dlg-backdrop, [role="dialog"], [aria-modal="true"]'))
-      && (ae.classList.contains('cell-edit') || !_fpCouches(true).some((c) => c.contains(ae) && !c.matches('.drawer')))) return;
+      && (ae.classList.contains('cell-edit') || !_fpCouches().some((c) => c.contains(ae) && !c.matches('.drawer')))) return;
   // ⚠️ ÉCHAP ferme UNE SEULE couche à la fois — la PLUS HAUTE — « une étape en arrière ».
   // Avant, ÉCHAP fermait TOUT d'un coup (ex. le QR par-dessus une fiche fermait aussi la fiche).
   // Ordre du plus haut au plus bas : menus/popovers → fenêtres modales (QR, etc.) → tiroir (fiche).
@@ -257,7 +257,8 @@ document.addEventListener('keydown', (e) => {
     // downInside : le mousedown a-t-il DÉMARRÉ dans cette zone ? Évalué au mousedown, AVANT tout
     // re-render → immunisé si le clic (ex. édition inline) remplace le DOM et détache la cible.
     const push = (el, type) => { if (el && !out.some(o => o.el === el)) out.push({ el, type, downInside: !!(downTarget && el.contains(downTarget)) }); };
-    document.querySelectorAll('.drawer.open').forEach(el => push(el, 'drawer'));
+    // L'assistant est AU-DESSUS de la fiche : s'en servir ne la ferme pas.
+    if (!(downTarget && downTarget.closest && downTarget.closest('#fp-asst-fab, #fp-asst-panel'))) document.querySelectorAll('.drawer.open').forEach(el => push(el, 'drawer'));
     document.querySelectorAll('.modal-backdrop.open, [id$="-modal"], [id$="-backdrop"]').forEach(el => {
       if (el.classList.contains('drawer-backdrop')) return; // géré avec le tiroir
       if (isVisible(el) && (el.classList.contains('open') || getComputedStyle(el).display === 'flex')) push(el, 'modal');
@@ -266,10 +267,9 @@ document.addEventListener('keydown', (e) => {
     // Modales ad-hoc plein écran SANS classe .modal-backdrop (état des lieux, visionneuse, pickers) :
     // on les traite comme des « modal » → fermer CETTE couche (clic dehors / ×) ne ferme plus la fiche
     // en dessous (la modale gère sa propre fermeture via son handler). Correctif « revenir sur la fiche ».
-    // `true` : une fenêtre qui apparaît encore (transparente) compte déjà, sinon un clic rapide dedans fermait la fiche derrière.
     // « couche » : fenêtre reconnue seulement à son bouton « Annuler ». Elle protège la fiche, mais un clic sur son fond ne la ferme pas d'ici : c'est à
     // elle de décider (des signatures en cours seraient perdues).
-    _fpAdHocOverlays(true).forEach(el => push(el, el.matches('[role="dialog"],[aria-modal="true"]') || el.querySelector(FP_MODAL_CLOSE_SEL + ',[role="dialog"],[aria-modal="true"]') ? 'modal' : 'couche'));
+    _fpAdHocOverlays().forEach(el => push(el, el.matches('[role="dialog"],[aria-modal="true"]') || el.querySelector(FP_MODAL_CLOSE_SEL + ',[role="dialog"],[aria-modal="true"]') ? 'modal' : 'couche'));
     document.querySelectorAll('.fp-search-results').forEach(el => {
       if (el.style.display !== 'none' && (el.innerHTML || '').trim()) push(el, 'search');
     });
@@ -13394,8 +13394,8 @@ FP.assistant._css = function () {
     'body.fp-dark .fp-asst-bulle{background:#0f1a30}body.fp-dark .fp-asst-chip{background:#13203a;color:#e8eefa}body.fp-dark .fp-asst-inp{background:#0f1a30}';
   document.head.appendChild(st);
 };
-// BOUTONS FLOTTANTS DE DROITE (assistant, « + », remonter) : ils ne recouvrent JAMAIS un bouton ou un lien de la page. Dès que
-// l'un d'eux se trouve sur un élément cliquable, il s'écarte contre le bord droit (il en reste une languette, qui répond au clic et ressort au
+// BOUTONS FLOTTANTS (assistant, « + », remonter) : ils ne recouvrent JAMAIS un bouton ou un lien de la page. Dès que
+// l'un d'eux se trouve sur un élément cliquable, il s'écarte contre le bord le plus proche : le droit, ou le gauche pour « remonter » sur ordinateur (il en reste une languette, qui répond au clic et ressort au
 // survol ou au clavier) ; la place libre, il revient. Vérifié à l'ARRÊT du défilement (jamais pendant : chaque lecture de position coûte cher
 // sur un téléphone modeste, et on ne touche rien en défilant), au redimensionnement et quand la page change.
 FP.degagerFlottants = function () {
@@ -13426,7 +13426,7 @@ FP.degagerFlottants = function () {
   const verifier = () => IDS.map((id) => {                                                                    // on lit tout, PUIS on écrit : un seul calcul de mise en page
     const el = document.getElementById(id); if (!el || !el.offsetWidth || el.classList.contains('open')) return null;
     if (SURVOL.matches && el.matches(':hover')) { el.addEventListener('mouseleave', bientot, { once: true }); return null; }   // jamais de mouvement sous la souris : on revérifie quand elle part
-    const loin = el.offsetLeft >= innerWidth / 2 && gene(el); return [el, loin, loin ? barre(el) : 0];   // « remonter » est à gauche sur ordinateur : il ne gêne pas
+    const loin = gene(el); return [el, loin, loin && el.offsetLeft >= innerWidth / 2 ? barre(el) : 0];   // la barre de défilement est à droite
   }).forEach((r) => { if (r) { r[0].classList.toggle('fp-ecarte', r[1]); r[0].classList.toggle('fp-barree', r[2] > 0); r[0].style.setProperty('--fp-barre', r[2] + 'px'); } });
   let t = null, debut = 0;
   const bientot = (e) => {                                                                                   // 150 ms après le dernier mouvement ; une page qui change sans arrêt n'attend pas plus de 600 ms, sauf pendant qu'elle défile
@@ -30986,21 +30986,22 @@ FP._mailPreviewModal = function (m, to) {
 FP.suivi = {
   _imgRe: /\.(jpe?g|png|gif|webp|heic|bmp|avif)(\?|$)/i,
   _isDrive: (u) => /drive\.google|docs\.google/i.test(u || ''),
-  // ctx = { docs:{vehId:[docs]}, km:{vehId:req} } — chargé une fois par FP.suivi.ctx().
+  // ctx = { docs:{vehId:[docs]}, km:{vehId:req} } — chargé une fois par FP.suivi.ctx(). docs: null = pas (encore) lus : une colonne
+  // qui en dépend (docs: true) est alors « inconnu », ni faite ni à faire.
   COLS: [
     { k: 'km', emo: '📸', label: 'Relevé km', auto: (v, c) => (FP.kmCollecte && FP.kmCollecte.aJour) ? FP.kmCollecte.aJour(v) : !!(c && c.km && c.km[v.id]) },
-    { k: 'edlp', emo: '🖼️', label: 'Photos EDL', auto: (v, c) => FP.suivi._edl(v, c, 'photo') },
-    { k: 'edls', emo: '✍️', label: 'EDL signé', auto: (v, c) => FP.suivi._edl(v, c, 'pdf') },
+    { k: 'edlp', docs: true, emo: '🖼️', label: 'Photos EDL', auto: (v, c) => FP.suivi._edl(v, c, 'photo') },
+    { k: 'edls', docs: true, emo: '✍️', label: 'EDL signé', auto: (v, c) => FP.suivi._edl(v, c, 'pdf') },
     { k: 'cle', emo: '🔑', label: 'Double des clés', auto: (v) => !!(v.cleSiege || v.cleSalarie) },
     { k: 'carb', emo: '⛽', label: 'Carte carburant', auto: (v) => !!FP.suivi._num(v, 'vehCarteCarb') },
     { k: 'badge', emo: '🅿️', label: 'Badge télépéage', auto: (v) => !!FP.suivi._num(v, 'vehBadge') },
-    { k: 'cg', emo: '🪪', label: 'Carte grise', auto: (v, c) => FP.suivi._hasCg(v, c) },
+    { k: 'cg', docs: true, emo: '🪪', label: 'Carte grise', auto: (v, c) => FP.suivi._hasCg(v, c) },
     { k: 'cond', emo: '👤', label: 'Conducteur', auto: (v) => !!(v.chauffeur && String(v.chauffeur).trim() && String(v.chauffeur).trim() !== '—') },
     { k: 'tel', emo: '📞', label: 'Tél. conducteur', auto: (v) => { try { return !!(FP.conducteurContact && String(FP.conducteurContact(v.chauffeur, v).tel || '').trim()); } catch (e) { return false; } } },
     { k: 'email', emo: '📧', label: 'Email conducteur', auto: (v) => { try { return !!(FP.conducteurContact && String(FP.conducteurContact(v.chauffeur, v).email || '').trim()); } catch (e) { return false; } } },
-    { k: 'assur', emo: '🛡️', label: 'Assurance', auto: (v, c) => FP.suivi._hasAssur(v, c) },
+    { k: 'assur', docs: true, emo: '🛡️', label: 'Assurance', auto: (v, c) => FP.suivi._hasAssur(v, c) },
     { k: 'leasing', emo: '📄', label: 'Contrat leasing', auto: (v) => FP.suivi._leasing(v) },
-    { k: 'edlr', emo: '🔙', label: 'EDL restitution', auto: (v, c) => FP.suivi._edlRestit(v, c) }
+    { k: 'edlr', docs: true, emo: '🔙', label: 'EDL restitution', auto: (v, c) => FP.suivi._edlRestit(v, c) }
   ],
   _edl(v, c, kind) { const ds = (c && c.docs && c.docs[v.id]) || []; return ds.some(d => d && d.type === 'etat-des-lieux' && d.url && !FP.suivi._isDrive(d.url) && (kind === 'photo' ? FP.suivi._imgRe.test(d.url) : !FP.suivi._imgRe.test(d.url))); },
   _num(v, key) { try { return String((FP.numCarteVehicule ? FP.numCarteVehicule(v, key) : ((FP.settings.get()[key]) || {})[v.id]) || '').trim(); } catch (e) { return ''; } },
@@ -31038,8 +31039,8 @@ FP.suivi = {
   // automatique. Utilisé quand on affecte un NOUVEAU conducteur (on refait le suivi complet). Les colonnes
   // AUTO (carte grise, assurance, leasing…) restent lues depuis la fiche, elles ne dépendent pas d'ici.
   resetVehicule(vid) { try { const s = FP.settings.get(); if (s.suiviFlotte && s.suiviFlotte[vid]) { delete s.suiviFlotte[vid]; FP.settings.save(s); return true; } } catch (e) {} return false; },
-  state(v, col, ctx) { const ov = FP.suivi.override(v.id, col.k); if (ov === 'ignore') return 'ignore'; if (ov === 'nonfait') return 'todo'; if (ov === 'fait') return 'fait'; const a = col.auto(v, ctx || {}); if (a === 'na') return 'na'; return a ? 'fait' : 'todo'; },
-  isComplete(v, ctx) { return FP.suivi.allCols().every(col => FP.suivi.state(v, col, ctx) !== 'todo'); },
+  state(v, col, ctx) { const ov = FP.suivi.override(v.id, col.k); if (ov === 'ignore') return 'ignore'; if (ov === 'nonfait') return 'todo'; if (ov === 'fait') return 'fait'; const a = col.auto(v, ctx || {}); if (col.docs && ctx && ctx.docs === null && a !== true) return 'inconnu'; if (a === 'na') return 'na'; return a ? 'fait' : 'todo'; },
+  isComplete(v, ctx) { return FP.suivi.allCols().every(col => !['todo', 'inconnu'].includes(FP.suivi.state(v, col, ctx))); },
   counts(vehs, ctx) { const a = (vehs || []).filter(v => !(FP.horsFlotte && FP.horsFlotte(v)) && !(FP.alertesOff && FP.alertesOff(v))); let c = 0; a.forEach(v => { if (FP.suivi.isComplete(v, ctx)) c++; }); return { total: a.length, complets: c, incomplets: a.length - c }; },
   _ctxP: null,
   // Charge (une fois, en cache) les documents + relevés km → contexte d'auto-détection.

@@ -595,7 +595,7 @@
 
   // Documents des véhicules (table documents) — pour savoir qui a sa carte grise / sa carte mémo
   // SUR LA PLATEFORME (les liens Google Drive ne comptent pas : règle « plus de Drive »).
-  let _docsMap = {}, _docsLoaded = false;
+  let _docsMap = {}, _docsLoaded = false, _docsRates = false;
   const _isDrive = (u) => /drive\.google|docs\.google/i.test(u || '');
   function docsOf(id) { return _docsMap[id] || []; }
   function hasCgPlatform(v) { if (v && v.cgUrl && !_isDrive(v.cgUrl)) return true; if (!_docsLoaded) return true; return docsOf(v.id).some(d => d && d.type === 'carte-grise' && d.url && !_isDrive(d.url)); }
@@ -614,7 +614,8 @@
   function loadCompletDocs() {
     if (!(window.FP && FP.db && FP.supabase)) return;
     FP.db.select('documents').then(r => {
-      if (r.error) return; const m = {};
+      if (r.error) { if (!_docsRates) { _docsRates = true; renderSuiviFlotte(); } return; }   // « non disponible » seulement après un échec
+      const m = {};
       (r.data || []).forEach(d => { if (d && d.vehiculeId) (m[d.vehiculeId] = m[d.vehiculeId] || []).push(d); });
       _docsMap = m; _docsLoaded = true;
       try { renderComplet(); } catch (e) {}
@@ -2009,7 +2010,7 @@
     const host = document.getElementById('suivi-flotte'); if (!host || !(window.FP && FP.suivi)) return;
     if (!_docsLoaded) loadCompletDocs();
     try { if (FP.kmCollecte && FP.kmCollecte.load && !(FP.kmCollecte._cache && FP.kmCollecte._cache.length)) FP.kmCollecte.load().then(() => { try { renderSuiviFlotte(); } catch (e) {} }); } catch (e) {}
-    _suiviCtx = { docs: _docsMap, km: (FP.kmCollecte && FP.kmCollecte._byVeh) || {} };
+    _suiviCtx = { docs: _docsLoaded ? _docsMap : null, km: (FP.kmCollecte && FP.kmCollecte._byVeh) || {} };
     const actifs = (data.vehicules || []).filter(v => !(FP.horsFlotte && FP.horsFlotte(v)) && !(FP.alertesOff && FP.alertesOff(v)));
     const cols = FP.suivi.allCols();
     const stateOf = (v) => cols.map(c => ({ c, st: suiviState(v, c) }));
@@ -2018,18 +2019,18 @@
     let shown = suiviFilter === 'incomplet' ? actifs.filter(v => !isComplete(v)) : actifs.slice();
     shown.sort((a, b) => (isComplete(a) ? 1 : 0) - (isComplete(b) ? 1 : 0) || String(a.immat || '').localeCompare(String(b.immat || '')));
     const pill = (v, x) => {
-      const na = x.st === 'na', grey = na || x.st === 'ignore';
+      const na = x.st === 'na', nl = x.st === 'inconnu', grey = na || nl || x.st === 'ignore';
       const bg = x.st === 'fait' ? '#DCFCE7' : (grey ? '#F1F5F9' : '#FEE2E2');
       const cl = x.st === 'fait' ? '#166534' : (grey ? '#94A3B8' : '#B91C1C');
-      const ic = x.st === 'fait' ? '✓' : (na ? '·' : (x.st === 'ignore' ? '➖' : '✗'));
-      const tit = x.c.label + ' — ' + (x.st === 'fait' ? 'fait' : (na ? 'non concerné' : (x.st === 'ignore' ? 'non suivi' : 'à faire')));
+      const ic = x.st === 'fait' ? '✓' : (na ? '·' : nl ? '—' : (x.st === 'ignore' ? '➖' : '✗'));
+      const tit = x.c.label + ' — ' + (x.st === 'fait' ? 'fait' : (na ? 'non concerné' : nl ? 'documents non lus' : (x.st === 'ignore' ? 'non suivi' : 'à faire')));
       return `<button type="button" class="suivi-cell" data-veh="${FP.esc(v.id)}" data-col="${x.c.k}" title="${FP.esc(tit)}" style="flex:1 1 88px;min-width:88px;display:flex;align-items:center;gap:5px;justify-content:center;background:${bg};color:${cl};border:none;border-radius:9px;padding:7px 6px;font-weight:800;font-size:12px;cursor:pointer">${x.c.emo} ${ic}</button>`;
     };
     const card = (v) => {
       const cond = (v.chauffeur && v.chauffeur !== '—') ? (FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur) : '';
-      const ok = isComplete(v);
+      const ok = !stateOf(v).some(x => x.st === 'todo');
       return `<div style="border:1px solid ${ok ? 'var(--fp-border)' : '#FCA5A5'};border-radius:12px;padding:11px 13px;background:${ok ? '#fff' : '#FFF7F5'}">
-        <div class="flex items-center gap-2 flex-wrap mb-2"><a href="vehicules.html?veh=${encodeURIComponent(v.id)}" style="font-weight:800;color:var(--fp-primary)">${FP.esc(v.immat || '?')}</a><span class="text-xs text-slate-400">${FP.esc(((v.marque || '') + ' ' + (v.modele || '')).trim())}</span>${cond ? `<span class="text-xs" style="color:#F97316;font-weight:600">${FP.esc(cond)}</span>` : ''}${ok ? '<span class="text-xs" style="color:#16a34a;font-weight:700">✓ complet</span>' : ''}</div>
+        <div class="flex items-center gap-2 flex-wrap mb-2"><a href="vehicules.html?veh=${encodeURIComponent(v.id)}" style="font-weight:800;color:var(--fp-primary)">${FP.esc(v.immat || '?')}</a><span class="text-xs text-slate-400">${FP.esc(((v.marque || '') + ' ' + (v.modele || '')).trim())}</span>${cond ? `<span class="text-xs" style="color:#F97316;font-weight:600">${FP.esc(cond)}</span>` : ''}${isComplete(v) ? '<span class="text-xs" style="color:#16a34a;font-weight:700">✓ complet</span>' : ''}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${stateOf(v).map(x => pill(v, x)).join('')}</div>
       </div>`;
     };
@@ -2038,10 +2039,10 @@
         <div class="font-extrabold flex items-center gap-2" style="color:var(--fp-primary)"><i data-lucide="clipboard-check" class="w-5 h-5"></i> Suivi de la flotte</div>
         <div class="flex items-center gap-2">
           <button type="button" class="suivi-addcol btn btn-outline text-xs" title="Ajouter une colonne de suivi" style="display:flex;align-items:center;gap:5px;font-weight:800"><span style="font-size:15px;line-height:1">＋</span> Colonne</button>
-          <div class="text-sm" style="font-weight:800;color:${lus && complets === actifs.length ? '#16a34a' : '#B45309'}">${lus ? complets + ' / ' + actifs.length + ' complets' : '— non disponible'}</div>
+          <div class="text-sm" style="font-weight:800;color:${lus && complets === actifs.length ? '#16a34a' : '#B45309'}">${lus ? complets + ' / ' + actifs.length + ' complets' : _docsRates ? '— non disponible' : '…'}</div>
         </div>
       </div>
-      <p class="text-xs text-slate-500 mb-3">Pour chaque véhicule : relevé km, photos d'état des lieux, EDL signé, double des clés, carte carburant, badge télépéage, carte grise, conducteur, assurance, contrat leasing… — <b>lus automatiquement</b> depuis les fiches. <b>Survole (ou tape) une case</b> : un menu propose <b>fait</b>, <b>pas fait (décocher)</b>, <b>non suivi</b> (plus d'alerte) ou <b>automatique</b> — en un seul geste. <i>Quand tu affectes un nouveau conducteur, le suivi manuel du véhicule repart automatiquement à zéro.</i> Le bouton <b>＋ Colonne</b> ajoute vos propres colonnes à cocher à la main. Légende : <span style="color:#166534;font-weight:700">✓ fait</span> · <span style="color:#B91C1C;font-weight:700">✗ à faire</span> · <span style="color:#94A3B8;font-weight:700">➖ non suivi</span> · <span style="color:#94A3B8;font-weight:700">· non concerné</span>.</p>
+      <p class="text-xs text-slate-500 mb-3">Pour chaque véhicule : relevé km, photos d'état des lieux, EDL signé, double des clés, carte carburant, badge télépéage, carte grise, conducteur, assurance, contrat leasing… — <b>lus automatiquement</b> depuis les fiches. <b>Survole (ou tape) une case</b> : un menu propose <b>fait</b>, <b>pas fait (décocher)</b>, <b>non suivi</b> (plus d'alerte) ou <b>automatique</b> — en un seul geste. <i>Quand tu affectes un nouveau conducteur, le suivi manuel du véhicule repart automatiquement à zéro.</i> Le bouton <b>＋ Colonne</b> ajoute vos propres colonnes à cocher à la main. Légende : <span style="color:#166534;font-weight:700">✓ fait</span> · <span style="color:#B91C1C;font-weight:700">✗ à faire</span> · <span style="color:#94A3B8;font-weight:700">➖ non suivi</span> · <span style="color:#94A3B8;font-weight:700">· non concerné</span> · <span style="color:#94A3B8;font-weight:700">— pas encore lu</span>.</p>
       <div class="flex gap-2 mb-3">
         <button type="button" class="btn btn-outline text-xs suivi-filt" data-f="all" style="${suiviFilter === 'all' ? 'background:var(--fp-primary);color:#fff' : ''}">Tous (${actifs.length})</button>
         <button type="button" class="btn btn-outline text-xs suivi-filt" data-f="incomplet" style="${suiviFilter === 'incomplet' ? 'background:var(--fp-primary);color:#fff' : ''}">À compléter${lus ? ' (' + (actifs.length - complets) + ')' : ''}</button>

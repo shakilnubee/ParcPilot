@@ -32,11 +32,12 @@ const tirer = async (page, sel, x, hauteurs) => {
   }
   return rates;
 };
-/** Chaque bouton écarté répond partout où on le voit, jusqu'au bord de la barre (on compte le clic sans le laisser agir : ouvrir l'assistant ferme la fiche, comme en ligne). */
+/** Chaque bouton écarté répond partout où on le voit, jusqu'au bord de la barre (on compte le clic sans le laisser agir). */
 const cliquer = async (page, bord) => {
   const rates = [];
   for (const [id, sel] of FLOTTANTS) {
-    const f = page.locator('#' + id); if (!(await f.isVisible()) || !(await f.evaluate((e) => e.classList.contains('fp-ecarte')))) continue;
+    const f = page.locator('#' + id); if (id === 'fp-totop' && page.viewportSize().width > 640) continue;   // à gauche sur ordinateur : test « tout en bas »
+    if (!(await f.isVisible()) || !(await f.evaluate((e) => e.classList.contains('fp-ecarte')))) continue;
     const b = await page.locator(sel).boundingBox(), y = Math.round(b.y + b.height / 2); expect(b.x, id + ' : on en voit une partie').toBeLessThan(bord - 8);
     for (const x of [bord - 1, bord - 6, Math.ceil(b.x) + 3]) for (const attente of [0, 350]) {
       await page.mouse.move(300, 200); await page.evaluate((h) => (document.querySelector('#drawer.open') || document.scrollingElement).scrollTo({ top: h, behavior: 'instant' }), 300 + Math.round(attente / 10)); await page.waitForTimeout(550); await page.evaluate((i) => { window.__clic = 0; const e = document.getElementById(i); if (!e.__ecoute) { e.__ecoute = 1; e.addEventListener('click', (ev) => { window.__clic++; ev.stopImmediatePropagation(); }, true); } }, id);
@@ -108,6 +109,10 @@ test('deux messages l\'un sur l\'autre : Échap et Entrée n\'agissent que sur c
     await page.keyboard.press(touche); await expect(D).toHaveCount(1); await expect(D).toContainText('Supprimer ?'); expect(await page.evaluate(() => window.__bas)).toBe('attend'); await page.keyboard.press('Escape'); await expect(D).toHaveCount(0); expect(await page.evaluate(() => window.__bas)).toBe(false);
   }
 });
+test('Échap à l\'instant même où une fenêtre s\'ouvre (encore transparente) : elle se ferme', async ({ page, context }) => {
+  await ouvrir(page, context, '/pages/contrats.html', { tables: { vehicules: [V(1, { proprietaire: 'Loueur Exemple' })], app_settings: [{ id: S, data: { societe: { nom: S }, loueurs: [{ nom: 'Loueur Exemple', prop: 'Loueur Exemple' }, { nom: 'Autre Loueur', prop: 'Autre Loueur' }] } }] } });
+  for (const images of [0, 1, 2]) expect(await page.evaluate(async (n) => { document.querySelector('[data-chg-loueur]').click(); const la = () => !!document.querySelector('[data-lo-cancel]'), vue = la(); for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await new Promise((k) => setTimeout(k, 300)); return [vue, la()]; }, images), images + ' image(s)').toEqual([true, false]);
+});
 test('page de connexion : Échap sur un message laisse ouvert le formulaire de contact', async ({ page }) => {
   await page.goto('/login.html'); await page.evaluate(() => { const l = document.getElementById('show-prospect'); l.click(); }); const p = page.locator('#prospect-backdrop'); await expect(p).toHaveClass(/on/);
   await page.evaluate(() => { PPalert('Un'); PPalert('Deux'); }); const D = page.locator('.pp-dlg-bk'); await expect(D).toHaveCount(2); await page.keyboard.press('Escape'); await expect(D).toHaveCount(1); await expect(D).toContainText('Un'); await page.keyboard.press('Escape'); await expect(D).toHaveCount(0); await expect(p).toHaveClass(/on/);
@@ -125,14 +130,40 @@ for (const horsLigne of [false, true]) test('« Suivi flotte » ' + (horsLigne ?
   await expect(k).toHaveText('—'); base.panne(false); await page.evaluate(() => { delete sessionStorage.essaiHL; window.dispatchEvent(new Event('online')); }); await expect(k).toHaveText('1 / 1', { timeout: 45000 });
   expect((await page.evaluate(() => window.__vu)).filter((t) => !['…', '—', '1 / 1'].includes(t))).toEqual([]);
 });
-test('Alertes → Suivi de la flotte : pas de compte tant que les documents ne sont pas lus', async ({ page, context }) => {
-  const base = await ouvrir(page, context, '/pages/notifications.html?tab=suivi', { tables: { ...COMPLET, documents: null } }), h = page.locator('#suivi-flotte'); await expect(h).toContainText('non disponible', { timeout: 10000 }); await expect(h).not.toContainText(/\d \/ 1/); await expect(h).not.toContainText('À compléter (');
-  base.tables.documents = COMPLET.documents; await page.reload(); await expect(h).toContainText('1 / 1 complets', { timeout: 10000 });
+const caseSuivi = (page, col) => page.locator('.suivi-cell[data-veh="V1"][data-col="' + col + '"]');
+test('Alertes → Suivi de la flotte : « … » pendant la lecture des documents, « non disponible » après un échec, cases neutres dans les deux cas', async ({ page, context }) => {
+  const sansDocs = { ...COMPLET, app_settings: [{ id: S, rev: 0, data: { societe: { nom: S }, suiviFlotte: { V1: { km: f, cle: f, carb: f, badge: f, cond: f, tel: f, email: f, leasing: f } } } }] }, h = page.locator('#suivi-flotte');
+  const neutres = async () => { for (const c of ['edlp', 'edls', 'cg', 'assur', 'edlr']) await expect(caseSuivi(page, c), c).toHaveText(/—$/); await expect(caseSuivi(page, 'cle')).toHaveText(/✓$/); await expect(h).not.toContainText(/\d \/ 1|✓ complet|À compléter \(/); };
+  await page.addInitScript(() => { window.__vu = []; new MutationObserver(() => { const e = document.getElementById('suivi-flotte'); if (e && /non disponible/.test(e.textContent)) window.__vu.push(1); }).observe(document, { childList: true, subtree: true }); });
+  const base = await ouvrir(page, context, '/pages/notifications.html?tab=suivi', { tables: sansDocs, delai: { documents: 2500 } }); await expect(h).toContainText('…'); await neutres();
+  await expect(h).toContainText('0 / 1 complets', { timeout: 10000 }); expect(await page.evaluate(() => window.__vu.length), 'jamais « non disponible » si la lecture réussit').toBe(0);
+  await expect(caseSuivi(page, 'edls')).toHaveText(/✓$/); await expect(caseSuivi(page, 'cg')).toHaveText(/✓$/); await expect(caseSuivi(page, 'edlp')).toHaveText(/✗$/);
+  base.tables.documents = null; await page.reload(); await expect(h).toContainText('— non disponible', { timeout: 10000 }); await neutres();
+  base.tables.documents = COMPLET.documents; base.tables.app_settings = COMPLET.app_settings; await page.reload(); await expect(h).toContainText('1 / 1 complets', { timeout: 15000 }); await expect(h).toContainText('✓ complet');
 });
-test('fiche plein écran, tout en bas : l\'assistant et « + » ne recouvrent aucun bouton, même sur son bord', async ({ baseURL }, info) => {
+test('fiche plein écran, tout en bas : l\'assistant, « + » et « remonter » ne recouvrent aucun bouton, même sur son bord', async ({ baseURL }, info) => {
   await avecBarres({ baseURL }, info, { width: 1366, height: 768 }, async (page, context) => {
     await ouvrir(page, context, '/pages/vehicules.html'); await page.click('.veh-appcard[data-id="V1"]'); await expect(page.locator('#drawer')).toHaveClass(/open/); await page.waitForTimeout(700); await page.evaluate(() => document.getElementById('drawer').scrollTo({ top: 1e6, behavior: 'instant' }));
     await expect(page.locator('#fp-asst-fab')).toHaveClass(/fp-ecarte/); await page.waitForTimeout(400);
-    expect(await page.evaluate(() => [...document.querySelectorAll('#drawer-foot button, #drawer-body button, #drawer-body a[href]')].flatMap((b) => { const r = b.getBoundingClientRect(); if (!r.width || r.top < 0 || r.bottom > innerHeight) return []; return [r.left + 3, r.right - 2].filter((x) => { const e = document.elementFromPoint(x, r.top + r.height / 2); return e && e.closest('#fp-asst-fab, #fp-fab'); }).map(() => b.textContent.trim()); }))).toEqual([]);
+    expect(await page.evaluate(() => [...document.querySelectorAll('#drawer-foot button, #drawer-body button, #drawer-body a[href]')].flatMap((b) => { const r = b.getBoundingClientRect(); if (!r.width || r.top < 0 || r.bottom > innerHeight) return []; return [r.left + 1, r.left + 12, r.right - 2].filter((x) => { const e = document.elementFromPoint(x, r.top + r.height / 2); return e && e.closest('#fp-asst-fab, #fp-fab, #fp-totop'); }).map(() => b.textContent.trim()); }))).toEqual([]);
+    // « remonter », écarté à gauche : il répond sur tout ce qu'on en voit, et la fiche reste ouverte.
+    const h = page.locator('#fp-totop'), b = await h.boundingBox(); expect(b.x).toBeLessThan(0); expect(b.x + b.width).toBeGreaterThan(15);
+    for (const x of [1, 8, Math.floor(b.x + b.width) - 2]) for (const attente of [0, 350]) {
+      await page.mouse.move(700, 300); await page.evaluate(() => { document.activeElement.blur(); document.getElementById('drawer').scrollTo({ top: 1e6, behavior: 'instant' }); }); await page.waitForTimeout(500);
+      await page.mouse.move(x, b.y + b.height / 2); await page.waitForTimeout(attente); await page.mouse.down(); await page.waitForTimeout(40); await page.mouse.up(); await expect.poll(() => position(page, '#drawer'), { message: x + ' px, ' + attente + ' ms' }).toBe(0);
+    }
+    await expect(page.locator('#drawer')).toHaveClass(/open/);
   });
+});
+for (const [ecran, viewport] of [['ordinateur', { width: 1366, height: 768 }], ['téléphone', { width: 390, height: 844 }]]) test('l\'assistant s\'utilise par-dessus une fiche, ' + ecran + ' : elle reste ouverte, Échap ferme l\'assistant puis la fiche', async ({ page, context }) => {
+  await page.setViewportSize(viewport); await ouvrir(page, context, '/pages/vehicules.html'); await page.click('.veh-appcard[data-id="V1"]'); const fiche = page.locator('#drawer'), a = page.locator('#fp-asst-panel'); await expect(fiche).toHaveClass(/open/); await page.waitForTimeout(700);
+  const cliquerFab = async () => { const b = await page.locator('#fp-asst-fab').boundingBox(); await page.mouse.click(Math.min(b.x + 8, viewport.width - 3), b.y + b.height / 2); };
+  await cliquerFab(); await expect(a).toBeVisible(); await expect(fiche).toHaveClass(/open/); await expect(page.locator('#fp-asst-input')).toBeFocused();
+  await page.keyboard.type('Combien de véhicules'); await expect(page.locator('#fp-asst-input')).toHaveValue('Combien de véhicules'); await page.keyboard.press('Enter'); await expect(a.locator('.fp-asst-bulle').last()).not.toHaveText('…', { timeout: 15000 });
+  await a.locator('.fp-asst-chip').first().click(); await expect(a.locator('.fp-asst-u')).toHaveCount(2); await a.locator('.fp-asst-hd').click({ position: { x: 60, y: 12 } }); await page.click('#fp-asst-exp'); await page.click('#fp-asst-exp'); await expect(fiche).toHaveClass(/open/);
+  await page.keyboard.press('Escape'); await expect(a).toBeHidden(); await expect(fiche).toHaveClass(/open/);
+  await page.waitForTimeout(300); await cliquerFab(); await expect(a).toBeVisible(); await page.click('#fp-asst-x'); await expect(a).toBeHidden(); await expect(fiche).toHaveClass(/open/); await page.keyboard.press('Escape'); await expect(fiche).not.toHaveClass(/open/);
+});
+test('« + » par-dessus une fiche : son menu s\'ouvre, la fiche reste', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1366, height: 768 }); await ouvrir(page, context, '/pages/vehicules.html'); await page.click('.veh-appcard[data-id="V1"]'); await page.waitForTimeout(700); await page.click('#fp-fab-btn'); await expect(page.locator('#fp-fab')).toHaveClass(/open/); await expect(page.locator('#drawer')).toHaveClass(/open/);
 });
