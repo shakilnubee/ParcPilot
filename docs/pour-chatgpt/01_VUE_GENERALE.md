@@ -16,7 +16,7 @@ Il gère : véhicules, conducteurs, amendes/contraventions, factures, contrats (
 |---|---|
 | Produit | Parc Pilot — « Gestion de flotte » `[VÉRIFIÉ: manifest.json]` |
 | Propriétaire / 1er client | Shakil Nubeebaccus — société **PXP** (Project X Paris) `[DOC: CLAUDE.md]` |
-| Clients/flottes gérées | TJMAX, BPCE (leasing), PROJECT X PARIS RETAIL `[DOC: CLAUDE.md]` |
+| Clients/flottes gérées | non listés ici (dépôt public) |
 | Site de production | **https://parc-pilot.fr** (GoDaddy, HTTPS forcé ; `www`→apex) `[DOC]` |
 | Ancienne URL | `shakilnubee.github.io/Autoflotte` → redirige vers parc-pilot.fr `[DOC]` |
 | Langue de l'UI | Français (portail conducteur multilingue : FR/EN/ES/IT/DE/ZH) `[VÉRIFIÉ: v.html i18n]` |

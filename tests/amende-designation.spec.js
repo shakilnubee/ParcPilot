@@ -16,7 +16,7 @@ function initStub() {
   try { localStorage.setItem('fp_societe', 'PXP'); } catch (e) {}
 }
 
-const SAMPLE = { prenom: 'Akram Bourhila', immatriculation: 'ZE-352-GS', montant: 45, numeroAvis: '3000000001', date: '2026-07-01', heure: '09h30' };
+const SAMPLE = { prenom: 'Alain Exemple', immatriculation: 'ZE-352-GS', montant: 45, numeroAvis: '3000000001', date: '2026-07-01', heure: '09h30' };
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/login.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset=utf-8><title>am</title><body>' }));

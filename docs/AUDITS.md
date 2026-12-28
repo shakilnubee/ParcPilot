@@ -225,8 +225,8 @@ graphes, caches se mettent-ils tous à jour, ou restent-ils périmés jusqu'à u
 rechargement ? Signature `fp:data-ready` assez large ? Un élément supprimé peut-il
 « revenir » (flash depuis un cache) ?
 
-## 11. Contenu périmé / codé en dur PXP-TJMAX
-Nom/valeur spécifique PXP/TJMAX/personne figé dans l'UI partagée ou une page
+## 11. Contenu périmé / codé en dur propre à une société
+Nom/valeur spécifique société/personne figé dans l'UI partagée ou une page
 publique (index/brochure/prix), donc visible à tort par une autre société ou un
 prospect. Distinguer les valeurs légitimes (bases PXP gardées par `soc === 'PXP'`,
 contact public `jis.nubee@gmail.com`, démos fictives).

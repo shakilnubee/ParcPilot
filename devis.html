@@ -130,7 +130,7 @@
       <label style="display:flex;align-items:center;gap:8px;font-weight:600;margin-top:4px;font-size:13px"><input type="checkbox" id="f-mes-offert" style="width:auto"> <span id="f-mes-offert-txt">Offrir la mise en service</span></label>
       <label id="f-mes-montant-lbl">Montant mise en service (€)</label>
       <input id="f-mes-montant" type="number" min="0" step="10">
-      <p class="hint" id="f-mes-hint">Audit + reprise + intégration de la flotte. Indicatif : 350 à 1000 € selon la taille/l'état initial.</p>
+      <p class="hint" id="f-mes-hint">Audit + reprise + intégration de la flotte. Montant selon la taille et l'état initial.</p>
 
       <h2 style="margin-top:20px">Options & prestations en supplément</h2>
       <p class="hint">Coche ce que tu ajoutes au devis — le total augmente automatiquement. (Liste et prix modifiables dans le <a href="bareme.html" style="color:var(--accent);text-decoration:underline;font-weight:700">barème</a>.)</p>
@@ -208,16 +208,16 @@
 
 </div>
 
-<script src="assets/js/vendor/supabase.js?v=20261228e"></script>
-<script src="assets/js/bareme.js?v=20261228e"></script>
+<script src="assets/js/vendor/supabase.js?v=20261228f"></script>
+<script src="assets/js/bareme.js?v=20261228f"></script>
 <script>
 // ================= Tarif (HT) — barème PARTAGÉ (assets/js/bareme.js, éditable sur bareme.html) =================
-var FALLBACK = { refVeh:65, minMensuel:590, r1:65, r2:60, r3:54, surDevisMin:80, mes:500, tauxHoraire:65, supplements:[] };
+var FALLBACK = { refVeh:65, minMensuel:590, r1:65, r2:60, r3:54, surDevisMin:80, supplements:[] };
 function BAR(){ return (window.PP_BAREME && PP_BAREME.get) ? PP_BAREME.get() : FALLBACK; }
 function tarifVeh(nb){ return (window.PP_BAREME && PP_BAREME.tarifVeh) ? PP_BAREME.tarifVeh(nb) : null; }
 function tarifMensuel(nb){ return (window.PP_BAREME && PP_BAREME.tarifMensuel) ? PP_BAREME.tarifMensuel(nb) : FALLBACK.minMensuel; }
-function tarifAppVeh(nb){ return (window.PP_BAREME && PP_BAREME.tarifAppVeh) ? PP_BAREME.tarifAppVeh(nb) : (nb<=25?null:22); }
-function tarifAppMensuel(nb){ return (window.PP_BAREME && PP_BAREME.tarifAppMensuel) ? PP_BAREME.tarifAppMensuel(nb) : 550; }
+function tarifAppVeh(nb){ return (window.PP_BAREME && PP_BAREME.tarifAppVeh) ? PP_BAREME.tarifAppVeh(nb) : null; }
+function tarifAppMensuel(nb){ return (window.PP_BAREME && PP_BAREME.tarifAppMensuel) ? PP_BAREME.tarifAppMensuel(nb) : null; }
 function surDevis(nb){ return (window.PP_BAREME && PP_BAREME.surDevis) ? PP_BAREME.surDevis(nb) : (nb>=FALLBACK.surDevisMin); }
 function uniteLabel(u){ return (window.PP_BAREME && PP_BAREME.uniteLabel) ? PP_BAREME.uniteLabel(u) : ''; }
 
@@ -432,7 +432,7 @@ function render(){
 })();
 
 // -- Initialise le montant de mise en service / mise en place depuis le barème (tant que non modifié à la main) --
-function syncMesDefault(){ if (!_mesTouched) $('f-mes-montant').value = (state.formule === 'logiciel') ? BAR().misePlace : BAR().mes; }
+function syncMesDefault(){ if (!_mesTouched) $('f-mes-montant').value = (state.formule === 'logiciel') ? (BAR().misePlace || 0) : (BAR().mes || 0); }
 syncMesDefault();
 
 // -- Libellés du formulaire adaptés à la formule choisie --
@@ -447,7 +447,7 @@ function syncFormuleUI(){
   $('f-mes-montant-lbl').textContent = logiciel ? 'Montant mise en place (€)' : 'Montant mise en service (€)';
   $('f-mes-hint').innerHTML = logiciel
     ? 'Paramétrage + intégration (véhicules, conducteurs, documents) + accès gestionnaire + portail conducteur + QR codes + onboarding. Paiement unique au démarrage.'
-    : 'Audit + reprise + intégration de la flotte. Indicatif : 350 à 1000 € selon la taille/l\'état initial.';
+    : 'Audit + reprise + intégration de la flotte. Montant selon la taille et l\'état initial.';
 }
 syncFormuleUI();
 
@@ -463,7 +463,7 @@ document.querySelectorAll('#seg-formule button').forEach(function(b){
     document.querySelectorAll('#seg-formule button').forEach(function(x){ x.classList.remove('on'); });
     b.classList.add('on');
     state.formule = b.getAttribute('data-formule');
-    syncMesDefault();   // remet le bon montant par défaut (500 gestion / 1500 logiciel) si non modifié à la main
+    syncMesDefault();   // remet le bon montant par défaut (gestion ou logiciel) si non modifié à la main
     syncFormuleUI();    // met à jour le bandeau + les libellés « mise en place »
     render();
   });

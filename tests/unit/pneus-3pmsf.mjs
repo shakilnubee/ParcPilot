@@ -38,7 +38,7 @@ t('« non homologué neige » → false', () => assert.equal(P.detect3pmsf('pneu
 // ── detecterDepuisFacture : parcours complet F-2026-627 ─────────────────────────────────
 const f627 = {
   description: 'PNEU NEUF AVEC MONTAGE EQUILIBRAGE VALVE PREMIUM HANKOOK 205/60 R16 PNEU RENFORCE 3PMSF HOMOLOGATION NEIGE M+S BOUE ETNEIGE',
-  fournisseur: 'CAR WORLD CONSULTING FRANCE', type: 'entretien'
+  fournisseur: 'GARAGE EXEMPLE FRANCE', type: 'entretien'
 };
 t('F-2026-627 : estPneu=true, dim 205/60 R16, m3pmsf=true, marque Hankook', () => {
   const d = P.detecterDepuisFacture(f627);

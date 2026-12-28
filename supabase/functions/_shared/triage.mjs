@@ -445,7 +445,7 @@ T.classify = (msg, ctx) => {
   // ------------------------------------------------------------------------------------
   //  Un mail n'est RETENU (ni entrée créée, ni PDF présélectionné) que si un LIEN FLOTTE fiable est
   //  établi (voir `lienFlotte`). Un simple mot générique (« facture », « maintenance »…), un PDF, un nom
-  //  de société OU un expéditeur interne ne suffisent JAMAIS → écarte Babilou / SCI / restaurant /
+  //  de société OU un expéditeur interne ne suffisent JAMAIS → écarte Crèche X / SCI / restaurant /
   //  « factures orange » et les mails bâtiment / commission de sécurité / informatique. Le libellé
   //  surveillé (force) SOUMET le mail au tri mais ne crée PAS d'entrée actionnable sans lien flotte
   //  (il retombe en « nature à préciser », cf. bas de fonction) ; un mail CLAIREMENT hors flotte reste

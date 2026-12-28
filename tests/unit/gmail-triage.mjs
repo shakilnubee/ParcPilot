@@ -54,7 +54,7 @@ check('4. réponse (nouveau messageId) dans un fil déjà traité → traitable'
 
 // 5) Mail RH / hors flotte → écarté, aucune IA
 r = T.classify({
-  id: 'm5', from: 'rh@tjmax.fr', subject: 'Bulletin de paie novembre',
+  id: 'm5', from: 'rh@societe-a.test', subject: 'Bulletin de paie novembre',
   snippet: 'Bonjour, votre bulletin de paie du mois de novembre est disponible.',
 }, ctx);
 check('5. mail RH → horsflotte, ignore, besoinIA=false', r.domaine === 'horsflotte' && r.action === 'ignore' && r.besoinIA === false, r);
@@ -109,7 +109,7 @@ check('9b. buildProposal : pas d’ancres bruitées dans dossier_ref', prop.doss
 
 // 10) FACTURE : « facture » + plaque reconnue → domaine facture, oriente vers le formulaire, PAS d'IA au tri
 r = T.classify({
-  id: 'm11', from: 'CAR WORLD CONSULTING <compta@carworld.fr>',
+  id: 'm11', from: 'GARAGE EXEMPLE <compta@garage-exemple.fr>',
   subject: 'FACTURE MG 4 / ZZ-124-PJ', snippet: 'Bonjour, voici votre facture. Cordialement.',
   hasPdf: true, pdfs: [{ filename: 'Facture-F-2026-627.pdf', attachmentId: 'A11' }],
 }, ctx);
@@ -186,10 +186,10 @@ check('14e. « facture » seule, inconnu, zéro contexte auto → ignore', r.act
 //  DURCISSEMENT FILTRE FACTURES — les factures hors flotte n'arrivent plus dans « À vérifier »
 //  (« facture » + PDF + nom de société ne suffisent pas). Carburant/péage sans plaque = retenu.
 // ========================================================================================
-// F1) Babilou (crèche) — facture + PDF « FACTURE » + société TJMAX, AUCUN lien flotte → ignore
-r = T.classify({ id: 'f-babilou', from: 'facturation@creche-exemple.fr', subject: 'Fwd: BABILOU - TJMAX - FACTURE N°EVA-2125022',
-  snippet: 'Veuillez trouver votre facture en pièce jointe.', hasPdf: true, pdfs: [{ filename: 'BABILOU-FACTURE-EVA-2125022.pdf', attachmentId: 'B1' }] }, ctx);
-check('F1. Babilou (crèche, facture+PDF, aucun lien flotte) → ignore', r.action === 'ignore', r);
+// F1) Crèche X (crèche) — facture + PDF « FACTURE » + société SOCIETE A, AUCUN lien flotte → ignore
+r = T.classify({ id: 'f-creche', from: 'facturation@creche-exemple.fr', subject: 'Fwd: CRECHE-X - SOCIETE A - FACTURE N°FAC-0000001',
+  snippet: 'Veuillez trouver votre facture en pièce jointe.', hasPdf: true, pdfs: [{ filename: 'CRECHE-X-FACTURE-FAC-0000001.pdf', attachmentId: 'B1' }] }, ctx);
+check('F1. Crèche X (crèche, facture+PDF, aucun lien flotte) → ignore', r.action === 'ignore', r);
 
 // F2) SCI (loyer immobilier) → ignore
 r = T.classify({ id: 'f-sci', from: 'paul.exemple@societe-exemple.fr', subject: 'Fwd: reference I17/AF249 : SCi FIVE STARS 5888 / CO TJ MAX',
@@ -278,7 +278,7 @@ r = T.classify({ id: 'b3b', from: 'noreply@antai.gouv.fr', subject: 'Avis de pai
 check('B3b. avis connu « à régler » + PDF → a_verifier (pas payee)', r.domaine === 'amende' && r.action === 'a_verifier', r);
 
 // B3c) VRAI justificatif (paiement effectué) dans un fil PP amende → amende_payee (préservé)
-r = T.classify({ id: 'b3c', from: 'conducteur@tjmax.fr', subject: 'Re: Contravention — justificatif',
+r = T.classify({ id: 'b3c', from: 'conducteur@societe-a.test', subject: 'Re: Contravention — justificatif',
   snippet: 'Bonjour, voici le reçu : paiement effectué et enregistré. Bien regle.',
   hasPdf: true, pdfs: [{ filename: 'recu-paiement.pdf', attachmentId: 'C' }],
   headers: { references: '<pp-amende-AM-x1@parc-pilot.fr>' } }, ctx);
@@ -420,7 +420,7 @@ check('V9d. facture électricité TotalEnergies → PAS facture carburant (écar
 
 // P1) Facture d'un garage, objet « FACTURES », corps court SANS plaque, PDF joint → le TEXTE ne donne pas
 //     de lien flotte → « ignore », MAIS c'est un candidat à la lecture IA du PDF (besoinLecturePdf = true).
-let pf = { id: 'cw1', from: 'Car World <carworld@gmail.com>', fromEmail: 'carworld@gmail.com',
+let pf = { id: 'cw1', from: 'Alpha Monde <alphamonde@gmail.com>', fromEmail: 'alphamonde@gmail.com',
   subject: 'FACTURES', snippet: 'Bonjour, Voici vos factures. Cordialement', bodyText: 'Bonjour, Voici vos factures. Cordialement',
   hasPdf: true, pdfs: [{ filename: 'facture.pdf', attachmentId: 'a1' }] };
 r = T.classify(pf, ctx);
@@ -439,7 +439,7 @@ check('P2. plaque PDF réinjectée → facture à vérifier (plus ignoré)', r.a
 });
 
 // P4) CONTROLE VGP … IVECO : aucun terme flotte reconnu, corps sans plaque, PDF → ignore + candidat IA.
-const vgp = { id: 'cw2', from: 'Car World <carworld@gmail.com>', fromEmail: 'carworld@gmail.com',
+const vgp = { id: 'cw2', from: 'Alpha Monde <alphamonde@gmail.com>', fromEmail: 'alphamonde@gmail.com',
   subject: 'CONTROLE VGP NON CONFORME HAYON IVECO', snippet: 'À la suite de la vérification générale périodique (VGP)…',
   bodyText: 'À la suite de la vérification générale périodique (VGP) obligatoire tous les six mois…',
   hasPdf: true, pdfs: [{ filename: 'rapport.pdf', attachmentId: 'a2' }] };
@@ -509,7 +509,7 @@ check('P7. sans PDF → besoinLecturePdf = false', T.besoinLecturePdf(noPdf, r) 
   check('T6. RDV + contexte auto (véhicule/garage) → maintenance (retenu)', d.domaine === 'maintenance', d);
 
   // 3 factures garage, plaques UNIQUEMENT dans les PDF → classé ignore MAIS candidat lecture IA du PDF.
-  const m3 = { id: 'f3', fromEmail: 'carworld@gmail.com', subject: 'FACTURES', bodyText: 'Bonjour, ci-joint.', labels: ['INBOX'], pdfs: [{ filename: 'F-634.pdf' }, { filename: 'F-635.pdf' }, { filename: 'F-636.pdf' }], hasPdf: true };
+  const m3 = { id: 'f3', fromEmail: 'alphamonde@gmail.com', subject: 'FACTURES', bodyText: 'Bonjour, ci-joint.', labels: ['INBOX'], pdfs: [{ filename: 'F-634.pdf' }, { filename: 'F-635.pdf' }, { filename: 'F-636.pdf' }], hasPdf: true };
   const d3 = T.classify(m3, ctxT);
   check('T7. 3 factures garage (texte générique) → lecture IA du PDF demandée (plaque lue dedans)', T.besoinLecturePdf(m3, d3) === true, d3);
 
@@ -624,7 +624,7 @@ check('D3. facture garage → facture (pas vehdoc)', r.domaine === 'facture', r)
 const ctxCD = { vehicules: [{ immat: 'ZZ-124-PJ' }], amendes: [], sinistres: [] };
 
 // C1) Permis de conduire → conddoc
-r = T.classify({ id: 'c1', from: 'rh@tjmax.fr', subject: 'Permis de conduire de Charles',
+r = T.classify({ id: 'c1', from: 'rh@societe-a.test', subject: 'Permis de conduire de Charles',
   snippet: 'Veuillez trouver le permis de conduire du collaborateur.',
   hasPdf: true, pdfs: [{ filename: 'permis.pdf', attachmentId: 'C1' }] }, ctxCD);
 check('C1. permis de conduire → conddoc', r.domaine === 'conddoc' && r.action === 'a_verifier', r);

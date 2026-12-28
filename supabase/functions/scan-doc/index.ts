@@ -48,7 +48,7 @@ function buildPrompt() {
     "Identifie son type puis extrais les infos. Renvoie UNIQUEMENT un objet JSON valide, sans aucun texte autour, avec ces cles (mets null si l info est absente) :",
     "docType : un parmi facture, sinistre, permis, carte-identite, carte-grise, assurance, controle-technique, autre.",
     "date : date principale du document au format AAAA-MM-JJ (pour une facture, la date d emission).",
-    "fournisseur : pour une facture, nom de la societe qui EMET la facture (souvent en haut avec un SIREN ou SIRET). Ce n est PAS le client TJMAX.",
+    "fournisseur : pour une facture, nom de la societe qui EMET la facture (souvent en haut avec un SIREN ou SIRET). Ce n est PAS le client, destinataire de la facture.",
     "numeroFacture, vehiculeImmat (plaque francaise AB-123-CD), km (entier sans espaces).",
     "montantHT, montantTVA, montantTTC (nombres a point decimal).",
     "description : courte, max 80 caracteres.",
