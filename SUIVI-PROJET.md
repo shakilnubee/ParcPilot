@@ -54,10 +54,10 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 28/12/2026 — Règles d'accès précisées : réglages d'une société et demandes d'aide 🟡 (PR ouverte, production à faire avec accord)
+### 28/12/2026 — Règles d'accès précisées : réglages d'une société et demandes d'aide 🟢 (production, accord de Shakil, PR #1831)
 - **Fait** : `20261228110000_reglages_suppression_et_societe_aide.sql`. Règles d'accès en base uniquement, aucun changement du site, aucune donnée modifiée.
 - **Vérifié** sur une copie locale jetable de la structure, avant et après, avec les rôles CEO, Admin, Gestionnaire, compte rattaché à deux sociétés, compte sans société et serveur. Rejouable deux fois, retour en arrière vérifié à l'identique.
-- **Reste à faire** : application en production après sauvegarde vérifiée et accord de Shakil, puis `supabase/migrations/JOURNAL.md`.
+- **Production** : appliquée le 28/12 et vérifiée, voir `supabase/migrations/JOURNAL.md`.
 
 ### 26/12/2026 — Société contaminée remise au propre, dernières valeurs de PXP sorties du code 🟢 (production, accord de Shakil)
 - **Société concernée** : réglages revenus à leur dernière version saine (22/12), 333 éléments copiés de PXP supprimés, 34 anciennes versions contaminées supprimées. Avant suppression, chaque élément actif a été comparé : tous étaient des copies exactes. PXP vérifiée identique avant et après.
