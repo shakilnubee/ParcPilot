@@ -5472,7 +5472,7 @@ FP.bulkSelect = function (opts) {
   const api = {
     selected: () => [...sel],
     has: (id) => sel.has(S(id)),
-    cbCell(id) { return `<input type="checkbox" class="fp-bulk-cb" data-id="${S(id)}"${sel.has(S(id)) ? ' checked' : ''} title="Sélectionner" onclick="event.stopPropagation()">`; },
+    cbCell(id) { return `<input type="checkbox" class="fp-bulk-cb" data-id="${FP.esc(S(id))}"${sel.has(S(id)) ? ' checked' : ''} title="Sélectionner" onclick="event.stopPropagation()">`; },
     refresh() { update(); },
     clear() { sel.clear(); rerender(); },
   };
@@ -13364,7 +13364,8 @@ FP.assistant._css = function () {
 };
 // BOUTONS FLOTTANTS DE DROITE (assistant, « + », remonter) : ils ne recouvrent JAMAIS un bouton ou un lien de la page. Dès que
 // l'un d'eux se trouve sur un élément cliquable, il s'écarte contre le bord droit (il en reste une languette, qui répond au clic et ressort au
-// survol ou au clavier) ; la place libre, il revient. Vérifié au défilement, au redimensionnement et quand la page change.
+// survol ou au clavier) ; la place libre, il revient. Vérifié à l'ARRÊT du défilement (jamais pendant : chaque lecture de position coûte cher
+// sur un téléphone modeste, et on ne touche rien en défilant), au redimensionnement et quand la page change.
 FP.degagerFlottants = function () {
   if (FP._flottants) return; FP._flottants = true;
   const IDS = ['fp-asst-fab', 'fp-fab', 'fp-totop'], ACTION = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="checkbox"],[data-nav-href],[data-doc-url],[onclick]';
@@ -13380,15 +13381,14 @@ FP.degagerFlottants = function () {
     }
     return false;
   };
-  const verifier = () => IDS.forEach((id) => {
-    const el = document.getElementById(id); if (!el || !el.offsetWidth || el.classList.contains('open')) return;
-    if (el.offsetLeft < innerWidth / 2) { el.classList.remove('fp-ecarte'); return; }                         // « remonter » est à gauche sur ordinateur
-    el.classList.toggle('fp-ecarte', gene(el));
-  });
-  let t = null, fin = null, dernier = 0;
-  const bientot = () => {                                                                                    // au plus 8 fois par seconde, puis une dernière fois à l'arrêt (lignes arrivées après le défilement)
-    clearTimeout(t); clearTimeout(fin); fin = setTimeout(verifier, 300); const ecoule = Date.now() - dernier;
-    t = setTimeout(() => { dernier = Date.now(); verifier(); }, ecoule > 120 ? 0 : 120 - ecoule);
+  const verifier = () => IDS.map((id) => {                                                                    // on lit tout, PUIS on écrit : un seul calcul de mise en page
+    const el = document.getElementById(id); if (!el || !el.offsetWidth || el.classList.contains('open')) return null;
+    return [el, el.offsetLeft >= innerWidth / 2 && gene(el)];                                                 // « remonter » est à gauche sur ordinateur : il ne gêne pas
+  }).forEach((r) => { if (r) r[0].classList.toggle('fp-ecarte', r[1]); });
+  let t = null, debut = 0;
+  const bientot = (e) => {                                                                                   // 150 ms après le dernier mouvement ; une page qui change sans arrêt n'attend pas plus de 600 ms, sauf pendant qu'elle défile
+    const n = Date.now(); if (!t || (e && e.type === 'scroll')) debut = n;
+    clearTimeout(t); t = setTimeout(() => { t = null; requestAnimationFrame(verifier); }, n - debut > 600 ? 0 : 150);
   };
   window.addEventListener('scroll', bientot, { capture: true, passive: true }); window.addEventListener('resize', bientot);
   document.addEventListener('click', () => setTimeout(bientot, 350));                                         // onglet, fenêtre ou volet ouvert par ce clic

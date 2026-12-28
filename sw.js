@@ -113,7 +113,7 @@ self.addEventListener('fetch', (e) => {
     //    arrière-plan → la navigation suivante est fraîche. On ne sert donc le cache QUE là où l'utilisateur
     //    aurait de toute façon attendu. `no-store` garde la main sur le cache HTTP de GitHub Pages (max-age=600).
     e.respondWith((async () => {
-      const keep = (res) => { try { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); } catch (_) {} return res; };
+      const keep = (res) => { if (/[?&]token_hash=/.test(req.url)) return res; try {   /* lien personnel (mot de passe) : jamais gardé sur l'appareil */ const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); } catch (_) {} return res; };
       // 1) Réponse de navigation-preload si disponible (déjà en vol) → fraîche, on la garde.
       try { if (e.preloadResponse) { const pre = await e.preloadResponse; if (pre) return keep(pre); } } catch (_) {}
       const net = fetch(req, { cache: 'no-store' }).then(keep);
