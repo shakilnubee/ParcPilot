@@ -54,7 +54,7 @@ const gener = (page) => page.evaluate((ids) => { document.querySelector('main').
 const ouvert = (page, id) => page.evaluate((i) => (i === 'fp-asst-fab' ? document.getElementById('fp-asst-panel').classList.contains('open') : i === 'fp-fab' ? document.getElementById(i).classList.contains('open') : window.scrollY < 1400), id);
 const refermer = (page, id) => page.evaluate((i) => { if (i === 'fp-asst-fab') document.getElementById('fp-asst-x').click(); else if (i === 'fp-fab') document.getElementById(i).classList.remove('open'); else window.scrollTo({ top: 1500, behavior: 'instant' }); }, id);
 for (const [ecran, viewport] of [['ordinateur', { width: 1366, height: 768 }], ['fenêtre étroite', { width: 600, height: 800 }]]) for (const [id, sel] of FLOTTANTS) {
-  if (id === 'fp-totop' && ecran === 'ordinateur') continue;   // à gauche sur ordinateur : il ne s'écarte pas (test suivant)
+  if (id === 'fp-totop' && ecran === 'ordinateur') continue;   // à gauche sur ordinateur : test suivant, et audit-28-12-p quand il est écarté
   test(`souris, ${ecran} : ${id} écarté répond partout où il dépasse, jusqu'au dernier pixel`, async ({ page, context }) => {
     test.setTimeout(90000); await page.setViewportSize(viewport); await ouvrir(page, context, '/pages/vehicules.html'); await gener(page); const f = page.locator('#' + id); if (id === 'fp-fab' && !(await f.isVisible())) return;
     await expect(f).toHaveClass(/fp-ecarte/); await page.waitForTimeout(300); const b = await page.locator(sel).boundingBox(), W = await page.evaluate(() => document.documentElement.clientWidth), rates = []; expect(b.x + b.width, 'il dépasse de l\'écran').toBeGreaterThan(W);
@@ -74,7 +74,8 @@ test('la gêne disparaît pendant que la souris est sur le bouton : il ne se dé
   await page.click('#fp-asst-x'); await page.mouse.move(300, 300); await expect(f).not.toHaveClass(/fp-ecarte/); await page.waitForTimeout(250); expect((await f.boundingBox()).x + 54).toBeLessThan(W);
 });
 test('ordinateur, « remonter » (à gauche) : vrai clic sur ses quatre bords ; « + » : son menu reste entier et cliquable', async ({ page, context }) => {
-  await page.setViewportSize({ width: 1366, height: 768 }); await ouvrir(page, context, '/pages/vehicules.html'); await gener(page); const t = page.locator('#fp-totop'); await expect(t).toHaveClass(/on/); await page.waitForTimeout(350);
+  await page.setViewportSize({ width: 1366, height: 768 }); await ouvrir(page, context, '/pages/vehicules.html'); await gener(page); const t = page.locator('#fp-totop'); await expect(t).toHaveClass(/on/);
+  await page.evaluate(() => { [...document.querySelectorAll('.essai-gene')].filter((e) => e.offsetLeft < innerWidth / 2).forEach((e) => e.remove()); }); await expect(t).not.toHaveClass(/fp-ecarte/); await page.waitForTimeout(350);   // sans rien dessous : à sa place (écarté : audit-28-12-p)
   const b = await t.boundingBox();
   for (const [x, y] of [[b.x + 1, b.y + 22], [b.x + 43, b.y + 22], [b.x + 22, b.y + 1], [b.x + 22, b.y + 43]]) { await page.evaluate(() => window.scrollTo({ top: 1500, behavior: 'instant' })); await page.mouse.move(600, 300); await page.waitForTimeout(400); await page.mouse.move(x, y); await page.waitForTimeout(350); await page.mouse.down(); await page.mouse.up(); await expect.poll(() => page.evaluate(() => scrollY), { message: 'bord ' + [x - b.x, y - b.y] }).toBeLessThan(1400); await page.waitForTimeout(700); }
   const p = await page.locator('#fp-fab-btn').boundingBox(); await page.mouse.move(1364, p.y + 27); await page.waitForTimeout(250); await page.mouse.down(); await page.mouse.up(); const menu = page.locator('.fp-fab-item').last(); await expect(menu).toBeVisible();

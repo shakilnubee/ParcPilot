@@ -100,7 +100,7 @@ test('admin d\'une société vide : des zéros vrais, une seule fois ; base injo
 
 test('base injoignable avec une copie : ses chiffres s\'affichent (pas de « … » sans fin)', async ({ page, context }) => {
   await installerFausseBase(context, { active: 'SOC-A', panne: true, tables: donnees('SOC-A', 2) }); await page.goto('/dashboard.html'); await expect(page.locator('#kpi-vehicules')).toHaveText('2', { timeout: 10000 });
-  await expect(page.locator('#kpi-alertes')).toHaveText(/^\d+$/, { timeout: 10000 }); await expect(page.locator('#kpi-suivi')).toHaveText(/\d \/ \d/);
+  await expect(page.locator('#kpi-alertes')).toHaveText(/^\d+$/, { timeout: 10000 }); await expect(page.locator('#kpi-suivi')).toHaveText('—'); await expect(page.locator('#kpi-suivi-delta')).toHaveText('non disponible');   // documents illisibles : pas de compte sans eux
 });
 
 // ───────────── 17. Taxe annuelle sans énergie ─────────────

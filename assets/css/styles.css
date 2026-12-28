@@ -98,19 +98,23 @@ html[data-fp-back="1"] main:not(:has(> .fp-back)) > :nth-child(1 of :not(style, 
   #fp-fab, #fp-asst-fab, #fp-asst-panel, #fp-totop, #fp-toast, #fp-tp-wrap, #fp-sync-badge, #fp-update-banner, #fp-install-banner, .fp-notify, .fp-tip,
   .fp-tabbar, .fp-qa-sheet, .fp-qa-scrim, .fp-fsheet, .fp-nav-toggle, .bulk-bar, .toast { display: none !important; }
 }
-/* Bouton flottant sur un élément cliquable → il s'écarte dans la marge de droite (FP.degagerFlottants). --fp-languette = ce qui dépasse. */
+/* Bouton flottant sur un élément cliquable → il s'écarte dans la marge du bord le plus proche (FP.degagerFlottants). --fp-languette = ce qui dépasse. */
 :root { --fp-languette: 12px; }
-@media (min-width: 1025px) { :root { --fp-languette: 28px; } }
+@media (min-width: 1025px) { :root { --fp-languette: 28px; } .fp-barree, #fp-totop { --fp-languette: 22px; } }   /* une fiche a 24 px de marge */
 #fp-fab { transition: transform .18s; }
+/* Il s'arrête à la barre de défilement d'une fiche plein écran (.fp-barree, --fp-barre : sa largeur) : coupé là (--fp-coupe), il ne la recouvre jamais. */
+#fp-asst-fab, #fp-fab { --fp-marge: 1.1rem; --fp-taille: 54px; }
+#fp-totop { --fp-marge: 14px; --fp-taille: 44px; }
+#fp-asst-fab.fp-barree, #fp-fab.fp-barree, #fp-totop.fp-barree { --fp-coupe: calc(var(--fp-barre) - var(--fp-marge)); clip-path: inset(-99vh var(--fp-coupe) -99vh -99vw); }   /* sans transition : pendant qu'elle bouge, Chrome ne sait plus où l'on clique */
 /* Au survol il revient à sa place, donc s'éloigne du bord : sa zone de clic va jusqu'au bord (invisible), sinon il se dérobait sous la souris. */
 #fp-asst-fab.fp-ecarte::after, #fp-fab.fp-ecarte .fp-fab-btn::after, #fp-totop::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; right: calc(-1.1rem - 1px); }
 .fp-fab-btn { position: relative; }
 #fp-totop::after { left: 0; right: 0; bottom: -3px; }   /* il monte de 2 px au survol */
 #fp-totop.fp-ecarte::after { left: 50%; right: -15px; }
-#fp-asst-fab.fp-ecarte, #fp-fab.fp-ecarte:not(.open) { transform: translateX(calc(1.1rem + 54px - var(--fp-languette))); }
-#fp-totop.on.fp-ecarte { transform: translateX(calc(14px + 44px - var(--fp-languette))); }
-#fp-asst-fab.fp-ecarte:focus-visible, #fp-fab.fp-ecarte:focus-within, #fp-totop.on.fp-ecarte:focus-visible { transform: none; }
-@media (hover: hover) { #fp-asst-fab.fp-ecarte:hover, #fp-fab.fp-ecarte:hover, #fp-totop.on.fp-ecarte:hover { transform: none; } }
+@media (min-width: 641px) { #fp-totop { --fp-marge: 18px; --fp-sens: -1; } #fp-totop.fp-ecarte::after { left: -19px; right: 50%; } }   /* « remonter » est à gauche : il s'écarte à gauche */
+#fp-asst-fab.fp-ecarte, #fp-fab.fp-ecarte:not(.open), #fp-totop.on.fp-ecarte { transform: translateX(calc(var(--fp-sens, 1) * (var(--fp-marge) + var(--fp-taille) - var(--fp-languette) - var(--fp-barre, 0px)))); --fp-coupe: calc(var(--fp-taille) - var(--fp-languette)); }
+#fp-asst-fab.fp-ecarte:focus-visible, #fp-fab.fp-ecarte:focus-within, #fp-totop.on.fp-ecarte:focus-visible { transform: none; --fp-coupe: calc(var(--fp-barre, 0px) - var(--fp-marge)); }
+@media (hover: hover) { #fp-asst-fab.fp-ecarte:hover, #fp-fab.fp-ecarte:hover, #fp-totop.on.fp-ecarte:hover { transform: none; --fp-coupe: calc(var(--fp-barre, 0px) - var(--fp-marge)); } }
 @media (prefers-reduced-motion: reduce) { #fp-fab, #fp-asst-fab, #fp-totop { transition: none !important; } }
 
 /* ===== Tour guidé (1re visite) — FP.injectTour ===== */
