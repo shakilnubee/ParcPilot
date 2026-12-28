@@ -2049,7 +2049,7 @@
       const exOf = (r) => type === 'vehicules' ? (r.immat + ' ' + (r.marque || '')) : type === 'factures' ? ((r.fournisseur || '?') + ' ' + (r.montantTTC != null ? FP.euro(r.montantTTC) : '') + (r.date ? ' · ' + r.date : '')) : (r.name + (r.nom ? ' ' + r.nom : ''));
       box.innerHTML = `<b>${toAdd.length}</b> ${noun} à ajouter · <span class="text-slate-500">${dupes} doublon(s) ignoré(s)${invalid ? ' · ' + invalid + ' ligne(s) sans identifiant' : ''}</span>` +
         (toAdd.length ? `<div class="mt-2 text-xs text-slate-500">Ex. : ${toAdd.slice(0, 3).map(r => esc(exOf(r))).join(' · ')}${toAdd.length > 3 ? '…' : ''}</div>` : '');
-      if (datesKo.length) box.innerHTML += '<div class="mt-2 text-xs" style="color:#92400e"><b>' + datesKo.length + ' date(s) non reconnue(s)</b>, qui resteront vides : ' + esc(datesKo.slice(0, 5).join(' ; ')) + (datesKo.length > 5 ? ' ; …' : '') + '. Format attendu : JJ/MM/AAAA.</div>';
+      if (datesKo.length) box.innerHTML += '<div class="mt-2 text-xs" style="color:#92400e"><b>' + datesKo.length + ' date(s) non reconnue(s)</b>, à corriger <b>avant</b> d\'importer, sinon elles resteront vides : ' + esc(datesKo.slice(0, 5).join(' ; ')) + (datesKo.length > 5 ? ' ; …' : '') + '. Format attendu : JJ/MM/AAAA.</div>';
       $('imp-run').disabled = toAdd.length === 0;
     }
     async function run() {

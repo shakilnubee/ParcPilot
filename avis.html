@@ -25,10 +25,10 @@
 // sous-dossier "avis/" est lisible par le rôle anon (voir SQL) ; le reste du stockage reste privé.
 // Lancé une fois la page construite : ce script est dans l'en-tête, avant que <body> existe. Sinon un lien invalide laissait « Ouverture… » pour toujours.
 document.addEventListener('DOMContentLoaded', function () {
-  function fail() {
+  function fail(reseau) {
     document.body.innerHTML = '<div class="center"><div class="box">'
       + '<p style="font-weight:700">Impossible d\'ouvrir l\'avis</p>'
-      + '<p style="color:#64748b;font-size:.9rem">' + 'Lien invalide ou expiré. Contacte l\'expéditeur.' + '</p></div></div>';
+      + '<p style="color:#64748b;font-size:.9rem">' + (reseau ? 'Connexion impossible. Vérifie ta connexion et réessaie.' : 'Lien invalide ou expiré. Contacte l\'expéditeur.') + '</p></div></div>';
   }
   try {
     var q = new URLSearchParams(location.search);
@@ -41,9 +41,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var SUPA = 'https://tzjuptlzoywjeigmyfuj.supabase.co';
     var KEY = 'sb_publishable_KC3TZ1zda-ja-0wkyjHUlg_aKohD6tq';
+    if (!window.supabase) { fail(true); return; }      // script pas arrivé : le lien n'y est pour rien
     var client = supabase.createClient(SUPA, KEY);
     client.storage.from('scans').createSignedUrl(d + '/' + f, 3600).then(function (res) {
-      if (!res || !res.data || !res.data.signedUrl) { fail(); return; }
+      if (!res || !res.data || !res.data.signedUrl) { var e = res && res.error; fail(!!e && !(e.status || e.statusCode)); return; }   // sans code de réponse : la demande n'a pas abouti
       var url = res.data.signedUrl;
       if (num) document.title = 'Avis de contravention n° ' + num;
       // Affiche le PDF dans la page (l'URL Supabase reste interne au cadre, pas dans la barre d'adresse).
@@ -61,7 +62,7 @@ document.addEventListener('DOMContentLoaded', function () {
           setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
         }).catch(function () { window.open(url, '_blank', 'noopener'); });
       });
-    }).catch(fail);
+    }).catch(function () { fail(true); });
   } catch (e) { fail(); }
 });
 </script>

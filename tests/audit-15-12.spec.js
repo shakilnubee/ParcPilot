@@ -29,8 +29,12 @@ test('import de conducteurs et d\'emprunts : mêmes règles de date', async ({ p
   await expect(page.locator('[role="dialog"]', { hasText: 'Bilan de reprise' })).toContainText('inconnue');
   await expect.poll(() => base.table('conducteurs').map((c) => [c.prenom, c.date_naissance ?? null]).sort()).toEqual([['Alpha', '1990-09-04'], ['Beta', null]]);
   await ouvrir(page, '/pages/emprunts.html');
-  await importer(page, [['Véhicule (immat)', 'Emprunteur', "Date d'emprunt", 'Date de retour'], ['ZZ-901-ZZ', 'Alpha TEST', '05/03/2026', '30/02/2026']]); await page.click('#fp-io-import');
-  await expect(page.locator('body')).toContainText('Date de retour : 30/02/2026'); await expect.poll(() => base.table('emprunts').map((e) => [e.date_emprunt, e.date_retour ?? null])).toEqual([['2026-03-05', null]]);
+  const T = ['Véhicule (immat)', 'Emprunteur', "Date d'emprunt", 'Date de retour'];
+  await importer(page, [T, ['ZZ-901-ZZ', 'Alpha TEST', '05/03/2026', '30/02/2026'], ['ZZ-902-ZZ', 'Beta TEST', '05/03/2026', ''], ['ZZ-903-ZZ', 'Gamma TEST', '31/02/2026', '']]); await page.click('#fp-io-import');
+  await expect(page.locator('body')).toContainText('Date de retour : 30/02/2026'); const lus = () => base.table('emprunts').map((e) => [e.emprunteur, e.date_emprunt, e.date_retour ?? null]).sort(); await expect.poll(lus).toEqual([['Alpha TEST', '2026-03-05', null], ['Beta TEST', '2026-03-05', null]]);
+  await page.reload(); await page.waitForFunction(() => window.FP && FP.depart && !window.__fpChargement); await expect(page.locator('body')).toContainText('Beta');
+  await importer(page, [T, ['zz901zz', 'Alpha TEST', '05/03/2026', '08/03/2026'], ['ZZ-902-ZZ', 'Beta TEST', '05/03/2026', ''], ['ZZ-903-ZZ', 'Gamma TEST', '06/03/2026', '']]); await page.click('#fp-io-import');
+  await expect.poll(lus, 'corrigé puis réimporté : complété, jamais en double').toEqual([['Alpha TEST', '2026-03-05', '2026-03-08'], ['Beta TEST', '2026-03-05', null], ['Gamma TEST', '2026-03-06', null]]);
 });
 test('import des Paramètres : jour et mois jamais inversés, date illisible annoncée, deux numéros = deux factures', async ({ page, context }) => {
   const base = await installer(context); await ouvrir(page, '/pages/parametres.html');
@@ -49,7 +53,7 @@ const pv = async (page, context, casse, param = 'gmailct', extra = {}) => {
     sessionStorage.setItem('fp_' + cle, JSON.stringify({ avId: 'av1', messageId: 'm1', attachmentId: 'p1', plaque: 'ZZ901ZZ', filename: 'pv.pdf', societe: 'SOC-C', ...x }));
     document.addEventListener('DOMContentLoaded', () => { if (!window.FP) return; window.__marques = 0; FP.mailPieces.marquer = async () => { __marques++; }; FP.scanIA = async () => ({ controleTechniqueProchain: '2028-01-10' }); FP.ocr.fileToText = async () => '';
       if (c === 'envoi') FP.uploadScan = async () => { throw new Error('réseau'); }; else FP.uploadScan = async () => 'https://exemple.test/nouveau.pdf';
-      if (c === 'base') { const f = FP.persist.insert; FP.persist.insert = function (t, r) { return t === 'documents' ? Promise.resolve(false) : f.call(this, t, r); }; } });
+      if (c === 'base') { const f = FP.db.insert; FP.db.insert = async function (t, ...a) { return t === 'documents' ? { data: null, error: { code: '42501', message: 'row-level security policy' } } : f.call(this, t, ...a); }; } });
   }, [casse, param, extra]);
   await ouvrir(page, '/pages/vehicules.html?' + param + '=av1'); return base;
 };
@@ -57,6 +61,7 @@ for (const casse of ['envoi', 'base']) for (const [param, extra] of [['gmailct',
   const base = await pv(page, context, casse, param, extra);
   await expect(page.locator('body')).toContainText('n’a pas pu être rangé dans la fiche'); await page.waitForTimeout(300);
   expect(await page.evaluate(() => __marques)).toBe(0); expect(base.table('documents').map((d) => d.id)).toEqual(['D-ancien']); expect(base.table('vehicules')[0].prochain_ct ?? null).toBeNull();
+  expect(await page.evaluate(() => FP.persist._loadQ().filter((x) => x.table === 'documents' || x.failed)), 'le document refusé ne repartira pas dans son dos').toEqual([]);
 });
 test('PV rangé : date enregistrée, ancien PV remplacé, mail traité', async ({ page, context }) => {
   const base = await pv(page, context, ''); await expect.poll(() => page.evaluate(() => __marques)).toBe(1);
@@ -64,7 +69,7 @@ test('PV rangé : date enregistrée, ancien PV remplacé, mail traité', async (
 });
 
 test('page d\'avis : un lien invalide ou inconnu affiche un message clair, jamais « Ouverture… » pour toujours', async ({ page }) => {
-  await page.route('**/vendor/supabase.js*', (r) => r.fulfill({ contentType: 'application/javascript', body: 'window.supabase={createClient:()=>({storage:{from:()=>({createSignedUrl:async()=>({data:null,error:{message:"Object not found"}})})}})};' }));
+  await page.route('**/vendor/supabase.js*', (r) => r.fulfill({ contentType: 'application/javascript', body: 'window.supabase={createClient:()=>({storage:{from:()=>({createSignedUrl:async()=>({data:null,error:{message:"Object not found",status:400}})})}})};' }));
   for (const fin of ['', '?', '?f=../secret.pdf', '?f=avis-1.pdf&d=factures', '?%', '?123456789']) {
     await page.goto('/avis.html' + fin); await expect(page.locator('body'), fin).toContainText('Impossible d\'ouvrir l\'avis'); await expect(page.locator('body')).toContainText('Lien invalide ou expiré'); await expect(page.locator('body')).not.toContainText('Object not found');
   }
@@ -83,4 +88,14 @@ test('déjà corrigé : restaurer une ancienne version des réglages ne supprime
   await page.evaluate(() => FP.restaurerReglages({ societe: { nom: 'SOC-C' }, loueurs: [{ id: 'l1', nom: 'Loueur 1' }], vehNotes: { 'V-1': ['ancienne note'] } }));
   await expect.poll(() => (base.reglages(S).vehNotes || {})['V-1']).toEqual(['ancienne note']); const r = base.reglages(S);
   expect([r.kmMajDates, r.condCarteTotal, r.platformColor, r.loueurs.map((l) => l.id).sort()]).toEqual([{ 'ZZ-901-ZZ': '2026-12-20' }, { alpha: '1' }, '#123456', ['l1', 'l2']]);
+});
+test('page d\'avis : une panne de réseau n\'accuse pas le lien', async ({ page }) => {
+  await page.route('**/vendor/supabase.js*', (r) => r.abort()); await page.goto('/avis.html?123456789'); await expect(page.locator('body')).toContainText('Connexion impossible');
+  await page.unroute('**/vendor/supabase.js*'); await page.route('**/vendor/supabase.js*', (r) => r.fulfill({ contentType: 'application/javascript', body: 'window.supabase={createClient:()=>({storage:{from:()=>({createSignedUrl:async()=>({data:null,error:{name:"StorageUnknownError",message:"Failed to fetch"}})})}})};' }));
+  await page.goto('/avis.html?123456789'); await expect(page.locator('body')).toContainText('Connexion impossible');
+});
+test('page Factures : deux numéros différents ne sont plus annoncés comme un doublon ; un vrai doublon, si', async ({ page, context }) => {
+  const F = (id, n) => ({ id, fournisseur: 'Garage Exemple', date: '2026-11-03', montantHT: 100, montantTVA: 20, montantTTC: 120, vehiculeImmat: 'ZZ901ZZ', numeroFacture: n, type: 'entretien', societe: S });
+  await installer(context, { factures: [F('F1', 'T0001234'), F('F2', 'T0005678')] }); await ouvrir(page, '/pages/factures.html'); await expect(page.locator('#factures-tbody')).toContainText('Garage Exemple'); await expect(page.locator('#fa-doublons')).toBeEmpty();
+  await page.evaluate(() => { FP_DATA.factures.push({ ...FP_DATA.factures[0], id: 'F3', numeroFacture: '1234' }); renderTable(); }); await expect(page.locator('#fa-doublons')).toContainText('1 doublon(s) potentiel(s)'); await expect(page.locator('#fa-doublons')).not.toContainText('T0005678');
 });

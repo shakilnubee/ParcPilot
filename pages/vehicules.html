@@ -1518,7 +1518,7 @@
     const doc = { id: FP.nouvelId('D'), vehiculeId: vehId, type, label, url, driveId: driveIdFromUrl(url), meta: { origine: 'vehicule' } }, envoi = ajouterDoc(doc);
     window.__docImportGuard = Date.now(); // anti clic-fantôme vers la fiche conducteur après re-rendu
     openDrawer(vehId);
-    if ((await envoi) === false) { setDocs(docsCache.filter(d => d.id !== doc.id).concat(anciens)); if (drawerVehId === vehId && $('drawer').classList.contains('open')) openDrawer(vehId); return false; }
+    if ((await envoi) === false) { FP.persist.oublierRefus([doc.id]); setDocs(docsCache.filter(d => d.id !== doc.id).concat(anciens)); if (drawerVehId === vehId && $('drawer').classList.contains('open')) openDrawer(vehId); return false; }
     anciens.forEach(d => retirerDoc(d.id));
     if (anciens.length && FP.toast) { try { FP.toast('Document remplacé (un seul par catégorie).'); } catch (e) {} }
   }
@@ -1555,7 +1555,7 @@
         if (!url) { if (FP.notifyError) FP.notifyError("Échec de l'import de l'état des lieux — réessaie."); else if (FP.toast) FP.toast("⚠️ Échec de l'import de l'état des lieux."); return; }
         // Libellé = type + sens + DATE ISO (dans la période) → FP.edlHisto.dateDe le rattache au BON conducteur.
         const label = 'État des lieux — ' + (sens === 'restitution' ? 'restitution' : 'remise') + ' — ' + iso;
-        await addVehDoc(vehId, 'etat-des-lieux', label, url);   // insère + rafraîchit la fiche (openDrawer)
+        if ((await addVehDoc(vehId, 'etat-des-lieux', label, url)) === false) return;   // insère + rafraîchit la fiche (openDrawer) ; refus de la base déjà annoncé
         if (!v.etatDesLieux) { v.etatDesLieux = true; try { persistVehFields(v, 'etatDesLieux'); } catch (e2) {} }
         if (FP.toast) FP.toast('✓ État des lieux signé importé et rattaché au conducteur');
         // 🤖 Lire le KM de l'état des lieux (IA) → crée l'inspection → alimente le km de début/restitution.
@@ -5722,7 +5722,7 @@
       const datesKo = FP.csv.datesNonLues(records);
       const bilan = { type: 'vehicules', societe: opts.societe, fichier: opts.fichier || '', date: new Date().toISOString(), lu, cree, maj, dejaAJour, aCorriger, remplaces: nEcr, condCree, condMaj, attendu: (opts.attendu != null ? opts.attendu : null), present: (data.vehicules || []).length, lignes: lignesACorriger.concat(datesKo), datesNonLues: datesKo.length };
       try { if (FP.bilanImport) { FP.bilanImport.save(bilan); FP.bilanImport.show(bilan); } } catch (e) {}
-      FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}${(condCree || condMaj) ? `, conducteurs : ${condCree} créé(s)/${condMaj} e-mail(s)` : ''}.${datesKo.length ? ` ${datesKo.length} date(s) non reconnue(s) : voir le bilan.` : ''}`);
+      FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}${(condCree || condMaj) ? `, conducteurs : ${condCree} créé(s)/${condMaj} e-mail(s)` : ''}.`);
     },
     attenduLabel: 'Nombre de véhicules attendus',
   });
@@ -7246,7 +7246,7 @@
           let ok = 0;
           for (let i = 0; i < files.length; i++) {
             try { btn.innerHTML = `⏳ Envoi ${i + 1}/${files.length}…`; } catch (e) {}
-            try { const url = await FP.uploadScan(files[i], 'etat-des-lieux/' + normImmat(v.immat || 'veh')); if (url) { await addVehDoc(vehId, 'etat-des-lieux', rec.sens, url); ok++; } } catch (err) { console.error('[edl upload]', err); }
+            try { const url = await FP.uploadScan(files[i], 'etat-des-lieux/' + normImmat(v.immat || 'veh')); if (url && (await addVehDoc(vehId, 'etat-des-lieux', rec.sens, url)) !== false) ok++; } catch (err) { console.error('[edl upload]', err); }
           }
           if (ok && !v.etatDesLieux) { v.etatDesLieux = true; try { persistVehFields(v, 'etatDesLieux'); } catch (e) {} }
           // ⚠️ Échec d'écriture JAMAIS silencieux (règle intégrité ③) : si une ou plusieurs photos n'ont pas

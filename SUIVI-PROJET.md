@@ -56,11 +56,13 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ### 28/12/2026 — Pertes silencieuses de l'audit du 15/12 🟡 (PR ouverte, attend l'accord de Shakil ; remplace la PR #1720)
 - **Dates des fichiers importés** : une date JJ/MM/AAAA était enregistrée vide, ou jour et mois inversés dans l'import des Paramètres. Une seule lecture pour tous les imports (`FP.csv.dateParse`, colonnes `date: true` de `FP.injectDataIO`). Date non reconnue : annoncée avant l'import et dans le bilan.
-- **Doublons de factures** : deux numéros différents = deux factures (`FP.dupe`). Le repli fournisseur + date + montant ne sert que si un numéro manque.
+- **Doublons de factures** : deux numéros différents = deux factures (`FP.dupe`). Le repli fournisseur + date + montant ne sert que si un numéro manque. Règle unique `FP.dupe.numerosDifferents` (« FA-0042 » et « 42 » restent le même numéro), partagée par le bandeau de la page Factures.
 - **Document reçu par mail** (contrôle technique, assurance, carte grise, cession…) : s'il ne peut pas être rangé, c'est dit, rien n'est changé et le mail reste à vérifier. L'ancien document n'est supprimé qu'une fois le nouveau accepté par la base.
-- **`avis.html`** : un lien invalide affiche un message clair au lieu de rester sur « Ouverture… ».
+- **`avis.html`** : un lien invalide affiche un message clair au lieu de rester sur « Ouverture… » ; une panne de réseau invite à réessayer.
+- **Emprunts** : réimporter un fichier sans colonne ID complète les emprunts existants au lieu de les doubler.
+- **Limite connue** : onglet fermé pile entre l'envoi du nouveau document et la réponse de la base, l'ancien peut rester à côté du nouveau. Rien n'est perdu.
 - **Déjà réglés autrement depuis, non repris** : fiche véhicule restée ouverte, restauration des réglages. Des tests le vérifient.
-- **Tests** : `tests/audit-15-12.spec.js` (11 des 13 échouent sur la version d'avant), `tests/unit/import-dates.mjs`, `tests/unit/dupe-factures.mjs`.
+- **Tests** : `tests/audit-15-12.spec.js` (ceux des quatre défauts échouent sur la version d'avant), `tests/unit/import-dates.mjs`, `tests/unit/dupe-factures.mjs`.
 
 ### 26/12/2026 — Société contaminée remise au propre, dernières valeurs de PXP sorties du code 🟢 (production, accord de Shakil)
 - **Société concernée** : réglages revenus à leur dernière version saine (22/12), 333 éléments copiés de PXP supprimés, 34 anciennes versions contaminées supprimées. Avant suppression, chaque élément actif a été comparé : tous étaient des copies exactes. PXP vérifiée identique avant et après.

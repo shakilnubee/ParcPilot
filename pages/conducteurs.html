@@ -3358,7 +3358,7 @@
       const datesKo = FP.csv.datesNonLues(records);
       const bilan = { type: 'conducteurs', societe: FP.activeSociete(), fichier: opts.fichier || '', date: new Date().toISOString(), lu, cree, maj, dejaAJour, aCorriger, remplaces: nEcr, attendu: (opts.attendu != null ? opts.attendu : null), present: (drivers || []).length, lignes: lignesACorriger.concat(datesKo), datesNonLues: datesKo.length };
       try { if (FP.bilanImport) { FP.bilanImport.save(bilan); FP.bilanImport.show(bilan); } } catch (e) {}
-      FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}.${datesKo.length ? ` ${datesKo.length} date(s) non reconnue(s) : voir le bilan.` : ''}`);
+      FP.toast(`Import terminé ✓ — ${cree} créé(s), ${maj} mis à jour${dejaAJour ? `, ${dejaAJour} déjà à jour` : ''}${aCorriger ? `, ${aCorriger} à corriger` : ''}.`);
     },
     attenduLabel: 'Nombre de conducteurs attendus',
   });

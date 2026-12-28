@@ -24970,6 +24970,13 @@ FP.dupe = {
   _num(v){ if (v == null || v === '') return null; const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isNaN(n) ? null : n; },
   _amtEq(a, b){ const x = this._num(a), y = this._num(b); return x != null && y != null && Math.abs(x - y) <= 0.02; },
   _same(a, b){ return a && b && a === b; },
+  // Deux numéros de facture lisibles ET différents = deux factures (péages du même jour, loyers identiques). Le même numéro lu avec ou sans
+  // son préfixe de lettres ou de zéros reste le même (« FA-0042 », « 0042 », « 42 »).
+  numerosDifferents(a, b){
+    let x = this._n(a), y = this._n(b); if (!/[1-9]/.test(x) || !/[1-9]/.test(y) || x === y) return false;
+    if (x.length < y.length) [x, y] = [y, x];
+    return !(x.endsWith(y) && /^[a-z]*0*$/.test(x.slice(0, x.length - y.length)));
+  },
   find(table, rec, list){
     if (!rec) return null;
     list = list || [];
@@ -24987,11 +24994,8 @@ FP.dupe = {
             if (ttc != null && f.montantTTC != null) return this._amtEq(f.montantTTC, ttc);
             return true;
           }
-          // Repli fournisseur + TTC + date : seulement si un des deux numéros manque. Deux numéros DIFFÉRENTS = deux factures (péages du
-          // même jour, loyers identiques) — sauf si l'un est l'autre sans son préfixe (« FA2026001 » lu « 2026001 »). Deux plaques
-          // différentes = deux factures aussi.
-          const fNum = n(f.numeroFacture), vrai = (x) => /[1-9]/.test(x), fin = (a, b) => b.length >= 5 && a.endsWith(b);
-          if (vrai(num) && vrai(fNum) && num !== fNum && !fin(num, fNum) && !fin(fNum, num)) return false;
+          // Repli fournisseur + TTC + date : seulement si un des deux numéros manque. Deux plaques différentes = deux factures aussi.
+          if (this.numerosDifferents(rec.numeroFacture, f.numeroFacture)) return false;
           const im = n(rec.vehiculeImmat), fIm = n(f.vehiculeImmat);
           if (im && fIm && im !== fIm) return false;
           return ttc != null && date && four && this._amtEq(f.montantTTC, ttc) && this._same(f.date, date) && n(f.fournisseur) === four;
@@ -28019,7 +28023,7 @@ FP.bilanImport = {
     const renderDetail = () => {
       if (!aCorr.length) { detail.innerHTML = ''; return; }
       detail.innerHTML = '<div style="border:1px solid #fecaca;border-radius:10px;overflow:hidden;margin-top:4px">'
-        + '<div style="background:#fef2f2;padding:8px 12px;font-weight:700;color:#b91c1c;font-size:13px">' + aCorr.length + ' ligne(s) à corriger — corrige-les dans le fichier puis réimporte (les fiches déjà enregistrées ne seront pas recréées)</div>'
+        + '<div style="background:#fef2f2;padding:8px 12px;font-weight:700;color:#b91c1c;font-size:13px">À corriger dans le fichier, puis réimporte (les fiches déjà enregistrées ne seront pas recréées)</div>'
         + '<div style="max-height:220px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>'
         + ['Ligne', 'Colonne', 'Valeur', 'Motif', 'Action'].map(h => '<th style="text-align:left;padding:6px 10px;background:#fff;border-bottom:1px solid #fee2e2;white-space:nowrap">' + h + '</th>').join('')
         + '</tr></thead><tbody>'
@@ -28255,12 +28259,12 @@ FP.injectDataIO = function (cfg) {
       prev.innerHTML =
         '<div style="font-size:13px;color:#334155;margin-bottom:6px"><b>' + nRec + '</b> ligne(s) · <b>' + nMap + '</b> colonne(s) reconnue(s)'
         + (parsed.ignored.length ? ' · <span style="color:#B45309">ignorée(s) : ' + esc(parsed.ignored.join(', ')) + '</span>' : '') + '</div>'
+        + (ko.length ? '<div id="fp-io-dates" style="font-size:12.5px;line-height:1.5;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:8px 10px;margin-bottom:8px"><b>' + ko.length + ' date(s) non reconnue(s)</b>, qui ne seront pas importées (le reste de la ligne, si) : '
+            + ko.slice(0, 5).map(d => 'ligne ' + d.ligne + ', ' + esc(d.colonne) + ' « ' + esc(d.valeur) + ' »').join(' ; ') + (ko.length > 5 ? ' ; …' : '') + '. Format attendu : JJ/MM/AAAA.</div>' : '')
         + (nMap ? '<div style="overflow:auto;border:1px solid #E2E8F0;border-radius:8px"><table style="font-size:12px;border-collapse:collapse;min-width:100%"><thead><tr>'
           + parsed.mapped.map(l => '<th style="text-align:left;padding:4px 8px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;white-space:nowrap">' + esc(l) + '</th>').join('')
           + '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
           + (nRec > sample.length ? '<div style="font-size:11px;color:#94A3B8;margin-top:4px">… et ' + (nRec - sample.length) + ' de plus</div>' : '')
-          + (ko.length ? '<div id="fp-io-dates" style="font-size:12.5px;line-height:1.5;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:8px 10px;margin-top:8px"><b>' + ko.length + ' date(s) non reconnue(s)</b>, qui ne seront pas importées (le reste de la ligne, si) : '
-            + ko.slice(0, 5).map(d => 'ligne ' + d.ligne + ', ' + esc(d.colonne) + ' « ' + esc(d.valeur) + ' »').join(' ; ') + (ko.length > 5 ? ' ; …' : '') + '. Format attendu : JJ/MM/AAAA.</div>' : '')
           : '<div style="color:#B91C1C;font-size:13px">Aucune colonne reconnue. Vérifie que la 1re ligne contient bien les en-têtes (ex. « Immat. », « Marque »…).</div>');
     }
     const imp = ov.querySelector('#fp-io-import');
