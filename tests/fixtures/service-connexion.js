@@ -15,7 +15,9 @@ export class Service {
   /** Un seul lien valable par compte : le dernier. */
   lien(email) { const c = this.par(email); Object.values(this.liens).forEach((l) => { if (l.id === c.id) l.mort = true; }); const t = 'hash' + (++this.n) + 'abc'; this.liens[t] = { id: c.id }; return t; }
   consommer(t) { const l = this.liens[t]; if (!l || l.mort) return null; l.mort = true; return this.session(this.comptes.find((c) => c.id === l.id)); }
-  session(c) { const a = 'aaa.bbb.' + (++this.n), user = { id: c.id, email: c.email, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }; this.jetons[a] = c; return { access_token: a, refresh_token: 'r' + a, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user }; }
+  /** Jeton de la même forme que les vrais (compte et adresse lisibles dedans). */
+  jeton(c) { const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'); return b({ alg: 'ES256', typ: 'JWT' }) + '.' + b({ sub: c.id, email: c.email, exp: Math.floor(Date.now() / 1000) + 3600, n: ++this.n }) + '.' + b('signature'); }
+  session(c) { const a = this.jeton(c), user = { id: c.id, email: c.email, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }; this.jetons[a] = c; return { access_token: a, refresh_token: 'r' + a, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user }; }
   /** Adresse où le service renvoie le navigateur après GET /auth/v1/verify (ancien format de lien, et « Mot de passe oublié »). */
   ouvrir(url) {
     const u = new URL(url), s = this.consommer(u.searchParams.get('token')), vers = u.searchParams.get('redirect_to');
