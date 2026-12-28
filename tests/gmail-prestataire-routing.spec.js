@@ -10,7 +10,7 @@ async function load(page, factures) {
     const esc = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     window.FP = {
       esc: esc, euro: (x) => (x == null ? '—' : x + ' €'), immatEq: (a, b) => a === b,
-      activeSociete: () => 'PXP',
+      activeSociete: () => 'PXP', _nomPrestaDans: (n, t) => (' ' + String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + String(n).toLowerCase() + ' '),
       prestatairesImportables: () => [{ id: 'total', nom: 'TotalEnergies' }, { id: 'ulys', nom: 'Ulys' }, { id: 'p_dkv', nom: 'DKV' }],
       supabase: {}, selectAllPaged: async () => ({ data: facs, error: null })
     };

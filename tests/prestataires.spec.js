@@ -177,3 +177,30 @@ test('deux postes : archiver sur l\'un garde le nom changé sur l\'autre', async
   base.ailleurs('SOC-C', (d) => { d.prestatairesPerso[0] = { ...d.prestatairesPerso[0], nom: 'Cartes Nord', alias: ['DKV'] }; });
   await page.evaluate(() => FP.setPrestataireStatut('p_dkv', 'desactive')); await expect.poll(lu).toMatchObject({ nom: 'Cartes Nord', alias: ['DKV'], statut: 'desactive' });
 });
+test('noms comparés par mots entiers : « Garage Ulysse », « Carrosserie Test », « montant total » ne sont pas des prestataires', async ({ page, context }) => {
+  await neuve(context); await ouvrir(page, '/pages/notifications.html');
+  const r = await page.evaluate(() => { const four = (f) => (FP.prestataireParFournisseur(f) || {}).id || null, mail = (m) => (FP_AVERIFIER.prestataireDeFacture(m) || {}).id || null, o = {};
+    o.ulysse = [four('Garage Ulysse'), FP.estCarburantPeage({ fournisseur: 'Garage Ulysse', type: 'entretien' }), mail({ objet: 'Facture révision Fiat Ulysse', pieces: [{ filename: 'f.pdf' }] })];
+    FP.addPrestataire('Total'); FP.renommerPrestataire('total', 'TE'); o.te = [four('Carrosserie Test'), four('Vitres Teintées'), four('TE France'), four('TOTAL ENERGIES MARKETING')];
+    FP.renommerPrestataire('total', 'Total'); const garage = { objet: 'Facture entretien, montant total 340 EUR', from_email: 'contact@garage.test', pieces: [{ filename: 'facture-total.pdf' }] };
+    o.total = [mail(garage), mail({ objet: 'Votre facture', from_email: 'factures@total.test', pieces: [{ filename: 'a.pdf' }] })];
+    FP.addPrestataire('AS 24'); o.as24 = four('AS24 Tankservice'); return o; });
+  expect(r).toEqual({ ulysse: [null, false, null], te: [null, null, 'total', 'total'], total: [null, 'total'], as24: 'p_as24' });
+});
+test('prestataire intégré renommé deux fois : les anciens noms restent reconnus ; un nom du catalogue est refusé', async ({ page, context }) => {
+  const base = await neuve(context); await ouvrir(page, '/pages/controle.html?tab=cartes');
+  const r = await page.evaluate(() => { FP.addPrestataire('Total'); FP.addPrestataire('Ulys'); return [FP.renommerPrestataire('total', 'Carte Nord'), FP.renommerPrestataire('total', 'Carte Sud'), FP.renommerPrestataire('total', 'DKV'), FP.renommerPrestataire('ulys', 'Badges autoroute'), FP.renommerPrestataire('ulys', 'Carte Nord'),
+    FP.prestataireById('total').alias, FP.estTotalFleet({ fournisseur: 'Carte Nord', type: 'carburant' }), FP.estUlys({ fournisseur: 'Badges autoroute', type: 'peage' }), FP.estUlys({ fournisseur: 'Garage Ulysse' })]; });
+  expect(r).toEqual([true, true, false, true, false, ['TotalEnergies', 'Carte Nord'], true, true, false]); await expect.poll(() => (base.reglages('SOC-C').prestatairesAlias || {}).total).toEqual(['TotalEnergies', 'Carte Nord']);
+});
+test('modifier un prestataire n\'enregistre pas les autres : un DKV renommé ailleurs reste renommé', async ({ page, context }) => {
+  const base = await avecFacture(context, { fournisseur: 'DKV', source: 'presta-p_dkv' }); await ouvrir(page, '/pages/controle.html?tab=cartes'); const ids = () => (base.reglages('SOC-C').prestatairesPerso || []).map((x) => x.id + ':' + x.nom + ':' + x.statut).sort();
+  await page.evaluate(() => { FP.addPrestataire('Shell'); }); await expect.poll(ids).toEqual(['p_shell:Shell:actif']); await page.waitForTimeout(300);
+  base.ailleurs('SOC-C', (d) => { d.prestatairesPerso.push({ id: 'p_dkv', nom: 'Cartes Nord', type: 'carburant', statut: 'desactive', alias: ['DKV'] }); });
+  await page.evaluate(() => FP.renommerPrestataire('p_shell', 'Shell France')); await expect.poll(ids).toEqual(['p_dkv:Cartes Nord:desactive', 'p_shell:Shell France:actif']);
+});
+test('relevé Ulys dont la facture existait sous « ASF » : une seule facture, et son onglet apparaît', async ({ page, context }) => {
+  const base = await avecFacture(context, { fournisseur: 'ASF', type: 'peage', source: null, numeroFacture: 'U12345', numero_facture: 'U12345', montantTTC: 120, montant_ttc: 120 }); await ouvrir(page, '/pages/controle.html'); expect(await menu(page)).not.toContain('Ulys');
+  await page.evaluate(() => { const f = FP_DATA.factures[0]; return commitPrestaImport(new File(['%PDF'], 'r.pdf', { type: 'application/pdf' }), FP.prestataireById('ulys'), { facture: { numero: f.numeroFacture, date: f.date, montantTTC: f.montantTTC }, tx: [] }); });
+  expect(await page.evaluate(() => FP_DATA.factures.map((f) => f.source))).toEqual(['presta-ulys']); expect(await menu(page)).toContain('Ulys'); await expect.poll(() => base.table('factures')[0].source).toBe('presta-ulys');
+});

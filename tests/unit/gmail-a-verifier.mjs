@@ -18,6 +18,9 @@ globalThis.window = {
   },
 };
 globalThis.FP = globalThis.window.FP; // en navigateur, FP est un global (= window.FP)
+// Comparaison des noms de prestataires : la vraie fonction du site.
+{ const { readFileSync } = await import('node:fs'), app = readFileSync(new URL('../../assets/js/app.js', import.meta.url), 'utf8');
+  for (const nom of ['_nomPrestaDans', '_normPresta']) { const i = app.indexOf('FP.' + nom + ' = '), f = app.indexOf('\n', nom === '_normPresta' ? i : app.indexOf('\n};', i) + 1); new Function('FP', app.slice(i, f))(globalThis.FP); } }
 const A = require('../../assets/js/gmail-a-verifier.js');
 
 let ok = 0, ko = 0;

@@ -1242,7 +1242,8 @@
       // « FA-2026/01 » vs « FA 2026 01 » qu'une comparaison brute ratait (sur-comptage). Relevé sans n° lisible → même
       // prestataire + même date + même TTC, sinon un ré-import doublerait la facture et ses transactions.
       const deja = (rec) => FP.dupe.find('factures', Object.assign({ montantTTC: f.montantTTC }, rec), window.FP_DATA.factures);
-      const already = num ? deja({ numeroFacture: num }) : [p.nom].concat(p.alias || []).reduce((t, nom) => t || deja({ fournisseur: nom, date: f.date }), null);   // y compris sous un ancien nom
+      const already = num ? deja({ numeroFacture: num }) : window.FP_DATA.factures.find(x => x.source === 'presta-' + p.id && x.date === f.date && f.montantTTC != null && Math.abs(Number(x.montantTTC) - Number(f.montantTTC)) < 0.005)
+        || [p.nom].concat(p.alias || []).reduce((t, nom) => t || deja({ fournisseur: nom, date: f.date }), null);   // y compris sous un ancien nom
       let url = '', upFail = false; try { if (FP.uploadScan) url = await FP.uploadScan(file, 'factures'); } catch (e) { upFail = true; }
       if (FP.uploadScan && file && !url) upFail = true;   // échec d'upload du justificatif → on le SIGNALE (pas de « ✓ » menteur)
       // Id facture GÉNÉRIQUE (déterministe sur le n° → ré-import = même id → anti-doublon) ; type selon le prestataire.
@@ -1261,7 +1262,12 @@
         const facRec = { id: facId, date: f.date || '', dateFacture: f.date || null, fournisseur: p.nom, numeroFacture: num, description: _descPresta, type: facType, montantHT: f.montantHT, montantTVA: f.montantTVA, montantTTC: f.montantTTC, fileId: url || null, source: 'presta-' + p.id, societe: FP.activeSociete() };
         window.FP_DATA.factures.push(facRec);
         if ((await FP.persist.insert('factures', facRec)) === false) { if (busy) busy.fail('Facture refusée par la base'); return false; }
-      } else if (url && !already.fileId) { already.fileId = url; FP.persist.update('factures', already.id, { fileId: url }); }
+      } else {
+        const maj = {}; if (url && !already.fileId) maj.fileId = url;
+        // Facture déjà là, rangée chez personne (ex. émetteur « ASF ») : ce relevé dit de quel prestataire elle vient, son onglet doit la montrer.
+        if (p.statut === 'desactive' && !/^presta-/.test(String(already.source || ''))) maj.source = 'presta-' + p.id;
+        if (Object.keys(maj).length) { Object.assign(already, maj); FP.persist.update('factures', already.id, maj); FP._prestaRelire(); }
+      }
       // Détail transaction → total_conso_tx : écriture COMMUNE à tous les canaux (conducteur résolu par n°, ré-import sans doublon).
       const { ok: okTx, ko: koTx } = await FP.presta.ecrireTx(num || facId, parsed.tx, { prestaId: p.id, type: facType });
       try { delete _prestaTx[p.id]; } catch (e) {}   // invalide le cache transactions → rechargé au rendu

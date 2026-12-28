@@ -60,8 +60,9 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 - **Gestion** (administrateur) : Contrôle → Cartes & badges → Prestataires — ajouter, renommer, archiver (rien n'est effacé), réactiver, supprimer s'il est vide. Un gestionnaire voit la liste sans pouvoir la changer.
 - **PXP** : rien à régler, ses prestataires restent affichés grâce à ses données. Aucune migration, aucune donnée modifiée.
 - **Corrigé au passage** : un lien vers un prestataire non activé propose de l'activer ; une facture DKV importée avant l'activation a bien son onglet ; un ticket carburant sans fournisseur lu n'est plus attribué d'office à TotalEnergies.
-- **Relecture indépendante** : 14 défauts corrigés avec leurs tests, surtout après un renommage (relevé Ulys absent de son onglet, mails non reconnus, relevé sans numéro compté deux fois). Un passage Sanef n'est plus compté aussi chez Total.
-- **Deux postes en même temps** : quand le même élément d'une liste de réglages est modifié des deux côtés, la fusion se fait champ par champ (`FP._fusion.mergeArr`), au lieu de garder le dernier en entier.
+- **Deux relectures indépendantes** (14 puis 10 défauts), corrigés avec leurs tests, surtout autour du renommage : relevé absent de son onglet, mails non reconnus, relevé sans numéro compté deux fois, « Garage Ulysse » pris pour Ulys. Les noms se comparent désormais par mots entiers (`FP._nomPrestaDans`).
+- **Deux postes en même temps** : pour les prestataires seulement, un élément modifié des deux côtés est fusionné champ par champ. Ne pas l'étendre aux autres listes (montant de l'un avec la période de l'autre ; tâches et contrats ont en plus leur propre table).
+- **Repéré, déjà présent en ligne, à traiter à part** : deux onglets de la même société partagent la file d'enregistrement ; une écriture faite à la même milliseconde peut disparaître.
 - **Assureurs, loueurs, garages** : vérifié, une société neuve n'en a aucun.
 - **Tests** : `tests/prestataires.spec.js`.
 

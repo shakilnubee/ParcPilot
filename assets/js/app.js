@@ -1909,7 +1909,8 @@ FP.releveKm = (function () {
 // Détection carburant / péages — UNE seule règle partagée (dashboard, factures, statistiques) :
 // par TYPE (carburant/peage/ulys) OU par FOURNISSEUR (Ulys, TotalEnergies). Avant, un carburant
 // sans type mais avec le bon fournisseur était compté à un endroit et pas à l'autre.
-FP.estUlys = (f) => { const n = s => String(s || '').toLowerCase(), src = n(f && f.source); if (/^presta-/.test(src)) return src === 'presta-ulys'; return n(f && f.type) === 'ulys' || /\bulys\b/.test(n(f && f.fournisseur)); };
+FP.estUlys = (f) => { const n = s => String(s || '').toLowerCase(), src = n(f && f.source); if (/^presta-/.test(src)) return src === 'presta-ulys'; return n(f && f.type) === 'ulys' || /\bulys\b/.test(n(f && f.fournisseur))
+    || (!!(FP.settings && FP.settings.get().prestataireBadge) && (FP.prestataireParFournisseur(f && f.fournisseur) || {}).id === 'ulys'); };   // renommé par la société
 // ⚠️ PÉRIMÈTRE STRICT — « Total Fleet » = UNIQUEMENT le prestataire TotalEnergies (jamais DKV, Shell… ni Ulys).
 // Avant, « type carburant/peage → true » ET « source presta-* → true » ramassaient AUSSI les factures DKV
 // (source presta-p_dkv) → gonflaient Total Fleet de toutes les dépenses DKV et les comptaient dans 2 onglets.
@@ -6010,10 +6011,16 @@ FP.CATALOGUE_PRESTATAIRES = [
   { id: 'ulys', natif: true, nom: 'Ulys', synonymes: ['Vinci Autoroutes'], type: 'peage', cleNom: 'prestataireBadge', numKey: 'condBadgeUlys', vehKey: 'vehBadge', detail: 'Badges de péage : trajets et montants par badge et par conducteur.' },
   { id: 'sanef', natif: true, nom: 'Sanef', type: 'peage', cleNom: 'prestataireSanef', detail: 'Péages sans barrière : un justificatif par passage, regroupés par mois.' },
 ];
+// Le nom d'un prestataire est-il écrit dans ce texte ? Par MOTS entiers (« Garage Ulysse » n'est pas Ulys, « Carrosserie Test » n'est pas
+// « TE »), lettres et chiffres séparés (AS24 = AS 24). Un nom long est aussi reconnu collé (TotalEnergies = Total Energies).
+FP._nomPrestaDans = (nom, texte) => {
+  const mots = (x) => ' ' + String(x == null ? '' : x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/([a-z])(?=\d)|(\d)(?=[a-z])/g, '$1$2 ').replace(/[^a-z0-9]+/g, ' ').trim() + ' ', n = FP._normPresta(nom);
+  return n.length > 1 && (mots(texte).includes(mots(nom)) || (n.length > 5 && FP._normPresta(texte).includes(n)));
+};
 FP._normPresta = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 // Prestataires intégrés dont la société a DÉJÀ des données (numéros attribués, factures, véhicules équipés) : affichés sans
 // rien régler, rien n'est jamais caché en silence. Factures relues seulement quand leur nombre change.
-let _prestaVus = null;
+let _prestaVus = null, _prestaFour = null;
 FP._prestaRelire = () => { _prestaVus = null; };   // la base relue peut corriger une facture sans changer leur nombre (appelé par supabase-client)
 try { document.addEventListener('fp:data-ready', FP._prestaRelire); } catch (e) {}
 FP._prestaUtilises = () => {
@@ -6043,12 +6050,14 @@ FP._prestaPerso = (s, vus) => {
   const connus = l.flatMap(x => [x.id, x.nom].concat(x.alias || []).map(FP._normPresta));   // « DKV Mobility » déjà créé = DKV
   return l.concat(FP.CATALOGUE_PRESTATAIRES.filter(c => !c.natif && vus[c.id] && !connus.some(k => k.includes(FP._normPresta(c.nom)))).map(c => ({ id: c.id, nom: c.nom, type: c.type, statut: 'actif' })));
 };
+// Ce qui est vraiment enregistré + celui qu'on modifie (jamais un prestataire seulement déduit des factures qu'on n'a pas touché).
+FP._prestaPersoAvec = (s, id) => { const la = new Set((Array.isArray(s.prestatairesPerso) ? s.prestatairesPerso : []).filter(Boolean).map(x => x.id)); return FP._prestaPerso(s).filter(x => x.id === id || la.has(x.id)); };
 FP.prestatairesTous = () => {
   const s = FP.settings.get(), choix = s.prestatairesNatifs || {}, vus = FP._prestaUtilises();
   const statut = (v) => (v === 'brouillon' || v === 'desactive') ? v : 'actif';
   const out = FP.CATALOGUE_PRESTATAIRES.filter(c => c.natif).map(c => {
     const nom = String(s[c.cleNom] || '').trim() || c.nom;
-    return { id: c.id, nom, onglet: nom === c.nom ? (c.onglet || c.nom) : nom, alias: nom === c.nom ? [] : [c.nom], type: c.type, builtin: true,
+    return { id: c.id, nom, onglet: nom === c.nom ? (c.onglet || c.nom) : nom, alias: [...new Set([c.nom].concat((s.prestatairesAlias || {})[c.id] || []))].filter(a => a !== nom), type: c.type, builtin: true,
       statut: choix[c.id] ? statut(choix[c.id]) : (vus[c.id] ? 'actif' : 'desactive'), numKey: c.numKey, vehKey: c.vehKey, jamaisActive: !choix[c.id] && !vus[c.id] };
   });
   FP._prestaPerso(s, vus).forEach(x => {
@@ -6074,16 +6083,19 @@ FP.prestataireBadge = () => FP._nomPresta('ulys');
 // et pour pointer « Voir la facture dans DKV ». On prend le nom de prestataire le PLUS LONG contenu dans le
 // fournisseur (évite qu'un nom court attrape à tort), en privilégiant les prestataires PERSO (DKV, Shell…).
 FP.prestataireParFournisseur = (fournisseur) => {
-  const hay = FP.norm ? FP.norm(fournisseur) : String(fournisseur == null ? '' : fournisseur).toLowerCase();
-  if (!hay) return null;
+  if (!FP._normPresta(fournisseur)) return null;
   try {
+    // Appelé pour chaque facture : résultat gardé tant que les réglages et les factures n'ont pas changé.
+    const s = FP.settings.get(); FP._prestaUtilises();
+    if (!_prestaFour || _prestaFour.s !== s || _prestaFour.vus !== _prestaVus) _prestaFour = { s, vus: _prestaVus, liste: FP.prestataires(), m: new Map() };
+    const cle = String(fournisseur); if (_prestaFour.m.has(cle)) return _prestaFour.m.get(cle);
     let best = null, bestLen = 0;
-    (FP.prestataires() || []).forEach((p) => [p.nom].concat(p.alias || []).forEach((nom) => {
-      const n = FP.norm ? FP.norm(nom) : String(nom || '').toLowerCase();
-      if (!n || n.length < 2 || hay.indexOf(n) === -1) return;
+    _prestaFour.liste.forEach((p) => [p.nom].concat(p.alias || []).forEach((nom) => {
+      const n = FP._normPresta(nom); if (!FP._nomPrestaDans(nom, fournisseur)) return;
       const score = n.length + (p.builtin ? 0 : 100); // perso prioritaire sur natif à nom égal
       if (!best || score > bestLen) { best = p; bestLen = score; }
     }));
+    _prestaFour.m.set(cle, best);
     return best;
   } catch (e) { return null; }
 };
@@ -6095,7 +6107,7 @@ FP.factureDuPresta = (p, f) => {
   const four = FP._normPresta(f.fournisseur);
   if (p.id === 'sanef') return f.source === 'sanef' || four === 'sanef';
   if (f.source === 'presta-' + p.id) return true;
-  return !!four && [p.nom].concat(p.alias || []).some(nom => { const n = FP._normPresta(nom); return !!n && (four.includes(n) || n.includes(four)); });
+  return !!four && [p.nom].concat(p.alias || []).some(nom => FP._nomPrestaDans(nom, f.fournisseur) || FP._nomPrestaDans(f.fournisseur, nom));
 };
 // Active un prestataire du catalogue, ou en crée un autre. ANTI-DOUBLON : un nom déjà connu (casse, accents et ponctuation
 // ignorés) est réutilisé et réactivé — `_reuse` le signale à l'appelant.
@@ -6119,16 +6131,20 @@ FP.setPrestataireStatut = (id, statut) => {
   const p = FP.prestataireById(id), s = FP.settings.get(); if (!p) return false;
   const st = (statut === 'brouillon' || statut === 'desactive') ? statut : 'actif';
   if (p.builtin) s.prestatairesNatifs = Object.assign({}, s.prestatairesNatifs, { [id]: st });
-  else s.prestatairesPerso = FP._prestaPerso(s).map(x => (x.id === id) ? Object.assign({}, x, { statut: st }) : x);
+  else s.prestatairesPerso = FP._prestaPersoAvec(s, id).map(x => (x.id === id) ? Object.assign({}, x, { statut: st }) : x);
   FP.settings.save(s); return true;
 };
 // Change le nom affiché. L'ancien nom reste reconnu sur les factures déjà enregistrées. false = nom vide ou déjà pris.
 FP.renommerPrestataire = (id, nom) => {
   nom = String(nom || '').trim(); const n = FP._normPresta(nom), p = FP.prestataireById(id);
-  if (!n || !p || FP.prestatairesTous().some(x => x.id !== id && FP._normPresta(x.nom) === n)) return false;
+  const pris = (id2, noms) => id2 !== id && noms.some(x => x && FP._normPresta(x) === n);   // y compris un prestataire du catalogue pas encore activé
+  if (!n || !p || FP.prestatairesTous().some(x => pris(x.id, [x.nom].concat(x.alias || []))) || FP.CATALOGUE_PRESTATAIRES.some(c => pris(c.id, [c.nom, c.onglet].concat(c.synonymes || [])))) return false;
   const s = FP.settings.get();
-  if (p.builtin) s[FP.CATALOGUE_PRESTATAIRES.find(c => c.id === id).cleNom] = nom;
-  else s.prestatairesPerso = FP._prestaPerso(s).map(x => (x.id === id) ? Object.assign({}, x, { nom, alias: [...new Set((x.alias || []).concat(x.nom))].filter(a => FP._normPresta(a) !== n) }) : x);
+  if (p.builtin) {
+    s[FP.CATALOGUE_PRESTATAIRES.find(c => c.id === id).cleNom] = nom;
+    s.prestatairesAlias = Object.assign({}, s.prestatairesAlias, { [id]: [...new Set(p.alias.concat(p.nom))].filter(a => FP._normPresta(a) !== n) });
+  }
+  else s.prestatairesPerso = FP._prestaPersoAvec(s, id).map(x => (x.id === id) ? Object.assign({}, x, { nom, alias: [...new Set((x.alias || []).concat(x.nom))].filter(a => FP._normPresta(a) !== n) }) : x);
   FP.settings.save(s); return true;
 };
 // Retire la DÉFINITION d'un prestataire perso (onglet + colonne). ⚠️ NON destructif : ses factures,
@@ -10649,7 +10665,7 @@ FP._fusion = (function () {
     });
     return out;
   };
-  // Élément modifié ici ET ailleurs : seuls les champs changés ici sont appliqués (une valeur vidée ici reste vide).
+  // Seuls les champs changés ici sont appliqués (une valeur vidée ici reste vide).
   const mergeChamps = (r, o, b) => {
     const out = { ...r };
     new Set([...Object.keys(o), ...Object.keys(b)]).forEach(k => {
@@ -10660,7 +10676,10 @@ FP._fusion = (function () {
   };
   // Tableau : avec id → fusion par id ; sans id → union par valeur. Seuls les éléments AJOUTÉS ou MODIFIÉS par ce
   // poste sont recopiés ; ses suppressions sont honorées ; un élément non touché ici suit le serveur.
-  const mergeArr = (remoteV, objV, baseV) => {
+  // `champs` : un élément modifié ici ET ailleurs est fusionné champ par champ. Réservé aux listes dont les champs sont indépendants
+  // et qui n'ont pas de table à part (sinon : montant de l'un avec la période de l'autre, copie et table qui divergent).
+  const PAR_CHAMPS = ['prestatairesPerso'];
+  const mergeArr = (remoteV, objV, baseV, champs) => {
     const rA = Array.isArray(remoteV) ? remoteV : [], oA = Array.isArray(objV) ? objV : [], bA = Array.isArray(baseV) ? baseV : [];
     const hasIds = a => a.length > 0 && a.every(t => t && typeof t === 'object' && t.id != null);
     if (hasIds(oA) || hasIds(rA)) {
@@ -10670,7 +10689,7 @@ FP._fusion = (function () {
       oA.forEach(t => {                                                         // ajoutés / modifiés ici
         if (!t || t.id == null) return; const b = baseById.get(t.id), r = byId.get(t.id);
         if (b && same(b, t)) return;
-        byId.set(t.id, b && r && !same(b, r) ? mergeChamps(r, t, b) : t);        // modifié aussi ailleurs → champ par champ
+        byId.set(t.id, champs && b && r && !same(b, r) ? mergeChamps(r, t, b) : t);
       });
       bA.forEach(t => { if (t && t.id != null && !objIds.has(t.id)) byId.delete(t.id); });                          // supprimés ici
       return Array.from(byId.values());
@@ -10682,7 +10701,7 @@ FP._fusion = (function () {
     return out;
   };
   const mergeCollection = (k, remoteV, objV, baseV) => {
-    if (Array.isArray(objV) || Array.isArray(remoteV)) return mergeArr(remoteV, objV, baseV);
+    if (Array.isArray(objV) || Array.isArray(remoteV)) return mergeArr(remoteV, objV, baseV, PAR_CHAMPS.includes(k));
     if (isPlain(objV) || isPlain(remoteV)) return mergeMap(remoteV, objV, baseV);
     return objV;   // valeur scalaire mal classée → remplacement simple, jamais transformée en {}
   };
@@ -10759,7 +10778,7 @@ const COLLECTION_KEYS = new Set([
   // — Données par SINISTRE :
   'sinistreAssurance', 'sinistreDocSub', 'sinistreSous', 'sinistreEtapeIgnore', 'sinistreDocCat',
   // — Contrats LLD (tableau ; ids stables ajoutés à la lecture) + prestataires perso (tableau à id) :
-  'localeaseContrats', 'prestatairesPerso', 'prestatairesNatifs',
+  'localeaseContrats', 'prestatairesPerso', 'prestatairesNatifs', 'prestatairesAlias',
   // — Référentiel des PROPRIÉTAIRES JURIDIQUES (tableau d'entités à id : nom officiel + alias + identifiants) :
   //   source unique du champ « Propriétaire juridique (C.1) ». Fusion fine PAR ID (un ajout concurrent
   //   multi-appareils ne doit jamais écraser l'autre, comme prestatairesPerso / contratsCadre).
