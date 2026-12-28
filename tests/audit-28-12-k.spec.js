@@ -41,11 +41,14 @@ test('personne n\'a encore le véhicule : rien n\'est écrit chez Bob, un messag
   await donner(page, 'Léa TEST'); await ouvrir(page, '/pages/vehicules.html'); await expect.poll(() => periodes(base)).toEqual([['Bob ESSAI', '2026-01-01', 10, 50000, false], ['Léa TEST', J, 50000, null, false]]);
 });
 const importer = async (page, qui, lu) => { await page.evaluate((r) => { FP.uploadScan = async () => 'https://exemple.test/edl.pdf'; FP.scanEdlKm = async () => r; }, lu); const choix = page.waitForEvent('filechooser'); await page.evaluate((q) => [...document.querySelectorAll('#veh-affect-body [data-edl-import][data-sens="remise"]')].find((b) => b.dataset.cond === q).click(), qui); await (await choix).setFiles({ name: 'edl.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }); };
-test('import d\'une remise signée : date lue → départ de Léa ; date non lue → km seul, « à confirmer » reste', async ({ page, context }) => {
-  const T = { vehicules: [V({ chauffeur: 'Léa TEST' })], vehicle_assignments: [A(1, 'Bob ESSAI', '2026-01-01', jour(-10), { km_debut: 10, km_fin: 50000 }), A(2, 'Léa TEST', null, null, {}, { debutAConfirmer: true })] };
-  const base = await installer(context, T); await ouvrir(page, '/pages/vehicules.html?veh=V-1'); await importer(page, 'Léa TEST', { km: 50000, date: null, sens: 'remise' });
+const IMPORT = { vehicules: [V({ chauffeur: 'Léa TEST' })], vehicle_assignments: [A(1, 'Bob ESSAI', '2026-01-01', jour(-10), { km_debut: 10, km_fin: 50000 }), A(2, 'Léa TEST', null, null, {}, { debutAConfirmer: true })] };
+test('import d\'une remise signée, date non lue : km seul, le départ reste « à confirmer », même après rechargement', async ({ page, context }) => {
+  const base = await installer(context, IMPORT); await ouvrir(page, '/pages/vehicules.html?veh=V-1'); await importer(page, 'Léa TEST', { km: 50000, date: null, sens: 'remise' });
   await expect.poll(() => periodes(base)[1]).toEqual(['Léa TEST', null, 50000, null, true]); await ouvrir(page, '/pages/vehicules.html'); await page.waitForTimeout(500); expect(periodes(base)[1]).toEqual(['Léa TEST', null, 50000, null, true]);
-  await ouvrir(page, '/pages/vehicules.html?veh=V-1'); await importer(page, 'Léa TEST', { km: 50000, date: jour(-10), sens: 'remise' }); await expect.poll(() => periodes(base)).toEqual([['Bob ESSAI', '2026-01-01', 10, 50000, false], ['Léa TEST', jour(-10), 50000, null, false]]);
+});
+test('import d\'une remise signée, date lue : c\'est le départ de Léa, Bob ne change pas', async ({ page, context }) => {
+  const base = await installer(context, IMPORT); await ouvrir(page, '/pages/vehicules.html?veh=V-1'); await importer(page, 'Léa TEST', { km: 50000, date: jour(-10), sens: 'remise' });
+  await expect.poll(() => periodes(base)).toEqual([['Bob ESSAI', '2026-01-01', 10, 50000, false], ['Léa TEST', jour(-10), 50000, null, false]]);
 });
 
 // ───── 8 ─────
