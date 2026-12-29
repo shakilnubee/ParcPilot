@@ -3911,7 +3911,9 @@
     ].join("\n");
     // Construit + persiste une note de frais depuis des champs déjà extraits. Renvoie 'ok'|'dup'.
     async function nfAddNote(o){
-      const cat = (['carburant', 'peage', 'lavage', 'parking', 'repas', 'autre'].includes(String(o.cat || '').toLowerCase())) ? String(o.cat).toLowerCase() : 'autre';
+      // Catégorie lue ou écrite = respectée (« autre » compris). Aucune catégorie : on la déduit du libellé et du commerçant, comme pour les notes venues d'un mail.
+      const lue = String(o.cat == null ? '' : o.cat).trim().toLowerCase(), vide = !lue || /^(null|undefined|n\/?a|-+|\?)$/.test(lue);
+      const cat = vide ? FP._natureNoteMail({ description: o.desc, fournisseur: o.fournisseur }) : (Object.prototype.hasOwnProperty.call(NF_CATS, lue) ? lue : FP.categorieNoteFrais(lue));
       let ht = num(o.ht), tva = num(o.tva);
       const ttc = num(o.ttc);
       if (ht != null && tva != null && Math.abs((ht + tva) - ttc) > 0.02) { ht = null; tva = null; }

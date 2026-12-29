@@ -393,7 +393,7 @@
   // Années disponibles + KPI TVS — reconstruits aussi au chargement Supabase (sinon figés au cache)
   function rebuildAnneeFilter() {
     const sel = $('filter-annee'); if (!sel) return; const cur = sel.value || 'all';
-    const annees = [...new Set((data.factures || []).map(f => (f.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
+    const annees = [...new Set((data.factures || []).flatMap(f => [f.date || '', f.type === 'sinistre' ? FP.sinistreDateDe(f) : '']).map(d => d.slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
     sel.innerHTML = '<option value="all">Toutes les années</option>' + annees.map(y => `<option value="${y}">${y}</option>`).join('');
     sel.value = (annees.includes(cur) || cur === 'all') ? cur : 'all';
   }
@@ -611,25 +611,25 @@
   const immatChauffeur = {};
   (data.vehicules || []).forEach(v => { if (v.immat) immatChauffeur[FP.normImmat(v.immat)] = (v.chauffeur || '').trim(); }); // clé plaque NORMALISÉE (source unique)
   const escSin = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  // Plusieurs factures d'un même véhicule espacées de ≤ 30 jours = 1 seul accident
-  function clusterAccidents(sins) {
-    const groups = {};
-    sins.forEach(f => { const k = FP.normImmat(f.vehiculeImmat); if (!k) return; (groups[k] = groups[k] || []).push(f); }); // clé plaque NORMALISÉE → même véhicule = 1 groupe, quel que soit le format
-    let count = 0; const perImmat = {}; const accidents = [];
-    Object.entries(groups).forEach(([immat, fs]) => {
-      fs.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-      let lastT = -Infinity, c = 0;
-      // On mémorise la DATE du 1er justificatif de CHAQUE accident → sert à retrouver le conducteur
-      // de l'époque (attribution historique) au lieu du chauffeur actuel du véhicule.
-      fs.forEach(f => { const t = f.date ? new Date(f.date).getTime() : 0; if (t - lastT > 30 * 86400000) { count++; c++; accidents.push({ immat, date: f.date || '' }); } lastT = t; });
-      perImmat[immat] = c;
+  // Accidents = dossiers sinistres SURVENUS dans l'année (date du sinistre, FP.sinistreDate), jamais la date d'une facture reçue après. Deux dossiers
+  // du même véhicule à ≤ 30 jours = 1 seul accident (documents pas encore associés), sauf si deux dates différentes ont été saisies.
+  function accidentsDe(annee) {
+    const parVeh = {}, out = [];
+    FP.sinistresDossiers(factures).filter(d => annee === 'all' || d.date.startsWith(annee)).reverse().forEach(d => { const k = FP.normImmat(d.immat); if (k) (parVeh[k] = parVeh[k] || []).push(d); });
+    Object.entries(parVeh).forEach(([immat, ds]) => {
+      let av = null;
+      ds.forEach(d => {
+        const memes = av && (av.dateAConfirmer || d.dateAConfirmer || av.date === d.date) && (new Date(d.date || 0) - new Date(av.date || 0)) <= 30 * 86400000;
+        if (memes) out[out.length - 1].dossiers.push(d); else out.push({ immat, dossiers: [d] });
+        av = d;
+      });
     });
-    return { count, perImmat, accidents };
+    return out;
   }
   function renderSinistres(fact, annee) {
     $('sin-periode').textContent = (annee === 'all') ? 'toutes années' : annee;
     const sins = fact.filter(f => (f.type || '').toLowerCase() === 'sinistre');
-    const { count, perImmat, accidents } = clusterAccidents(sins);
+    const accidents = accidentsDe(annee), count = accidents.length;
     // Coût = MÊME source que la page Sinistres : helper canonique FP.coutSinistre (0 pour un devis ET
     // pour un sinistre pris en charge / remboursé). Avant : montantTTC brut sans annuler PEC/remboursé
     // → le KPI Coût des Statistiques divergeait de la page Sinistres pour un incident pris en charge.
@@ -637,14 +637,15 @@
     // la page Sinistres / le Budget / le TCO). Avant : coutSinistre seul → remboursement partiel ignoré,
     // d'où un KPI « net » > au « Reste à charge » de la page Sinistres qu'il prétend égaler.
     const cout = FP.resteChargeSinistre ? FP.resteChargeSinistre(sins) : sins.reduce((s, f) => s + (FP.coutSinistre ? FP.coutSinistre(f) : (+f.montantTTC || 0)), 0);
-    // ⚠️ ATTRIBUTION HISTORIQUE (audit V2027 — P1) : chaque accident revient au conducteur qui avait le
-    //   véhicule À LA DATE de l'accident (FP.conducteurHistoriqueVeh), PAS au chauffeur ACTUEL (un accident
+    // Le coût, lui, reste celui des FACTURES de l'année (comme le Budget).
+    // ⚠️ ATTRIBUTION HISTORIQUE (audit V2027 — P1) : chaque accident revient au conducteur CONFIRMÉ, sinon à celui qui avait le
+    //   véhicule À LA DATE de l'accident (FP.sinistreConducteur), PAS au chauffeur ACTUEL (un accident
     //   d'il y a 6 mois était à tort imputé au nouveau conducteur — même source que la page Sinistres).
     //   Repli sur le chauffeur courant uniquement quand l'historique d'affectation ne tranche pas (jamais s'il a un « début à confirmer »).
     const condCount = {};
-    (accidents || []).forEach(({ immat, date }) => {
-      let ch = '', h = null;
-      try { h = (FP.conducteurHistoriqueVeh && date) ? FP.conducteurHistoriqueVeh(immat, date) : null; if (h && h.statut === 'certain' && h.nom) ch = h.nom.trim(); } catch (e) {}
+    accidents.forEach(({ immat, dossiers }) => {
+      const h = FP.conducteurHistoriqueVeh(immat, dossiers[0].date);
+      let ch = (dossiers.map(d => FP.sinistreConducteur(d).nom).find(Boolean) || '').trim();
       if (!ch && !(h && (h.aConfirmer || h.rendu))) ch = immatChauffeur[immat] || '';
       if (!ch || ch === '—' || FP.NON_CHAUFFEURS.includes(ch)) ch = '(non attribué)';
       condCount[ch] = (condCount[ch] || 0) + 1;

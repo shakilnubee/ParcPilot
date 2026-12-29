@@ -1034,7 +1034,7 @@ FP.anomalies.build = function (sources) {
 //   3) Assurance au prorata mensuel (ESTIMÉ)            → FP.assuranceAnnuelle(vehs possédés) ÷ 12
 //   4) TVS au prorata mensuel (ESTIMÉ)                  → Σ FP.tvsDetail(v).total ÷ 12 (véh. soumis possédés)
 //   5) Amendes dues reçues ce mois (RÉEL)               → Σ FP.montantDu (amendes du mois)
-//   6) Reste à charge sinistres facturés ce mois (RÉEL) → FP.sinistreFin par incident touché ce mois
+//   6) Reste à charge sinistres facturés ce mois (RÉEL) → part des factures du mois (FP.sinistreParts)
 // RÈGLE « ne jamais inventer » (CLAUDE.md) : un reste à charge sinistre INCONNU (accord sans montant
 // confirmé → resteChargePrev=null) n'est PAS ajouté au total — il est seulement COMPTÉ dans `aDeterminer`.
 // Aucun double comptage par construction : exploitation exclut déjà leasing/sinistre (FP.coutFactureExploit),
@@ -1084,9 +1084,10 @@ FP.coutCompletFlotte = function (ym, opts) {
   let sinistres = 0, sinistreADet = 0;
   try {
     const grp = (S.sinistreGroupes && typeof S.sinistreGroupes === 'object') ? S.sinistreGroupes : {};
-    const incs = new Set();
-    factures.forEach((f) => { if (f && String(f.type || '').toLowerCase() === 'sinistre' && String(f.date || '').slice(0, 7) === ym && !(FP._sinistreEstDevis && FP._sinistreEstDevis(f))) incs.add(grp[f.id] || f.id); });
-    incs.forEach((k) => { try { const fin = FP.sinistreFin ? FP.sinistreFin(k, factures) : null; if (fin) { if (fin.resteChargePrev != null) sinistres += n(fin.resteChargePrev); else sinistreADet++; } } catch (e) {} });
+    const incs = new Map(), touches = new Set();
+    factures.forEach((f) => { if (!f || String(f.type || '').toLowerCase() !== 'sinistre') return; const k = grp[f.id] || f.id; (incs.get(k) || incs.set(k, []).get(k)).push(f); if (String(f.date || '').slice(0, 7) === ym && !(FP._sinistreEstDevis && FP._sinistreEstDevis(f))) touches.add(k); });
+    // Le reste à charge d'un dossier facturé sur plusieurs mois est PARTAGÉ entre ces mois (FP.sinistreParts), jamais compté en entier dans chacun.
+    touches.forEach((k) => { const parts = FP.sinistreParts(k, incs.get(k)); if (!parts) { sinistreADet++; return; } parts.forEach((v, f) => { if (String(f.date || '').slice(0, 7) === ym) sinistres += v; }); });
   } catch (e) {}
 
   const postes = [
@@ -2786,7 +2787,7 @@ FP.sinistreStatutOf = (f) => {
     const s = FP.settings.get();
     const grp = s.sinistreGroupes || {}, st = s.sinistreStatut || {};
     const gk = grp[f.id] || f.id;
-    return (st[gk] || (gk !== f.id && ((s.sinistreAssurance || {})[f.id] || (st[f.id] !== 'attente' && FP.sinistreDossier.marque(s, gk))) ? '' : st[f.id]) || '').toString().toLowerCase();   // statut d'un dossier mis de côté : ne compte pas (« En attente » n'affirme rien : il reste repris)
+    return (st[gk] || (gk !== f.id && (FP.sinistreDossier.porte(s, f.id) || (st[f.id] !== 'attente' && FP.sinistreDossier.marque(s, gk))) ? '' : st[f.id]) || '').toString().toLowerCase();   // statut d'un dossier mis de côté : ne compte pas (« En attente » n'affirme rien : il reste repris)
   } catch (e) { return ''; }
 };
 // ⚠️ STATUT « couvert » d'un sinistre — SOURCE UNIQUE. Un dossier « Prise en charge », « Remboursé » OU
@@ -2911,7 +2912,7 @@ FP.sinistreFin = function (incidentKey, factures) {
   const coutEco = (coutFacture != null) ? coutFacture : coutEstime;        // facturé prioritaire, sinon estimé
   // Statut enregistré. Absent : « En attente » d'une facture est repris ; un statut décidé à la main ne l'est que si l'incident n'a rien à lui (sinon c'est celui d'un autre dossier).
   let brut = statut;
-  if (!brut) { const a = s.sinistreAssurance || {}, l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id] && (f.id === incidentKey || (!a[f.id] && (!a[incidentKey] || s.sinistreStatut[f.id] === 'attente')))); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
+  if (!brut) { const a = k => FP.sinistreDossier.porte(s, k), l = (factures || []).find(f => f && (grp[f.id] || f.id) === incidentKey && (s.sinistreStatut || {})[f.id] && (f.id === incidentKey || (!a(f.id) && (!a(incidentKey) || s.sinistreStatut[f.id] === 'attente')))); if (l) brut = String(s.sinistreStatut[l.id]).toLowerCase(); }
   const recu = encaisse + (pecGarage || 0), verse = encaisse > 0 || (pecGarage || 0) > 0;
   // ⚠️ REFUS EFFECTIF de l'assureur (décision du propriétaire) : bouton « Refus », ou « Refusé » au menu que ni un accord ni un versement
   //   ne contredit. L'assureur ne paie plus rien : montant accordé et franchise saisis avant ne comptent plus (ils restent enregistrés,
@@ -3026,16 +3027,34 @@ FP.sinistresARecevoir = function (factures) {
   const connus = dossiers.filter(d => d.fin.attendu != null);
   return { dossiers: dossiers, inconnus: dossiers.length - connus.length, total: (dossiers.length && !connus.length) ? null : Math.round(connus.reduce((t, d) => t + d.fin.attendu, 0) * 100) / 100 };
 };
+// ⚠️ PART DE CHAQUE FACTURE dans le reste à charge de SON sinistre — SOURCE UNIQUE des coûts par mois, par année ou par véhicule.
+//   Le reste à charge appartient au dossier ENTIER. Le compter à chaque mois qui a une facture le comptait deux fois ; le recalculer sur les
+//   seules factures de l'année déduisait deux fois le remboursement. Il est donc partagé selon le montant facturé, au centime près : la somme des
+//   parts = FP.sinistreFin().resteChargePrev. Aucun montant facturé (devis seul) : tout sur le plus ancien document. Sans date : avec le plus ancien daté.
+//   `lignes` = TOUTES les factures du dossier. Renvoie Map(facture → part), ou null si le reste à charge est à déterminer.
+FP.sinistreParts = function (key, lignes) {
+  const reste = FP.sinistreFin(key, lignes).resteChargePrev; if (reste == null) return null;
+  const jour = f => String(f.date || '').slice(0, 10), tri = (lignes || []).slice().sort((a, b) => (jour(a) || '9').localeCompare(jour(b) || '9') || String(a.id).localeCompare(String(b.id)));
+  const reelles = tri.filter(f => !FP._sinistreEstDevis(f)), payees = reelles.filter(f => (Number(f.montantTTC) || 0) > 0), parts = new Map(), tot = payees.reduce((t, f) => t + Number(f.montantTTC), 0);
+  if (!payees.length) { const f = reelles[0] || tri[0]; if (f) parts.set(f, reste); return parts; }
+  let cumul = 0, fait = 0; const datee = reelles.find(jour);
+  payees.forEach(f => { cumul += Number(f.montantTTC); const la = Math.round(reste * cumul / tot * 100) / 100, sur = jour(f) ? f : (datee || f); parts.set(sur, Math.round(((parts.get(sur) || 0) + la - fait) * 100) / 100); fait = la; });
+  return parts;
+};
+// Reste à charge porté par CES factures : tout le dossier si elles y sont toutes, sinon leur part.
 FP.resteChargeSinistre = function (factures) {
+  const estSin = f => !!f && (f.type || '').toLowerCase() === 'sinistre', liste = (factures || []).filter(estSin);
   try {
-    const s = FP.settings.get();
-    const grp = s.sinistreGroupes || {};
-    const keys = new Set();
-    (factures || []).forEach(f => { if (f && (f.type || '').toLowerCase() === 'sinistre') keys.add(grp[f.id] || f.id); });
+    const grp = FP.settings.get().sinistreGroupes || {}, cle = f => grp[f.id] || f.id, par = new Map();
+    liste.forEach(f => { const k = cle(f); (par.get(k) || par.set(k, []).get(k)).push(f); });
+    if (!par.size) return 0;
+    // Les autres factures des mêmes dossiers, sauf les doublons (même n°, même montant) de celles qu'on a déjà.
+    const ids = new Set(liste.map(f => f.id)), autres = ((typeof window !== 'undefined' && (window.FP_DATA || {}).factures) || []).filter(f => estSin(f) && !ids.has(f.id) && par.has(cle(f)));
+    const gardees = new Set(autres.length ? FP.dedupeFactures(liste.concat(autres)) : []), reste = new Map(); autres.forEach(f => { if (gardees.has(f)) { const k = cle(f); (reste.get(k) || reste.set(k, []).get(k)).push(f); } });
     let total = 0;
-    keys.forEach(k => { const fin = FP.sinistreFin(k, factures); if (fin.resteChargePrev != null) total += fin.resteChargePrev; });
-    return total;
-  } catch (e) { return (factures || []).filter(f => f && (f.type || '').toLowerCase() === 'sinistre').reduce((a, f) => a + (Number(f.montantTTC) || 0), 0); }
+    par.forEach((l, k) => { const parts = FP.sinistreParts(k, l.concat(reste.get(k) || [])); if (parts) l.forEach(f => { total += parts.get(f) || 0; }); });
+    return Math.round(total * 100) / 100;
+  } catch (e) { return liste.reduce((a, f) => a + (Number(f.montantTTC) || 0), 0); }
 };
 // ⚠️ « CE QUE PORTE UN DOSSIER » de sinistre — SOURCE UNIQUE (associer, détacher, supprimer, reprendre ; pages Sinistres et Factures).
 //   Un dossier = UN BLOC (assurance et clôture, statut, étapes ignorées, étiquettes) rangé sous UNE clé : la facture, ou le groupe.
@@ -3044,13 +3063,18 @@ FP.resteChargeSinistre = function (factures) {
 //   Les autres restent sous leur facture : « mis de côté », visibles dans la fiche. Un statut décidé à la main vaut un dossier.
 //   `ouvertChoisi` : suivi encore ouvert gardé exprès face à un dossier → aucun dossier de côté ne prend sa place tout seul.
 //   Facture supprimée : son dossier reste sous sa clé. Rien ne le lit tant qu'elle est absente ; restaurée, elle le retrouve.
+//   `dateSinistre` (date de l'accident saisie, lue par FP.sinistreDate) n'est PAS un dossier et ne bouge jamais par échange : chaque facture garde la
+//   sienne, celle de l'incident est sous sa clé. Au détachement, elle part avec la facture dont elle vient (ou avec le dossier, si elle a été saisie ensuite).
 FP.sinistreDossier = (() => {
   const BLOC = ['sinistreAssurance', 'sinistreStatut', 'sinistreEtapeIgnore', 'sinistreDocCat'], REPERES = ['ligneOrigine', 'ligneStatut', 'ouvertChoisi'];
   const estGroupe = k => /^grp_/.test(k), ass = (s, k) => (s.sinistreAssurance || {})[k] || {}, st = (s, k) => String((s.sinistreStatut || {})[k] || '').toLowerCase();
-  const champs = (s, k) => Object.keys(ass(s, k)).some(c => !REPERES.includes(c)) || BLOC.slice(2).some(c => Object.keys((s[c] || {})[k] || {}).length);
+  const HORS = REPERES.concat('dateSinistre'), date = (s, k) => ass(s, k).dateSinistre || '';
+  const dater = (s, k, d) => { const m = s.sinistreAssurance = s.sinistreAssurance || {}; if (d) (m[k] = m[k] || {}).dateSinistre = d; else if (m[k]) { delete m[k].dateSinistre; if (!Object.keys(m[k]).length) delete m[k]; } };
+  const porte = (s, k) => { const o = (s.sinistreAssurance || {})[k]; return !!o && Object.keys(o).join() !== 'dateSinistre'; };   // autre chose qu'une date
+  const champs = (s, k) => Object.keys(ass(s, k)).some(c => !HORS.includes(c)) || BLOC.slice(2).some(c => Object.keys((s[c] || {})[k] || {}).length);
   const vide = (s, k) => !champs(s, k) && !st(s, k);
   const aDossier = (s, k) => champs(s, k) || !['', 'attente'].includes(st(s, k));
-  const nu = (s, k) => !Object.keys(ass(s, k)).some(c => !REPERES.includes(c));   // rien sur l'assurance : au plus un statut
+  const nu = (s, k) => !Object.keys(ass(s, k)).some(c => !HORS.includes(c));   // rien sur l'assurance : au plus un statut
   const ouvert = (s, g) => !aDossier(s, g) && !!ass(s, g).ouvertChoisi;
   const marque = (s, k) => REPERES.some(r => ass(s, k)[r]);
   // Factures RÉELLES de l'incident : un dossier rangé sous une facture supprimée serait invisible.
@@ -3058,10 +3082,14 @@ FP.sinistreDossier = (() => {
   const origine = (s, k) => { const o = ass(s, k).ligneOrigine || (!aDossier(s, k) && ass(s, k).ligneStatut); return lignesDe(s, k).includes(o) ? o : ''; };
   const effacer = (s, k) => BLOC.forEach(c => { if (s[c]) delete s[c][k]; });
   const photos = (s, de, vers) => Object.keys(s.sinistreDocSub || {}).forEach(id => { if (s.sinistreDocSub[id] === 'sin:' + de) s.sinistreDocSub[id] = 'sin:' + vers; });
+  const sansReperes = (s, k) => { const o = (s.sinistreAssurance || {})[k]; if (o) { REPERES.forEach(r => delete o[r]); if (!Object.keys(o).length) delete s.sinistreAssurance[k]; } };
   function echanger(s, a, b) {
-    [a, b].forEach(k => { const o = (s.sinistreAssurance || {})[k]; if (o) { REPERES.forEach(r => delete o[r]); if (!Object.keys(o).length) delete s.sinistreAssurance[k]; } });
+    const dates = [a, b].map(k => date(s, k)); [a, b].forEach(k => { sansReperes(s, k); if (date(s, k)) dater(s, k, ''); });   // la date reste à sa clé
     BLOC.forEach(c => { const m = s[c]; if (!m) return; const va = m[a], vb = m[b]; if (vb === undefined) delete m[a]; else m[a] = vb; if (va === undefined) delete m[b]; else m[b] = va; });
+    [a, b].forEach((k, i) => { if (dates[i]) dater(s, k, dates[i]); });
   }
+  // Un groupe perd sa clé ou sa date : elle revient à ses factures (à celles qui n'en ont pas, si elle vient déjà de l'une d'elles).
+  function rendreDate(s, g) { const d = date(s, g), L = lignesDe(s, g), sue = L.some(l => date(s, l) === d); if (d) L.forEach(l => { if (!sue || !date(s, l)) dater(s, l, d); }); }
   // Le bloc de la clé `l` devient celui du groupe `g`.
   function lever(s, g, l) {
     echanger(s, g, l); if (vide(s, g)) return;
@@ -3070,7 +3098,7 @@ FP.sinistreDossier = (() => {
   // Un groupe sans dossier alors qu'une de ses factures en a un : il compte de nouveau (`choix`, sinon le premier).
   function elire(s, g, choix, neuf = marque(s, g)) {
     if (!estGroupe(g) || aDossier(s, g) || ouvert(s, g)) return;
-    const L = lignesDe(s, g), seul = vide(s, g), c = L.filter(l => aDossier(s, l) && (seul || neuf || (s.sinistreAssurance || {})[l]));
+    const L = lignesDe(s, g), seul = vide(s, g), c = L.filter(l => aDossier(s, l) && (seul || neuf || porte(s, l)));
     const l = c.includes(choix) ? choix : c[0] || (seul && L.find(x => !vide(s, x))); if (l) lever(s, g, l);
   }
   // Le groupe disparaît : son bloc retourne à sa facture d'origine, sinon à une facture sans dossier. '' = aucune place (rien n'a bougé).
@@ -3088,9 +3116,9 @@ FP.sinistreDossier = (() => {
   }
   // Après un départ : un nouveau dossier compte s'il le faut, ou le groupe se dissout s'il n'a plus qu'une facture. → clé à afficher
   function finir(s, g, sortie, choix, neuf, photosVers) {
-    const L = lignesDe(s, g); let cle = g;
+    const L = lignesDe(s, g), d = date(s, g); let cle = g;
     if (L.length > 1) elire(s, g, choix, neuf);
-    else { const l = ranger(s, g, L, sortie); if (l) { photos(s, g, photosVers || l); L.forEach(x => delete s.sinistreGroupes[x]); cle = L[0] || l; } }
+    else { const l = ranger(s, g, L, sortie); if (l) { if (d) dater(s, L[0] || l, d); photos(s, g, photosVers || l); L.forEach(x => delete s.sinistreGroupes[x]); cle = L[0] || l; } }
     FP.settings.save(s); return cle;
   }
   const debut = (g) => { const s = FP.settings.get(); s.sinistreGroupes = s.sinistreGroupes || {}; if (g) elire(s, g); return s; };
@@ -3101,16 +3129,22 @@ FP.sinistreDossier = (() => {
     const [fini, reste] = da ? [a, b] : [b, a]; if (da === db || !nu(s, fini) || !st(s, fini) || st(s, fini) === 'attente') return false;
     const f = FP.sinistreFin(reste, (window.FP_DATA || {}).factures); return f.statutBrut === 'attente' || f.coutFacture > 0;
   }
+  // Deux dates de sinistre saisies, et différentes : il faut demander laquelle est la bonne.
+  const deuxDates = (a, b) => { const s = FP.settings.get(), x = date(s, a), y = date(s, b); return x && y && x !== y ? [x, y] : null; };
   // Rattache la facture `membre` (et son incident) à l'incident `cle`. `garder` = réponse à aDemander : 'autre', ou true pour l'incident ;
   // sans réponse, celui de l'incident, sauf si l'autre est seul à en avoir un. → clé de l'incident ('' : impossible sans perdre un dossier)
-  function associer(cle, membre, garder) {
+  // `garderDate` = 'autre' : la date saisie de l'autre incident ; sinon celle de l'incident, ou la seule saisie.
+  function associer(cle, membre, garder, garderDate) {
     const s = debut(cle), grp = s.sinistreGroupes, autre = grp[membre] || membre; if (autre === cle) return cle;
     elire(s, autre);
     const rang = k => aDossier(s, k) ? 2 : vide(s, k) && !ouvert(s, k) ? 0 : 1, [garde, cote] = garder === 'autre' || (!garder && rang(autre) > rang(cle)) ? [autre, cle] : [cle, autre], deux = rang(cote) === 2, ouvre = rang(garde) < 2 && (ouvert(s, cote) || (garder && deux));
     const Lg = lignesDe(s, garde), Lc = lignesDe(s, cote), cible = estGroupe(garde) ? garde : 'grp_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    const d = (garderDate === 'autre' && date(s, autre)) || date(s, cle) || date(s, autre);
+    [cle, autre].forEach(k => { if (estGroupe(k) && (k === cote || date(s, k) !== d)) rendreDate(s, k); });
     if (estGroupe(cote)) { const o = origine(s, garde), l = ranger(s, cote, Lc, estGroupe(garde) ? Lg.filter(x => x !== o) : []); if (!l) return ''; photos(s, cote, l); }
     if (cible !== garde) lever(s, cible, garde);
     if (ouvre || (deux && !marque(s, cible))) { s.sinistreAssurance = s.sinistreAssurance || {}; (s.sinistreAssurance[cible] = s.sinistreAssurance[cible] || {})[ouvre ? 'ouvertChoisi' : 'ligneOrigine'] = ouvre || cible; }   // dossier propre à l'incident : aucune facture d'origine
+    if (d) dater(s, cible, d);
     Lg.concat(Lc, membre).forEach(id => { grp[id] = cible; }); FP.settings.save(s); return cible;
   }
   // Chaque facture restante a déjà son dossier : seule celle qui part peut encore porter celui qui compte.
@@ -3118,7 +3152,7 @@ FP.sinistreDossier = (() => {
   const autres = (s, g, id) => lignesDe(s, g).filter(l => l !== id);
   const suit = (s, g, id) => (!ouvert(s, g) && origine(s, g) === id) || ((aDossier(s, g) || ouvert(s, g)) && sansPlace(s, id, autres(s, g, id)));
   // Elle part avec le bloc de l'incident. Son propre « En attente » reste à elle : ce bloc ne le remplace que s'il dit autre chose.
-  const emporter = (s, g, id) => { const att = st(s, id) === 'attente'; if (vide(s, g)) return void (s.sinistreAssurance && delete s.sinistreAssurance[g]); echanger(s, g, id); if (att && !st(s, id)) { s.sinistreStatut[id] = 'attente'; delete s.sinistreStatut[g]; } };
+  const emporter = (s, g, id) => { const att = st(s, id) === 'attente'; if (vide(s, g)) return sansReperes(s, g); echanger(s, g, id); if (att && !st(s, id)) { s.sinistreStatut[id] = 'attente'; delete s.sinistreStatut[g]; } };
   // Elle part sans le bloc de l'incident : elle retrouve son « En attente », et n'est plus son origine.
   const quitter = (s, g, id) => { const o = ass(s, g); if (o.ligneStatut === id && vide(s, id)) (s.sinistreStatut = s.sinistreStatut || {})[id] = 'attente'; REPERES.forEach(r => { if (o[r] === id) o[r] = g; }); };
   // Détache une facture. Le dossier repart avec elle s'il en vient (ou s'il n'a plus de place ailleurs), sinon il reste aux autres. → clé de l'incident restant ('' : impossible)
@@ -3127,7 +3161,9 @@ FP.sinistreDossier = (() => {
     const s = debut(g);
     if (!autres(s, g, id).length && aDossier(s, g) && aDossier(s, id)) return '';   // seule facture pour deux dossiers (vieux dossier abîmé) : l'incident les garde
     const neuf = marque(s, g), part = suit(s, g, id);
+    const d = date(s, g), reste = autres(s, g, id), sienne = l => date(s, l) === d, dates = [...new Set(reste.map(l => date(s, l)).filter(Boolean))];
     if (part) emporter(s, g, id); else quitter(s, g, id);
+    if (d && (reste.some(sienne) ? false : sienne(id) || (part && reste.length))) { dater(s, id, d); dater(s, g, dates.length === 1 ? dates[0] : ''); }   // la date part avec elle ; les autres retrouvent la leur
     delete s.sinistreGroupes[id]; FP.settings.save(s);   // d'abord cette facture seule : l'anti-vidage refuse qu'une liste passe de 2 à 0 d'un coup
     return finir(s, g, [id], choix, neuf, part && id);
   }
@@ -3136,7 +3172,7 @@ FP.sinistreDossier = (() => {
   function oublier(id, choix) {
     const g = (FP.settings.get().sinistreGroupes || {})[id], reste = g ? autres(FP.settings.get(), g, id) : []; if (!reste.length) return '';
     const s = debut(g), neuf = marque(s, g);
-    if (sansPlace(s, id, reste)) emporter(s, g, id); else quitter(s, g, id);
+    if (sansPlace(s, id, reste)) { emporter(s, g, id); dater(s, id, date(s, id) || date(s, g)); } else quitter(s, g, id);
     photos(s, id, g); delete s.sinistreGroupes[id]; FP.settings.save(s);
     return finir(s, g, [], choix, neuf);
   }
@@ -3160,7 +3196,7 @@ FP.sinistreDossier = (() => {
     if (o && o !== id && !vide(s, g)) echanger(s, g, o);
     lever(s, g, id); FP.settings.save(s);
   }
-  const aCote = (s, g) => estGroupe(g) ? lignesDe(s, g).filter(l => aDossier(s, l) && ((s.sinistreAssurance || {})[l] || marque(s, g))) : [];
+  const aCote = (s, g) => estGroupe(g) ? lignesDe(s, g).filter(l => aDossier(s, l) && (porte(s, l) || marque(s, g))) : [];
   const aMontrer = (s, g) => aCote(s, g).filter(l => !nu(s, l) || st(s, l) !== st(s, g));   // le même statut seul n'apprend rien
   // Résumé d'un dossier, pour choisir entre deux.
   function resume(k) {
@@ -3177,7 +3213,7 @@ FP.sinistreDossier = (() => {
     }
     return garde;
   }
-  return { BLOC, aDossier, marque, aCote, aMontrer, aDemander, associer, detacher, oublier, perdu, aChoisir, choisir, resume, reprendre };
+  return { BLOC, aDossier, porte, date, dater, deuxDates, marque, aCote, aMontrer, aDemander, associer, detacher, oublier, perdu, aChoisir, choisir, resume, reprendre };
 })();
 // ============================================================================
 // ⚠️ SOURCE UNIQUE — DOSSIERS SINISTRES & RATTACHEMENT CONDUCTEUR (règle métier, consigne explicite) :
@@ -3194,6 +3230,17 @@ FP.sinistreDossier = (() => {
 // ----------------------------------------------------------------------------
 // Clé de DOSSIER d'une facture sinistre : settings.sinistreGroupes[id] || id.
 FP.sinistreGroupKey = function (id) { try { return (FP.settings.get().sinistreGroupes || {})[id] || id; } catch (e) { return id; } };
+// ⚠️ DATE DU SINISTRE — SOURCE UNIQUE (fiche, liste, tri, périodes, conducteur, exports, rapport, alertes, statistiques, assistant) :
+//   la date saisie dans le dossier, sinon celle du document le plus ANCIEN, « à confirmer ». → { date, aConfirmer }
+//   Les COÛTS par mois ou par année, eux, suivent la date de chaque facture : ils ne passent jamais par ici.
+FP.sinistreDate = function (key, lignes) {
+  let s = {}; try { s = FP.settings.get(); } catch (e) {}
+  const saisie = String(((s.sinistreAssurance || {})[key] || {}).dateSinistre || '').slice(0, 10); if (saisie) return { date: saisie, aConfirmer: false };
+  if (!lignes) lignes = ((typeof window !== 'undefined' && (window.FP_DATA || {}).factures) || []).filter(f => f && String(f.type || '').toLowerCase() === 'sinistre' && ((s.sinistreGroupes || {})[f.id] || f.id) === key);
+  return { date: lignes.map(f => String((f && f.date) || '').slice(0, 10)).filter(Boolean).sort()[0] || '', aConfirmer: true };
+};
+// Date du sinistre auquel appartient cette facture.
+FP.sinistreDateDe = (f) => FP.sinistreDate(FP.sinistreGroupKey(f.id)).date || f.date || '';
 // Stade d'un document sinistre : choix manuel (sinistreStage) sinon détection auto (mot devis/proforma/estimation).
 FP.sinistreStageOf = function (f) {
   try { const st = (FP.settings.get().sinistreStage || {})[f && f.id]; if (st) return st; } catch (e) {}
@@ -3201,14 +3248,15 @@ FP.sinistreStageOf = function (f) {
   return /\b(devis|proforma|estimation)\b/.test(txt) ? 'devis' : 'facture';
 };
 // TOUS les dossiers (incidents) d'une liste de factures. 1 dossier = 1 accident. Chaque dossier :
-// { key, lines[trié date desc], rep(représentant non-devis), immat, date, nbFactures, cost(facturé/devis),
+// { key, lines[trié date desc], rep(représentant non-devis), immat, date + dateAConfirmer (FP.sinistreDate), nbFactures, cost(facturé/devis),
 //   resteCharge(reste à charge prévisionnel via FP.sinistreFin) }. Logique IDENTIQUE à buildGroups
 // (sinistres.html) pour que liste / compteur / coûts concordent partout.
 FP.sinistresDossiers = function (factures) {
-  const by = new Map();
+  const by = new Map(), toutes = new Map();   // toutes : y compris les documents sans plaque, qui datent aussi le sinistre
   (factures || []).forEach(f => {
-    if (!f || String(f.type || '').toLowerCase() !== 'sinistre' || !f.vehiculeImmat) return;
-    const k = FP.sinistreGroupKey(f.id); if (!by.has(k)) by.set(k, []); by.get(k).push(f);
+    if (!f || String(f.type || '').toLowerCase() !== 'sinistre') return;
+    const k = FP.sinistreGroupKey(f.id); (toutes.get(k) || toutes.set(k, []).get(k)).push(f); if (!f.vehiculeImmat) return;
+    if (!by.has(k)) by.set(k, []); by.get(k).push(f);
   });
   const out = [];
   by.forEach((lines, key) => {
@@ -3219,9 +3267,9 @@ FP.sinistresDossiers = function (factures) {
     const devisPaid = lines.filter(l => FP.sinistreStageOf(l) === 'devis' && Number(l.montantTTC) > 0);
     const cost = facturePaid.length ? facturePaid.reduce((t, l) => t + (l.montantTTC || 0), 0)
       : (devisPaid.length ? Math.max(0, ...devisPaid.map(l => l.montantTTC || 0)) : 0);
-    const rep = src[0] || lines[0];
+    const rep = src[0] || lines[0], dt = FP.sinistreDate(key, toutes.get(key));
     let resteCharge = 0; try { const fin = FP.sinistreFin ? FP.sinistreFin(key, lines) : null; resteCharge = (fin && fin.resteChargePrev != null) ? fin.resteChargePrev : 0; } catch (e) {}
-    out.push({ key, lines, rep, immat: rep && rep.vehiculeImmat, date: rep && rep.date, nbFactures: lines.length, cost, resteCharge });
+    out.push({ key, lines, rep, immat: rep && rep.vehiculeImmat, date: dt.date, dateAConfirmer: dt.aConfirmer, nbFactures: lines.length, cost, resteCharge });
   });
   return out.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 };
@@ -3235,7 +3283,8 @@ FP.sinistreConducteur = function (dossier) {
     const doss = (FP.settings.get().sinistreAssurance || {})[gk] || {};
     const frozen = String(doss.conducteur || '').trim();
     if (frozen) { res.key = FP.condGroupKey ? FP.condGroupKey(frozen) : null; res.nom = frozen; res.statut = 'confirme'; return res; }
-    const hist = FP.conducteurHistoriqueVeh ? FP.conducteurHistoriqueVeh(rep.vehiculeImmat, rep.date) : null;
+    const le = (dossier.lines && dossier.date) || FP.sinistreDate(gk, dossier.lines).date || rep.date;   // à la date du SINISTRE, jamais d'une facture reçue après
+    const hist = FP.conducteurHistoriqueVeh ? FP.conducteurHistoriqueVeh(rep.vehiculeImmat, le) : null;
     if (hist && hist.statut === 'certain' && hist.key) { res.key = hist.key; res.nom = hist.nom || ''; res.statut = 'date'; return res; }
     return res; // à vérifier — JAMAIS l'affectation actuelle
   } catch (e) { return res; }
@@ -13077,9 +13126,11 @@ FP.assistant.compute = function (p) {
       const per = A._per(p, null);
       const sinAll = (D.factures || []).filter(f => String(f.type || '').toLowerCase() === 'sinistre');
       const sin = sinAll.filter(f => inPer(f, per));
+      // Nombre = sinistres SURVENUS pendant la période (FP.sinistreDate) ; coût = factures de la période, comme le Budget.
+      const nb = FP.sinistreDate ? new Set(sinAll.map(f => FP.sinistreGroupKey(f.id)).filter(k => A._dansPeriode(FP.sinistreDate(k).date, per))).size : sin.length;
       const cout = FP.resteChargeSinistre ? Number(FP.resteChargeSinistre(sin)) || 0 : sin.reduce((s, f) => s + (FP.coutSinistre ? Number(FP.coutSinistre(f)) || 0 : 0), 0);
-      return { t: 'Sinistres' + (per ? ' — ' + per.label : ''), v: sin.length + ' sinistre' + (sin.length > 1 ? 's' : '') + ' · reste à charge ' + A._euro(cout),
-        sub: 'Reste à charge net (après remboursement assureur), même calcul que Sinistres / Budget.', link: { href: 'sinistres.html', label: 'Ouvrir Sinistres' } };
+      return { t: 'Sinistres' + (per ? ' — ' + per.label : ''), v: nb + ' sinistre' + (nb > 1 ? 's' : '') + ' · reste à charge ' + A._euro(cout),
+        sub: 'Reste à charge net (après remboursement assureur), même calcul que Sinistres / Budget.' + (per ? ' Nombre : date du sinistre. Coût : date des factures.' : ''), link: { href: 'sinistres.html', label: 'Ouvrir Sinistres' } };
     }
     case 'assurance_prime': {
       const total = FP.assuranceAnnuelle ? Number(FP.assuranceAnnuelle(D.vehicules)) || 0 : 0;
@@ -13270,18 +13321,19 @@ FP.assistant._toolSinistres = function (input) {
   const A = FP.assistant; const D = A._data();
   let sins = (D.factures || []).filter(f => f && String(f.type || '').toLowerCase() === 'sinistre');
   const per = A._perTxt(input.periode);
-  if (per) sins = sins.filter(f => A._dansPeriode(f.date, per));
+  const cle = f => (FP.sinistreGroupKey && f.id ? FP.sinistreGroupKey(f.id) : f), le = f => (FP.sinistreDateDe && f.id ? FP.sinistreDateDe(f) : f.date);
   const filtres = { periode: per ? per.label : 'tout l’historique' };
   if (input.conducteur) {
     const r = A._resoudreCond(input.conducteur);
     if (!r.prenom) return { count: 0, message: 'Conducteur « ' + input.conducteur + ' » introuvable.', lien: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
     if (r.noms.length > 1) return { ambigu: true, message: 'Plusieurs conducteurs correspondent à « ' + input.conducteur + ' » : ' + r.noms.join(', ') + '. Lequel ?', candidats: r.noms };
     sins = sins.filter(f => {
-      let cond = f.conducteur || f.prenom || '';
+      const conf = FP.sinistreConducteur && f.id ? FP.sinistreConducteur(f) : null;
+      let cond = (conf && conf.statut === 'confirme' && conf.nom) || f.conducteur || f.prenom || '';
       const imm = f.vehiculeImmat || f.immat || f.plaque;
       // Attribution HISTORIQUE (conducteur de l'époque) plutôt que le chauffeur ACTUEL (audit V2027 — P1).
       if (!cond && imm) {
-        let h = null; try { h = (FP.conducteurHistoriqueVeh && f.date) ? FP.conducteurHistoriqueVeh(imm, f.date) : null; } catch (e) {}
+        let h = null; try { h = (FP.conducteurHistoriqueVeh && le(f)) ? FP.conducteurHistoriqueVeh(imm, le(f)) : null; } catch (e) {}
         if (h && h.statut === 'certain' && h.nom) cond = h.nom;
         else if (FP.vehByImmat && !(h && (h.aConfirmer || h.rendu))) { const v = FP.vehByImmat(imm); cond = (v && v.chauffeur) || ''; }
       }
@@ -13292,8 +13344,10 @@ FP.assistant._toolSinistres = function (input) {
   // Reste à charge = SOURCE UNIQUE FP.resteChargeSinistre (déduit PEC + remboursements PARTIELS par
   // incident) — même valeur que la page Sinistres / Statistiques / TCO. Avant : Σ coutSinistre par facture
   // (ignorait les remboursements partiels) → chiffre divergent de ce que l'app affiche ailleurs.
+  // Nombre = sinistres survenus pendant la période (date du sinistre) ; reste à charge = leurs factures de la période, comme le Budget.
+  const nb = new Set(sins.filter(f => A._dansPeriode(le(f), per)).map(cle)).size; if (per) sins = sins.filter(f => A._dansPeriode(f.date, per));
   const reste = FP.resteChargeSinistre ? FP.resteChargeSinistre(sins) : sins.reduce((s, f) => s + (Number(FP.coutSinistre ? FP.coutSinistre(f) : 0) || 0), 0);
-  return { count: sins.length, reste_a_charge_eur: Math.round(reste), filtres: filtres, lien: { href: 'sinistres.html', label: 'Ouvrir Sinistres' } };
+  return { count: nb, reste_a_charge_eur: Math.round(reste), filtres: filtres, lien: { href: 'sinistres.html', label: 'Ouvrir Sinistres' } };
 };
 // Dépenses regroupées : par fournisseur / conducteur / véhicule (classement, top N), sur une période.
 FP.assistant._toolDepenses = function (input) {
@@ -18439,7 +18493,7 @@ FP.santeVehicule = (v) => {
 
 // ⚠️ SOURCE UNIQUE — Score de SUIVI d'un CONDUCTEUR (0-100), pendant de santeVehicule. Ce n'est PAS
 // une sanction : c'est un indicateur pour prioriser le suivi (amendes, points perdus, montants dus,
-// sinistres sur ses véhicules, permis). `d` = agrégat conducteur { amendes[], vehicules[],
+// SES sinistres, permis). `d` = agrégat conducteur { key, amendes[], vehicules[],
 // permisExpiration? } ; `data` sert aux sinistres (factures type 'sinistre', coût réel via coutSinistre).
 //   { score, niveau: 'bon'|'surveiller'|'prioritaire', raisons[] } | null
 FP.santeConducteur = (d, data) => {
@@ -18455,25 +18509,9 @@ FP.santeConducteur = (d, data) => {
   if (points > 0) { score -= Math.min(30, points * 3); raisons.push(`${points} point${points > 1 ? 's' : ''} retiré${points > 1 ? 's' : ''}`); }
   const dus = amendes.filter(a => FP.estAPayer && FP.estAPayer(a)).reduce((s, a) => s + (FP.montantDu ? FP.montantDu(a) : (Number(a.montantTTC) || 0)), 0);
   if (dus > 0) { score -= Math.min(15, 5 + Math.floor(dus / 100)); raisons.push(`${FP.euro ? FP.euro(dus) : dus + ' €'} à payer`); }
-  // Sinistres sur ses véhicules : incidents groupés par fenêtre de 30 j (comme la fiche conducteur).
-  const immats = (Array.isArray(d.vehicules) ? d.vehicules : []).map(v => v && v.immat).filter(Boolean);
-  if (immats.length) {
-    const ni = (x) => FP.normImmat ? FP.normImmat(x) : String(x || '').toUpperCase();
-    const set = new Set(immats.map(ni));
-    // Index plaque→factures mémorisé (évite de rebalayer TOUTE la table factures à chaque conducteur).
-    const estSin = f => (f.type || '').toLowerCase() === 'sinistre' && (FP.coutSinistre ? FP.coutSinistre(f) > 0 : (Number(f.montantTTC) || 0) > 0);
-    let sins;
-    if (FP.facturesParImmat) { const idx = FP.facturesParImmat(data && data.factures); sins = []; set.forEach(k => { (idx.get(k) || []).forEach(f => { if (f && estSin(f)) sins.push(f); }); }); }
-    else sins = (data.factures || []).filter(f => estSin(f) && f.vehiculeImmat && set.has(ni(f.vehiculeImmat)));
-    const groups = {}; sins.forEach(f => { (groups[f.vehiculeImmat] = groups[f.vehiculeImmat] || []).push(f); });
-    let nInc = 0;
-    Object.values(groups).forEach(fs => {
-      fs.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-      let lastT = null;
-      fs.forEach(f => { const t = f.date ? new Date(f.date).getTime() : 0; if (lastT == null || (t - lastT) > 30 * 86400000) nInc++; lastT = t; });
-    });
-    if (nInc) { score -= Math.min(30, nInc * 10); raisons.push(`${nInc} sinistre${nInc > 1 ? 's' : ''}`); }
-  }
+  // SES sinistres à coût réel (comme « Accidents » de sa fiche) : conducteur confirmé, sinon affectation à la date du sinistre.
+  const nInc = FP.sinistresDeConducteur(d.key, data.factures).filter(x => x.lines.some(f => FP.coutSinistre(f) > 0)).length;
+  if (nInc) { score -= Math.min(30, nInc * 10); raisons.push(`${nInc} sinistre${nInc > 1 ? 's' : ''}`); }
   // Permis
   const exp = d.permisExpiration;
   if (exp && FP.joursRestants) {
@@ -18492,16 +18530,13 @@ FP.santeConducteurLabel = (niveau) => niveau === 'prioritaire' ? 'Prioritaire' :
 FP.santeConducteurColor = (niveau) => niveau === 'prioritaire' ? '#dc2626' : (niveau === 'surveiller' ? '#d97706' : '#16a34a');
 
 // ⚠️ SOURCE UNIQUE — CHRONOLOGIE consolidée d'un CONDUCTEUR : véhicules pris/rendus (affectations),
-// amendes, sinistres sur ses véhicules — daté et trié du plus récent au plus ancien. (La chronologie
-// VÉHICULE existe déjà côté page, vehTimelineHTML.) `d` = agrégat conducteur { name, amendes[],
-// vehicules[] } ; `data` = { vehicules, factures }. Réutilise les helpers canoniques.
+// amendes, SES sinistres — daté et trié du plus récent au plus ancien. (La chronologie
+// VÉHICULE existe déjà côté page, vehTimelineHTML.) `d` = agrégat conducteur { key, name, amendes[] } ; `data` = { vehicules, factures }. Réutilise les helpers canoniques.
 FP.timelineConducteur = (d, data) => {
   if (!d) return [];
   data = data || {};
   const ev = [];
-  const ni = (x) => FP.normImmat ? FP.normImmat(x) : String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const byId = {}; (data.vehicules || []).forEach(v => { if (v && v.id != null) byId[v.id] = v.immat || ''; });
-  const immats = new Set((Array.isArray(d.vehicules) ? d.vehicules : []).map(v => v && v.immat).filter(Boolean).map(ni));
   // Affectations du conducteur (véhicules pris / rendus)
   try {
     const nom = d.name || d.prenom || d.key;
@@ -18516,11 +18551,10 @@ FP.timelineConducteur = (d, data) => {
   (Array.isArray(d.amendes) ? d.amendes : []).forEach(a => {
     ev.push({ date: a.date, cat: 'amende', icon: 'ticket', color: '#e11d48', titre: 'Amende' + (a.motif ? ' — ' + a.motif : ''), detail: (a.vehiculeImmat || a.plaque || ''), montant: FP.montantDu ? FP.montantDu(a) : (Number(a.montantTTC) || 0) });
   });
-  // Sinistres à coût réel sur ses véhicules
-  (data.factures || []).forEach(f => {
-    if (!f || (f.type || '').toLowerCase() !== 'sinistre' || !f.vehiculeImmat || !immats.has(ni(f.vehiculeImmat))) return;
-    if (FP.coutSinistre && !(FP.coutSinistre(f) > 0)) return;
-    ev.push({ date: f.date, cat: 'sinistre', icon: 'alert-octagon', color: '#dc2626', titre: 'Sinistre', detail: f.vehiculeImmat || '', montant: FP.coutSinistre ? FP.coutSinistre(f) : (Number(f.montantTTC) || 0) });
+  // SES sinistres à coût réel, un évènement par sinistre, à la date du sinistre
+  FP.sinistresDeConducteur(d.key, data.factures).forEach(x => {
+    const montant = x.lines.reduce((m, f) => m + FP.coutSinistre(f), 0); if (!(montant > 0)) return;
+    ev.push({ date: x.date, cat: 'sinistre', icon: 'alert-octagon', color: '#dc2626', titre: 'Sinistre' + (x.dateAConfirmer ? ' (date à confirmer)' : ''), detail: x.immat || '', montant });
   });
   return ev.filter(e => e.date).sort((a, b) => String(b.date).localeCompare(String(a.date)));
 };
@@ -19645,9 +19679,8 @@ FP.buildAlertes = (data) => {
     (data.factures || []).forEach(f => {
       if (f.type !== 'sinistre') return;
       const k = gkOf(f.id);
-      const g = incidents[k] || (incidents[k] = { key: k, rep: f, date: f.date || '', ids: [] });
+      const g = incidents[k] || (incidents[k] = { key: k, rep: f, date: FP.sinistreDate(k).date, ids: [] });
       g.ids.push(f.id);                                                         // toutes les lignes de l'incident
-      if ((f.date || '') && (!g.date || f.date < g.date)) g.date = f.date;      // date de déclaration = plus ancienne
       if ((!g.rep.vehiculeImmat && f.vehiculeImmat) || (!g.rep.description && f.description)) g.rep = f;
     });
     const today0 = new Date(); today0.setHours(0, 0, 0, 0);
@@ -19670,7 +19703,7 @@ FP.buildAlertes = (data) => {
     if (sansReponse.length) {
       sansReponse.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       out.push({ niveau: 'warn', categorie: 'Sinistres', message: `${sansReponse.length} sinistre(s) sans réponse de l'assureur`, detail: `Relance l'assureur : responsabilité pas encore reçue (> ${SIN_RELANCE_J} j).`, sort: 490,
-        vehicules: sansReponse.map(g => ({ label: `${g.rep.vehiculeImmat || '—'} · déclaré ${g.date ? FP.date(g.date) : '?'}${g.rep.description ? ' — ' + String(g.rep.description).slice(0, 40) : ''}`, target: 'sinistres.html' })) });
+        vehicules: sansReponse.map(g => ({ label: `${g.rep.vehiculeImmat || '—'} · sinistre du ${g.date ? FP.date(g.date) : '?'}${g.rep.description ? ' — ' + String(g.rep.description).slice(0, 40) : ''}`, target: 'sinistres.html' })) });
     }
   } catch (e) { console.warn('[alerte sinistre relance]', e); }
 
