@@ -18,7 +18,7 @@
 import { cleSeule } from "../_shared/triage.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { dossierSociete, expediteurPlateforme, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
-import { aConfirmer, depotCertain, edlCertain, edlPour, trierAffectations } from "../_shared/edl-periode.mjs";
+import { aConfirmer, affectationEnCours, clesDe, depotCertain, edlCertain, edlPour, trierAffectations } from "../_shared/edl-periode.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -299,7 +299,7 @@ async function chauffeurActuel(db: ReturnType<typeof createClient>, vehiculeId: 
   return "";
 }
 
-type Affectation = { conducteur: string; debut: string; fin: string; aConfirmer?: boolean; autres?: Record<string, unknown>[] };   // autres = les autres affectations du véhicule
+type Affectation = { conducteur: string; debut: string; fin: string; aConfirmer?: boolean; autres?: Record<string, unknown>[]; extra?: unknown };   // autres = les autres affectations du véhicule
 // AFFECTATION EN COURS d'un véhicule (table source vehicle_assignments) → { conducteur, debut }.
 // Sert à RATTACHER un état des lieux à la bonne affectation (isolation : un nouveau conducteur ne doit
 // PAS voir les EDL de l'ancien). Repli sur l'ancienne copie app_settings.affectations (transition).
@@ -307,24 +307,24 @@ type Affectation = { conducteur: string; debut: string; fin: string; aConfirmer?
 async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<Affectation | null> {
   if (!vehiculeId) return null;
   const soc = societe;
-  const pickFrom = (rows: Record<string, unknown>[]): Affectation | null => {
-    const { pick, autres } = trierAffectations(rows);
+  const pickFrom = async (rows: Record<string, unknown>[]): Promise<Affectation | null> => {
+    const { pick, autres } = await affectationEnCours(db, rows, vehiculeId, soc);
     if (!pick) return null;
     // « Date de départ à confirmer » (extra.debutAConfirmer dans la table) : début vide ne veut PAS dire « depuis toujours ».
-    return { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), aConfirmer: aConfirmer(pick), autres };
+    return { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), aConfirmer: aConfirmer(pick), autres, extra: pick.extra || pick };
   };
   try {
     const { data: rows } = await db.from("vehicle_assignments")
       .select("conducteur,debut,fin,ordre,extra")
       .eq("societe", soc).eq("veh_id", vehiculeId).is("deleted_at", null);
-    if (Array.isArray(rows) && rows.length) { const p = pickFrom(rows as Record<string, unknown>[]); if (p) return p; }
+    if (Array.isArray(rows) && rows.length) { const p = await pickFrom(rows as Record<string, unknown>[]); if (p) return p; }
   } catch { /* repli */ }
   try {
     const { data } = await db.from("app_settings").select("data").eq("id", soc).maybeSingle();
     const s = (data && data.data && typeof data.data === "object") ? data.data as Record<string, unknown> : {};
     const affAll = (s.affectations && typeof s.affectations === "object") ? s.affectations as Record<string, unknown> : {};
     const aff = affAll[vehiculeId];
-    if (Array.isArray(aff) && aff.length) return pickFrom(aff as Record<string, unknown>[]);
+    if (Array.isArray(aff) && aff.length) return await pickFrom(aff as Record<string, unknown>[]);
   } catch { /* ignore */ }
   return null;
 }
@@ -428,17 +428,18 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
   if (!per) return [];   // pas d'affectation connue → on ne montre rien (fail-closed)
   const deb = String((aff && aff.debut) || "").slice(0, 10);
   const fin = String((aff && aff.fin) || "").slice(0, 10);
-  const autres = (aff as Affectation).autres || [], homonymes = autres.filter((a) => _norm(String(a.conducteur || "")) === per.conducteurKey);
+  const autres = (aff as Affectation).autres || [], sesCles = clesDe(aff);   // sa clé, et celles de ses anciens noms (fiche corrigée)
   const { data } = await db.from("documents").select("label,url,meta,created_at").eq("vehicule_id", vehiculeId).eq("societe", societe).eq("type", "etat-des-lieux");
   return (data || []).filter((d: Record<string, unknown>) => {
     if (!d || !d.url) return false;
     // (1) Dépôt conducteur estampillé (meta.periode) → appartient si la clé correspond à l'affectation en cours.
     const m = (d.meta && typeof d.meta === "object") ? (d.meta as Record<string, unknown>) : null;
-    const p = (m && m.periode && typeof m.periode === "object") ? (m.periode as Record<string, unknown>) : null;
+    const estampille = (m && m.periode && typeof m.periode === "object") ? (m.periode as Record<string, unknown>) : null, cle = String((estampille && estampille.conducteurKey) || "");
+    const p = estampille && sesCles.includes(cle) ? { ...estampille, conducteurKey: per.conducteurKey } : estampille;   // déposé sous l'ancien nom de SA fiche : c'est lui
     if (p) {
       if (String(p.conducteurKey || "") !== per.conducteurKey) return false;
       // Un autre conducteur de même clé (même prénom) a eu ce véhicule : montré seulement si c'est certain.
-      if (!depotCertain(p.debut, d.created_at, aff, homonymes)) return false;
+      if (!depotCertain(p.debut, d.created_at, aff, autres.filter((a) => clesDe(a).includes(cle)))) return false;
       if (String(p.debut || "") === per.debut) return true;
       // Déposé par CE conducteur quand sa date de départ n'était pas encore connue : il le garde une fois la date renseignée.
       return !p.debut && _edlDansPeriode(_edlDate(String(d.label || ""), d.created_at ? String(d.created_at) : null), deb, fin);
@@ -454,7 +455,7 @@ async function vehEdl(db: ReturnType<typeof createClient>, vehiculeId: string | 
     const sens = _edlSens(String(d.label || ""));
     const date = _edlDate(String(d.label || ""), d.created_at ? String(d.created_at) : null);
     // Un autre a eu ce véhicule : seulement ce qui est sûrement à lui.
-    if (!edlCertain(date, sens, { conducteur: aff ? aff.conducteur : "", debut: deb, fin }, autres)) return false;
+    if (!edlCertain(date, sens, { ...aff, debut: deb, fin }, autres)) return false;
     return _edlAppartientSens(date, sens, deb, fin);
   }).map((d: Record<string, unknown>) => {
     const sens = _edlSens(String(d.label || "")) === "restitution" ? "restitution" : "prise";

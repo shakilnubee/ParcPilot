@@ -2457,7 +2457,7 @@
     ov.style.cssText = 'position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.5)';
     ov.innerHTML = `<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0b1220);border-radius:16px;max-width:460px;width:100%;box-shadow:0 24px 60px -20px rgba(0,0,0,.5);padding:18px">
       <div style="font-weight:800;font-size:1.05rem;margin-bottom:4px">✅ Restitution définitive — ${esc(v.immat || '')}</div>
-      <p style="font-size:.84rem;color:var(--fp-muted,#64748b);margin:0 0 12px">Conducteur sortant : <b>${esc(cur.conducteur || '—')}</b>. La période passe en <b>« terminée »</b> et le véhicule devient <b>sans conducteur affecté</b> (plus aucune amende / conso ne lui sera rattachée). Réaffecte-le ensuite si besoin.</p>
+      <p style="font-size:.84rem;color:var(--fp-muted,#64748b);margin:0 0 12px">Conducteur sortant : <b>${esc(cur.conducteur || '—')}</b>. La période passe en <b>« terminée »</b> (plus aucune amende / conso ne lui sera rattachée). Si c'est le conducteur actuel, le véhicule devient <b>sans conducteur affecté</b> : réaffecte-le ensuite si besoin.</p>
       <label style="display:block;margin-bottom:10px"><span style="font-size:12px;color:var(--fp-muted,#64748b);font-weight:600">Date de restitution *</span><input id="clot-date" type="date" value="${esc(defDate)}" style="width:100%;margin-top:3px;border:1px solid var(--fp-border,#e2e8f0);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:var(--fp-surface,#fff);color:inherit"></label>
       <label style="display:block;margin-bottom:10px"><span style="font-size:12px;color:var(--fp-muted,#64748b);font-weight:600">Km à la restitution <span style="color:#94a3b8">(laisse vide si inconnu — jamais inventé)</span></span><input id="clot-km" type="text" inputmode="numeric" value="${esc(defKm)}" placeholder="km compteur" style="width:100%;margin-top:3px;border:1px solid var(--fp-border,#e2e8f0);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;background:var(--fp-surface,#fff);color:inherit"></label>
       <label style="display:flex;align-items:center;gap:8px;margin:2px 0 14px;cursor:pointer"><input id="clot-pdf" type="checkbox" checked style="width:16px;height:16px;flex:none"><span style="font-size:13px">📄 Générer / signer le PDF d'état des lieux de restitution <span style="color:#94a3b8">(si pas déjà fait)</span></span></label>
@@ -2475,15 +2475,20 @@
       const km = kmRaw === '' ? null : parseInt(kmRaw, 10);
       const genPdf = !!ov.querySelector('#clot-pdf').checked;
       const ancien = cur.conducteur || '';
-      const r = (FP.affectations && FP.affectations.cloturerRestitution) ? FP.affectations.cloturerRestitution(v, { date: date, km: km }) : { done: false };
+      const r = (FP.affectations && FP.affectations.cloturerRestitution) ? FP.affectations.cloturerRestitution(v, { date: date, km: km, periode: cur }) : { done: false };
       if (!r.done) { if (FP.toast) FP.toast('Aucune période en cours à clôturer.'); close(); return; }
-      if (FP.toast) FP.toast(r.anomalieKm ? '✓ Affectation clôturée — ⚠️ km incohérent, à compléter' : '✓ Affectation clôturée — véhicule sans conducteur');
+      if (FP.toast) FP.toast(r.anomalieKm ? '✓ Affectation clôturée — ⚠️ km incohérent, à compléter' : r.resteA ? '✓ Période clôturée — ' + r.resteA + ' garde le véhicule' : '✓ Affectation clôturée — véhicule sans conducteur');
       close();
-      try { refreshAffect(v.id, null); } catch (e) {}
+      rafraichirFiche(v.id);
       // PDF d'état des lieux de restitution via le flux EXISTANT (photos + signature → edge edl-sign). Pas de 2e générateur.
       if (genPdf && FP.edl && FP.edl.open) { try { FP.edl.open(v, { sens: 'restitution', conducteur: ancien, date: date }); } catch (e) {} }
     });
     setTimeout(() => { const f = ov.querySelector('#clot-km'); if (f) f.focus(); }, 30);
+  }
+  // Conducteur ou période changés → toute la fiche (en-tête compris) et le tableau, pas seulement l'historique.
+  function rafraichirFiche(vehId) {
+    try { renderTable(); renderKPIs(); } catch (e) {}
+    try { if (drawerVehId === vehId && $('drawer').classList.contains('open')) openDrawer(vehId); else refreshAffect(vehId, null); } catch (e) {}
   }
   function refreshAffect(vehId, editIdx) {
     const body = document.getElementById('veh-affect-body');
@@ -2520,7 +2525,7 @@
       if (rgB) {
         const vId = rgB.getAttribute('data-cc-regul');
         const veh = (data.vehicules || []).find(x => x.id === vId);
-        if (veh && FP.regulAffectationsModal) FP.regulAffectationsModal(veh, () => { try { refreshAffect(vId, null); } catch (e) {} try { renderTable(); } catch (e) {} });
+        if (veh && FP.regulAffectationsModal) FP.regulAffectationsModal(veh, () => rafraichirFiche(vId));
         else if (FP.toast) FP.toast('Assistant indisponible (connexion requise).');
         return;
       }
@@ -2643,8 +2648,10 @@
       const clot = e.target.closest('[data-affect-cloturer]');
       if (clot && vehId) {
         const vv = (data.vehicules || []).find(x => String(x.id) === String(vehId)); if (!vv) return;
-        const cur = (window.FP && FP.affectations && FP.affectations.courante) ? FP.affectations.courante(vehId) : null;
-        if (!cur) { if (FP.toast) FP.toast('Aucune affectation en cours à clôturer.'); return; }
+        // La période de CETTE carte (il peut en rester plusieurs ouvertes), jamais une autre.
+        const i = rang(+clot.dataset.affectCloturer); if (i < 0) { refreshAffect(vehId, null); return; }
+        const cur = FP.affectations.forVeh(vehId)[i];
+        if (!cur || cur.fin) { if (FP.toast) FP.toast('Aucune affectation en cours à clôturer.'); return; }
         const defDate = clot.dataset.rdate || new Date().toISOString().slice(0, 10);
         const defKm = (FP.kmActuel ? FP.kmActuel(vv) : (vv.km || '')) || '';
         openCloturerModal(vv, cur, defDate, defKm);
@@ -2703,7 +2710,7 @@
             const ouvertes = (FP.affectations.forVeh(vehId) || []).filter(x => !x.fin);
             const estMaintenantFermee = !!fin;
             if (_etaitOuverte && estMaintenantFermee && ouvertes.length === 0
-                && _condLigne && _condLigne.toLowerCase() === actuel.toLowerCase()) {
+                && _condLigne && FP.affectations._meme(_condLigne, actuel)) {
               // La période du conducteur actuel vient d'être clôturée → libérer le véhicule.
               veh.chauffeur = '—';
               await persistVehFields(veh, ['chauffeur']);

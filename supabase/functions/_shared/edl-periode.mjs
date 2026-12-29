@@ -5,16 +5,49 @@ const jour = (x) => String(x || "").slice(0, 10);
 
 // Rang d'une affectation : la plus récente d'abord ; « départ à confirmer » et en cours = donnée en dernier (même règle que FP.affectations.courante).
 export const aConfirmer = (a) => !a.debut && !!(a.debutAConfirmer || (a.extra && typeof a.extra === "object" && a.extra.debutAConfirmer));
-export function trierAffectations(rows) {
+// Plusieurs restées ouvertes : d'abord celle au nom du conducteur du véhicule (`chauffeur`) ; « à confirmer » alors que la même personne a une période
+// datée, et personne d'autre depuis : la datée.
+export function trierAffectations(rows, chauffeur) {
   const L = (rows || []).filter((a) => a && a.conducteur), ouvertes = L.filter((a) => !a.fin), rang = (a) => String(a.debut || (aConfirmer(a) && !a.fin ? "9999" : ""));
-  const pick = (ouvertes.length ? ouvertes : L).slice().sort((a, b) => rang(b).localeCompare(rang(a)) || (Number(b.ordre || 0) - Number(a.ordre || 0)))[0] || null;
+  const premiere = (l) => l.slice().sort((a, b) => rang(b).localeCompare(rang(a)) || (Number(b.ordre || 0) - Number(a.ordre || 0)))[0] || null;
+  const N = mots(chauffeur), egal = (a) => { const M = mots(a.conducteur); return M.length === N.length && dans(N, M); };
+  const lui = N.length && ouvertes.length > 1 ? [egal, (a) => dans(N, mots(a.conducteur)), (a) => { const M = mots(a.conducteur); return M.length && dans(M, N); }].map((f) => ouvertes.filter(f)).find((l) => l.length) : null;
+  let pick = premiere(lui || (ouvertes.length ? ouvertes : L));
+  if (pick && !pick.fin && !pick.debut && aConfirmer(pick)) {
+    const p = pick, tiers = L.filter((q) => !memePersonne(q, p)), datees = ouvertes.filter((a) => a.debut && memePersonne(a, p) && !tiers.some((q) => jour(q.debut) > jour(a.debut) || jour(q.fin) > jour(a.debut)));
+    pick = premiere(datees) || pick;
+  }
   return { pick, autres: L.filter((a) => a !== pick) };
+}
+// Affectation en cours d'un véhicule d'après ses lignes ; le conducteur du véhicule n'est lu que s'il en reste plusieurs ouvertes.
+export async function affectationEnCours(db, rows, vehiculeId, societe) {
+  let chauffeur = "";
+  if ((rows || []).filter((a) => a && a.conducteur && !a.fin).length > 1) {
+    try { const { data } = await db.from("vehicules").select("chauffeur").eq("id", vehiculeId).eq("societe", societe).maybeSingle(); chauffeur = String((data && data.chauffeur) || ""); } catch { /* sans lui : la plus récente */ }
+  }
+  return trierAffectations(rows, chauffeur);
 }
 
 const mots = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
 const dans = (a, b) => a.every((x) => b.includes(x));
-// Les affectations des AUTRES : la même personne revenue n'en est pas une. Prénom et nom identiques exigés : deux « Alex » peuvent être deux personnes.
-const desAutres = (cur, autres) => { const C = mots(cur && cur.conducteur); return (autres || []).filter((a) => { const M = mots(a.conducteur); return C.length < 2 || M.length !== C.length || !dans(C, M); }); };
+// Champ rangé dans `extra` (table) ou directement sur la période (ancienne copie des réglages).
+const champ = (a, k) => (a ? (a[k] ?? (a.extra && typeof a.extra === "object" ? a.extra[k] : undefined)) : undefined);
+// Noms qu'il portait avant une correction de sa fiche : gardés sur la période par FP.affectations.rename, et par la clé de sa fiche (« lea-ancien »),
+// qui ne change jamais. Ses états des lieux déjà signés portent encore l'ancien nom.
+const anciens = (a) => { const A = champ(a, "anciensNoms"), K = String(champ(a, "conducteurKey") || ""); return [...(Array.isArray(A) ? A : []), ...(/^[^\d-]+-[^\d]+$/.test(K) ? [K] : [])].map(mots).filter((m) => m.length); };
+const collee = (m) => m.join("");
+// Clés d'estampille (nom normalisé, meta.periode.conducteurKey) sous lesquelles ses dépôts ont pu être enregistrés.
+export const clesDe = (a) => [mots(a && a.conducteur), ...anciens(a)].map(collee).filter(Boolean);
+// La MÊME personne ? La clé de fiche tranche si les deux périodes en ont une. Sinon prénom ET nom identiques (deux « Alex » peuvent être deux
+// personnes), ou exactement la même période (même nom, mêmes dates : la ligne est en double, deux personnes n'ont pas le véhicule en même temps).
+function memePersonne(a, b) {
+  const ka = champ(a, "conducteurKey"), kb = champ(b, "conducteurKey"); if (ka && kb) return String(ka) === String(kb);
+  const A = mots(a && a.conducteur), B = mots(b && b.conducteur), pareil = (x, y) => x.length === y.length && dans(x, y);
+  if (A.length > 1 && pareil(A, B)) return true;                   // jamais par un ancien nom : une correction renomme TOUTES ses périodes, celle qui le porte encore est à un autre
+  return A.length > 0 && pareil(A, B) && !!jour(a.debut) && jour(a.debut) === jour(b.debut) && jour(a.fin) === jour(b.fin);
+}
+// Les affectations des AUTRES : la même personne revenue, ou sa période en double, n'en est pas une.
+const desAutres = (cur, autres) => (autres || []).filter((a) => !cur || !memePersonne(cur, a));
 
 // État des lieux SANS nom de conducteur, daté `date` : est-il sûrement à `cur` ? (autres = les autres affectations du véhicule)
 // Plus prudent que FP.edlHisto.periodeDe (assets/js/app.js) : une restitution peut être celle, tardive, d'un conducteur d'avant → montrée seulement
@@ -36,7 +69,7 @@ export function edlCertain(date, sens, cur, autres) {
 // État des lieux déposé AU NOM (clé) de `cur` : est-ce bien lui, et pas un autre conducteur de même clé ? homonymes = ses autres affectations de même clé.
 // stampDebut = date de départ connue au moment du dépôt ; depose = jour du dépôt.
 export function depotCertain(stampDebut, depose, cur, homonymes) {
-  const s = jour(stampDebut), deb = jour(cur.debut), H = homonymes || [];
+  const s = jour(stampDebut), deb = jour(cur.debut), H = desAutres(cur, homonymes);
   if (s) return s === deb && !H.some((a) => jour(a.debut) === s);
   if (!H.length) return true;
   // Déposé quand le départ n'était pas connu : à lui seulement s'il l'a été après son départ et après le retour de l'autre.
@@ -48,9 +81,10 @@ export function depotCertain(stampDebut, depose, cur, homonymes) {
 // même si la date tombe dans sa période. Un prénom seul suffit s'il ne correspond à aucun autre
 // conducteur de ce véhicule ; sinon, ou si la fiche en dit moins que le document, la date doit le confirmer.
 export function edlPour(nom, date, sens, cur, autres) {
-  const N = mots(nom), C = mots(cur && cur.conducteur);
+  const N = mots(nom), C = mots(cur && cur.conducteur), avant = anciens(cur);
   if (!cur || !N.length || !C.length) return !!cur && edlCertain(date, sens, cur, autres);
-  if (!dans(N, C) && !dans(C, N)) return false;
-  const lui = N.length <= C.length && !desAutres(cur, autres).some((a) => { const m = mots(a.conducteur); return m.length && (dans(N, m) || dans(m, N)); });
+  const ancien = avant.some((m) => dans(N, m));                    // ancien nom de sa fiche
+  if (!dans(N, C) && !dans(C, N) && !ancien) return false;
+  const lui = (N.length <= C.length || ancien) && !desAutres(cur, autres).some((a) => [mots(a.conducteur), ...anciens(a)].some((m) => m.length && (dans(N, m) || dans(m, N))));
   return lui || edlCertain(date, sens, cur, autres);
 }
