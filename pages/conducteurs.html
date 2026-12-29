@@ -1061,7 +1061,8 @@
     (d.amendes || []).forEach(a => {
       if ((a.prenom || '').trim() && a.prenom !== newName) { a.prenom = newName; FP.persist.update('amendes', a.id, { prenom: newName }); }
     });
-    try { if (FP.affectations && d.name && d.name !== newName) FP.affectations.rename(d.name, newName); } catch (e) {}
+    // Ses périodes peuvent porter le nom affiché ou « Prénom NOM » (assistant) : les deux suivent.
+    try { [d.name, [d.prenom, d.nom].filter(Boolean).join(' ')].filter((n, i, L) => n && n !== newName && L.indexOf(n) === i).forEach(n => FP.affectations.rename(n, newName)); } catch (e) {}
   }
 
   // Points de permis RESTANTS (sur 12) : override MANUEL (réglages) s'il existe, sinon calcul

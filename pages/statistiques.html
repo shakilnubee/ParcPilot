@@ -645,7 +645,7 @@
     (accidents || []).forEach(({ immat, date }) => {
       let ch = '', h = null;
       try { h = (FP.conducteurHistoriqueVeh && date) ? FP.conducteurHistoriqueVeh(immat, date) : null; if (h && h.statut === 'certain' && h.nom) ch = h.nom.trim(); } catch (e) {}
-      if (!ch && !(h && h.aConfirmer)) ch = immatChauffeur[immat] || '';
+      if (!ch && !(h && (h.aConfirmer || h.rendu))) ch = immatChauffeur[immat] || '';
       if (!ch || ch === '—' || FP.NON_CHAUFFEURS.includes(ch)) ch = '(non attribué)';
       condCount[ch] = (condCount[ch] || 0) + 1;
     });

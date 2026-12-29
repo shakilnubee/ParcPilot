@@ -15,7 +15,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 import { dossierSociete, expediteurPlateforme, expediteurSociete, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
-import { edlPour, trierAffectations } from "../_shared/edl-periode.mjs";
+import { affectationEnCours, edlPour } from "../_shared/edl-periode.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -37,25 +37,25 @@ const BUCKET = "scans";
 // (conducteur normalisé + début) → SEUL ce conducteur le verra dans son portail. _norm doit être IDENTIQUE
 // à celui de km-collect (sinon les clés ne correspondent pas).
 function _norm(s: string) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, ""); }
-type Affectation = { conducteur: string; debut: string; fin: string; autres: Record<string, unknown>[] };
+type Affectation = { conducteur: string; debut: string; fin: string; autres: Record<string, unknown>[]; extra?: unknown };
 async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<Affectation | null> {
   if (!vehiculeId) return null;
   const soc = societe;
-  const pickFrom = (rows: Record<string, unknown>[]): Affectation | null => {
-    const { pick, autres } = trierAffectations(rows);
-    return pick ? { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), autres } : null;
+  const pickFrom = async (rows: Record<string, unknown>[]): Promise<Affectation | null> => {
+    const { pick, autres } = await affectationEnCours(db, rows, vehiculeId, soc);
+    return pick ? { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), autres, extra: pick.extra || pick } : null;
   };
   try {
     const { data: rows } = await db.from("vehicle_assignments").select("conducteur,debut,fin,ordre,extra")
       .eq("societe", soc).eq("veh_id", vehiculeId).is("deleted_at", null);
-    if (Array.isArray(rows) && rows.length) { const p = pickFrom(rows as Record<string, unknown>[]); if (p) return p; }
+    if (Array.isArray(rows) && rows.length) { const p = await pickFrom(rows as Record<string, unknown>[]); if (p) return p; }
   } catch { /* repli */ }
   try {
     const { data } = await db.from("app_settings").select("data").eq("id", soc).maybeSingle();
     const s = (data && data.data && typeof data.data === "object") ? data.data as Record<string, unknown> : {};
     const affAll = (s.affectations && typeof s.affectations === "object") ? s.affectations as Record<string, unknown> : {};
     const aff = affAll[vehiculeId];
-    if (Array.isArray(aff) && aff.length) return pickFrom(aff as Record<string, unknown>[]);
+    if (Array.isArray(aff) && aff.length) return await pickFrom(aff as Record<string, unknown>[]);
   } catch { /* ignore */ }
   return null;
 }
