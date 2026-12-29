@@ -1,0 +1,35 @@
+// CONTRE-AUDIT DU 29/12 — import de justificatifs sans catégorie lue ; ancien lien « mot de passe oublié » jamais gardé hors ligne. Données 100 % inventées.
+const { test, expect } = require('@playwright/test');
+const http = require('http'), path = require('path'), { readFile } = require('fs/promises');
+const { installerFausseBase, compte } = require('./fixtures/fausse-base');
+const S = 'ESSAI-A';
+
+test('import en lot : sans catégorie lue, une note TotalEnergies va en « Carburant » ; une catégorie lue ou écrite est respectée', async ({ page, context }) => {
+  const base = await installerFausseBase(context, { profil: compte(S, 'gestionnaire'), tables: { factures: [] } });
+  await page.goto('/pages/factures.html?tab=notesfrais'); await page.waitForFunction(() => window.FP && FP.baseLue && FP.baseLue());
+  await page.evaluate(() => {
+    const lu = { a: { fournisseur: 'TotalEnergies A6', categorie: null }, b: { fournisseur: 'TotalEnergies A6', categorie: 'lavage' }, c: { fournisseur: 'Total Relais', categorie: '' }, d: { fournisseur: 'Sanef' }, e: { fournisseur: 'Papeterie Exemple', categorie: null }, f: { fournisseur: 'TotalEnergies A6', categorie: 'autre' }, g: { fournisseur: 'TotalEnergies A6', categorie: 'null' } };
+    FP.scanIA = async (f) => ({ date: '2026-12-0' + (f.name.charCodeAt(0) - 96), montantTTC: 10 + f.name.charCodeAt(0), ...lu[f.name[0]] }); FP.uploadScan = async () => 'https://exemple.test/x';
+    window.XLSX = { read: (b) => ({ SheetNames: ['a'], Sheets: { a: new TextDecoder().decode(b) } }), utils: { sheet_to_json: (t) => t.trim().split('\n').map((l) => l.split(';')) } };   // la vraie bibliothèque vient d'Internet : lecteur minimal
+  });
+  const pdf = (n) => ({ name: n + '.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  const csv = { name: 'notes.csv', mimeType: 'text/csv', buffer: Buffer.from('date;montant ttc;categorie;libelle\n10/12/2026;31;;Plein TotalEnergies\n11/12/2026;32;Divers;TotalEnergies\n12/12/2026;33;Parking;TotalEnergies\n') };
+  await page.setInputFiles('#nf-import-file', [...'abcdefg'].map(pdf).concat(csv)); await expect(page.locator('#nf-import-status')).toContainText('Import terminé : 10 note', { timeout: 20000 });
+  await expect.poll(() => base.table('factures').length).toBe(10);
+  const cat = Object.fromEntries(base.table('factures').map((f) => [Number(f.montant_ttc), f.categorie]));
+  expect(cat).toEqual({ 107: 'carburant', 108: 'lavage', 109: 'carburant', 110: 'peage', 111: 'autre', 112: 'autre', 113: 'carburant', 31: 'carburant', 32: 'autre', 33: 'parking' });
+});
+
+test('ancien lien « mot de passe oublié » (#access_token) : jamais gardé dans le cache, et la page s\'ouvre encore sans réseau', async ({ browser }) => {
+  const T = { html: 'text/html', js: 'application/javascript', css: 'text/css', svg: 'image/svg+xml', json: 'application/json', png: 'image/png' }; let coupe = false;
+  const s = http.createServer(async (q, r) => { if (coupe) return q.socket.destroy(); try { const n = new URL(q.url, 'http://x').pathname, b = await readFile(path.join(process.cwd(), path.normalize(n))); r.writeHead(200, { 'content-type': (T[path.extname(n).slice(1)] || 'application/octet-stream') + '; charset=utf-8' }); r.end(b); } catch (e) { r.writeHead(404); r.end(); } });
+  await new Promise((f) => s.listen(0, '127.0.0.1', f));
+  const c = await browser.newContext({ baseURL: 'http://127.0.0.1:' + s.address().port, serviceWorkers: 'allow' }); await installerFausseBase(c, { profil: compte(S, 'admin'), tables: {} }); const p = await c.newPage();
+  const cles = () => p.evaluate(async () => { const r = []; for (const k of await caches.keys()) for (const q of await (await caches.open(k)).keys()) r.push(q.url); return r; });
+  await p.goto('/index.html'); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(() => !!navigator.serviceWorker.controller); await expect.poll(async () => (await cles()).some((u) => /login\.html$/.test(u))).toBe(true);
+  const lien = '/login.html#access_token=jeton-secret-1&refresh_token=jeton-secret-2&type=recovery'; await p.goto(lien); await expect(p).toHaveTitle(/^Connexion/); await p.waitForTimeout(800);
+  expect((await cles()).filter((u) => /jeton-secret|access_token|refresh_token/.test(u))).toEqual([]);
+  await p.goto('/pages/manuel.html#s-params'); await expect.poll(async () => (await cles()).filter((u) => /manuel\.html/.test(u))).toEqual([expect.stringMatching(/manuel\.html$/)]);   // une ancre ne crée pas une 2e copie
+  coupe = true; s.closeAllConnections(); await p.goto('about:blank'); await p.goto(lien); await expect(p).toHaveTitle(/^Connexion/);
+  await c.close(); s.close();
+});
