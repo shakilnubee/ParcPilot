@@ -3895,14 +3895,15 @@
     // MÊME nombre que la fiche PDF (bandeau « Dépensé »), plus aucun recalcul divergent.
     const coutTotal = FP.coutExploitAnnee(v, ANNEE, data.factures);
     // Coût par année : entretien/réparation + sinistres à charge (même règles, dédoublonné)
-    const coutByYear = {};
+    const coutByYear = {}, sinByYear = {};
     vehFacts.forEach(f => {
       const y = (f.date || '').slice(0, 4); if (!/^\d{4}$/.test(y)) return;
       let amount = 0;
       if (FP.estEntretien(f)) amount = Number(f.montantTTC) || 0;
-      else if ((f.type || '').toLowerCase() === 'sinistre') amount = FP.coutSinistre(f);
+      else if ((f.type || '').toLowerCase() === 'sinistre') (sinByYear[y] = sinByYear[y] || []).push(f);
       if (amount) coutByYear[y] = (coutByYear[y] || 0) + amount;
     });
+    Object.keys(sinByYear).forEach(y => { const c = FP.resteChargeSinistre(sinByYear[y]); if (c) coutByYear[y] = (coutByYear[y] || 0) + c; });   // reste à charge, comme « Dépensé »
     const coutYears = Object.keys(coutByYear).sort().reverse();
     const coutGrandTotal = coutYears.reduce((s, y) => s + coutByYear[y], 0);
     // Coût au km (indicateur flotte) : TOUS les frais d'exploitation cumulés (carburant, péages,

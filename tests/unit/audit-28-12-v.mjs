@@ -22,6 +22,9 @@ cas([fac('a', '2026-10-05', 1000), fac('b', '2026-11-20', 500)], { decisionStatu
 cas([fac('a', '', 500), fac('b', '2026-11-20', 500)]); assert.equal(mois('2026-11'), 1000, 'une facture sans date ne fait rien perdre');
 cas([fac('a', '2026-10-05', 1000, { numeroFacture: 'ZX-1001' }), fac('b', '2026-10-05', 1000, { numeroFacture: 'ZX1001' }), fac('c', '2026-11-05', 1000)]); assert.equal(FP.resteChargeSinistre(FP.dedupeFactures(F).filter((f) => f.date.startsWith('2026-10'))), 1000, 'la même facture enregistrée deux fois ne compte pas');
 
+cas([fac('a', '2025-12-05', 1000, { numeroFacture: 'ZX-2001', description: 'Devis carrosserie' }), fac('b', '2026-01-20', 1000, { numeroFacture: 'ZX-2001' })], { coutEstime: 1000 });
+assert.deepEqual([an('2025'), an('2026'), FP.resteChargeSinistre(FP.dedupeFactures(F))], [0, 1000, 1000], 'un devis et sa facture (même n°, même montant) ne sont pas des doublons');
+
 let n = 7; const h = (m) => (n = (n * 1103515245 + 12345) % 2147483648) % m;
 for (let i = 0; i < 3000; i++) {
   const l = Array.from({ length: 1 + h(5) }, (_, k) => fac('f' + k, h(12) ? `202${5 + h(3)}-${String(1 + h(12)).padStart(2, '0')}-1${h(9)}` : '', h(6) ? (1 + h(900000)) / 100 : 0));

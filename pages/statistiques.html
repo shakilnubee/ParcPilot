@@ -737,7 +737,7 @@
     // charge / devis compte 0 € (source unique FP.coutSinistre, comme les KPI « Coût des sinistres »,
     // « Coût d'usage » et le TCO) ; toute autre facture compte son TTC. Sans ça, un sinistre remboursé
     // (ex. réparation 1 999 € intégralement prise en charge) gonflait à tort les répartitions.
-    const coutReel = (f) => ((f.type || '').toLowerCase() === 'sinistre') ? (FP.coutSinistre ? FP.coutSinistre(f) : (+f.montantTTC || 0)) : (+f.montantTTC || 0);
+    const coutReel = (f) => ((f.type || '').toLowerCase() === 'sinistre') ? FP.resteChargeSinistre([f]) : (+f.montantTTC || 0);   // sinistre : sa part du reste à charge, comme les cartes du haut
     // Par type
     const perType = {}; fact.forEach(f => { const t = FP.typeDepense(f) || 'autre'; perType[t] = (perType[t] || 0) + coutReel(f); });
     charts.type = new Chart($('typeChart'), {

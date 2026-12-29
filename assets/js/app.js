@@ -3242,6 +3242,8 @@ FP.sinistreDate = function (key, lignes) {
   let s = {}; try { s = FP.settings.get(); } catch (e) {}
   const saisie = String((s.sinistreDates || {})[key] || '').slice(0, 10); if (saisie) return { date: saisie, aConfirmer: false };
   if (!lignes) lignes = ((typeof window !== 'undefined' && (window.FP_DATA || {}).factures) || []).filter(f => f && String(f.type || '').toLowerCase() === 'sinistre' && ((s.sinistreGroupes || {})[f.id] || f.id) === key);
+  // Deux postes en même temps (l'un date, l'autre associe) : la date peut être restée sous la facture. Une seule valeur → on la montre, « à confirmer ».
+  const siennes = [...new Set(lignes.map(f => (s.sinistreDates || {})[f && f.id]).filter(Boolean))]; if (siennes.length === 1) return { date: String(siennes[0]).slice(0, 10), aConfirmer: true };
   return { date: lignes.map(f => String((f && f.date) || '').slice(0, 10)).filter(Boolean).sort()[0] || '', aConfirmer: true };
 };
 // Date du sinistre auquel appartient cette facture.
@@ -3359,7 +3361,9 @@ FP.dedupeFactures = (list) => {
     const k = norm(f && f.numeroFacture);
     if (!k || k.length < 4) return true; // n° absent ou trop court → jamais dédoublonné (peut être une 2e vraie facture)
     const ttc = numOf(f && f.montantTTC);
-    const key = k + '|' + (ttc == null ? '' : ttc);
+    // Un devis de sinistre et sa facture portent souvent le même n° et le même montant : ce ne sont pas des doublons.
+    const devis = String((f && f.type) || '').toLowerCase() === 'sinistre' && FP._sinistreEstDevis && FP._sinistreEstDevis(f);
+    const key = k + '|' + (ttc == null ? '' : ttc) + (devis ? '|devis' : '');
     if (seen.has(key)) return false; seen.add(key); return true;
   });
 };
@@ -18590,7 +18594,8 @@ FP.timelineConducteur = (d, data) => {
   });
   // SES sinistres à coût réel, un évènement par sinistre, à la date du sinistre
   FP.sinistresDeConducteur(d.key, data.factures).forEach(x => {
-    const montant = x.lines.reduce((m, f) => m + FP.coutSinistre(f), 0); if (!(montant > 0)) return;
+    const brut = x.lines.reduce((m, f) => m + FP.coutSinistre(f), 0); if (!(brut > 0)) return;
+    const du = FP.sinistreFin(x.key, x.lines).resteChargePrev, montant = du == null ? brut : du;   // reste à charge du dossier, remboursement déduit
     ev.push({ date: x.date, cat: 'sinistre', icon: 'alert-octagon', color: '#dc2626', titre: 'Sinistre' + (x.dateAConfirmer ? ' (date à confirmer)' : ''), detail: x.immat || '', montant });
   });
   return ev.filter(e => e.date).sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -19750,18 +19755,18 @@ FP.buildAlertes = (data) => {
     if (Object.keys(budgets).length) {
       const yr = String(new Date().getFullYear());
       const COUT = ['entretien', 'réparation', 'reparation'];
-      const spendByImmat = {};
+      const spendByImmat = {}, sinByImmat = {};
       (data.factures || []).forEach(f => {
         if (!(f.date || '').startsWith(yr)) return;
         const t = (f.type || '').toLowerCase();
         let amt = 0;
         if (COUT.includes(t)) amt = Number(f.montantTTC) || 0;
-        // Sinistre : coût RÉEL via la source unique FP.coutSinistre (0 si remboursé / pris en charge / devis) —
-        // comme tous les KPI de coût. Évite de déclencher une alerte « budget dépassé » sur un devis ou un
-        // sinistre déjà remboursé.
-        else if (t === 'sinistre') { amt = FP.coutSinistre ? FP.coutSinistre(f) : (Number(f.montantTTC) || 0); }
-        const _k = FP.normImmat(f.vehiculeImmat); if (amt && _k) spendByImmat[_k] = (spendByImmat[_k] || 0) + amt; // clé plaque NORMALISÉE (source unique)
+        const _k = FP.normImmat(f.vehiculeImmat);
+        // Sinistre : reste à charge (FP.resteChargeSinistre, plus bas), comme « Dépensé » sur la fiche. Jamais d'alerte sur un devis ou un sinistre remboursé.
+        if (t === 'sinistre' && _k) (sinByImmat[_k] = sinByImmat[_k] || []).push(f);
+        if (amt && _k) spendByImmat[_k] = (spendByImmat[_k] || 0) + amt; // clé plaque NORMALISÉE (source unique)
       });
+      Object.keys(sinByImmat).forEach(k => { spendByImmat[k] = (spendByImmat[k] || 0) + FP.resteChargeSinistre(FP.dedupeFactures(sinByImmat[k])); });
       const over = [];
       (data.vehicules || []).forEach(v => {
         if (horsFlotte(v)) return;

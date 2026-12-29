@@ -44,3 +44,23 @@ test('sinistre facturé en décembre puis en janvier : le reste à charge est co
   await page.goto('/pages/budget.html'); await pret(); await expect(page.locator('#bud-tbody tr', { has: page.locator('[data-key="sinistres"]') })).toContainText(/280\s€/);
   await page.goto('/pages/statistiques.html'); await pret(); const c = page.locator('#kpi-sin-cout'); await page.selectOption('#filter-annee', '2025'); await expect(c).toHaveText(/^420\s€/); await page.selectOption('#filter-annee', '2026'); await expect(c).toHaveText(/^280\s€/); await page.selectOption('#filter-annee', 'all'); await expect(c).toHaveText(/^700\s€/);
 });
+
+const reglages = (r) => Object.entries(r).flatMap(([collection, m]) => Object.entries(m).map(([cle, valeur]) => ({ societe: S, collection, cle, valeur })));
+const LUE = (page, n) => page.waitForFunction((k) => window.FP && FP.baseLue && FP.baseLue() && FP_DATA.factures.length === k, n);
+test('sinistre remboursé en partie, facturé sur deux ans : la fiche véhicule, le conducteur, les Statistiques et l\'alerte de budget disent le même montant', async ({ page, context }) => {
+  const an = String(new Date().getFullYear()), av = String(an - 1), SIN = (id, date) => ({ id, societe: S, type: 'sinistre', date, montantTTC: 1000, vehiculeImmat: 'ZZ-101-ZZ', fournisseur: 'Garage Test', description: 'Choc' });
+  await installerFausseBase(context, { profil: compte(S, 'admin'), tables: { vehicules: [{ id: 'V1', societe: S, immat: 'ZZ-101-ZZ', marque: 'Test', modele: 'Un', statut: 'actif' }], factures: [SIN('s1', av + '-11-10'), SIN('s2', an + '-01-05')], app_settings: [{ id: S, data: { societe: { nom: S }, budgets: { V1: 800 } } }],
+    settings_items: reglages({ sinistreGroupes: { s1: 'grp_1', s2: 'grp_1' }, sinistreStatut: { grp_1: 'partiel' }, sinistreAssurance: { grp_1: { conducteur: 'Ana TEST', versements: [{ date: an + '-01-06', montant: 600 }] } } }) } });
+  await page.goto('/pages/vehicules.html?veh=V1'); await LUE(page, 2);
+  const r = await page.evaluate(([a, b]) => ({ ans: [a, b].map((y) => FP.coutExploitAnnee(FP_DATA.vehicules[0], y)), chrono: FP.timelineConducteur({ key: FP.condGroupKey('Ana TEST'), name: 'Ana TEST', amendes: [] }, FP_DATA).filter((e) => e.cat === 'sinistre').map((e) => e.montant), budget: FP.buildAlertes(FP_DATA).filter((x) => x.categorie === 'Budget').length }), [av, an]);
+  expect(r).toEqual({ ans: [700, 700], chrono: [1400], budget: 0 }); await expect(page.locator('#drawer')).toContainText(new RegExp(an + '\\s*700\\s€')); await expect(page.locator('#drawer')).toContainText(/1[\s\u202f]?400\s€/);
+  await page.goto('/pages/statistiques.html'); await LUE(page, 2); await expect.poll(() => page.evaluate(() => { const c = window.Chart && Chart.getChart('typeChart'); return c ? c.data.datasets[0].data.reduce((x, y) => x + y, 0) : null; })).toBe(1400);
+});
+test('sinistre : une date saisie pendant qu\'un autre poste associe le dossier reste visible ; une déclaration sans rien d\'autre ne crée pas de dossier vide', async ({ page, context }) => {
+  const SIN = (id, date) => ({ id, societe: S, type: 'sinistre', date, montantTTC: 1000, vehiculeImmat: 'ZZ-101-ZZ', fournisseur: 'Garage Test', description: 'Choc ' + id });
+  const b = await installerFausseBase(context, { profil: compte(S, 'admin'), tables: { vehicules: [{ id: 'V1', societe: S, immat: 'ZZ-101-ZZ', marque: 'Test', modele: 'Un', statut: 'actif', chauffeur: 'Ana TEST' }], factures: [SIN('s1', '2026-11-01'), SIN('s2', '2026-11-05')], vehicle_assignments: [{ id: 1, societe: S, veh_id: 'V1', conducteur: 'Ana TEST', debut: '2026-01-01', fin: null, ordre: 0, extra: {} }],
+    app_settings: [{ id: S, data: { societe: { nom: S }, sinistreDates: { s1: '2026-10-10' } } }], settings_items: reglages({ sinistreGroupes: { s1: 'grp_1', s2: 'grp_1' } }) } });
+  await page.goto('/pages/sinistres.html'); await LUE(page, 2); expect(await page.evaluate(() => FP.sinistreDate('grp_1'))).toEqual({ date: '2026-10-10', aConfirmer: true }); await expect(page.locator('.sin-mini').first()).toContainText('10 oct');
+  await page.evaluate(() => FP_openSinDeclare({ immat: 'ZZ-101-ZZ', desc: 'Essai' })); await page.locator('#sin-declare-ok').click(); await expect.poll(() => b.table('factures').length).toBe(3); await page.waitForTimeout(500);
+  const id = b.table('factures').find((f) => f.description.includes('Essai')).id; expect(b.table('settings_items').filter((x) => x.collection === 'sinistreAssurance' && x.cle === id && !x.deleted_at)).toEqual([]);
+});

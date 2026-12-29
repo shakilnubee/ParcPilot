@@ -3737,6 +3737,7 @@
             if (_nom) _dv.conducteur = _nom;
           } catch (_) {}
         }
+        if (!Object.keys(_dv).length) delete s.sinistreAssurance[fact.id];   // rien de saisi : pas de dossier vide (il prendrait la place d'un vrai à l'association)
         FP.settings.save(s);
         const _srcDecl = sdSource;   // capturé AVANT remise à null (sert au PDF de la notification « dossier créé »)
         // Créé DEPUIS une déclaration conducteur (QR) → rattacher ses photos au dossier + marquer la déclaration traitée.
