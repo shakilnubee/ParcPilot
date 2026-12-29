@@ -135,13 +135,9 @@ test('R1 « Corriger » : les anciens noms partent avec la personne, restent si 
   assert.deepEqual(essai(K, { conducteur: 'Melchior', conducteurKey: 'melchior-test' }), [['Melchior ANCIEN'], 'melchior-test']); assert.deepEqual(essai(SANS, { conducteur: 'Melchior', conducteurKey: 'melchior-test' }), [['Melchior ANCIEN'], 'melchior-test']); assert.deepEqual(essai(K, { fin: J }), [['Melchior ANCIEN'], 'melchior-test']);
   const h = monter([P('Alex AAA', D(-9), null, null, null, { anciensNoms: { de: 'Alex AAA', noms: ['Alex VIEUX'] } })], 'Alex AAA', [C('alex-b', 'Alex', 'BBB')]); h.A.setEntry('V1', 0, { conducteur: 'Alex BBB', conducteurKey: 'alex-b' }); assert.equal(h.L()[0].anciensNoms, undefined, 'homonyme');
 });
-test('R2 fiche donnée à quelqu\'un d\'autre : l\'ancien garde ses périodes, le nouveau commence « à confirmer »', () => {
-  const x = monter([P('Paul DE SOUSA', D(-90), null, 10, null, { conducteurKey: 'paul', anciensNoms: { de: 'Paul DE SOUSA', noms: ['Paul VIEUX'] } })], 'Paul DE SOUSA', [C('paul', 'Paul', 'DE SOUSA')]); x.A.passerA('paul', 'Marie DE LIMA', [x.v]);
-  assert.deepEqual(vu(x), [['Paul DE SOUSA', -90, 0, 50000, false], ['Marie DE LIMA', null, null, null, true]]); assert.deepEqual(x.L().map((p) => [p.conducteurKey, !!p.anciensNoms]), [[undefined, true], ['paul', false]]); assert.equal(x.v.chauffeur, 'Marie DE LIMA');
-});
-test('R3 rendu puis repris : record ouvre une période, même au même nom ; un homonyme sans fiche est un changement', () => {
+test('R3 rendu puis repris : record ouvre une période, même au même nom ; un homonyme qui a sa fiche est un changement', () => {
   const x = monter([P(M, D(-90), D(-10), 10, 40000)], M); x.A.record('V1', M, D(-2), M, 50000); assert.deepEqual(vu(x).map((p) => p.slice(0, 3)), [[M, -90, -10], [M, -2, null]]); x.A.record('V1', M, J, M, 50000); assert.equal(x.L().length, 2, 'sans doublon');
-  const y = monter([P('Alex AAA', D(-90), null, 10)], 'Alex AAA', [C('alex-a', 'Alex', 'AAA')]); y.A.record('V1', 'Alex BBB', J, 'Alex AAA', 50000); assert.deepEqual(vu(y).map((p) => p.slice(0, 3)), [['Alex AAA', -90, 0], ['Alex BBB', 0, null]]);
+  const y = monter([P('Alex AAA', D(-90), null, 10)], 'Alex AAA', [C('alex-a', 'Alex', 'AAA'), C('alex-b', 'Alex', 'BBB')]); y.A.record('V1', 'Alex BBB', J, 'Alex AAA', 50000); assert.deepEqual(vu(y).map((p) => p.slice(0, 3)), [['Alex AAA', -90, 0], ['Alex BBB', 0, null]]);
 });
 test('R4 la fiche d\'un nom : tous les mots, sinon personne', () => {
   const F = [C('jean', 'Jean', 'MARTIN'), C('marie', 'Marie', 'DUBOIS'), C('daniel', 'Daniel', 'BERNIER'), C('alex-a', 'Alex', 'AAA'), C('alex-b', 'Alex', 'BBB'), C('paul', 'Paul', 'DE SOUSA'), C('zoe', 'Zoé', ''), C('helene', 'Hélène', 'NOËL'), C('jp', 'Anne-Lise', 'ROY'), C('parti', 'Gaspard', 'TEST', { masque: true })];
@@ -170,14 +166,40 @@ test('R6 serveur : véhicule au nom d\'un autre, ou deux personnes possibles →
   for (const [l, nom] of [[[LG(M, D(-9), null)], ''], [[LG(M, D(-9), null)], 'Melchior'], [[LG(M, D(-9), null), LG(M, D(-9), null)], M], [[LG(M, D(-9), null), LG(I, D(-5), null)], M]]) assert.equal(d(l, nom), false, nom);
 });
 test('R7 déjà rendu : jamais pris pour un homonyme ; compteur remplacé : les km des deux compteurs', () => {
-  for (const fiches of [[C('alex-a', 'Alex', 'AAA')], [C('alex-b', 'Alex', 'BBB')], []]) { const x = monter([P('Alex AAA', D(-90), D(-9))], 'Alex BBB', fiches); x.ouvrir(); assert.equal(x.L().length, 2, JSON.stringify(fiches)); }
-  const y = monter([P('Jean MARTIN', D(-90), D(-9))], 'Jean Pierre DURAND', [C('jean', 'Jean', 'MARTIN')]); y.ouvrir(); assert.equal(y.L().length, 2);
+  const A = C('alex-a', 'Alex', 'AAA'), B = C('alex-b', 'Alex', 'BBB'); for (const [fiches, n] of [[[A, B], 2], [[A], 1], [[], 1]]) { const x = monter([P('Alex AAA', D(-90), D(-9))], 'Alex BBB', fiches); x.ouvrir(); assert.equal(x.L().length, n, 'deux fiches : un autre ; sinon on ne sait pas, rien n\'est rouvert'); }
   const c = monter([P(M, D(-300), D(-200), 10, 40000), P(M, D(-200), null, 0)], M, GENS, 20000); assert.deepEqual(classement(c), { [M]: 59990 });
 });
 test('R8 clôturer : a) la période d\'un autre ne retire pas le véhicule à Isabeau ; b) il reste une période au conducteur : il garde le véhicule', () => {
   const a = monter([P(M, D(-90), null, 10)], I); assert.equal(a.A.cloturerRestitution(a.v, { date: J, periode: a.L()[0] }).resteA, I); assert.deepEqual([a.v.chauffeur, vu(a)[0][2]], [I, 0]);
   const deux = () => monter([P(M, D(-90), null, 10), P(M, D(-20), null, 40000)], M), b = deux(); assert.equal(b.A.cloturerRestitution(b.v, { date: D(-40), km: 30000, periode: b.L()[0] }).resteA, M); assert.deepEqual([b.v.chauffeur, vu(b).map((p) => p[2])], [M, [-40, null]]);
   const c = deux(); assert.equal(c.A.cloturerRestitution(c.v, { date: J, periode: c.L()[0] }).resteA, ''); assert.deepEqual([c.v.chauffeur, vu(c).map((p) => p[2])], ['', [0, 0]], 'rendu aujourd\'hui : les deux sont closes');
+});
+// ───── Vérification de 010ce910 ─────
+test('V1 seule période ouverte close : le véhicule est libéré, sauf si elle était sûrement à un autre ; aucun fantôme au rechargement', () => {
+  const AB = [C('alex-a', 'Alex', 'AAA'), C('alex-b', 'Alex', 'BBB')], LL = [C('lea-1', 'Léa', 'DUPONT'), C('lea-2', 'Léa', 'DUPONT MARTIN')];
+  for (const [nom, periode, cle, fiches, garde] of [['Alex', 'Alex BBB', 'alex-b', AB, false], ['Alex', 'Alex BBB', '', AB, false], ['Léa', 'Léa DUPONT MARTIN', 'lea-2', LL, false], ['Léa DUPONT', 'Léa DUPONT MARTIN', '', [LL[1]], false], ['Alex AAA', 'Alex BBB', 'alex-b', AB, true], [I, M, '', [], true]]) {
+    const l = [P(periode, D(-90), null, 10, null, cle ? { conducteurKey: cle } : {})]; let x = monter(l, nom, fiches); x.A.cloturerRestitution(x.v, { date: J, periode: x.L()[0] }); assert.equal(x.v.chauffeur, garde ? nom : '', nom + ' / ' + periode); if (!garde) { x.ouvrir(); assert.equal(x.L().length, 1); }
+    x = monter(l, nom, fiches); x.A.setEntry('V1', 0, { fin: J }); x.ouvrir(); assert.equal(x.L().length, garde ? 2 : 1, '« Corriger » : ' + nom + ' / ' + periode);
+  }
+});
+test('V2 et V7 nom court = début exact du nom long ; particule en dernier gardée ; « LEGOFF » = « LE GOFF »', () => {
+  const A = monter([]).A; for (const [a, b, oui] of [['Jean-Pierre', 'Jean-Pierre DURAND', true], ['Léa DUPONT', 'Léa DUPONT MARTIN', true], ['Marie DUBOIS', 'Marie Claire DUBOIS', false], ['Jean MARTIN', 'Jean Pierre MARTIN', false], ['Kim LE', 'Kim PARK', false], ['Kim LE', 'Kim', true], ['Paul SOUSA', 'Paul DE SOUSA', true], ['Yann LE GOFF', 'Yann LEGOFF', true], ['Yann LE GOFF', 'Yann GOFF', true]]) for (const [x, y] of [[a, b], [b, a]]) { assert.equal(A._compatibles(A._mots(x), A._mots(y)), oui, x + ' / ' + y); assert.equal(S.compatibles(A._mots(x), A._mots(y)), oui, 'serveur ' + x + ' / ' + y); }
+  const x = monter([], '', [C('lea-2', 'Léa', 'DUPONT MARTIN'), C('jp', 'Jean-Pierre', 'DURAND'), C('kim', 'Kim', 'PARK')]), f = (n) => x.FP.conducteurs.auNom(n)?.key; assert.deepEqual([f('Léa DUPONT'), f('Jean Pierre'), f('Kim LE')], [undefined, 'jp', undefined], 'écrire à quelqu\'un : tous les mots');
+});
+test('V2 serveur : un autre conducteur peut porter ce nom court (fiche ou période) → rien', () => {
+  const m = (l) => l.map((n) => monter([]).A._mots(n)), jp = LG('Jean-Pierre DURAND', D(-9), null), d = (nom, l, f) => S.trierAffectations(l, nom, m(f)).doute;
+  assert.deepEqual([d('Jean-Pierre', [jp], ['Jean-Pierre DURAND', 'Jean MARTIN']), d('Jean-Pierre', [jp], ['Jean-Pierre DURAND', 'Jean-Pierre MARTIN']), d('Jean-Pierre', [jp, LG('Jean-Pierre MARTIN', D(-90), D(-9))], []), d('Léa DUPONT', [LG('Léa DUPONT MARTIN', D(-9), null)], ['Léa DUPONT', 'Léa DUPONT MARTIN'])], [false, true, true, true]);
+  const cur = { ...LG('Léa DUPONT MARTIN', D(-9), ''), fiches: m(['Léa DUPONT', 'Léa DUPONT MARTIN']) }; assert.equal(S.edlPour('Léa DUPONT', D(-9), 'remise', cur, []), false); assert.equal(S.edlPour('Léa DUPONT', D(-9), 'remise', { ...cur, fiches: [] }, []), true);
+});
+test('V4 faute de frappe corrigée : aucune période en plus ; deux fiches, ou deux prénoms : une relève', () => {
+  for (const [avant, apres, fiches, n] of [['Melchior TSET', M, GENS, 1], ['Melchior TSET', M, [], 1], ['Melchior', M, GENS, 1], [M, I, GENS, 2], ['Zoé TEST', M, GENS, 2], ['Alex AAA', 'Alex BBB', [C('a', 'Alex', 'AAA'), C('b', 'Alex', 'BBB')], 2]]) { const x = monter([P(avant, D(-90), null, 10)], avant, fiches); x.A.record('V1', apres, null, avant, 50000); assert.equal(x.L().length, n, avant + ' → ' + apres); }
+});
+test('V6 espaces, tirets : les anciens noms confirmés restent, même sans réponse', () => {
+  const x = monter([P('Yann LE GOFF', D(-90), null, null, null, { anciensNoms: { de: 'Yann LE GOFF', noms: ['Yann MARTIN'] } })], 'Yann LE GOFF'); x.A.rename('Yann LE GOFF', 'Yann LEGOFF'); assert.deepEqual(x.A._anciens(x.L()[0]), ['Yann MARTIN']); assert.equal(S.edlPour('Yann LE GOFF', D(-90), 'remise', { ...x.L()[0], extra: {} }, []), true);
+});
+test('V3 fiche renommée avant cette version : la remettre à l\'ancien nom puis la corriger (« Oui ») rend les états des lieux', () => {
+  const x = monter([P(M, D(-90), null)], 'Melchior NOUVEAU'), oui = { memePersonne: true }; assert.equal(S.trierAffectations([LG(M, D(-90), null)], 'Melchior NOUVEAU').doute, true);
+  x.A.rename('Melchior NOUVEAU', M, oui); x.A.rename(M, 'Melchior NOUVEAU', oui); assert.equal(S.trierAffectations([LG('Melchior NOUVEAU', D(-90), null)], 'Melchior NOUVEAU').doute, false); assert.equal(S.edlPour(M, D(-90), 'remise', x.L()[0], []), true);
 });
 test('#9 période en double : c\'est la même personne ; deux vraies personnes de même prénom restent séparées', () => {
   const d = D(-20), cert = (cur, h, stamp = d) => S.depotCertain(stamp, D(-10), cur, h);

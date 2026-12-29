@@ -37,14 +37,14 @@ const BUCKET = "scans";
 // (conducteur normalisé + début) → SEUL ce conducteur le verra dans son portail. _norm doit être IDENTIQUE
 // à celui de km-collect (sinon les clés ne correspondent pas).
 function _norm(s: string) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, ""); }
-type Affectation = { conducteur: string; debut: string; fin: string; autres: Record<string, unknown>[]; extra?: unknown };
+type Affectation = { conducteur: string; debut: string; fin: string; autres: Record<string, unknown>[]; extra?: unknown; fiches?: unknown };
 async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<Affectation | null> {
   if (!vehiculeId) return null;
   const soc = societe;
   const pickFrom = async (rows: Record<string, unknown>[]): Promise<Affectation | null> => {
-    const { pick, autres, doute } = await affectationEnCours(db, rows, vehiculeId, soc);
+    const { pick, autres, fiches, doute } = await affectationEnCours(db, rows, vehiculeId, soc);
     if (doute) return null;   // on ne sait pas à qui est cette période : l'espace conducteur ne montre rien, le gestionnaire voit tout
-    return pick ? { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), autres, extra: pick.extra || pick } : null;
+    return pick ? { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), autres, extra: pick.extra || pick, fiches } : null;
   };
   try {
     const { data: rows } = await db.from("vehicle_assignments").select("conducteur,debut,fin,ordre,extra")

@@ -8,16 +8,18 @@ export const aConfirmer = (a) => !a.debut && !!(a.debutAConfirmer || (a.extra &&
 // ── COMPARER DEUX NOMS (listes de mots). ⚠️ Mêmes règles, mot pour mot, que FP.affectations._memesMots / _sansParticule / _compatibles (assets/js/app.js).
 const mots = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
 const dans = (a, b) => a.every((x) => b.includes(x));
-const memesMots = (a, b) => a.length > 0 && a.length === b.length && dans(a, b) && dans(b, a);
+const memesMots = (a, b) => a.length > 0 && (a.join("") === b.join("") || (a.length === b.length && dans(a, b) && dans(b, a)));
 const PARTICULES = ["de", "du", "des", "da", "do", "dos", "di", "del", "la", "le", "van", "von", "der", "den", "el", "al", "ben"];
-const sansParticule = (m) => m.filter((x, i) => i === 0 || !PARTICULES.includes(x));
-// Le même nom, ou l'un est l'abrégé de l'autre (prénom seul, initiale, particule oubliée). « Marie DUBOIS » et « Marie Claire DUBOIS » : deux personnes.
+const sansParticule = (m) => m.filter((x, i) => i === 0 || i === m.length - 1 || !PARTICULES.includes(x));
+// Le même nom, ou l'un est l'abrégé de l'autre (début exact du nom long, initiale, particule oubliée). « Marie DUBOIS » et « Marie Claire DUBOIS » : deux personnes.
 export function compatibles(a, b) {
   if (memesMots(a, b)) return true;
   const A = sansParticule(a), B = sansParticule(b); if (!A.length || !B.length) return false;
-  if (A.length === 1 || B.length === 1) return A[0] === B[0];
+  const debut = (x, y) => x.every((m, i) => m === y[i]); if (debut(a, b) || debut(b, a) || debut(A, B) || debut(B, A)) return true;
   return memesMots(A, B) || (A.length === B.length && A[0] === B[0] && A.every((x, i) => x === B[i] || (x.length === 1 && B[i].startsWith(x)) || (B[i].length === 1 && x.startsWith(B[i]))));
 }
+// Deux noms compatibles sans être les mêmes : un AUTRE conducteur (fiches = tous les noms de la société) peut-il porter le plus court ? Alors on ne sait pas.
+const douteux = (a, b, fiches) => { const [court, long] = a.length <= b.length ? [a, b] : [b, a]; return !memesMots(a, b) && (fiches || []).some((f) => compatibles(f, court) && !memesMots(f, long)); };
 
 // Champ rangé dans `extra` (table) ou directement sur la période (ancienne copie des réglages).
 const champ = (a, k) => (a ? (a[k] ?? (a.extra && typeof a.extra === "object" ? a.extra[k] : undefined)) : undefined);
@@ -42,7 +44,7 @@ const desAutres = (cur, autres) => (autres || []).filter((a) => !cur || !memePer
 // Plusieurs restées ouvertes : d'abord celle au nom du conducteur du véhicule (`chauffeur`) ; « à confirmer » alors que la même personne a une période
 // datée, et personne d'autre depuis : la datée.
 // `doute` : le véhicule est au nom de quelqu'un d'autre, ou deux personnes peuvent porter ce nom → l'espace conducteur ne montre rien.
-export function trierAffectations(rows, chauffeur) {
+export function trierAffectations(rows, chauffeur, fiches) {
   const L = (rows || []).filter((a) => a && a.conducteur), ouvertes = L.filter((a) => !a.fin), rang = (a) => String(a.debut || (aConfirmer(a) && !a.fin ? "9999" : ""));
   const premiere = (l) => l.slice().sort((a, b) => rang(b).localeCompare(rang(a)) || (Number(b.ordre || 0) - Number(a.ordre || 0)) || L.indexOf(b) - L.indexOf(a))[0] || null;
   const N = mots(chauffeur), D = ouvertes.length ? ouvertes : L, par = (f) => D.filter((a) => f(N, mots(a.conducteur))), exact = par(memesMots), lui = exact.length ? exact : par(compatibles);
@@ -51,15 +53,19 @@ export function trierAffectations(rows, chauffeur) {
     const p = pick, tiers = L.filter((q) => !memePersonne(q, p)), datees = ouvertes.filter((a) => a.debut && memePersonne(a, p) && !tiers.some((q) => jour(q.debut) > jour(a.debut) || jour(q.fin) > jour(a.debut)));
     pick = premiere(datees) || pick;
   }
-  const doute = !!pick && N.length > 0 && (!lui.includes(pick) || (ouvertes.length > 1 && lui.some((a) => a !== pick && !memePersonne(a, pick))));
+  const P = mots(pick && pick.conducteur), autre = (a) => a !== pick && !memePersonne(a, pick) && compatibles(N, mots(a.conducteur));
+  const doute = !!pick && N.length > 0 && (!lui.includes(pick) || (ouvertes.length > 1 && lui.some(autre)) || (!memesMots(N, P) && L.some(autre)) || douteux(N, P, fiches));
   return { pick, autres: L.filter((a) => a !== pick), doute };
 }
-// Affectation en cours d'un véhicule d'après ses lignes et le nom de son conducteur. Nom illisible (panne) → doute.
+// Affectation en cours d'un véhicule d'après ses lignes, le nom de son conducteur et les fiches de la société. Illisible (panne) → doute.
 export async function affectationEnCours(db, rows, vehiculeId, societe) {
-  let chauffeur = "", lu = true;
-  try { const { data, error } = await db.from("vehicules").select("chauffeur").eq("id", vehiculeId).eq("societe", societe).maybeSingle(); lu = !error; chauffeur = String((data && data.chauffeur) || ""); } catch { lu = false; }
-  const r = trierAffectations(rows, chauffeur);
-  return lu ? r : { ...r, doute: true };
+  let chauffeur = "", lu = true, fiches = [];
+  try {
+    const { data: C, error: e } = await db.from("conducteurs").select("prenom,nom,name").eq("societe", societe); lu = !e; fiches = (C || []).map((c) => [...new Set(mots((c.prenom || c.name || "") + " " + (c.nom || "")))]);
+    const { data, error } = await db.from("vehicules").select("chauffeur").eq("id", vehiculeId).eq("societe", societe).maybeSingle(); lu = lu && !error; chauffeur = String((data && data.chauffeur) || "");
+  } catch { lu = false; }
+  const r = trierAffectations(rows, chauffeur, fiches);
+  return { ...r, fiches, doute: r.doute || !lu };
 }
 
 // État des lieux SANS nom de conducteur, daté `date` : est-il sûrement à `cur` ? (autres = les autres affectations du véhicule)
@@ -97,7 +103,7 @@ export function edlPour(nom, date, sens, cur, autres) {
   const N = mots(nom), C = mots(cur && cur.conducteur), avant = anciens(cur);
   if (!cur || !N.length || !C.length) return !!cur && edlCertain(date, sens, cur, autres);
   const ancien = avant.some((m) => N.length <= m.length && compatibles(N, m));      // ancien nom de sa fiche
-  if (!compatibles(N, C) && !ancien) return false;
+  if ((!compatibles(N, C) || douteux(N, C, cur.fiches)) && !ancien) return false;
   const lui = (N.length <= C.length || ancien) && !desAutres(cur, autres).some((a) => [mots(a.conducteur), ...anciens(a)].some((m) => m.length && (dans(N, m) || dans(m, N))));
   return lui || edlCertain(date, sens, cur, autres);
 }
