@@ -1034,7 +1034,7 @@ FP.anomalies.build = function (sources) {
 //   3) Assurance au prorata mensuel (ESTIMÉ)            → FP.assuranceAnnuelle(vehs possédés) ÷ 12
 //   4) TVS au prorata mensuel (ESTIMÉ)                  → Σ FP.tvsDetail(v).total ÷ 12 (véh. soumis possédés)
 //   5) Amendes dues reçues ce mois (RÉEL)               → Σ FP.montantDu (amendes du mois)
-//   6) Reste à charge sinistres facturés ce mois (RÉEL) → FP.sinistreFin par incident touché ce mois
+//   6) Reste à charge sinistres facturés ce mois (RÉEL) → part des factures du mois (FP.sinistreParts)
 // RÈGLE « ne jamais inventer » (CLAUDE.md) : un reste à charge sinistre INCONNU (accord sans montant
 // confirmé → resteChargePrev=null) n'est PAS ajouté au total — il est seulement COMPTÉ dans `aDeterminer`.
 // Aucun double comptage par construction : exploitation exclut déjà leasing/sinistre (FP.coutFactureExploit),
@@ -1084,9 +1084,10 @@ FP.coutCompletFlotte = function (ym, opts) {
   let sinistres = 0, sinistreADet = 0;
   try {
     const grp = (S.sinistreGroupes && typeof S.sinistreGroupes === 'object') ? S.sinistreGroupes : {};
-    const incs = new Set();
-    factures.forEach((f) => { if (f && String(f.type || '').toLowerCase() === 'sinistre' && String(f.date || '').slice(0, 7) === ym && !(FP._sinistreEstDevis && FP._sinistreEstDevis(f))) incs.add(grp[f.id] || f.id); });
-    incs.forEach((k) => { try { const fin = FP.sinistreFin ? FP.sinistreFin(k, factures) : null; if (fin) { if (fin.resteChargePrev != null) sinistres += n(fin.resteChargePrev); else sinistreADet++; } } catch (e) {} });
+    const incs = new Map(), touches = new Set();
+    factures.forEach((f) => { if (!f || String(f.type || '').toLowerCase() !== 'sinistre') return; const k = grp[f.id] || f.id; (incs.get(k) || incs.set(k, []).get(k)).push(f); if (String(f.date || '').slice(0, 7) === ym && !(FP._sinistreEstDevis && FP._sinistreEstDevis(f))) touches.add(k); });
+    // Le reste à charge d'un dossier facturé sur plusieurs mois est PARTAGÉ entre ces mois (FP.sinistreParts), jamais compté en entier dans chacun.
+    touches.forEach((k) => { const parts = FP.sinistreParts(k, incs.get(k)); if (!parts) { sinistreADet++; return; } parts.forEach((v, f) => { if (String(f.date || '').slice(0, 7) === ym) sinistres += v; }); });
   } catch (e) {}
 
   const postes = [
@@ -3026,16 +3027,34 @@ FP.sinistresARecevoir = function (factures) {
   const connus = dossiers.filter(d => d.fin.attendu != null);
   return { dossiers: dossiers, inconnus: dossiers.length - connus.length, total: (dossiers.length && !connus.length) ? null : Math.round(connus.reduce((t, d) => t + d.fin.attendu, 0) * 100) / 100 };
 };
+// ⚠️ PART DE CHAQUE FACTURE dans le reste à charge de SON sinistre — SOURCE UNIQUE des coûts par mois, par année ou par véhicule.
+//   Le reste à charge appartient au dossier ENTIER. Le compter à chaque mois qui a une facture le comptait deux fois ; le recalculer sur les
+//   seules factures de l'année déduisait deux fois le remboursement. Il est donc partagé selon le montant facturé, au centime près : la somme des
+//   parts = FP.sinistreFin().resteChargePrev. Aucun montant facturé (devis seul) : tout sur le plus ancien document. Sans date : avec le plus ancien daté.
+//   `lignes` = TOUTES les factures du dossier. Renvoie Map(facture → part), ou null si le reste à charge est à déterminer.
+FP.sinistreParts = function (key, lignes) {
+  const reste = FP.sinistreFin(key, lignes).resteChargePrev; if (reste == null) return null;
+  const jour = f => String(f.date || '').slice(0, 10), tri = (lignes || []).slice().sort((a, b) => (jour(a) || '9').localeCompare(jour(b) || '9') || String(a.id).localeCompare(String(b.id)));
+  const reelles = tri.filter(f => !FP._sinistreEstDevis(f)), payees = reelles.filter(f => (Number(f.montantTTC) || 0) > 0), parts = new Map(), tot = payees.reduce((t, f) => t + Number(f.montantTTC), 0);
+  if (!payees.length) { const f = reelles[0] || tri[0]; if (f) parts.set(f, reste); return parts; }
+  let cumul = 0, fait = 0; const datee = reelles.find(jour);
+  payees.forEach(f => { cumul += Number(f.montantTTC); const la = Math.round(reste * cumul / tot * 100) / 100, sur = jour(f) ? f : (datee || f); parts.set(sur, Math.round(((parts.get(sur) || 0) + la - fait) * 100) / 100); fait = la; });
+  return parts;
+};
+// Reste à charge porté par CES factures : tout le dossier si elles y sont toutes, sinon leur part.
 FP.resteChargeSinistre = function (factures) {
+  const estSin = f => !!f && (f.type || '').toLowerCase() === 'sinistre', liste = (factures || []).filter(estSin);
   try {
-    const s = FP.settings.get();
-    const grp = s.sinistreGroupes || {};
-    const keys = new Set();
-    (factures || []).forEach(f => { if (f && (f.type || '').toLowerCase() === 'sinistre') keys.add(grp[f.id] || f.id); });
+    const grp = FP.settings.get().sinistreGroupes || {}, cle = f => grp[f.id] || f.id, par = new Map();
+    liste.forEach(f => { const k = cle(f); (par.get(k) || par.set(k, []).get(k)).push(f); });
+    if (!par.size) return 0;
+    // Les autres factures des mêmes dossiers, sauf les doublons (même n°, même montant) de celles qu'on a déjà.
+    const ids = new Set(liste.map(f => f.id)), autres = ((typeof window !== 'undefined' && (window.FP_DATA || {}).factures) || []).filter(f => estSin(f) && !ids.has(f.id) && par.has(cle(f)));
+    const gardees = new Set(autres.length ? FP.dedupeFactures(liste.concat(autres)) : []), reste = new Map(); autres.forEach(f => { if (gardees.has(f)) { const k = cle(f); (reste.get(k) || reste.set(k, []).get(k)).push(f); } });
     let total = 0;
-    keys.forEach(k => { const fin = FP.sinistreFin(k, factures); if (fin.resteChargePrev != null) total += fin.resteChargePrev; });
-    return total;
-  } catch (e) { return (factures || []).filter(f => f && (f.type || '').toLowerCase() === 'sinistre').reduce((a, f) => a + (Number(f.montantTTC) || 0), 0); }
+    par.forEach((l, k) => { const parts = FP.sinistreParts(k, l.concat(reste.get(k) || [])); if (parts) l.forEach(f => { total += parts.get(f) || 0; }); });
+    return Math.round(total * 100) / 100;
+  } catch (e) { return liste.reduce((a, f) => a + (Number(f.montantTTC) || 0), 0); }
 };
 // ⚠️ « CE QUE PORTE UN DOSSIER » de sinistre — SOURCE UNIQUE (associer, détacher, supprimer, reprendre ; pages Sinistres et Factures).
 //   Un dossier = UN BLOC (assurance et clôture, statut, étapes ignorées, étiquettes) rangé sous UNE clé : la facture, ou le groupe.
@@ -6167,27 +6186,10 @@ FP.kmCollecte = {
   // e-mails DIFFÉRENTS, on ne peut pas trancher → on ne renvoie RIEN (pas d'envoi au mauvais salarié).
   // Même garde que l'envoi d'amendes (sentinelle AMBIGU). Un nom complet lève l'ambiguïté.
   // SOURCE UNIQUE de résolution du conducteur EN COURS d'un véhicule, pour tout ce qui ENVOIE
-  // (relevé km, amendes, aperçu) ET pour les alertes « sans e-mail ». On se rattache d'abord par
-  // IDENTIFIANT STABLE (clé d'affectation courante, sinon nom complet porté par l'affectation), fiable
-  // même si `v.chauffeur` est resté un nom abrégé/périmé après un renommage (ex. V-023 : chauffeur
-  // « Daniel C » alors que l'affectation active pointe la fiche clé « daniel » = Daniel BERNIER). Ce n'est
-  // qu'en DERNIER repli (aucune affectation) qu'on retombe sur le nom libre `v.chauffeur`.
+  // (relevé km, amendes, aperçu) ET pour les alertes « sans e-mail » : la règle est dans FP._ficheDuVehicule.
   // Renvoie { fiche, viaKey } : viaKey=true quand la résolution vient de l'affectation (identifiant
   // stable) → on NE réapplique PAS le garde « prénom nu ambigu » (réservé au repli par nom libre).
-  _ficheDe(v) {
-    let c = null, viaKey = false;
-    try {
-      const cur = (FP.affectations && FP.affectations.courante) ? FP.affectations.courante(v && v.id) : null;
-      if (cur) {
-        if (cur.conducteurKey) { c = (FP.conducteurs.list() || []).find(x => x && x.key === cur.conducteurKey) || null; if (c) viaKey = true; }
-        if (!c && cur.conducteur && FP.conducteurs.find) { const f = FP.conducteurs.find(cur.conducteur); if (f) { c = f; viaKey = true; } }
-      }
-    } catch (e) {}
-    if (!c) {
-      try { const nm = v && v.chauffeur && String(v.chauffeur).trim(); if (nm && nm !== '—' && FP.conducteurs.find) c = FP.conducteurs.find(nm); } catch (e) {}
-    }
-    return { fiche: c, viaKey: viaKey };
-  },
+  _ficheDe(v) { const r = FP._ficheDuVehicule(v); return { fiche: r.fiche, viaKey: r.parPeriode }; },   // LA règle, la même que le lien et le contact
   emailDe(v) {
     try {
       const r = this._ficheDe(v);
@@ -7989,7 +7991,7 @@ FP.vehDuConducteurALaDate = (condKey, dtx) => {
 //                 → NE PAS choisir, demander une vérification manuelle.
 //   • 'inconnu' : aucune période ne couvre la date (historique absent/incomplet, ou plaque/date inconnue)
 //                 → « conducteur à vérifier », ne rien deviner. `aConfirmer: true` en plus si un conducteur « début à confirmer »
-//                 l'avait peut-être déjà : l'écran ne doit alors pas se rabattre sur le conducteur actuel.
+//                 l'avait peut-être déjà, ou `rendu: true` s'il l'avait déjà rendu : l'écran ne doit alors pas se rabattre sur le conducteur actuel.
 // Un véhicule inchangé depuis l'infraction renvoie naturellement 'certain' sur le conducteur courant
 // (sa période ouverte couvre la date) — ce n'est donc jamais « le conducteur actuel par défaut », mais
 // bien celui qui conduisait ce jour-là.
@@ -8001,7 +8003,10 @@ FP.conducteurHistoriqueVeh = (immat, date) => {
     if (!veh || veh.id == null) return res;
     const toutes = (FP.affectations.forVeh(veh.id) || []).filter(p => p && p.conducteur);
     const periods = toutes.filter(p => FP.periodeCouvre(p, date) === 'oui');
-    if (!periods.length) { if (toutes.some(p => FP.periodeCouvre(p, date) === 'peut-etre')) res.aConfirmer = true; return res; }
+    if (!periods.length) { if (toutes.some(p => FP.periodeCouvre(p, date) === 'peut-etre')) res.aConfirmer = true;
+      // Son nom est resté sur la fiche alors qu'il a rendu le véhicule avant cette date : l'écran ne doit pas se rabattre sur lui.
+      const r = FP.affectations._dejaRendu && FP.affectations._dejaRendu(toutes, veh.chauffeur); if (r && String(date).slice(0, 10) > String(r.fin).slice(0, 10)) res.rendu = true;
+      return res; }
     const byKey = {};
     periods.forEach(p => { const k = FP.condGroupKey ? FP.condGroupKey(p.conducteur) : String(p.conducteur || '').trim(); if (k && !byKey[k]) byKey[k] = p; });
     const keys = Object.keys(byKey);
@@ -13330,7 +13335,7 @@ FP.assistant._toolSinistres = function (input) {
       if (!cond && imm) {
         let h = null; try { h = (FP.conducteurHistoriqueVeh && le(f)) ? FP.conducteurHistoriqueVeh(imm, le(f)) : null; } catch (e) {}
         if (h && h.statut === 'certain' && h.nom) cond = h.nom;
-        else if (FP.vehByImmat && !(h && h.aConfirmer)) { const v = FP.vehByImmat(imm); cond = (v && v.chauffeur) || ''; }
+        else if (FP.vehByImmat && !(h && (h.aConfirmer || h.rendu))) { const v = FP.vehByImmat(imm); cond = (v && v.chauffeur) || ''; }
       }
       return FP.normPrenom && FP.normPrenom(cond) === r.prenom;
     });
@@ -17086,10 +17091,17 @@ FP.affectations = {
   _meme(a, b) { return this._norm(a) === this._norm(b) || this._cle(a) === this._cle(b); },
   // Positions des périodes au nom de cette personne : même fiche, sinon un nom moins complet que celui de la période (« Léa » pour « Léa TEST »).
   _auNomDe(list, nom) {
-    const L = list || [], k = this._cle(nom), mots = n => this._norm(n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(Boolean), M = mots(nom);
-    const garder = f => L.map((p, i) => i).filter(i => L[i] && f(L[i])), l = k ? garder(p => this._cle(p.conducteur) === k || String(p.conducteurKey || '') === k) : [];
+    const L = list || [], k = this._cle(nom), mots = this._mots, M = mots(nom), exact = n => mots(n).join(' ') === M.join(' ');
+    const garder = f => L.map((p, i) => i).filter(i => L[i] && f(L[i]));
+    // Nom qu'il portait avant une correction de sa fiche (gardé par `rename`) : ses anciens états des lieux restent à lui, pas à un homonyme.
+    const avant = p => (p.anciensNoms || []).some(exact);
+    if (M.length && L.some(p => p && avant(p))) return garder(p => avant(p) || exact(p.conducteur));
+    const l = k ? garder(p => this._cle(p.conducteur) === k || String(p.conducteurKey || '') === k) : [];
     return l.length || !M.length ? l : garder(p => { const m = mots(p.conducteur); return M.every(x => m.includes(x)); });
   },
+  _mots(n) { return String(n == null ? '' : n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(Boolean); },
+  // Deux périodes de la même personne ? Sa clé de fiche d'abord (deux homonymes restent deux personnes), sinon son nom.
+  _memeTitulaire(a, b) { return a.conducteurKey && b.conducteurKey ? String(a.conducteurKey) === String(b.conducteurKey) : this._meme(a.conducteur, b.conducteur); },
   // Nom écrit sur un état des lieux ('' si vide ou « — »).
   _nomEcrit(x) { const n = this._norm(x); return this._cle(n) ? n : ''; },
   // L'inspection de ce jour et de ce sens qui n'est pas au nom d'une AUTRE personne (deux remises le même jour = deux inspections).
@@ -17114,17 +17126,44 @@ FP.affectations = {
   // une période « Dépôt »/emplacement résiduelle restée ouverte (sinon le conducteur « revenait » à Dépôt).
   // LECTURE PURE : ne modifie aucune donnée (le nettoyage des doublons = assistant « Régulariser », qui
   // propose avant toute modif). Cas normal (1 seule période ouverte) : comportement strictement identique.
+  // ⚠️ PLUSIEURS PÉRIODES OUVERTES : d'abord celle au NOM DU CONDUCTEUR DU VÉHICULE (sinon on clôturait, et on écrivait à, quelqu'un d'autre).
+  // Même règle côté serveur : trierAffectations (supabase/functions/_shared/edl-periode.mjs).
   courante(vehId) {
-    const o = this.forVeh(vehId).filter(x => !x.fin);
-    if (!o.length) return null;
+    const L = this.forVeh(vehId), o = L.filter(x => x && !x.fin);
+    if (o.length < 2) return o[0] || null;
     // « Début à confirmer » = donné en dernier (on a clos le précédent pour lui) → devant les périodes restées ouvertes (même rang que FP.periodeRang).
-    const rang = x => String(x.debut || (x.debutAConfirmer ? '9999' : ''));
-    let best = o[0];
-    for (let i = 1; i < o.length; i++) { if (rang(o[i]).localeCompare(rang(best)) >= 0) best = o[i]; }
-    return best;
+    const rang = x => String(x.debut || (x.debutAConfirmer ? '9999' : '')), derniere = l => l.reduce((m, x) => (rang(x).localeCompare(rang(m)) >= 0 ? x : m));
+    return this._departager ? this._departager(L.filter(Boolean), o, derniere, this._actuel(vehId)) : derniere(o);
   },
-  // Même règle sur une liste déjà lue : c'est CETTE période qu'on clôt, pas « la dernière ouverte de la liste ».
-  _ouverte(list) { return this.courante.call({ forVeh: () => list }); },
+  // Même règle sur une liste déjà lue : c'est CETTE période qu'on clôt, pas « la dernière ouverte de la liste ». `actuel` = conducteur du véhicule.
+  _ouverte(list, actuel) { return this.courante.call({ forVeh: () => list || [], _actuel: () => actuel, _departager: (...x) => this._departager(...x) }); },
+  _actuel(vehId) { const v = FP.vehById && FP.vehById(vehId); return v && v.chauffeur; },
+  _departager(L, o, derniere, actuel) {
+    const n = this._nomEcrit(actuel), N = this._mots(n), exact = n ? o.filter(x => this._mots(x.conducteur).join(' ') === N.join(' ')) : [], lui = exact.length || !n ? exact : this._auNomDe(o, n).map(i => o[i]);
+    const abrege = lui.length || !n ? [] : o.filter(x => { const m = this._mots(x.conducteur); return m.length && m.every(y => N.includes(y)); });
+    const p = derniere(lui.length ? lui : abrege.length ? abrege : o);
+    // « À confirmer » alors que la même personne a déjà une période datée, et que personne d'autre n'a eu le véhicule depuis : c'est la datée la vraie.
+    if (p.debut || !p.debutAConfirmer) return p;
+    const datees = o.filter(x => x.debut && this._memeTitulaire(x, p) && !L.some(q => !this._memeTitulaire(q, p) && (String(q.debut || '') > x.debut || String(q.fin || '') > x.debut)));
+    return datees.length ? derniere(datees) : p;
+  },
+  // ⚠️ A-T-IL DÉJÀ RENDU LE VÉHICULE ? La dernière période close (dernier retour, ou dernier départ) est la sienne → on ne lui rouvre rien d'office
+  // et on ne lui invente pas de passé : sinon une période en trop « Melchior, début à confirmer » reste ouverte derrière le vrai conducteur.
+  // Vaut pour tout le monde, « Dépôt » compris. Renvoie cette période, ou null.
+  _dejaRendu(list, nom) {
+    const C = (list || []).filter(p => p && p.fin); if (!C.length || !this._nomEcrit(nom)) return null;
+    const fin = p => String(p.fin).slice(0, 10), deb = p => String(p.debut || (p.debutAConfirmer ? fin(p) : '')), derniere = r => C.reduce((m, p) => (r(p) >= r(m) ? p : m));
+    return [derniere(p => fin(p) + '|' + deb(p)), derniere(p => deb(p) + '|' + fin(p))].find(p => this._meme(p.conducteur, nom) || this._auNomDe([p], nom).length) || null;
+  },
+  // Rendre le véhicule clôt aussi les autres périodes ouvertes de la MÊME personne (doublons), sans leur donner de km : il n'est compté qu'une fois.
+  _clore(list, p, fin) { p.fin = fin; list.forEach(q => { if (q && q !== p && !q.fin && this._memeTitulaire(q, p) && !(q.debut && q.debut > fin)) q.fin = fin; }); },
+  // Un conducteur était sur la fiche AVANT que l'historique n'existe : on trace sa sortie pour ne rien perdre. Pas s'il a déjà rendu le véhicule.
+  // Début inconnu : « depuis l'origine » pour le tout premier ; « à confirmer » si quelqu'un l'a eu avant lui (sinon il prendrait ses amendes).
+  _rattraper(list, ancien, fin, kmFin) {
+    if (!this._nomEcrit(ancien) || this._dejaRendu(list, ancien)) return null;
+    const p = { conducteur: this._norm(ancien), debut: null, fin, kmFin }; if (list.some(q => q && q.fin)) p.debutAConfirmer = true;
+    list.push(p); return p;
+  },
   // ===== RÉGULARISATION des périodes en DOUBLON (lot 2) =====
   // ⚠️ LECTURE SEULE. Détecte, par véhicule, les groupes de périodes du MÊME conducteur/emplacement
   // canonique (_cle) où ≥1 période « vide » (aucun vrai trajet km, pas de saisie manuelle, pas de clé
@@ -17215,6 +17254,8 @@ FP.affectations = {
     // jamais de période » (consigne utilisateur). On renvoie la période ouverte si elle existe, sinon null —
     // l'emplacement reste affiché depuis la colonne chauffeur. Les vrais conducteurs (personnes) gardent,
     // eux, leur période de suivi auto créée ci-dessous.
+    // ⚠️ Depuis le 17/11/2026, FP.EMPLACEMENTS est vide (« Dépôt » est un conducteur comme un autre) : cette ligne ne joue plus. Ce qui empêche
+    // d'empiler des « Dépôt », c'est `_dejaRendu` ci-dessous, la même règle pour tout le monde.
     if (FP.estEmplacement && FP.estEmplacement(ch)) return this.courante(veh.id);
     const cur = this.courante(veh.id);
     if (cur) return cur;                                   // une affectation est déjà ouverte
@@ -17227,6 +17268,7 @@ FP.affectations = {
     //    (jamais changé de mains), on peut remonter à sa propre remise, sinon à la 1re mise en circulation.
     //    JAMAIS un relevé km (sinon la date « bougerait » à chaque relevé — bug signalé).
     const since = this._sinceCourante(veh.id);
+    if (since && this._dejaRendu(this.forVeh(veh.id), ch)) return null;   // il l'a rendu : une lecture ne lui redonne pas le véhicule
     const rem = this._remise(veh.id, since, { conducteur: ch });
     const date = rem.date || (since ? null : (veh.dateMiseEnCirculation || null));
     this.addEntry(veh.id, ch, date, null, rem.km, null, { auto: true, debutAConfirmer: !!since });   // après un autre conducteur et sans date : « à confirmer », pas « depuis l'origine »
@@ -17339,6 +17381,15 @@ FP.affectations = {
     let first = list[0]; list.forEach(x => { if (rank(x) < rank(first)) first = x; });
     return first === a || (!!first && first.conducteur === a.conducteur && (first.debut || null) === (a.debut || null) && (first.fin || null) === (a.fin || null));
   },
+  // Plusieurs périodes ouvertes de la même personne : UNE seule porte les km jusqu'à aujourd'hui, celle qui part de plus loin sans recouvrir une autre
+  // période (ni quelqu'un d'autre, ni ses propres km déjà clos). Jamais deux fois, jamais zéro.
+  _porteuse(veh, L, kmDebutDe) {
+    const o = this._ouverte(L, veh && veh.chauffeur), G = o ? L.filter(p => p && !p.fin && this._memeTitulaire(p, o)) : [];
+    if (G.length < 2) return o;
+    const rang = q => String(q.debut || (q.debutAConfirmer ? (q.fin || '9999') : '')), dehors = L.filter(q => q && !G.includes(q));
+    const bons = G.map(p => ({ p, k: kmDebutDe(p) })).filter(x => x.k != null && !dehors.some(q => rang(q) > rang(x.p) || this._km(q.kmDebut) > x.k || this._km(q.kmFin) > x.k));
+    return bons.length ? bons.reduce((m, x) => (x.k < m.k ? x : m)).p : o;
+  },
   // ⚠️ SOURCE UNIQUE — km parcourus d'une période (utilisée par la fiche véhicule ET le classement
   // « km par conducteur » des stats). Ordre de priorité pour chaque borne :
   //  • km de DÉBUT : km saisi > 1re PRISE (état des lieux) > 0 si c'est le 1er conducteur d'un LEASING
@@ -17346,7 +17397,9 @@ FP.affectations = {
   //  • km de FIN : km saisi > dernière RESTITUTION (état des lieux) > (période en cours) km ACTUEL du véhicule (jamais pour une période restée
   //    ouverte par erreur avant le conducteur actuel).
   // Renvoie null si l'une des bornes reste inconnue (on n'invente jamais).
-  kmPeriode(veh, a) {
+  kmPeriode(veh, a) { const b = this._bornesKm(veh, a); return b ? b[1] - b[0] : null; },
+  // Km de début et de fin d'une période → [début, fin], ou null si l'un des deux est inconnu.
+  _bornesKm(veh, a) {
     if (!a) return null;
     const dMan = this._km(a.kmDebut), fMan = this._km(a.kmFin);
     let entryKm = null, exitKm = null, enCours = !a.fin;
@@ -17355,14 +17408,16 @@ FP.affectations = {
         const insp = (((FP.settings.get().inspections) || {})[veh.id] || [])
           .filter(x => x && x.km != null && String(x.km).trim() !== '' && Number.isFinite(+x.km) && x.date);
         const L = this.forVeh(veh.id), pareil = p => p === a || (p.conducteur === a.conducteur && (p.debut || null) === (a.debut || null) && (p.fin || null) === (a.fin || null)); if (!L.some(pareil)) L.push(a);
-        const moi = L.find(pareil), possible = champ => x => !this._kmGenes(L, moi, champ, +x.km).length;
-        enCours = !a.fin && this._ouverte(L) === moi;
+        const moi = L.find(pareil), possible = (champ, p) => x => !this._kmGenes(L, p || moi, champ, +x.km).length
+          && !(champ === 'kmFin' && L.some(q => q && q !== moi && this._memeTitulaire(q, moi) && this._km(q.kmFin) === +x.km));   // déjà le km de fin de sa période en double
         // Jour de relève : la remise est au suivant, la restitution au précédent. À un autre, ou on ne sait pas : pas compté.
-        const inP = (x) => { if (!FP.edlHisto.appartientSens(x.date, x.sens, a)) return false; if (L.length === 1 && !x.pour) return true; const p = L[FP.edlHisto.periodeDe(x.date, x.sens, L, x.pour).i]; return !!p && this._meme(p.conducteur, a.conducteur); };
-        const entries = dMan != null ? [] : insp.filter(x => x.sens !== 'Sortie' && inP(x)).filter(possible('kmDebut')).sort((p, q) => String(p.date).localeCompare(q.date));
+        const inP = (x, q = a) => { if (!FP.edlHisto.appartientSens(x.date, x.sens, q)) return false; if (L.length === 1 && !x.pour) return true; const p = L[FP.edlHisto.periodeDe(x.date, x.sens, L, x.pour).i]; return !!p && this._meme(p.conducteur, q.conducteur); };
+        const remises = q => insp.filter(x => x.sens !== 'Sortie' && inP(x, q)).filter(possible('kmDebut', q === a ? moi : q)).sort((p, y) => String(p.date).localeCompare(y.date));
+        const entries = dMan != null ? [] : remises(a);
         const exits = fMan != null ? [] : insp.filter(x => x.sens === 'Sortie' && inP(x)).filter(possible('kmFin')).sort((p, q) => String(p.date).localeCompare(q.date));
         entryKm = entries.length ? +entries[0].km : null;
         exitKm = exits.length ? +exits[exits.length - 1].km : null;
+        if (enCours) { const c = this._porteuse(veh, L, q => { const k = this._km(q.kmDebut); if (k != null) return k; const e = remises(q)[0]; return e ? +e.km : (veh && FP.estLeasing && FP.estLeasing(veh) && this._estPremierePeriode(veh, q)) ? 0 : null; }); enCours = !!c && (c === moi || pareil(c)); }
       }
     } catch (e) {}
     // Borne de DÉBUT
@@ -17372,7 +17427,7 @@ FP.affectations = {
     let kmFin = fMan != null ? fMan : (exitKm != null ? exitKm : null);
     if (kmFin == null && enCours && veh && Number.isFinite(+veh.km)) kmFin = +veh.km;
     if (kmDeb == null || kmFin == null) return null;
-    return kmFin >= kmDeb ? kmFin - kmDeb : null;
+    return kmFin >= kmDeb ? [kmDeb, kmFin] : null;
   },
   // record : ferme l'entrée en cours si le nom change, en ouvre une nouvelle si un conducteur est désigné.
   // `km` (optionnel) = km AU COMPTEUR au moment du changement → stampé en km de FIN de l'ancienne période
@@ -17390,8 +17445,8 @@ FP.affectations = {
     const s = FP.settings.get();
     s.affectations = (s.affectations && typeof s.affectations === 'object') ? s.affectations : {};
     const list = Array.isArray(s.affectations[vehId]) ? s.affectations[vehId] : [];
-    let encours = this._ouverte(list);
-    let changed = false;
+    let encours = this._ouverte(list, ancienConducteur);
+    let changed = false, rattrapee = null;
     // Rattrapage : un conducteur était déjà sur la fiche AVANT que l'historique n'existe
     // (aucune entrée ouverte) → on trace sa sortie pour ne rien perdre au moment du retrait/
     // changement. Début inconnu (null → affiché « depuis l'origine »).
@@ -17399,15 +17454,12 @@ FP.affectations = {
     // ou une variante de casse) = MÊME clé → on ne clôt rien et on n'ouvre aucune période (idempotent).
     const cleNew = vide ? '' : this._cle(nom);
     const ancien = this._norm(ancienConducteur);
-    if (!encours && ancien && ancien !== '—' && this._cle(ancien) !== cleNew) {
-      list.push({ conducteur: ancien, debut: null, fin: jour, kmFin: kmN });
-      changed = true;
-    }
-    const cleCur = encours ? this._cle(encours.conducteur) : '', sorti = encours || (changed ? list[list.length - 1] : null);
+    if (!encours && ancien && ancien !== '—' && this._cle(ancien) !== cleNew) { rattrapee = this._rattraper(list, ancien, jour, kmN); changed = !!rattrapee; }
+    const cleCur = encours ? this._cle(encours.conducteur) : '', sorti = encours || rattrapee;
     if (cleCur !== cleNew) {   // vrai changement (clé canonique, pas le libellé affiché)
-      if (encours) { encours.fin = jour; if (kmN != null && encours.kmFin == null) encours.kmFin = kmN; changed = true; } // on clôt l'affectation précédente
+      if (encours) { this._clore(list, encours, jour); if (kmN != null && encours.kmFin == null) encours.kmFin = kmN; changed = true; } // on clôt l'affectation précédente
       if (!vide) {
-        const lieu = x => !!(FP.estEmplacement && FP.estEmplacement(x)), sortant = encours ? encours.conducteur : (ancien !== '—' ? ancien : '');
+        const lieu = x => !!(FP.estEmplacement && FP.estEmplacement(x)), sortant = sorti ? sorti.conducteur : '';   // il l'avait déjà rendu : véhicule libre, on ne sait pas depuis quand le nouveau l'a
         const inconnu = !dateISO && !lieu(nom) && (!sortant || lieu(sortant));
         const p = { conducteur: nom, debut: inconnu ? null : jour, fin: null, kmDebut: (inconnu && !(opts && opts.kmSaisi)) ? null : kmN };
         if (inconnu) p.debutAConfirmer = true;
@@ -17492,12 +17544,14 @@ FP.affectations = {
   // (vide veh.chauffeur) → ensureCourante ne rouvre pas, et les futures amendes/conso ne se rattachent
   // plus à l'ancien conducteur (consigne). IDEMPOTENT : si aucune période ouverte → ne fait rien (on ne
   // clôt jamais une période au hasard). Ne DEVINE jamais un km : un km absent ou incohérent (< km début)
-  // → kmFin laissé VIDE + anomalie signalée (jamais 0 inventé). Réutilise `record` (aucune nouvelle période).
-  // Renvoie { done, conducteur, date, kmFin, anomalieKm } ou { done:false, raison }.
+  // → kmFin laissé VIDE + anomalie signalée (jamais 0 inventé). Aucune nouvelle période.
+  // Renvoie { done, conducteur, date, kmFin, anomalieKm, resteA (conducteur actuel, si c'était la période en trop d'un autre) } ou { done:false, raison }.
   cloturerRestitution(veh, opts) {
     opts = opts || {};
     if (!veh || veh.id == null) return { done: false, raison: 'veh' };
-    const cur = this.courante(veh.id);
+    // La période AFFICHÉE dans la fenêtre (opts.periode), sinon celle du conducteur actuel.
+    const s = FP.settings.get(), list = (s.affectations && Array.isArray(s.affectations[veh.id])) ? s.affectations[veh.id] : [], o = opts.periode;
+    const cur = o ? list.find(p => p && !p.fin && p.conducteur === o.conducteur && (p.debut || null) === (o.debut || null)) : this._ouverte(list, veh.chauffeur);
     if (!cur) return { done: false, raison: 'aucune' };               // rien d'ouvert → on ne clôt rien
     const date = (opts.date && /^\d{4}-\d{2}-\d{2}/.test(String(opts.date))) ? String(opts.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
     const kmDeb = this._km(cur.kmDebut);
@@ -17505,16 +17559,19 @@ FP.affectations = {
     let anomalieKm = false;
     if (kmFin != null && kmDeb != null && kmFin < kmDeb) { kmFin = null; anomalieKm = true; }   // km incohérent → non retenu
     const ancien = cur.conducteur || '';
-    this.record(veh.id, '', date, ancien, kmFin);                     // ferme la période, n'en ouvre AUCUNE
+    this._clore(list, cur, date); if (kmFin != null && cur.kmFin == null) cur.kmFin = kmFin;   // ferme la période, n'en ouvre AUCUNE
+    this._sauver(s, [veh.id]);
+    const reste = list.some(p => p && !p.fin), autre = !!this._nomEcrit(veh.chauffeur) && reste && !this._meme(veh.chauffeur, ancien) && !this._auNomDe([cur], veh.chauffeur).length;   // on clôt la période en trop d'un autre : le conducteur actuel reste
     // Véhicule SANS conducteur affecté : on vide le champ chauffeur (sinon ensureCourante rouvrirait une
     // période au prochain rendu, et les amendes/conso se rattacheraient encore à l'ancien). Pas de « Dépôt ».
     try {
-      if (veh.chauffeur && veh.chauffeur !== '—' && veh.chauffeur !== '') {
+      if (!autre && veh.chauffeur && veh.chauffeur !== '—' && veh.chauffeur !== '') {
         veh.chauffeur = '';
         if (FP.persist && FP.persist.update) FP.persist.update('vehicules', veh.id, { chauffeur: '' });
       }
     } catch (e) {}
-    return { done: true, conducteur: ancien, date: date, kmFin: kmFin, anomalieKm: anomalieKm };
+    this._propagerKm(veh.id, kmFin);                                  // le km rendu monte au compteur, APRÈS avoir libéré le véhicule (la fiche se redessine)
+    return { done: true, conducteur: ancien, date: date, kmFin: kmFin, anomalieKm: anomalieKm, resteA: autre ? veh.chauffeur : '' };
   },
   // --- Édition manuelle (crayon dans la fiche véhicule) ---
   // Modifie les dates début/fin (et km début/fin) d'une entrée (index = position dans le tableau stocké).
@@ -17554,6 +17611,27 @@ FP.affectations = {
     if (!list.length) delete s.affectations[vehId];
     this._sauver(s, [vehId]);
   },
+  _nouvelle(nom, debut, fin, kmDebut, kmFin, opts) {
+    const p = { conducteur: nom, debut: debut || null, fin: fin || null, kmDebut: this._km(kmDebut), kmFin: this._km(kmFin), kmDebutManuel: this._km(kmDebut) != null, kmFinManuel: this._km(kmFin) != null, debutManuel: !!(opts && opts.debutManuel) && !!debut };
+    // IDENTITÉ : on stocke aussi la CLÉ unique du conducteur quand on la connaît (assistant, picker) →
+    // l'historique est relié par identifiant, pas par le nom (à l'épreuve des homonymes). Conservé dans
+    // `extra` côté table (fp_affectations_remplacer : `e.a - cles`), donc round-trip garanti, sans casse.
+    if (opts && opts.conducteurKey) p.conducteurKey = String(opts.conducteurKey);
+    if (opts && opts.debutAConfirmer && !p.debut) p.debutAConfirmer = true;
+    return p;
+  },
+  // ⚠️ RELÈVE EN UN SEUL ENREGISTREMENT (assistant « Changer de conducteur ») : on clôt la période de `o.ancien` (celle qui est affichée), on ouvre
+  // celle de `o.nouveau` et le véhicule change de conducteur, ENSEMBLE ; le km ne monte qu'après. Monter le km redessine la fiche ouverte : au milieu,
+  // elle voyait un véhicule encore à l'ancien conducteur sans période ouverte, et lui en rouvrait une.
+  changer(veh, o) {
+    const s = FP.settings.get(); s.affectations = (s.affectations && typeof s.affectations === 'object') ? s.affectations : {};
+    const list = Array.isArray(s.affectations[veh.id]) ? s.affectations[veh.id] : [], kmFin = this._km(o.kmFin), p = this._ouverte(list, o.ancien);
+    if (p) { this._clore(list, p, o.fin); p.kmFin = kmFin; p.kmFinManuel = kmFin != null; } else this._rattraper(list, o.ancien, o.fin, kmFin);
+    list.push(this._nouvelle(this._norm(o.nouveau), o.debut, null, o.kmDebut, null, { debutManuel: true, debutAConfirmer: true, conducteurKey: o.conducteurKey }));
+    s.affectations[veh.id] = list; veh.chauffeur = o.nouveau;
+    this._sauver(s, [veh.id]);
+    this._propagerKm(veh.id, Math.max(kmFin || 0, this._km(o.kmDebut) || 0));
+  },
   // Ajoute une période à la main (backfill : conducteur connu à une date connue + km début/fin optionnels).
   addEntry(vehId, conducteur, debut, fin, kmDebut, kmFin, opts) {
     const nom = this._norm(conducteur);
@@ -17565,13 +17643,7 @@ FP.affectations = {
     // `opts.debutManuel` = la DATE de début vient d'une saisie manuelle (ajout de période à la main) →
     // on la verrouille aussi. Les créations AUTO (ensureCourante : date d'EDL ou mise en circulation)
     // ne passent PAS ce drapeau → leur date reste raccordable à l'état des lieux de remise.
-    const _per = { conducteur: nom, debut: debut || null, fin: fin || null, kmDebut: this._km(kmDebut), kmFin: this._km(kmFin), kmDebutManuel: this._km(kmDebut) != null, kmFinManuel: this._km(kmFin) != null, debutManuel: !!(opts && opts.debutManuel) && !!debut };
-    // IDENTITÉ : on stocke aussi la CLÉ unique du conducteur quand on la connaît (assistant, picker) →
-    // l'historique est relié par identifiant, pas par le nom (à l'épreuve des homonymes). Conservé dans
-    // `extra` côté table (fp_affectations_remplacer : `e.a - cles`), donc round-trip garanti, sans casse.
-    if (opts && opts.conducteurKey) _per.conducteurKey = String(opts.conducteurKey);
-    if (opts && opts.debutAConfirmer && !_per.debut) _per.debutAConfirmer = true;
-    list.push(_per);
+    list.push(this._nouvelle(nom, debut, fin, kmDebut, kmFin, opts));
     s.affectations[vehId] = list;
     this._sauver(s, [vehId]);
     // 🔗 le km saisi (début/fin de période) remonte au compteur du véhicule (raise-only). On NE propage PAS
@@ -17597,7 +17669,8 @@ FP.affectations = {
       const ch = (v.chauffeur != null ? String(v.chauffeur) : '').trim();
       if (!ch || ch === '—') return;
       let list = Array.isArray(s.affectations[v.id]) ? s.affectations[v.id] : [];
-      let cur = this._ouverte(list);
+      let cur = this._ouverte(list, ch);
+      if (!cur && this._dejaRendu(list, ch)) return;                // déjà rendu : rien à rouvrir
       if (!cur) {
         // Pas d'affectation ouverte : on en crée une (début rempli plus bas depuis la remise / MEC).
         cur = { conducteur: ch, debut: null, fin: null }; if (this._sinceCourante(v.id)) cur.debutAConfirmer = true; list.push(cur); s.affectations[v.id] = list; changed++; touches.push(v.id);
@@ -17746,9 +17819,13 @@ FP.affectations = {
     const from = this._norm(oldName).toLowerCase(); const to = this._norm(newName);
     if (!from || !to) return;
     const s = FP.settings.get(); const map = s.affectations; if (!map || typeof map !== 'object') return;
-    const touches = [];
+    const touches = [], garde = this._mots(from).some(m => this._mots(to).includes(m));
     Object.keys(map).forEach(vehId => (Array.isArray(map[vehId]) ? map[vehId] : []).forEach(a => {
-      if (this._norm(a.conducteur).toLowerCase() === from) { a.conducteur = to; touches.push(vehId); }
+      if (this._norm(a.conducteur).toLowerCase() !== from) return;
+      // Ses états des lieux déjà signés portent l'ancien nom : la période le garde, son espace les montre encore (edl-periode.mjs). Seulement une
+      // correction (un mot en commun) : prénom ET nom différents, c'est quelqu'un d'autre.
+      if (garde) a.anciensNoms = [...new Set([...(a.anciensNoms || []), this._norm(a.conducteur)])].filter(n => n.toLowerCase() !== to.toLowerCase());
+      a.conducteur = to; touches.push(vehId);
     }));
     if (touches.length) Object.values(s.inspections || {}).forEach(l => (Array.isArray(l) ? l : []).forEach(x => { if (x && x.pour && this._norm(x.pour).toLowerCase() === from) x.pour = to; }));   // nom écrit sur ses états des lieux
     if (touches.length) this._sauver(s, touches);
@@ -17904,23 +17981,18 @@ FP.changeConducteur = (function () {
     const b = FP.busy ? FP.busy('Enregistrement du changement…') : null;
     try {
       const vid = veh.id;
-      // 1) Clôturer la période EN COURS de l'ancien conducteur (si elle existe).
-      const arr = (FP.affectations.all()[vid] || []);
-      const idx = arr.indexOf(FP.affectations._ouverte(arr));
-      if (idx >= 0) FP.affectations.setEntry(vid, idx, { fin: D.restDate || today(), kmFin: D.restKm });
+      // 1) Clôturer la période de l'ancien conducteur, ouvrir la NOUVELLE et changer le conducteur du véhicule : un seul enregistrement, puis le km.
+      //    Date SAISIE (debutManuel) → jamais héritée/écrasée ; CLÉ du conducteur choisi (identité fiable, homonyme-safe) en plus du nom complet.
+      FP.affectations.changer(veh, { ancien: D.oldName, fin: D.restDate || today(), kmFin: D.oldName ? D.restKm : null, nouveau: D.newName, debut: D.startDate || null, kmDebut: D.startKm, conducteurKey: (D.newCond && D.newCond.key) || null });
       // 2) Inspection de SORTIE (trace le km/date de restitution) — non destructif.
       if (D.oldName && (D.restKm != null || D.restDate)) { try { FP.affectations.ensureInspection(vid, { sens: 'Sortie', date: D.restDate || today(), km: D.restKm, conducteur: D.oldName }); } catch (e) {} }
-      // 3) Ouvrir la NOUVELLE période — date SAISIE (debutManuel) → jamais héritée/écrasée. On stocke la
-      //    CLÉ du conducteur choisi (identité fiable, homonyme-safe) en plus du nom complet.
-      FP.affectations.addEntry(vid, D.newName, D.startDate || null, null, D.startKm, null, { debutManuel: true, debutAConfirmer: true, conducteurKey: (D.newCond && D.newCond.key) || null });
-      // 4) Inspection d'ENTRÉE (km/date de prise en main).
+      // 3) Inspection d'ENTRÉE (km/date de prise en main).
       if (D.startDate) { try { FP.affectations.ensureInspection(vid, { sens: 'Entrée', date: D.startDate, km: D.startKm, conducteur: D.newName }); } catch (e) {} }
-      // 5) Conducteur actuel du véhicule → persistance par le chemin de la page (onDone).
-      veh.chauffeur = D.newName;
+      // 4) Conducteur actuel du véhicule (déjà posé) → persistance par le chemin de la page (onDone).
       if (opts && typeof opts.onDone === 'function') { try { await opts.onDone(veh); } catch (e) { console.warn('[changeConducteur onDone]', e); } }
       if (b) b.done('✓ Conducteur mis à jour'); else if (FP.toast) FP.toast('✓ Conducteur mis à jour');
       close();
-      // 6) État des lieux d'entrée (optionnel) — réutilise le générateur EDL existant.
+      // 5) État des lieux d'entrée (optionnel) — réutilise le générateur EDL existant.
       if (D.makeEdl && FP.edl && FP.edl.open) { try { FP.edl.open(veh, { conducteur: D.newName }); } catch (e) { console.warn('[changeConducteur edl]', e); } }
     } catch (e) {
       console.warn('[changeConducteur apply]', e);
@@ -17932,7 +18004,8 @@ FP.changeConducteur = (function () {
     if (!v || v.id == null) return;
     veh = v; opts = o || {};
     const cur = (FP.affectations && FP.affectations.courante) ? FP.affectations.courante(v.id) : null;
-    const oldName = (cur && cur.conducteur) || ((v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '');
+    // Nom resté sur la fiche alors qu'il a déjà rendu le véhicule : il n'y a plus rien à restituer.
+    const oldName = (cur && cur.conducteur) || ((v.chauffeur && v.chauffeur !== '—' && !FP.affectations._dejaRendu(FP.affectations.forVeh(v.id), v.chauffeur)) ? String(v.chauffeur).trim() : '');
     // Relève (quelqu'un rend le véhicule, un autre le prend) : la date du jour est proposée à l'écran. Premier conducteur, véhicule libre
     // ou au dépôt : on ne sait pas depuis quand il l'a, la date reste vide et on invite à la renseigner.
     const releve = !!oldName && !(FP.estEmplacement && FP.estEmplacement(oldName));
@@ -18225,14 +18298,17 @@ FP.edlCompl = {
 FP.kmParConducteur = (data) => {
   data = data || (typeof window !== 'undefined' ? window.FP_DATA : null) || {};
   const map = {};
+  const total = (seg) => { let t = 0, haut = -1; seg.slice().sort((x, y) => x[0] - y[0]).forEach(([d, f]) => { t += Math.max(0, f - Math.max(d, haut)); haut = Math.max(haut, f); }); return t; };
   const add = (veh, a) => {
     const nom = (a && a.conducteur != null ? String(a.conducteur) : '').trim();
     if (!nom || nom === '—') return;
-    const km = FP.affectations.kmPeriode(veh, a);
-    if (km == null || km < 0) return;   // on INCLUT 0 km (conducteur actuel dont le compteur vient de démarrer)
+    const b = FP.affectations._bornesKm(veh, a);
+    if (!b) return;   // on INCLUT 0 km (conducteur actuel dont le compteur vient de démarrer)
     const key = FP.affectations._cle(nom);   // FP.condGroupKey, gardée en mémoire : une recherche par nom, pas par période
-    if (!map[key]) map[key] = { nom, km: 0, periodes: 0, vehicules: new Set() };
-    map[key].km += km; map[key].periodes++; if (veh && veh.immat) map[key].vehicules.add(veh.immat);
+    if (!map[key]) map[key] = { nom, km: 0, periodes: 0, vehicules: new Set(), seg: {} };
+    // Deux périodes identiques (ou qui se recouvrent) d'une même personne sur un véhicule : les mêmes km ne comptent qu'une fois.
+    const seg = (map[key].seg[veh && veh.id] = map[key].seg[veh && veh.id] || []), avant = total(seg); seg.push(b);
+    map[key].km += total(seg) - avant; map[key].periodes++; if (veh && veh.immat) map[key].vehicules.add(veh.immat);
   };
   // On itère les VÉHICULES (pas seulement les affectations stockées) : un véhicule qui a un chauffeur
   // mais dont l'affectation n'a pas encore été « ouverte » (ensureCourante) est quand même pris en compte
@@ -21541,6 +21617,9 @@ FP.regulAffectationsModal = function (veh, onDone) {
   const groupHTML = groupes.map((g, gi) => {
     const keepClosed = !!(list[g.keep] && list[g.keep].fin);
     const estCur = (g.cle === curCle);   // la période conservée correspond au chauffeur ACTUEL → rouvrable
+    // Coché d'office seulement si on lui a REDONNÉ le véhicule (une période en double ouverte porte une date). Une période en double sans date a été
+    // créée toute seule après la restitution : la période close est la bonne, la rouvrir effacerait la date de fin saisie.
+    const redonne = g.archive.some(i => !list[i].fin && list[i].debut);
     const archRows = g.archive.map(i => `<label style="display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid var(--fp-border,#e3e8f0);border-radius:9px;cursor:pointer;margin-top:6px">
         <input type="checkbox" class="rg-arch" data-i="${i}" checked style="margin-top:2px">
         <span style="min-width:0"><b>🗄️ Archiver</b> <span style="color:var(--fp-muted,#64748b)">— période vide (réversible)</span><br><span style="font-size:12px;color:var(--fp-muted,#475569)">${esc(ligne(i))}</span></span>
@@ -21550,7 +21629,7 @@ FP.regulAffectationsModal = function (veh, onDone) {
         <div style="font-weight:800;margin-bottom:7px">${icon} ${esc(g.label)} <span style="font-weight:600;color:var(--fp-muted,#64748b);font-size:12.5px">— ${g.all.length} périodes détectées</span></div>
         <div style="padding:7px 9px;border:1px solid #a7f3d0;background:#ecfdf5;border-radius:9px"><b style="color:#047857">✅ À conserver</b> <span style="color:var(--fp-muted,#475569);font-size:12px">— EDL, photos et km intacts</span><br><span style="font-size:12px;color:#334155">${esc(ligne(g.keep))}</span></div>
         ${archRows}
-        ${(keepClosed && estCur) ? `<label style="display:flex;gap:8px;align-items:center;margin-top:9px;cursor:pointer"><input type="checkbox" class="rg-reopen" data-keep="${g.keep}" checked> <span style="font-size:13px">🔓 Rouvrir la période conservée (<b>${esc(g.label)}</b> redevient l'affectation active)</span></label>` : ''}
+        ${(keepClosed && estCur) ? `<label style="display:flex;gap:8px;align-items:center;margin-top:9px;cursor:pointer"><input type="checkbox" class="rg-reopen" data-keep="${g.keep}" ${redonne ? 'checked' : ''}> <span style="font-size:13px">🔓 Rouvrir la période conservée (<b>${esc(g.label)}</b> redevient l'affectation active, sa date de fin du ${esc(dnum(list[g.keep].fin))} est effacée)</span></label>` : ''}
       </div>`;
   }).join('');
   const ov = document.createElement('div');
@@ -21597,31 +21676,44 @@ FP.regulAffectationsModal = function (veh, onDone) {
 // Tout « chauffeur cliquable » affiché depuis un véhicule DOIT passer par ce helper (header fiche, tableaux,
 // Contrats…) pour ne jamais renvoyer vers le mauvais homonyme.
 // SOURCE UNIQUE — retrouve la FICHE conducteur EN COURS d'un véhicule, de façon fiable même avec des
-// homonymes (deux « Daniel ») : on s'appuie sur la CLÉ de l'affectation courante, sinon sur son NOM
-// COMPLET, jamais sur le prénom seul. Renvoie l'objet conducteur (ou null). À utiliser partout où on a
+// homonymes (deux « Daniel »). Renvoie l'objet conducteur (ou null). À utiliser partout où on a
 // besoin de la personne réellement affectée (lien de fiche, langue d'envoi, coordonnées…).
-FP.condFicheDeVehicule = function (v) {
-  if (!v || !FP.conducteurs) return null;
+// ⚠️ LA RÈGLE (lien, langue, contact, demande de km : tous la même personne) :
+//  1. véhicule sans nom → la fiche de la période en cours ;
+//  2. le nom du véhicule a sa fiche → c'est elle, même si une période restée ouverte dit autre chose ;
+//  3. nom sans fiche : un lieu ou un état (« Dépôt », « Siège », « Navette »… sans fiche à ce nom) → personne ; sinon la période (nom abrégé porté
+//     par deux conducteurs, conducteur renommé). « Dépôt » qui A une fiche est un conducteur comme un autre (décision du 17/11/2026) : règle 2.
+// → { fiche (ou null), parPeriode } ; parPeriode = désignée par la période (identifiant stable), pas seulement par le nom.
+FP._ficheDuVehicule = function (v) {
+  const rien = { fiche: null, parPeriode: false };
+  if (!v || !FP.conducteurs) return rien;
   try {
-    const c = (FP.affectations && FP.affectations.courante) ? FP.affectations.courante(v.id) : null;
-    if (c) {
-      if (c.conducteurKey) { const f = (FP.conducteurs.list() || []).find(x => x && x.key === c.conducteurKey); if (f) return f; }
-      if (c.conducteur && FP.conducteurs.find) { const f = FP.conducteurs.find(c.conducteur); if (f) return f; }
+    const L = FP.conducteurs.list() || [], c = (FP.affectations && FP.affectations.courante) ? FP.affectations.courante(v.id) : null;
+    const p = (c && c.conducteurKey && L.find(x => x && x.key === c.conducteurKey)) || (c && c.conducteur && FP.conducteurs.find(c.conducteur)) || null;
+    const nom = String(v.chauffeur == null ? '' : v.chauffeur).trim();
+    if (nom && nom !== '—') {
+      if (FP.estEmplacement && FP.estEmplacement(nom)) return rien;
+      const f = FP._ficheAuNom(nom);
+      if (f && !(p && p.key === f.key)) return { fiche: f.masque ? null : f, parPeriode: false };   // fiche archivée : on n'écrit ni à lui ni à un autre
+      if (!f && ['Dépôt', ...(FP.NON_CHAUFFEURS || [])].some(x => FP.normPrenom(x) === FP.normPrenom(nom))) return rien;
     }
-    // repli : le véhicule porte directement un nom (complet de préférence) de chauffeur.
-    if (v.chauffeur && FP.conducteurs.find) { const f = FP.conducteurs.find(v.chauffeur); if (f) return f; }
-  } catch (e) {}
-  return null;
+    return { fiche: p, parPeriode: !!p };
+  } catch (e) { return rien; }
 };
+// Fiche qui porte ce nom (FP.condKeyParNom). Un mot en commun ne suffit pas : « Melchior ISABEAU » n'est pas la fiche « Isabeau ».
+FP._ficheAuNom = (nom) => {
+  const k = FP.condKeyParNom(nom), f = k && FP.conducteursTous().find(x => x.key === k); if (!f) return null;
+  const mots = s => FP.normNomComplet(s).split(' ').filter(Boolean), N = mots(nom), F = mots((f.prenom || f.name || f.key) + ' ' + (f.nom || ''));
+  return F[0] === N[0] || (F.length > 1 && F.every(m => N.includes(m))) ? f : null;
+};
+FP.condFicheDeVehicule = (v) => FP._ficheDuVehicule(v).fiche;
 FP.lienChauffeurVeh = function (v, label) {
   if (!v) return '';
   let key = '';
   try {
-    // 1) meilleure source : la CLÉ posée sur l'affectation courante (robuste même hors cache conducteurs).
-    const c = (FP.affectations && FP.affectations.courante) ? FP.affectations.courante(v.id) : null;
-    if (c && c.conducteurKey) key = String(c.conducteurKey).trim();
-    // 2) repli : résoudre la fiche (nom complet de l'affectation / du chauffeur) et prendre sa clé.
-    if (!key) { const f = FP.condFicheDeVehicule(v); if (f && f.key) key = f.key; }
+    // 1) la fiche désignée par LA règle ; 2) fiches pas encore chargées, ou archivée : la CLÉ de la période en cours, si elle est à ce nom.
+    const f = FP.condFicheDeVehicule(v), c = f || !FP.affectations ? null : FP.affectations.courante(v.id);
+    if (f) key = f.key; else if (c && c.conducteurKey && FP.affectations._auNomDe([c], v.chauffeur).length) key = String(c.conducteurKey).trim();
   } catch (e) {}
   return FP.lienConducteur(v.chauffeur || '—', label, key);
 };

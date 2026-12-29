@@ -646,7 +646,7 @@
     accidents.forEach(({ immat, dossiers }) => {
       const h = FP.conducteurHistoriqueVeh(immat, dossiers[0].date);
       let ch = (dossiers.map(d => FP.sinistreConducteur(d).nom).find(Boolean) || '').trim();
-      if (!ch && !(h && h.aConfirmer)) ch = immatChauffeur[immat] || '';
+      if (!ch && !(h && (h.aConfirmer || h.rendu))) ch = immatChauffeur[immat] || '';
       if (!ch || ch === '—' || FP.NON_CHAUFFEURS.includes(ch)) ch = '(non attribué)';
       condCount[ch] = (condCount[ch] || 0) + 1;
     });

@@ -30,6 +30,8 @@ FP.tvsDetail = (v) => (FP.normImmat(v && v.immat) === 'ZP198DE' ? { applicable: 
 FP._sinistreEstDevis = (f) => f && f.id === 'sD';  // le devis est exclu
 FP.sinistreFin = (k) => (k === 'sA' ? { resteChargePrev: 300 } : { resteChargePrev: null });  // sB = accord sans montant → à déterminer
 
+// vraie part de chaque facture dans le reste à charge
+{ const a = src.indexOf('FP.sinistreParts ='); new Function('FP', src.slice(a, src.indexOf('\n};', a) + 3))(FP); }
 // vrai FP.coutCompletFlotte
 { const a = src.indexOf('FP.coutCompletFlotte ='); const c = src.indexOf('\n};', a); if (a < 0 || c < 0) { console.error('❌ FP.coutCompletFlotte introuvable'); process.exit(1); } new Function('FP', 'window', src.slice(a, c + 3))(FP, undefined); }
 
