@@ -2605,7 +2605,7 @@
     _editAvant = { ...lireEdition(), prenom: d.prenom || null };   // un prénom seulement déduit du nom affiché reste à enregistrer
     $('edit-backdrop').dataset.key = key;
     $('edit-backdrop').classList.add('open');
-    setTimeout(() => { const el = $('e-prenom'); if (el) el.focus(); }, 60);
+    setTimeout(() => { if (!$('edit-form').contains(document.activeElement)) $('e-prenom').focus(); }, 60);   // jamais si l'on tape déjà : la saisie partirait dans « Prénom »
   }
   function closeEditModal() { $('edit-backdrop').classList.remove('open'); }
   const EDIT_CHAMPS = ['prenom', 'nom', 'dateNaissance', 'poste', 'tel', 'email', 'adresse', 'permisNumero', 'permisType', 'permisObtention', 'permisExpiration', 'note'];

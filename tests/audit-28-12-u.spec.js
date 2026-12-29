@@ -64,3 +64,9 @@ test('sinistre : une date saisie pendant qu\'un autre poste associe le dossier r
   await page.evaluate(() => FP_openSinDeclare({ immat: 'ZZ-101-ZZ', desc: 'Essai' })); await page.locator('#sin-declare-ok').click(); await expect.poll(() => b.table('factures').length).toBe(3); await page.waitForTimeout(500);
   const id = b.table('factures').find((f) => f.description.includes('Essai')).id; expect(b.table('settings_items').filter((x) => x.collection === 'sinistreAssurance' && x.cle === id && !x.deleted_at)).toEqual([]);
 });
+test('fiche conducteur, « Modifier » : le curseur ne quitte pas le champ où l\'on tape déjà', async ({ page, context }) => {
+  await installerFausseBase(context, { profil: compte(S, 'admin'), tables: { conducteurs: [{ key: 'ana-test', name: 'Ana TEST', prenom: 'Ana', nom: 'TEST', societe: S }] } });
+  await page.goto('/pages/conducteurs.html?cond=ana-test'); await page.waitForFunction(() => window.FP && FP.baseLue && FP.baseLue() && document.getElementById('drawer-edit'));
+  await page.evaluate(() => { document.getElementById('drawer-edit').click(); document.getElementById('e-nom').focus(); }); await page.waitForTimeout(250); expect(await page.evaluate(() => document.activeElement.id)).toBe('e-nom');
+  await page.evaluate(() => { document.getElementById('edit-close').click(); document.activeElement.blur(); document.getElementById('drawer-edit').click(); }); await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('e-prenom');
+});
