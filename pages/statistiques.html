@@ -261,6 +261,7 @@
         <div class="kpi"><div class="kpi-label" title="Ce que les sinistres ont réellement coûté : réparations − remboursements/prises en charge (un sinistre remboursé = 0 €). Identique au « Reste à charge » de la page Sinistres.">Coût des sinistres <span class="text-slate-300 font-normal">(net)</span></div><div class="kpi-value" id="kpi-sin-cout" style="color: var(--fp-danger)">—</div><div class="kpi-delta">reste à charge</div></div>
         <div class="kpi"><div class="kpi-label">Conducteurs concernés</div><div class="kpi-value" id="kpi-sin-cond" style="color: var(--fp-primary)">—</div><div class="kpi-delta" id="kpi-sin-cond-sub">—</div></div>
       </div>
+      <p id="sin-regle" class="text-xs text-slate-400 mb-2"></p>
       <div id="sin-detail" class="mt-4 text-sm"></div>
     </div>
 
@@ -611,21 +612,8 @@
   const immatChauffeur = {};
   (data.vehicules || []).forEach(v => { if (v.immat) immatChauffeur[FP.normImmat(v.immat)] = (v.chauffeur || '').trim(); }); // clé plaque NORMALISÉE (source unique)
   const escSin = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  // Accidents = dossiers sinistres SURVENUS dans l'année (date du sinistre, FP.sinistreDate), jamais la date d'une facture reçue après. Deux dossiers
-  // du même véhicule à ≤ 30 jours = 1 seul accident (documents pas encore associés), sauf si deux dates différentes ont été saisies.
-  function accidentsDe(annee) {
-    const parVeh = {}, out = [];
-    FP.sinistresDossiers(factures).filter(d => annee === 'all' || d.date.startsWith(annee)).reverse().forEach(d => { const k = FP.normImmat(d.immat); if (k) (parVeh[k] = parVeh[k] || []).push(d); });
-    Object.entries(parVeh).forEach(([immat, ds]) => {
-      let av = null;
-      ds.forEach(d => {
-        const memes = av && (av.dateAConfirmer || d.dateAConfirmer || av.date === d.date) && (new Date(d.date || 0) - new Date(av.date || 0)) <= 30 * 86400000;
-        if (memes) out[out.length - 1].dossiers.push(d); else out.push({ immat, dossiers: [d] });
-        av = d;
-      });
-    });
-    return out;
-  }
+  // Accidents SURVENUS dans l'année (date du sinistre), jamais à la date d'une facture reçue après.
+  const accidentsDe = (annee) => FP.accidentsSinistres(FP.sinistresDossiers(factures).filter(d => annee === 'all' || d.date.startsWith(annee)));
   function renderSinistres(fact, annee) {
     $('sin-periode').textContent = (annee === 'all') ? 'toutes années' : annee;
     const sins = fact.filter(f => (f.type || '').toLowerCase() === 'sinistre');
@@ -657,6 +645,7 @@
     $('kpi-sin-cond').textContent = conducteurs.length;
     $('kpi-sin-cond-sub').textContent = 'avec ≥ 1 accident';
     const items = Object.entries(condCount).sort((a, b) => b[1] - a[1]);
+    $('sin-regle').textContent = annee === 'all' ? '' : 'Accidents : survenus en ' + annee + ' (date du sinistre). Coût : factures de ' + annee + '.';
     $('sin-detail').innerHTML = count === 0 ? '<span class="text-slate-500">Aucun sinistre sur la période.</span>' :
       '<div class="flex flex-wrap gap-2">' + items.map(([ch, c]) =>
         `<span style="display:inline-flex;align-items:center;gap:.35rem;background:#FFF7ED;color:#9A3412;border:1px solid #FED7AA;border-radius:9999px;padding:.25rem .7rem;font-size:.8rem;font-weight:600">${escSin(ch)} · ${c} accident${c > 1 ? 's' : ''}</span>`).join('') + '</div>';
