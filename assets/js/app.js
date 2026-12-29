@@ -1034,7 +1034,7 @@ FP.anomalies.build = function (sources) {
 //   3) Assurance au prorata mensuel (ESTIMÉ)            → FP.assuranceAnnuelle(vehs possédés) ÷ 12
 //   4) TVS au prorata mensuel (ESTIMÉ)                  → Σ FP.tvsDetail(v).total ÷ 12 (véh. soumis possédés)
 //   5) Amendes dues reçues ce mois (RÉEL)               → Σ FP.montantDu (amendes du mois)
-//   6) Reste à charge sinistres facturés ce mois (RÉEL) → FP.sinistreFin par incident touché ce mois
+//   6) Reste à charge sinistres facturés ce mois (RÉEL) → part des factures du mois (FP.sinistreParts)
 // RÈGLE « ne jamais inventer » (CLAUDE.md) : un reste à charge sinistre INCONNU (accord sans montant
 // confirmé → resteChargePrev=null) n'est PAS ajouté au total — il est seulement COMPTÉ dans `aDeterminer`.
 // Aucun double comptage par construction : exploitation exclut déjà leasing/sinistre (FP.coutFactureExploit),
@@ -1084,9 +1084,10 @@ FP.coutCompletFlotte = function (ym, opts) {
   let sinistres = 0, sinistreADet = 0;
   try {
     const grp = (S.sinistreGroupes && typeof S.sinistreGroupes === 'object') ? S.sinistreGroupes : {};
-    const incs = new Set();
-    factures.forEach((f) => { if (f && String(f.type || '').toLowerCase() === 'sinistre' && String(f.date || '').slice(0, 7) === ym && !(FP._sinistreEstDevis && FP._sinistreEstDevis(f))) incs.add(grp[f.id] || f.id); });
-    incs.forEach((k) => { try { const fin = FP.sinistreFin ? FP.sinistreFin(k, factures) : null; if (fin) { if (fin.resteChargePrev != null) sinistres += n(fin.resteChargePrev); else sinistreADet++; } } catch (e) {} });
+    const incs = new Map(), touches = new Set();
+    factures.forEach((f) => { if (!f || String(f.type || '').toLowerCase() !== 'sinistre') return; const k = grp[f.id] || f.id; (incs.get(k) || incs.set(k, []).get(k)).push(f); if (String(f.date || '').slice(0, 7) === ym && !(FP._sinistreEstDevis && FP._sinistreEstDevis(f))) touches.add(k); });
+    // Le reste à charge d'un dossier facturé sur plusieurs mois est PARTAGÉ entre ces mois (FP.sinistreParts), jamais compté en entier dans chacun.
+    touches.forEach((k) => { const parts = FP.sinistreParts(k, incs.get(k)); if (!parts) { sinistreADet++; return; } parts.forEach((v, f) => { if (String(f.date || '').slice(0, 7) === ym) sinistres += v; }); });
   } catch (e) {}
 
   const postes = [
@@ -3026,16 +3027,34 @@ FP.sinistresARecevoir = function (factures) {
   const connus = dossiers.filter(d => d.fin.attendu != null);
   return { dossiers: dossiers, inconnus: dossiers.length - connus.length, total: (dossiers.length && !connus.length) ? null : Math.round(connus.reduce((t, d) => t + d.fin.attendu, 0) * 100) / 100 };
 };
+// ⚠️ PART DE CHAQUE FACTURE dans le reste à charge de SON sinistre — SOURCE UNIQUE des coûts par mois, par année ou par véhicule.
+//   Le reste à charge appartient au dossier ENTIER. Le compter à chaque mois qui a une facture le comptait deux fois ; le recalculer sur les
+//   seules factures de l'année déduisait deux fois le remboursement. Il est donc partagé selon le montant facturé, au centime près : la somme des
+//   parts = FP.sinistreFin().resteChargePrev. Aucun montant facturé (devis seul) : tout sur le plus ancien document. Sans date : avec le plus ancien daté.
+//   `lignes` = TOUTES les factures du dossier. Renvoie Map(facture → part), ou null si le reste à charge est à déterminer.
+FP.sinistreParts = function (key, lignes) {
+  const reste = FP.sinistreFin(key, lignes).resteChargePrev; if (reste == null) return null;
+  const jour = f => String(f.date || '').slice(0, 10), tri = (lignes || []).slice().sort((a, b) => (jour(a) || '9').localeCompare(jour(b) || '9') || String(a.id).localeCompare(String(b.id)));
+  const reelles = tri.filter(f => !FP._sinistreEstDevis(f)), payees = reelles.filter(f => (Number(f.montantTTC) || 0) > 0), parts = new Map(), tot = payees.reduce((t, f) => t + Number(f.montantTTC), 0);
+  if (!payees.length) { const f = reelles[0] || tri[0]; if (f) parts.set(f, reste); return parts; }
+  let cumul = 0, fait = 0; const datee = reelles.find(jour);
+  payees.forEach(f => { cumul += Number(f.montantTTC); const la = Math.round(reste * cumul / tot * 100) / 100, sur = jour(f) ? f : (datee || f); parts.set(sur, Math.round(((parts.get(sur) || 0) + la - fait) * 100) / 100); fait = la; });
+  return parts;
+};
+// Reste à charge porté par CES factures : tout le dossier si elles y sont toutes, sinon leur part.
 FP.resteChargeSinistre = function (factures) {
+  const estSin = f => !!f && (f.type || '').toLowerCase() === 'sinistre', liste = (factures || []).filter(estSin);
   try {
-    const s = FP.settings.get();
-    const grp = s.sinistreGroupes || {};
-    const keys = new Set();
-    (factures || []).forEach(f => { if (f && (f.type || '').toLowerCase() === 'sinistre') keys.add(grp[f.id] || f.id); });
+    const grp = FP.settings.get().sinistreGroupes || {}, cle = f => grp[f.id] || f.id, par = new Map();
+    liste.forEach(f => { const k = cle(f); (par.get(k) || par.set(k, []).get(k)).push(f); });
+    if (!par.size) return 0;
+    // Les autres factures des mêmes dossiers, sauf les doublons (même n°, même montant) de celles qu'on a déjà.
+    const ids = new Set(liste.map(f => f.id)), autres = ((typeof window !== 'undefined' && (window.FP_DATA || {}).factures) || []).filter(f => estSin(f) && !ids.has(f.id) && par.has(cle(f)));
+    const gardees = new Set(autres.length ? FP.dedupeFactures(liste.concat(autres)) : []), reste = new Map(); autres.forEach(f => { if (gardees.has(f)) { const k = cle(f); (reste.get(k) || reste.set(k, []).get(k)).push(f); } });
     let total = 0;
-    keys.forEach(k => { const fin = FP.sinistreFin(k, factures); if (fin.resteChargePrev != null) total += fin.resteChargePrev; });
-    return total;
-  } catch (e) { return (factures || []).filter(f => f && (f.type || '').toLowerCase() === 'sinistre').reduce((a, f) => a + (Number(f.montantTTC) || 0), 0); }
+    par.forEach((l, k) => { const parts = FP.sinistreParts(k, l.concat(reste.get(k) || [])); if (parts) l.forEach(f => { total += parts.get(f) || 0; }); });
+    return Math.round(total * 100) / 100;
+  } catch (e) { return liste.reduce((a, f) => a + (Number(f.montantTTC) || 0), 0); }
 };
 // ⚠️ « CE QUE PORTE UN DOSSIER » de sinistre — SOURCE UNIQUE (associer, détacher, supprimer, reprendre ; pages Sinistres et Factures).
 //   Un dossier = UN BLOC (assurance et clôture, statut, étapes ignorées, étiquettes) rangé sous UNE clé : la facture, ou le groupe.

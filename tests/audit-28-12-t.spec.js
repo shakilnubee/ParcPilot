@@ -132,7 +132,7 @@ test('6. Nouveau sinistre déclaré : sa date est saisie, et le conducteur est c
   await expect(page.locator('.sin-mini')).not.toContainText('à confirmer');
 });
 
-test('6. Coûts par mois et par année : la date du sinistre n’en change aucun (mêmes montants qu’avant cette version)', async ({ page, context }) => {
+test('6. Coûts par mois et par année : la date du sinistre n’en change aucun', async ({ page, context }) => {
   const F = [...ACCIDENT(), SIN('s3', 2, { date: '2026-01-15', montantTTC: 500 }), SIN('s4', 2, { date: '2025-12-20', montantTTC: 200 })]; await base(context, F, GROUPE({ sinistreGroupes: { s1: 'grp_1', s2: 'grp_1', s3: 'grp_2', s4: 'grp_2' } }), { tables: MONDE });
   const lire = async () => {
     const r = {}; await aller(page, '/pages/sinistres.html'); r.parAn = net(await page.locator('#cp-years').innerText()); r.reste = net(await page.locator('#kpi-reste').innerText()); r.cout = net(await page.locator('#kpi-cout').innerText()); r.eco = net(await page.locator('#fs-eco').innerText());
@@ -140,7 +140,7 @@ test('6. Coûts par mois et par année : la date du sinistre n’en change aucun
     await aller(page, '/pages/statistiques.html'); r.stats = [net(await page.locator('#kpi-sin-cout').innerText())]; for (const a of ['2025', '2026']) { await page.selectOption('#filter-annee', a); r.stats.push(net(await page.locator('#kpi-sin-cout').innerText())); }
     await aller(page, '/pages/budget.html'); r.budget = (net(await page.locator('main').innerText()).match(/Sinistres \(reste à charge\).{0,60}/) || [''])[0]; return r;
   };
-  const avant = await lire(); expect(avant.calculs.mois).toEqual([700, 700, 0, 1000, 1000]); expect(avant.calculs.annee).toEqual([[0, 1000], [200, 500]]); expect(avant.stats).toEqual(['1 700 €', '200 €', '1 500 €']); expect(avant.calculs.assistant).toEqual([200, 1500]); expect(avant.parAn).toMatch(/2025.*0 €|2026/);
+  const avant = await lire(); expect(avant.calculs.mois).toEqual([200, 500, 0, 0, 1000]); expect(avant.calculs.annee).toEqual([[0, 1000], [200, 500]]); expect(avant.stats).toEqual(['1 700 €', '200 €', '1 500 €']); expect(avant.calculs.assistant).toEqual([200, 1500]); expect(avant.parAn).toMatch(/2025.*0 €|2026/);
   await page.evaluate(() => { const s = FP.settings.get(); s.sinistreAssurance = { ...(s.sinistreAssurance || {}), grp_1: { dateSinistre: '2025-10-03' }, grp_2: { dateSinistre: '2024-05-05' } }; FP.settings.save(s); }); await page.waitForTimeout(600);
   expect(await lire()).toEqual(avant);
 });

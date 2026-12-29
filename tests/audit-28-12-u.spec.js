@@ -33,3 +33,14 @@ test('ancien lien « mot de passe oublié » (#access_token) : jamais gardé dan
   coupe = true; s.closeAllConnections(); await p.goto('about:blank'); await p.goto(lien); await expect(p).toHaveTitle(/^Connexion/);
   await c.close(); s.close();
 });
+
+test('sinistre facturé en décembre puis en janvier : le reste à charge est compté une fois (rapport, budget, statistiques, assistant)', async ({ page, context }) => {
+  const F = (id, date, montant_ttc) => ({ id, societe: S, type: 'sinistre', date, montant_ttc, vehicule_immat: 'ZZ-101-ZZ', fournisseur: 'Garage Test', description: 'Réparation' });
+  await installerFausseBase(context, { profil: compte(S, 'admin'), tables: { vehicules: [{ id: 'V1', societe: S, immatriculation: 'ZZ-101-ZZ', marque: 'Test', modele: 'Un' }], factures: [F('s1', '2025-12-10', 600), F('s2', '2026-01-15', 400)], settings_items: Object.entries({ sinistreGroupes: { s1: 'grp_1', s2: 'grp_1' }, sinistreStatut: { grp_1: 'attente' }, sinistreAssurance: { grp_1: { versements: [{ date: '2026-02-01', montant: 300 }] } } }).flatMap(([collection, m]) => Object.entries(m).map(([cle, valeur]) => ({ societe: S, collection, cle, valeur }))) } });
+  const pret = () => page.waitForFunction(() => window.FP && FP.baseLue && FP.baseLue() && FP_DATA.factures.length === 2);
+  await page.goto('/pages/rapport.html'); await pret();
+  expect(await page.evaluate(() => ['2025-12', '2026-01', '2026-02'].map((m) => FP.rapportMensuel(m).coutComplet.postes.find((p) => p.key === 'sinistres').montant))).toEqual([420, 280, 0]);
+  expect(await page.evaluate(() => ['2025', '2026'].map((a) => FP.assistant._toolSinistres({ periode: a }).reste_a_charge_eur))).toEqual([420, 280]);
+  await page.goto('/pages/budget.html'); await pret(); await expect(page.locator('#bud-tbody tr', { has: page.locator('[data-key="sinistres"]') })).toContainText(/280\s€/);
+  await page.goto('/pages/statistiques.html'); await pret(); const c = page.locator('#kpi-sin-cout'); await page.selectOption('#filter-annee', '2025'); await expect(c).toHaveText(/^420\s€/); await page.selectOption('#filter-annee', '2026'); await expect(c).toHaveText(/^280\s€/); await page.selectOption('#filter-annee', 'all'); await expect(c).toHaveText(/^700\s€/);
+});
