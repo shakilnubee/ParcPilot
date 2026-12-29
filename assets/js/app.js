@@ -5868,6 +5868,21 @@ FP.conducteurs = {
     const matches = list.filter(c => FP.normPrenom(c.name || c.prenom || c.key) === k);
     return matches.length === 1 ? matches[0] : null;
   },
+  // ⚠️ LA FICHE QUI PORTE CE NOM, pour écrire à quelqu'un (contact, demande de km, lien) : au moindre doute, null. Tiret = espace, ordre et accents
+  // indifférents. Nom à plusieurs mots : TOUS doivent aller (« Jean Pierre DURAND » n'est ni « Jean MARTIN » ni « Jean DURAND »). Dans l'ordre :
+  // mêmes mots ; nom abrégé (« Daniel C ») ; prénom seul s'il n'est qu'à une personne ; fiche sans nom de famille. Fiche archivée : seulement à son
+  // nom exact (l'appelant voit `masque`), elle ne gêne pas les autres.
+  auNom(nom) {
+    const A = FP.affectations, mots = s => A._mots(s), N = mots(nom); if (!N.length) return null;
+    const F = FP.conducteursTous().map(c => { const n = mots(c.nom), brut = mots(c.prenom || c.name || c.key), p = brut.filter((m, i) => i === 0 || !n.includes(m)); return c.prenom || n.length ? { c, p, n } : { c, p: p.slice(0, 1), n: p.slice(1) }; });
+    const seule = l => (l.length === 1 ? l[0].c : null), actives = F.filter(f => !f.c.masque), tout = f => f.p.concat(f.n);
+    for (const regle of [f => A._memesMots(N, tout(f)), f => N.length > 1 && f.n.length && A._compatibles(N, tout(f)) && f.p.every(m => N.includes(m)), f => A._memesMots(N, f.p)]) {
+      const l = actives.filter(regle); if (l.length) return seule(l);
+    }
+    const archivees = F.filter(f => f.c.masque && A._memesMots(N, tout(f))); if (archivees.length) return seule(archivees);
+    const memePrenom = actives.filter(f => f.p[0] === N[0]), f = seule(memePrenom) && memePrenom[0];
+    return f && !f.n.length && A._sansParticule(N).length === f.p.length + 1 && f.p.every((m, i) => m === N[i]) ? f.c : null;
+  },
   // LA MÊME PERSONNE ? À utiliser dès qu'on va ÉCRIRE sur sa fiche (permis, pièce d'identité, e-mail, document) ou en créer
   // une : `find` se contente d'un prénom unique, et le permis de « Zoé B » allait sur la fiche de « Zoé A ». Ici, un nom de
   // famille DIFFÉRENT = une autre personne → null. (Nom absent ou abrégé d'un côté : le prénom suffit, comme avant.)
@@ -6256,7 +6271,7 @@ FP.kmCollecte = {
     const marque = FP.esc ? FP.esc(((v.marque || '') + ' ' + (v.modele || '')).trim()) : ((v.marque || '') + ' ' + (v.modele || '')).trim();
     // Conducteur : prénom + nom + poste (via la fiche conducteur EN COURS, résolue par CLÉ → fiable
     // même avec des homonymes ; repli sur le nom du chauffeur). Même source que le lien / la langue.
-    let cond = null; try { cond = (FP.condFicheDeVehicule ? FP.condFicheDeVehicule(v) : null) || ((FP.conducteurs && FP.conducteurs.find) ? FP.conducteurs.find(v.chauffeur) : null); } catch (e) {}
+    let cond = null; try { cond = FP.condFicheDeVehicule(v); } catch (e) {}
     const cPrenom = (cond && cond.prenom) || (v.chauffeur ? String(v.chauffeur).trim().split(/\s+/)[0] : '');
     const cNom = (cond && cond.nom) || '';
     const fullName = ((cPrenom || '') + ' ' + (cNom || '')).trim() || String(v.chauffeur || '').trim();
@@ -17135,14 +17150,35 @@ FP.affectations = {
     const L = list || [], k = this._cle(nom), mots = this._mots, M = mots(nom), exact = n => mots(n).join(' ') === M.join(' ');
     const garder = f => L.map((p, i) => i).filter(i => L[i] && f(L[i]));
     // Nom qu'il portait avant une correction de sa fiche (gardé par `rename`) : ses anciens états des lieux restent à lui, pas à un homonyme.
-    const avant = p => (p.anciensNoms || []).some(exact);
+    const avant = p => this._anciens(p).some(exact);
     if (M.length && L.some(p => p && avant(p))) return garder(p => avant(p) || exact(p.conducteur));
     const l = k ? garder(p => this._cle(p.conducteur) === k || String(p.conducteurKey || '') === k) : [];
     return l.length || !M.length ? l : garder(p => { const m = mots(p.conducteur); return M.every(x => m.includes(x)); });
   },
   _mots(n) { return String(n == null ? '' : n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(Boolean); },
-  // Deux périodes de la même personne ? Sa clé de fiche d'abord (deux homonymes restent deux personnes), sinon son nom.
-  _memeTitulaire(a, b) { return a.conducteurKey && b.conducteurKey ? String(a.conducteurKey) === String(b.conducteurKey) : this._meme(a.conducteur, b.conducteur); },
+  // ── COMPARER DEUX NOMS (listes de mots). ⚠️ Mêmes règles, mot pour mot, dans supabase/functions/_shared/edl-periode.mjs (espace conducteur).
+  _memesMots(a, b) { return a.length > 0 && a.length === b.length && a.every(x => b.includes(x)) && b.every(x => a.includes(x)); },
+  _sansParticule(m) { return m.filter((x, i) => i === 0 || !['de', 'du', 'des', 'da', 'do', 'dos', 'di', 'del', 'la', 'le', 'van', 'von', 'der', 'den', 'el', 'al', 'ben'].includes(x)); },
+  // Le même nom, ou l'un est l'abrégé de l'autre : prénom seul (« Léa » / « Léa TEST »), initiale (« Melchior T »), particule oubliée. « Marie DUBOIS » et
+  // « Marie Claire DUBOIS » : deux personnes.
+  _compatibles(a, b) {
+    if (this._memesMots(a, b)) return true;
+    const A = this._sansParticule(a), B = this._sansParticule(b); if (!A.length || !B.length) return false;
+    if (A.length === 1 || B.length === 1) return A[0] === B[0];
+    return this._memesMots(A, B) || (A.length === B.length && A[0] === B[0] && A.every((x, i) => x === B[i] || (x.length === 1 && B[i].startsWith(x)) || (B[i].length === 1 && x.startsWith(B[i]))));
+  },
+  // Deux périodes de la même personne ? La clé de fiche si les deux en ont une, sinon exactement les mêmes mots.
+  _memeTitulaire(a, b) { return a.conducteurKey && b.conducteurKey ? String(a.conducteurKey) === String(b.conducteurKey) : this._memesMots(this._mots(a.conducteur), this._mots(b.conducteur)); },
+  _cleFiche(nom) { const C = FP.conducteurs, f = C && C.auNom ? C.auNom(nom) : null; return f ? String(f.key) : ''; },
+  // Cette période est-elle à la personne qui porte ce nom ? Leurs fiches d'abord ; sinon le même nom, ou un abrégé que personne d'autre ne peut porter.
+  _estLui(p, nom) {
+    const a = p.conducteurKey ? String(p.conducteurKey) : this._cleFiche(p.conducteur), b = this._cleFiche(nom); if (a && b) return a === b;
+    const A = this._mots(p.conducteur), B = this._mots(nom); if (this._memesMots(A, B)) return true;
+    return this._compatibles(A, B) && ((FP.conducteursTous && FP.conducteursTous()) || []).filter(c => c && !c.masque && this._mots(c.prenom || c.name || c.key)[0] === A[0]).length < 2;
+  },
+  // Noms qu'il portait avant une correction de sa fiche → { de: son nom actuel, noms: [les anciens] }. Ils ne valent QUE pour ce nom-là : si la période
+  // passe à quelqu'un d'autre, par quelque chemin que ce soit, ils ne comptent plus (il verrait les états des lieux du précédent).
+  _anciens(p) { const x = p && p.anciensNoms; return x && Array.isArray(x.noms) && this._memesMots(this._mots(x.de), this._mots(p.conducteur)) ? x.noms : []; },
   // Nom écrit sur un état des lieux ('' si vide ou « — »).
   _nomEcrit(x) { const n = this._norm(x); return this._cle(n) ? n : ''; },
   // L'inspection de ce jour et de ce sens qui n'est pas au nom d'une AUTRE personne (deux remises le même jour = deux inspections).
@@ -17180,12 +17216,14 @@ FP.affectations = {
   _ouverte(list, actuel) { return this.courante.call({ forVeh: () => list || [], _actuel: () => actuel, _departager: (...x) => this._departager(...x) }); },
   _actuel(vehId) { const v = FP.vehById && FP.vehById(vehId); return v && v.chauffeur; },
   _departager(L, o, derniere, actuel) {
-    const n = this._nomEcrit(actuel), N = this._mots(n), exact = n ? o.filter(x => this._mots(x.conducteur).join(' ') === N.join(' ')) : [], lui = exact.length || !n ? exact : this._auNomDe(o, n).map(i => o[i]);
-    const abrege = lui.length || !n ? [] : o.filter(x => { const m = this._mots(x.conducteur); return m.length && m.every(y => N.includes(y)); });
-    const p = derniere(lui.length ? lui : abrege.length ? abrege : o);
+    // ⚠️ Le nom seul, sans les fiches : le serveur (trierAffectations) fait exactement pareil, et n'a pas les fiches. Tirage au sort des deux : tests/unit/audit-28-12-s.mjs.
+    const N = this._mots(actuel), par = f => o.filter(x => f(N, this._mots(x.conducteur))), exact = par((a, b) => this._memesMots(a, b)), lui = exact.length ? exact : par((a, b) => this._compatibles(a, b));
+    const p = derniere(lui.length ? lui : o), jour = x => String(x || '').slice(0, 10);
+    // Prénom seul : « Alex » et « Alex » peuvent être deux personnes, sauf période exactement pareille.
+    const meme = (a, b) => (a.conducteurKey && b.conducteurKey ? String(a.conducteurKey) === String(b.conducteurKey) : this._memeTitulaire(a, b) && (this._mots(a.conducteur).length > 1 || (!!jour(a.debut) && jour(a.debut) === jour(b.debut) && jour(a.fin) === jour(b.fin))));
     // « À confirmer » alors que la même personne a déjà une période datée, et que personne d'autre n'a eu le véhicule depuis : c'est la datée la vraie.
     if (p.debut || !p.debutAConfirmer) return p;
-    const datees = o.filter(x => x.debut && this._memeTitulaire(x, p) && !L.some(q => !this._memeTitulaire(q, p) && (String(q.debut || '') > x.debut || String(q.fin || '') > x.debut)));
+    const datees = o.filter(x => x.debut && meme(x, p) && !L.some(q => !meme(q, p) && (jour(q.debut) > jour(x.debut) || jour(q.fin) > jour(x.debut))));
     return datees.length ? derniere(datees) : p;
   },
   // ⚠️ A-T-IL DÉJÀ RENDU LE VÉHICULE ? La dernière période close (dernier retour, ou dernier départ) est la sienne → on ne lui rouvre rien d'office
@@ -17194,9 +17232,10 @@ FP.affectations = {
   _dejaRendu(list, nom) {
     const C = (list || []).filter(p => p && p.fin); if (!C.length || !this._nomEcrit(nom)) return null;
     const fin = p => String(p.fin).slice(0, 10), deb = p => String(p.debut || (p.debutAConfirmer ? fin(p) : '')), derniere = r => C.reduce((m, p) => (r(p) >= r(m) ? p : m));
-    return [derniere(p => fin(p) + '|' + deb(p)), derniere(p => deb(p) + '|' + fin(p))].find(p => this._meme(p.conducteur, nom) || this._auNomDe([p], nom).length) || null;
+    return [derniere(p => fin(p) + '|' + deb(p)), derniere(p => deb(p) + '|' + fin(p))].find(p => this._estLui(p, nom)) || null;
   },
-  // Rendre le véhicule clôt aussi les autres périodes ouvertes de la MÊME personne (doublons), sans leur donner de km : il n'est compté qu'une fois.
+  // Rendre le véhicule clôt aussi les autres périodes ouvertes de la MÊME personne commencées avant cette date (doublons), sans leur donner de km : il
+  // n'est compté qu'une fois. Une période commencée APRÈS la date de fin est un vrai retour : elle reste ouverte, et il garde le véhicule.
   _clore(list, p, fin) { p.fin = fin; list.forEach(q => { if (q && q !== p && !q.fin && this._memeTitulaire(q, p) && !(q.debut && q.debut > fin)) q.fin = fin; }); },
   // Un conducteur était sur la fiche AVANT que l'historique n'existe : on trace sa sortie pour ne rien perdre. Pas s'il a déjà rendu le véhicule.
   // Début inconnu : « depuis l'origine » pour le tout premier ; « à confirmer » si quelqu'un l'a eu avant lui (sinon il prendrait ses amendes).
@@ -17495,9 +17534,9 @@ FP.affectations = {
     // ou une variante de casse) = MÊME clé → on ne clôt rien et on n'ouvre aucune période (idempotent).
     const cleNew = vide ? '' : this._cle(nom);
     const ancien = this._norm(ancienConducteur);
-    if (!encours && ancien && ancien !== '—' && this._cle(ancien) !== cleNew) { rattrapee = this._rattraper(list, ancien, jour, kmN); changed = !!rattrapee; }
+    if (!encours && ancien && ancien !== '—' && (this._cle(ancien) !== cleNew || !this._estLui({ conducteur: ancien }, nom))) { rattrapee = this._rattraper(list, ancien, jour, kmN); changed = !!rattrapee; }
     const cleCur = encours ? this._cle(encours.conducteur) : '', sorti = encours || rattrapee;
-    if (cleCur !== cleNew) {   // vrai changement (clé canonique, pas le libellé affiché)
+    if (cleCur !== cleNew || (encours && cleNew && !this._estLui(encours, nom))) {   // vrai changement (clé canonique, pas le libellé affiché)
       if (encours) { this._clore(list, encours, jour); if (kmN != null && encours.kmFin == null) encours.kmFin = kmN; changed = true; } // on clôt l'affectation précédente
       if (!vide) {
         const lieu = x => !!(FP.estEmplacement && FP.estEmplacement(x)), sortant = sorti ? sorti.conducteur : '';   // il l'avait déjà rendu : véhicule libre, on ne sait pas depuis quand le nouveau l'a
@@ -17586,7 +17625,7 @@ FP.affectations = {
   // plus à l'ancien conducteur (consigne). IDEMPOTENT : si aucune période ouverte → ne fait rien (on ne
   // clôt jamais une période au hasard). Ne DEVINE jamais un km : un km absent ou incohérent (< km début)
   // → kmFin laissé VIDE + anomalie signalée (jamais 0 inventé). Aucune nouvelle période.
-  // Renvoie { done, conducteur, date, kmFin, anomalieKm, resteA (conducteur actuel, si c'était la période en trop d'un autre) } ou { done:false, raison }.
+  // Renvoie { done, conducteur, date, kmFin, anomalieKm, resteA (conducteur actuel, s'il garde le véhicule) } ou { done:false, raison }.
   cloturerRestitution(veh, opts) {
     opts = opts || {};
     if (!veh || veh.id == null) return { done: false, raison: 'veh' };
@@ -17602,7 +17641,8 @@ FP.affectations = {
     const ancien = cur.conducteur || '';
     this._clore(list, cur, date); if (kmFin != null && cur.kmFin == null) cur.kmFin = kmFin;   // ferme la période, n'en ouvre AUCUNE
     this._sauver(s, [veh.id]);
-    const reste = list.some(p => p && !p.fin), autre = !!this._nomEcrit(veh.chauffeur) && reste && !this._meme(veh.chauffeur, ancien) && !this._auNomDe([cur], veh.chauffeur).length;   // on clôt la période en trop d'un autre : le conducteur actuel reste
+    // Le véhicule n'est libéré que si son conducteur vient de rendre : pas si on clôt la période en trop d'un autre, ni s'il lui reste une période ouverte.
+    const autre = !!this._nomEcrit(veh.chauffeur) && (!this._estLui(cur, veh.chauffeur) || list.some(p => p && !p.fin && this._estLui(p, veh.chauffeur)));
     // Véhicule SANS conducteur affecté : on vide le champ chauffeur (sinon ensureCourante rouvrirait une
     // période au prochain rendu, et les amendes/conso se rattacheraient encore à l'ancien). Pas de « Dépôt ».
     try {
@@ -17634,14 +17674,25 @@ FP.affectations = {
     // champ à vide rend la main à l'auto.) C'est la règle anti-perte : une donnée saisie reste telle quelle.
     if ('kmDebut' in patch) { list[index].kmDebut = this._km(patch.kmDebut); list[index].kmDebutManuel = (list[index].kmDebut != null); }
     if ('kmFin' in patch) { list[index].kmFin = this._km(patch.kmFin); list[index].kmFinManuel = (list[index].kmFin != null); }
+    const avant = { ...list[index] };
     if ('conducteur' in patch && this._norm(patch.conducteur)) list[index].conducteur = this._norm(patch.conducteur);
     // RÉ-ATTRIBUTION par IDENTIFIANT (homonymes) : quand on corrige le conducteur d'une période via le
     // crayon, on peut poser (ou retirer) sa CLÉ unique → l'historique est relié à la bonne personne,
     // sans toucher aux dates/km/EDL. Conservé dans `extra` côté table (round-trip garanti).
     if ('conducteurKey' in patch) { const _ck = (patch.conducteurKey == null) ? '' : String(patch.conducteurKey).trim(); if (_ck) list[index].conducteurKey = _ck; else delete list[index].conducteurKey; }
+    this._changerTitulaire(avant, list[index]);
     this._sauver(s, [vehId]);
     // 🔗 le km saisi sur la période (début/fin, ex. restitution) remonte au compteur du véhicule (raise-only).
     this._propagerKm(vehId, Math.max(this._km(list[index].kmFin) || 0, this._km(list[index].kmDebut) || 0));
+  },
+  // La période vient de changer de nom ou de fiche : est-ce toujours la même personne ? Ses anciens noms la suivent ; sinon ils partent, avec la clé de
+  // fiche restée de l'ancien. Au moindre doute, une autre personne : le gestionnaire voit toujours les documents.
+  _changerTitulaire(a, b) {
+    const m = x => this._mots(x), memesMots = this._memesMots(m(a.conducteur), m(b.conducteur)), ka = String(a.conducteurKey || ''), kb = String(b.conducteurKey || '');
+    if (!memesMots && kb && kb === ka && this._cleFiche(b.conducteur) !== kb) delete b.conducteurKey;      // nom tapé à la main, clé de l'ancien
+    const k = String(b.conducteurKey || ''), f = k && ((FP.conducteursTous && FP.conducteursTous()) || []).find(c => c.key === k), nomDe = c => m([c.prenom || c.name || c.key, c.nom].filter(Boolean).join(' '));
+    const pareil = ka && k ? ka === k : memesMots || (!!f && !ka && this._memesMots(nomDe(f), m(a.conducteur)));
+    const noms = pareil ? this._anciens(a) : []; if (noms.length) b.anciensNoms = { de: b.conducteur, noms }; else delete b.anciensNoms;
   },
   // Supprime une entrée de l'historique (index dans le tableau stocké).
   removeEntry(vehId, index) {
@@ -17855,21 +17906,40 @@ FP.affectations = {
       return did;
     } catch (e) { return false; }
   },
-  // Renomme un conducteur dans tout l'historique (suit un renommage de fiche).
-  rename(oldName, newName) {
-    const from = this._norm(oldName).toLowerCase(); const to = this._norm(newName);
+  // Renomme un conducteur dans tout l'historique (suit un renommage de fiche). `o.key` = sa fiche : une période d'un homonyme n'est pas renommée.
+  // `o.memePersonne` = on a répondu que c'est la même personne : ses états des lieux déjà signés portent l'ancien nom, la période le garde et son espace
+  // les montre encore (edl-periode.mjs). Sans cette réponse, rien n'est gardé.
+  rename(oldName, newName, o) {
+    const from = this._norm(oldName).toLowerCase(); const to = this._norm(newName), key = String((o && o.key) || ''), oui = !!(o && o.memePersonne);
     if (!from || !to) return;
     const s = FP.settings.get(); const map = s.affectations; if (!map || typeof map !== 'object') return;
-    const touches = [], garde = this._mots(from).some(m => this._mots(to).includes(m));
+    const touches = [], T = this._mots(to), pareil = n => this._memesMots(this._mots(n), T);
+    const partage = this._mots(from).length === 1 && ((FP.conducteursTous && FP.conducteursTous()) || []).filter(c => c && this._mots(c.prenom || c.name || c.key)[0] === this._mots(from)[0]).length > 1;   // prénom seul, porté par deux fiches
     Object.keys(map).forEach(vehId => (Array.isArray(map[vehId]) ? map[vehId] : []).forEach(a => {
-      if (this._norm(a.conducteur).toLowerCase() !== from) return;
-      // Ses états des lieux déjà signés portent l'ancien nom : la période le garde, son espace les montre encore (edl-periode.mjs). Seulement une
-      // correction (un mot en commun) : prénom ET nom différents, c'est quelqu'un d'autre.
-      if (garde) a.anciensNoms = [...new Set([...(a.anciensNoms || []), this._norm(a.conducteur)])].filter(n => n.toLowerCase() !== to.toLowerCase());
+      if (this._norm(a.conducteur).toLowerCase() !== from || (key && a.conducteurKey ? String(a.conducteurKey) !== key : partage)) return;
+      const noms = oui || pareil(a.conducteur) ? [...new Set([...this._anciens(a), ...(oui ? [this._norm(a.conducteur)] : [])])].filter(n => !pareil(n)) : [];
+      if (noms.length) a.anciensNoms = { de: to, noms }; else delete a.anciensNoms;
       a.conducteur = to; touches.push(vehId);
     }));
-    if (touches.length) Object.values(s.inspections || {}).forEach(l => (Array.isArray(l) ? l : []).forEach(x => { if (x && x.pour && this._norm(x.pour).toLowerCase() === from) x.pour = to; }));   // nom écrit sur ses états des lieux
+    if (touches.length && !partage) Object.values(s.inspections || {}).forEach(l => (Array.isArray(l) ? l : []).forEach(x => { if (x && x.pour && this._norm(x.pour).toLowerCase() === from) x.pour = to; }));   // nom écrit sur ses états des lieux
     if (touches.length) this._sauver(s, touches);
+  },
+  // Cette fiche a-t-elle un passé (périodes, états des lieux) que son nouveau nom pourrait faire passer à quelqu'un d'autre ?
+  aUnPasse(key, noms) {
+    const s = FP.settings.get(), M = noms.map(n => this._mots(n)), lui = n => M.some(m => this._memesMots(m, this._mots(n))), sien = p => noms.some(n => this._estLui(p, n));
+    return Object.values(this.all()).some(l => (Array.isArray(l) ? l : []).some(p => p && (String(p.conducteurKey || '') === String(key) || sien(p)))) || Object.values(s.inspections || {}).some(l => (Array.isArray(l) ? l : []).some(x => x && x.pour && lui(x.pour)));
+  },
+  // FICHE DONNÉE À QUELQU'UN D'AUTRE : les périodes de l'ancien restent à son nom, détachées de la fiche ; sur ses véhicules, la sienne se termine
+  // aujourd'hui et le nouveau commence « à confirmer ». Rien de l'ancien ne passe au nouveau.
+  passerA(key, nouveau, vehicules) {
+    const s = FP.settings.get(), J = new Date().toISOString().slice(0, 10), touches = new Set(); s.affectations = (s.affectations && typeof s.affectations === 'object') ? s.affectations : {};
+    Object.keys(s.affectations).forEach(id => (Array.isArray(s.affectations[id]) ? s.affectations[id] : []).forEach(p => { if (p && String(p.conducteurKey || '') === String(key)) { delete p.conducteurKey; touches.add(id); } }));
+    (vehicules || []).forEach(v => {
+      const list = Array.isArray(s.affectations[v.id]) ? s.affectations[v.id] : [], ancien = this._nomEcrit(v.chauffeur), p = this._ouverte(list, ancien), km = this._km(v.km);
+      if (p) { this._clore(list, p, J); if (p.kmFin == null && km != null && km >= (this._km(p.kmDebut) || 0)) p.kmFin = km; } else this._rattraper(list, ancien, J, km);
+      list.push(this._nouvelle(this._norm(nouveau), null, null, null, null, { debutAConfirmer: true, conducteurKey: key })); s.affectations[v.id] = list; v.chauffeur = nouveau; touches.add(v.id);
+    });
+    if (touches.size) this._sauver(s, [...touches]);
   },
 };
 
@@ -18348,8 +18418,10 @@ FP.kmParConducteur = (data) => {
     const key = FP.affectations._cle(nom);   // FP.condGroupKey, gardée en mémoire : une recherche par nom, pas par période
     if (!map[key]) map[key] = { nom, km: 0, periodes: 0, vehicules: new Set(), seg: {} };
     // Deux périodes identiques (ou qui se recouvrent) d'une même personne sur un véhicule : les mêmes km ne comptent qu'une fois.
-    const seg = (map[key].seg[veh && veh.id] = map[key].seg[veh && veh.id] || []), avant = total(seg); seg.push(b);
-    map[key].km += total(seg) - avant; map[key].periodes++; if (veh && veh.immat) map[key].vehicules.add(veh.immat);
+    // Seulement si elles ont lieu EN MÊME TEMPS : après un compteur remplacé, il repasse par les mêmes chiffres, et ce sont d'autres km.
+    const seg = (map[key].seg[veh && veh.id] = map[key].seg[veh && veh.id] || []), du = String(a.debut || (a.debutAConfirmer ? a.fin || '9999' : '')).slice(0, 10), au = String(a.fin || '9999').slice(0, 10);
+    const pendant = seg.filter(x => (x.du < au && du < x.au) || (x.du === du && x.au === au)).map(x => x.b); seg.push({ b, du, au });
+    map[key].km += total(pendant.concat([b])) - total(pendant); map[key].periodes++; if (veh && veh.immat) map[key].vehicules.add(veh.immat);
   };
   // On itère les VÉHICULES (pas seulement les affectations stockées) : un véhicule qui a un chauffeur
   // mais dont l'affectation n'a pas encore été « ouverte » (ensureCourante) est quand même pris en compte
@@ -20592,7 +20664,7 @@ FP.dialog = function (opts) {
     }
     const okBtn = document.createElement('button');
     okBtn.className = 'fp-dlg-btn fp-dlg-ok' + (danger ? ' danger' : ''); okBtn.textContent = okText;
-    actions.appendChild(okBtn);
+    if (opts.okAvant && extraBtn) actions.insertBefore(okBtn, extraBtn); else actions.appendChild(okBtn);   // okAvant : le choix principal est écrit en premier
     card.appendChild(actions);
     back.appendChild(card);
     document.body.appendChild(back);
@@ -20620,13 +20692,15 @@ FP.dialog = function (opts) {
         // Dans une zone de texte (multiline), Entrée = saut de ligne ; on ne valide qu'avec Ctrl/⌘+Entrée.
         if (opts.multiline && e.target === input) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); onOk(); } return; }
         if (extraBtn && e.target === extraBtn) { e.preventDefault(); onExtra(); return; } // Entrée sur l'option secondaire = elle (jamais la suppression)
+        if (opts.focusAnnuler && e.target !== okBtn) { e.preventDefault(); onCancel(); return; }   // aucune réponse choisie : on annule
         if (type === 'alert' || type === 'prompt' || e.target !== cancelBtn) { e.preventDefault(); onOk(); }
       }
     };
     document.addEventListener('keydown', onKey, true);
     // Focus par défaut : l'option NON destructive (bouton secondaire) quand elle existe → une Entrée réflexe
     // ne déclenche jamais la suppression. Sinon le champ de saisie, sinon le bouton principal.
-    setTimeout(() => { try { (input || extraBtn || okBtn).focus(); } catch (e) {} }, 40);
+    // focusAnnuler : question dont aucune réponse n'est anodine → une Entrée réflexe annule.
+    setTimeout(() => { try { ((opts.focusAnnuler && cancelBtn) || input || extraBtn || okBtn).focus(); } catch (e) {} }, 40);
   });
 };
 // Confirmation : détecte automatiquement les suppressions → bouton rouge « Supprimer ».
@@ -21730,23 +21804,17 @@ FP._ficheDuVehicule = function (v) {
   const rien = { fiche: null, parPeriode: false };
   if (!v || !FP.conducteurs) return rien;
   try {
-    const L = FP.conducteurs.list() || [], c = (FP.affectations && FP.affectations.courante) ? FP.affectations.courante(v.id) : null;
-    const p = (c && c.conducteurKey && L.find(x => x && x.key === c.conducteurKey)) || (c && c.conducteur && FP.conducteurs.find(c.conducteur)) || null;
+    const c = (FP.affectations && FP.affectations.courante) ? FP.affectations.courante(v.id) : null;
+    const pf = c && ((c.conducteurKey && FP.conducteursTous().find(x => x.key === c.conducteurKey)) || FP.conducteurs.auNom(c.conducteur)), p = pf && !pf.masque ? pf : null;
     const nom = String(v.chauffeur == null ? '' : v.chauffeur).trim();
     if (nom && nom !== '—') {
       if (FP.estEmplacement && FP.estEmplacement(nom)) return rien;
-      const f = FP._ficheAuNom(nom);
+      const f = FP.conducteurs.auNom(nom);
       if (f && !(p && p.key === f.key)) return { fiche: f.masque ? null : f, parPeriode: false };   // fiche archivée : on n'écrit ni à lui ni à un autre
       if (!f && ['Dépôt', ...(FP.NON_CHAUFFEURS || [])].some(x => FP.normPrenom(x) === FP.normPrenom(nom))) return rien;
     }
     return { fiche: p, parPeriode: !!p };
   } catch (e) { return rien; }
-};
-// Fiche qui porte ce nom (FP.condKeyParNom). Un mot en commun ne suffit pas : « Melchior ISABEAU » n'est pas la fiche « Isabeau ».
-FP._ficheAuNom = (nom) => {
-  const k = FP.condKeyParNom(nom), f = k && FP.conducteursTous().find(x => x.key === k); if (!f) return null;
-  const mots = s => FP.normNomComplet(s).split(' ').filter(Boolean), N = mots(nom), F = mots((f.prenom || f.name || f.key) + ' ' + (f.nom || ''));
-  return F[0] === N[0] || (F.length > 1 && F.every(m => N.includes(m))) ? f : null;
 };
 FP.condFicheDeVehicule = (v) => FP._ficheDuVehicule(v).fiche;
 FP.lienChauffeurVeh = function (v, label) {
@@ -21755,7 +21823,7 @@ FP.lienChauffeurVeh = function (v, label) {
   try {
     // 1) la fiche désignée par LA règle ; 2) fiches pas encore chargées, ou archivée : la CLÉ de la période en cours, si elle est à ce nom.
     const f = FP.condFicheDeVehicule(v), c = f || !FP.affectations ? null : FP.affectations.courante(v.id);
-    if (f) key = f.key; else if (c && c.conducteurKey && FP.affectations._auNomDe([c], v.chauffeur).length) key = String(c.conducteurKey).trim();
+    if (f) key = f.key; else if (c && c.conducteurKey && FP.affectations._estLui(c, v.chauffeur)) key = String(c.conducteurKey).trim();
   } catch (e) {}
   return FP.lienConducteur(v.chauffeur || '—', label, key);
 };
@@ -29376,16 +29444,10 @@ FP.undoToast = (message, onUndo, opts) =>
 FP.conducteurContact = (name, veh) => {
   try {
     if (!name) return {};
-    const list = (window.FP_DATA && Array.isArray(FP_DATA.conducteurs)) ? FP_DATA.conducteurs : [];
-    // Résolution surname-aware : on cible la VRAIE fiche via la clé canonique (distingue deux
-    // homonymes de prénom qui ont chacun leur nom de famille — sinon on renvoyait le 1er trouvé).
+    // Sa fiche, et aucune autre (FP.conducteurs.auNom) : un prénom en commun ne suffit pas pour écrire à quelqu'un.
     let c = null;
     try { if (veh) c = FP.condFicheDeVehicule(veh); } catch (e) {}
-    try { const k = c ? null : FP.condKeyParNom(name); if (k) c = list.find(x => x.key === k) || null; } catch (e) {}
-    if (!c) {
-      const n = FP.normPrenom(name), memes = n ? list.filter(c => [c.name, c.prenom, c.key, c.nom].filter(Boolean).map(FP.normPrenom).includes(n)) : [], actifs = memes.filter(c => !c.masque), L = actifs.length ? actifs : memes;
-      if (L.length === 1) c = L[0];
-    }
+    if (!c) c = FP.conducteurs.auNom(name);
     return c ? { tel: c.tel || '', email: c.email || '' } : {};
   } catch (e) { return {}; }
 };

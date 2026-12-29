@@ -1050,10 +1050,16 @@
   // affiché à ses véhicules (champ chauffeur), ses amendes et son historique d'affectation — SANS
   // changer la clé interne. Sinon le champ chauffeur gardait l'ancien nom, la clé de regroupement
   // divergeait et le véhicule partait sur une 2ᵉ carte (« 0 véhicule »). Idempotent.
-  function cascadeName(key, newName) {
+  // `reponse` = celle de memePersonne() : 'oui' (il garde ses anciens états des lieux), 'non' (quelqu'un d'autre : rien ne lui est transmis).
+  function cascadeName(key, newName, reponse) {
     newName = (newName || '').trim();
     const d = drivers.find(x => x.key === key);
     if (!d || !newName) return;
+    if (reponse === 'non') {                             // ses amendes et ses périodes restent au nom de l'ancien
+      const V = d.vehicules || []; FP.affectations.passerA(key, newName, V);
+      V.forEach(v => FP.persist.update('vehicules', v.id, { chauffeur: newName }));
+      return;
+    }
     (d.vehicules || []).forEach(v => {
       const ch = (v.chauffeur || '').trim();
       if (ch && ch !== '—' && ch !== newName) { v.chauffeur = newName; FP.persist.update('vehicules', v.id, { chauffeur: newName }); }
@@ -1062,7 +1068,23 @@
       if ((a.prenom || '').trim() && a.prenom !== newName) { a.prenom = newName; FP.persist.update('amendes', a.id, { prenom: newName }); }
     });
     // Ses périodes peuvent porter le nom affiché ou « Prénom NOM » (assistant) : les deux suivent.
-    try { [d.name, [d.prenom, d.nom].filter(Boolean).join(' ')].filter((n, i, L) => n && n !== newName && L.indexOf(n) === i).forEach(n => FP.affectations.rename(n, newName)); } catch (e) {}
+    try { [d.name, [d.prenom, d.nom].filter(Boolean).join(' ')].filter((n, i, L) => n && n !== newName && L.indexOf(n) === i).forEach(n => FP.affectations.rename(n, newName, { key, memePersonne: reponse === 'oui' })); } catch (e) {}
+  }
+  // ⚠️ UNE FICHE CHANGE DE NOM : la même personne, ou quelqu'un d'autre ? Ses anciens états des lieux suivraient dans son espace. On le demande dès que
+  // le prénom ou le nom change vraiment et que la fiche a un passé. Pas pour un accent, une majuscule, un tiret, ou un nom de famille ajouté à un
+  // prénom que personne d'autre ne porte. → 'oui' | 'non' | '' (rien à demander) | null (annulé : aucun renommage).
+  async function memePersonne(key, prenom, nom) {
+    const A = FP.affectations, d = drivers.find(x => x.key === key) || {}, r = condRow(key) || {}, p0 = r.prenom || d.prenom || '', n0 = r.nom || d.nom || '';
+    const noms = [r.name, d.name, [p0, n0].filter(Boolean).join(' ')].filter(Boolean), m = x => A._mots(x), colle = x => m(x).join('');
+    const avant = noms.slice().sort((a, b) => m(b).length - m(a).length)[0] || '', apres = [sansNom(prenom || '', nom || ''), nom].filter(Boolean).join(' ');
+    if (!apres || !avant || colle(avant) === colle(apres) || A._memesMots(m(avant), m(apres)) || !((d.vehicules || []).length || A.aUnPasse(key, noms))) return '';
+    const M = m(avant), N = m(apres), seul = !FP.conducteursTous().some(c => c.key !== key && m(c.prenom || c.name || c.key)[0] === M[0]);
+    if (!n0 && M.length === 1 && N.length > 1 && N[0] === M[0] && seul) return 'oui';       // nom de famille manquant, ajouté
+    const reste = w => A._sansParticule(w).slice(1), toutChange = M[0] !== N[0] && !reste(M).some(x => reste(N).includes(x));      // prénom ET nom : sans doute quelqu'un d'autre
+    const OUI = 'Oui, je corrige son nom', NON = 'Non, c\'est quelqu\'un d\'autre';
+    const x = await FP.dialog({ title: 'Est-ce la même personne ?', okText: toutChange ? NON : OUI, extraText: toutChange ? OUI : NON, okAvant: true, focusAnnuler: true, cancelText: 'Annuler',
+      message: '« ' + avant + ' » devient « ' + apres + ' ».\n\nMême personne : elle garde ses anciens états des lieux dans son espace.\n\nQuelqu\'un d\'autre : les états des lieux, les périodes et les amendes restent au nom de « ' + avant + ' ». Mais cette fiche garde le permis, les papiers, le téléphone, les congés et les cartes : mieux vaut annuler et créer une nouvelle fiche.' });
+    return x === false ? null : (x === true) === toutChange ? 'non' : 'oui';
   }
 
   // Points de permis RESTANTS (sur 12) : override MANUEL (réglages) s'il existe, sinon calcul
@@ -2123,7 +2145,7 @@
     $('rename-backdrop').classList.add('open');
     setTimeout(() => { const i = $('rename-input'); if (i) { i.focus(); i.select(); } }, 40);
   }
-  function applyRename() {
+  async function applyRename() {
     const key = _renameKey;
     const d = key && drivers.find(x => x.key === key);
     if (!d) { $('rename-backdrop').classList.remove('open'); return; }
@@ -2139,10 +2161,12 @@
       const inp = $('rename-input'); if (inp) { inp.focus(); try { inp.select(); } catch (e) {} }
       return;   // on NE renomme PAS, on NE ferme PAS
     }
+    const nom0 = (condRow(key) || {}).nom || '', reponse = await (newName.includes(' ') ? memePersonne(key, newName, '') : memePersonne(key, newName, nom0));   // « Prénom Nom » tapé en entier, ou le prénom seul
+    if (reponse === null) return;   // la fenêtre reste ouverte
     FP.history && FP.history.commit && FP.history.commit();
     // La clé interne ne change pas (comme avec « Modifier ») : congés, cartes, badges et documents restent reliés, et la
     // fiche est modifiée sur place, jamais recréée puis supprimée (une seule des deux écritures refusée la ferait perdre).
-    cascadeName(key, newName);
+    cascadeName(key, newName, reponse);
     const row = condRow(key) || {};
     upsertCond(key, row.prenom ? { name: newName, prenom: sansNom(newName, row.nom) } : { name: newName });   // le prénom est ce qui s'affiche partout
     $('rename-backdrop').classList.remove('open');
@@ -2315,7 +2339,7 @@
     const type = row.dataset.ct || 'text';
     const r = condRow(key) || {};
     const cur = (r[field] != null ? r[field] : (d && d[field] != null ? d[field] : '')) || '';
-    const apply = (nv) => {
+    const apply = async (nv) => {
       if (FP.history && FP.history.commit) FP.history.commit();
       const r = condRow(key) || {};   // relue : la base a pu arriver pendant la saisie
       const changes = { [field]: nv, manuel: true };
@@ -2337,7 +2361,11 @@
         changes.name = [prenom, nom].filter(Boolean).join(' ').trim() || nameCur || key;
       }
       // Le nom affiché change → on répercute sur véhicules/amendes/affectations (évite le doublon).
-      if ((field === 'prenom' || field === 'nom' || field === 'name') && changes.name) cascadeName(key, changes.name);
+      if ((field === 'prenom' || field === 'nom' || field === 'name') && changes.name) {
+        const reponse = await memePersonne(key, field === 'name' ? nv : changes.prenom || '', field === 'nom' ? nv : (r.nom != null ? r.nom : (d && d.nom)) || '');
+        if (reponse === null) { if (currentDriverKey) openDrawer(currentDriverKey); return; }
+        cascadeName(key, changes.name, reponse);
+      }
       upsertCond(key, changes);
       drivers = buildDrivers(); renderKPIs(); renderGrid();
       openDrawer(currentDriverKey);
@@ -2587,7 +2615,7 @@
   $('edit-close').addEventListener('click', closeEditModal);
   $('edit-cancel').addEventListener('click', closeEditModal);
   $('edit-backdrop').addEventListener('click', e => { if (e.target === $('edit-backdrop')) closeEditModal(); });
-  $('edit-form').addEventListener('submit', e => {
+  $('edit-form').addEventListener('submit', async e => {
     e.preventDefault();
     const key = $('edit-backdrop').dataset.key;
     if (!key) return;
@@ -2595,12 +2623,13 @@
     const f = lireEdition(), change = k => f[k] !== _editAvant[k];
     const patch = {};
     EDIT_CHAMPS.filter(change).forEach(k => { patch[k] = f[k]; });
+    const reponse = change('prenom') || change('nom') ? await memePersonne(key, f.prenom, f.nom) : ''; if (reponse === null) return;   // rien n'est enregistré, le formulaire reste ouvert
     if (FP.history && FP.history.commit) FP.history.commit();
     // Le nom affiché « Prénom Nom » suit, sur la fiche comme sur ses véhicules, amendes et affectations. La clé interne du
     // conducteur, elle, ne change pas → aucun lien cassé.
     if (change('prenom') || change('nom')) {
       const nomAffiche = [f.prenom, f.nom].filter(Boolean).join(' ');
-      if (nomAffiche) { patch.name = nomAffiche; cascadeName(key, nomAffiche); }
+      if (nomAffiche) { patch.name = nomAffiche; cascadeName(key, nomAffiche, reponse); }
     }
     if (Object.keys(patch).length) upsertCond(key, patch);
     const s = FP.settings.get();

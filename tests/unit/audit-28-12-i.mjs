@@ -100,7 +100,7 @@ test('créneau contenu dans l\'ancien : heures, journée entière, fin absente',
 // ───── 10 et 11 ─────
 const gens = (fiches, duVehicule) => {
   const FP = { NON_CHAUFFEURS: ['Dépôt'], conducteursTous: () => fiches, condFicheDeVehicule: () => duVehicule || null };
-  new Function('FP', 'FP_DATA', 'window', ligne('FP.normPrenom') + ligne('FP.normNomComplet') + bloc('FP.conducteurs') + bloc('FP.condKeyParNom') + bloc('FP.condGroupKey') + bloc('FP.prenomAffiche') + bloc('FP._prenomSansNom') + bloc('FP._initialeHomonyme') + bloc('FP.conducteurContact') + (/\nFP\.prenomSeul = /.test(src) ? ligne('FP.prenomSeul') : ''))(FP, { conducteurs: fiches }, { FP_DATA: { conducteurs: fiches } });
+  new Function('FP', 'FP_DATA', 'window', ligne('FP.normPrenom') + ligne('FP.normNomComplet') + bloc('FP.conducteurs') + bloc('FP.affectations') + bloc('FP.condKeyParNom') + bloc('FP.condGroupKey') + bloc('FP.prenomAffiche') + bloc('FP._prenomSansNom') + bloc('FP._initialeHomonyme') + bloc('FP.conducteurContact') + (/\nFP\.prenomSeul = /.test(src) ? ligne('FP.prenomSeul') : ''))(FP, { conducteurs: fiches }, { FP_DATA: { conducteurs: fiches } });
   return FP;
 };
 const C = (key, prenom, nom, o) => ({ key, prenom, name: prenom, nom, tel: '0600-' + key, email: key + '@exemple.test', ...o });

@@ -5,49 +5,62 @@ const jour = (x) => String(x || "").slice(0, 10);
 
 // Rang d'une affectation : la plus récente d'abord ; « départ à confirmer » et en cours = donnée en dernier (même règle que FP.affectations.courante).
 export const aConfirmer = (a) => !a.debut && !!(a.debutAConfirmer || (a.extra && typeof a.extra === "object" && a.extra.debutAConfirmer));
-// Plusieurs restées ouvertes : d'abord celle au nom du conducteur du véhicule (`chauffeur`) ; « à confirmer » alors que la même personne a une période
-// datée, et personne d'autre depuis : la datée.
-export function trierAffectations(rows, chauffeur) {
-  const L = (rows || []).filter((a) => a && a.conducteur), ouvertes = L.filter((a) => !a.fin), rang = (a) => String(a.debut || (aConfirmer(a) && !a.fin ? "9999" : ""));
-  const premiere = (l) => l.slice().sort((a, b) => rang(b).localeCompare(rang(a)) || (Number(b.ordre || 0) - Number(a.ordre || 0)))[0] || null;
-  const N = mots(chauffeur), egal = (a) => { const M = mots(a.conducteur); return M.length === N.length && dans(N, M); };
-  const lui = N.length && ouvertes.length > 1 ? [egal, (a) => dans(N, mots(a.conducteur)), (a) => { const M = mots(a.conducteur); return M.length && dans(M, N); }].map((f) => ouvertes.filter(f)).find((l) => l.length) : null;
-  let pick = premiere(lui || (ouvertes.length ? ouvertes : L));
-  if (pick && !pick.fin && !pick.debut && aConfirmer(pick)) {
-    const p = pick, tiers = L.filter((q) => !memePersonne(q, p)), datees = ouvertes.filter((a) => a.debut && memePersonne(a, p) && !tiers.some((q) => jour(q.debut) > jour(a.debut) || jour(q.fin) > jour(a.debut)));
-    pick = premiere(datees) || pick;
-  }
-  return { pick, autres: L.filter((a) => a !== pick) };
-}
-// Affectation en cours d'un véhicule d'après ses lignes ; le conducteur du véhicule n'est lu que s'il en reste plusieurs ouvertes.
-export async function affectationEnCours(db, rows, vehiculeId, societe) {
-  let chauffeur = "";
-  if ((rows || []).filter((a) => a && a.conducteur && !a.fin).length > 1) {
-    try { const { data } = await db.from("vehicules").select("chauffeur").eq("id", vehiculeId).eq("societe", societe).maybeSingle(); chauffeur = String((data && data.chauffeur) || ""); } catch { /* sans lui : la plus récente */ }
-  }
-  return trierAffectations(rows, chauffeur);
-}
-
+// ── COMPARER DEUX NOMS (listes de mots). ⚠️ Mêmes règles, mot pour mot, que FP.affectations._memesMots / _sansParticule / _compatibles (assets/js/app.js).
 const mots = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
 const dans = (a, b) => a.every((x) => b.includes(x));
+const memesMots = (a, b) => a.length > 0 && a.length === b.length && dans(a, b) && dans(b, a);
+const PARTICULES = ["de", "du", "des", "da", "do", "dos", "di", "del", "la", "le", "van", "von", "der", "den", "el", "al", "ben"];
+const sansParticule = (m) => m.filter((x, i) => i === 0 || !PARTICULES.includes(x));
+// Le même nom, ou l'un est l'abrégé de l'autre (prénom seul, initiale, particule oubliée). « Marie DUBOIS » et « Marie Claire DUBOIS » : deux personnes.
+export function compatibles(a, b) {
+  if (memesMots(a, b)) return true;
+  const A = sansParticule(a), B = sansParticule(b); if (!A.length || !B.length) return false;
+  if (A.length === 1 || B.length === 1) return A[0] === B[0];
+  return memesMots(A, B) || (A.length === B.length && A[0] === B[0] && A.every((x, i) => x === B[i] || (x.length === 1 && B[i].startsWith(x)) || (B[i].length === 1 && x.startsWith(B[i]))));
+}
+
 // Champ rangé dans `extra` (table) ou directement sur la période (ancienne copie des réglages).
 const champ = (a, k) => (a ? (a[k] ?? (a.extra && typeof a.extra === "object" ? a.extra[k] : undefined)) : undefined);
-// Noms qu'il portait avant une correction de sa fiche : gardés sur la période par FP.affectations.rename, et par la clé de sa fiche (« lea-ancien »),
-// qui ne change jamais. Ses états des lieux déjà signés portent encore l'ancien nom.
-const anciens = (a) => { const A = champ(a, "anciensNoms"), K = String(champ(a, "conducteurKey") || ""); return [...(Array.isArray(A) ? A : []), ...(/^[^\d-]+-[^\d]+$/.test(K) ? [K] : [])].map(mots).filter((m) => m.length); };
-const collee = (m) => m.join("");
+// Noms qu'il portait avant une correction de sa fiche (« c'est la même personne ») : { de, noms }, posés par FP.affectations.rename. Ils ne valent que
+// pour le nom `de` : si la période est passée à quelqu'un d'autre, ils ne comptent plus. ⚠️ Jamais un nom tiré de la clé de fiche : une fiche peut
+// avoir été réutilisée pour une autre personne.
+const anciens = (a) => { const x = champ(a, "anciensNoms"); return x && Array.isArray(x.noms) && memesMots(mots(x.de), mots(a.conducteur)) ? x.noms.map(mots).filter((m) => m.length) : []; };
 // Clés d'estampille (nom normalisé, meta.periode.conducteurKey) sous lesquelles ses dépôts ont pu être enregistrés.
-export const clesDe = (a) => [mots(a && a.conducteur), ...anciens(a)].map(collee).filter(Boolean);
+export const clesDe = (a) => [mots(a && a.conducteur), ...anciens(a)].map((m) => m.join("")).filter(Boolean);
 // La MÊME personne ? La clé de fiche tranche si les deux périodes en ont une. Sinon prénom ET nom identiques (deux « Alex » peuvent être deux
 // personnes), ou exactement la même période (même nom, mêmes dates : la ligne est en double, deux personnes n'ont pas le véhicule en même temps).
+// Jamais par un ancien nom : une correction renomme toutes ses périodes, celle qui le porte encore est à un autre.
 function memePersonne(a, b) {
   const ka = champ(a, "conducteurKey"), kb = champ(b, "conducteurKey"); if (ka && kb) return String(ka) === String(kb);
-  const A = mots(a && a.conducteur), B = mots(b && b.conducteur), pareil = (x, y) => x.length === y.length && dans(x, y);
-  if (A.length > 1 && pareil(A, B)) return true;                   // jamais par un ancien nom : une correction renomme TOUTES ses périodes, celle qui le porte encore est à un autre
-  return A.length > 0 && pareil(A, B) && !!jour(a.debut) && jour(a.debut) === jour(b.debut) && jour(a.fin) === jour(b.fin);
+  const A = mots(a && a.conducteur);
+  return memesMots(A, mots(b && b.conducteur)) && (A.length > 1 || (!!jour(a.debut) && jour(a.debut) === jour(b.debut) && jour(a.fin) === jour(b.fin)));
 }
 // Les affectations des AUTRES : la même personne revenue, ou sa période en double, n'en est pas une.
 const desAutres = (cur, autres) => (autres || []).filter((a) => !cur || !memePersonne(cur, a));
+
+// L'affectation en cours (même choix que FP.affectations.courante, prouvé par tirage au sort : tests/unit/audit-28-12-s.mjs).
+// Plusieurs restées ouvertes : d'abord celle au nom du conducteur du véhicule (`chauffeur`) ; « à confirmer » alors que la même personne a une période
+// datée, et personne d'autre depuis : la datée.
+// `doute` : le véhicule est au nom de quelqu'un d'autre, ou deux personnes peuvent porter ce nom → l'espace conducteur ne montre rien.
+export function trierAffectations(rows, chauffeur) {
+  const L = (rows || []).filter((a) => a && a.conducteur), ouvertes = L.filter((a) => !a.fin), rang = (a) => String(a.debut || (aConfirmer(a) && !a.fin ? "9999" : ""));
+  const premiere = (l) => l.slice().sort((a, b) => rang(b).localeCompare(rang(a)) || (Number(b.ordre || 0) - Number(a.ordre || 0)) || L.indexOf(b) - L.indexOf(a))[0] || null;
+  const N = mots(chauffeur), D = ouvertes.length ? ouvertes : L, par = (f) => D.filter((a) => f(N, mots(a.conducteur))), exact = par(memesMots), lui = exact.length ? exact : par(compatibles);
+  let pick = premiere(ouvertes.length > 1 && lui.length ? lui : D);
+  if (pick && ouvertes.length > 1 && !pick.debut && aConfirmer(pick)) {
+    const p = pick, tiers = L.filter((q) => !memePersonne(q, p)), datees = ouvertes.filter((a) => a.debut && memePersonne(a, p) && !tiers.some((q) => jour(q.debut) > jour(a.debut) || jour(q.fin) > jour(a.debut)));
+    pick = premiere(datees) || pick;
+  }
+  const doute = !!pick && N.length > 0 && (!lui.includes(pick) || (ouvertes.length > 1 && lui.some((a) => a !== pick && !memePersonne(a, pick))));
+  return { pick, autres: L.filter((a) => a !== pick), doute };
+}
+// Affectation en cours d'un véhicule d'après ses lignes et le nom de son conducteur. Nom illisible (panne) → doute.
+export async function affectationEnCours(db, rows, vehiculeId, societe) {
+  let chauffeur = "", lu = true;
+  try { const { data, error } = await db.from("vehicules").select("chauffeur").eq("id", vehiculeId).eq("societe", societe).maybeSingle(); lu = !error; chauffeur = String((data && data.chauffeur) || ""); } catch { lu = false; }
+  const r = trierAffectations(rows, chauffeur);
+  return lu ? r : { ...r, doute: true };
+}
 
 // État des lieux SANS nom de conducteur, daté `date` : est-il sûrement à `cur` ? (autres = les autres affectations du véhicule)
 // Plus prudent que FP.edlHisto.periodeDe (assets/js/app.js) : une restitution peut être celle, tardive, d'un conducteur d'avant → montrée seulement
@@ -83,8 +96,8 @@ export function depotCertain(stampDebut, depose, cur, homonymes) {
 export function edlPour(nom, date, sens, cur, autres) {
   const N = mots(nom), C = mots(cur && cur.conducteur), avant = anciens(cur);
   if (!cur || !N.length || !C.length) return !!cur && edlCertain(date, sens, cur, autres);
-  const ancien = avant.some((m) => dans(N, m));                    // ancien nom de sa fiche
-  if (!dans(N, C) && !dans(C, N) && !ancien) return false;
+  const ancien = avant.some((m) => N.length <= m.length && compatibles(N, m));      // ancien nom de sa fiche
+  if (!compatibles(N, C) && !ancien) return false;
   const lui = (N.length <= C.length || ancien) && !desAutres(cur, autres).some((a) => [mots(a.conducteur), ...anciens(a)].some((m) => m.length && (dans(N, m) || dans(m, N))));
   return lui || edlCertain(date, sens, cur, autres);
 }

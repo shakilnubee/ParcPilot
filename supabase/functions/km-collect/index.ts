@@ -308,7 +308,8 @@ async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeI
   if (!vehiculeId) return null;
   const soc = societe;
   const pickFrom = async (rows: Record<string, unknown>[]): Promise<Affectation | null> => {
-    const { pick, autres } = await affectationEnCours(db, rows, vehiculeId, soc);
+    const { pick, autres, doute } = await affectationEnCours(db, rows, vehiculeId, soc);
+    if (doute) return null;   // on ne sait pas à qui est cette période : l'espace conducteur ne montre rien, le gestionnaire voit tout
     if (!pick) return null;
     // « Date de départ à confirmer » (extra.debutAConfirmer dans la table) : début vide ne veut PAS dire « depuis toujours ».
     return { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), aConfirmer: aConfirmer(pick), autres, extra: pick.extra || pick };
@@ -317,7 +318,7 @@ async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeI
     const { data: rows } = await db.from("vehicle_assignments")
       .select("conducteur,debut,fin,ordre,extra")
       .eq("societe", soc).eq("veh_id", vehiculeId).is("deleted_at", null);
-    if (Array.isArray(rows) && rows.length) { const p = await pickFrom(rows as Record<string, unknown>[]); if (p) return p; }
+    if (Array.isArray(rows) && rows.length) return await pickFrom(rows as Record<string, unknown>[]);
   } catch { /* repli */ }
   try {
     const { data } = await db.from("app_settings").select("data").eq("id", soc).maybeSingle();
