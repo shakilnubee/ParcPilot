@@ -1108,7 +1108,7 @@
     // Total accidents (sinistres des véhicules attribués)
     // Total flotte = nombre de DOSSIERS sinistres (1 dossier = 1 accident), pas la somme des dossiers
     // attribués (un dossier « à vérifier », non rattaché, compte quand même pour la flotte).
-    const totAcc = (FP.sinistresDossiers ? FP.accidentsSinistres(FP.sinistresDossiers(data.factures)).length
+    const totAcc = (FP.sinistresDossiers ? FP.sinistresDossiers(data.factures).length
       : drivers.reduce((s, d) => s + driverAccidents(d).length, 0));
     $('kpi-accidents').textContent = totAcc;
     const points = drivers.reduce((s, d) => s + d.amendes.reduce((s2, a) => s2 + (Number(a.points) || 0), 0), 0);
@@ -1587,7 +1587,7 @@
     // Présentation unique « Profil » (le choix Coloré/Profil a été retiré à la demande de l'utilisateur).
     const toggle = '';
 
-    const accs = driverAccidents(d), nAcc = FP.accidentsSinistres(FP.sinistresDeConducteur(d.key, data.factures)).length;   // même règle que Statistiques et le score
+    const accs = driverAccidents(d);
     // Points de permis restants (barème 12) — jauge compacte
     const ptsRest = pointsRestants(d);
     const ptsCol = ptsRest >= 9 ? '#10B981' : ptsRest >= 6 ? '#F59E0B' : '#EF4444';
@@ -1596,7 +1596,7 @@
     // Bandeau KPIs = 5 tuiles alignées (pleine largeur sous l'identité) — comme les readouts véhicule.
     const stats = `<div class="cond-kpi-strip">
         <div class="fiche-stat"><div class="kpi-label">Amendes</div><div class="kpi-value" style="color:#6366F1">${d.amendes.length}</div></div>
-        <div class="fiche-stat"><div class="kpi-label">Accidents</div><div class="kpi-value" style="color:#F97316">${nAcc}</div>${accs.length > nAcc ? `<div class="text-xs text-slate-400" style="margin-top:-2px" title="Deux dossiers du même véhicule à 30 jours ou moins comptent pour un seul accident, sauf si deux dates de sinistre différentes sont saisies">${accs.length} dossiers</div>` : ''}${coutSinistres ? `<div class="text-xs text-slate-400" style="margin-top:-2px" title="Coût des sinistres de ses véhicules — reste à charge (après remboursement de l'assureur)">${FP.euro(coutSinistres)}</div>` : ''}</div>
+        <div class="fiche-stat"><div class="kpi-label">Accidents</div><div class="kpi-value" style="color:#F97316">${accs.length}</div>${coutSinistres ? `<div class="text-xs text-slate-400" style="margin-top:-2px" title="Coût des sinistres de ses véhicules — reste à charge (après remboursement de l'assureur)">${FP.euro(coutSinistres)}</div>` : ''}</div>
         <div class="fiche-stat"><div class="kpi-label">Payé</div><div class="kpi-value" style="color:#059669">${FP.euro(totalPaye)}</div></div>
         <div class="fiche-stat"><div class="kpi-label">À payer</div><div class="kpi-value" style="color:${dus > 0 ? 'var(--fp-danger)' : 'var(--fp-text)'}">${FP.euro(dus)}</div></div>
         <div class="fiche-stat" title="Amendes payées + à payer + coût des sinistres de ses véhicules"><div class="kpi-label">Coût total généré</div><div class="kpi-value" style="color:var(--fp-primary)">${FP.euro(coutTotalGenere)}</div></div>

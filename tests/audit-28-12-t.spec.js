@@ -168,12 +168,12 @@ test('6. Sauvegarde puis restauration des réglages : les dates effacées depuis
   await page.evaluate((c) => { FP.restaurerReglages(JSON.parse(c)); }, copie); await expect.poll(() => datesEnBase(b)).toEqual({ s1: '2026-10-01', s2: '2026-10-05' });
 });
 
-test('6. Accidents : même nombre dans les Statistiques, le score et la fiche du conducteur ; un score par conducteur ne recalcule pas tous les dossiers', async ({ page, context }) => {
+test('6. Accidents : même nombre dans les Statistiques et le score ; la fiche du conducteur compte ses dossiers, sans jamais en fusionner deux ; un score par conducteur ne recalcule pas tous les dossiers', async ({ page, context }) => {
   const F = [SIN('s1', 1, { date: '2026-10-01' }), SIN('s2', 1, { date: '2026-10-04' }), ...Array.from({ length: 60 }, (_, i) => SIN('x' + i, 2))]; await base(context, F, {}, { tables: MONDE });
   await aller(page, '/pages/statistiques.html'); await expect(page.locator('#sin-detail')).toContainText('Ana TEST · 1 accident'); await page.selectOption('#filter-annee', '2026'); await expect(page.locator('#sin-regle')).toHaveText('Accidents : survenus en 2026 (date du sinistre). Coût : factures de 2026.');
   const r = await page.evaluate(() => { const vrai = FP.sinistreFin; let n = 0; FP.sinistreFin = function () { n++; return vrai.apply(this, arguments); }; const raisons = FP.santeConducteur({ key: 'ana-test', amendes: [] }, FP_DATA).raisons; for (let i = 0; i < 80; i++) FP.santeConducteur({ key: 'c' + i, amendes: [] }, FP_DATA); FP.sinistreFin = vrai; return { raisons, n }; });
   expect(r.raisons).toEqual(['1 sinistre']); expect(r.n, 'dossiers calculés').toBeLessThan(200);
-  const fiche1 = async () => { await aller(page, '/pages/conducteurs.html?cond=ana-test'); return page.locator('.fiche-stat', { hasText: 'Accidents' }); }; await expect((await fiche1()).locator('.kpi-value')).toHaveText('1'); await expect(page.locator('.fiche-stat', { hasText: 'Accidents' })).toContainText('2 dossiers');
+  const fiche1 = async () => { await aller(page, '/pages/conducteurs.html?cond=ana-test'); return page.locator('.fiche-stat', { hasText: 'Accidents' }); }; await expect((await fiche1()).locator('.kpi-value')).toHaveText('2');
   // la mémoire n'est jamais périmée, même dans le même traitement
   expect(await page.evaluate(() => { const n = () => FP.accidentsSinistres(FP.sinistresDeConducteur('ana-test', FP_DATA.factures)).length, s = FP.settings.get(), r = [n()]; s.sinistreDates = { s1: '2026-10-01', s2: '2026-10-04' }; FP.settings.save(s); r.push(n()); FP_DATA.factures.splice(FP_DATA.factures.findIndex((f) => f.id === 's2'), 1); r.push(n()); return r; })).toEqual([1, 2, 1]);
   await page.waitForTimeout(500); await aller(page, '/pages/conducteurs.html?cond=ana-test'); await expect(page.locator('.fiche-stat', { hasText: 'Accidents' }).locator('.kpi-value')).toHaveText('2');

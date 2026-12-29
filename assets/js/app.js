@@ -3314,7 +3314,7 @@ FP.sinistresDeConducteur = function (condKey, factures) {
   const par = factures && factures === (typeof window !== 'undefined' && (window.FP_DATA || {}).factures) ? FP._sinMemo('conducteurs', ranger) : ranger();
   return (par.get(condKey) || []).slice();
 };
-// ⚠️ NOMBRE D'ACCIDENTS — SOURCE UNIQUE (Statistiques, score et fiche du conducteur). Deux dossiers du même véhicule à 30 jours ou moins = UN seul
+// ⚠️ NOMBRE D'ACCIDENTS — SOURCE UNIQUE (Statistiques et score). La fiche du conducteur, elle, compte ses DOSSIERS. Deux dossiers du même véhicule à 30 jours ou moins = UN seul
 //   accident (documents pas encore associés), sauf si deux dates de sinistre différentes ont été saisies. Compte seulement : les dossiers ne sont jamais fusionnés.
 //   `dossiers` = une liste de FP.sinistresDossiers. → [{ immat, dossiers }]
 FP.accidentsSinistres = function (dossiers) {
