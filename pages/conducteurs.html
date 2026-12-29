@@ -1055,11 +1055,6 @@
     newName = (newName || '').trim();
     const d = drivers.find(x => x.key === key);
     if (!d || !newName) return;
-    if (reponse === 'non') {                             // ses amendes et ses périodes restent au nom de l'ancien
-      const V = d.vehicules || []; FP.affectations.passerA(key, newName, V);
-      V.forEach(v => FP.persist.update('vehicules', v.id, { chauffeur: newName }));
-      return;
-    }
     (d.vehicules || []).forEach(v => {
       const ch = (v.chauffeur || '').trim();
       if (ch && ch !== '—' && ch !== newName) { v.chauffeur = newName; FP.persist.update('vehicules', v.id, { chauffeur: newName }); }
@@ -1078,7 +1073,8 @@
     const A = FP.affectations, d = drivers.find(x => x.key === key) || {}, r = condRow(key) || {}, p0 = r.prenom || d.prenom || '', n0 = r.nom || d.nom || '';
     const noms = [r.name, d.name, [p0, n0].filter(Boolean).join(' ')].filter(Boolean), m = x => A._mots(x), colle = x => m(x).join('');
     const avant = noms.slice().sort((a, b) => m(b).length - m(a).length)[0] || '', apres = [sansNom(prenom || '', nom || ''), nom].filter(Boolean).join(' ');
-    if (!apres || !avant || colle(avant) === colle(apres) || A._memesMots(m(avant), m(apres)) || !((d.vehicules || []).length || A.aUnPasse(key, noms))) return '';
+    if (apres && avant && (colle(avant) === colle(apres) || A._memesMots(m(avant), m(apres)))) return 'oui';     // seuls accents, casse, tirets ou espaces changent
+    if (!apres || !avant || !((d.vehicules || []).length || A.aUnPasse(key, noms))) return '';
     const M = m(avant), N = m(apres), seul = !FP.conducteursTous().some(c => c.key !== key && m(c.prenom || c.name || c.key)[0] === M[0]);
     if (!n0 && M.length === 1 && N.length > 1 && N[0] === M[0] && seul) return 'oui';       // nom de famille manquant, ajouté
     const reste = w => A._sansParticule(w).slice(1), toutChange = M[0] !== N[0] && !reste(M).some(x => reste(N).includes(x));      // prénom ET nom : sans doute quelqu'un d'autre

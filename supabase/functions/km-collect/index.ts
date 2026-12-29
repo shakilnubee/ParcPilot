@@ -299,7 +299,7 @@ async function chauffeurActuel(db: ReturnType<typeof createClient>, vehiculeId: 
   return "";
 }
 
-type Affectation = { conducteur: string; debut: string; fin: string; aConfirmer?: boolean; autres?: Record<string, unknown>[]; extra?: unknown };   // autres = les autres affectations du véhicule
+type Affectation = { conducteur: string; debut: string; fin: string; aConfirmer?: boolean; autres?: Record<string, unknown>[]; extra?: unknown; fiches?: unknown };   // autres = les autres affectations du véhicule
 // AFFECTATION EN COURS d'un véhicule (table source vehicle_assignments) → { conducteur, debut }.
 // Sert à RATTACHER un état des lieux à la bonne affectation (isolation : un nouveau conducteur ne doit
 // PAS voir les EDL de l'ancien). Repli sur l'ancienne copie app_settings.affectations (transition).
@@ -308,11 +308,11 @@ async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeI
   if (!vehiculeId) return null;
   const soc = societe;
   const pickFrom = async (rows: Record<string, unknown>[]): Promise<Affectation | null> => {
-    const { pick, autres, doute } = await affectationEnCours(db, rows, vehiculeId, soc);
+    const { pick, autres, fiches, doute } = await affectationEnCours(db, rows, vehiculeId, soc);
     if (doute) return null;   // on ne sait pas à qui est cette période : l'espace conducteur ne montre rien, le gestionnaire voit tout
     if (!pick) return null;
     // « Date de départ à confirmer » (extra.debutAConfirmer dans la table) : début vide ne veut PAS dire « depuis toujours ».
-    return { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), aConfirmer: aConfirmer(pick), autres, extra: pick.extra || pick };
+    return { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), aConfirmer: aConfirmer(pick), autres, extra: pick.extra || pick, fiches };
   };
   try {
     const { data: rows } = await db.from("vehicle_assignments")

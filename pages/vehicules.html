@@ -2501,7 +2501,7 @@
       if (condInp && FP.conducteurPicker) {
         FP.conducteurPicker(condInp, { onPick: (c) => {
           if (!c) return;
-          condInp.value = FP.conducteurs && FP.conducteurs.displayName ? FP.conducteurs.displayName(c) : (c.prenom || c.name || condInp.value);
+          condInp.value = [c.prenom, c.nom].filter(Boolean).join(' ') || c.name || condInp.value;   // nom complet, comme l'assistant : le prénom seul ne dit pas à qui est la période
           condInp.dataset.affectCondkey = c.key || '';
         } });
       }
@@ -2690,7 +2690,7 @@
           if (_etaitOuverte && !fin && _condSaisi && _condSaisi.toLowerCase() !== _condAvant.toLowerCase()) {
             const _veh = (data.vehicules || []).find(x => x.id === vehId);
             // Seulement si c'était la période du conducteur actuel : corriger celle, en trop, d'un autre ne lui retire pas le véhicule.
-            if (_veh && (!_veh.chauffeur || _veh.chauffeur === '—' || FP.affectations._estLui(_before, _veh.chauffeur))) { _veh.chauffeur = _condSaisi; await persistVehFields(_veh, ['chauffeur']); try { renderTable(); renderKPIs(); } catch (e) {} }
+            if (_veh && (!_veh.chauffeur || _veh.chauffeur === '—' || !FP.affectations._surementAutre(_before, _veh.chauffeur))) { _veh.chauffeur = _condSaisi; await persistVehFields(_veh, ['chauffeur']); try { renderTable(); renderKPIs(); } catch (e) {} }
           }
         } catch (e) { console.warn('[affect sync rename]', e); }
         refreshAffect(vehId, null);
@@ -2711,7 +2711,7 @@
             const ouvertes = (FP.affectations.forVeh(vehId) || []).filter(x => !x.fin);
             const estMaintenantFermee = !!fin;
             if (_etaitOuverte && estMaintenantFermee && ouvertes.length === 0
-                && _condLigne && actuel && FP.affectations._estLui({ conducteur: _condLigne, conducteurKey: _patch.conducteurKey || (_condSaisi === _condAvant && _before && _before.conducteurKey) || '' }, actuel)) {
+                && _condLigne && actuel && !FP.affectations._surementAutre({ conducteur: _condLigne, conducteurKey: _patch.conducteurKey || (_condSaisi === _condAvant && _before && _before.conducteurKey) || '' }, actuel)) {
               // La période du conducteur actuel vient d'être clôturée → libérer le véhicule.
               veh.chauffeur = '—';
               await persistVehFields(veh, ['chauffeur']);
@@ -5398,7 +5398,7 @@
       : (cat === 'prise'
         ? '<i data-lucide="check" class="w-4 h-4"></i> Terminer la remise'
         : '<i data-lucide="check" class="w-4 h-4"></i> Terminer la reprise');
-    if (cat === 'restitution' || cat === 'prise') { try { const inp = $('proc-newcond'); if (inp && FP.conducteurPicker) FP.conducteurPicker(inp, {}); } catch (e) {} }
+    if (cat === 'restitution' || cat === 'prise') { try { const inp = $('proc-newcond'); if (inp && FP.conducteurPicker) FP.conducteurPicker(inp, { onPick: () => { inp.dataset.touche = '1'; } }); if (inp) inp.addEventListener('input', () => { inp.dataset.touche = '1'; }); } catch (e) {} }
     const edlSens = cat === 'prise' ? 'remise' : 'restitution';
     const edlB = $('proc-edl'); if (edlB) edlB.addEventListener('click', () => {
       try {
@@ -5486,8 +5486,10 @@
         const refus = FP.affectations._departRefuse(v.id, date); if (refus) { FP.notifyError(refus); return; }
         FP.affectations.setEntry(v.id, iDepart, { debut: date, ...(kmOk && FP.affectations.forVeh(v.id)[iDepart].kmDebut == null ? { kmDebut: km } : {}) });
       }
-      // Affecte le conducteur seulement s'il est renseigné ET différent de l'actuel, ou s'il avait rendu le véhicule et le reprend (ouvre une période).
-      if (nouveau && (nouveau !== ancien || !FP.affectations.courante(v.id))) {
+      // Affecte le conducteur seulement s'il est renseigné ET différent de l'actuel, ou s'il avait rendu le véhicule et le reprend (ouvre une période) :
+      // une date, un km ou un nom saisi le dit ; valider sans rien toucher ne suffit pas.
+      const saisi = dateSaisie || $('proc-km').value !== $('proc-km').defaultValue || $('proc-newcond').dataset.touche;
+      if (nouveau && (nouveau !== ancien || (saisi && !FP.affectations.courante(v.id)))) {
         try { if (FP.affectations) FP.affectations.record(v.id, nouveau, dateSaisie ? date : null, ancien, kmOk ? km : null, { kmSaisi: true, kmPropose: $('proc-km').value === $('proc-km').defaultValue }); } catch (e) {}
         v.chauffeur = nouveau;
         const pf = ['chauffeur'];
