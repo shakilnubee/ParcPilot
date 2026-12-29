@@ -19,7 +19,8 @@ export function compatibles(a, b) {
   return memesMots(A, B) || (A.length === B.length && A[0] === B[0] && A.every((x, i) => x === B[i] || (x.length === 1 && B[i].startsWith(x)) || (B[i].length === 1 && x.startsWith(B[i]))));
 }
 // Deux noms compatibles sans être les mêmes : un AUTRE conducteur (fiches = tous les noms de la société) peut-il porter le plus court ? Alors on ne sait pas.
-const douteux = (a, b, fiches) => { const [court, long] = a.length <= b.length ? [a, b] : [b, a]; return !memesMots(a, b) && (fiches || []).some((f) => compatibles(f, court) && !memesMots(f, long)); };
+// Une fiche sans nom de famille (« Melchior ») que personne d'autre ne peut porter est la sienne, pas celle d'un autre. fiches = null : liste non lue → doute.
+const douteux = (a, b, fiches) => { const [court, long] = a.length <= b.length ? [a, b] : [b, a]; return !memesMots(a, b) && (fiches === null || (fiches || []).some((f) => compatibles(f, court) && !memesMots(f, long) && !(f.sansNom && !fiches.some((g) => g !== f && compatibles(g, f))))); };
 
 // Champ rangé dans `extra` (table) ou directement sur la période (ancienne copie des réglages).
 const champ = (a, k) => (a ? (a[k] ?? (a.extra && typeof a.extra === "object" ? a.extra[k] : undefined)) : undefined);
@@ -59,10 +60,11 @@ export function trierAffectations(rows, chauffeur, fiches) {
 }
 // Affectation en cours d'un véhicule d'après ses lignes, le nom de son conducteur et les fiches de la société. Illisible (panne) → doute.
 export async function affectationEnCours(db, rows, vehiculeId, societe) {
-  let chauffeur = "", lu = true, fiches = [];
+  let chauffeur = "", lu = true, fiches = null;
   try {
-    const { data: C, error: e } = await db.from("conducteurs").select("prenom,nom,name").eq("societe", societe); lu = !e; fiches = (C || []).map((c) => [...new Set(mots((c.prenom || c.name || "") + " " + (c.nom || "")))]);
-    const { data, error } = await db.from("vehicules").select("chauffeur").eq("id", vehiculeId).eq("societe", societe).maybeSingle(); lu = lu && !error; chauffeur = String((data && data.chauffeur) || "");
+    const { data: C, error: e } = await db.from("conducteurs").select("prenom,nom,name").eq("societe", societe); 
+    if (!e && (C || []).length < 1000) fiches = (C || []).map((c) => Object.assign([...new Set(mots((c.prenom || c.name || "") + " " + (c.nom || "")))], { sansNom: !mots(c.nom).length }));   // 1 000 = la base a pu couper la liste
+    const { data, error } = await db.from("vehicules").select("chauffeur").eq("id", vehiculeId).eq("societe", societe).maybeSingle(); lu = !error; chauffeur = String((data && data.chauffeur) || "");
   } catch { lu = false; }
   const r = trierAffectations(rows, chauffeur, fiches);
   return { ...r, fiches, doute: r.doute || !lu };

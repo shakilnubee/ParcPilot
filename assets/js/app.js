@@ -17182,6 +17182,8 @@ FP.affectations = {
     const a = p.conducteurKey ? String(p.conducteurKey) : this._cleFiche(p.conducteur), b = this._cleFiche(nom); if (a && b) return a !== b;
     const A = this._mots(p.conducteur), B = this._mots(nom); return !this._memesMots(A, B) && A[0] !== B[0];
   },
+  // Simple faute de frappe dans le nom de famille : une lettre d'écart, ou les mêmes lettres dans un autre ordre (« TSET » / « TEST »).
+  _fauteDeFrappe(a, b) { const x = a.slice(1).join(''), y = b.slice(1).join(''), t = z => z.split('').sort().join(''); return a[0] === b[0] && x !== y && Math.min(x.length, y.length) > 3 && (t(x) === t(y) || FP._lev(x, y) === 1); },
   // Noms qu'il portait avant une correction de sa fiche → { de: son nom actuel, noms: [les anciens] }. Ils ne valent QUE pour ce nom-là : si la période
   // passe à quelqu'un d'autre, par quelque chemin que ce soit, ils ne comptent plus (il verrait les états des lieux du précédent).
   _anciens(p) { const x = p && p.anciensNoms; return x && Array.isArray(x.noms) && this._memesMots(this._mots(x.de), this._mots(p.conducteur)) ? x.noms : []; },
@@ -17555,6 +17557,10 @@ FP.affectations = {
         if (opts && opts.conducteurKey) p.conducteurKey = String(opts.conducteurKey);
         list.push(p); changed = true; this._reprendreRemise(vehId, list, p, sorti, dateISO);
       }
+    } else if (encours && !encours.conducteurKey && this._cleFiche(nom) && !this._cleFiche(encours.conducteur) && this._fauteDeFrappe(this._mots(encours.conducteur), this._mots(nom))
+      && ((FP.conducteursTous && FP.conducteursTous()) || []).filter(c => c && this._mots(c.prenom || c.name || c.key)[0] === this._mots(nom)[0]).length === 1) {
+      // Faute de frappe corrigée sur le véhicule, et une seule fiche possible : sa période prend le bon nom, et garde l'ancien (ses états des lieux le portent).
+      encours.anciensNoms = { de: nom, noms: [...new Set([...this._anciens(encours), this._norm(encours.conducteur)])] }; encours.conducteur = nom; changed = true;
     }
     if (changed) { s.affectations[vehId] = list; this._sauver(s, [vehId]); }
   },

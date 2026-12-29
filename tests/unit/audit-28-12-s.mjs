@@ -6,7 +6,7 @@ const src = fs.readFileSync(new URL('../../assets/js/app.js', import.meta.url), 
 const bloc = (nom, si) => { const a = src.indexOf('\n' + nom + ' = '), b = src.indexOf('\n};', a); if (si && a < 0) return ''; assert(a >= 0 && b > a, nom + ' introuvable'); return src.slice(a, b + 3); };
 const ligne = (nom) => { const m = src.match(new RegExp('\\n' + nom.replace('.', '\\.') + ' = .*')); assert(m, nom); return m[0]; };
 const uneOuBloc = (nom) => (/\{\s*$/.test(ligne(nom)) ? bloc(nom) : ligne(nom));
-const CODE = new Function('FP', 'FP_DATA', 'window', ['FP.normPrenom', 'FP.normNomComplet', 'FP.NON_CHAUFFEURS', 'FP.EMPLACEMENTS', 'FP.estEmplacement', 'FP.conducteursTous', 'FP.condKeyParNom', 'FP.condGroupKey', 'FP.condFicheDeVehicule', 'FP.lienChauffeurVeh', 'FP.conducteurContact', 'FP.periodeCouvre', 'FP.conducteurHistoriqueVeh', 'FP.affectations', 'FP.edlHisto', 'FP.conducteurs', 'FP.kmCollecte', 'FP.kmParConducteur'].map(uneOuBloc).join('\n') + bloc('FP._ficheDuVehicule', 1));
+const CODE = new Function('FP', 'FP_DATA', 'window', ['FP.normPrenom', 'FP.normNomComplet', 'FP.NON_CHAUFFEURS', 'FP.EMPLACEMENTS', 'FP.estEmplacement', 'FP.conducteursTous', 'FP.condKeyParNom', 'FP.condGroupKey', 'FP.condFicheDeVehicule', 'FP.lienChauffeurVeh', 'FP.conducteurContact', 'FP.periodeCouvre', 'FP.conducteurHistoriqueVeh', 'FP.affectations', 'FP.edlHisto', 'FP.conducteurs', 'FP.kmCollecte', 'FP.kmParConducteur'].map(uneOuBloc).join('\n') + bloc('FP._ficheDuVehicule', 1) + bloc('FP._lev'));
 let ok = 0, ko = 0; const test = (n, f) => { try { f(); ok++; } catch (e) { ko++; console.error('  ❌ ' + n + '\n     ' + e.message); } };
 
 const J = new Date().toISOString().slice(0, 10), D = (n) => new Date(Date.parse(J) + n * 864e5).toISOString().slice(0, 10), FLOU = { debutAConfirmer: true };
@@ -194,6 +194,18 @@ test('V2 serveur : un autre conducteur peut porter ce nom court (fiche ou pério
 test('V4 faute de frappe corrigée : aucune période en plus ; deux fiches, ou deux prénoms : une relève', () => {
   for (const [avant, apres, fiches, n] of [['Melchior TSET', M, GENS, 1], ['Melchior TSET', M, [], 1], ['Melchior', M, GENS, 1], [M, I, GENS, 2], ['Zoé TEST', M, GENS, 2], ['Alex AAA', 'Alex BBB', [C('a', 'Alex', 'AAA'), C('b', 'Alex', 'BBB')], 2]]) { const x = monter([P(avant, D(-90), null, 10)], avant, fiches); x.A.record('V1', apres, null, avant, 50000); assert.equal(x.L().length, n, avant + ' → ' + apres); }
 });
+test('W1 serveur : fiche sans nom de famille, jamais renommée → il voit son état des lieux ; un autre du même prénom → rien', () => {
+  const f = (...l) => l.map(([p, nom]) => Object.assign(monter([]).A._mots(p + ' ' + nom), { sansNom: !nom })), seul = f(['Melchior', '']), deux = f(['Melchior', ''], ['Melchior', 'AUTRE']);
+  for (const periode of ['Melchior', M]) { const r = (fi) => { const t = S.trierAffectations([LG(periode, D(-9), null)], 'Melchior', fi); return !t.doute && S.edlPour(M, D(-9), 'remise', { ...t.pick, fiches: fi }, t.autres); }; assert.deepEqual([r(seul), r(deux), r(null)], [true, false, false], periode); }
+});
+test('W2 faute de frappe corrigée sur le véhicule : la période suit et garde l\'ancien nom ; jamais un autre nom, ni un prénom partagé', () => {
+  const r = (avant, fiches) => { const x = monter([P(avant, D(-90), null)], avant, fiches); x.A.record('V1', M, null, avant, 50000); const p = x.L()[0]; return [x.L().length, p.conducteur, x.A._anciens(p)]; };
+  assert.deepEqual(r('Melchior TSET', GENS), [1, M, ['Melchior TSET']]); assert.deepEqual(r('Melchior MARTIN', GENS), [1, 'Melchior MARTIN', []]); assert.deepEqual(r('Melchior TSET', [...GENS, C('m2', 'Melchior', 'AUTRE')]).slice(1), ['Melchior TSET', []]); assert.deepEqual(r('Melchior', GENS)[1], 'Melchior');
+});
+{ const base = (C, V) => ({ from: (t) => { const p = { select: () => p, eq: () => p, maybeSingle: async () => V, then: (ok) => ok(t === 'conducteurs' ? C : V) }; return p; } }), V = { data: { chauffeur: M } }, l = [LG(M, D(-9), null)], F = { data: [{ prenom: 'Melchior', nom: 'TEST' }] }, lire = (C, W = V) => S.affectationEnCours(base(C, W), l, 'V1', 'S');
+  const a = await lire(F), b = await lire({ error: {} }), c = await lire({ data: Array(1000).fill({ prenom: 'X', nom: 'Y' }) }), d = await lire(F, { error: {} });
+  test('W3 fiches illisibles ou trop nombreuses : le même nom exact suffit, un nom abrégé non ; véhicule illisible → rien', () => { assert.deepEqual([a.doute, b.doute, c.doute, d.doute], [false, false, false, true]); assert.deepEqual([b.fiches, c.fiches], [null, null]); assert.equal(S.edlPour('Melchior', D(-9), 'remise', { ...b.pick, fiches: null }, []), false); });
+}
 test('V6 espaces, tirets : les anciens noms confirmés restent, même sans réponse', () => {
   const x = monter([P('Yann LE GOFF', D(-90), null, null, null, { anciensNoms: { de: 'Yann LE GOFF', noms: ['Yann MARTIN'] } })], 'Yann LE GOFF'); x.A.rename('Yann LE GOFF', 'Yann LEGOFF'); assert.deepEqual(x.A._anciens(x.L()[0]), ['Yann MARTIN']); assert.equal(S.edlPour('Yann LE GOFF', D(-90), 'remise', { ...x.L()[0], extra: {} }, []), true);
 });
