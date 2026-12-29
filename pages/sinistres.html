@@ -264,6 +264,10 @@
   body.fp-dark .sin-dtab2.on { background: #1e293b; }
   .sin-det-row { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; font-size: 13px; border-bottom: 1px dashed var(--fp-border); }
   .sin-det-row:last-child { border-bottom: none; }
+  .sin-dac { font-size: 11px; font-weight: 600; font-style: italic; color: #b45309; }
+  .sin-hero .sin-dac, .pv-head .sin-dac { color: #fbbf24; } body.fp-dark .sin-dac { color: #fbbf24; }
+  .sin-date-ok { font-size: 11.5px; font-weight: 700; color: var(--fp-accent); background: none; border: 1px solid var(--fp-border); border-radius: 7px; padding: 2px 8px; margin-left: 4px; cursor: pointer; }
+  .sin-suivi-haut { margin-bottom: 10px; } .sin-suivi-haut .sin-det-row { flex-wrap: wrap; align-items: center; border: 1px solid var(--fp-border); border-radius: 10px; padding: 8px 12px; }
   .sin-det-row .lab { color: var(--fp-muted); min-width: 0; }
   .sin-det-row .val { font-weight: 700; text-align: right; white-space: nowrap; }
   .sin-edit { cursor: pointer; border-bottom: 1px dashed var(--fp-border); font-weight: 700; }
@@ -597,7 +601,7 @@
     <div class="card p-6 mb-6">
       <h3 class="font-bold text-slate-900 flex items-center gap-2 mb-1"><i data-lucide="user-round-x" class="w-4 h-4" style="color:var(--fp-danger)"></i> Conducteurs à risque
         <span class="text-xs font-normal text-slate-400">— niveau basé sur la responsabilité (pas le seul nombre d'accidents)</span></h3>
-      <p class="text-xs text-slate-400 mb-3">Le conducteur d'un sinistre = le chauffeur actuel du véhicule concerné. Renseigne la « Responsabilité » dans le dossier assurance de chaque incident pour affiner.</p>
+      <p class="text-xs text-slate-400 mb-3">Le conducteur d'un sinistre = celui confirmé dans le dossier, sinon celui qui avait le véhicule à la date du sinistre. Renseigne la « Responsabilité » dans le dossier assurance de chaque incident pour affiner.</p>
       <div id="sin-risque"></div>
       <datalist id="sin-cond-list"></datalist>
     </div>
@@ -652,7 +656,7 @@
         </div>
       </div>
       <div id="cp-years" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3"></div>
-      <p class="text-xs text-slate-400 mt-2">Montant total des sinistres par année (clique une année, ou choisis une période).</p>
+      <p class="text-xs text-slate-400 mt-2">Montant total des sinistres par année, à la date de la facture (clique une année, ou choisis une période).</p>
     </div>
 
     <!-- Filtres -->
@@ -763,7 +767,7 @@
       sel.innerHTML = `<option value="all">${allLabel}</option>` + vals.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
       sel.value = (vals.includes(cur) || cur === 'all') ? cur : 'all';
     };
-    const annees = [...new Set(sinistres.map(s => (s.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+    const annees = [...new Set(sinistres.map(s => FP.sinistreDateDe(s).slice(0, 4)).filter(Boolean))].sort().reverse();
     const vehs = [...new Set(sinistres.map(s => s.vehiculeImmat).filter(Boolean))].sort();
     fillSel('filter-annee', annees, 'Toutes années');
     fillSel('filter-vehicule', vehs, 'Tous véhicules');
@@ -821,11 +825,12 @@
   function assureurOfSin(s) {
     try { const veh = FP.vehByImmat ? FP.vehByImmat(s.vehiculeImmat) : null; return (veh && FP.assureurLabelVeh) ? (FP.assureurLabelVeh(veh) || '') : ''; } catch (e) { return ''; }
   }
-  function matchFilter(s) {
+  // Période, année : date du SINISTRE (g.date), jamais celle d'une facture reçue après.
+  function matchFilter(s, g) {
     const q = FP.norm(state.search).trim();
-    if (state.annee !== 'all' && !(s.date || '').startsWith(state.annee)) return false;
-    if (state.dateFrom && (s.date || '') < state.dateFrom) return false;
-    if (state.dateTo && (s.date || '') > state.dateTo) return false;
+    if (state.annee !== 'all' && !g.date.startsWith(state.annee)) return false;
+    if (state.dateFrom && g.date < state.dateFrom) return false;
+    if (state.dateTo && g.date > state.dateTo) return false;
     if (state.vehicule !== 'all' && s.vehiculeImmat !== state.vehicule) return false;
     if (state.resp !== 'all' && (_dossierOf(s).resp || '') !== state.resp) return false;
     if (state.conducteur !== 'all' && FP.norm(conducteurOfSin(s)) !== FP.norm(state.conducteur)) return false;
@@ -837,13 +842,12 @@
       const _gk = (_st.sinistreGroupes || {})[s.id] || s.id;
       const _d = (_st.sinistreAssurance || {})[_gk] || {};
       const _veh = FP.vehByImmat ? FP.vehByImmat(s.vehiculeImmat) : null;
-      const _cond = _d.conducteur || (_veh && _veh.chauffeur) || '';
+      const _cond = conducteurOfSin(s) || (_veh && _veh.chauffeur) || '';
       const hay = `${s.vehiculeImmat} ${s.description} ${s.fournisseur} ${_cond} ${_d.numeroDossier || ''} ${_d.tiersNom || ''} ${_d.tiersPlaque || ''}`;
       if (!FP.norm(hay).includes(q)) return false;
     }
     return true;
   }
-  function filtered() { return sinistres.filter(matchFilter); }
 
   // Tri utilisateur de la LISTE des incidents (colonne + sens) — même logique que factures.html.
   // Opère sur les INCIDENTS regroupés ({ key, rep, cost }), pas sur les factures brutes.
@@ -856,8 +860,8 @@
       if (state.sortKey === 'cost') r = (num(a.cost) ?? -Infinity) - (num(b.cost) ?? -Infinity);
       else if (state.sortKey === 'vehicule') r = String(a.rep.vehiculeImmat || '').localeCompare(String(b.rep.vehiculeImmat || ''), 'fr', { sensitivity: 'base' });
       else if (state.sortKey === 'conducteur') r = String(condOf(a) || '').localeCompare(String(condOf(b) || ''), 'fr', { sensitivity: 'base' });
-      else r = String(a.rep.date || '').localeCompare(String(b.rep.date || ''));   // date par défaut
-      if (r === 0) r = String(a.rep.date || '').localeCompare(String(b.rep.date || ''));
+      else r = a.date.localeCompare(b.date);   // date du sinistre par défaut
+      if (r === 0) r = a.date.localeCompare(b.date);
       return r * dir;
     });
   }
@@ -874,7 +878,8 @@
     const txt = FP.norm(`${(rec && rec.description) || ''} ${(rec && rec.fournisseur) || ''}`);
     return /\b(devis|proforma|estimation)\b/.test(txt) ? 'devis' : 'facture';
   }
-  // Regroupe une liste de sinistres par incident → [{ key, lines:[…trié par date desc], rep, cost }]
+  // Regroupe une liste de sinistres par incident → [{ key, lines:[…trié par date desc], rep, cost, date, dateAConfirmer }]
+  // date = date du SINISTRE (FP.sinistreDate) ; g.rep.date = date de la facture affichée : ne sert qu'aux coûts par période.
   function buildGroups(list) {
     const by = new Map();
     list.forEach(s => { const k = groupKeyOf(s.id); if (!by.has(k)) by.set(k, []); by.get(k).push(s); });
@@ -893,7 +898,8 @@
       const cost = facturePaid.length
         ? facturePaid.reduce((t, l) => t + (l.montantTTC || 0), 0)
         : (devisPaid.length ? Math.max(0, ...devisPaid.map(l => l.montantTTC || 0)) : 0);
-      out.push({ key, lines, rep: src[0], cost });
+      const dt = FP.sinistreDate(key, lines);
+      out.push({ key, lines, rep: src[0], cost, date: dt.date, dateAConfirmer: dt.aConfirmer });
     });
     return out;
   }
@@ -905,8 +911,8 @@
   }
   // Groupes visibles (un groupe apparaît si AU MOINS une de ses lignes passe le filtre) — on ne casse pas un incident.
   function visibleGroups() {
-    return buildGroups(sinistres).filter(g => g.lines.some(matchFilter))
-      .sort((a, b) => (b.rep.date || '').localeCompare(a.rep.date || ''));
+    return buildGroups(sinistres).filter(g => g.lines.some(l => matchFilter(l, g)))
+      .sort((a, b) => b.date.localeCompare(a.date));
   }
   const allGroups = () => buildGroups(sinistres);
 
@@ -929,7 +935,7 @@
       $('kpi-annee').textContent = groups.length;
     } else {
       if (anneeLbl) anneeLbl.textContent = 'Cette année';
-      $('kpi-annee').textContent = groups.filter(g => (g.rep.date || '').startsWith(cy)).length;
+      $('kpi-annee').textContent = groups.filter(g => g.date.startsWith(cy)).length;
     }
     // Reste à charge total = Σ (coût réel incident − remboursé). Coût réel via FP.coutSinistre
     // (source unique : 0 si le sinistre est « Remboursé »/« Prise en charge » ou un devis) — même
@@ -1056,6 +1062,35 @@
     if (!Object.keys(o).length) delete s.sinistreAssurance[key];
     FP.settings.save(s); refreshAll(); if (_rembKey) renderRembModal(_rembKey);
   }
+  // ⚠️ MÊME PAIEMENT AU GARAGE ? — SOURCE UNIQUE (versement saisi ou corrigé à la main, courrier de l'assureur validé).
+  //   Un paiement déjà enregistré (versement au garage du même montant, ou champ « PEC payée au garage ») ne doit pas compter deux fois : on demande.
+  //   `lu` (courrier) : un versement au garage d'un AUTRE montant est peut-être aussi le même. Rien de semblable → aucune question.
+  //   → null = abandon · { i } = c'est le versement n° i · { champ: true } = c'est le montant du champ · {} = un paiement en plus.
+  async function memePaiementGarage(o, rec, sauf, lu) {
+    if (rec.destinataire !== 'garage') return {};
+    const arr = _rembArr(o), le = d => d ? ' du ' + FP.date(d) : ' sans date', ecart = v => Math.abs((Number(v.montant) || 0) - rec.montant);
+    const g = arr.map((v, i) => ({ v, i })).filter(x => x.i !== sauf && x.v.destinataire === 'garage');
+    const meme = g.filter(x => ecart(x.v) < 0.01).sort((a, b) => ((b.v.date || '') === rec.date) - ((a.v.date || '') === rec.date) || !!a.v.date - !!b.v.date)[0];
+    if (lu && meme && (meme.v.date || '') === rec.date) return { i: meme.i };   // le même, à l'identique : déjà compté
+    const champ = Number(o.pecGarage) || 0, proche = lu && !meme && g.sort((a, b) => ecart(a.v) - ecart(b.v))[0];
+    const demander = m => FP.dialog({ title: 'Même paiement ?', message: m, okText: 'Oui, le même', extraText: 'Non, un paiement en plus' });
+    const versement = x => x && [{ i: x.i }, 'Un paiement au garage de ' + FP.euroPrecis(x.v.montant) + le(x.v.date) + ' est déjà enregistré. Ce versement de ' + FP.euroPrecis(rec.montant) + le(rec.date) + ' est-il le même paiement ?'];
+    for (const [oui, question] of [versement(meme), champ > 0 && [{ champ: true }, '« PEC payée au garage » contient déjà ' + FP.euroPrecis(champ) + '. Ce versement de ' + FP.euroPrecis(rec.montant) + ' est-il le même paiement ?'], versement(proche)].filter(Boolean)) {
+      if (lu && oui.champ && Math.abs(champ - rec.montant) < 0.01) return oui;   // exactement le montant du champ : le versement le remplace, le total ne bouge pas
+      const r = await demander(question); if (!r) return null; if (r === true) return oui;
+    }
+    return {};
+  }
+  // Enregistre un versement après cette question (`ei` = versement corrigé, sinon -1). Même paiement : l'ancien est gardé, complété de ce qui lui manque.
+  function enregistrerVersement(key, rec, meme, ei) {
+    _rembMutate(key, (a, o) => {
+      const recu = () => FP.sinistreEncaisse(o) + FP.sinistreVerseGarage(o) + (Number(o.pecGarage) || 0), avant = recu();
+      if (meme.champ) { const r = Math.round(((Number(o.pecGarage) || 0) - rec.montant) * 100) / 100; if (r > 0) o.pecGarage = r; else delete o.pecGarage; }
+      if (meme.i != null) { ['date', 'reference', 'libelle'].forEach(c => { if (!a[meme.i][c] && rec[c]) a[meme.i][c] = rec[c]; }); if (ei >= 0) a.splice(ei, 1); }
+      else if (ei >= 0 && ei < a.length) a[ei] = rec; else a.push(rec);
+      if (recu() > avant + 0.005) delete o.refusChoisi;   // seul de l'argent en plus contredit un refus choisi
+    });
+  }
   function openRembModal(key) { _rembKey = key; _rembEdit = -1; renderRembModal(key); const m = $('sin-remb-modal'); if (m) { m.style.display = 'flex'; } if (window.lucide) lucide.createIcons(); }
   function closeRembModal() { const m = $('sin-remb-modal'); if (m) m.style.display = 'none'; _rembKey = null; _rembEdit = -1; }
   function renderRembModal(key) {
@@ -1121,18 +1156,13 @@
         if (!rec.reference) delete rec.reference;
         if (rec.destinataire !== 'garage') delete rec.destinataire;   // 'societe' = défaut implicite (compat ascendante)
         const s = FP.settings.get(); const o = (s.sinistreAssurance || {})[key] || {}; const arr = _rembArr(o);
-        const dup = arr.some((v, ix) => ix !== _rembEdit && Number(v.montant) === montant && (v.date || '') === rec.date);
+        const deja = arr[_rembEdit] || {}, dup = arr.some((v, ix) => ix !== _rembEdit && !(v.destinataire === 'garage' && rec.destinataire === 'garage' && deja.destinataire !== 'garage') && Number(v.montant) === montant && (v.date || '') === rec.date);
         if (dup && !(await FP.confirm('Un remboursement du même montant à la même date existe déjà. L\'ajouter quand même ?'))) return;
-        // Montant déjà dans « PEC payée au garage » : le même paiement ne doit pas compter deux fois.
-        const champ = Number(o.pecGarage) || 0; let meme = false;
-        if (rec.destinataire === 'garage' && champ > 0 && (arr[_rembEdit] || {}).destinataire !== 'garage') {
-          const r = await FP.dialog({ title: 'Même paiement ?', message: '« PEC payée au garage » contient déjà ' + FP.euroPrecis(champ) + '. Ce versement de ' + FP.euroPrecis(montant) + ' est-il le même paiement ?', okText: 'Oui, le même', extraText: 'Non, un paiement en plus' });
-          if (!r) return; meme = r === true;
-        }
-        const ei = _rembEdit;
-        _rembMutate(key, (a, o) => { const recu = () => FP.sinistreEncaisse(o) + FP.sinistreVerseGarage(o) + (Number(o.pecGarage) || 0), avant = recu(); if (meme) { const r = Math.round((champ - montant) * 100) / 100; if (r > 0) o.pecGarage = r; else delete o.pecGarage; } if (ei >= 0 && ei < a.length) a[ei] = rec; else a.push(rec); if (recu() > avant + 0.005) delete o.refusChoisi; });   // seul de l'argent en plus contredit un refus choisi
+        const ei = _rembEdit, meme = deja.destinataire === 'garage' ? {} : await memePaiementGarage(o, rec, ei);   // déjà au garage : rien à demander
+        if (!meme) return;
+        enregistrerVersement(key, rec, meme, ei);
         _rembEdit = -1; renderRembModal(key);
-        if (FP.toast) FP.toast(ei >= 0 ? 'Remboursement modifié.' : 'Remboursement ajouté.');
+        if (FP.toast) FP.toast(meme.i != null ? 'Paiement déjà enregistré : compté une seule fois.' : ei >= 0 ? 'Remboursement modifié.' : 'Remboursement ajouté.');
         return;
       }
     });
@@ -1237,7 +1267,7 @@
     // Remboursement SANS OBJET quand aucun versement n'est attendu (PEC résolue à 0 : sans-pec/refus).
     const rembSansObjet = (fin.remboursementAttendu === false);
     return [
-      { label: 'Déclaré', done: true, date: g.rep.date },
+      { label: 'Sinistre', done: true, date: g.date },
       { label: 'Envoyé assurance', done: !!(dv.dateDeclaration || dv.numeroDossier), date: dv.dateDeclaration },
       { label: 'Réponse assureur', done: decided, date: dv.dateReponse, extra: decExtra },
       { label: 'Réparation', done: repaired },
@@ -1512,7 +1542,7 @@
           <div class="flex items-center gap-1.5 flex-wrap text-xs">
             ${!big && thumb ? thumb : ''}
             <span class="sin-doc-view sin-doc-name" data-url="${safe}" data-doc-url="${safe}" role="button" tabindex="0" title="Ouvrir le document" style="font-weight:700;color:#334155;margin-right:auto"><i data-lucide="file-check-2" class="w-3.5 h-3.5" style="display:inline;vertical-align:-2px;color:#059669"></i> ${lbl}</span>
-            <button type="button" class="sin-doc-menu" aria-label="Plus d'actions" title="Autres actions (télécharger, remplacer, supprimer…)" data-key="${g.key}" data-kind="${kind}" data-url="${safe}" data-name="${escapeHtml(kind + '-' + (s.vehiculeImmat || ''))}" data-immat="${immat}" data-sindate="${escapeHtml(String(s.date || '').slice(0, 10))}" data-rescan="${withRescan ? '1' : '0'}" data-lbl="${escapeHtml(lbl)}" style="${SIN_DOC_ACT};padding:3px 6px"><i data-lucide="more-horizontal" class="w-3.5 h-3.5"></i></button>
+            <button type="button" class="sin-doc-menu" aria-label="Plus d'actions" title="Autres actions (télécharger, remplacer, supprimer…)" data-key="${g.key}" data-kind="${kind}" data-url="${safe}" data-name="${escapeHtml(kind + '-' + (s.vehiculeImmat || ''))}" data-immat="${immat}" data-sindate="${escapeHtml(g.date)}" data-rescan="${withRescan ? '1' : '0'}" data-lbl="${escapeHtml(lbl)}" style="${SIN_DOC_ACT};padding:3px 6px"><i data-lucide="more-horizontal" class="w-3.5 h-3.5"></i></button>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap" style="margin-top:4px;font-size:11px">
             <span style="color:#94a3b8">Catégorie&nbsp;:</span>
@@ -1543,8 +1573,8 @@
   }
   // Section « Documents du dossier » complète (zone de dépôt + lignes doc + inputs fichier cachés + statuts).
   function sinDocsSectionHTML(g, s, dv, big) {
-    const annee = escapeHtml((s.date || '').slice(0, 4) || String(new Date().getFullYear()));
-    const immat = escapeHtml(s.vehiculeImmat || ''), sinDate = escapeHtml(String(s.date || '').slice(0, 10));
+    const annee = escapeHtml(g.date.slice(0, 4) || String(new Date().getFullYear()));
+    const immat = escapeHtml(s.vehiculeImmat || ''), sinDate = escapeHtml(g.date);
     // ── TOUS les documents du dossier visibles au même endroit (demande explicite) ──
     // 1) Factures & devis rattachés à l'incident (gérés dans Factures) ; 2) catch-all « Autres documents »
     // (sinistre-doc rattaché par docSub mais ni photo, ni courrier/constat déjà listés). Lecture seule ici :
@@ -1643,7 +1673,7 @@
   }
   // Champs « Assurance » (conducteur figé, n° dossier, dates, responsabilité, police, courtier).
   function sinAssureFieldsHTML(g, dv, vehCh) {
-    const _sugg = sinConducteurResolu(g.rep, dv);
+    const _sugg = sinConducteurResolu(g);
     const _ph = _sugg.nom || (_sugg.aVerifier ? 'Conducteur à vérifier' : (vehCh || '—'));
     const _noConf = !(dv.conducteur || '').trim();
     return `<label class="text-xs text-slate-500" style="display:block;margin-top:8px">Conducteur au moment du sinistre <span class="text-slate-400">(figé ; sinon déduit de l'historique d'affectation à cette date)</span><input class="sin-doss" data-key="${g.key}" data-k="conducteur" type="text" value="${escapeHtml(dv.conducteur || '')}" placeholder="${escapeHtml(_ph)}" style="${SIN_INP_CSS}"></label>${(_noConf && _sugg.nom) ? `<div class="text-[11px] mt-1" style="color:var(--fp-accent)">Historique d'affectation à cette date : <b>${escapeHtml(_sugg.nom)}</b> — <button type="button" class="sin-cond-confirm" data-key="${g.key}" data-nom="${escapeHtml(_sugg.nom)}" style="color:var(--fp-accent);background:none;border:none;cursor:pointer;font-weight:700;text-decoration:underline">confirmer ce conducteur</button></div>` : ''}${(_noConf && _sugg.aVerifier) ? `<div class="text-[11px] mt-1" style="color:#b45309">⚠️ Conducteur à vérifier — l'historique d'affectation ne permet pas de trancher à cette date (incomplet ou plusieurs conducteurs). Saisis le conducteur réel ci-dessus.</div>` : ''}
@@ -1762,12 +1792,12 @@
 
   // ── Références d'un dossier (SOURCE UNIQUE, bandeau fiche + aperçu liste) ──
   //  Référence INTERNE Parc Pilot = code déterministe tiré des données du dossier (plaque normalisée + date),
-  //  stable (ne bouge pas quand on ajoute/retire d'autres dossiers). N° de dossier ASSUREUR = dv.numeroDossier.
+  //  stable : c'est la date du SINISTRE, elle ne bouge pas quand on ajoute une facture. N° de dossier ASSUREUR = dv.numeroDossier.
   function sinRefInterne(g) {
     try {
-      const s = (g && g.rep) || {};
+      const s = g.rep;
       const imm = (FP.normImmat ? FP.normImmat(s.vehiculeImmat || '') : String(s.vehiculeImmat || '').toUpperCase().replace(/[^A-Z0-9]/g, '')) || '';
-      const d = String(s.date || '').slice(0, 10);
+      const d = g.date;
       const ymd = /^\d{4}-\d{2}-\d{2}$/.test(d) ? (d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10)) : '';
       return 'SIN' + (imm ? '-' + imm : '') + (ymd ? '-' + ymd : '');
     } catch (e) { return 'SIN'; }
@@ -1790,7 +1820,7 @@
     let out = '';
     out += blk('Conducteur au moment du sinistre', condVal, { warn: !conducteur && conducteurAVerifier });
     out += blk('N° de sinistre PP', ref, { mono: true });
-    out += blk('Date du sinistre', esc(FP.date(s.date)));
+    out += blk('Date du sinistre', sinDateHTML(g));
     out += blk('N° de dossier assureur', num || 'Non renseigné', { sec: true, none: !num });
     if (s.fournisseur) out += blk('Prestataire', esc(s.fournisseur), { sec: true });
     return `<div class="sin-hero-meta">${out}</div>`;
@@ -1800,13 +1830,20 @@
   //  d'affectation DATÉ à la date du sinistre (FP.conducteurHistoriqueVeh) — JAMAIS le chauffeur ACTUEL ;
   //  3) ambigu / historique incomplet → « à vérifier » (correction possible via l'onglet Assurance).
   //  Une réaffectation ULTÉRIEURE du véhicule ne change donc pas le nom d'un ancien dossier.
-  function sinConducteurResolu(s, dv) {
-    s = s || {}; dv = dv || {};
-    const confirme = (dv.conducteur != null && String(dv.conducteur).trim()) ? String(dv.conducteur).trim() : '';
-    if (confirme) return { nom: confirme, aVerifier: false, source: 'confirme' };
-    const h = (FP.conducteurHistoriqueVeh) ? FP.conducteurHistoriqueVeh(s.vehiculeImmat, s.date) : { statut: 'inconnu' };
-    if (h && h.statut === 'certain' && h.nom) return { nom: String(h.nom).trim(), aVerifier: false, source: 'historique' };
-    return { nom: '', aVerifier: true, source: (h && h.statut) || 'inconnu' };   // ambigu / inconnu → à vérifier
+  function sinConducteurResolu(g) {
+    const c = FP.sinistreConducteur(g); return { nom: c.nom, aVerifier: !c.nom };
+  }
+  // Date du sinistre affichée : « à confirmer » tant qu'elle vient du document le plus ancien (FP.sinistreDate).
+  const sinDateHTML = (g) => FP.date(g.date) + (g.dateAConfirmer ? ' <span class="sin-dac" title="Date du document le plus ancien : saisis la vraie date du sinistre dans l’onglet Historique">à confirmer</span>' : '');
+  const sinDateTxt = (g, fmt) => g.date ? (fmt || FP.dateNum)(g.date) + (g.dateAConfirmer ? ' (à confirmer)' : '') : '';
+  const auj = () => { const n = new Date(); return new Date(n - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  // Enregistre la date du SINISTRE (jamais celle d'un document). Vide = de nouveau « à confirmer ».
+  function sinSaveDate(key, d) {
+    if (d && d > auj()) { FP.toast('La date du sinistre ne peut pas être dans le futur.'); refreshAll(); return; }
+    const s = FP.settings.get(); SD.dater(s, key, d || ''); FP.settings.save(s); rebuildFiltres(); refreshAll(); renderDrive();
+    const g = allGroups().find(x => x.key === key), c = g ? FP.sinistreConducteur(g) : {}, h = d && c.statut === 'confirme' ? FP.conducteurHistoriqueVeh(g.rep.vehiculeImmat, d) : {};
+    FP.toast((d ? '✓ Date du sinistre : ' + FP.date(d) + '.' : 'Date du sinistre effacée : à confirmer.')
+      + (h.statut === 'certain' && h.key !== c.key ? ' Conducteur confirmé gardé (' + c.nom + '), mais le véhicule était à ' + h.nom + ' ce jour-là : vérifie dans « Assurance ».' : ''));
   }
   function renderSinDetail(g) {
     const s = g.rep;
@@ -1815,7 +1852,7 @@
     const veh = (data.vehicules || []).find(v => FP.normImmat(v.immat) === FP.normImmat(s.vehiculeImmat));
     const vehCh = (veh && veh.chauffeur && veh.chauffeur !== '—') ? veh.chauffeur : '';
     const marqueModele = veh ? (`${veh.marque || ''} ${veh.modele || ''}`).trim() : '';
-    const _condR = sinConducteurResolu(s, dv);
+    const _condR = sinConducteurResolu(g);
     const conducteur = _condR.nom;
     const conducteurAVerifier = _condR.aVerifier;
     const parc = sinFinParcours(g, fin, dv, cur);
@@ -1847,28 +1884,32 @@
     // clair (l'éditeur FP.cellEditor s'affiche en place). Même data-* que l'ancienne carte → mêmes
     // gestionnaires (editSinField, data-sin-assoc, data-sin-del) : aucune capacité perdue.
     const _ed = (fld, val, typ, lbl) => `<span class="sin-edit" data-sin-edit="${s.id}" data-fld="${fld}"${typ ? ` data-typ="${typ}"` : ''} data-lbl="${escapeHtml(lbl)}" title="Modifier">${val}</span>`;
+    // Menu « Suivi remboursement » et « Associer » : le même bloc dans deux onglets, posé seulement dans l'onglet ouvert (jamais deux fois dans la page).
+    const suiviRow = `<div class="sin-det-row"><span class="lab">Suivi remboursement ${FP.infoHint(STATUTS_REMB_HELP, { label: 'Comprendre les statuts' })}</span><span class="val">${statutSelect(g.key, cur)}</span></div>`;
     const infoBlock = `<div class="sin-det-sec" style="padding:0 0 6px">Informations du sinistre</div>
       <div class="sin-info-grid">
         <div class="sin-det-row"><span class="lab">Plaque</span><span class="val">${_ed('vehiculeImmat', escapeHtml(s.vehiculeImmat || '—'), '', 'Plaque du véhicule')}</span></div>
-        <div class="sin-det-row"><span class="lab">Date du sinistre</span><span class="val">${_ed('date', FP.date(s.date), 'date', 'Date du sinistre')}</span></div>
+        <div class="sin-det-row"><span class="lab">Date du sinistre</span><span class="val"><span class="sin-edit" data-sin-date="${escapeHtml(g.key)}" title="Modifier la date du sinistre (la date des documents ne change pas)">${sinDateHTML(g)}</span>${g.dateAConfirmer && g.date ? ` <button type="button" class="sin-date-ok" data-key="${escapeHtml(g.key)}">Confirmer</button>` : ''}</span></div>
+        ${multi ? '' : `<div class="sin-det-row"><span class="lab">Date du document</span><span class="val">${_ed('date', FP.date(s.date), 'date', 'Date du document')}</span></div>`}
         ${multi ? '' : `<div class="sin-det-row"><span class="lab">Réparateur / fournisseur</span><span class="val">${_ed('fournisseur', s.fournisseur ? escapeHtml(s.fournisseur) : '<span class="sin-edit-empty">+ ajouter</span>', '', 'Fournisseur / réparateur')}</span></div>`}
         ${multi ? '' : `<div class="sin-det-row"><span class="lab">Montant TTC</span><span class="val">${_ed('montantTTC', s.montantTTC ? eur(s.montantTTC) : '<span class="sin-edit-empty">+ montant</span>', 'number', 'Montant TTC (€)')}</span></div>`}
         <div class="sin-det-row"><span class="lab">Description</span><span class="val" style="text-align:left;max-width:60%;white-space:pre-wrap;word-break:break-word">${_ed('description', s.description ? escapeHtml(declCatDisplay(s.description)) : '<span class="sin-edit-empty">+ description</span>', '', 'Description')}</span></div>
-        <div class="sin-det-row"><span class="lab">Suivi remboursement ${FP.infoHint(STATUTS_REMB_HELP, { label: 'Comprendre les statuts' })}</span><span class="val">${statutSelect(g.key, cur)}</span></div>
+        ${suiviRow}
       </div>`;
     // Candidats à rattacher (autres sinistres du même véhicule) — panneau « Associer », identique à l'ancienne carte.
     const candidats = sinistres.filter(c => FP.immatEq(c.vehiculeImmat, s.vehiculeImmat) && groupKeyOf(c.id) !== g.key);
     const assocPanel = `<div data-assoc-panel="${g.key}" class="hidden mt-3 pt-3" style="border-top:1px dashed var(--fp-border)">
         ${candidats.length ? `<div class="text-xs text-slate-500 mb-1">Rattacher un autre sinistre de <b>${escapeHtml(s.vehiculeImmat || '')}</b> à cet incident :</div>
-          <div class="flex gap-2"><select class="sin-assoc-pick flex-1" style="font-size:12px;border:1px solid var(--fp-border);border-radius:8px;padding:4px 6px">${candidats.map(c => `<option value="${c.id}">${FP.date(c.date)} · ${c.montantTTC ? FP.euroPrecis(c.montantTTC) : 'sans montant'}${c.description ? ' · ' + escapeHtml(c.description.slice(0, 40)) : ''}</option>`).join('')}</select>
+          <div class="flex gap-2"><select class="sin-assoc-pick flex-1" style="min-width:0;font-size:12px;border:1px solid var(--fp-border);border-radius:8px;padding:4px 6px">${candidats.map(c => `<option value="${c.id}">${FP.date(groupKeyOf(c.id) === c.id ? FP.sinistreDateDe(c) : c.date)} · ${c.montantTTC ? FP.euroPrecis(c.montantTTC) : 'sans montant'}${c.description ? ' · ' + escapeHtml(c.description.slice(0, 40)) : ''}</option>`).join('')}</select>
           <button type="button" data-sin-assoc-ok="${g.key}" class="btn btn-dark text-xs">Rattacher</button></div>` : `<div class="text-xs text-slate-400">Aucun autre sinistre enregistré pour ${escapeHtml(s.vehiculeImmat || 'ce véhicule')}.</div>`}
       </div>`;
     const histoBody = multi
       ? ('<div class="sin-det-sec" style="padding:14px 0 4px">Documents rattachés (' + g.lines.length + ')</div>' + g.lines.map(lineBlock).join(''))
       : ('<div class="sin-det-sec" style="padding:14px 0 4px">Lignes rattachées</div><div>' + histoLignes + '</div>');
+    const assocBtn = '<button type="button" class="btn" data-sin-assoc="' + g.key + '"><i data-lucide="link-2" class="w-3.5 h-3.5"></i> Associer un autre sinistre</button>';
     const histoActions = '<div class="mt-3 flex gap-2 flex-wrap">'
       + '<button type="button" class="btn" data-sin-depose="' + s.id + '" data-key="' + g.key + '"><i data-lucide="receipt" class="w-3.5 h-3.5"></i> Déposer une facture</button>'
-      + '<button type="button" class="btn" data-sin-assoc="' + g.key + '"><i data-lucide="link-2" class="w-3.5 h-3.5"></i> Associer</button>'
+      + assocBtn
       + '<button type="button" class="btn" data-sin-pdf="' + s.id + '"><i data-lucide="file-down" class="w-3.5 h-3.5"></i> Rapport PDF</button>'
       + (multi ? '' : '<button type="button" class="btn" style="color:var(--fp-danger);border-color:color-mix(in srgb,var(--fp-danger) 40%,transparent)" data-sin-del="' + s.id + '"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Supprimer</button>')
       + '</div>';
@@ -1916,11 +1957,11 @@
             ${tabBtn('tiers', 'Tiers')}
             ${tabBtn('histo', 'Historique')}
           </div>
-          ${pane('fin', dossiersACoteHTML(g) + sinFinHTML(g, dv, cur, { noParcours: true }))}
+          ${pane('fin', (tab === 'fin' ? '<div class="sin-suivi-haut">' + suiviRow + '</div>' : '') + dossiersACoteHTML(g) + sinFinHTML(g, dv, cur, { noParcours: true }))}
           ${pane('assurance', sinAssureFieldsHTML(g, dv, vehCh))}
-          ${pane('docs', sinDocsSectionHTML(g, s, dv, true))}
+          ${pane('docs', (tab === 'docs' ? '<div style="margin-bottom:12px">' + assocBtn + assocPanel + '</div>' : '') + sinDocsSectionHTML(g, s, dv, true))}
           ${pane('tiers', sinTiersFieldsHTML(g, dv))}
-          ${pane('histo', histoPane)}
+          ${pane('histo', tab === 'histo' ? histoPane : '')}
         </div>
       </div>`;
   }
@@ -1955,7 +1996,7 @@
     const vm = veh ? (`${veh.marque || ''} ${veh.modele || ''}`).trim() : '';
     const dv = (FP.settings.get().sinistreAssurance || {})[g.key] || {};
     const fin = FP.sinistreFin(g.key, g.lines), cur = fin.suivi;
-    const _condR = sinConducteurResolu(s, dv);
+    const _condR = sinConducteurResolu(g);
     const cond = _condR.nom;
     const condAVerifier = _condR.aVerifier;
     const condDisp = cond ? escapeHtml(cond) : (condAVerifier ? '<span style="color:#b45309;font-weight:600">Conducteur à vérifier</span>' : '—');
@@ -1967,7 +2008,7 @@
     const i = sinRowInfo(g); const _chip = sinStatutChip(i.fin, i.dv, i.cur); const col = _chip.col, lab = _chip.lbl;
     return `<button type="button" class="sin-mini${g.key === sinSelKey ? ' sel' : ''}" data-sel="${escapeHtml(g.key)}" style="border-left-color:${col}">
         <div class="grow"><div class="l1"><span class="sin-plate-l">${escapeHtml(i.s.vehiculeImmat || '—')}</span> <span class="sin-mini-badge" style="color:${col}">${escapeHtml(lab)}</span>${sinVersInconnu(i.fin, i.dv)}</div>
-        <div class="l2">${FP.date(i.s.date)} · ${i.condDisp}${i.vm ? ' · ' + escapeHtml(i.vm) : ''}</div></div>
+        <div class="l2">${sinDateHTML(g)} · ${i.condDisp}${i.vm ? ' · ' + escapeHtml(i.vm) : ''}</div></div>
         ${i.parc.next.tone === 'do' ? '<span class="sin-mini-prio" title="Action requise"></span>' : (i.parc.next.tone === 'wait' ? '<span class="sin-mini-prio wait" title="En attente d\'un tiers"></span>' : '')}
       </button>`;
   }
@@ -1996,7 +2037,7 @@
     const coutApercLbl = (fin.coutFacture != null) ? 'Coût facturé' : 'Coût estimé';
     return `<div class="pv-head"><button class="pv-close" data-closepv title="Fermer l'aperçu">✕</button>
         <h3><span class="sin-plate">${escapeHtml(s.vehiculeImmat || '—')}</span> ${escapeHtml(i.vm || '')}</h3>
-        <div class="pv-sub">Sinistre du <b>${FP.date(s.date)}</b>${i.cond ? ' · ' + escapeHtml(i.cond) : (i.condAVerifier ? ' · <b style="color:#fbbf24">Conducteur à vérifier</b>' : '')}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
+        <div class="pv-sub">Sinistre du <b>${sinDateHTML(g)}</b>${i.cond ? ' · ' + escapeHtml(i.cond) : (i.condAVerifier ? ' · <b style="color:#fbbf24">Conducteur à vérifier</b>' : '')}${s.fournisseur ? ' · ' + escapeHtml(s.fournisseur) : ''}</div>
         ${sinRefsRowHTML(g, i.dv)}
         <span class="pv-chip" style="background:${chipCol}">${escapeHtml(chipLbl)}</span>${sinVersInconnu(fin, i.dv, '#cbd5e1')}</div>
       <div class="pv-body">
@@ -2031,7 +2072,7 @@
       return `<tr class="${sinBulk && sinBulk.has(g.key) ? 'row-selected' : ''}">
           <td>${sinBulk ? sinBulk.cbCell(g.key) : ''}</td>
           <td><div class="veh-cell"><span class="sin-plate-l">${escapeHtml(s.vehiculeImmat || '—')}</span><span class="vm">${escapeHtml(i.vm || '')}</span></div></td>
-          <td class="nowrap">${FP.date(s.date)}</td>
+          <td class="nowrap">${sinDateHTML(g)}</td>
           <td>${i.condDisp}</td>
           <td><span class="sin-tbadge" style="color:${col};background:${col}1a">${escapeHtml(lab)}</span>${sinVersInconnu(fin, i.dv)}</td>
           <td class="nowrap">${coutEstimeOf(g, fin) == null && fin.coutFacture != null ? '—' : money(coutEstimeOf(g, fin))}</td>
@@ -2228,8 +2269,8 @@
   }
 
   // Rattache un sinistre (memberId) à l'incident de clé groupKey.
-  function associate(groupKey, memberId, garder) {
-    const cle = SD.associer(groupKey, memberId, garder);
+  function associate(groupKey, memberId, garder, garderDate) {
+    const cle = SD.associer(groupKey, memberId, garder, garderDate);
     if (!cle) { FP.toast('Rattachement impossible : aucun document ne peut garder l’autre dossier. Rien n’a été perdu.'); return false; }
     if (sinDetailKey === groupKey) sinDetailKey = cle;   // la fiche ouverte reste ouverte
   }
@@ -2241,7 +2282,13 @@
         message: (deux ? 'Les deux sinistres ont un dossier.' : 'L’un des deux sinistres est encore ouvert, l’autre non.') + ' Lequel compte ?\n\n• Cette fiche : ' + SD.resume(groupKey) + '\n• Sinistre rattaché : ' + SD.resume(autre) + '\n\nL’autre est mis de côté, pas effacé : ' + (deux ? 'tu pourras le reprendre dans « Suivi financier ».' : 'chacun retrouve le sien si tu détaches le document.') });
       if (!garder) return;
     }
-    avecAnnulation('✓ Sinistre rattaché.', () => associate(groupKey, memberId, garder));
+    const dates = SD.deuxDates(groupKey, autre); let garderDate;
+    if (dates) {
+      garderDate = await FP.dialog({ title: 'Quelle date du sinistre ?', okText: 'Le ' + FP.date(dates[0]), extraText: 'Le ' + FP.date(dates[1]), extraValue: 'autre',
+        message: 'Deux dates du sinistre ont été saisies.\n\n• Cette fiche : ' + FP.date(dates[0]) + '\n• Sinistre rattaché : ' + FP.date(dates[1]) + '\n\nLaquelle est la bonne ? Chacun retrouve la sienne si tu détaches le document.' });
+      if (!garderDate) return;
+    }
+    avecAnnulation('✓ Sinistre rattaché.', () => associate(groupKey, memberId, garder, garderDate));
   }
   // Dossiers mis de côté dans un incident regroupé (dont ceux d'anciens rattachements) : visibles, et repris d'un clic.
   function dossiersACoteHTML(g) {
@@ -2340,7 +2387,7 @@
       const finS = FP.sinistreFin(key, []), oS = (s.sinistreAssurance || {})[key]; if (oS) delete oS.refusChoisi;
       if (sel.value === 'refuse' && !dvS.decisionStatut && !dvS.decisionRecue && (finS.encaisse > 0 || finS.pecGarage > 0)) dvS.refusChoisi = true;   // de l'argent est déjà arrivé : le refus vient après, il tient
       if (sel.value === 'refuse' && finS.decisionAccord) { dvS.decisionStatut = 'refus'; delete dvS.accordSousCondition; delete dvS.decisionRecue; }   // refus choisi après un accord : c'est la décision la plus récente
-      if (!sel.value) [key].concat(((allGroups().find(x => x.key === key) || {}).lines || []).map(l => l.id).filter(k => k === key || (!(s.sinistreAssurance || {})[k] && (s.sinistreStatut[k] === 'attente' || !SD.marque(s, key))))).filter((k, i, t) => s.sinistreStatut[k] != null && t.indexOf(k) === i)   // sinon le statut d'une facture du dossier réapparaît
+      if (!sel.value) [key].concat(((allGroups().find(x => x.key === key) || {}).lines || []).map(l => l.id).filter(k => k === key || (!SD.porte(s, k) && (s.sinistreStatut[k] === 'attente' || !SD.marque(s, key))))).filter((k, i, t) => s.sinistreStatut[k] != null && t.indexOf(k) === i)   // sinon le statut d'une facture du dossier réapparaît
         .forEach((k, i) => { if (i) FP.settings.save(s); delete s.sinistreStatut[k]; });   // un par un, comme detach() : l'anti-vidage refuse 2 → 0
       FP.settings.save(s); refreshAll();
       // Les montants enregistrés contredisent le statut choisi : on affiche l'état réel et on dit pourquoi.
@@ -2755,6 +2802,8 @@
     push('police', 'N° de police', dv.police || '', (res.police || '').toString().trim(), (res.police || '').toString().trim());
     push('courtier', 'Courtier / gestionnaire', dv.courtier || '', (res.courtier || '').toString().trim(), (res.courtier || '').toString().trim());
     if (res.dateCourrier && /^\d{4}-\d{2}-\d{2}/.test(String(res.dateCourrier))) push('dateReponse', 'Réponse assureur le', dv.dateReponse ? dnum(dv.dateReponse) : '', dnum(res.dateCourrier), String(res.dateCourrier).slice(0, 10));
+    const _g = allGroups().find(x => x.key === key), dSin = String(res.dateSinistre || '').slice(0, 10);
+    if (FP.dateIsoValide(dSin) && dSin <= auj()) push('dateSinistre', 'Date du sinistre', _g ? sinDateTxt(_g) : '', dnum(dSin), dSin);
     if (respVal) push('resp', 'Responsabilité', dv.resp ? (respLbl[dv.resp] || dv.resp) : '', respLbl[respVal], respVal);
     const franch = _amt(res.franchise); if (franch != null) push('franchiseContractuelle', 'Franchise contractuelle', (dv.franchiseContractuelle != null ? FP.euroPrecis(dv.franchiseContractuelle) : (dv.franchise != null ? FP.euroPrecis(dv.franchise) : '')), FP.euroPrecis(franch), franch);
     const pec = _amt(res.priseEnCharge); if (pec != null) push('pecAnnoncee', 'PEC annoncée', (dv.pecAnnoncee != null ? FP.euroPrecis(dv.pecAnnoncee) : ''), FP.euroPrecis(pec), pec);
@@ -2812,22 +2861,24 @@
     ov.querySelector('#sv-x').addEventListener('click', close);
     ov.querySelector('#sv-cancel').addEventListener('click', close);
     const saveBtn = ov.querySelector('#sv-save');
-    if (saveBtn) saveBtn.addEventListener('click', () => {
+    if (saveBtn) saveBtn.addEventListener('click', async () => {
+      // Paiement au garage coché : est-il déjà enregistré ? La question vient AVANT tout enregistrement (abandon = rien n'est écrit, la fenêtre reste).
+      const coche = [...ov.querySelectorAll('.sv-cb')].filter(cb => cb.checked && !cb.disabled).map(cb => props[+cb.getAttribute('data-i')]).find(p => p && p.field === '__versementGarage');
+      const vers = coche && { date: coche.extraDate || '', montant: coche.raw, destinataire: 'garage', libelle: 'Payé au garage (lu sur le courrier)' };
+      if (saveBtn.disabled) return; saveBtn.disabled = true;
+      const meme = coche ? await memePaiementGarage((FP.settings.get().sinistreAssurance || {})[key] || {}, vers, -1, true) : {};
+      saveBtn.disabled = false; if (!meme) return;
       const s2 = FP.settings.get(); s2.sinistreAssurance = s2.sinistreAssurance || {};
       const o = s2.sinistreAssurance[key] = s2.sinistreAssurance[key] || {};
       let n = 0; let garage = null;
       ov.querySelectorAll('.sv-cb').forEach(cb => { if (!cb.checked || cb.disabled) return; const p = props[+cb.getAttribute('data-i')]; if (!p) return; if (p.field === '__versementGarage') { garage = p; return; } o[p.field] = p.raw; n++; });
       if (!Object.keys(o).length && !garage) delete s2.sinistreAssurance[key];
       FP.settings.save(s2);
-      // Paiement au garage coché → on l'enregistre comme un VERSEMENT (destinataire garage, via _rembMutate
-      // qui bascule le statut en « Payé au garage »). Anti-doublon : même montant + même date déjà présent.
-      if (garage) {
-        const cur = (FP.settings.get().sinistreAssurance || {})[key] || {};
-        const exists = _rembArr(cur).some(v => v.destinataire === 'garage' && Math.abs((Number(v.montant) || 0) - garage.raw) < 0.01 && String(v.date || '').slice(0, 10) === String(garage.extraDate || '').slice(0, 10));
-        if (!exists) { _rembMutate(key, (arr, o) => { if (Math.abs((Number(o.pecGarage) || 0) - garage.raw) < 0.01) delete o.pecGarage; arr.push({ date: garage.extraDate || '', montant: garage.raw, destinataire: 'garage', libelle: 'Payé au garage (lu sur le courrier)' }); }); n++; }
-      }
-      if (FP.toast) FP.toast(n ? ('✓ ' + n + ' information' + (n > 1 ? 's' : '') + ' enregistrée' + (n > 1 ? 's' : '')) : 'Aucune modification');
-      close(); refreshAll();
+      // Paiement au garage coché → un VERSEMENT (destinataire garage), via _rembMutate qui bascule le statut en « Payé au garage ».
+      if (garage) { enregistrerVersement(key, vers, meme, -1); if (meme.i == null) n++; }
+      if (n || !garage) FP.toast(n ? ('✓ ' + n + ' information' + (n > 1 ? 's' : '') + ' enregistrée' + (n > 1 ? 's' : '')) : 'Aucune modification');
+      if (garage && meme.i != null) FP.toast('Paiement au garage déjà enregistré : compté une seule fois. Pour corriger son montant : « Gérer les versements ».');
+      close(); rebuildFiltres(); refreshAll();
     });
   }
 
@@ -3089,7 +3140,7 @@
       const s = sinistres.find(x => x.id === sinPdf.dataset.sinPdf); if (!s) return;
       // Le dossier assurance (lieu, tiers, conducteur figé) est indexé par la CLÉ DE GROUPE, pas par s.id.
       const gkey = groupKeyOf(s.id);
-      const g = (typeof buildGroups === 'function') ? buildGroups(sinistres).find(x => String(x.key) === String(gkey)) : null;
+      const g = allGroups().find(x => String(x.key) === String(gkey));
       const dv = (FP.settings.get().sinistreAssurance || {})[gkey] || {};
       const tiers = [dv.tiersPlaque, dv.tiersAssureur, dv.tiersNom].filter(Boolean).join(' · ');
       let desc = String(s.description || '').replace(/\s*·\s*Lieu\s*:[^·]*/i, '').replace(/\s*·\s*Tiers\s*:[^·]*/i, '').trim();
@@ -3109,7 +3160,7 @@
       allDocs.forEach(x => { if (x.url) attMap.set(x.url, { url: x.url, label: x.label || '', isConstat: /constat/i.test(x.label || '') }); });
       sinDocUrls(dv, 'constat').forEach(cu => { const ex = attMap.get(cu); if (ex) ex.isConstat = true; else attMap.set(cu, { url: cu, label: 'Constat amiable', isConstat: true }); });
       const attachments = [...attMap.values()];
-      DeclCond.exportPdf({ id: s.id, type: 'sinistre', plaque: s.vehiculeImmat || '', created_at: s.date || '', date_incident: s.date ? FP.date(s.date) : '', lieu: dv.lieu || '', description: desc, tiers: tiers, conducteur: sinConducteurResolu(s, dv).nom || '', blesses: '', attachments: attachments }, sinPdf);
+      DeclCond.exportPdf({ id: s.id, type: 'sinistre', plaque: s.vehiculeImmat || '', created_at: g.date, date_incident: sinDateTxt(g, FP.date), lieu: dv.lieu || '', description: desc, tiers: tiers, conducteur: sinConducteurResolu(g).nom || 'À vérifier', blesses: '', attachments: attachments }, sinPdf);
       return;
     }
 
@@ -3121,6 +3172,11 @@
       return;
     }
 
+    const dOk = e.target.closest('.sin-date-ok');
+    if (dOk) { const g = allGroups().find(x => x.key === dOk.dataset.key); if (g) sinSaveDate(g.key, g.date); return; }
+    const dEd = e.target.closest('[data-sin-date]');
+    // Refermer sans rien changer ne confirme rien : c'est le bouton « Confirmer » qui le fait.
+    if (dEd) { const g = allGroups().find(x => x.key === dEd.dataset.sinDate); if (g) FP.cellEditor(dEd, g.date, 'date', { onSave: v => ((v || '') === g.date ? refreshAll() : sinSaveDate(g.key, v)), onCancel: () => refreshAll() }); return; }
     const ed = e.target.closest('[data-sin-edit]');
     if (ed) { editSinField(ed, ed.dataset.sinEdit, ed.dataset.fld, ed.dataset.typ); return; }
 
@@ -3133,7 +3189,7 @@
     if (del) {
       const id = del.dataset.sinDel;
       const s = sinistres.find(x => x.id === id);
-      const label = s ? `${s.vehiculeImmat || ''} · ${FP.date(s.date)}${s.description ? ' — ' + s.description : ''}` : '';
+      const label = s ? `${s.vehiculeImmat || ''} · ${FP.date(groupKeyOf(id) === id ? FP.sinistreDateDe(s) : s.date)}${s.description ? ' — ' + s.description : ''}` : '';
       await supprimerLigne(id, `Supprimer définitivement ce sinistre ?\n\n${label}`);
       return;
     }
@@ -3208,7 +3264,7 @@
     const fld = (id, lbl, val, type) => '<label style="font-size:12px;color:var(--fp-muted,#64748b)">' + lbl + '<input id="' + id + '" type="' + type + '"' + (type === 'number' ? ' step="0.01"' : '') + ' value="' + escapeHtml(val == null ? '' : String(val)) + '" style="' + inCss + '"></label>';
     ov.innerHTML = '<div style="background:var(--fp-surface,#fff);color:var(--fp-text,#0f172a);border-radius:16px;max-width:470px;width:100%;max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(15,23,42,.3);padding:18px">'
       + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;margin-bottom:8px"><div style="font-weight:800;font-size:1.05rem">Déposer un devis / une facture</div><button type="button" class="dg-open btn btn-outline text-xs" style="flex:none;white-space:nowrap">👁 Ouvrir le PDF</button></div>'
-      + '<div style="font-size:12.5px;color:var(--fp-muted,#475569);margin-bottom:10px">Dossier <b>' + escapeHtml((rep.vehiculeImmat || immat || '') + (rep.date ? (' · ' + FP.dateNum(String(rep.date).slice(0, 10))) : '')) + '</b>' + (prefill.refMail ? (' · réf. mail ' + escapeHtml(prefill.refMail)) : '') + '</div>'
+      + '<div style="font-size:12.5px;color:var(--fp-muted,#475569);margin-bottom:10px">Dossier <b>' + escapeHtml((rep.vehiculeImmat || immat || '') + (g && g.date ? (' · ' + FP.dateNum(g.date)) : '')) + '</b>' + (prefill.refMail ? (' · réf. mail ' + escapeHtml(prefill.refMail)) : '') + '</div>'
       + '<div style="display:flex;gap:8px;margin-bottom:10px">' + typeCard('devis', 'Devis', '(coût estimé)') + typeCard('facture', 'Facture', '(définitive)') + '</div>'
       + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">' + fld('dg-ref', 'Référence', pre.ref, 'text') + fld('dg-four', 'Fournisseur / réparateur', pre.fournisseur, 'text') + fld('dg-date', 'Date', pre.date, 'date') + fld('dg-ttc', 'Montant TTC (€)', pre.ttc, 'number') + fld('dg-ht', 'HT (€)', pre.ht, 'number') + fld('dg-tva', 'TVA (€)', pre.tva, 'number') + '</div>'
       + (miss.length ? ('<div style="margin-top:9px;font-size:12px;color:#b45309;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:7px 10px">⚠️ À vérifier / compléter : <b>' + escapeHtml(miss.join(', ')) + '</b> (non lu de façon sûre dans le document).</div>') : '')
@@ -3299,7 +3355,7 @@
   let _chTop = null, _chTrim = null;
   function renderCharts() {
     if (typeof Chart === 'undefined') return; // Chart.js chargé en defer → rendu différé (voir plus bas)
-    const rows = visibleGroups().map(g => ({ vehiculeImmat: g.rep.vehiculeImmat, montantTTC: g.cost, date: g.rep.date }));
+    const rows = visibleGroups().map(g => ({ vehiculeImmat: g.rep.vehiculeImmat, montantTTC: g.cost, date: g.date }));
     // Top vehicules
     const perVeh = {};
     rows.forEach(s => {
@@ -3313,7 +3369,7 @@
       data: { labels: top.map(([k]) => k), datasets: [{ data: top.map(([, v]) => v), backgroundColor: '#DC2626', borderRadius: 4 }] },
       options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { ticks: { callback: v => v + ' €' } } }, maintainAspectRatio: false, responsive: true }
     });
-    // Par trimestre
+    // Par trimestre (date du sinistre)
     const perTrim = {};
     rows.forEach(s => {
       const d = new Date(s.date);
@@ -3655,6 +3711,7 @@
         // Dossier : lieu + tiers structurés (chaque info dans son champ)
         s.sinistreAssurance = s.sinistreAssurance || {};
         const _dv = s.sinistreAssurance[fact.id] = s.sinistreAssurance[fact.id] || {};
+        _dv.dateSinistre = date;   // « Date du sinistre » du formulaire : saisie, donc confirmée
         if (lieu) _dv.lieu = lieu;
         if (tiersPlaque) _dv.tiersPlaque = tiersPlaque;
         if (tiersAssureur) _dv.tiersAssureur = tiersAssureur;
@@ -3666,7 +3723,9 @@
           try {
             const _veh = FP.vehByImmat ? FP.vehByImmat(immat) : (data.vehicules || []).find(v => FP.normImmat(v.immat) === FP.normImmat(immat));
             const _ch = (_veh && _veh.chauffeur && _veh.chauffeur !== '—') ? String(_veh.chauffeur).trim() : '';
-            if (_ch) _dv.conducteur = _ch;
+            // À la DATE du sinistre d'abord ; le conducteur actuel seulement si le véhicule n'a aucun historique (sinon : « à vérifier »).
+            const _h = FP.conducteurHistoriqueVeh(immat, date), _nom = _h.statut === 'certain' ? _h.nom : (_veh && !FP.affectations.forVeh(_veh.id).length ? _ch : '');
+            if (_nom) _dv.conducteur = _nom;
           } catch (_) {}
         }
         FP.settings.save(s);
@@ -3814,6 +3873,7 @@
   // Chart.js est en defer : s'il n'est pas encore là à l'init, on rend les graphiques dès qu'il l'est.
   if (typeof Chart === 'undefined') document.addEventListener('DOMContentLoaded', renderCharts);
   const coutPeriode = FP.coutParPeriode({
+    // COÛT par période = date de la facture (comme le Budget), jamais la date du sinistre.
     items: () => allGroups().map(g => ({ date: g.rep.date, montantTTC: g.cost, vehiculeImmat: g.rep.vehiculeImmat })),
     yearsEl: 'cp-years', fromEl: 'cp-from', toEl: 'cp-to', totalEl: 'cp-range-total', clearEl: 'cp-clear', exportEl: 'cp-export', fileLabel: 'cout-sinistres-par-annee',
   });
@@ -3987,7 +4047,7 @@
       const sinGroups = (typeof buildGroups === 'function' ? buildGroups(sinistres) : []).filter(g => g && g.rep && FP.immatEq(g.rep.vehiculeImmat, pl));
       const vehPhotos = sinDocs.filter(d => normPl(d.vehiculeId) === normPl(pl));   // photos/constats (keyés véhicule)
       const _dossAssur = () => { try { return FP.settings.get().sinistreAssurance || {}; } catch (e) { return {}; } };
-      const incLabel = (g) => { const d = g.rep && g.rep.date ? (FP.date ? FP.date(g.rep.date) : g.rep.date) : ''; const dv = _dossAssur()[g.key] || {}; const t = dv.tiersPlaque ? ' — ' + dv.tiersPlaque : ''; return (d ? ('du ' + d) : 'Sinistre') + t; };
+      const incLabel = (g) => { const d = g.date ? FP.date(g.date) : ''; const dv = _dossAssur()[g.key] || {}; const t = dv.tiersPlaque ? ' — ' + dv.tiersPlaque : ''; return (d ? ('du ' + d) : 'Sinistre') + t; };
       // Tuile fichier (photo/constat sinistre — éditable : ouverture + suppression).
       const fileTile = (d) => { const u = escapeHtml(d.url || ''); return `<div class="drive-file" data-file-id="${escapeHtml(d.id)}">
           <a href="#" class="drive-file-preview" data-drive-open="${u}" title="Voir ${escapeHtml(d.label || 'le fichier')}">${isImg(d.url) ? `<img data-sign="${u}" loading="lazy" alt="">` : `<i data-lucide="file-text"></i>`}</a>
@@ -4035,17 +4095,17 @@
           + '<div class="drive-grid fp-gallery">' + (fs.length ? fs.map(factTile).join('') : '<div class="text-sm text-slate-400 py-4">Aucune facture pour ' + escapeHtml(y) + '.</div>') + '</div>';
       } else if (p.length === 1) {
         // Sinistres : les années qui ont des sinistres
-        let sy = [...new Set(sinGroups.map(g => yearOf(g.rep.date)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+        let sy = [...new Set(sinGroups.map(g => yearOf(g.date)).filter(Boolean))].sort((a, b) => b.localeCompare(a));
         // Photos ORPHELINES (sans rangement reconnu : ni "sin:…", ni une année) → affichées ici « à ranger »
         // pour qu'elles ne soient JAMAIS cachées (ex. anciennes photos QR sans sous-dossier, années multiples).
-        const orphan = vehPhotos.filter(d => { const s = docSub(d.id); return !(s && (/^sin:/.test(s) || (/^\d{4}$/.test(s) && sy.indexOf(s) >= 0 && sinGroups.filter(g => yearOf(g.rep.date) === s).length === 1))); });
-        const yearsHtml = sy.length ? '<div class="drive-grid fp-gallery">' + sy.map(y => { const n = sinGroups.filter(g => yearOf(g.rep.date) === y).length; return folderTile('📅 ' + y, n + ' sinistre' + (n > 1 ? 's' : ''), 'sin|' + y, 'color-mix(in srgb,#EF4444 10%, var(--fp-surface))'); }).join('') + '</div>' : '';
+        const orphan = vehPhotos.filter(d => { const s = docSub(d.id); return !(s && (/^sin:/.test(s) || (/^\d{4}$/.test(s) && sy.indexOf(s) >= 0 && sinGroups.filter(g => yearOf(g.date) === s).length === 1))); });
+        const yearsHtml = sy.length ? '<div class="drive-grid fp-gallery">' + sy.map(y => { const n = sinGroups.filter(g => yearOf(g.date) === y).length; return folderTile('📅 ' + y, n + ' sinistre' + (n > 1 ? 's' : ''), 'sin|' + y, 'color-mix(in srgb,#EF4444 10%, var(--fp-surface))'); }).join('') + '</div>' : '';
         const orphanHtml = orphan.length ? ('<div class="text-xs text-slate-500 mt-4 mb-2">📷 Photos &amp; constats à ranger (non rattachés à un sinistre précis)</div><div class="drive-grid fp-gallery">' + orphan.map(fileTile).join('') + '</div>') : '';
         view.innerHTML = (sy.length || orphan.length) ? (yearsHtml + orphanHtml) : '<div class="text-sm text-slate-400 py-4">Aucun sinistre enregistré pour ce véhicule.</div>';
       } else if (p.length === 2) {
         // Sinistres d'une année : un dossier par incident
         const y = p[1];
-        const gs = sinGroups.filter(g => yearOf(g.rep.date) === y);
+        const gs = sinGroups.filter(g => yearOf(g.date) === y);
         view.innerHTML = gs.length
           ? '<div class="drive-grid fp-gallery">' + gs.map(g => folderTile('💥 ' + incLabel(g), g.lines.length + ' doc' + (g.lines.length > 1 ? 's' : ''), 'inc|' + g.key, 'color-mix(in srgb,#EF4444 10%, var(--fp-surface))')).join('') + '</div>'
           : '<div class="text-sm text-slate-400 py-4">Aucun sinistre en ' + escapeHtml(y) + '.</div>';
@@ -4062,7 +4122,7 @@
         const facts = g ? g.lines.filter(l => factDocUrl(l) && !_declImg(l)) : [];
         // Photos rattachées à CE sinistre (docSub = "sin:<clé>") ; + repli : si c'est le SEUL sinistre de l'année,
         // on y montre aussi les anciennes photos rangées par année (docSub = année) pour ne rien perdre.
-        const onlyOne = sinGroups.filter(x => yearOf(x.rep.date) === y).length === 1;
+        const onlyOne = sinGroups.filter(x => yearOf(x.date) === y).length === 1;
         // Photos de CE sinistre : rangées "sin:<clé>" (nouvelles) ; + si c'est le SEUL sinistre de l'année,
         // on y montre aussi les photos rangées par année ET les photos SANS rangement (ex. QR, "Déposer la
         // facture") pour ne rien perdre. Dédupliquées par URL — et jamais en double avec une facture.
@@ -4931,12 +4991,11 @@
       const rep = g.rep || {};
       const dv = doss[g.key] || {};
       const fin = FP.sinistreFin(g.key, g.lines);
-      // Date du SINISTRE = date de l'ÉVÉNEMENT (ligne la plus ANCIENNE du groupe), pas la date de la
-      // facture/du devis (souvent postérieure). Garage = la ligne qui porte un fournisseur.
+      // Description = celle de l'événement (ligne la plus ANCIENNE du groupe). Garage = la ligne qui porte un fournisseur.
       const linesAsc = (g.lines || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       const event = linesAsc[0] || rep;
       const garageLine = (g.lines || []).find(l => l && l.fournisseur) || rep;
-      const cond = sinConducteurResolu(event, dv);
+      const cond = sinConducteurResolu(g);
       const regle = (Number(fin.encaisse) || 0) + (Number(fin.pecGarage) || 0);   // garage : champ dédié ET versements
       const dest = ((fin.pecGarage || 0) > 0 && (fin.encaisse || 0) > 0) ? 'Garage + entreprise'
         : ((fin.pecGarage || 0) > 0 ? 'Garage' : ((fin.encaisse || 0) > 0 ? 'Entreprise' : ''));
@@ -4944,7 +5003,8 @@
       const etat = (FP.sinistreDecisionLabel ? (FP.sinistreDecisionLabel(fin) || '') : '');
       return {
         _key: g.key,
-        date: event.date || rep.date || '',
+        date: g.date,   // date du SINISTRE
+        dateTxt: sinDateTxt(g),
         vehiculeImmat: (event.vehiculeImmat || rep.vehiculeImmat) || '',
         conducteur: cond.nom || '',
         conducteurAVerifier: !!cond.aVerifier,
@@ -4973,7 +5033,7 @@
     exportOnly: true,
     filename: `parc-pilot-sinistres-${new Date().toISOString().slice(0,10)}.csv`,
     columns: [
-      { key: 'date',          label: 'Date du sinistre' },
+      { key: 'dateTxt',       label: 'Date du sinistre' },
       { key: 'vehiculeImmat', label: 'Véhicule' },
       { key: 'conducteur',    label: 'Conducteur au moment du sinistre' },
       { key: 'numeroDossier', label: 'N° sinistre assureur' },
@@ -5005,7 +5065,7 @@
       rows: rows,
       date: r => r.date,
       cols: [
-        { id: 'date',          label: 'Date sinistre',   def: true,  get: r => r.date ? FP.dateNum(r.date) : '—' },
+        { id: 'date',          label: 'Date sinistre',   def: true,  get: r => r.dateTxt || '—' },
         { id: 'vehiculeImmat', label: 'Véhicule',        def: true,  mono: true, get: r => r.vehiculeImmat || '—' },
         { id: 'conducteur',    label: 'Conducteur',      def: true,  get: r => r.conducteur || (r.conducteurAVerifier ? 'À vérifier' : '—') },
         { id: 'numeroDossier', label: 'N° assureur',     def: true,  mono: true, get: r => r.numeroDossier || '—' },
@@ -5098,7 +5158,7 @@
       // Rubrique initiale selon le type lu (expertise → « Rapport d'expertise », PEC → « Courrier de prise en charge »,
       // constat → « Déclaration / constat »). Les autres gardent la proposition par défaut (modifiable). AUCUN versement.
       const docCat = (pt === 'Expertise') ? 'expertise' : (pt === 'Prise en charge') ? 'courrier-pec' : (pt === 'Constat') ? 'declaration-constat' : '';
-      try { ingestCourrier(file, { key: g.key, immat: (g.rep && g.rep.vehiculeImmat) || '', sinDate: String((g.rep && g.rep.date) || '').slice(0, 10), annee: String((g.rep && g.rep.date) || '').slice(0, 4), docCat: docCat, onAttached: function () { onDone && onDone(true); } }); } catch (e) { try { FP.notifyError('Rattachement impossible : ' + (e.message || e)); } catch (_) {} onDone && onDone(false); }
+      try { ingestCourrier(file, { key: g.key, immat: (g.rep && g.rep.vehiculeImmat) || '', sinDate: g.date, annee: g.date.slice(0, 4), docCat: docCat, onAttached: function () { onDone && onDone(true); } }); } catch (e) { try { FP.notifyError('Rattachement impossible : ' + (e.message || e)); } catch (_) {} onDone && onDone(false); }
     };
     // Traite TOUTES les pièces sélectionnées, l'une APRÈS l'autre (chaque import est VALIDÉ par l'utilisateur
     // avant de passer à la suivante). ⚠️ Audit 14/12 — règle utilisateur : le mail n'est marqué « traité »
@@ -5187,13 +5247,12 @@
       const d = (st.sinistreAssurance || {})[g.key] || {};
       const rep = g.rep || {};
       const immat = rep.vehiculeImmat || '';
-      let cond = (d.conducteur || '').trim();
-      if (!cond) { const v = FP.vehByImmat ? FP.vehByImmat(immat) : null; cond = (v && v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : ''; }
+      const cond = sinConducteurResolu(g).nom;   // celui de la date du sinistre, jamais le conducteur actuel
       let statut;
       if (d.dateCloture) { const dc = String(d.dateCloture).slice(0, 10); statut = 'Clôturé' + (dc ? (' le ' + FP.dateNum(dc)) : ''); }
       else { const code = rembOf(g); statut = ({ '': 'En cours', 'attente': 'Remb. en attente' })[code] || FP.SINISTRE_SUIVI[code] || 'En cours'; }
       return {
-        key: g.key, immat, date: String(rep.date || '').slice(0, 10), desc: (rep.description || '').trim(),
+        key: g.key, immat, date: g.date, desc: (rep.description || '').trim(),
         garage: (rep.fournisseur || '').trim(), conducteur: cond, ref: (d.numeroDossier || '').trim(), statut,
         police: (d.police || '').trim(), courtier: (d.courtier || '').trim(),
         tiers: [(d.tiersNom || '').trim(), (d.tiersPlaque || '').trim()].filter(Boolean).join(' · '),
