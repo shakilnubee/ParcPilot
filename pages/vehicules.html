@@ -2675,7 +2675,7 @@
         // État AVANT édition de la ligne (pour détecter la TRANSITION ouvert↔fermé de CETTE période).
         const _idx = rang(+save.dataset.affectSave);
         if (_idx < 0) { refreshAffect(vehId, null); return; }
-        const _before = (FP.affectations.forVeh(vehId) || [])[_idx] || null;
+        const _before = Object.assign({}, FP.affectations.forVeh(vehId)[_idx]);   // copie : setEntry modifie la période lue
         const _etaitOuverte = !!(_before && !_before.fin);
         const _condAvant = (_before && _before.conducteur) ? String(_before.conducteur).trim() : '';
         // Patch : on inclut le conducteur UNIQUEMENT s'il est renseigné (jamais vider une période) ; la clé
@@ -2689,7 +2689,8 @@
         try {
           if (_etaitOuverte && !fin && _condSaisi && _condSaisi.toLowerCase() !== _condAvant.toLowerCase()) {
             const _veh = (data.vehicules || []).find(x => x.id === vehId);
-            if (_veh) { _veh.chauffeur = _condSaisi; await persistVehFields(_veh, ['chauffeur']); try { renderTable(); renderKPIs(); } catch (e) {} }
+            // Seulement si c'était la période du conducteur actuel : corriger celle, en trop, d'un autre ne lui retire pas le véhicule.
+            if (_veh && (!_veh.chauffeur || _veh.chauffeur === '—' || FP.affectations._estLui(_before, _veh.chauffeur))) { _veh.chauffeur = _condSaisi; await persistVehFields(_veh, ['chauffeur']); try { renderTable(); renderKPIs(); } catch (e) {} }
           }
         } catch (e) { console.warn('[affect sync rename]', e); }
         refreshAffect(vehId, null);
@@ -2710,7 +2711,7 @@
             const ouvertes = (FP.affectations.forVeh(vehId) || []).filter(x => !x.fin);
             const estMaintenantFermee = !!fin;
             if (_etaitOuverte && estMaintenantFermee && ouvertes.length === 0
-                && _condLigne && FP.affectations._meme(_condLigne, actuel)) {
+                && _condLigne && actuel && FP.affectations._estLui({ conducteur: _condLigne, conducteurKey: _patch.conducteurKey || (_condSaisi === _condAvant && _before && _before.conducteurKey) || '' }, actuel)) {
               // La période du conducteur actuel vient d'être clôturée → libérer le véhicule.
               veh.chauffeur = '—';
               await persistVehFields(veh, ['chauffeur']);
@@ -4726,6 +4727,7 @@
   // ---------- Bouton "Enlever le conducteur" du véhicule ----------
   // Affiche le bouton seulement quand un conducteur est saisi ; un clic vide le champ
   // (le véhicule devient « Sans conducteur » à l'enregistrement → chauffeur = '—').
+  let _chauffeurTouche = false;   // conducteur retapé ou choisi dans le formulaire ouvert, même au même nom
   function syncChauffeurClearBtn() {
     const inp = $('f-chauffeur'); const btn = $('btn-clear-chauffeur');
     if (!inp || !btn) return;
@@ -4737,6 +4739,7 @@
     if (!inp || !btn) return;
     btn.addEventListener('click', () => { inp.value = ''; syncChauffeurClearBtn(); inp.focus(); });
     inp.addEventListener('input', syncChauffeurClearBtn);
+    ['input', 'change'].forEach(t => inp.addEventListener(t, () => { _chauffeurTouche = true; }));
   })();
 
   // ---------- Modal ----------
@@ -4779,6 +4782,7 @@
       const _inp = $('f-chauffeur'); _inp.value = (_ch && _ch !== '—' && !_empl) ? _ch : ''; _inp.dataset.emplacement = _empl;
       _inp.placeholder = _empl ? ('Saisir une personne — vide = reste « ' + _empl + ' »') : 'Prénom Nom'; }
     if (typeof syncChauffeurClearBtn === 'function') syncChauffeurClearBtn();
+    _chauffeurTouche = false;
     $('f-ct').value         = vehicule?.prochainCT || '';
     $('f-antipol').value    = (vehicule?.antiPollution && vehicule.antiPollution !== '—') ? vehicule.antiPollution : '';
     // Dernier anti-pollution réalisé (stocké par société dans les réglages, pas de colonne DB à créer).
@@ -5253,6 +5257,8 @@
       if (idx >= 0) { data.vehicules[idx] = { ...data.vehicules[idx], ...payload }; updated = data.vehicules[idx]; }
       // Historique d'affectation daté : on note le changement de conducteur (ferme l'ancien, ouvre le nouveau)
       try { if (FP.affectations && payload.chauffeur && _oldChauffeur.trim() !== payload.chauffeur.trim()) FP.affectations.record(id, payload.chauffeur, null, _oldChauffeur, (updated && updated.km != null ? updated.km : payload.km)); } catch (e) {}
+      // Même nom, choisi de nouveau alors qu'il avait rendu le véhicule : il l'a repris → nouvelle période, et on demande depuis quand.
+      if (updated && _chauffeurTouche && !payload.chauffeur && _oldChauffeur.trim() && _oldChauffeur !== '—' && !FP.affectations.courante(id)) donnerConducteur(updated, _oldChauffeur);
       // Nouveau conducteur (réel, différent) → on remet le SUIVI FLOTTE manuel du véhicule à zéro : les cases
       // cochées à la main (clés, carte carburant, EDL…) repartent en automatique pour refaire le suivi complet.
       // (Les colonnes AUTO — carte grise, assurance, leasing — restent lues depuis la fiche.)
@@ -5479,8 +5485,8 @@
         const refus = FP.affectations._departRefuse(v.id, date); if (refus) { FP.notifyError(refus); return; }
         FP.affectations.setEntry(v.id, iDepart, { debut: date, ...(kmOk && FP.affectations.forVeh(v.id)[iDepart].kmDebut == null ? { kmDebut: km } : {}) });
       }
-      // Affecte le conducteur seulement s'il est renseigné ET différent de l'actuel (ouvre une période).
-      if (nouveau && nouveau !== ancien) {
+      // Affecte le conducteur seulement s'il est renseigné ET différent de l'actuel, ou s'il avait rendu le véhicule et le reprend (ouvre une période).
+      if (nouveau && (nouveau !== ancien || !FP.affectations.courante(v.id))) {
         try { if (FP.affectations) FP.affectations.record(v.id, nouveau, dateSaisie ? date : null, ancien, kmOk ? km : null, { kmSaisi: true, kmPropose: $('proc-km').value === $('proc-km').defaultValue }); } catch (e) {}
         v.chauffeur = nouveau;
         const pf = ['chauffeur'];
@@ -8944,7 +8950,7 @@
 
   // Chauffeur assigné : choisir dans la liste des conducteurs OU en créer un en tapant le nom
   // (la plateforme demande alors ses infos). Règle projet — FP.conducteurPicker.
-  if (window.FP && FP.conducteurPicker && $('f-chauffeur')) FP.conducteurPicker($('f-chauffeur'));
+  if (window.FP && FP.conducteurPicker && $('f-chauffeur')) FP.conducteurPicker($('f-chauffeur'), { onPick: () => { _chauffeurTouche = true; } });
 
   $('cg-trigger').addEventListener('click', () => $('f-cg-file').click());
   // ↻ Réessayer la lecture de la carte grise sur le fichier déjà sélectionné (sans re-déposer).

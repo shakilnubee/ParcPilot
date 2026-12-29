@@ -84,6 +84,46 @@ test('admin d\'une société vide : véhicules, conducteurs et statistiques sans
   await installer(context, null, [], compte(S, 'admin')); for (const p of ['vehicules', 'conducteurs', 'statistiques']) await ouvrir(page, '/pages/' + p + '.html'); expect(await page.evaluate(() => [FP.affectations.courante('X'), FP.condFicheDeVehicule({ id: 'X', chauffeur: '' }), FP.kmParConducteur()])).toEqual([null, null, []]);
 });
 
+// ───── Relecture de 8fe6dc6b ─────
+const MD = '.fp-dlg-card', repondre = async (page, texte) => { await expect(page.locator(MD)).toContainText('Est-ce la même personne ?'); await page.locator(MD + ' button', { hasText: texte }).click(); await expect(page.locator(MD)).toHaveCount(0); };
+const nomsFiche = (base) => { const c = base.table('conducteurs').find((x) => x.key === 'melchior-test'); return [c.prenom, c.nom]; };
+const renommer = async (page, prenom, nom) => { await clic(page, '#drawer-edit'); await page.fill('#e-prenom', prenom); await page.fill('#e-nom', nom); await page.evaluate(() => document.getElementById('edit-form').requestSubmit()); };
+test('R2 « Est-ce la même personne ? » : Échap ou Annuler = aucun renommage ; accent, tiret : pas de question ; « Non » : rien ne passe au suivant', async ({ page, context }, info) => {
+  const base = await installer(context, { chauffeur: M, km: 50000 }, [MEL({}, { conducteurKey: 'melchior-test' })]); base.tables.amendes = [{ id: 'AM1', numero: 'ZZ1', date: '2026-04-01', prenom: M, montant: 45, statut: 'à payer', immat: 'ZZ-903-ZZ', societe: S }]; await ouvrir(page, '/pages/conducteurs.html?cond=melchior-test'); const depart = periodes(base);
+  await renommer(page, 'Marie', 'DE LIMA'); await expect(page.locator(MD + ' button').nth(1)).toHaveText('Non, c\'est quelqu\'un d\'autre'); await page.keyboard.press('Escape'); await expect(page.locator(MD)).toHaveCount(0); expect([nomsFiche(base), periodes(base), vehicule(base)[0]]).toEqual([['Melchior', 'TEST'], depart, M]);
+  await page.evaluate(() => document.getElementById('edit-close').click()); await renommer(page, 'Melchior', 'NOUVEAU'); await expect(page.locator(MD + ' button').nth(1)).toHaveText('Oui, je corrige son nom'); await page.evaluate(() => document.getElementById('e-prenom').focus()); await page.keyboard.press('Enter'); await expect(page.locator(MD)).toHaveCount(0); expect(nomsFiche(base)).toEqual(['Melchior', 'TEST']);   // Entrée réflexe : annule
+  await page.evaluate(() => document.getElementById('edit-close').click()); await renommer(page, 'Melchior', 'Test'); await expect.poll(() => nomsFiche(base)).toEqual(['Melchior', 'Test']); await expect(page.locator(MD)).toHaveCount(0);
+  await renommer(page, 'Marie', 'DE LIMA'); await repondre(page, 'Non, c\'est quelqu\'un d\'autre'); await expect.poll(() => periodes(base).map((p) => [p[0], p[1], p[2]])).toEqual([['Melchior Test', '2026-03-01', J], ['Marie DE LIMA', null, null]]); await expect.poll(() => vehicule(base)[0]).toBe('Marie DE LIMA');
+  expect(base.table('amendes')[0].prenom).toBe('Melchior Test'); expect(JSON.stringify(base.table('vehicle_assignments'))).not.toContain('anciensNoms');
+  const f = await charger(info, 'km-collect'); poser.chauffeur = 'Marie DE LIMA'; poser(base.table('vehicle_assignments'), [doc('pdf', 'remise', '2026-03-01', { nom: M }), doc('photo', 'remise', '2026-03-02'), doc('depot', 'remise', '2026-04-01', { periode: { conducteurKey: 'melchiortest', debut: '2026-03-01' } })]); expect(await portail(f)).toEqual([]); poser.chauffeur = '';
+});
+test('R2 crayon « Renommer » et clic sur le nom dans la fiche : même question', async ({ page, context }) => {
+  const base = await installer(context, { chauffeur: M }, [MEL()]); await ouvrir(page, '/pages/conducteurs.html?cond=melchior-test'); await clic(page, '#drawer-rename-top'); await page.fill('#rename-input', 'Marie DE LIMA'); await page.click('#rename-confirm'); await expect(page.locator(MD)).toContainText('« Marie DE LIMA »'); await page.keyboard.press('Escape'); await expect(page.locator(MD)).toHaveCount(0); await expect(page.locator('#rename-backdrop')).toHaveClass(/open/); await page.click('#rename-cancel');
+  await clic(page, '#drawer [data-cf="nom"]'); await page.locator('#drawer [data-cf="nom"] input').fill('AUTRE'); await page.keyboard.press('Enter'); await expect(page.locator(MD)).toContainText('Est-ce la même personne'); await page.locator(MD + ' .fp-dlg-cancel').click(); await expect(page.locator(MD)).toHaveCount(0); expect([nomsFiche(base), periodes(base)[0][0]]).toEqual([['Melchior', 'TEST'], M]);
+});
+test('R1 nom corrigé, puis période donnée à Isabeau par « Corriger » : elle ne voit pas l\'état des lieux de Melchior', async ({ page, context }, info) => {
+  const base = await installer(context, { chauffeur: 'Melchior ANCIEN' }, [MEL({ conducteur: 'Melchior ANCIEN' }, { conducteurKey: 'melchior-test' })]); Object.assign(base.tables.conducteurs[0], { nom: 'ANCIEN', name: 'Melchior ANCIEN' });
+  await ouvrir(page, '/pages/conducteurs.html?cond=melchior-test'); await renommer(page, 'Melchior', 'TEST'); await page.waitForTimeout(600); if (await page.locator(MD).count()) await repondre(page, 'Oui, je corrige son nom'); await expect.poll(() => periodes(base)[0][0]).toBe(M); await ouvrir(page);
+  await page.evaluate((n) => { document.querySelector('[data-affect-edit]').click(); const c = document.querySelector('[data-affect-cond]'); c.value = n; c.dataset.affectCondkey = 'isabeau-essai'; document.querySelector('[data-affect-save]').click(); }, I); await expect.poll(() => periodes(base)[0][0]).toBe(I); await expect.poll(() => vehicule(base)[0]).toBe(I);
+  const f = await charger(info, 'km-collect'), docs = [doc('ancien', 'remise', '2026-03-01', { nom: 'Melchior ANCIEN' }), doc('depot', 'remise', '2026-03-01', { periode: { conducteurKey: 'melchiorancien', debut: '2026-03-01' } }), doc('isa', 'remise', '2026-03-01', { nom: I })];
+  poser.chauffeur = I; poser(base.table('vehicle_assignments'), docs); expect(await portail(f)).toEqual(['isa']);
+  const vieux = base.table('vehicle_assignments'); vieux[0].extra = { anciensNoms: { de: M, noms: ['Melchior ANCIEN'] } }; poser(vieux, docs); expect(await portail(f), 'période changée par une page restée à l\'ancienne version').toEqual(['isa']); poser.chauffeur = '';
+});
+const RENDU = [MEL({ fin: jour(-9), km_fin: 50000 })];
+test('R3 rendu puis repris par la checklist de remise, son nom resté sur le véhicule : une nouvelle période', async ({ page, context }) => {
+  const base = await installer(context, { chauffeur: M, km: 50000 }, RENDU); await ouvrir(page); await page.evaluate(() => window._openChecklist('prise', FP.vehById('V-1'))); await page.fill('#proc-newcond', M); await page.fill('#proc-date', jour(-2)); await page.evaluate(() => document.getElementById('proc-ok').click());
+  await expect.poll(() => periodes(base).map((p) => p.slice(0, 3))).toEqual([[M, '2026-03-01', jour(-9)], [M, jour(-2), null]]); await stable(page, base, 1);
+});
+test('R3 formulaire « Modifier » : enregistrer sans toucher au conducteur ne crée rien ; le choisir de nouveau ouvre une période', async ({ page, context }) => {
+  const base = await installer(context, { chauffeur: M, km: 50000 }, RENDU), envoyer = () => page.evaluate(() => document.getElementById('vehicule-form').requestSubmit()); await ouvrir(page); const depart = periodes(base);
+  await page.locator('#drawer-edit').click(); await page.fill('#f-modele', 'Deux'); await envoyer(); await expect.poll(() => base.table('vehicules')[0].modele).toBe('Deux'); await page.waitForTimeout(400); expect(periodes(base)).toEqual(depart);
+  await ouvrir(page); await page.locator('#drawer-edit').click(); await page.fill('#f-chauffeur', ''); await page.fill('#f-chauffeur', M); await page.keyboard.press('Escape'); await envoyer(); await expect.poll(() => periodes(base).length).toBe(2); expect(periodes(base)[1].slice(0, 3)).toEqual([M, null, null]); await expect(page.locator('#fp-depart-modal')).toBeVisible();
+});
+test('R8 véhicule à Isabeau, seule période ouverte à Melchior : clôturer ou corriger celle de Melchior ne lui retire pas le véhicule', async ({ page, context }) => {
+  const base = await installer(context, { chauffeur: I, km: 50000 }, [MEL()]); await ouvrir(page); await clic(page, '[data-affect-cloturer]'); await page.uncheck('#clot-pdf'); await page.click('#clot-ok'); await expect(page.locator('body')).toContainText(I + ' garde le véhicule'); expect(vehicule(base)[0]).toBe(I);
+  base.tables.vehicle_assignments = [MEL()]; await ouvrir(page); await corriger(page, jour(-3), '49000'); await expect.poll(() => periodes(base)[0][2]).toBe(jour(-3)); await page.waitForTimeout(300); expect(vehicule(base)[0]).toBe(I);
+});
+
 // ───── 8 et 9 : vrai code de km-collect et edl-sign, fausse base ─────
 const FAUX = `const S = () => globalThis.SRVS;
 export const createClient = () => ({ rpc: async () => ({ data: null, error: {} }), storage: { from: () => ({ upload: async () => ({ error: null }), getPublicUrl: (p) => ({ data: { publicUrl: 'https://x.test/' + p } }), createSignedUrl: async (p) => ({ data: { signedUrl: 'https://x.test/s/' + p } }), download: async () => ({ data: new Blob(['%PDF']) }) }) },
@@ -106,7 +146,7 @@ const portail = async (f) => (await (await f(new Request('https://f.test/?q=q&fu
 
 test('#8 nom de famille corrigé sur la fiche : ses anciens états des lieux restent dans son espace, ceux d\'une autre non', async ({ page, context }, info) => {
   const base = await installer(context, { chauffeur: M }, [A(0, 'Bob AUTRE', '2026-01-01', '2026-03-01'), MEL()]); await ouvrir(page, '/pages/conducteurs.html?cond=melchior-test'); await clic(page, '#drawer-edit');
-  await page.fill('#e-nom', 'NOUVEAU'); await page.evaluate(() => document.getElementById('edit-form').requestSubmit()); await expect.poll(() => periodes(base)[1][0]).toBe('Melchior NOUVEAU'); await expect.poll(() => vehicule(base)[0]).toBe('Melchior NOUVEAU');
+  await page.fill('#e-nom', 'NOUVEAU'); await page.evaluate(() => document.getElementById('edit-form').requestSubmit()); await repondre(page, 'Oui, je corrige son nom'); await expect.poll(() => periodes(base)[1][0]).toBe('Melchior NOUVEAU'); await expect.poll(() => vehicule(base)[0]).toBe('Melchior NOUVEAU');
   const f = await charger(info, 'km-collect'), e = await charger(info, 'edl-sign'), per = (debut) => ({ periode: { conducteurKey: 'melchiortest', debut } });
   const docs = [doc('pdf', 'remise', '2026-03-01', { nom: M }), doc('depot', 'restitution', '2026-05-01', per('2026-03-01')), doc('bob', 'restitution', '2026-03-01', { nom: 'Bob AUTRE' }), doc('autre', 'remise', '2026-04-01', { nom: 'Melchior AUTRE' }), doc('vieux', 'remise', '2026-01-01', per('2025-01-01'))];
   poser(base.table('vehicle_assignments'), docs); expect(await portail(f)).toEqual(['pdf', 'depot']);
