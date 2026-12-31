@@ -54,7 +54,7 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 31/12/2026 — Dates de restitution, heures et simultanéité des réservations 🟡 (PR ouverte, migration PAS appliquée en production)
+### 31/12/2026 — Dates de restitution, heures et simultanéité des réservations 🟢 (en ligne le 31/12, accord de Shakil, PR #1840 ; migration appliquée en production)
 - **Restitution avant le départ** : une règle unique (`FP.affectations.finAvantDepart`) refuse la date partout où elle se saisit (Clôturer, Changer de conducteur, Corriger, checklists, emprunts, import). Même jour permis, départ inconnu non bloquant. Fermeture automatique : au plus tôt le jour du départ, avec un message.
 - **Heures de Paris** : la fonction publique `reservation` tourne en UTC et décalait d'une à deux heures (`_shared/heure-paris.mjs`) ; dates proposées juste après minuit corrigées.
 - **Deux réservations au même instant** : le guichet `fp_reserver` (`20261231120000_reservation_guichet.sql`) vérifie et enregistre d'un seul coup, un à la fois par société (demandes en attente, blocages et réservations confirmées). Sans la migration, le site garde l'ancien chemin. Base muette : on ne réserve pas. Les chevauchements existants sont signalés, jamais modifiés.
