@@ -3,8 +3,8 @@
 //  Relais sécurisé d'analyse documentaire de Parc Pilot.
 //
 //  ARCHITECTURE (additive, sûre) :
-//   - OPENAI_API_KEY ABSENTE  → Claude seul (comportement HISTORIQUE, inchangé → rien ne casse).
-//   - OPENAI_API_KEY PRÉSENTE → OpenAI = lecteur PRINCIPAL (vision PDF/image, JSON strict).
+//   - par défaut → Claude seul. Les documents ne partent chez aucun autre fournisseur.
+//   - OPENAI_API_KEY ET OPENAI_SCAN=oui (choix explicite de Shakil) → OpenAI = lecteur PRINCIPAL (vision PDF/image, JSON strict).
 //        + pour les DOCS IMPORTANTS (facture, amende, carte grise, assurance, leasing),
 //          Claude = 2ᵉ lecteur INDÉPENDANT (validation champ par champ) :
 //            · CONFIRME    → on garde la valeur ;
@@ -16,14 +16,14 @@
 //  - Garde les clés côté serveur (jamais dans le site).
 //  - N'accepte que les utilisateurs connectés (JWT vérifié par Supabase).
 //
-//  Secrets Supabase : ANTHROPIC_API_KEY (requis), OPENAI_API_KEY (optionnel → active OpenAI),
+//  Secrets Supabase : ANTHROPIC_API_KEY (requis), OPENAI_API_KEY + OPENAI_SCAN=oui (optionnels → activent OpenAI),
 //  ANTHROPIC_MODEL / OPENAI_MODEL (optionnels, surcharge des modèles).
 // ============================================================
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const OPENAI_URL = "https://api.openai.com/v1/responses";
 // Modèles Claude essayés dans l'ordre (1er accepté gardé). Surcharge : secret ANTHROPIC_MODEL.
-const MODELS = (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5,claude-sonnet-5,claude-haiku-4-5-20251001,claude-3-5-sonnet-20241022,claude-3-5-sonnet-latest")
+const MODELS = (Deno.env.get("ANTHROPIC_MODEL") || "claude-sonnet-5,claude-haiku-5-5,claude-haiku-4-5-20251001,claude-3-5-sonnet-20241022,claude-3-5-sonnet-latest")
   .split(",").map((s) => s.trim()).filter(Boolean);
 // Modèles OpenAI essayés dans l'ordre. Surcharge : secret OPENAI_MODEL.
 const OPENAI_MODELS = (Deno.env.get("OPENAI_MODEL") || "gpt-4o,gpt-4o-mini")
@@ -296,7 +296,7 @@ async function handle(req) {
   }
 
   const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
-  const openaiKey = Deno.env.get("OPENAI_API_KEY");
+  const openaiKey = Deno.env.get("OPENAI_SCAN") === "oui" ? Deno.env.get("OPENAI_API_KEY") : "";
   if (!anthropicKey && !openaiKey) return json({ error: "Aucune clé IA configurée (ANTHROPIC_API_KEY / OPENAI_API_KEY)" }, 500);
 
   let payload;
@@ -310,6 +310,14 @@ async function handle(req) {
   let maxTok = 1024;
   const reqTok = Number(payload.maxTokens);
   if (Number.isFinite(reqTok) && reqTok > 1024) maxTok = Math.min(Math.floor(reqTok), 8192);
+
+  // Test « l'IA répond-elle ? » : question et longueur fixées ICI, image minuscule. Il ne compte pas dans le plafond, donc il ne doit rien pouvoir lire.
+  if (docType === "ping") {
+    if (!anthropicKey) return json({ error: "ANTHROPIC_API_KEY manquante" }, 500);
+    if (String(fileBase64).length > 2000 || mediaType !== "image/png") return json({ error: "test invalide" }, 400);
+    const t = await callClaude(anthropicKey, [{ type: "image", source: { type: "base64", media_type: "image/png", data: fileBase64 } }, { type: "text", text: 'Test de disponibilite. Ignore l image. Reponds STRICTEMENT en JSON : { "reponse": "ok" }' }], 40);
+    return t.ok ? json({ ok: true, fields: { reponse: "ok" }, model: t.model }, 200) : json({ error: t.error, status: t.status }, 502);
+  }
 
   // ===== PLAFOND IA PAR SOCIÉTÉ (garde-fou de coût) — on RÉSERVE 1 unité AVANT l'appel modèle =====
   //  Compte chaque scan par (société, mois) et COUPE net au plafond mensuel de la société (défaut 1000).

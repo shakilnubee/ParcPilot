@@ -54,6 +54,12 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
+### 31/12/2026 — Scans : une seule fonction serveur, comptée dans le plafond 🟡 (prêt, pas en ligne)
+- **Défaut** : le site appelait d'abord l'ancienne fonction de lecture (« Scan-doc », août 2026), restée active à côté de la récente (« scan-doc »). Ses scans n'étaient pas comptés dans le plafond IA mensuel, et un refus de l'une était contourné par l'autre. Aucune fuite entre sociétés : elle ne lit pas la base.
+- **Correction** : un seul nom (`FP._SCAN_FN`), gardé par `check-bugs`. Même IA qu'avant (Claude Sonnet 5). OpenAI ne reçoit aucun document sans le réglage explicite `OPENAI_SCAN=oui`. Le test « l'IA répond-elle ? » n'est pas compté, et sa question est fixée par le serveur.
+- **Après la mise en ligne** : vérifier un vrai scan, puis supprimer l'ancienne fonction en production (accord nécessaire).
+- **Tests** : `scan-une-fonction.spec.js`, `serveur-societe.spec.js` ; ils échouent avant.
+
 ### 31/12/2026 — Relevé KM : un seul écran, et un km saisi compte partout 🟡 (prêt, pas en ligne)
 - **Défaut** : dans Contrôle → Relevé KM, un km saisi sur la fiche ou en lot restait « Jamais reçu » ou « À relancer », et l'écran proposait de le redemander au conducteur. Suivi, Relances et la relance automatique le comptaient déjà.
 - **Correction** : même règle partout (`FP.kmCollecte.statutKm`), avec la date affichée. La collecte mensuelle garde sa règle : seule une réponse au relevé compte.
