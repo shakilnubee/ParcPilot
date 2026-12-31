@@ -16,6 +16,7 @@
 // ============================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { expediteurPlateforme, expediteurSociete, fichierDeLaSociete } from "../_shared/societe.mjs";
+import { instantParis, quandParis } from "../_shared/heure-paris.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -38,14 +39,6 @@ function esc(s: string) { return String(s == null ? "" : s).replace(/[&<>]/g, (c
 function ts(x: unknown): number | null { const d = new Date(String(x || "")); const t = d.getTime(); return isNaN(t) ? null : t; }
 function statutNorm(s: unknown): string { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim(); }
 function nImmat(s: unknown): string { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
-// Combine date 'YYYY-MM-DD' + heure 'HH:MM' → timestamp (ms). endOfDay=true : heure absente → 23:59 (journée entière).
-function tsDH(date: unknown, heure: unknown, endOfDay: boolean): number | null {
-  const ds = String(date || ""); if (!ds) return null;
-  let h = String(heure || ""); if (!/^\d{1,2}:\d{2}/.test(h)) h = endOfDay ? "23:59" : "00:00";
-  if (h.length === 4) h = "0" + h;
-  const d = new Date(ds + "T" + h); const t = d.getTime();
-  return isNaN(t) ? null : t;
-}
 const HORS = ["vendu", "vendue", "cede", "cédé", "cedee", "cédée", "hors service", "hors-service", "hs", "archive", "archivé", "archivée", "restitue", "restitué", "restituee", "restituée"];
 
 // --- Photos véhicule pour le PORTAIL PUBLIC : URLs SIGNÉES côté serveur (bucket privé « scans »),
@@ -132,7 +125,7 @@ function vehiculeLibre(v: Record<string, unknown>, data: Record<string, unknown>
     const internal = Array.isArray(data.reservations) ? data.reservations as Array<Record<string, unknown>> : [];
     for (const r of internal) {
       if (!ni || nImmat(r.vehicule) !== ni) continue;
-      const rd = tsDH(r.debut, r.heureDebut, false), rf = tsDH(r.fin || r.debut, r.heureFin, true);
+      const rd = instantParis(r.debut, r.heureDebut, false), rf = instantParis(r.fin || r.debut, r.heureFin, true);
       if (rd == null || rf == null) continue;
       if (d0 < rf && f0 > rd) return false;
     }
@@ -352,7 +345,7 @@ Deno.serve(async (req) => {
       if (ins.error) return json({ error: errMsg("echecEnreg", reqLang) }, 500);
 
       const vehLbl = [veh.marque, veh.modele].filter(Boolean).join(" ") || String(veh.immat || "le véhicule");
-      const per = new Date(d0).toLocaleString("fr-FR") + " → " + new Date(f0).toLocaleString("fr-FR");
+      const per = quandParis(d0) + " → " + quandParis(f0);
       // Notifie le(s) gestionnaire(s)
       await sendPush(db, ctx.societe, { title: "🚗 Nouvelle demande de réservation", body: nom + " — " + vehLbl + " (" + per + ")", url: "./pages/emprunts.html", tag: "resa-" + rec.id });
       const key = Deno.env.get("RESEND_API_KEY") || "";
@@ -367,7 +360,7 @@ Deno.serve(async (req) => {
       // Confirme la réception au demandeur — UNIQUEMENT s'il a laissé un e-mail (désormais facultatif).
       // Dans la LANGUE qu'il a choisie sur la page publique (FR/EN) : corps, objet, titre, texte et date localisés.
       if (key && email) {
-        const perReq = new Date(d0).toLocaleString(lang === "en" ? "en-GB" : "fr-FR") + " → " + new Date(f0).toLocaleString(lang === "en" ? "en-GB" : "fr-FR");
+        const perReq = quandParis(d0, lang) + " → " + quandParis(f0, lang);
         const prenom = esc(nom.split(" ")[0] || "");
         const corpsD = lang === "en"
           ? '<p style="margin:0 0 12px;line-height:1.55">Hi ' + prenom + ',</p>'

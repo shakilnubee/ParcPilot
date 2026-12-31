@@ -849,7 +849,7 @@
     const inconnu = e.dateRetour === RETOUR_INCONNU;
     $('ret-inconnu').checked = inconnu;
     // Si déjà rendu (avec date), on pré-remplit pour corriger ; sinon aujourd'hui
-    $('ret-date').value = (e.dateRetour && !inconnu) ? e.dateRetour : new Date().toISOString().slice(0, 10);
+    $('ret-date').value = (e.dateRetour && !inconnu) ? e.dateRetour : jourIso(new Date());
     $('ret-heure').value = e.heureRetour || new Date().toTimeString().slice(0, 5);
     const parInconnu = e.renduPar === 'Inconnu';
     $('ret-par-inconnu').checked = parInconnu;
@@ -890,7 +890,7 @@
   // ============================================================
   function getResas() { try { const r = FP.settings.get().reservations; return Array.isArray(r) ? r : []; } catch { return []; } }
   function saveResas(arr) { const s = FP.settings.get(); s.reservations = arr; FP.settings.save(s); }
-  const todayIso = () => new Date().toISOString().slice(0, 10);
+  const todayIso = () => jourIso(new Date());
   function resaStatut(r) {
     const t = todayIso();
     if (r.fin && r.fin < t) return { label: 'Terminée', cls: 'fp-ech ok' };
@@ -944,7 +944,7 @@
     $('form-resa').reset();
     $('resa-conflit').classList.add('hidden');
     fillVehSelect();
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const dm = new Date(); dm.setDate(dm.getDate() + 1); const tomorrow = jourIso(dm);
     $('r-debut').value = tomorrow; $('r-fin').value = tomorrow;
     $('modal-resa').classList.add('open');
   }
