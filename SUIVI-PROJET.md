@@ -54,7 +54,13 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 28/12/2026 — Audit à quatre profils : 18 points 🟡 (PR ouverte, à essayer avant la mise en ligne)
+### 31/12/2026 — Dates de restitution, heures et simultanéité des réservations 🟡 (PR ouverte, migration PAS appliquée en production)
+- **Restitution avant le départ** : une règle unique (`FP.affectations.finAvantDepart`) refuse la date partout où elle se saisit (Clôturer, Changer de conducteur, Corriger, checklists, emprunts, import). Même jour permis, départ inconnu non bloquant. Fermeture automatique : au plus tôt le jour du départ, avec un message.
+- **Heures de Paris** : la fonction publique `reservation` tourne en UTC et décalait d'une à deux heures (`_shared/heure-paris.mjs`) ; dates proposées juste après minuit corrigées.
+- **Deux réservations au même instant** : le guichet `fp_reserver` (`20261231120000_reservation_guichet.sql`) vérifie et enregistre d'un seul coup, un à la fois par société (demandes en attente, blocages et réservations confirmées). Sans la migration, le site garde l'ancien chemin. Base muette : on ne réserve pas. Les chevauchements existants sont signalés, jamais modifiés.
+- **Reste possible** : une page ouverte avant la mise à jour n'utilise pas le guichet ; un emprunt démarré au même instant n'est vérifié que par la page.
+
+### 28/12/2026 — Audit à quatre profils : 18 points 🟢 (en ligne le 31/12, accord de Shakil, PR #1839)
 - **Argent** : sinistre remboursé en partie (l'état se déduit des montants, source unique `FP.sinistreFin`), coût estimé séparé du coût facturé, écart du budget identique partout, notes de frais carburant et péage dans le bon poste.
 - **Données et blocages** : version du dossier d'achat enregistrée (colonnes par table), date et km de départ demandés au premier conducteur, fenêtres et Échap dans l'ordre d'ouverture, factures sans PDF ouvrables, réservation refusée si le véhicule est pris, invitation qui survit à un antivirus et à un mot de passe refusé.
 - **Séparation des sociétés** : une fuite trouvée et corrigée. Au changement de compte sur le même navigateur, l'effacement de la copie locale sautait des éléments (Chrome réordonne la liste pendant l'effacement). Contenu réel des exports et droits en base ajoutés aux tests.

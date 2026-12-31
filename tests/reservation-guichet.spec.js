@@ -4,7 +4,8 @@ import { test, expect } from '@playwright/test';
 import { installerFausseBase, compte, CEO } from './fixtures/fausse-base';
 import { demarrerReservation, arreterReservation } from './fixtures/reservation-serveur';
 
-const S = 'SOC-G'; test.use({ timezoneId: 'Europe/Paris' });
+const S = 'SOC-G', LENT = { emprunts: 700, '*': 15 };   // LENT : les deux postes finissent de vérifier avant que l'un d'eux n'enregistre
+test.use({ timezoneId: 'Europe/Paris' });
 const R = (o) => ({ id: 'R1', vehicule: 'ZZ-901-ZZ', personne: 'Alpha TEST', debut: '2027-03-05', heureDebut: '09:00', fin: '2027-03-05', heureFin: '12:00', note: '', ...o });
 const D = (id, o) => ({ id, societe: S, vehicule_id: 'V-1', immat: 'ZZ-901-ZZ', demandeur_nom: 'Delta TEST', demandeur_email: '', demandeur_tel: '0600000000', motif: 'visite', debut: '2027-03-05T09:00:00Z', fin: '2027-03-05T10:00:00Z', statut: 'en_attente', source: 'public', deleted_at: null, ...o });
 const installer = (context, { resas = [], lignes = [] } = {}, o = {}) => installerFausseBase(context, { profil: compte(S, 'gestionnaire'), active: S, tables: { app_settings: [{ id: S, data: { societe: { nom: S }, reservations: resas } }], vehicules: [{ id: 'V-1', immat: 'ZZ-901-ZZ', marque: 'Exemple', modele: 'Un', statut: 'actif', societe: S }], emprunts: [], reservations: lignes }, ...o });
@@ -13,13 +14,13 @@ const remplir = async (page, o) => { for (const [k, v] of Object.entries(o)) awa
 const preparer = async (page, o) => { await page.click('#btn-reserve2'); await remplir(page, { vehicule: 'zz901zz', debut: '2027-03-05', 'heure-debut': '10:00', fin: '2027-03-05', 'heure-fin': '11:00', ...o }); };
 const envoyer = (page) => page.click('#form-resa [type="submit"]'), conflit = (page) => page.locator('#resa-conflit'), fenetre = (page) => page.locator('#modal-resa');
 const resas = (base) => (base.reglages(S).reservations || []).map((r) => r.personne);
-const accepter = async (page, id) => { await page.locator('[data-demande-ok="' + id + '"]').evaluate((b) => b.scrollIntoView({ block: 'center' })); await page.click('[data-demande-ok="' + id + '"]'); await page.locator('.fp-dlg-backdrop').last().getByRole('button', { name: /^(OK|Confirmer|Oui|Valider|Accepter)$/ }).click(); };
+const accepter = async (page, id) => { await page.locator('[data-demande-ok="' + id + '"]').dispatchEvent('click'); await page.locator('.fp-dlg-backdrop').last().getByRole('button', { name: /^(OK|Confirmer|Oui|Valider|Accepter)$/ }).click(); };
 // Un autre a enregistré juste APRÈS la vérification de cette page, juste AVANT son enregistrement : le cas que la vérification ne peut pas voir.
 const doubler = (base, faire) => { const f = base.fonction.bind(base); base.fonction = (uid, page, nom, a) => { if (nom === 'fp_reserver' && faire) { const x = faire; faire = null; x(); } return f(uid, page, nom, a); }; };
 
 for (const [nom, profil] of [['CEO', CEO], ['admin', compte(S, 'admin')], ['gestionnaire', compte(S, 'gestionnaire')]]) {
   test('deux postes réservent en même temps : un seul passe, l\'autre voit qui et quand (' + nom + ')', async ({ page, context, browser }) => {
-    const base = await installer(context), c2 = await browser.newContext({ timezoneId: 'Europe/Paris' }); await installerFausseBase(c2, { base, utilisateur: { id: 'uid-2', email: 'deux@exemple.test' }, profil, active: S }); const p2 = await c2.newPage();
+    const base = await installer(context, {}, { delai: LENT }), c2 = await browser.newContext({ timezoneId: 'Europe/Paris' }); await installerFausseBase(c2, { base, delai: LENT, utilisateur: { id: 'uid-2', email: 'deux@exemple.test' }, profil, active: S }); const p2 = await c2.newPage();
     await Promise.all([ouvrir(page), ouvrir(p2)]); await preparer(page, { personne: 'Gamma TEST' }); await preparer(p2, { personne: 'Kappa TEST' });
     await Promise.all([envoyer(page), envoyer(p2)]);
     await expect.poll(async () => (await fenetre(page).evaluate((m) => m.classList.contains('open'))) + (await fenetre(p2).evaluate((m) => m.classList.contains('open')))).toBe(1);
@@ -45,7 +46,7 @@ test('accepter une demande : revérifiée et confirmée d\'un seul coup ; prise 
   await expect(page.locator('#tbody-resa')).toContainText('Delta TEST');
 });
 test('la même demande acceptée sur deux postes : une seule réservation', async ({ page, context, browser }) => {
-  const base = await installer(context, { lignes: [D('RES-1')] }), c2 = await browser.newContext({ timezoneId: 'Europe/Paris' }); await installerFausseBase(c2, { base, utilisateur: { id: 'uid-2', email: 'deux@exemple.test' }, profil: compte(S, 'admin'), active: S }); const p2 = await c2.newPage();
+  const base = await installer(context, { lignes: [D('RES-1')] }, { delai: LENT }), c2 = await browser.newContext({ timezoneId: 'Europe/Paris' }); await installerFausseBase(c2, { base, delai: LENT, utilisateur: { id: 'uid-2', email: 'deux@exemple.test' }, profil: compte(S, 'admin'), active: S }); const p2 = await c2.newPage();
   await Promise.all([ouvrir(page), ouvrir(p2)]); await Promise.all([accepter(page, 'RES-1'), accepter(p2, 'RES-1')]); await expect.poll(() => resas(base)).toEqual(['Delta TEST']); await page.waitForTimeout(500); expect(resas(base)).toEqual(['Delta TEST']); await c2.close();
 });
 test('réponse perdue après l\'enregistrement : rien de confirmé à l\'écran, et réessayer ne crée pas de double', async ({ page, context }) => {
