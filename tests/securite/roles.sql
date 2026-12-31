@@ -44,7 +44,7 @@ begin
     perform pg_temp.attendu(q, 'se nomme CEO', 'update public.profiles set is_admin = true', '0');
   end loop;
   perform pg_temp.attendu('ceo', 'lit les véhicules', 'select 1 from public.vehicules where id like ''ROLE-V-%''', '2');
-  perform pg_temp.attendu('sans', 'lit les véhicules', 'select 1 from public.vehicules', '0'); perform pg_temp.attendu('anonyme', 'lit les véhicules', 'select 1 from public.vehicules', '0');
+  perform pg_temp.attendu('sans', 'lit les véhicules', 'select 1 from public.vehicules', '0'); perform pg_temp.attendu('anonyme', 'lit les véhicules', 'select 1 from public.vehicules', 'refus');
 
   -- 2) configuration : refusée au gestionnaire et au rôle inconnu, permise à l'admin
   foreach k in array array['societe', 'groupes', 'notif', 'customFields', 'docRequis', 'automations', 'portail', 'loueurs', 'tfSeuils', 'aen', 'proprietaires', 'prestatairesPerso', 'iaPlafondMensuel', 'reservationToken', 'reservablesCfg'] loop
@@ -107,13 +107,35 @@ begin
       perform pg_temp.attendu(q, k || ' : crée chez B', format(case k when 'vehicules' then 'insert into public.%I(id, immat, societe) values (''ROLE-X'', ''ZZ-909-ZZ'', ''ROLE-B'')' when 'conducteurs' then 'insert into public.%I(id, key, name, societe) values (gen_random_uuid(), ''role-x'', ''Xray OUEST'', ''ROLE-B'')' else 'insert into public.%I(id, societe) values (''ROLE-X'', ''ROLE-B'')' end, k), 'refus');
     end loop;
     perform pg_temp.attendu('ceo', k || ' : lit A et B', format('select 1 from public.%I where societe in (''ROLE-A'', ''ROLE-B'')', k), '2');
-    perform pg_temp.attendu('anonyme', k || ' : lit', format('select 1 from public.%I', k), '0');
+    perform pg_temp.attendu('anonyme', k || ' : lit', format('select 1 from public.%I', k), 'refus');
   end loop;
   foreach q in array array['adminA', 'gestA', 'sans'] loop
     perform pg_temp.attendu(q, 'réglages : lit chez les autres', format('select 1 from public.app_settings where id <> %L', case q when 'sans' then 'ROLE-VIDE' else 'ROLE-A' end), '0'); perform pg_temp.attendu(q, 'réglages : modifie B', 'update public.app_settings set data = data where id = ''ROLE-B''', '0');
     if q <> 'sans' then perform pg_temp.attendu(q, 'réglages : supprime les siens', 'delete from public.app_settings where id = ''ROLE-A''', '0'); end if;   -- réservé au CEO : la base ne garde pas de copie d'une ligne supprimée
     perform pg_temp.attendu(q, 'réglages : supprime B', 'delete from public.app_settings where id = ''ROLE-B''', '0'); perform pg_temp.attendu(q, 'réglages : crée pour une autre société', 'insert into public.app_settings(id, data) values (''ROLE-Z'', ''{}'')', 'refus');
   end loop;
+
+  -- 9) sans compte : une seule fonction (la fiche publique du QR), un seul droit sur une table (envoyer le formulaire de contact), aucune règle ouverte à tous
+  select string_agg(p.proname, ', ') into q from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname <> 'vehicule_public_par_plaque'
+    and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') and has_function_privilege('anon', p.oid, 'execute');
+  if q is not null then raise exception 'ECHEC — fonctions ouvertes sans compte : %', q; end if;
+  select string_agg(p.proname, ', ') into q from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prorettype = 'trigger'::regtype and has_function_privilege('authenticated', p.oid, 'execute');
+  if q is not null then raise exception 'ECHEC — déclencheurs appelables par un compte : %', q; end if;
+  select string_agg(p.proname, ', ') into q from pg_proc p where p.pronamespace = 'public'::regnamespace and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') and not coalesce(array_to_string(p.proconfig, ',') like '%search_path=%', false);
+  if q is not null then raise exception 'ECHEC — fonctions sans chemin de recherche fixé : %', q; end if;
+  select string_agg(distinct c.relname || ' ' || d, ', ') into q from pg_class c, unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) d
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p') and has_table_privilege('anon', c.oid, d) and not (c.relname = 'prospects' and d = 'insert');
+  if q is not null then raise exception 'ECHEC — tables ouvertes sans compte : %', q; end if;
+  select string_agg(c.relname, ', ') into q from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'truncate');
+  if q is not null then raise exception 'ECHEC — tables qu''un compte peut vider d''un coup : %', q; end if;
+  select string_agg(c.relname, ', ') into q from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and (not c.relrowsecurity or not exists (select 1 from pg_policy p where p.polrelid = c.oid));
+  if q is not null then raise exception 'ECHEC — tables sans protection ou sans règle : %', q; end if;
+  select string_agg(tablename || '.' || policyname, ', ') into q from pg_policies where schemaname = 'public' and 'public' = any(roles::text[]);
+  if q is not null then raise exception 'ECHEC — règles ouvertes à tous : %', q; end if;
+  -- … et ce qui doit marcher marche : formulaire de contact, support « vu », bascule de société (point 5), doublon de nom refusé (point 6)
+  perform pg_temp.attendu('anonyme', 'formulaire de contact', $q$insert into public.prospects(nom, email, message) values ('Essai', 'essai@exemple.test', 'role-essai')$q$, '1');
+  perform pg_temp.attendu('anonyme', 'relit les contacts', 'select 1 from public.prospects', 'refus');
+  perform pg_temp.attendu('gestA', 'marque l''aide comme vue', 'select public.fp_support_vu(gen_random_uuid())', '1'); perform pg_temp.attendu('anonyme', 'marque l''aide comme vue', 'select public.fp_support_vu(gen_random_uuid())', 'refus');
   raise notice 'DROITS PAR RÔLE : tout est conforme.';
 end $t$;
 rollback;

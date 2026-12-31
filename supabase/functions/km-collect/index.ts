@@ -268,8 +268,9 @@ async function amendesPodium(db: ReturnType<typeof createClient>, societe: strin
 // settings.affectations[vehId] = [{conducteur, debut, fin}] pour ne pas régresser) — sinon un
 // véhicule affecté via l'historique mais sans champ chauffeur n'affichait pas de nom sur le portail.
 function _pickAffectation(rows: Record<string, unknown>[]): string {
-  const { pick } = trierAffectations(rows);
-  return pick ? String(pick.conducteur || "").trim() : "";
+  const { pick } = trierAffectations(rows), jour = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
+  // Véhicule rendu (période finie) = personne : l'ancien conducteur n'est plus « le conducteur ». Une fin à venir compte encore.
+  return pick && (!pick.fin || String(pick.fin).slice(0, 10) > jour) ? String(pick.conducteur || "").trim() : "";
 }
 async function chauffeurActuel(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string, vehChauffeur: string) {
   const direct = String(vehChauffeur || "").trim();
@@ -843,7 +844,9 @@ Deno.serve(async (req) => {
           // Nom du conducteur : champ `chauffeur` du véhicule, sinon l'affectation en cours (historique).
           const chauffeurNom = await chauffeurActuel(db, qr.vehicule_id, qr.societe, veh ? String(veh.chauffeur || "") : "");
           // Affectation EN COURS (pour n'afficher QUE les EDL de ce conducteur — isolation).
-          const affEnCours = await currentAffectation(db, qr.vehicule_id, qr.societe);
+          // ⚠️ VÉHICULE SANS CONDUCTEUR : ce lien est public → aucune information sur une personne (nom, amendes, classement) ni aucun ancien état des lieux.
+          const sansConducteur = !chauffeurNom;
+          const affEnCours = sansConducteur ? null : await currentAffectation(db, qr.vehicule_id, qr.societe);
           const [docs0, edl0, portal, conducteur] = await Promise.all([
             vehDocs(db, qr.vehicule_id, veh, qr.societe),
             vehEdl(db, qr.vehicule_id, affEnCours, qr.societe),
@@ -921,7 +924,7 @@ Deno.serve(async (req) => {
           // Amendes du conducteur (montant + n° d'avis) pour l'onglet « Mes amendes » du portail (sans PDF).
           const amendes = await vehAmendes(db, qr.societe, conducteur as Record<string, unknown> | null);
           // Podium des amendes (prénom + rang seulement) — classement de la flotte, affiché en tête de l'onglet.
-          const podium = await amendesPodium(db, qr.societe);
+          const podium = sansConducteur ? [] : await amendesPodium(db, qr.societe);
           // ⚠️ La page v.html lit `portail` (français) → on émet cette clé (pas `portal`).
           return json({ ...base, veh: info, docs, edl, portail: portal, conducteur: conducteur2, amendes, podium, langue });
         }
