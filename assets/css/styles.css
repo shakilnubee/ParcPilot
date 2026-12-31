@@ -2152,6 +2152,8 @@ a.st-glass { display:block; color:inherit; }
    → inoffensifs là où un élément n'existe pas.
    ================================================================ */
 #drawer.drawer { transition: transform .44s cubic-bezier(.22,.61,.36,1); }
+/* Une fiche en train de glisser hors de l’écran ne répond plus : un clic tomberait sur l’élément précédent. */
+.drawer:not(.open) { pointer-events: none; }
 .drawer-backdrop { transition: opacity .35s ease; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 
 /* En-tête cockpit : halo orange + filet d'accent lumineux en bas.
