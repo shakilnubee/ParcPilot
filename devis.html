@@ -77,7 +77,8 @@
     .noprint{display:none!important}
     .doc{border:none;box-shadow:none;border-radius:0;padding:0}
   }
-  @media(max-width:900px){.wrap{grid-template-columns:1fr}}
+  @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+  @media screen and (max-width:600px){.wrap{padding:16px}.doc{padding:22px 16px;overflow-x:auto}.doc .parties,.doc .sign{grid-template-columns:1fr}.doc .meta{text-align:right}}
 </style>
 </head>
 <body>
@@ -490,7 +491,7 @@ $('btn-dl').addEventListener('click', function(){
     return html2pdf().set({
       margin: [10,10,12,10], filename: name,
       image: { type:'jpeg', quality:0.98 },
-      html2canvas: { scale:2, useCORS:true, backgroundColor:'#ffffff' },
+      html2canvas: { scale:2, useCORS:true, backgroundColor:'#ffffff', windowWidth:820 },
       jsPDF: { unit:'mm', format:'a4', orientation:'portrait' },
       pagebreak: { mode:['css','legacy'] }
     }).from(document.getElementById('doc')).save();

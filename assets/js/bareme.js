@@ -88,8 +88,18 @@
     }, function () { poser('erreur'); return null; });
   }
   // Montants manquants : dit à l'écran (jamais un devis ou un contrat à 0 € sans explication). Ne s'imprime pas.
+  // Devis et contrat : tant qu'un montant manque, le document est masqué et rien ne peut sortir (un prix absent s'y lirait « 0 € » ou « offerte »).
+  function bloquer(manque) {
+    var doc = document.getElementById('doc'), m = document.getElementById('pp-doc-attente'); if (!doc) return;
+    doc.style.display = manque ? 'none' : '';
+    ['#btn-dl', '.btn-print', '#btn-contrat', '#btn-mail'].forEach(function (q) { var x = document.querySelector(q); if (x) { x.disabled = manque; x.style.opacity = manque ? '.45' : ''; x.style.cursor = manque ? 'not-allowed' : ''; } });
+    if (!manque) { if (m) m.remove(); return; }
+    if (!m) { m = document.createElement('div'); m.id = 'pp-doc-attente'; m.style.cssText = 'background:#fff;border:1px dashed #CBD5E1;border-radius:14px;padding:2.5rem 1.25rem;text-align:center;color:#475569;font-size:.95rem;line-height:1.6'; doc.parentNode.insertBefore(m, doc); }
+    m.innerHTML = etat === 'chargement' ? 'Chargement de tes tarifs…' : '<b style="color:#0F172A">Document indisponible : des tarifs manquent.</b><br>' + (etat === 'absent' || etat === 'ok' ? 'Complète et enregistre <a href="bareme.html" style="color:#C2410C;font-weight:700;text-decoration:underline">Mon barème</a>, puis reviens ici.' : 'Recharge la page.');
+  }
   function alerte() {
-    var b = get(), manque = etat !== 'chargement' && PRIVES.some(function (k) { return b[k] == null; }), d = document.getElementById('pp-bareme-alerte');
+    var b = get(), vide = PRIVES.some(function (k) { return b[k] == null; }), manque = etat !== 'chargement' && vide, d = document.getElementById('pp-bareme-alerte');
+    bloquer(vide);
     if (!manque) { if (d) d.remove(); return; }
     if (!d) {
       d = document.createElement('div'); d.id = 'pp-bareme-alerte'; d.setAttribute('role', 'alert');
@@ -97,7 +107,7 @@
       var st = document.createElement('style'); st.textContent = '@media print{#pp-bareme-alerte{display:none!important}}'; document.head.appendChild(st);
       document.body.insertBefore(d, document.body.firstChild);
     }
-    d.textContent = etat === 'absent' ? 'Certains tarifs ne sont pas encore enregistrés : complète « Mon barème », puis enregistre.' : 'Ton barème n\'a pas pu être chargé : des montants manquent. Recharge la page avant d\'envoyer un document.';
+    d.textContent = (etat === 'absent' || etat === 'ok') ? 'Certains tarifs ne sont pas encore enregistrés : complète « Mon barème », puis enregistre.' : 'Ton barème n\'a pas pu être chargé : des montants manquent. Recharge la page avant d\'envoyer un document.';
   }
   // À partir de quel nombre de véhicules on passe « sur devis » (analyse de la flotte).
   function surDevis(nb, b) { b = b || get(); return Math.max(1, nb || 1) >= (b.surDevisMin || 80); }
@@ -140,5 +150,6 @@
     tarifVeh: tarifVeh, tarifMensuel: tarifMensuel, surDevis: surDevis, uniteLabel: uniteLabel, pull: pull,
     tarifAppVeh: tarifAppVeh, tarifAppMensuel: tarifAppMensuel, etat: function () { return etat; }
   };
+  alerte();
   try { pull(); } catch (e) {}
 })();

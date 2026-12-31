@@ -41,7 +41,11 @@ test('jamais enregistré : signalé, et la saisie crée le barème', async ({ pa
 for (const [nom, url, mes] of [['devis', '/devis.html', '#f-mes-montant'], ['contrat', '/contrat.html', '#f-mes']]) test(`${nom} : formule « logiciel seul » avec les montants de la base ; sans eux, un avertissement`, async ({ page, context }) => {
   await ouvrir(page, context, url); const formule = () => page.evaluate(() => { const b = [...document.querySelectorAll('button[data-v], button[data-formule], button')].find((x) => /logiciel seul/i.test(x.textContent)); b.click(); });
   await expect(page.locator(mes)).toHaveValue('111'); await formule(); await expect(page.locator(mes)).toHaveValue('777'); expect(await page.evaluate(() => [PP_BAREME.tarifAppMensuel(10), PP_BAREME.tarifAppMensuel(30)])).toEqual([333, 420]); await expect(page.locator('body')).toContainText('333');
-  const c = await context.browser().newContext({ baseURL: test.info().project.use.baseURL }), p = await c.newPage(); await ouvrir(p, c, url, []); await expect(p.locator('#pp-bareme-alerte')).toBeVisible(); await c.close();
+  const c = await context.browser().newContext({ baseURL: test.info().project.use.baseURL }), p = await c.newPage(); await ouvrir(p, c, url, []); await expect(p.locator('#pp-bareme-alerte')).toBeVisible();
+  // Sans tarif, le document ne doit pas exister : il afficherait « 0 € » ou « mise en service offerte ».
+  await expect(p.locator('#doc')).toBeHidden(); await expect(p.locator('#pp-doc-attente')).toContainText('tarifs manquent'); for (const q of ['#btn-dl', '.btn-print', '#btn-mail']) await expect(p.locator(q), q).toBeDisabled(); await c.close();
+  await expect(page.locator('#doc')).toBeVisible(); await expect(page.locator('#btn-dl')).toBeEnabled(); await expect(page.locator('#doc')).toContainText('777');
+  await page.setViewportSize({ width: 390, height: 844 }); expect(await page.evaluate(() => document.documentElement.scrollWidth), 'largeur sur téléphone').toBeLessThanOrEqual(390);
 });
 
 test('E-mails commerciaux : le modèle s\'ouvre rempli, avec des champs à compléter', async ({ page, context }) => {

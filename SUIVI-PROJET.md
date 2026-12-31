@@ -55,7 +55,7 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 ## 5. Journal des réalisations
 
 ### 28/12/2026 — Tarifs non affichés et noms de clients retirés des fichiers publics 🟡 (prêt, pas en ligne)
-- Le prix « logiciel seul », la mise en service, le taux horaire et les suppléments ne sont plus écrits dans le code : ils ne vivent que dans la base (réglage `bareme`). Tant que la base n'a pas répondu, devis, contrat et « Mon barème » l'annoncent au lieu d'afficher 0 €.
+- Le prix « logiciel seul », la mise en service, le taux horaire et les suppléments ne sont plus écrits dans le code : ils ne vivent que dans la base (réglage `bareme`). Tant que la base n'a pas répondu, devis, contrat et « Mon barème » l'annoncent au lieu d'afficher 0 €. Le devis et le contrat sont masqués et leurs boutons (PDF, impression, e-mail) désactivés s'il manque un tarif (sinon : total à 0 €, ou mise en service écrite « offerte »). Les deux pages ne dépassent plus de l'écran d'un téléphone.
 - Le modèle d'e-mail commercial est à compléter, sans montant. Les noms de clients et de salariés sont remplacés dans la documentation, les commentaires et les tests.
 - **Avant la mise en ligne** : enregistrer les montants actuels dans la base (accord nécessaire), sinon devis et contrat « logiciel seul » demanderont de les ressaisir.
 - **Reste** : l'ancien contenu demeure dans l'historique public du dépôt.
