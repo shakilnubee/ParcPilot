@@ -8,7 +8,7 @@ const V = (o) => ({ id: 'V-1', immat: 'ZZ-905-ZZ', marque: 'Exemple', modele: 'U
 const C = (prenom, nom) => ({ key: (prenom + '-' + nom).toLowerCase(), name: prenom + ' ' + nom, prenom, nom, tel: '', email: prenom.toLowerCase() + '@exemple.test', societe: S });
 const A = (o = {}, extra = {}) => ({ id: 1, societe: S, veh_id: 'V-1', ordre: 1, conducteur: M, debut: jour(-10), fin: null, km_debut: 10, debut_manuel: true, extra, deleted_at: null, ...o });
 const E = (o) => ({ id: 'E1', societe: S, vehicule: 'ZZ-905-ZZ', emprunteur: M, dateEmprunt: jour(-10), heureEmprunt: '18:00', dateRetour: null, heureRetour: '', renduPar: '', ...o });
-const installer = (context, { veh = {}, periodes = [A()], emprunts = [], profil = compte(S, 'gestionnaire') } = {}) => installerFausseBase(context, { profil, active: S, tables: { app_settings: [{ id: S, data: { societe: { nom: S } } }], conducteurs: [C('Melchior', 'TEST'), C('Isabeau', 'ESSAI')], vehicules: [V(veh)], vehicle_assignments: periodes, emprunts, reservations: [] } });
+const installer = (context, { veh = {}, periodes = [A()], emprunts = [], contratsLLD = [], profil = compte(S, 'gestionnaire') } = {}) => installerFausseBase(context, { profil, active: S, tables: { lease_contracts: contratsLLD, app_settings: [{ id: S, data: { societe: { nom: S } } }], conducteurs: [C('Melchior', 'TEST'), C('Isabeau', 'ESSAI')], vehicules: [V(veh)], vehicle_assignments: periodes, emprunts, reservations: [] } });
 const ouvrir = async (page, chemin = '/pages/vehicules.html?veh=V-1') => { await page.goto(chemin); await page.waitForFunction(() => window.FP && FP.depart && !window.__fpChargement && FP.baseLue(), null, { timeout: 20000 }); await page.waitForTimeout(300); };
 let erreurs; test.beforeEach(({ page }) => { erreurs = []; page.on('pageerror', (e) => erreurs.push(e.message)); }); test.afterEach(() => { expect(erreurs, 'erreurs JavaScript').toEqual([]); });
 const periodes = (base) => base.table('vehicle_assignments').filter((p) => !p.deleted_at).sort((a, b) => a.ordre - b.ordre).map((p) => [p.conducteur, p.debut ?? null, p.fin ?? null]);
@@ -74,6 +74,11 @@ test('départ d\'un salarié : véhicule libéré, période jamais à l\'envers'
   const base = await installer(context, { periodes: [A({ debut: jour(10) })] }); await ouvrir(page); await ouvrir(page, '/pages/conducteurs.html?cond=melchior-test'); await clic(page, '#drawer-sortie'); await page.locator('#sortie-confirm').click();
   await expect.poll(() => vehicule(base)[0]).toBe(''); await expect.poll(() => periodes(base)).toEqual([[M, jour(10), jour(10)]]);
 });
+test('départ d\'un salarié à une date saisie : sa période s\'arrête ce jour-là ; avant la remise du véhicule, refusé et rien n\'est effacé', async ({ page, context }) => {
+  const base = await installer(context); await ouvrir(page); await ouvrir(page, '/pages/conducteurs.html?cond=melchior-test'); await clic(page, '#drawer-sortie'); const mail = () => base.table('conducteurs').find((c) => c.key === 'melchior-test').email;
+  await page.fill('#sortie-date', jour(-20)); await page.locator('#sortie-confirm').click(); await refus(page, 'ZZ-905-ZZ', M, fr(-10)); await intact(page, base); expect(mail()).toBe('melchior@exemple.test');
+  await page.fill('#sortie-date', jour(-3)); await page.locator('#sortie-confirm').click(); await expect.poll(() => periodes(base)).toEqual([[M, jour(-10), jour(-3)]]); await expect.poll(() => vehicule(base)[0]).toBe('');
+});
 test('état des lieux de restitution daté avant le départ : prévenu avant de le faire ; « Corriger la date » garde la saisie, « Continuer » ne touche à aucune date', async ({ page, context }) => {
   const base = await installer(context); await ouvrir(page); await page.evaluate((x) => FP.edl.open(FP.vehById('V-1'), x), { sens: 'restitution', conducteur: M, date: jour(-20) }); await page.fill('#edl-com-ext', 'Rayure à gauche');
   await page.locator('[data-edl-dl]').click(); await expect(page.locator(DLG)).toContainText(fr(-10)); await expect(page.locator(DLG)).toContainText(CORRIGER); await page.locator(DLG).getByRole('button', { name: 'Corriger la date' }).click();
@@ -116,4 +121,16 @@ test.describe('à Paris, juste après minuit', () => {
     await clic(page, '[data-affect-cloturer]'); await expect(page.locator('#clot-date')).toHaveValue('2027-07-06'); await page.keyboard.press('Escape');
     await page.evaluate(() => FP.changeConducteur.open(FP_DATA.vehicules[0], {})); await expect(page.locator('#fp-cc-ov input[type="date"]').first()).toHaveValue('2027-07-06');
   });
+});
+
+// Contrat de location : la fin ne peut pas être avant le début (ajout et modification).
+const K = (o) => ({ id: 1, societe: S, contrat_id: 'k1', ordre: 0, deleted_at: null, contrat: { id: 'k1', immat: 'ZZ-905-ZZ', marque: 'Exemple', modele: 'Un', loueur: 'Loueur Exemple', loyerTTC: 400, dureeMois: 36, debut: '2026-01-01', ...o } });
+const contrats = (base) => base.table('lease_contracts').filter((l) => !l.deleted_at).map((l) => [l.contrat.loyerTTC, l.contrat.debut ?? null, l.contrat.fin ?? null]);
+const avecContrat = async (page, context, o) => { const base = await installer(context, { profil: compte(S, 'admin'), contratsLLD: [K(o)] }); await ouvrir(page, '/pages/contrats.html?tab=leasing'); await page.waitForFunction(() => (FP.settings.get().localeaseContrats || []).length); await page.evaluate(() => document.querySelector('[data-loc-edit]').click()); await expect(page.locator('#locadd-loyer')).toHaveValue(/400/); return base; };
+test('contrat de location : fin avant le début refusée, rien n\'est enregistré, puis la bonne date passe', async ({ page, context }) => {
+  const base = await avecContrat(page, context, {}); await page.fill('#locadd-loyer', '410'); await page.fill('#locadd-fin', '2025-06-01'); await clic(page, '#locadd-save'); await page.waitForTimeout(500); expect(contrats(base)).toEqual([[400, '2026-01-01', null]]); await expect(page.locator('#locadd-save')).toBeVisible();
+  await page.fill('#locadd-fin', '2028-06-01'); await clic(page, '#locadd-save'); await expect.poll(() => contrats(base)).toEqual([[410, '2026-01-01', '2028-06-01']]);
+});
+test('contrat de location déjà à l\'envers : le loyer se corrige sans toucher aux dates', async ({ page, context }) => {
+  const base = await avecContrat(page, context, { fin: '2025-06-01' }); await page.fill('#locadd-loyer', '410'); await clic(page, '#locadd-save'); await expect.poll(() => contrats(base)).toEqual([[410, '2026-01-01', '2025-06-01']]);
 });

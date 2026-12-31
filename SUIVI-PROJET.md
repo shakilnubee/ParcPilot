@@ -54,7 +54,13 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 31/12/2026 — « Administrateur » et « CEO » : une seule règle dans la base 🟡 (prêt, pas appliqué)
+### 31/12/2026 — Trois petits défauts 🟡 (prêt, pas en ligne)
+- **Contrat de location** : une fin avant le début est refusée avec un message (une fiche déjà à l'envers reste corrigeable).
+- **Coût complet du mois** : un sinistre qui n'a qu'un devis est compté dans le mois du devis, comme dans l'année.
+- **Sortie d'un salarié** : sa période sur le véhicule s'arrête au jour saisi (avant : toujours aujourd'hui) ; un jour saisi avant la remise du véhicule est refusé, sans rien effacer.
+- **Tests** : `fin-avant-depart.spec.js`, `unit/audit-28-12-v.mjs` ; ils échouent avant.
+
+### 31/12/2026 — « Administrateur » et « CEO » : une seule règle dans la base 🟢 (appliqué en production le 31/12, accord de Shakil, PR #1843)
 - **Point faible, sans fuite constatée** : les fichiers et la messagerie d'aide s'ouvraient à tout compte marqué « administrateur de la plateforme », même rattaché à une société. Seul le CEO est marqué ainsi aujourd'hui.
 - **Correction** (`20261231160000_admin_egale_ceo.sql`) : une seule fonction, qui exige désormais « aucune société ». Aucune donnée modifiée.
 - **Tests** : `roles.sql` complété (échoue avant, 181 vérifications conformes après) sur une copie locale sans données, puis sur le staging par la PR.
