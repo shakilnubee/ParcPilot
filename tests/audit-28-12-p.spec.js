@@ -99,7 +99,7 @@ for (const [nom, [sel, ouvre]] of Object.entries(FENETRES)) test('Échap sur un 
   await page.keyboard.press('Escape'); await expect(f, 'l\'Échap suivant ferme la fenêtre').toBeHidden();
 });
 test('« Nouveau conducteur » sans nom : Échap ferme le message, la saisie reste', async ({ page, context }) => {
-  await ouvrir(page, context, '/pages/vehicules.html'); await page.evaluate(() => { FP.newConducteurModal(''); }); const o = page.locator('#fp-newcond-ov'); await expect(o).toBeVisible();
+  await ouvrir(page, context, '/pages/vehicules.html'); await page.evaluate(() => { FP.newConducteurModal(''); }); const o = page.locator('#fp-newcond-ov'); await expect(o).toBeVisible(); await expect(page.locator('#fp-nc-prenom')).toBeFocused();   // le curseur arrive 50 ms après l'ouverture : un clic avant se perdait
   const mail = o.locator('input[type="email"]').first(); await mail.fill('essai@exemple.test'); await o.getByRole('button', { name: /créer|enregistrer|ajouter|valider/i }).last().click(); await expect(page.locator('.fp-dlg-backdrop')).toContainText('prénom');
   await page.waitForTimeout(80); await page.keyboard.press('Escape'); await expect(page.locator('.fp-dlg-backdrop')).toHaveCount(0); await page.waitForTimeout(200); await expect(mail).toBeVisible(); await expect(mail).toHaveValue('essai@exemple.test');
 });
