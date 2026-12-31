@@ -13,7 +13,7 @@ const ouvrir = async (page, chemin = '/pages/vehicules.html?veh=V-1') => { await
 let erreurs; test.beforeEach(({ page }) => { erreurs = []; page.on('pageerror', (e) => erreurs.push(e.message)); }); test.afterEach(() => { expect(erreurs, 'erreurs JavaScript').toEqual([]); });
 const periodes = (base) => base.table('vehicle_assignments').filter((p) => !p.deleted_at).sort((a, b) => a.ordre - b.ordre).map((p) => [p.conducteur, p.debut ?? null, p.fin ?? null]);
 const vehicule = (base) => { const v = base.table('vehicules')[0]; return [v.chauffeur || '', v.statut]; };
-const clic = (page, sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+const clic = (page, sel) => page.locator(sel).first().evaluate((b) => b.click());   // attend que le bouton existe (machine lente)
 const DLG = '.fp-dlg-card', ENCOURS = [[M, jour(-10), null]];
 // Le message : la date de départ, et comment la corriger. Puis on le ferme.
 const refus = async (page, ...textes) => { for (const t of textes) await expect(page.locator(DLG)).toContainText(t); await page.locator(DLG + ' .fp-dlg-ok').click(); await expect(page.locator(DLG)).toHaveCount(0); };

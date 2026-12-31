@@ -16,7 +16,7 @@ let erreurs; test.beforeEach(({ page }) => { erreurs = []; page.on('pageerror', 
 const periodes = (base) => base.table('vehicle_assignments').filter((p) => !p.deleted_at).sort((a, b) => a.ordre - b.ordre).map((p) => [p.conducteur, p.debut, p.fin ?? null, p.km_debut ?? null, p.km_fin ?? null]);
 const vehicule = (base) => { const v = base.table('vehicules')[0]; return [v.chauffeur || '', v.km]; };
 const stable = async (page, base, fois = 2) => { const avant = [periodes(base), vehicule(base)]; for (let i = 0; i < fois; i++) { await ouvrir(page); await page.waitForTimeout(200); } expect([periodes(base), vehicule(base)], 'inchangé après rechargements').toEqual(avant); };
-const clic = (page, sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+const clic = (page, sel) => page.locator(sel).first().evaluate((b) => b.click());
 // L'assistant « Changer de conducteur », étape par étape.
 const assistant = async (page, { rendu, renduKm, qui, debut, km }) => {
   await clic(page, '[data-cc-btn]'); const suite = () => page.click('#fp-cc-ov [data-cc-next]');
