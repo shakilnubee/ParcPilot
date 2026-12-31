@@ -28069,7 +28069,7 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
     const columnStyles = { 0: { halign: 'left', textColor: [148, 163, 184], cellWidth: _nc > 13 ? 9 : 12, cellPadding: { top: _pad, right: 1.2, bottom: _pad, left: 1.6 }, overflow: 'visible' } };
     // ⚠️ ADAPTER les largeurs aux colonnes CHOISIES : une colonne COURTE (date, montant, plaque, statut,
     // n°…) prend la largeur de SON CONTENU et n'est JAMAIS tronquée ; une colonne LONGUE (description,
-    // intitulé…) reste flexible et passe à la ligne. Fini les « 1 999,… » / « CAR WORLD… » coupés.
+    // intitulé…) reste flexible et passe à la ligne. Fini les « 1 999,… » / « GARAGE EXEMPLE… » coupés.
     cols.forEach((col, idx) => {
       const st = { halign: col.align === 'right' ? 'right' : 'left', font: col.mono ? 'courier' : 'helvetica' };
       let maxLen = clean(col.label).length;

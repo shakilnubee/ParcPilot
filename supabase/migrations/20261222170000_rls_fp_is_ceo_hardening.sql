@@ -1,6 +1,6 @@
 -- 2026-12-22 — DURCISSEMENT RLS : la branche « voir toutes les sociétés » = CEO UNIQUEMENT.
 -- ============================================================================================
--- CONTEXTE (incident ROASTLAND) : toutes les policies tenant_* ouvrent les données inter-sociétés
+-- CONTEXTE (incident chez une société cliente) : toutes les policies tenant_* ouvrent les données inter-sociétés
 -- via `fp_is_admin()`, qui renvoie `profiles.is_admin`. Or `is_admin=true` doit désigner le SEUL
 -- CEO (super-admin, societe IS NULL), pas un admin CLIENT. Si un admin client était mis par erreur
 -- à `is_admin=true`, il lirait TOUTES les sociétés. Aujourd'hui aucun compte n'est dans ce cas

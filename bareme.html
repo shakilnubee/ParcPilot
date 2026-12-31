@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>Barème tarifaire — JIS</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231c">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231d">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="assets/js/lucide.min.js?v=20261231c"></script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261231c">
+<script defer src="assets/js/lucide.min.js?v=20261231d"></script>
+<link rel="stylesheet" href="assets/css/styles.css?v=20261231d">
 <script>
 // Garde PROPRIÉTAIRE (JIS) — barème interne : seul l'e-mail du propriétaire peut ouvrir, même par URL.
 (function(){
@@ -74,7 +74,7 @@
       <div class="b-field"><label>Tarif <b>25 à 49</b> véhicules</label><span class="flex items-center gap-1"><input id="f-r2" type="number" min="0" step="1"> <span class="u">€ / véhicule / mois</span></span></div>
       <div class="b-field"><label>Tarif <b>50 à 79</b> véhicules</label><span class="flex items-center gap-1"><input id="f-r3" type="number" min="0" step="1"> <span class="u">€ / véhicule / mois</span></span></div>
       <div class="b-field"><label><b>Sur devis</b> à partir de <span class="u">(analyse de la flotte)</span></label><span class="flex items-center gap-1"><input id="f-sd" type="number" min="1" step="1"> <span class="u">véhicules</span></span></div>
-      <div class="b-field"><label><b>Mise en service</b> <span class="u">(audit + reprise + intégration ; indicatif 350–1000)</span></label><span class="flex items-center gap-1"><input id="f-mes" type="number" min="0" step="10"> <span class="u">€</span></span></div>
+      <div class="b-field"><label><b>Mise en service</b> <span class="u">(audit + reprise + intégration)</span></label><span class="flex items-center gap-1"><input id="f-mes" type="number" min="0" step="10"> <span class="u">€</span></span></div>
       <div class="b-field" style="border-bottom:none"><label><b>Taux horaire</b> hors forfait <span class="u">(prestations au temps passé)</span></label><span class="flex items-center gap-1"><input id="f-taux" type="number" min="0" step="1"> <span class="u">€ / heure</span></span></div>
 
       <div class="flex items-center gap-2 mt-4 flex-wrap">
@@ -93,7 +93,7 @@
       <div class="b-field" style="border-bottom:none"><label><b>Mise en place initiale</b> <span class="u">(paramétrage + intégration + QR codes + onboarding)</span></label><span class="flex items-center gap-1"><input id="f-miseplace" type="number" min="0" step="50"> <span class="u">€ (unique)</span></span></div>
 
       <div class="b-sim mt-4" id="b-sim-app"></div>
-      <div class="b-sub mt-3" style="margin-bottom:0">Au-delà de 79 véhicules : tarif <b>sur devis</b> (même seuil que la gestion déléguée). Le forfait de 1 à 25 véh équivaut à <b id="s-appveh">22</b> € / véhicule à 25 véhicules.</div>
+      <div class="b-sub mt-3" style="margin-bottom:0">Au-delà de 79 véhicules : tarif <b>sur devis</b> (même seuil que la gestion déléguée). Le forfait de 1 à 25 véh équivaut à <b id="s-appveh">—</b> € / véhicule à 25 véhicules.</div>
     </div>
 
     <div class="b-card">
@@ -120,8 +120,8 @@
     </div>
   </div>
 
-  <script src="assets/js/vendor/supabase.js?v=20261231c"></script>
-<script src="assets/js/bareme.js?v=20261231c"></script>
+  <script src="assets/js/vendor/supabase.js?v=20261231d"></script>
+<script src="assets/js/bareme.js?v=20261231d"></script>
   <script>
     lucide.createIcons();
     var $ = function (id) { return document.getElementById(id); };
@@ -130,11 +130,12 @@
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
 
     // Valeurs de FORMULAIRE (non sauvegardées) → aperçu en direct.
+    function n(id) { var v = $(id).value; return v === '' ? null : (+v || 0); }   // vide = inconnu, jamais 0
     function formB() {
       return {
         minMensuel:+$('f-min').value||0, r1:+$('f-r1').value||0, r2:+$('f-r2').value||0, r3:+$('f-r3').value||0,
-        surDevisMin:+$('f-sd').value||80, mes:+$('f-mes').value||0, tauxHoraire:+$('f-taux').value||0,
-        appMin:+$('f-appmin').value||0, appVeh:+$('f-appveh').value||0, misePlace:+$('f-miseplace').value||0,
+        surDevisMin:+$('f-sd').value||80, mes:n('f-mes'), tauxHoraire:n('f-taux'),
+        appMin:n('f-appmin'), appVeh:n('f-appveh'), misePlace:n('f-miseplace'),
         supplements: readSupps()
       };
     }
@@ -190,15 +191,15 @@
           return '<div class="cell"><div class="n">'+n+' véhicules</div><div class="v">'+(m==null?'sur devis':euro0(m))+'</div><div class="n">'+(m==null?'':'/ mois')+'</div></div>';
         }).join('');
       }
-      if ($('s-appveh')) $('s-appveh').textContent = (b.appMin && b.appMin>0) ? Math.round(b.appMin/25) : b.appVeh;
+      if ($('s-appveh')) $('s-appveh').textContent = b.appMin ? Math.round(b.appMin/25) : '—';
     }
     var _touched = false; function touched(){ _touched = true; $('b-status').textContent=''; }
     fill(PP_BAREME.get()); draw();
     window.addEventListener('pp:bareme-ready', function () { if (!_touched) { fill(PP_BAREME.get()); draw(); } });
     ['f-min','f-r1','f-r2','f-r3','f-sd','f-mes','f-taux','f-appmin','f-appveh','f-miseplace'].forEach(function (id) { $(id).addEventListener('input', function () { touched(); draw(); }); });
     $('sup-add').addEventListener('click', function(){ $('sup-list').appendChild(supRow()); touched(); draw(); if(window.lucide)lucide.createIcons(); });
-    $('b-save').addEventListener('click', function () { PP_BAREME.save(formB()); _touched = false; $('b-status').textContent = '✓ Enregistré — synchronisé sur tous tes appareils.'; });
-    $('b-reset').addEventListener('click', function () { fill(PP_BAREME.reset()); _touched=false; draw(); $('b-status').textContent = 'Valeurs par défaut restaurées (enregistre pour appliquer).'; if(window.lucide)lucide.createIcons(); });
+    $('b-save').addEventListener('click', function () { $('b-status').style.color = '#64748b'; $('b-status').textContent = 'Enregistrement…'; PP_BAREME.save(formB(), function (err) { if (!err) _touched = false; $('b-status').style.color = err ? '#dc2626' : '#059669'; $('b-status').textContent = err || '✓ Enregistré — synchronisé sur tous tes appareils.'; }); });
+    $('b-reset').addEventListener('click', function () { fill(PP_BAREME.reset()); _touched=true; draw(); $('b-status').textContent = 'Grille de gestion déléguée d\'origine (enregistre pour appliquer).'; if(window.lucide)lucide.createIcons(); });
     if(window.lucide)lucide.createIcons();
   </script>
 </body>

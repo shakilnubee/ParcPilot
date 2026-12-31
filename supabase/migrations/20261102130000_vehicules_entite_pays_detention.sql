@@ -2,8 +2,8 @@
 --  vehicules — 3 colonnes METIER pour la gestion multi-entités (flotte internationale)
 --
 --  Contexte : un véhicule peut avoir un PROPRIÉTAIRE JURIDIQUE (ex. TEMSYS, BPCE) DIFFÉRENT de
---  son ENTITÉ DE RATTACHEMENT de gestion (TJMAX, PXPR FR/GE/IT/NL). Aujourd'hui une seule colonne
---  `proprietaire` portait les deux → impossible de filtrer « ma flotte TJMAX » tout en gardant
+--  son ENTITÉ DE RATTACHEMENT de gestion (entité du groupe). Aujourd'hui une seule colonne
+--  `proprietaire` portait les deux → impossible de filtrer « la flotte de telle entité » tout en gardant
 --  TEMSYS comme propriétaire réel. On AJOUTE (sans rien réécrire) :
 --    • entite_rattachement : société du groupe à laquelle le véhicule est affecté (= FILTRE principal)
 --    • pays_immat          : pays d'immatriculation réel

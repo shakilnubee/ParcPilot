@@ -59,7 +59,7 @@ const totalPeage = { source: null, fournisseur: 'TotalEnergies', type: 'peage' }
 const dkvPresta = { source: 'presta-p_dkv', fournisseur: 'DKV EURO SERVICE GmbH + Co. KG', type: 'carburant', montantTTC: 1311.77 };
 const dkvFournSeul = { source: null, fournisseur: 'DKV EURO SERVICE GmbH + Co. KG', type: 'carburant' };
 const ulysFac = { source: null, fournisseur: 'Ulys (Vinci Autoroutes)', type: 'peage' };
-const garage = { source: null, fournisseur: 'CAR WORLD CONSULTING FRANCE', type: 'reparation' };
+const garage = { source: null, fournisseur: 'GARAGE EXEMPLE FRANCE', type: 'reparation' };
 
 console.log('estTotalFleet — TotalEnergies SEUL :');
 t('Total presta-total → Total Fleet', () => assert.equal(FP.estTotalFleet(totalPresta), true));

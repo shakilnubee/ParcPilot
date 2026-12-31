@@ -90,13 +90,13 @@ t('refSummary avis+plaque', A.refSummary({ numeroAvis: '123', plaque: 'ZZ124PJ' 
 t('refSummary vide → à préciser', /à préciser/.test(A.refSummary({})));
 
 // --- recherche (objet / expéditeur / immat normalisée / n° facture / pièce), insensible casse+accents ---
-const mg4 = { id: 'AV-x', objet: 'FACTURE MG 4 / ZQ-298-QA /', from_email: 'garage.exemple.france@gmail.com', statut: 'confirme', dossier_ref: { plaque: 'ZQ298QA' }, pieces: [{ filename: 'Facture-TJMAX-CAR WORLD CONSULTING FRANCE-F-2026-627.pdf', attachmentId: 'A' }] };
+const mg4 = { id: 'AV-x', objet: 'FACTURE MG 4 / ZQ-298-QA /', from_email: 'garage.exemple.france@gmail.com', statut: 'confirme', dossier_ref: { plaque: 'ZQ298QA' }, pieces: [{ filename: 'Facture-SOCIETE A-GARAGE EXEMPLE FRANCE-F-2026-627.pdf', attachmentId: 'A' }] };
 t('recherche vide → tout passe', A._match(mg4, ''));
 t('recherche plaque « ZQ298QA »', A._match(mg4, 'ZQ298QA'));
 t('recherche plaque « ZQ-298-QA » (tirets)', A._match(mg4, 'ZQ-298-QA'));
 t('recherche plaque « zq 298 qa » (espaces+minuscules)', A._match(mg4, 'zq 298 qa'));
 t('recherche n° facture « F-2026-627 »', A._match(mg4, 'F-2026-627'));
-t('recherche expéditeur « Car World »', A._match(mg4, 'car world'));
+t('recherche expéditeur « Garage Exemple »', A._match(mg4, 'garage exemple'));
 t('recherche nom de pièce « 627 »', A._match(mg4, '627'));
 t('recherche sans correspondance → false', A._match(mg4, 'peugeot zzz') === false);
 
@@ -221,8 +221,8 @@ t('1 pièce → pas de multi-sélection', !/gav-pcm-sel/.test(A.detailHtml(sin1)
 // Un sinistre traité ne montre pas le multi-sélecteur (lecture seule).
 t('sinistre traité → pas de multi-sélection', !/gav-pcm-sel/.test(A.detailHtml(Object.assign({}, sinMulti, { statut: 'applique' }))));
 
-// --- MULTI-factures (3 factures Car World dans un mail « facture ») ---
-const facMail3 = { id: 'FV-1', message_id: 'mF', from_email: 'carworld@gmail.com', objet: 'FACTURES', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { plaque: 'ZG188CB' },
+// --- MULTI-factures (3 factures Garage Exemple dans un mail « facture ») ---
+const facMail3 = { id: 'FV-1', message_id: 'mF', from_email: 'garage-exemple@gmail.com', objet: 'FACTURES', domaine: 'facture', action: 'facture_saisir', statut: 'a_verifier', dossier_ref: { plaque: 'ZG188CB' },
   pieces: [{ filename: 'Facture-634.pdf', attachmentId: 'F634' }, { filename: 'Facture-635.pdf', attachmentId: 'F635' }, { filename: 'Facture-636.pdf', attachmentId: 'F636' }] };
 t('facAttachments : les 3 factures PDF', A.facAttachments(facMail3).length === 3 && A.facAttachments(facMail3)[0].attachmentId === 'F634');
 const fprg0 = A.facProgress(facMail3);

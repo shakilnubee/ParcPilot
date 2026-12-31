@@ -310,7 +310,7 @@ changé · **manuel à jour** · branche + **pull request** (jamais de push dire
 
 ## C'est quoi ce projet ?
 
-**Parc Pilot** est un SaaS de gestion de flotte automobile, développé pour TJMAX (avec aussi des véhicules BPCE en leasing et PROJECT X PARIS RETAIL).
+**Parc Pilot** est un SaaS de gestion de flotte automobile, développé au départ pour une flotte réelle (« PXP » dans le code).
 
 - **Propriétaire** : Shakil Nubeebaccus
 - **Stack** : HTML/CSS/JS statique + Tailwind précompilé en local (`assets/css/tailwind.css`, voir Conventions)
@@ -463,9 +463,7 @@ fleet-app/
 
 ## Données
 
-- **52 véhicules** (TJMAX, BPCE leasing, PROJECT X PARIS RETAIL)
-- **60 amendes 2026** (les 2025 ont été supprimées sur demande)
-- **384 factures**
+- Aucune donnée réelle ici (dépôt public) : nombre de véhicules, clients et propriétaires se lisent dans l'application
 - Groupes véhicules : Siège, Commerciaux, Gov, International (clé interne `pool`), À vendre, Retail, Dépôt, Non classé
 
 ## Supabase

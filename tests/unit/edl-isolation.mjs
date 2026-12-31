@@ -116,7 +116,7 @@ test('clé insensible à la casse/accents/espaces (même _norm que le serveur)',
 
 console.log('\nScénario Farah / Nawelle (EDL ajoutés par un gestionnaire, rattachés par DATE — régression 23/11)');
 const affNawelle = { conducteur: 'Nawelle K', debut: '2025-10-24', fin: '2026-11-19' };
-const affFarah = { conducteur: 'Farah Hadjar', debut: '2026-11-19', fin: '' };  // en cours
+const affFarah = { conducteur: 'Farah Exemple', debut: '2026-11-19', fin: '' };  // en cours
 const mgrDocs = [
   { url: 'nawelle-remise.jpg', label: 'État des lieux — remise — 2025-10-24', meta: {} },
   { url: 'nawelle-resti.jpg', label: 'État des lieux — restitution — 2026-11-19', meta: {} },  // borne = début Farah

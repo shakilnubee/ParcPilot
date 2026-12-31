@@ -84,7 +84,8 @@
     .doc{border:none;box-shadow:none;border-radius:0;padding:0}
     .art,.sign,.parties .box,.parties,.doc-head{page-break-inside:avoid}
   }
-  @media(max-width:900px){.wrap{grid-template-columns:1fr}.panel{position:static}}
+  @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.panel{position:static}}
+  @media screen and (max-width:600px){.wrap{padding:16px}.doc{padding:22px 16px;overflow-x:auto}.doc .parties,.doc .sign{grid-template-columns:1fr}.doc .meta{text-align:right}}
 </style>
 </head>
 <body>
@@ -449,8 +450,8 @@
 
 </div>
 
-<script src="assets/js/vendor/supabase.js?v=20261231c"></script>
-<script src="assets/js/bareme.js?v=20261231c"></script>
+<script src="assets/js/vendor/supabase.js?v=20261231d"></script>
+<script src="assets/js/bareme.js?v=20261231d"></script>
 <script>
 var state = { formule:'delegue' };
 function $(id){ return document.getElementById(id); }
@@ -461,7 +462,7 @@ function dateFr(iso){ if(!iso) return '—'; var p=iso.split('-'); return p.leng
 function todayFr(){ var d=new Date(); return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear(); }
 
 // ===== Grille tarifaire (identique au devis) — calcul auto du prix =====
-function BAR(){ return (window.PP_BAREME && PP_BAREME.get) ? PP_BAREME.get() : { minMensuel:590, r1:65, r2:60, r3:54, surDevisMin:80, mes:500, refVeh:65, tauxHoraire:65 }; }
+function BAR(){ return (window.PP_BAREME && PP_BAREME.get) ? PP_BAREME.get() : { minMensuel:590, r1:65, r2:60, r3:54, surDevisMin:80, refVeh:65 }; }
 var PRICING = { get min(){ return BAR().minMensuel; }, get mes(){ return BAR().mes; } };
 var priceTouched = { mensuel:false, mes:false };
 function surDevis(nb){ return (window.PP_BAREME && PP_BAREME.surDevis) ? PP_BAREME.surDevis(nb) : (nb>=BAR().surDevisMin); }
@@ -471,7 +472,7 @@ function calcMensuel(nb, formule){
     if (formule!=='logiciel' && PP_BAREME.tarifMensuel) return PP_BAREME.tarifMensuel(nb);
   }
   var b=BAR(); nb=Math.max(1,nb); if(nb>=b.surDevisMin)return null;
-  if(formule==='logiciel'){ return Math.max(b.appMin||550,(b.appVeh||22)*nb); }
+  if(formule==='logiciel'){ return b.appMin==null ? null : Math.max(b.appMin,(b.appVeh||0)*nb); }
   if(nb<=9)return b.minMensuel; if(nb<=24)return Math.max(b.minMensuel,b.r1*nb); if(nb<=49)return b.r2*nb; return b.r3*nb;
 }
 
@@ -540,7 +541,7 @@ function render(){
   var duree = Math.max(1, parseInt(val('f-duree'),10) || 12);
   var devisFlotte = surDevis(nb);
   if (!priceTouched.mensuel) { var cm = calcMensuel(nb, state.formule); $('f-mensuel').value = (cm==null) ? 0 : cm; }
-  if (!priceTouched.mes) $('f-mes').value = (state.formule === 'logiciel') ? (BAR().misePlace || 1500) : PRICING.mes;
+  if (!priceTouched.mes) $('f-mes').value = (state.formule === 'logiciel') ? (BAR().misePlace || 0) : (PRICING.mes || 0);
   var mensuel = Math.max(0, parseFloat(val('f-mensuel')) || 0);
   var mes = Math.max(0, parseFloat(val('f-mes')) || 0);
   var preavis = Math.max(0, parseInt(val('f-preavis'),10) || 0);
@@ -551,7 +552,7 @@ function render(){
   $('o-titre').textContent = deleg ? 'CONTRAT DE PRESTATION DE GESTION DÉLÉGUÉE DE FLOTTE'
                                    : 'CONTRAT D\'ABONNEMENT À L\'OUTIL PARC PILOT';
   var mesLbl = $('f-mes-lbl'); if (mesLbl) mesLbl.textContent = deleg ? 'Mise en service (€)' : 'Mise en place (€)';
-  $('o-taux').textContent = euro0(BAR().tauxHoraire || 65);
+  $('o-taux').textContent = euro0(BAR().tauxHoraire || 0);
 
   // -- Prestataire --
   var pNom = val('f-p-nom') || 'JIS OFFICE PARTNER';
@@ -635,7 +636,7 @@ function render(){
     ['Prix par véhicule (garanti pendant l\'engagement)', prixVeh],
     [deleg ? 'Mise en service' : 'Mise en place initiale', mes > 0 ? euro0(mes) + ' (unique)' : 'Offerte'],
     ['Prestations incluses', deleg ? 'Outil + suivi amendes/désignations, échéances, contrats/assurances, relances, reporting' : 'Outil complet + lecture auto des documents + mises à jour + support'],
-    ['Prestations hors forfait', 'Sur accord préalable écrit du Client (devis/email) — taux indicatif '+euro0(BAR().tauxHoraire||65)+' / heure'],
+    ['Prestations hors forfait', 'Sur accord préalable écrit du Client (devis/email) — taux indicatif '+euro0(BAR().tauxHoraire||0)+' / heure'],
     ['Durée d\'engagement', duree + ' mois'],
     ['Reconduction', 'Tacite, par périodes de 12 mois'],
     ['Préavis de résiliation', preavis + ' mois'],
