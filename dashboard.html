@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261228e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -26,7 +26,7 @@
      l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
-    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    var vider=function(m,garde){var l=[];for(var i=0;i<m.length;i++)l.push(m.key(i));l.forEach(function(k){if(k&&!garde.test(k))m.removeItem(k);});};   /* liste prise AVANT d'effacer : sinon Chrome en sautait une au hasard */
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261228e">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261228i">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="assets/js/lucide.min.js?v=20261228e"></script>
+  <script defer src="assets/js/lucide.min.js?v=20261228i"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261228e">
+<link rel="stylesheet" href="assets/css/styles.css?v=20261228i">
 <style>
   .dash-widget { position: relative; margin-bottom: 1.5rem; }
   .dash-widget.dragging { opacity: .5; }
@@ -573,7 +573,7 @@
             <div>
               <div class="kpi-label">Sinistres à rembourser (€)</div>
               <div class="kpi-value" id="kpi-sin-rembours" style="font-size:1.5rem; color:#b45309">—</div>
-              <div class="kpi-delta">en attente d'assurance</div>
+              <div class="kpi-delta" id="kpi-sin-rembours-delta">en attente d'assurance</div>
             </div>
             <div class="kpi-ic warn"><i data-lucide="banknote"></i></div>
           </div>
@@ -709,11 +709,11 @@
   </main>
 </div>
 
-<script src="assets/js/vendor/supabase.js?v=20261228e"></script>
-<script src="assets/js/supabase-client.js?v=20261228e"></script>
-<script src="assets/js/app.min.js?v=20261228e"></script>
+<script src="assets/js/vendor/supabase.js?v=20261228i"></script>
+<script src="assets/js/supabase-client.js?v=20261228i"></script>
+<script src="assets/js/app.min.js?v=20261228i"></script>
 <!-- Carte « Mails à vérifier » du Tableau de bord : SOURCE UNIQUE = module « À vérifier » (FP_AVERIFIER.loadPending). -->
-<script src="assets/js/gmail-a-verifier.js?v=20261228e"></script>
+<script src="assets/js/gmail-a-verifier.js?v=20261228i"></script>
 <!-- Upsell gestion déléguée : visible uniquement pour les ADMINS clients (ni CEO, ni gestionnaire, ni salarié), masquable -->
 <script>
 (function(){
@@ -743,17 +743,35 @@
   document.addEventListener('DOMContentLoaded', function(){ setTimeout(initUpsell, 500); });
 })();
 </script>
-<script src="assets/js/vendor/chart.umd.min.js?v=20261228e" defer></script>
+<script src="assets/js/vendor/chart.umd.min.js?v=20261228i" defer></script>
 <script>
   lucide.createIcons();
 
   const data = window.FP_DATA;
 
+  // === CHIFFRES : jamais un nombre faux, même un instant ===
+  // La page s'ouvre avec la copie gardée par le navigateur. Si la base l'a confirmée il y a peu (FP.copieRecente), ses chiffres
+  // s'affichent tout de suite. Sinon (autre société, visite de la veille) ils attendent sa réponse : « … », le reste de la page
+  // s'affiche normalement. Base injoignable, hors ligne ou trop lente (8 s) : la copie. Liste jamais reçue : « — », pas un faux 0.
+  const chiffres = { surs: false, alertes: false };
+  const listeAbsente = (listes) => listes.some(k => (FP._listesAbsentes || []).includes(k));
+  function poserChiffre(id, texte, listes) {
+    const el = document.getElementById(id); if (!el) return;
+    const attend = !chiffres.surs || (id === 'kpi-alertes' && !chiffres.alertes);
+    el.textContent = attend ? '…' : listeAbsente(listes || ['vehicules']) ? '—' : texte;
+    if (attend) { el.setAttribute('aria-busy', 'true'); el.title = 'Lecture en cours'; } else { el.removeAttribute('aria-busy'); el.removeAttribute('title'); }
+  }
+  chiffres.surs = (FP.copieRecente && !listeAbsente(['vehicules', 'amendes', 'factures', 'conducteurs'])) || navigator.onLine === false;
+  function chiffresSurs() { if (chiffres.surs) return; chiffres.surs = true; peindreChiffres(); refreshAlertes(); renderSante(); if (typeof Chart !== 'undefined') drawDashCharts(); }
+  // Posé AVANT l'écouteur général plus bas, qui redessine tout le reste.
+  document.addEventListener('fp:data-ready', () => { chiffres.surs = true; if (suiviLu && suiviLu.rate) suiviLu = null; });
+  FP.dbReady.then(chiffresSurs, chiffresSurs);
+  setTimeout(chiffresSurs, 8000);
+
   // === KPIs ===
   // Flotte = hors véhicules VENDUS (archivés) → même règle que la page Véhicules
   // (sinon le total « flotte » du dashboard dépasse celui de la page Véhicules).
   const flotteActive = data.vehicules.filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)));   // parc possédé : exclut vendu/cédé/restitué/HS/archivé — MÊME règle que Statistiques/Budget/Contrats
-  document.getElementById('kpi-vehicules').textContent = flotteActive.length;
 
   // Nombre de conducteurs = avec véhicule attribué + connus par une amende + ajoutés à la main (sans véhicule) − masqués.
   // Même logique que la page Conducteurs → les deux compteurs concordent.
@@ -769,7 +787,6 @@
     });
     return keys.size;
   }
-  document.getElementById('kpi-conducteurs').textContent = condCount();
 
   // Widget « Véhicules empruntés en ce moment » — les emprunts ne sont pas dans loadAll → requête dédiée.
   function empruntsEnCours(){
@@ -918,54 +935,60 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) renderMails(); });
   })();
 
-  // Amendes restant à payer (statut « à payer ») — TOUTES années (l'argent dû reste dû, 2026 comme 2027).
-  const amendesAPayer = (data.amendes || []).filter(a => FP.estAPayer(a)).length;
-  document.getElementById('kpi-amendes').textContent = amendesAPayer;
-
   // Compteurs « argent » (amendes dues + sinistres en attente de remboursement) — source unique
   // FP.montantDu / statut sinistre. Nets des remboursements déjà saisis par incident.
   function fillMoneyKpis() {
+    if (!chiffres.surs) return;
     try {
       const D = window.FP_DATA || {};
       const due = (D.amendes || []).filter(a => FP.estAPayer && FP.estAPayer(a)).reduce((s, a) => s + (FP.montantDu ? FP.montantDu(a) : 0), 0);
       // Montant total dû affiché DANS la tuile principale « Amendes à payer » (fusion de l'ancienne
       // tuile « Amendes à payer (€) » — plus de doublon). Nombre en gros, montant en sous-ligne.
-      const elD = document.getElementById('kpi-amendes-delta'); if (elD) elD.textContent = (due > 0 ? (FP.euro(due) + ' restant à régler →') : 'à jour ✓');
-      const g = (FP.settings && FP.settings.get) ? FP.settings.get() : {};
-      const st = g.sinistreStatut || {}, grp = g.sinistreGroupes || {}, doss = g.sinistreAssurance || {}, ign = g.sinistreEtapeIgnore || {};
-      let rem = 0; const seenK = new Set();
-      // Reste à rembourser = coût RÉEL du sinistre (FP.coutSinistre exclut les devis) − remboursements,
-      // et statut via le helper canonique FP.sinistreStatutOf (résout clé de groupe PUIS id de facture) →
-      // même chiffre que la page Sinistres (avant : montantTTC brut + statut par clé de groupe seule).
-      // MÊME PÉRIMÈTRE que la page Sinistres « Remb. en attente » (rembEnAttente, sinistres.html) : on EXCLUT
-      // les dossiers dont l'étape Remboursements est « sans objet » (sinistreEtapeIgnore[key].reglements) —
-      // sinon un reste à charge DÉFINITIF restait compté ici alors qu'il a déjà
-      // quitté la page. Même clé de groupe (grp[f.id]||f.id) que le statut et que la page.
-      (D.factures || []).forEach(f => { if (f.type !== 'sinistre') return; const key = grp[f.id] || f.id; const stt = FP.sinistreStatutOf ? FP.sinistreStatutOf(f) : (st[key] || st[f.id]); if (stt !== 'attente') return; if ((ign[key] || {}).reglements) return; rem += (FP.coutSinistre ? FP.coutSinistre(f) : (Number(f.montantTTC) || 0)); if (!seenK.has(key)) { seenK.add(key); rem -= (Number((doss[key] || {}).rembourse) || 0); } });
-      const el2 = document.getElementById('kpi-sin-rembours'); if (el2) el2.textContent = FP.euro(Math.max(0, rem));
-    } catch (e) {}
+      const elD = document.getElementById('kpi-amendes-delta'); if (elD && !listeAbsente(['amendes'])) elD.textContent = (due > 0 ? (FP.euro(due) + ' restant à régler →') : 'à jour ✓');
+      // Reste à recevoir des assureurs : SOURCE UNIQUE FP.sinistresARecevoir (même montant et mêmes dossiers que
+      // la page Sinistres « Remb. en attente »). Montant accordé inconnu : signalé, jamais remplacé par le coût.
+      const ar = FP.sinistresARecevoir(D.factures), sub2 = document.getElementById('kpi-sin-rembours-delta');
+      poserChiffre('kpi-sin-rembours', ar.total == null ? 'À déterminer' : FP.euro(ar.total), ['factures']);
+      if (sub2 && !listeAbsente(['factures'])) sub2.textContent = ar.inconnus ? (ar.inconnus + ' dossier' + (ar.inconnus > 1 ? 's' : '') + ' sans montant accordé') : "en attente d'assurance";
+    } catch (e) { poserChiffre('kpi-sin-rembours', '—'); }
   }
 
-  // Indicateurs détaillés (section repliable) — sur la flotte active (hors vendus)
-  const kmTotal = flotteActive.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0);   // km RÉEL (max km / dernier relevé) — même source que les fiches
-  document.getElementById('kpi-km').textContent = FP.num(kmTotal) + ' km';
+  // TOUS les chiffres des tuiles — SOURCE UNIQUE (ouverture de la page, réponse de la base, changement).
+  function peindreChiffres() {
+    const fa = (data.vehicules || []).filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)));   // parc possédé
+    poserChiffre('kpi-vehicules', fa.length);
+    poserChiffre('kpi-conducteurs', condCount(), ['vehicules', 'amendes', 'conducteurs']);
+    // Amendes restant à payer — TOUTES années (l'argent dû reste dû, 2026 comme 2027).
+    poserChiffre('kpi-amendes', (data.amendes || []).filter(a => FP.estAPayer(a)).length, ['amendes']);
+    poserChiffre('kpi-km', FP.num(fa.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0)) + ' km');   // km RÉEL — même source que les fiches
+    poserChiffre('kpi-valeur', FP.euro(fa.reduce((s, v) => s + (Number(v.valeurAchat) || 0), 0)));
+    poserChiffre('kpi-entretien', fa.filter(v => FP.estEnEntretien ? FP.estEnEntretien(v) : v.statut === 'entretien').length);
+    // Coût du mois : helper canonique (factures dédoublonnées par n° + filtre exploitation) — même chiffre que l'écran mural et le rapport.
+    poserChiffre('kpi-couts', FP.euro(FP.coutMois(data, FP.ymLocal(new Date()))), ['factures']);
+    peindreSuivi();
+    if (!chiffres.surs) { poserChiffre('kpi-suivi', ''); poserChiffre('kpi-sin-rembours', ''); return; }
+    // F4 : signaler les véhicules SANS valeur d'achat (sinon « Valeur du parc » sous-estime en silence).
+    const nV = fa.filter(v => Number(v.valeurAchat) > 0).length, sub = document.getElementById('kpi-valeur-sub');
+    if (sub) sub.textContent = nV < fa.length ? (nV + '/' + fa.length + ' valorisés · ' + (fa.length - nV) + ' à renseigner') : "somme valeurs d'achat";
+    fillMoneyKpis(); peindreCourbeCouts();
+  }
   // Tuile « Suivi flotte » : fiches complètes / véhicules suivis (redessinée aux nouvelles données et après un km saisi).
+  // Il lit aussi les documents et les relevés de km : tant qu'ils n'ont pas répondu, pas de faux compte ; après 8 s, « — ».
+  let suiviLu = null, suiviTard = false, suiviReprise = null;
+  setTimeout(() => { suiviTard = true; if (!suiviLu) peindreSuivi(); }, 8000);
   function peindreSuivi() {
-    FP.suivi.ctx().then(ctx => {
-      const c = FP.suivi.counts(data.vehicules, ctx), el = document.getElementById('kpi-suivi');
-      el.textContent = c.total ? c.complets + ' / ' + c.total : '—';
+    if (!suiviLu) FP.suivi.ctx().then(c => { if (!suiviLu || suiviLu.rate) { suiviLu = c; peindreSuivi(); } }, () => {});
+    const sous = document.getElementById('kpi-suivi-delta'), rate = suiviLu && suiviLu.rate;   // documents pas lus (en panne, hors ligne, refusés) : jamais de compte sans eux
+    if (rate && FP.baseLue() && !suiviReprise) suiviReprise = setTimeout(() => { suiviReprise = suiviLu = null; peindreSuivi(); }, 10000);
+    if (!suiviLu || rate) { if ((suiviTard || rate) && chiffres.surs) { poserChiffre('kpi-suivi', '—'); sous.textContent = 'non disponible'; } return; }
+    try {
+      const ctx = suiviLu, c = FP.suivi.counts(data.vehicules, ctx), el = document.getElementById('kpi-suivi');
+      if (!chiffres.surs || listeAbsente(['vehicules'])) return poserChiffre('kpi-suivi', '');
+      poserChiffre('kpi-suivi', c.total ? c.complets + ' / ' + c.total : '—');
       el.style.color = c.incomplets ? 'var(--fp-warn)' : (c.total ? '#16a34a' : '');
-      document.getElementById('kpi-suivi-delta').textContent = c.incomplets ? c.incomplets + ' à compléter →' : (c.total ? 'flotte à jour ✓' : 'aucun véhicule');
-    }).catch(() => {});
+      sous.textContent = c.incomplets ? c.incomplets + ' à compléter →' : (c.total ? 'flotte à jour ✓' : 'aucun véhicule');
+    } catch (e) { poserChiffre('kpi-suivi', '—'); }
   }
-  peindreSuivi();
-  document.getElementById('kpi-valeur').textContent = FP.euro(flotteActive.reduce((s, v) => s + (Number(v.valeurAchat) || 0), 0));
-  // F4 : signaler les véhicules SANS valeur d'achat (sinon « Valeur du parc » sous-estime en silence).
-  { const _nV = flotteActive.filter(v => Number(v.valeurAchat) > 0).length, _tot = flotteActive.length, _sub = document.getElementById('kpi-valeur-sub');
-    if (_sub) _sub.textContent = (_tot && _nV < _tot) ? (_nV + '/' + _tot + ' valorisés · ' + (_tot - _nV) + ' à renseigner') : "somme valeurs d'achat"; }
-  document.getElementById('kpi-entretien').textContent = flotteActive.filter(v => FP.estEnEntretien ? FP.estEnEntretien(v) : v.statut === 'entretien').length;
-  fillMoneyKpis();
-
   // Indicateurs détaillés : TOUJOURS affichés (plus de bouton « Voir/Masquer », à la demande de l'utilisateur).
 
   // Coût du mois courant : on EXCLUT les loyers de leasing (comptés dans Contrats) et les sinistres.
@@ -979,26 +1002,16 @@
   // le TCO de Statistiques (_EXC_TCO = {cession, achat}). Sinon un achat à 28 000 € gonflait le mois.
   const compteCout = (f) => FP.coutFactureExploit(f);
   const today = new Date();
-  const currentMonth = FP.ymLocal(today);
-  // Coût du mois via le helper canonique (factures dédoublonnées par n° + filtre exploit) — même
-  // chiffre que l'écran mural et le rapport de direction.
-  const coutsMois = FP.coutMois(data, currentMonth);
-  document.getElementById('kpi-couts').textContent = FP.euro(coutsMois);
-
   // Sparkline : coûts (factures TTC) des 6 derniers mois
-  (function () {
+  function peindreCourbeCouts() {
     const spark = document.getElementById('kpi-couts-spark'); if (!spark || !FP.sparklineHTML) return;
     const months = [];
     for (let i = 5; i >= 0; i--) { const d = new Date(today.getFullYear(), today.getMonth() - i, 1); months.push(FP.ymLocal(d)); }
     const _dedSpark = FP.dedupeFactures((data && data.factures) || []); // dédoublonne UNE fois pour les 6 mois
     const série = months.map(ym => FP.coutMois(data, ym, _dedSpark)); // source unique (dédup + filtre exploit), cohérent avec le KPI
-    if (série.some(v => v > 0)) spark.innerHTML = FP.sparklineHTML(série, { width: 110, height: 26, color: '#0e7490' });
-  })();
-
-  // Compteurs animés : les chiffres montent au chargement
-  ['kpi-vehicules', 'kpi-conducteurs', 'kpi-amendes', 'kpi-couts'].forEach(id => {
-    const el = document.getElementById(id); if (el && FP.countUp) FP.countUp(el);
-  });
+    spark.innerHTML = série.some(v => v > 0) ? FP.sparklineHTML(série, { width: 110, height: 26, color: '#0e7490' }) : '';
+  }
+  peindreChiffres();
 
   // Rapport de direction (one-pager imprimable / PDF)
   const markRapportVu = () => { try { const s = FP.settings.get(); if (!s.rapportVu) { s.rapportVu = true; FP.settings.save(s); } } catch (e) {} };
@@ -1055,8 +1068,7 @@
     const _rank = { danger: 0, warn: 1, info: 2 };
     alerts.sort((a, b) => (_rank[a.niveau] - _rank[b.niveau]) || ((a.sort || 0) - (b.sort || 0)));
     // KPI : nombre critique (rouges + oranges)
-    document.getElementById('kpi-alertes').textContent = alerts.filter(a => a.niveau === 'danger' || a.niveau === 'warn').length;
-    if (FP.countUp) FP.countUp(document.getElementById('kpi-alertes'));
+    poserChiffre('kpi-alertes', alerts.filter(a => a.niveau === 'danger' || a.niveau === 'warn').length, ['vehicules', 'amendes', 'factures', 'conducteurs']);
     alertItems = alerts.map(a => {
       const cls = a.niveau === 'danger' ? 'alert-danger' : a.niveau === 'warn' ? 'alert-warn' : 'alert-info';
       const icon = a.niveau === 'danger' ? 'alert-triangle' : a.niveau === 'warn' ? 'bell' : 'info';
@@ -1095,7 +1107,7 @@
     const tile = (n, label, cls, icon, href) =>
       `<a class="mtodo${cls === 'red' ? ' red' : ''}" href="${href}">`
       + `<span class="mtodo-ic ${cls}"><i data-lucide="${icon}"></i></span>`
-      + `<span><span class="mtodo-n">${n}</span><span class="mtodo-t" style="display:block">${label}</span></span>`
+      + `<span><span class="mtodo-n">${chiffres.surs && chiffres.alertes ? n : '…'}</span><span class="mtodo-t" style="display:block">${label}</span></span>`
       + `<span class="mtodo-go"><i data-lucide="chevron-right"></i></span></a>`;
     const tiles = [];
     if (urg > 0) tiles.push(tile(urg, urg > 1 ? 'alertes urgentes' : 'alerte urgente', 'red', 'alert-triangle', 'pages/notifications.html'));
@@ -1106,6 +1118,10 @@
   }
 
   function renderAlertes() {
+    if (!alertItems.length && listeAbsente(['vehicules', 'amendes', 'factures', 'conducteurs'])) {   // pas lu : ne pas dire « Aucune alerte »
+      alertesBox.innerHTML = '<p class="text-sm text-slate-500 text-center py-6">' + (chiffres.surs ? 'Alertes non disponibles pour le moment.' : 'Lecture en cours…') + '</p>';
+      return;
+    }
     if (!alertItems.length) {
       alertesBox.innerHTML = '<p class="text-sm text-slate-500 text-center py-6">Aucune alerte ✓</p>';
       return;
@@ -1130,6 +1146,13 @@
   }
   refreshAlertes();
   reloadAsyncAlertSources();
+  // Le NOMBRE d'alertes attend aussi ce qui vit hors des listes (signatures, demandes, réservations, relevés) : sinon il monte
+  // après coup. 8 s au plus ; la liste des alertes, elle, s'affiche tout de suite.
+  (function () {
+    const lire = (o) => (o && o.load ? o.load() : null), fini = () => { if (chiffres.alertes) return; chiffres.alertes = true; refreshAlertes(); };
+    Promise.allSettled([FP.dbReady, lire(FP.edlSign), lire(FP.offreAchat), lire(FP.reservations), FP.suivi && FP.suivi.ctx(), FP.refreshDeclCondBadge && FP.refreshDeclCondBadge()]).then(fini);
+    setTimeout(fini, 8000);
+  })();
   (function () {
     let last = Date.now();
     const kick = () => { const now = Date.now(); if (now - last < 8000) return; last = now; reloadAsyncAlertSources(); };
@@ -1142,6 +1165,7 @@
   function renderSante() {
     const box = document.getElementById('sante-list'), sum = document.getElementById('sante-summary');
     if (!box || !FP.santeVehicule) return;
+    if (!chiffres.surs) { box.innerHTML = '<p class="text-sm text-slate-500 py-2">Lecture en cours…</p>'; return; }
     const actifs = (data.vehicules || []).map(v => ({ v, s: FP.santeVehicule(v) })).filter(x => x.s);
     const donut = document.getElementById('sante-donut');
     if (!actifs.length) {   // flotte vide : ni anneau « 0 % », ni « toute la flotte est au vert »
@@ -1168,7 +1192,7 @@
       <a href="pages/vehicules.html?immat=${encodeURIComponent(v.immat || '')}" class="flex items-center gap-3 py-2 border-b border-slate-100 last:border-0 hover:bg-slate-50 rounded px-2 -mx-2" style="text-decoration:none">
         <span style="font-weight:800;font-size:1.05rem;min-width:2.4rem;text-align:center;color:${color(s.niveau)}">${s.score}</span>
         <div class="flex-1 min-w-0">
-          <div class="font-semibold text-slate-900 truncate">${esc(v.immat)} · ${esc(v.marque)} ${esc(v.modele)}</div>
+          <div class="font-semibold text-slate-900 truncate">${esc(FP.vehTitre(v))}</div>
           <div class="text-xs text-slate-500 truncate">${esc(s.raisons.join(' · ')) || '—'}</div>
         </div>
         <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>
@@ -1181,7 +1205,7 @@
   const vehTbody = document.getElementById('vehicules-tbody');
   function bubbleHtml(v) {
     const E = FP.esc;
-    const chauffeur = (v.chauffeur && String(v.chauffeur).trim() && String(v.chauffeur).trim() !== '—') ? v.chauffeur : 'Sans conducteur';
+    const chauffeur = (v.chauffeur && String(v.chauffeur).trim() && String(v.chauffeur).trim() !== '—') ? FP.chauffeurTexte(v) : 'Sans conducteur';
     const km = FP.num(FP.kmActuel ? FP.kmActuel(v) : v.km);
     return `
     <div class="veh-bubble" data-veh="${E(v.id)}" data-nav-href="pages/vehicules.html?veh=${E(v.id)}" title="Voir la fiche de ${E(v.immat)} (clic molette = nouvel onglet)">
@@ -1256,7 +1280,7 @@
     // la 1re tuile venue (avant : querySelector('.kpi-delta.up') tombait sur la tuile « Véhicules »).
     // Sans historique de coûts (société neuve) → on garde le lien « Voir le détail » (pas de faux « ↑ 0% »).
     const deltaEl = document.getElementById('kpi-couts-delta');
-    if (deltaEl) {
+    if (deltaEl && chiffres.surs) {
       if (first > 0) { deltaEl.className = deltaPct < 0 ? 'kpi-delta down' : 'kpi-delta up'; deltaEl.textContent = `${deltaPct < 0 ? '↓' : '↑'} ${Math.abs(deltaPct)}% vs ${months[0].label}`; }
       else { deltaEl.className = 'kpi-delta'; deltaEl.textContent = 'Voir le détail →'; }
     }
@@ -1494,23 +1518,7 @@
 
   // Rafraîchit les KPIs dépendant des données quand la base a envoyé du nouveau.
   document.addEventListener('fp:data-ready', () => {
-    // ⚠️ MÊMES règles que le 1er rendu (sinon le live ré-affiche l'ancien comptage) :
-    // flotte = parc possédé (hors flotte : vendu/cédé/restitué/HS/archivé) ; amendes à payer = 2026 ; km/valeur sur la flotte active.
-    const fa = (data.vehicules || []).filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)));
-    document.getElementById('kpi-vehicules').textContent = fa.length;
-    document.getElementById('kpi-conducteurs').textContent = condCount();
-    const ap = (data.amendes || []).filter(a => FP.estAPayer(a)).length;
-    document.getElementById('kpi-amendes').textContent = ap;
-    const km = fa.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0);   // km RÉEL — même source que les fiches
-    document.getElementById('kpi-km').textContent = FP.num(km) + ' km';
-    peindreSuivi();
-    document.getElementById('kpi-valeur').textContent = FP.euro(fa.reduce((s, v) => s + (Number(v.valeurAchat) || 0), 0));
-    { const _nV = fa.filter(v => Number(v.valeurAchat) > 0).length, _tot = fa.length, _sub = document.getElementById('kpi-valeur-sub');
-      if (_sub) _sub.textContent = (_tot && _nV < _tot) ? (_nV + '/' + _tot + ' valorisés · ' + (_tot - _nV) + ' à renseigner') : "somme valeurs d'achat"; }
-    document.getElementById('kpi-entretien').textContent = fa.filter(v => FP.estEnEntretien ? FP.estEnEntretien(v) : v.statut === 'entretien').length;
-    fillMoneyKpis();
-    const cm = FP.ymLocal(new Date());
-    document.getElementById('kpi-couts').textContent = FP.euro(FP.coutMois(data, cm));
+    peindreChiffres();
     // Re-dessine aussi les GRAPHES, la liste véhicules et le podium (sinon ils restaient figés
     // après un ajout de facture ou une modif d'un autre poste jusqu'à un rechargement manuel).
     if (typeof drawDashCharts === 'function' && typeof Chart !== 'undefined') { try { drawDashCharts(); } catch (e) {} }
@@ -1528,7 +1536,7 @@
     try {
       const fa = (data.vehicules || []).filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)));
       const km = fa.reduce((s, v) => s + (FP.kmActuel ? FP.kmActuel(v) : (v.km || 0)), 0);
-      const kEl = document.getElementById('kpi-km'); if (kEl) kEl.textContent = FP.num(km) + ' km';
+      poserChiffre('kpi-km', FP.num(km) + ' km');
       peindreSuivi();
       if (typeof renderSante === 'function') renderSante();
       if (typeof renderVehicules === 'function') renderVehicules();
@@ -1814,7 +1822,7 @@
   function renderKmLot() {
     const box = $('sc-kmlot-list'); if (!box) return;
     const q = ((($('sc-kmlot-search') || {}).value) || '').toLowerCase().trim();
-    const list = vehActifs().filter(v => !q || (`${v.immat} ${v.marque} ${v.modele} ${v.chauffeur || ''}`.toLowerCase().includes(q)))
+    const list = vehActifs().filter(v => !q || (`${v.immat} ${FP.vehNom(v)} ${v.chauffeur || ''}`.toLowerCase().includes(q)))
       .sort((a, b) => (a.immat || '').localeCompare(b.immat || ''));
     box.innerHTML = list.map(v => {
       const cur = (window.FP && FP.kmActuel) ? FP.kmActuel(v) : (Number(v.km) || 0);

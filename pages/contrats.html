@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261228e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261228i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -26,7 +26,7 @@
      l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
-    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    var vider=function(m,garde){var l=[];for(var i=0;i<m.length;i++)l.push(m.key(i));l.forEach(function(k){if(k&&!garde.test(k))m.removeItem(k);});};   /* liste prise AVANT d'effacer : sinon Chrome en sautait une au hasard */
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228i">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261228e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261228i"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261228e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261228i">
 <style>
   .filter-chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .filter-chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -946,10 +946,10 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261228e"></script>
-<script src="../assets/js/supabase-client.js?v=20261228e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261228i"></script>
+<script src="../assets/js/supabase-client.js?v=20261228i"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261228e"></script>
+<script src="../assets/js/app.min.js?v=20261228i"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1045,7 +1045,7 @@
     if (FP.normNomComplet && FP.normNomComplet(old || '') === FP.normNomComplet(val === '—' ? '' : val)) return false; // pas de changement réel
     v.chauffeur = val;
     FP.persist.update('vehicules', v.id, { chauffeur: v.chauffeur });
-    try { if (FP.affectations && FP.affectations.record) FP.affectations.record(v.id, v.chauffeur, null, old, v.km); } catch (e) {}
+    try { if (FP.affectations && FP.affectations.record) FP.affectations.record(v.id, v.chauffeur, null, old, v.km); FP.affectations.proposerDepart(v); } catch (e) {}
     return true;
   }
   // Change le LOUEUR d'un véhicule = écrit son champ « propriétaire » (= étiquette du loueur, ce qui
@@ -1585,7 +1585,7 @@
         mz.innerHTML = `<div class="assur-warnbox" style="padding:10px 12px;border-radius:10px;background:#FFFBEB;border:1px solid #FDE68A;color:#92400E">`
           + `<b>${shown.length} véhicule(s) actif(s) sans prime d'assurance</b> (absents de l'état de parc) :`
           + shown.map(v => `<div class="flex items-center justify-between gap-2 mt-1 flex-wrap">`
-              + `<span>• ${FP.esc(v.immat || '—')} · ${FP.esc(v.marque || '')} ${FP.esc(v.modele || '')}</span>`
+              + `<span>• ${FP.esc(FP.vehTitre(v))}</span>`
               + `<span class="flex items-center gap-1 shrink-0">`
                 + `<input type="text" inputmode="decimal" data-assur-prime-in="${FP.esc(v.immat||'')}" placeholder="Prime €/an TTC" class="text-xs px-2 py-1 rounded border" style="border-color:#FDE68A;width:120px" />`
                 + `<button type="button" data-assur-prime-save="${FP.esc(v.immat||'')}" class="btn-mini shrink-0" style="background:#92400E">Enregistrer</button>`
@@ -2158,7 +2158,7 @@
       .filter(({ v }) => !_lldImmats.has(FP.normImmat(v.immat || '')))     // déjà compté côté LLD
       .filter(({ v }) => loueurFiltrePasse(loueurNomOf(v), false))   // SOURCE UNIQUE d'interprétation (= export)
       .sort((a,b) => b.agg.total - a.agg.total);
-    const rows = q ? rowsAll.filter(({ v }) => FP.norm(`${v.immat} ${v.marque} ${v.modele} ${v.chauffeur}`).includes(q)) : rowsAll;
+    const rows = q ? rowsAll.filter(({ v }) => FP.norm(`${v.immat} ${FP.vehNom(v)} ${v.chauffeur}`).includes(q)) : rowsAll;
 
     const finContratCell = (l) => {
       if (!l || !l.finContrat || isNaN(l.finContrat)) return '<span class="text-slate-400">—</span>';
@@ -2221,7 +2221,7 @@
         <td><span class="cursor-pointer" data-edit-lease="${FP.esc(v.immat)}" title="Modifier la date de fin (et le contrat)">${finContratCell(l)}</span></td>
         <td class="font-semibold">${totalTheo > 0 ? FP.euroPrecis(totalTheo) : '<span class="text-slate-400">—</span>'}</td>
         <td>${moyMens != null && moyMens > 0 ? FP.euroPrecis(moyMens) : '<span class="text-slate-400">—</span>'}</td>
-        <td>${(() => { const d = FP.tvsDetail(v); return (d && d.applicable && d.totalAnnee != null) ? (FP.euro(d.totalAnnee) + (d.co2Manquant ? ' <span style="color:#B45309;font-size:.7em;font-weight:700" title="CO₂ manquant — seuls les polluants sont chiffrés">incomplet</span>' : '')) : '<span class="text-slate-400">—</span>'; })()}</td>
+        <td>${(() => { const d = FP.tvsDetail(v); return (d && d.applicable && d.totalAnnee != null) ? (FP.euro(d.totalAnnee) + (d.co2Manquant ? ' <span style="color:#B45309;font-size:.7em;font-weight:700" title="CO₂ manquant — seuls les polluants sont chiffrés">incomplet</span>' : '') + FP.tvsMention(d)) : '<span class="text-slate-400">—</span>'; })()}</td>
         <td style="white-space:nowrap">
           ${bpceDocsHtml(v.immat)}
           ${(() => { const jf = (l && l.finContrat && !isNaN(l.finContrat)) ? (FP.joursRestants ? FP.joursRestants(l.finContrat) : Math.ceil((l.finContrat - new Date()) / 86400000)) : null; const urg = jf !== null && jf <= 120; return `<button type="button" class="btn btn-outline text-xs !px-2" data-restit-lease="${FP.esc(v.immat)}" title="Checklist de restitution (compte à rebours 120/90/60/30 j)"${urg ? ' style="border-color:var(--fp-accent);color:var(--fp-accent)"' : ''}><i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i></button>`; })()}
@@ -2230,8 +2230,6 @@
         </td>
       </tr>`;
     }).join('');
-    if (!tbody.children.length) tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:18px;color:var(--fp-muted)">Aucun véhicule en leasing pour le moment — clique « Ajouter un contrat » pour commencer.</td></tr>`;
-
     // ===== Vue CARTES (Direction B) — une carte par véhicule en leasing, mêmes chiffres =====
     const lsBox = $('ls-cards');
     if (lsBox) lsBox.innerHTML = rows.map(({ v, agg }) => {
@@ -2259,7 +2257,7 @@
           <div><span class="k">Début</span><b>${l && l.debut ? FP.dateNum(l.debut) : '—'}</b></div>
           <div><span class="k">Fin de contrat</span><b>${finContratCell(l)}</b></div>
           <div><span class="k">Total versé ${TOTAL_VERSE_TIP}</span><b>${totalTheo > 0 ? FP.euroPrecis(totalTheo) : '—'}</b></div>
-          <div><span class="k">TVS / an${(tvsD && tvsD.prorata && tvsD.prorata.partiel) ? ' <span class="text-slate-400" style="font-weight:400">(proratisée)</span>' : ''}</span><b>${(tvsD && tvsD.applicable && tvsD.totalAnnee != null) ? (FP.euro(tvsD.totalAnnee) + (tvsD.co2Manquant ? ' <span style="color:#B45309;font-size:.7em">incomplet</span>' : '')) : '—'}</b></div>
+          <div><span class="k">TVS / an${(tvsD && tvsD.prorata && tvsD.prorata.partiel) ? ' <span class="text-slate-400" style="font-weight:400">(proratisée)</span>' : ''}</span><b>${(tvsD && tvsD.applicable && tvsD.totalAnnee != null) ? (FP.euro(tvsD.totalAnnee) + (tvsD.co2Manquant ? ' <span style="color:#B45309;font-size:.7em">incomplet</span>' : '') + FP.tvsMention(tvsD)) : '—'}</b></div>
         </div>
         <div class="ls-actions" style="flex-wrap:wrap">
           ${bpceDocsHtml(v.immat)}
@@ -2299,6 +2297,14 @@
     // les compteurs. Le total affiché = véhicules dérivés + contrats LLD (dédoublonnés par plaque).
     localeaseSearch = leasingSearch;   // une seule recherche pilote les deux jeux de lignes
     const loc = _renderLocaleaseRows() || { nb: 0, mens: 0, eng: 0, nbAvecLoyer: 0 };
+    // Tableau vide : dit seulement une fois les DEUX jeux de lignes posés (avant, il restait affiché au-dessus des contrats LLD).
+    if (!tbody.children.length) {
+      const msg = (q || leasingLoueurFilter !== 'all') && (leasingImmats.size || getLocalease().length)
+        ? 'Aucun véhicule en leasing ne correspond à la recherche ou au loueur choisi.'
+        : 'Aucun véhicule en leasing pour le moment — clique « Ajouter un contrat » pour commencer.';
+      tbody.innerHTML = `<tr><td colspan="14" style="text-align:center;padding:18px;color:var(--fp-muted)">${msg}</td></tr>`;
+      if (lsBox) lsBox.innerHTML = `<p style="grid-column:1/-1;text-align:center;padding:18px;color:var(--fp-muted)">${msg}</p>`;
+    }
 
     const totNb    = rowsAll.length + loc.nb;
     const totMens  = mensTotal + loc.mens;
@@ -2344,7 +2350,7 @@
       const total = (totalOffre != null) ? totalOffre : ((mens != null && moisT != null) ? mens * moisT : agg.total);
       units.push({
         source: 'bpce', vehicule: v, immat: v.immat || immat, marque: v.marque || '', modele: v.modele || '',
-        chauffeur: (v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : '',
+        chauffeur: (v.chauffeur && v.chauffeur !== '—') ? FP.chauffeurTexte(v) : '',
         loueur: (FP.loueurOf ? FP.loueurOf(v) : '') || 'Leasing',
         loueurRaw: (FP.loueurOf ? FP.loueurOf(v) : ''),   // nom clair brut (vide si aucun) — pour le filtre d'export (source unique)
         debut: (cRaw && cRaw.debut) || v.dateMiseEnCirculation || '',
@@ -2386,7 +2392,7 @@
           // ⚠️ SOURCE UNIQUE : si le contrat est lié à un véhicule de la flotte, le conducteur = le CHAUFFEUR
           // ACTUEL du véhicule (fiche = leasing = export), jamais le champ figé du contrat (qui « restait » à
           // Dépôt après un changement sur la fiche). Hors flotte : repli sur le conducteur saisi sur le contrat.
-          chauffeur: (linkedV && linkedV.chauffeur && linkedV.chauffeur !== '—') ? linkedV.chauffeur : (c.conducteur || ''), loueur: (c.loueur || '').toString().trim() || localeaseLabel(), loueurRaw: (c.loueur || '').toString().trim(),
+          chauffeur: (linkedV && linkedV.chauffeur && linkedV.chauffeur !== '—') ? FP.chauffeurTexte(linkedV) : (c.conducteur || ''), loueur: (c.loueur || '').toString().trim() || localeaseLabel(), loueurRaw: (c.loueur || '').toString().trim(),
           debut: effDebut, finContrat: (effFinDate && !isNaN(effFinDate)) ? effFinDate : null,
           dureeMois: durEff || c.dureeMois || null, kmContrat: c.kmTotal || null, km: (kmAct != null ? kmAct : null),
           projectionFin: (proj != null ? proj : null), depassementProjete: (over > 0 ? over : 0),
@@ -2429,7 +2435,7 @@
       const pr = (typeof vehPrime === 'function') ? vehPrime(v) : null;
       return {
         assureur: (typeof assureurLabel === 'function' ? assureurLabel(v) : ((FP.assuranceLabel && FP.assuranceLabel()) || 'Assurance')),
-        immat: v.immat, vehicule: `${v.marque || ''} ${v.modele || ''}`.trim(), chauffeur: (v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : '',
+        immat: v.immat, vehicule: FP.vehNom(v), chauffeur: (v.chauffeur && v.chauffeur !== '—') ? FP.chauffeurTexte(v) : '',
         miseCirc: v.dateMiseEnCirculation ? _fmtDateExp(v.dateMiseEnCirculation) : '', statut: v.statut || '',
         primeHT: (pr && pr.ht != null) ? pr.ht : '', primeTTC: (pr && pr.ttc != null) ? pr.ttc : '',
       };
@@ -2538,7 +2544,7 @@
   function openLeaseModal(immat) {
     leaseEditImmat = immat;
     const v = vehicules.find(x => FP.normImmat(x.immat) === FP.normImmat(immat)) || { immat };
-    $('lease-modal-veh').textContent = `${immat} · ${v.marque || ''} ${v.modele || ''}${v.chauffeur && v.chauffeur !== '—' ? ' · ' + (FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) : ''}`;
+    $('lease-modal-veh').textContent = `${FP.vehTitre({ ...v, immat })}${v.chauffeur && v.chauffeur !== '—' ? ' · ' + (FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur) : ''}`;
     const c = FP.leasingContrat(immat) || {};
     const debutStr = c.debut ? (typeof c.debut === 'string' ? c.debut.slice(0, 10) : new Date(c.debut).toISOString().slice(0, 10)) : (v.dateMiseEnCirculation || '');
     $('lease-km').value = c.kmContrat || '';
@@ -4703,7 +4709,7 @@
       const projHtml = proj != null ? '~' + FP.num(proj) + ' km' : '<span class="text-slate-400">—</span>';
       const totalVerseHtml = totalVerse != null ? `<span${totalVerseEst ? ' class="cursor-help" title="Estimation basée sur la date de mise en circulation. Clique la date de « Début de contrat » pour saisir la vraie date et obtenir le montant exact."' : ''}>${totalVerseEst ? '~' : ''}${FP.euroPrecis(totalVerse)}</span>` : '<span class="text-slate-400">—</span>';
       const loyerHtml = loyerCourant != null ? FP.euroPrecis(loyerCourant) : '<span class="text-slate-400">—</span>';
-      const tvsHtml = (() => { const d = (linkedV && FP.tvsDetail) ? FP.tvsDetail(linkedV) : null; const val = (d && d.applicable && d.totalAnnee != null) ? d.totalAnnee : tvsEst(c); return FP.euro(val) + ((d && d.co2Manquant) ? ' <span style="color:#B45309;font-size:.7em;font-weight:700">incomplet</span>' : ''); })();
+      const tvsHtml = (() => { const d = (linkedV && FP.tvsDetail) ? FP.tvsDetail(linkedV) : null; const lu = !!(d && d.applicable && d.totalAnnee != null), val = lu ? d.totalAnnee : tvsEst(c); return FP.euro(val) + ((d && d.co2Manquant) ? ' <span style="color:#B45309;font-size:.7em;font-weight:700">incomplet</span>' : '') + (lu ? FP.tvsMention(d) : val ? FP.tvsMention({ applicable: true, energieManquante: !FP.energieRenseignee(c.carburant) }) : ''); })();
       // ⚠️ MÊMES BOUTONS QUE LES LIGNES BPCE (source unique de la forme) : dans le même ordre et le même
       // style → Contrat (téléverser), Restitution, Modifier, Supprimer. Avant, les lignes Ayvens et BPCE
       // avaient des boutons différents dans la dernière colonne.
@@ -4908,6 +4914,7 @@
       if (rec.co2 != null) veh.co2 = rec.co2;
       data.vehicules.push(veh);
       FP.persist.insert('vehicules', veh);
+      if (veh.chauffeur) { FP.affectations.record(veh.id, veh.chauffeur, null, '', veh.km); FP.affectations.proposerDepart(veh); }
       try { rebuildLeasingData(); } catch (e) {}
       return true;
     } catch (e) { console.warn('[autoCreateVehFromContrat]', e); return false; }
@@ -5151,7 +5158,7 @@
       [...(leasingImmats || [])].forEach(immat => {
         const nk = FP.normImmat(immat || ''); if (!nk || seen.has(nk)) return; seen.add(nk);
         const v = (vehicules || []).find(x => FP.normImmat(x.immat) === nk) || { immat: immat, marque: '', modele: '', chauffeur: '' };
-        targets.push({ key: 'bpce:' + (v.immat || immat), label: (((v.chauffeur && v.chauffeur !== '—') ? v.chauffeur : '—') + ' — ' + (v.immat || immat) + ' — ' + ((v.marque || '') + ' ' + (v.modele || '')).trim()).trim() });
+        targets.push({ key: 'bpce:' + (v.immat || immat), label: (((v.chauffeur && v.chauffeur !== '—') ? FP.chauffeurTexte(v) : '—') + ' — ' + (v.immat || immat) + ' — ' + ((v.marque || '') + ' ' + (v.modele || '')).trim()).trim() });
       });
     } catch (e) { console.warn('[recoverTargets]', e); }
     return targets;

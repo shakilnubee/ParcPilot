@@ -296,11 +296,15 @@ Deno.serve(async (req) => {
         }
       }
 
-      // 2) Lien personnel de définition de mot de passe (login.html capte l'événement PASSWORD_RECOVERY).
+      // 2) Lien personnel de définition de mot de passe (login.html demande le mot de passe).
       const { data: linkData, error: lErr } = await admin.auth.admin.generateLink({
         type: "recovery", email, options: { redirectTo },
       });
-      const actionLink = linkData?.properties?.action_link;
+      // Le lien mène DROIT à login.html, qui n'utilise le jeton qu'au moment où la personne enregistre son mot de passe. Le lien
+      // « action_link » du service, lui, est usé dès qu'on l'ouvre : un antivirus de messagerie qui visite les liens le rendait
+      // inutilisable avant son destinataire (et il dépendait en plus de la liste « Redirect URLs » du projet).
+      const jeton = linkData?.properties?.hashed_token;
+      const actionLink = jeton ? redirectTo.split(/[?#]/)[0] + "?type=recovery&token_hash=" + encodeURIComponent(jeton) : "";
       if (lErr || !actionLink) return json({ error: "Lien d'invitation impossible : " + (lErr?.message || "inconnu") }, 500);
 
       // 3) Envoi de NOTRE e-mail (sauce Parc Pilot) via Resend.
