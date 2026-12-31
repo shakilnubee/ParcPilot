@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -743,11 +743,11 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231d"></script>
-<script src="../assets/js/supabase-client.js?v=20261231d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
+<script src="../assets/js/supabase-client.js?v=20261231e"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261231d"></script>
-<script src="../assets/js/app.min.js?v=20261231d"></script>
+<script src="../assets/js/fleet-docs.js?v=20261231e"></script>
+<script src="../assets/js/app.min.js?v=20261231e"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2078,11 +2078,15 @@
   // canonique) — sinon un conducteur à clé composée (homonyme « zoe-martin ») n'était pas détecté
   // par un simple normPrenom(chauffeur)===key, son véhicule n'était pas libéré, et la carte réapparaissait.
   // Repli (sans driver) : match par clé de regroupement canonique, jamais le seul prénom.
-  function unassignVehiclesOf(key, driver) {
-    let n = 0;
-    const vehs = (driver && Array.isArray(driver.vehicules) && driver.vehicules.length)
+  function vehiculesDe(key, driver) {
+    return (driver && Array.isArray(driver.vehicules) && driver.vehicules.length)
       ? driver.vehicules
       : (window.FP_DATA.vehicules || []).filter(v => v.chauffeur && (FP.condGroupKey ? FP.condGroupKey(v.chauffeur) : normPrenom(v.chauffeur)) === key);
+  }
+  // `date` = jour de sortie saisi : la période sur le véhicule s'arrête ce jour-là (sans date : aujourd'hui).
+  function unassignVehiclesOf(key, driver, date) {
+    let n = 0;
+    const vehs = vehiculesDe(key, driver);
     vehs.forEach(v => {
       const oldName = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
       if (oldName) {
@@ -2094,7 +2098,7 @@
       // on passe son nom comme « ancien conducteur » → si aucune affectation ouverte n'existait
       // (données anciennes), le rattrapage de record() crée quand même une entrée close à son nom.
       // Ainsi, quand un NOUVEAU conducteur fait l'état des lieux du même véhicule, le sortant reste visible.
-      try { if (FP.affectations) FP.affectations.record(v.id, '', null, oldName, v.km); } catch (e) {}
+      try { if (FP.affectations) FP.affectations.record(v.id, '', date || null, oldName, v.km); } catch (e) {}
     });
     return n;
   }
@@ -2542,6 +2546,8 @@
     if (_ack && !_ack.checked) { if (FP.toast) FP.toast('Coche la case pour confirmer le départ malgré les amendes impayées.'); return; }
     const d = drivers.find(x => x.key === key);
     const date = ($('sortie-date') && $('sortie-date').value) || FP.affectations.aujourdhui();
+    // Sortie avant le jour où il a reçu un véhicule : dit, et rien n'est enregistré.
+    if (date !== FP.affectations.aujourdhui()) for (const v of vehiculesDe(key, d)) { const refus = FP.affectations.releveRefusee(v.id, '', date, v.chauffeur); if (refus) { FP.affectations._refuser(v.immat + ' — ' + refus); return; } }
     // 1) Archive + PURGE RGPD des données perso (on garde le nom pour l'historique).
     upsertCond(key, {
       masque: true, manuel: false,
@@ -2549,7 +2555,7 @@
       permisType: null, permisNumero: null, permisObtention: null, permisExpiration: null, permisUrl: null, permisFileId: null,
     });
     // 2) Libère les véhicules + purge les documents perso scannés (permis, CI…).
-    unassignVehiclesOf(key, d);
+    unassignVehiclesOf(key, d, date);
     condDocsRemove(key);
     // 3) Note la date de sortie (réglages par société, pas de colonne DB).
     try { const s = FP.settings.get(); s.condSortie = (s.condSortie && typeof s.condSortie === 'object') ? s.condSortie : {}; s.condSortie[key] = date; FP.settings.save(s); } catch (e) {}

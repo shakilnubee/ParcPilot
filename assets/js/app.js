@@ -1080,12 +1080,14 @@ FP.coutCompletFlotte = function (ym, opts) {
   const dateAmende = (a) => (a.dateRecu || a.date || a.dateInfraction || '').slice(0, 7);
   let amendesDues = 0; amendes.forEach((a) => { if (dateAmende(a) === ym) amendesDues += (FP.montantDu ? n(FP.montantDu(a)) : n(a.montant)); });
 
-  // 6) Reste à charge sinistres — incidents ayant une facture de sinistre (non-devis) datée ce mois.
+  // 6) Reste à charge sinistres — incidents ayant une facture de sinistre datée ce mois (ou un devis, s'il n'y a que ça).
   let sinistres = 0, sinistreADet = 0;
   try {
     const grp = (S.sinistreGroupes && typeof S.sinistreGroupes === 'object') ? S.sinistreGroupes : {};
     const incs = new Map(), touches = new Set();
-    factures.forEach((f) => { if (!f || String(f.type || '').toLowerCase() !== 'sinistre') return; const k = grp[f.id] || f.id; (incs.get(k) || incs.set(k, []).get(k)).push(f); if (String(f.date || '').slice(0, 7) === ym && !(FP._sinistreEstDevis && FP._sinistreEstDevis(f))) touches.add(k); });
+    factures.forEach((f) => { if (!f || String(f.type || '').toLowerCase() !== 'sinistre') return; const k = grp[f.id] || f.id; (incs.get(k) || incs.set(k, []).get(k)).push(f); if (String(f.date || '').slice(0, 7) === ym) touches.add(k); });
+    // Un devis ne compte que si le dossier n'a aucune vraie facture : sinon sa part est nulle et le mois n'est pas concerné (même règle que l'année).
+    touches.forEach((k) => { const l = incs.get(k), vraies = l.filter((f) => !FP._sinistreEstDevis(f)); if (vraies.length && !vraies.some((f) => String(f.date || '').slice(0, 7) === ym)) touches.delete(k); });
     // Le reste à charge d'un dossier facturé sur plusieurs mois est PARTAGÉ entre ces mois (FP.sinistreParts), jamais compté en entier dans chacun.
     touches.forEach((k) => { const parts = FP.sinistreParts(k, incs.get(k)); if (!parts) { sinistreADet++; return; } parts.forEach((v, f) => { if (String(f.date || '').slice(0, 7) === ym) sinistres += v; }); });
   } catch (e) {}
