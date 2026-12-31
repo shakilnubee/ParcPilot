@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231b",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231a">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231b">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231a"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231b"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231a">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231b">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -735,12 +735,12 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231a"></script>
-<script src="../assets/js/supabase-client.js?v=20261231a"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231b"></script>
+<script src="../assets/js/supabase-client.js?v=20261231b"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261231a"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261231a"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261231a" defer></script>
+<script src="../assets/js/app.min.js?v=20261231b"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261231b"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261231b" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1359,10 +1359,9 @@
   FP.injectDataIO({
     export: false, // export géré par FP.makeExportMenu (Excel + CSV + période) ci-dessous
     filename: `parc-pilot-factures-${new Date().toISOString().slice(0,10)}.csv`,
-    table: 'factures', collection: 'factures', idPrefix: 'FA-IMP-',
     columns: [
       { key: 'id',            label: 'ID' },
-      { key: 'date',          label: 'Date' },
+      { key: 'date',          label: 'Date', date: true },
       { key: 'vehiculeImmat', label: 'Véhicule' },
       { key: 'fournisseur',   label: 'Fournisseur' },
       { key: 'numeroFacture', label: 'N° facture' },
@@ -1371,11 +1370,30 @@
       { key: 'montantHT',     label: 'HT (€)',  format: FP.csv.numFormat, parse: FP.csv.numParse },
       { key: 'montantTVA',    label: 'TVA (€)', format: FP.csv.numFormat, parse: FP.csv.numParse },
       { key: 'montantTTC',    label: 'TTC (€)', format: FP.csv.numFormat, parse: FP.csv.numParse },
-      { key: 'km',            label: 'Km',      format: FP.csv.numFormat, parse: FP.csv.numParse },
+      { key: 'km',            label: 'Km',      format: FP.csv.numFormat, parse: FP.csv.entierParse },
       { key: 'fileName',      label: 'Fichier' },
     ],
     getRows: () => filtered(),
-    onChange: () => { renderKPIs(); renderTable(); renderCharts(); },
+    // Un tableau n'AJOUTE que des factures : une facture déjà enregistrée n'est ni doublée ni modifiée. Montants incohérents : jamais enregistrés.
+    onImport: async (records, opts) => {
+      const inconnues = new Set();
+      const { bilan, crees } = await FP.importerLignes('factures', 'FA', records, opts, {
+        lire: (rec) => {
+          const refus = [], ht = rec.montantHT ?? null, tva = rec.montantTVA ?? null, ttc = rec.montantTTC ?? (ht != null && tva != null ? Math.round((ht + tva) * 100) / 100 : null);
+          if (!rec.date) refus.push({ colonne: 'Date', motif: 'Date manquante', action: 'Ajoute la date de la facture (JJ/MM/AAAA).' });
+          if (ttc == null) refus.push({ colonne: 'TTC (€)', motif: 'Montant manquant', action: 'Ajoute le TTC, ou le HT et la TVA.' });
+          else if (ht != null && tva != null && Math.abs(ht + tva - ttc) > 0.02) refus.push({ colonne: 'TTC (€)', valeur: ht + ' + ' + tva + ' ≠ ' + ttc, motif: 'HT + TVA ne donne pas le TTC', action: 'Corrige le montant faux.' });
+          if (refus.length) return { refus };
+          const immat = rec.vehiculeImmat ? FP.normImmat(rec.vehiculeImmat) : null; if (immat && !FP.vehByImmat(immat)) inconnues.add(rec.vehiculeImmat);
+          return { date: rec.date, vehiculeImmat: immat, fournisseur: rec.fournisseur || null, numeroFacture: rec.numeroFacture || null, description: rec.description || null, type: faTypeFromIA(String(rec.type || '').replace(/ et r[ée]paration$/i, '')) || 'autre', montantHT: ht, montantTVA: tva, montantTTC: ttc, km: rec.km || null };
+        },
+        info: () => inconnues.size ? 'Plaque(s) absente(s) de ta flotte : ' + [...inconnues].slice(0, 8).join(', ') + (inconnues.size > 8 ? '…' : '') + '. Ces factures sont enregistrées, mais rattachées à aucun véhicule.' : '',
+      });
+      crees.forEach(f => { if (f.type !== 'leasing') factures.push(f); });
+      recalerVehicules(crees);
+      renderKPIs(); renderTable(); renderCharts();
+      if (crees.length) FP.bilanImport.save(bilan); FP.bilanImport.show(bilan);
+    },
   });
 
   // ============================================================
@@ -2088,6 +2106,23 @@
     const k = String(ft).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
     return map[k] || null;
   }
+  // Fiches des véhicules touchés par des factures ajoutées en nombre (lot de PDF, tableau) : dernière révision, km, pneus, rendez-vous à clore.
+  function recalerVehicules(addedRows) {
+    try {
+      if (FP.recomputeVehiculeFromFactures) {
+        const touched = new Set(addedRows.map(r => r && r.vehiculeImmat ? FP.normImmat(r.vehiculeImmat) : '').filter(Boolean));
+        touched.forEach(nk => {
+          const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === nk); if (!v) return;
+          FP.recomputeVehiculeFromFactures(v, data.factures);
+          // ⚠️ SYNCHRO AUTO (symétrie avec l'ajout unitaire) : une facture de RÉVISION importée dans ce lot qui
+          // devient la dernière révision du véhicule clôture automatiquement le RDV garage + le suivi (source
+          // unique FP.clotureRevisionLot → clotureRevisionAuto, garde-fous inclus). Sinon le RDV restait ouvert
+          // après un import en lot → l'utilisateur refaisait la même action à la main (cas V-049).
+          try { if (FP.clotureRevisionLot) FP.clotureRevisionLot(v, addedRows); } catch (e) {}
+        });
+      }
+    } catch (e) {}
+  }
   async function handleFactureLot(fileList){
     const allFiles = Array.from(fileList || []).filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name) || /^image\//.test(f.type || ''));
     const modal = $('fabulk-modal'), body = $('fabulk-body');
@@ -2151,21 +2186,7 @@
     // ⚠️ Symétrie avec l'ajout UNITAIRE : recaler la fiche des véhicules touchés sur les factures restantes
     // (dernière révision / km / pneus). Sinon l'import en lot laissait les fiches désynchronisées (échéance
     // de révision fausse, « relevé km » faussement en retard, « révision manquante » à tort dans À compléter).
-    try {
-      if (FP.recomputeVehiculeFromFactures) {
-        const touched = new Set(added.map(a => a.row && a.row.vehiculeImmat ? (FP.normImmat ? FP.normImmat(a.row.vehiculeImmat) : a.row.vehiculeImmat) : '').filter(Boolean));
-        const addedRows = added.map(a => a.row);
-        touched.forEach(nk => {
-          const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === nk); if (!v) return;
-          FP.recomputeVehiculeFromFactures(v, data.factures);
-          // ⚠️ SYNCHRO AUTO (symétrie avec l'ajout unitaire) : une facture de RÉVISION importée dans ce lot qui
-          // devient la dernière révision du véhicule clôture automatiquement le RDV garage + le suivi (source
-          // unique FP.clotureRevisionLot → clotureRevisionAuto, garde-fous inclus). Sinon le RDV restait ouvert
-          // après un import en lot → l'utilisateur refaisait la même action à la main (cas V-049).
-          try { if (FP.clotureRevisionLot) FP.clotureRevisionLot(v, addedRows); } catch (e) {}
-        });
-      }
-    } catch (e) {}
+    recalerVehicules(added.map(a => a.row));
     try { renderKPIs(); renderTable(); renderCharts(); } catch (e) {}
     body.innerHTML = `<p class="font-semibold text-emerald-700 mb-1">✓ ${ok} facture(s) importée(s)</p>` +
       `<p class="text-sm text-slate-600">${dupes} doublon(s) ignoré(s)${warn ? ` · <span class="text-amber-600">${warn} à vérifier (HT+TVA ≠ TTC)</span>` : ''}${fail ? ` · <span class="text-red-600">${fail} illisible(s)</span>` : ''}${upFail ? ` · <span class="text-red-600">${upFail} justificatif(s) non joint(s) — à re-joindre</span>` : ''}${presta ? ` · <span class="text-sky-700">${presta} relevé(s) prestataire classé(s) dans Contrôle</span>` : ''}.</p>` +

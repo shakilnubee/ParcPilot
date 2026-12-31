@@ -234,7 +234,7 @@
 
   function headers() { return { 'Content-Type': 'application/json', 'apikey': APIKEY, 'Authorization': 'Bearer ' + APIKEY }; }
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-  function showErr(m){ var e=$('err'); e.textContent=m||t('errGeneric'); e.style.display=''; try{e.scrollIntoView({behavior:'smooth',block:'center'});}catch(x){} }
+  function showErr(m){ var e=$('err'); e.textContent=m||t('errGeneric'); e.style.display='block'; try{e.scrollIntoView({behavior:'smooth',block:'center'});}catch(x){} }
   function hideErr(){ $('err').style.display='none'; }
   function iso(dateId, timeId){ var d=$(dateId).value, t2=$(timeId).value||'00:00'; if(!d) return ''; var dt=new Date(d+'T'+t2); return isNaN(dt.getTime())?'':dt.toISOString(); }
   function fmtDate(iso){ try { return new Date(iso).toLocaleString(t('locale')); } catch(x){ return new Date(iso).toLocaleString(); } }

@@ -230,7 +230,7 @@
   var params = new URLSearchParams(location.search);
   var token = params.get('t') || '';
   function headers() { return { 'Content-Type': 'application/json', 'apikey': APIKEY, 'Authorization': 'Bearer ' + APIKEY }; }
-  function showErr(m) { var e = $('err'); e.textContent = m || 'Une erreur est survenue.'; e.style.display = ''; try { e.scrollIntoView({ behavior:'smooth', block:'center' }); } catch(x){} }
+  function showErr(m) { var e = $('err'); e.textContent = m || 'Une erreur est survenue.'; e.style.display = 'block'; try { e.scrollIntoView({ behavior:'smooth', block:'center' }); } catch(x){} }
   function euro(n){ try { return Number(n).toLocaleString('fr-FR') + ' €'; } catch(e){ return n + ' €'; } }
 
   if (!token) { $('subtitle').textContent = 'Lien incomplet — demandez un nouveau lien au vendeur.'; return; }

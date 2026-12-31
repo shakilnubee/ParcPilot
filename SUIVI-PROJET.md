@@ -54,6 +54,13 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
+### 31/12/2026 — Cinq défauts trouvés par l'audit des tests 🟡 (PR ouverte)
+- **Pages ouvertes aux visiteurs** (signature, offre d'achat, réservation ; accès inchangé) : les messages d'erreur étaient écrits mais invisibles.
+- **Relance des km** : une lecture de la base en échec passait pour « aucune demande envoyée », donc nouvel e-mail chaque jour. Trois essais, puis aucune demande ne part et l'exécution est notée en erreur.
+- **« Importer un tableau »** sur Factures et Amendes : le bouton ne faisait rien. Import qui n'ajoute que des lignes (`FP.importerLignes`), sans double, avec bilan.
+- **Nombres importés** : « 45.000 » était lu 45. Un seul lecteur (`FP.csv.numParse`, `entierParse`), un nombre illisible est signalé.
+- **Suppression des réglages d'une société** : déjà réservée au CEO en production (migration de la PR #1831, appliquée le 28/12, PR pas encore fusionnée). Test ajouté dans `roles.sql`.
+
 ### 31/12/2026 — Dates de restitution, heures et simultanéité des réservations 🟢 (en ligne le 31/12, accord de Shakil, PR #1840 ; migration appliquée en production)
 - **Restitution avant le départ** : une règle unique (`FP.affectations.finAvantDepart`) refuse la date partout où elle se saisit (Clôturer, Changer de conducteur, Corriger, checklists, emprunts, import). Même jour permis, départ inconnu non bloquant. Fermeture automatique : au plus tôt le jour du départ, avec un message.
 - **Heures de Paris** : la fonction publique `reservation` tourne en UTC et décalait d'une à deux heures (`_shared/heure-paris.mjs`) ; dates proposées juste après minuit corrigées.

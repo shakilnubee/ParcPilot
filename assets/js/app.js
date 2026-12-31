@@ -27598,11 +27598,23 @@ FP.csv = {
     return null;
   },
   // Dates non reconnues d'un import (posées par FP.injectDataIO), prêtes pour le bilan. Le reste de la ligne, lui, est importé.
-  datesNonLues: (records) => (records || []).flatMap(r => (r && r.__dates) || []).map(d => ({ ...d, motif: 'Date non reconnue, non importée', action: 'Écris-la JJ/MM/AAAA (ex. 15/03/2026), puis réimporte.', statut: 'aCorriger' })),
+  datesNonLues: (records) => (records || []).flatMap(r => (r && r.__dates) || []).map(d => ({ ...d, motif: d.nombre ? 'Nombre non reconnu, non importé' : 'Date non reconnue, non importée', action: d.nombre ? 'Écris un nombre simple (ex. 45000 ou 1234,56), puis réimporte.' : 'Écris-la JJ/MM/AAAA (ex. 15/03/2026), puis réimporte.', statut: 'aCorriger' })),
+  quoiNonLu: (L) => L.length + (L.every(d => !d.nombre) ? ' date(s) non reconnue(s)' : L.every(d => d.nombre) ? ' nombre(s) non reconnu(s)' : ' date(s) ou nombre(s) non reconnu(s)'),
+  // ⚠️ LECTEUR DE NOMBRES DES FICHIERS IMPORTÉS (pas des champs de saisie : là, « 1.789 » peut être un prix au litre). « 1 234,56 », « 1.234,56 », « 1,234.56 » → 1234.56 ; « 45.000 » → 45000 (le point suivi de trois
+  // chiffres sépare les milliers) ; « 10,833 » → 10.833 (la virgule est la décimale). Unité acceptée (€, km, g/km, CV…). null = case vide ou illisible.
   numParse: (v) => {
-    const s = (v || '').toString().replace(/[^\d,.\-]/g, '').replace(',', '.');
-    return s === '' ? null : parseFloat(s);
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    let s = String(v == null ? '' : v).toLowerCase().replace(/[\s\u00a0\u202f'’]/g, '').replace(/(€|\$|£|eur|euros?|ttc|ht|km|g\/km|cv|ch|kw|kg)+$/, '').replace(/^(€|\$|£|eur)/, '').replace('−', '-');
+    if (/^\(.+\)$/.test(s)) s = '-' + s.slice(1, -1);
+    if (!/^-?[\d.,]*\d[.,]?$/.test(s)) return null;
+    const virgule = s.lastIndexOf(','), point = s.lastIndexOf('.'), nb = (c) => s.split(c).length - 1;
+    if (virgule >= 0 && point >= 0) { const dec = virgule > point ? ',' : '.'; if (nb(dec) > 1) return null; s = s.split(dec === ',' ? '.' : ',').join('').replace(',', '.'); }
+    else if (nb(',') > 1 || nb('.') > 1 || /^-?[1-9]\d{0,2}\.\d{3}$/.test(s)) { if (!/^-?\d{1,3}([.,]\d{3})+$/.test(s)) return null; s = s.replace(/[.,]/g, ''); }
+    else s = s.replace(',', '.');
+    const n = parseFloat(s); return isFinite(n) ? n : null;
   },
+  // Nombre ENTIER (km) : « 45.000 » et « 45,000 » valent tous les deux 45 000.
+  entierParse: (v) => { const s = String(v == null ? '' : v).replace(/^(\D*[1-9]\d{0,2}),(\d{3})(?=\D*$)/, '$1$2'), n = FP.csv.numParse(typeof v === 'number' ? v : s); return n == null ? null : Math.round(n); },
 };
 
 // ============================================================
@@ -29099,6 +29111,30 @@ FP.confirmEcrasementImport = function (conflits) {
   });
 };
 
+// ⚠️ IMPORT D'UN TABLEAU qui n'AJOUTE que des lignes (factures, amendes) — SOURCE UNIQUE. `lire(rec)` rend la fiche à créer, ou { refus: [{ colonne,
+// valeur, motif, action }] }. Déjà enregistrée (FP.dupe, ou `deja`) : laissée telle quelle. Enregistrement par paquets, refus de la base compris.
+// → { bilan, crees }. Le bilan est affiché et gardé comme pour les véhicules.
+FP.importerLignes = async function (table, prefixe, records, opts, { lire, deja, info }) {
+  const L = FP_DATA[table], avant = L.slice(), ko = FP.csv.datesNonLues(records), koPar = new Map(), refus = [], neufs = []; let dejaLa = 0;
+  ko.forEach(d => koPar.set(d.ligne, (koPar.get(d.ligne) || []).concat(d)));
+  for (const { __line, ...rec } of records) {
+    const illisibles = koPar.get(__line), r = illisibles ? { refus: illisibles } : lire(rec);
+    if (r.refus) { refus.push(...r.refus.map(x => ({ ligne: __line, valeur: '', statut: 'aCorriger', ...x }))); continue; }
+    if ((rec.id && avant.some(x => String(x.id) === String(rec.id))) || FP.dupe.find(table, r, avant.concat(neufs.map(n => n.row))) || (deja && deja(r, avant))) { dejaLa++; continue; }
+    neufs.push({ ligne: __line, row: { ...r, id: FP.nouvelId(prefixe) } });   // jamais l'identifiant du fichier : il peut être celui d'une autre société
+  }
+  const crees = [], b = neufs.length > 20 && FP.busy ? FP.busy('Import de ' + neufs.length + ' lignes…') : null;
+  try {
+    for (let i = 0; i < neufs.length; i += 10) await Promise.all(neufs.slice(i, i + 10).map(async (n) => {
+      if ((await FP.persist.insert(table, n.row)) === false) refus.push({ ligne: n.ligne, colonne: '', valeur: '', motif: 'Refusée par la base', action: 'Vérifie la ligne, puis réimporte.', statut: 'aCorriger' });
+      else { L.push(n.row); crees.push(n.row); }
+    }));
+  } finally { if (b) b.close(); }
+  const lignesKo = new Set(refus.map(x => x.ligne)).size;
+  const bilan = { type: table, societe: opts.societe, fichier: opts.fichier || '', date: new Date().toISOString(), lu: records.length, cree: crees.length, maj: 0, dejaAJour: dejaLa, aCorriger: lignesKo, attendu: null, present: L.length, info: info ? info(crees) : '', lignes: refus.sort((x, y) => x.ligne - y.ligne) };
+  return { bilan, crees };
+};
+
 // ⚠️ BILAN DE REPRISE (source unique — après chaque import véhicules / conducteurs / affectations). Montre le
 // RÉSULTAT RÉEL de l'enregistrement : lignes lues, puis fiches créées / mises à jour / déjà à jour / à corriger
 // (chaque ligne du fichier = UN seul résultat → les compteurs concordent avec « lignes lues »). Société, nom du
@@ -29108,7 +29144,7 @@ FP.confirmEcrasementImport = function (conflits) {
 //   lignes:[{ ligne, colonne, valeur, motif, action, statut }] }.
 FP.bilanImport = {
   _key: 'importBilans',
-  _typeLabel(t) { return t === 'conducteurs' ? 'conducteurs' : (t === 'affectations' ? 'affectations' : 'véhicules'); },
+  _typeLabel(t) { return t === 'factures' || t === 'amendes' || t === 'conducteurs' ? t : (t === 'affectations' ? 'affectations' : 'véhicules'); },
   save(bilan) {
     try {
       if (!bilan || !bilan.type || !FP.settings) return;
@@ -29160,7 +29196,8 @@ FP.bilanImport = {
       + stat('à corriger', bilan.aCorriger || 0, '#dc2626', 'aCorriger')
       + '</div>'
       + (ecart != null ? '<div style="font-size:13px;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:' + (ecart === 0 ? '#f0fdf4' : '#fffbeb') + ';border:1px solid ' + (ecart === 0 ? '#bbf7d0' : '#fde68a') + '"><b>' + E(bilan.attendu) + '</b> attendu(s), <b>' + E(bilan.present) + '</b> présent(s) dans la société' + (ecart === 0 ? ' — <span style="color:#16a34a;font-weight:700">tout concorde ✓</span>' : ' — <span style="color:#b45309;font-weight:700">écart de ' + Math.abs(ecart) + '</span>') + '</div>' : '')
-      + (bilan.datesNonLues ? '<div style="font-size:13px;color:#92400e;margin-bottom:10px"><b>' + bilan.datesNonLues + ' date(s) non reconnue(s)</b> : le reste de ces lignes a bien été importé.</div>' : '')
+      + (bilan.datesNonLues ? '<div style="font-size:13px;color:#92400e;margin-bottom:10px"><b>' + bilan.datesNonLues + ' valeur(s) non reconnue(s)</b> : le reste de ces lignes a bien été importé.</div>' : '')
+      + (bilan.info ? '<div style="font-size:13px;color:#92400e;margin-bottom:10px">' + E(bilan.info) + '</div>' : '')
       + (bilan.remplaces ? '<div style="font-size:12px;color:#b45309;margin-bottom:10px">' + bilan.remplaces + ' valeur(s) existante(s) remplacée(s) après confirmation.</div>' : '')
       + '<div id="fp-bi-detail"></div>'
       + '</div>'
@@ -29337,7 +29374,11 @@ FP.injectDataIO = function (cfg) {
           if (d === null) { if (!rec.__dates) Object.defineProperty(rec, '__dates', { value: [] }); rec.__dates.push({ ligne: r + 1, colonne: col.label, valeur: val }); rec[col.key] = ''; return; }
           val = d;
         }
-        if (col.parse) { try { val = col.parse(val); } catch (e) {} }
+        if (col.parse === FP.csv.numParse || col.parse === FP.csv.entierParse) {   // nombre illisible : signalé, jamais deviné
+          const n = col.parse(val);
+          if (n === null && val && !/^[—–-]+$/.test(val)) { if (!rec.__dates) Object.defineProperty(rec, '__dates', { value: [] }); rec.__dates.push({ ligne: r + 1, colonne: col.label, valeur: val, nombre: true }); rec[col.key] = ''; return; }
+          val = n;
+        } else if (col.parse) { try { val = col.parse(val); } catch (e) {} }
         rec[col.key] = val;
       });
       // Numéro de LIGNE Excel (1 = en-têtes, donc 1re ligne de données = 2) — porté par le record pour le
@@ -29414,8 +29455,8 @@ FP.injectDataIO = function (cfg) {
       prev.innerHTML =
         '<div style="font-size:13px;color:#334155;margin-bottom:6px"><b>' + nRec + '</b> ligne(s) · <b>' + nMap + '</b> colonne(s) reconnue(s)'
         + (parsed.ignored.length ? ' · <span style="color:#B45309">ignorée(s) : ' + esc(parsed.ignored.join(', ')) + '</span>' : '') + '</div>'
-        + (ko.length ? '<div id="fp-io-dates" style="font-size:12.5px;line-height:1.5;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:8px 10px;margin-bottom:8px"><b>' + ko.length + ' date(s) non reconnue(s)</b>, qui ne seront pas importées (le reste de la ligne, si) : '
-            + ko.slice(0, 5).map(d => 'ligne ' + d.ligne + ', ' + esc(d.colonne) + ' « ' + esc(d.valeur) + ' »').join(' ; ') + (ko.length > 5 ? ' ; …' : '') + '. Format attendu : JJ/MM/AAAA.</div>' : '')
+        + (ko.length ? '<div id="fp-io-dates" style="font-size:12.5px;line-height:1.5;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:8px 10px;margin-bottom:8px"><b>' + FP.csv.quoiNonLu(ko) + '</b>, qui ne seront pas importées (le reste de la ligne, si) : '
+            + ko.slice(0, 5).map(d => 'ligne ' + d.ligne + ', ' + esc(d.colonne) + ' « ' + esc(d.valeur) + ' »').join(' ; ') + (ko.length > 5 ? ' ; …' : '') + '.' + (ko.some(d => !d.nombre) ? ' Format attendu : JJ/MM/AAAA.' : '') + '</div>' : '')
         + (nMap ? '<div style="overflow:auto;border:1px solid #E2E8F0;border-radius:8px"><table style="font-size:12px;border-collapse:collapse;min-width:100%"><thead><tr>'
           + parsed.mapped.map(l => '<th style="text-align:left;padding:4px 8px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;white-space:nowrap">' + esc(l) + '</th>').join('')
           + '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
