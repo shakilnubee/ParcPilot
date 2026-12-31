@@ -3,7 +3,7 @@
 \set ON_ERROR_STOP 1
 begin;
 create temp table c (nom text primary key, id uuid default gen_random_uuid()); grant select on c to public;
-insert into c(nom) values ('ceo'), ('adminA'), ('gestA'), ('adminB'), ('deux'), ('sans'), ('inconnu');
+insert into c(nom) values ('ceo'), ('adminA'), ('gestA'), ('adminB'), ('deux'), ('sans'), ('inconnu'), ('coche');
 insert into auth.users(id, email) select id, 'role-' || lower(nom) || '@exemple.test' from c;
 insert into public.profiles(id, email, is_admin, role, societe)
   select id, 'role-' || lower(nom) || '@exemple.test', nom = 'ceo', case when nom in ('gestA', 'deux') then 'gestionnaire' when nom = 'inconnu' then 'chauffeur' else 'admin' end, case when nom in ('ceo', 'sans') then null when nom = 'adminB' then 'ROLE-B' else 'ROLE-A' end from c
@@ -81,6 +81,17 @@ begin
   end if;
   perform pg_temp.attendu('gestA', 'demande au support', $q$insert into public.messages(email, body, statut, societe) values ('autre@exemple.test', 'role-essai', 'resolu', 'ROLE-B')$q$, '1');
   if not exists (select 1 from public.messages where body = 'role-essai' and email = 'role-gesta@exemple.test' and statut = 'nouveau' and societe = 'ROLE-A') then raise exception 'ECHEC — demande falsifiable'; end if;
+
+  -- 7 bis) case « is_admin » cochée par erreur sur un compte d'une société : il reste dans sa société (fichiers et messagerie d'aide compris)
+  update public.profiles set is_admin = true where id = (select id from c where nom = 'coche');
+  perform pg_temp.attendu('coche', 'fichiers de B', $q$select 1 where public.fp_storage_acces('societes/' || public.fp_slug('ROLE-B') || '/x.pdf')$q$, '0');
+  perform pg_temp.attendu('coche', 'fichiers de A', $q$select 1 where public.fp_storage_acces('societes/' || public.fp_slug('ROLE-A') || '/x.pdf')$q$, '1');
+  perform pg_temp.attendu('ceo', 'fichiers de B', $q$select 1 where public.fp_storage_acces('societes/' || public.fp_slug('ROLE-B') || '/x.pdf')$q$, '1');
+  foreach q in array array['coche', 'adminA', 'adminB'] loop
+    perform pg_temp.attendu(q, 'aide : lit la demande d''un autre', 'select 1 from public.messages where body = ''role-essai''', '0');
+    perform pg_temp.attendu(q, 'aide : modifie la demande d''un autre', 'update public.messages set statut = ''resolu'' where body = ''role-essai''', '0');
+  end loop;
+  perform pg_temp.attendu('ceo', 'aide : lit les demandes', 'select 1 from public.messages where body = ''role-essai''', '1');
 
   -- 8) véhicules, conducteurs, amendes, factures, réglages : rien de B en lecture, modification, suppression, création ou transfert ; un compte d'une société VIDE ne voit rien
   update public.profiles set societe = 'ROLE-VIDE' where id = (select id from c where nom = 'sans');

@@ -54,10 +54,15 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 28/12/2026 — Tarifs non affichés et noms de clients retirés des fichiers publics 🟡 (prêt, pas en ligne)
+### 31/12/2026 — « Administrateur » et « CEO » : une seule règle dans la base 🟡 (prêt, pas appliqué)
+- **Point faible, sans fuite constatée** : les fichiers et la messagerie d'aide s'ouvraient à tout compte marqué « administrateur de la plateforme », même rattaché à une société. Seul le CEO est marqué ainsi aujourd'hui.
+- **Correction** (`20261231160000_admin_egale_ceo.sql`) : une seule fonction, qui exige désormais « aucune société ». Aucune donnée modifiée.
+- **Tests** : `roles.sql` complété (échoue avant, 181 vérifications conformes après) sur une copie locale sans données, puis sur le staging par la PR.
+
+### 31/12/2026 — Tarifs non affichés et noms de clients retirés des fichiers publics 🟢 (en ligne le 31/12, accord de Shakil, PR #1838)
 - Le prix « logiciel seul », la mise en service, le taux horaire et les suppléments ne sont plus écrits dans le code : ils ne vivent que dans la base (réglage `bareme`). Tant que la base n'a pas répondu, devis, contrat et « Mon barème » l'annoncent au lieu d'afficher 0 €. Le devis et le contrat sont masqués et leurs boutons (PDF, impression, e-mail) désactivés s'il manque un tarif (sinon : total à 0 €, ou mise en service écrite « offerte »). Les deux pages ne dépassent plus de l'écran d'un téléphone.
 - Le modèle d'e-mail commercial est à compléter, sans montant. Les noms de clients et de salariés sont remplacés dans la documentation, les commentaires et les tests.
-- **Avant la mise en ligne** : enregistrer les montants actuels dans la base (accord nécessaire), sinon devis et contrat « logiciel seul » demanderont de les ressaisir.
+- **Base** : montants actuels enregistrés en production avant la fusion (une ligne `bareme` ajoutée, lisible par le CEO seul ; autres réglages inchangés).
 - **Reste** : l'ancien contenu demeure dans l'historique public du dépôt.
 
 ### 31/12/2026 — Cinq défauts trouvés par l'audit des tests 🟢 (en ligne le 31/12, accord de Shakil, PR #1842)
