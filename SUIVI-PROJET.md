@@ -54,12 +54,12 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 31/12/2026 — Cinq défauts trouvés par l'audit des tests 🟡 (PR ouverte)
+### 31/12/2026 — Cinq défauts trouvés par l'audit des tests 🟢 (en ligne le 31/12, accord de Shakil, PR #1842)
 - **Pages ouvertes aux visiteurs** (signature, offre d'achat, réservation ; accès inchangé) : les messages d'erreur étaient écrits mais invisibles.
 - **Relance des km** : une lecture de la base en échec passait pour « aucune demande envoyée », donc nouvel e-mail chaque jour. Trois essais, puis aucune demande ne part et l'exécution est notée en erreur.
 - **« Importer un tableau »** sur Factures et Amendes : le bouton ne faisait rien. Import qui n'ajoute que des lignes (`FP.importerLignes`), sans double, avec bilan.
 - **Nombres importés** : « 45.000 » était lu 45. Un seul lecteur (`FP.csv.numParse`, `entierParse`), un nombre illisible est signalé.
-- **Suppression des réglages d'une société** : déjà réservée au CEO en production (migration de la PR #1831, appliquée le 28/12, PR pas encore fusionnée). Test ajouté dans `roles.sql`.
+- **Suppression des réglages d'une société** : déjà réservée au CEO en production (`20261228110000`, appliquée le 28/12, PR #1831). Test ajouté dans `roles.sql`.
 
 ### 31/12/2026 — Dates de restitution, heures et simultanéité des réservations 🟢 (en ligne le 31/12, accord de Shakil, PR #1840 ; migration appliquée en production)
 - **Restitution avant le départ** : une règle unique (`FP.affectations.finAvantDepart`) refuse la date partout où elle se saisit (Clôturer, Changer de conducteur, Corriger, checklists, emprunts, import). Même jour permis, départ inconnu non bloquant. Fermeture automatique : au plus tôt le jour du départ, avec un message.
@@ -111,6 +111,12 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 - **Passage à la nouvelle version** : ce qui attend dans l'ancien rangement est lu et envoyé, dans l'ordre. Aucune donnée ni règle Supabase modifiée.
 - **Limites** : un onglet resté sur la version d'avant ne voit pas les saisies en attente de l'onglet à jour (il faut le recharger). Retour arrière : garder la lecture des cases `fp_pending_writes_<société>::…`, l'ancien code ne les voit pas.
 - **Tests** : `tests/unit/file-deux-onglets.mjs` et `tests/deux-onglets.spec.js` (vrais onglets) ; ils échouent sur la version d'avant.
+
+### 28/12/2026 — Règles d'accès précisées : réglages d'une société et demandes d'aide 🟢 (production, accord de Shakil, PR #1831)
+- **Fait** : `20261228110000_reglages_suppression_et_societe_aide.sql`. Règles d'accès en base uniquement, aucun changement du site, aucune donnée modifiée.
+- **Vérifié** sur une copie locale jetable de la structure, avant et après, avec les rôles CEO, Admin, Gestionnaire, compte rattaché à deux sociétés, compte sans société et serveur. Rejouable deux fois, retour en arrière vérifié à l'identique.
+- **Production** : appliquée le 28/12 et vérifiée, voir `supabase/migrations/JOURNAL.md`.
+- **31/12** : le fichier entre enfin dans le projet. Sa partie « demandes d'aide » en est retirée : `20261228190000_droits_par_role.sql` l'a remplacée depuis par une version plus stricte, déjà en production.
 
 ### 28/12/2026 — Pertes silencieuses de l'audit du 15/12 🟢 (accord de Shakil, PR #1832 ; remplace la PR #1720)
 - **Dates des fichiers importés** : une date JJ/MM/AAAA était enregistrée vide, ou jour et mois inversés dans l'import des Paramètres. Une seule lecture pour tous les imports (`FP.csv.dateParse`, colonnes `date: true` de `FP.injectDataIO`). Date non reconnue : annoncée avant l'import et dans le bilan.
