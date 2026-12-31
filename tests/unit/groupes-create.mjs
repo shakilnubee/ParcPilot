@@ -17,6 +17,7 @@ if (a < 0 || b < 0 || c < 0) { console.error('❌ FP.groupes.create introuvable'
 function makeFP(initialGroupes, initialOrder) {
   const store = { groupes: Object.assign({}, initialGroupes || {}), groupeOrder: (initialOrder || []).slice() };
   const FP = {
+    canManageSociete: () => true, notifyError() {},
     settings: {
       get: () => ({ groupes: Object.assign({}, store.groupes), groupeOrder: store.groupeOrder.slice() }),
       save: (s) => { store.groupes = Object.assign({}, s.groupes); store.groupeOrder = (s.groupeOrder || []).slice(); },

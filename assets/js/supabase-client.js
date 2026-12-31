@@ -38,12 +38,17 @@
 
   // Saisies confirmées par la base, d'ici (FP.persist._noter) ou d'un autre onglet (sorties de la file commune) : une lecture commencée avant elles
   // ne les contient pas encore, il faut les remettre dessus (FP.persist.aRejouer).
+  /*<saisies-confirmees>*/
   FP._faites = [];
   window.addEventListener('storage', (e) => {
-    if (!SOC || e.key !== 'fp_pending_writes_' + SOC.toLowerCase()) return;
-    const lire = (v) => { try { return (JSON.parse(v || '[]') || []).filter(Boolean); } catch (x) { return []; } }, reste = new Set(lire(e.newValue).map((it) => it._uid)), le = Date.now();
+    const file = 'fp_pending_writes_' + String(SOC || '').toLowerCase(), k = e.key || '';
+    if (SOC && FP.persist && k.startsWith(file + '::')) FP.persist._ailleurs(k, e.newValue);
+    if (!SOC || !e.oldValue || (k !== file && !(k.startsWith(file + '::') && e.newValue === null))) return;   // une case par saisie ; `file` seule = rangement d'avant
+    const lire = (v) => { try { return [].concat(JSON.parse(v || '[]') || []).filter(Boolean); } catch (x) { return []; } }, reste = new Set(lire(e.newValue).map((it) => it._uid)), le = Date.now();
+    if (k === file && FP.persist) lire(e.oldValue).forEach((it) => { if (it._uid && !reste.has(it._uid)) FP.persist._ailleurs(file + '::' + it._uid, null); });
     FP._faites = FP._faites.slice(-5000).concat(lire(e.oldValue).filter((it) => !it.failed && !reste.has(it._uid)).map((it) => ({ ...it, _le: le })));
   });
+  /*</saisies-confirmees>*/
 
   // Efface tout ce que ce navigateur garde des données du compte (déconnexion, changement de compte). Source unique :
   // window.__fpPurger (pp-depart), qui le fait aussi AVANT tout affichage quand un autre compte ouvre une page.
@@ -96,6 +101,7 @@
   const _parseEmails = (v) => String(v == null ? '' : v).split(/[,;]+/).map(s => s.trim()).filter(s => s.includes('@'));
   FP.sendEmail = async (msg) => {
     msg = msg || {};
+    if (!msg.societe && FP.activeSociete) msg.societe = FP.activeSociete() || undefined;   // le serveur refuse si le compte est passé sur une autre société
     try {
       const prof = (FP.societeProfil && FP.societeProfil()) || {};
       // ⚠️ COPIE SYSTÉMATIQUE (traçabilité légale) : toute personne configurée dans Paramètres →
@@ -123,7 +129,7 @@
           // partie locale sur ce domaine (ex. contact@envoi.exemple.fr) →
           // Resend accepte l'envoi, et la réponse part vers l'adresse réelle (reply-to).
           const dom = String(prof.mailDomaineEnvoi || '').trim().replace(/^@/, '');
-          const fromAddr = dom ? (exp.split('@')[0] + '@' + dom) : exp;
+          const fromAddr = dom ? (exp.split('@')[0] + '@' + dom) : 'envoi@parc-pilot.fr';   // sans domaine vérifié : adresse commune (sinon l'envoi est refusé), réponses chez la société
           // Nom d'expéditeur = nom de la société (Paramètres → Société), JAMAIS « Parc Pilot ».
           let nom = ''; try { nom = (FP.settings.get().societe && FP.settings.get().societe.nom) || ''; } catch (e) {}
           nom = String(nom).replace(/[<>"]/g, '').trim();
@@ -224,36 +230,38 @@
     // (petit t) alors que le frontend lit "prochainCT" / "dateDernierCT".
     'prochain_ct':          'prochainCT',
     'date_dernier_ct':      'dateDernierCT',
-    // La colonne historique "note_pneus" (champ "Note pneus" retiré de la fiche) est
-    // réutilisée pour stocker l'autonomie du véhicule → propriété frontend "autonomie".
-    'note_pneus':           'autonomie',
-    // De même, "type_pneus" (champ "Type" retiré) est réutilisée pour la version/finition
-    // du véhicule (lue sur la facture d'achat) → propriété frontend "version".
-    'type_pneus':           'version',
   };
+  // Colonnes d'UNE table qui portent un autre nom dans l'application. Fiche véhicule : la colonne "note_pneus" (champ retiré)
+  // range l'autonomie, et "type_pneus" (champ retiré) la version / finition. Les autres tables ont leurs propres colonnes :
+  // « version » d'un dossier d'achat est une vraie colonne, l'envoyer dans "type_pneus" la perdait.
+  const COLONNES_PAR_TABLE = { vehicules: { note_pneus: 'autonomie', type_pneus: 'version' } };
+  const CHAMPS_PAR_TABLE = {};
+  Object.entries(COLONNES_PAR_TABLE).forEach(([t, c]) => { CHAMPS_PAR_TABLE[t] = Object.fromEntries(Object.entries(c).map(([s, k]) => [k, s])); });
   const CAMEL_TO_SNAKE_OVERRIDES = {};
   Object.entries(SNAKE_TO_CAMEL_OVERRIDES).forEach(([s, c]) => { CAMEL_TO_SNAKE_OVERRIDES[c] = s; });
 
-  function snakeToCamel(key) {
+  function snakeToCamel(key, table) {
+    const propre = (COLONNES_PAR_TABLE[table] || {})[key]; if (propre) return propre;
     if (SNAKE_TO_CAMEL_OVERRIDES[key]) return SNAKE_TO_CAMEL_OVERRIDES[key];
     return key.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
   }
-  function camelToSnake(key) {
+  function camelToSnake(key, table) {
+    const propre = (CHAMPS_PAR_TABLE[table] || {})[key]; if (propre) return propre;
     if (CAMEL_TO_SNAKE_OVERRIDES[key]) return CAMEL_TO_SNAKE_OVERRIDES[key];
     return key.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
   }
 
-  function remapKeys(obj, fn) {
+  function remapKeys(obj, fn, table) {
     if (!obj || typeof obj !== 'object') return obj;
     const out = {};
-    for (const [k, v] of Object.entries(obj)) out[fn(k)] = v;
+    for (const [k, v] of Object.entries(obj)) out[fn(k, table)] = v;
     return out;
   }
-  const toClient = (row) => remapKeys(row, snakeToCamel);
+  const toClient = (table, row) => remapKeys(row, snakeToCamel, table);
   // Date ou nombre vidé à l'écran (« » ou « — ») = pas de valeur : la base refuse ces textes dans une colonne de date ou de nombre,
   // et TOUTE la ligne serait perdue (véhicule remis par « Annuler » ou par la Corbeille).
   const SANS_TEXTE = /^(date(_.+)?|derniere_revision|prochain_ct|anti_pollution|permis_(obtention|expiration)|km(_dernier_releve)?|montant(_.+)?|points|retrait_points|co2|puissance_fiscale|prix_vente|valeur_achat)$/;
-  const toDb     = (row) => { const o = remapKeys(row, camelToSnake); for (const k in o) if ((o[k] === '' || o[k] === '—') && SANS_TEXTE.test(k)) o[k] = null; return o; };
+  const toDb     = (table, row) => { const o = remapKeys(row, camelToSnake, table); for (const k in o) if ((o[k] === '' || o[k] === '—') && SANS_TEXTE.test(k)) o[k] = null; return o; };
 
   // Cohérence compteur : le « km à jour » ne peut jamais être INFÉRIEUR au « km de la dernière
   // révision » (un véhicule roule toujours vers l'avant). Certaines lignes importées ont un
@@ -298,7 +306,7 @@
   };
   // Ligne prête à enregistrer : étiquetée (société explicite de la ligne > société décidée à la saisie > société de la page).
   const pourBase = (table, row, pin) => {
-    const snake = toDb(row), cle = pkColumn(table);
+    const snake = toDb(table, row), cle = pkColumn(table);
     if (table === 'app_settings') return snake;
     if (snake.societe == null) snake.societe = pin || SOC;
     if (snake[cle] != null) snake[cle] = idBase(table, snake[cle], snake.societe);
@@ -387,23 +395,23 @@
         throw new Error(errors.map(e => e.message).join(' | '));
       }
       return {
-        vehicules: filterSociete((v.data || []).map(toClient).map(reconcileVehKm)),
-        amendes:   filterSociete((a.data || []).map(toClient)),
-        factures:  filterSociete((f.data || []).map(toClient)),
+        vehicules: filterSociete((v.data || []).map((r) => toClient('vehicules', r)).map(reconcileVehKm)),
+        amendes:   filterSociete((a.data || []).map((r) => toClient('amendes', r))),
+        factures:  filterSociete((f.data || []).map((r) => toClient('factures', r))),
         // ⚠️ conducteurs = requête NON bloquante : en cas d'erreur (blip réseau sur CETTE table seule), on
         // renvoie null (PAS []) → l'appelant ne doit PAS écraser les conducteurs déjà chargés par un tableau
         // vide (sinon disparition en mémoire + cache, bug « 46 → 0 »). Les gardes Array.isArray + ecrireCopie
         // (repli sur window.FP_DATA) préservent l'existant.
-        conducteurs: c.error ? null : filterSociete((c.data || []).map(toClient)),
+        conducteurs: c.error ? null : filterSociete((c.data || []).map((r) => toClient('conducteurs', r))),
         // interventions (entretien inclus leasing, sans facture) : non bloquant, même règle (erreur → null, on garde l'existant).
-        interventions: iv.error ? null : filterSociete((iv.data || []).map(toClient)),
+        interventions: iv.error ? null : filterSociete((iv.data || []).map((r) => toClient('interventions', r))),
       };
     },
 
     /** Met à jour partiellement une ligne de la société de la page. Renvoie { error } si échec. */
     async update(table, id, fields) {
       if (!SOC) return { data: null, error: SANS_SOCIETE };
-      const res = await writeResilient(table, toDb(fields), p => surLaLigne(surLaSociete(table, client.from(table).update(p)), table, id).select(pkColumn(table)));
+      const res = await writeResilient(table, toDb(table, fields), p => surLaLigne(surLaSociete(table, client.from(table).update(p)), table, id).select(pkColumn(table)));
       // Aucune ligne touchée = rien d'enregistré : c'est un échec, à signaler comme tel.
       if (!res.error && res.data && !res.data.length) res.error = { code: 'PP005', message: 'élément introuvable (supprimé entre-temps, ou accès refusé)' };
       if (res.error) console.error(`[FP.db.update ${table}#${id}]`, res.error);
@@ -425,7 +433,7 @@
     async select(table) {
       const res = await FP.selectAllPaged(table);
       if (res.error) { console.error(`[FP.db.select ${table}]`, res.error); return { data: [], error: res.error }; }
-      return { data: filterSociete((res.data || []).map(toClient)), error: null };
+      return { data: filterSociete((res.data || []).map((r) => toClient(table, r))), error: null };
     },
 
     /** Insère ou met à jour (upsert) une ligne par sa clé primaire. */
@@ -461,7 +469,7 @@
       const la = await idConnu(table, row[cle]);
       if (la.error) return { data: null, error: la.error };
       const r = await client.from(table).select('*').eq(cle, la.id || snake[cle]).maybeSingle();
-      return { data: r.data ? pourAppli(table, toClient(r.data)) : null, error: r.error || null };
+      return { data: r.data ? pourAppli(table, toClient(table, r.data)) : null, error: r.error || null };
     },
   };
   FP._clientLoaded = true; // marqueur : supabase-client.js a bien fini de s'initialiser
@@ -509,8 +517,7 @@
   FP.allegerMemoire = function (tout) {
     try {
       if (tout) { sansCopie(); [window.FP_CACHE_KEY, window.FP_CACHE_KEY + '::ok'].forEach((k) => localStorage.removeItem(k)); }
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const k = localStorage.key(i) || '';
+      for (const k of Object.keys(localStorage)) {   // liste prise d'abord : effacer pendant le parcours en saute
         if (k.indexOf('fp_bak_') === 0) { const l = lireJson(k); if (Array.isArray(l) && l.length > 2) localStorage.setItem(k, JSON.stringify(l.slice(0, 2))); }
         else if (/^(fp_data_cache_v4_|fp_ctrl_|fp_docs_cache|fp_cond_cache)/.test(k) && k.indexOf('_' + SOC) < 0) localStorage.removeItem(k);
       }
@@ -535,6 +542,9 @@
     sansCopie();
     try { const { factures, ...reste } = copie; poser(reste, false); } catch (e) { try { localStorage.removeItem(CK); } catch (e2) {} }
   }
+  // La copie qui ouvre cette page a-t-elle été confirmée par la base il y a moins de 5 min, dans cet onglet et pour CETTE société ? (sinon ses chiffres
+  // datent peut-être d'une autre visite : le tableau de bord attend la base pour les afficher)
+  FP.copieRecente = (() => { try { const [qui, le] = JSON.parse(sessionStorage.getItem('fp_lu') || '[]'); return !!SOC && qui === UID + '|' + SOC && Math.abs(Date.now() - le) < 300000; } catch (e) { return false; } })();
   FP.refreshDataCache = () => { try { ecrireCopie(window.FP_DATA); } catch (e) {} };
 
   // ===== Lecture de la base, puis mise à jour de la page =====
@@ -577,6 +587,13 @@
       return { lu: true, data: (r.data && r.data.data && typeof r.data.data === 'object') ? r.data.data : null };
     } catch (e) { return { lu: false }; }
   }
+  // Réglages tels qu'ils sont EN BASE à l'instant (+ les saisies de ce poste pas encore envoyées), sans toucher à l'écran : à relire
+  // juste avant de valider ce qui dépend d'un autre poste. FP.refreshSettings, lui, attend que plus aucune fenêtre ne soit ouverte.
+  // null = pas lus (réseau, session perdue) : à l'appelant de décider.
+  FP.reglagesEnBase = async function () {
+    const debut = Date.now(), r = SOC && !FP._perimee ? await lireReglages() : null;
+    return r && r.lu && r.data ? _reconcileServerSettings(r.data, null, SOC, FP.persist.aRejouer(debut)) : null;
+  };
   // Lecture en échec (réseau capricieux), ou liste illisible : on retente, de plus en plus espacé ; un retour au 1er plan relance aussi.
   let listesARelire = [], essaisRates = 0;
   const donneesARelire = () => !FP.depart.donnees || listesARelire.length > 0;
@@ -604,8 +621,10 @@
     // Sinon un élément supprimé « revient », et un ajout disparaît de l'écran.
     try { FP.persist.applyTo(data, FP.persist.aRejouer(debut)); } catch (e) {}
     if (FP.normalizeVehicleNames) FP.normalizeVehicleNames(data.vehicules);
-    const change = _fpDataSig(window.FP_DATA) !== _fpDataSig(data);
+    // Une liste jamais reçue qui arrive VIDE est aussi un changement : l'écran passe de « — » à 0.
+    const change = _fpDataSig(window.FP_DATA) !== _fpDataSig(data) || FP._listesAbsentes.some((k) => Array.isArray(data[k]));
     FP.history.horsAction(() => LISTES.forEach((k) => { if (Array.isArray(data[k])) { replaceArrayInPlace(window.FP_DATA[k], data[k]); FP._listesAbsentes = FP._listesAbsentes.filter((x) => x !== k); } }));
+    if (FP._prestaRelire) FP._prestaRelire();   // prestataires reconnus d'après les factures
     listesARelire = LISTES.filter((k) => !Array.isArray(data[k]));
     ecrireCopie(data, true);
     return change;
@@ -620,6 +639,7 @@
     if (u.id !== UID) { FP.pagePerimee('compte'); return false; }
     try { const em = String(u.email || '').toLowerCase(); localStorage.setItem('fp_email', em); FP.userEmail = em; } catch (e) {}
     let pr = null; try { pr = await client.from('profiles').select('societe,is_admin,role').eq('id', u.id).maybeSingle(); } catch (e) {}
+    FP._sansProfil = !!pr && !pr.error && !pr.data;               // la base a répondu : ce compte n'a pas de profil
     if (!pr || pr.error || !pr.data) return true;                 // profil illisible (réseau) → on garde celui déjà connu
     const avant = lireJson('fp_profile'), p = { uid: UID, societe: pr.data.societe || null, is_admin: pr.data.is_admin === true, role: pr.data.role || null };
     try { localStorage.setItem('fp_profile', JSON.stringify(p)); } catch (e) {}
@@ -657,6 +677,7 @@
     if (r.lu) reglagesChanges = rangerReglages(r.data, lus, debut);
     if (!data.erreur) donneesChangees = rangerDonnees(data, debut);
     FP.depart = { donnees: !data.erreur, reglages: r.lu };
+    if (!data.erreur && r.lu) { try { sessionStorage.setItem('fp_lu', JSON.stringify([UID + '|' + SOC, Date.now()])); } catch (e) {} }
     retenter();
     if (data.erreur) {
       console.warn('[FP.db] Supabase indisponible, on reste sur les données en mémoire (copie du navigateur) :', data.erreur);

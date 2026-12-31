@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261226d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -26,7 +26,7 @@
      l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
-    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    var vider=function(m,garde){var l=[];for(var i=0;i<m.length;i++)l.push(m.key(i));l.forEach(function(k){if(k&&!garde.test(k))m.removeItem(k);});};   /* liste prise AVANT d'effacer : sinon Chrome en sautait une au hasard */
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261226d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231c">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -711,11 +711,11 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261226d"></script>
-<script src="../assets/js/supabase-client.js?v=20261226d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231c"></script>
+<script src="../assets/js/supabase-client.js?v=20261231c"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261226d"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261226d" defer></script>
+<script src="../assets/js/app.min.js?v=20261231c"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261231c" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2345,7 +2345,7 @@
         if (FP.history && FP.history.commit) FP.history.commit();
         a.prenom = nm;
         FP.persist.update('amendes', a.id, { prenom: nm });
-        $('drawer-subtitle').textContent = `${a.prenom || '—'} · ${FP.date(a.date)}`;
+        $('drawer-subtitle').textContent = `${FP.prenomAffiche(a.prenom) || '—'} · ${FP.date(a.date)}`;
         renderKPIs(); renderTable(); renderCharts(); // renderCharts → podium conducteurs rafraîchi après réaffectation
         if (FP.toast) FP.toast('Conducteur : ' + nm);
       } });
@@ -3716,6 +3716,7 @@
               ? '⚠️ Date d\'infraction non lue — conducteur à vérifier (saisis-le manuellement).'
               : (hist.statut === 'ambigu'
                 ? '⚠️ Plusieurs conducteurs affectés au ' + FP.date(parsed.date) + ' — conducteur à vérifier.'
+                : hist.aConfirmer ? '⚠️ Date de départ du conducteur à confirmer sur la fiche du véhicule — conducteur à vérifier.'
                 : '⚠️ Aucune affectation connue au ' + FP.date(parsed.date) + ' — conducteur à vérifier.');
           }
         }
@@ -3896,22 +3897,42 @@
   FP.injectDataIO({
     export: false, // export géré par FP.makeExportMenu (Excel + CSV + période) ci-dessous
     filename: `parc-pilot-amendes-${new Date().toISOString().slice(0,10)}.csv`,
-    table: 'amendes', collection: 'amendes', idPrefix: 'AM-IMP-',
     columns: [
       { key: 'id',          label: 'ID' },
-      { key: 'date',        label: 'Date' },
+      { key: 'date',        label: 'Date', date: 'passe' },
       { key: 'annee',       label: 'Année' },
       { key: 'prenom',      label: 'Conducteur' },
       { key: 'motif',       label: 'Motif' },
       { key: 'montant',     label: 'Montant (€)', format: FP.csv.numFormat, parse: FP.csv.numParse },
-      { key: 'points',      label: 'Points retirés', format: v => (v ?? 0), parse: v => parseInt(FP.csv.numParse(v) || 0, 10) },
-      { key: 'retraitPoints', label: 'Retrait (O/N)', format: (v, r) => (Number(r.points) > 0 ? 'Oui' : 'Non'), parse: (v, row) => (parseInt(FP.csv.numParse(row['Points retirés']) || 0, 10) > 0) },
+      { key: 'points',      label: 'Points retirés', format: v => (v ?? 0), parse: FP.csv.entierParse },
+      { key: 'retraitPoints', label: 'Retrait (O/N)', format: (v, r) => (Number(r.points) > 0 ? 'Oui' : 'Non') },
       { key: 'numeroAvis',  label: 'N° avis' },
       { key: 'statut',      label: 'Statut' },
       { key: 'commentaire', label: 'Commentaire' },
     ],
     getRows: () => filtered(),
-    onChange: () => { renderKPIs(); renderTable(); },
+    // Un tableau n'AJOUTE que des amendes : une amende déjà enregistrée n'est ni doublée ni modifiée, un statut inconnu n'est jamais deviné.
+    onImport: async (records, opts) => {
+      const inconnus = new Set(), statuts = ['à payer', 'payée', 'désignée', 'contestée'];
+      const { bilan, crees } = await FP.importerLignes('amendes', 'AM', records, opts, {
+        lire: (rec) => {
+          const refus = [], brut = String(rec.statut || '').trim(), statut = brut ? statuts.find(s => FP.norm(s).replace(/e+$/, '') === FP.norm(brut).replace(/e+$/, '')) : 'à payer', points = rec.points || 0;
+          if (!rec.date) refus.push({ colonne: 'Date', motif: 'Date manquante', action: 'Ajoute la date de l\'infraction (JJ/MM/AAAA).' });
+          if (!rec.prenom) refus.push({ colonne: 'Conducteur', motif: 'Conducteur manquant', action: 'Ajoute le nom du conducteur.' });
+          if (rec.montant == null || rec.montant === '' || rec.montant < 0) refus.push({ colonne: 'Montant (€)', motif: 'Montant manquant', action: 'Ajoute le montant (0 s\'il n\'y a rien à payer).' });
+          if (!statut) refus.push({ colonne: 'Statut', valeur: brut, motif: 'Statut non reconnu', action: 'Écris : à payer, payée, désignée ou contestée.' });
+          if (points < 0 || points > 12) refus.push({ colonne: 'Points retirés', valeur: points, motif: 'Nombre de points impossible', action: 'Écris un nombre entre 0 et 12.' });
+          if (refus.length) return { refus };
+          if (!FP.conducteurs.memePersonne(rec.prenom)) inconnus.add(rec.prenom);
+          return { date: rec.date, annee: rec.date.slice(0, 4), prenom: rec.prenom, numeroAvis: rec.numeroAvis ? fmtNumeroAvis(rec.numeroAvis) : null, motif: rec.motif || '', montant: rec.montant, points, retraitPoints: points > 0, statut, commentaire: rec.commentaire || null };
+        },
+        // Sans n° d'avis, le même fichier importé deux fois ne double rien : même conducteur, même date, même montant, même motif.
+        deja: (a, avant) => !a.numeroAvis && avant.some(x => !x.numeroAvis && x.date === a.date && Number(x.montant) === Number(a.montant) && FP.norm(x.prenom || '') === FP.norm(a.prenom) && FP.norm(x.motif || '') === FP.norm(a.motif)),
+        info: () => inconnus.size ? 'Nom(s) sans fiche conducteur : ' + [...inconnus].slice(0, 8).join(', ') + (inconnus.size > 8 ? '…' : '') + '. Les amendes sont enregistrées, aucun conducteur n\'a été créé.' : '',
+      });
+      renderKPIs(); renderTable(); renderCharts();
+      if (crees.length) FP.bilanImport.save(bilan); FP.bilanImport.show(bilan);
+    },
   });
 
   // ---------- Wiring ----------
@@ -4170,7 +4191,7 @@
 
   // Export des amendes affichées (filtres en cours) — Excel/CSV, vue courante ou période.
   if (FP.makeExportMenu) FP.makeExportMenu({
-    mount: '#am-export-mount', label: 'Exporter', sheetName: 'Amendes', total: true,
+    mount: '#am-export-mount', label: 'Importer / Exporter', sheetName: 'Amendes', total: true,
     columns: [
       { label: 'Date',        value: a => a.date || '' },
       { label: 'Conducteur',  value: a => a.prenom || '' },
@@ -4250,7 +4271,7 @@
       filtered: all, selected: sel, noun: 'amende', nounPlural: 'amendes',
       name: 'Avis_Parc_Pilot' + per.replace(/[^\w-]/g, ''),
       urlOf: a => a.avisUrl || '',
-      folderOf: a => prenomDe(a),
+      folderOf: a => prenomDe(a).replace(/\.$/, ''),   // Windows refuse un dossier qui finit par un point
       nameOf: a => (String(a.date || '').slice(0, 10) + ' ' + prenomDe(a) + (a.numeroAvis ? ' ' + a.numeroAvis : '')),
       csvHeader: ['Date', 'Conducteur', 'Motif', 'Montant dû', 'N° avis', 'Statut'],
       rowOf: a => [String(a.date || '').slice(0, 10), prenomDe(a), a.motif || '', (FP.montantDu ? FP.euro(FP.montantDu(a)) : (a.montant || '')), a.numeroAvis || '', a.statut || ''],

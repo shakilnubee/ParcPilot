@@ -196,7 +196,7 @@
   var token = params.get('t') || '';
   var who = (params.get('who') || 'employe') === 'societe' ? 'societe' : 'employe';
   function headers() { return { 'Content-Type': 'application/json', 'apikey': APIKEY, 'Authorization': 'Bearer ' + APIKEY }; }
-  function showErr(m) { var e = $('err'); e.textContent = m || 'Une erreur est survenue.'; e.style.display = ''; }
+  function showErr(m) { var e = $('err'); e.textContent = m || 'Une erreur est survenue.'; e.style.display = 'block'; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]; }); }
 
   // ---- i18n : page de signature en 6 langues (comme le portail v.html) ----

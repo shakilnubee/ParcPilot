@@ -38,7 +38,7 @@ const json = (body: unknown, status = 200) =>
 function profileToAcces(p: { is_admin?: boolean; role?: string } | null) {
   if (!p) return "";
   if (p.is_admin) return "ceo";
-  return p.role === "gestionnaire" ? "gestionnaire" : "admin";
+  return p.role === "gestionnaire" || p.role === "admin" ? p.role : "";   // rôle vide ou inconnu = aucun accès
 }
 
 // ---- Parseur PUR d'un message Gmail (format=full) → forme Parc Pilot (testable) ----
@@ -121,10 +121,11 @@ Deno.serve(async (req) => {
   const acces = profileToAcces(me);
   const isCEO = acces === "ceo";
   const isAdmin = acces === "admin";
-  if (!isCEO && !isAdmin) return json({ error: "Accès refusé : réservé au CEO et aux administrateurs." }, 403);
-
   const body = await req.json().catch(() => ({} as Record<string, unknown>));
   const action = String((body as Record<string, unknown>).action || "list");
+  // Gestionnaire : il traite « À vérifier » (état de la boîte + pièces des mails proposés, contrôlées plus bas), jamais la boîte entière ni sa configuration.
+  const pourGestionnaire = acces === "gestionnaire" && (action === "status" || action === "attachment");
+  if (!isCEO && !isAdmin && !pourGestionnaire) return json({ error: "Accès refusé : réservé au CEO et aux administrateurs." }, 403);
   const societe = isCEO
     ? String((body as Record<string, unknown>).societe || me?.societe || "").trim()
     : String(me?.societe || "").trim();
@@ -168,6 +169,11 @@ Deno.serve(async (req) => {
     const messageId = String((body as Record<string, unknown>).messageId || "").trim();
     const attachmentId = String((body as Record<string, unknown>).attachmentId || "").trim();
     if (!messageId || !attachmentId) return json({ error: "messageId et attachmentId requis." }, 400);
+    if (pourGestionnaire) {
+      const { data: vus, error: vErr } = await admin.from("gmail_a_verifier").select("id").eq("societe", societe).eq("message_id", messageId).limit(1);
+      if (vErr) return json({ error: "Vérification du mail impossible — réessaie." }, 503);
+      if (!vus || !vus.length) return json({ error: "Ce mail ne fait pas partie des mails à vérifier." }, 403);
+    }
     const r = await gfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`);
     const d = await r.json().catch(() => null) as Record<string, unknown> | null;
     if (!r.ok || !d || !d.data) return json({ error: "Pièce jointe introuvable." }, 404);

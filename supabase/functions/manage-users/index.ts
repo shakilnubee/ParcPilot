@@ -16,6 +16,7 @@
 //     Supabase à toutes les Edge Functions — rien à configurer.)
 // ============================================================================
 
+import { expediteurPlateforme } from "../_shared/societe.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const CORS = {
@@ -37,7 +38,7 @@ function profileToAcces(p: { is_admin?: boolean; role?: string } | null) {
   // profiles, ex. orphelin d'une création/suppression interrompue, était traité comme Admin client).
   if (!p) return "";
   if (p.is_admin) return "ceo";
-  return p.role === "gestionnaire" ? "gestionnaire" : "admin";
+  return p.role === "gestionnaire" || p.role === "admin" ? p.role : "";   // rôle vide ou inconnu = aucun accès
 }
 
 Deno.serve(async (req) => {
@@ -64,6 +65,7 @@ Deno.serve(async (req) => {
   const isAdmin = callerAcces === "admin";
   if (!isCEO && !isAdmin) return json({ error: "Accès refusé : réservé au CEO et aux administrateurs." }, 403);
   const mySociete = me?.societe || null;
+  if (!isCEO && !mySociete) return json({ error: "Ton compte n'est rattaché à aucune société." }, 403);
 
   let body: Record<string, unknown> = {};
   try { body = await req.json(); } catch { return json({ error: "Corps JSON invalide." }, 400); }
@@ -84,7 +86,38 @@ Deno.serve(async (req) => {
     if (!t) return "Compte introuvable.";
     if (t.is_admin) return "Vous ne pouvez pas modifier un compte CEO.";
     if ((t.societe || null) !== mySociete) return "Ce compte n'appartient pas à votre société.";
+    // Compte partagé avec une AUTRE société : changer son mot de passe ouvrirait aussi l'autre. Rattachements illisibles = refus.
+    const { data: us, error } = await admin.from("user_societes").select("societe").eq("user_id", targetId);
+    if (error) return "Vérification du compte impossible — réessaie.";
+    if ((us || []).some((r: { societe: string }) => r.societe !== mySociete)) return "Ce compte travaille aussi pour une autre société : seul Parc Pilot peut le modifier.";
     return null;
+  };
+
+  // Sociétés auxquelles un compte est rattaché en plus de la sienne (null = lecture impossible).
+  const rattachements = async (id: string): Promise<string[] | null> => {
+    const { data, error } = await admin.from("user_societes").select("societe").eq("user_id", id);
+    return error ? null : (data || []).map((r: { societe: string }) => r.societe);
+  };
+  // Changement d'accès : ce qui n'est plus autorisé est retiré (rattachements, et appareils qui recevraient encore les notifications).
+  const appliquerAcces = async (id: string, acces: string, societe: string | null): Promise<Response | null> => {
+    const avant = await rattachements(id);
+    if (!avant) return json({ error: "Vérification du compte impossible — réessaie." }, 500);
+    if (acces === "admin" && avant.some((s) => s !== societe)) return json({ error: "Ce compte travaille pour plusieurs sociétés : il ne peut être que gestionnaire. Retire-lui d'abord les autres sociétés." }, 400);
+    const { error } = await admin.from("profiles").update(accesToProfile(acces, societe)).eq("id", id);
+    if (error) return json({ error: error.message }, 500);
+    const garde = acces !== "ceo" && societe && avant.includes(societe) ? avant : [];   // société déjà rattachée = simple changement de société active
+    if (avant.length && !garde.length) {
+      const { error: e } = await admin.from("user_societes").delete().eq("user_id", id);
+      if (e) return json({ error: "Accès changé, mais ses anciennes sociétés n'ont pas pu être retirées — recommence." }, 500);
+    }
+    if (acces !== "ceo") await retirerAppareils(id, [societe || "", ...garde]);
+    return null;
+  };
+  const retirerAppareils = async (id: string, autorisees: string[]) => {
+    try {
+      const { data } = await admin.from("push_subscriptions").select("id,societe").eq("user_id", id);
+      for (const a of (data || []) as Array<{ id: string; societe: string }>) if (!autorisees.includes(a.societe)) await admin.from("push_subscriptions").delete().eq("id", a.id);
+    } catch (_) { /* best-effort */ }
   };
 
   try {
@@ -107,9 +140,10 @@ Deno.serve(async (req) => {
         // Ensemble des sociétés gérées = société active du profil ∪ rattachements. Trié, sans doublon.
         const set = new Set<string>([...(extra[p.id] || [])]);
         if (p.societe) set.add(p.societe);
+        const visibles = isCEO ? [...set] : [...set].filter((s) => s === mySociete);   // un admin ne voit pas le nom des autres clients
         return {
           id: p.id, email: p.email, societe: p.societe,
-          societes: [...set].sort(), acces: profileToAcces(p), self: p.id === caller.id,
+          societes: visibles.sort(), acces: profileToAcces(p), self: p.id === caller.id,
         };
       });
       return json({ ok: true, users, callerAcces, mySociete });
@@ -142,6 +176,7 @@ Deno.serve(async (req) => {
         : { societe: liste[0] };                                        // une seule ⇒ on ne force pas le rôle
       const { error: pErr } = await admin.from("profiles").update(prof).eq("id", targetId);
       if (pErr) return json({ error: "Société active non enregistrée : " + pErr.message }, 500);
+      await retirerAppareils(targetId, liste as string[]);
       return json({ ok: true, societes: liste });
     }
 
@@ -245,33 +280,36 @@ Deno.serve(async (req) => {
           const { error: pErr } = await admin.from("profiles").upsert({ id: userId, email, ...prof });
           if (pErr) return json({ error: "Compte créé mais profil non enregistré : " + pErr.message }, 500);
         } else {
-          const { data: ex } = await admin.from("profiles").select("id").eq("email", email).maybeSingle();
+          const { data: ex } = await admin.from("profiles").select("id,is_admin,role,societe").eq("email", email).maybeSingle();
           if (!ex?.id) return json({ error: cErr?.message || "Compte existant introuvable." }, 400);
+          // Déjà rattaché à plusieurs sociétés : l'invitation lui retirerait les autres sans le dire.
+          const liees = await rattachements(ex.id);
+          if (isCEO && liees && liees.length && !liees.includes(societe || "")) return json({ error: "Ce compte gère déjà : " + liees.join(", ") + ". Pour lui ajouter une société, utilise le bouton « société(s) » dans la liste des comptes." }, 400);
+          // Inviter sa propre adresse, ou celle d'un CEO, retirerait ses droits sans le dire.
+          if (ex.id === caller.id) return json({ error: "C'est ton propre compte : il a déjà un accès." }, 400);
+          if (ex.is_admin && acces !== "ceo") return json({ error: "Ce compte est CEO. Change d'abord son accès dans la liste des comptes." }, 400);
           const scopeErr2 = await canTouchTarget(ex.id);
           if (scopeErr2) return json({ error: scopeErr2 }, 403);
           userId = ex.id;
-          const prof = accesToProfile(acces, societe);
-          await admin.from("profiles").update(prof).eq("id", userId);
+          const refus = await appliquerAcces(userId, acces, societe);
+          if (refus) return refus;
         }
       }
 
-      // 2) Lien personnel de définition de mot de passe (login.html capte l'événement PASSWORD_RECOVERY).
+      // 2) Lien personnel de définition de mot de passe (login.html demande le mot de passe).
       const { data: linkData, error: lErr } = await admin.auth.admin.generateLink({
         type: "recovery", email, options: { redirectTo },
       });
-      const actionLink = linkData?.properties?.action_link;
+      // Le lien mène DROIT à login.html, qui n'utilise le jeton qu'au moment où la personne enregistre son mot de passe. Le lien
+      // « action_link » du service, lui, est usé dès qu'on l'ouvre : un antivirus de messagerie qui visite les liens le rendait
+      // inutilisable avant son destinataire (et il dépendait en plus de la liste « Redirect URLs » du projet).
+      const jeton = linkData?.properties?.hashed_token;
+      const actionLink = jeton ? redirectTo.split(/[?#]/)[0] + "?type=recovery&token_hash=" + encodeURIComponent(jeton) : "";
       if (lErr || !actionLink) return json({ error: "Lien d'invitation impossible : " + (lErr?.message || "inconnu") }, 500);
 
       // 3) Envoi de NOTRE e-mail (sauce Parc Pilot) via Resend.
       const RESEND = Deno.env.get("RESEND_API_KEY");
-      // ⚠️ Resend n'accepte un expéditeur que sur un domaine VÉRIFIÉ dans le compte. Aujourd'hui seul
-      // projectxparis.fr l'est. Sans secret INVITE_FROM/EMAIL_FROM configuré — OU avec l'adresse de TEST
-      // onboarding@resend.dev (qui ne peut écrire QU'au titulaire du compte Resend) — une invitation à un
-      // tiers échoue (« You can only send testing emails to your own email address »). On retombe donc
-      // sur le domaine vérifié. (Le jour où parc-pilot.fr est vérifié, il suffit de poser le secret
-      // INVITE_FROM = « Parc Pilot <envoi@parc-pilot.fr> », qui a priorité ci-dessous.)
-      let from = Deno.env.get("INVITE_FROM") || Deno.env.get("EMAIL_FROM") || "";
-      if (!from || /resend\.dev/i.test(from)) from = "Parc Pilot <noreply@projectxparis.fr>";
+      const from = expediteurPlateforme(Deno.env.get("INVITE_FROM") || Deno.env.get("EMAIL_FROM"));   // c'est Parc Pilot qui invite, jamais une société
       if (!RESEND) return json({ ok: true, id: userId, emailSent: false, warn: "Compte prêt, mais RESEND_API_KEY absent → e-mail non envoyé. Configure Resend puis renvoie l'invitation." });
       const esc = (s: string) => String(s).replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c] || c));
       // Message ÉDITABLE (Paramètres → E-mails → « invitation à un compte »), lu depuis la config société.
@@ -281,8 +319,7 @@ Deno.serve(async (req) => {
       let inviteMsg = "";
       let inviteObjet = "";
       try {
-        const sid = societe || "global";
-        const { data: st } = await admin.from("app_settings").select("data").eq("id", sid).maybeSingle();
+        const { data: st } = societe ? await admin.from("app_settings").select("data").eq("id", societe).maybeSingle() : { data: null };   // sans société : message standard
         const pr = (st && st.data && typeof st.data === "object" ? (st.data as Record<string, unknown>).profil : null) as Record<string, unknown> | null;
         if (pr) {
           const mk = lang === "en" ? "mailModeleInvitation_en" : "mailModeleInvitation";
@@ -376,10 +413,8 @@ Deno.serve(async (req) => {
       if (scopeErr) return json({ error: scopeErr }, 403);
       if (id === caller.id && acces !== callerAcces)
         return json({ error: "Vous ne pouvez pas changer votre propre niveau d'accès." }, 400);
-      const prof = accesToProfile(acces, societe);
-      const { error } = await admin.from("profiles").update(prof).eq("id", id);
-      if (error) return json({ error: error.message }, 500);
-      return json({ ok: true });
+      const refus = await appliquerAcces(id, acces, societe);
+      return refus || json({ ok: true });
     }
 
     // -------- RÉINITIALISER LE MOT DE PASSE --------

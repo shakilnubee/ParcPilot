@@ -16,7 +16,7 @@
  *  retire le mail quand il a terminé. (Un libellé ne doit jamais promettre une écriture
  *  qui n'a pas lieu.)
  *
- *  Réservé CEO/Admin (mêmes droits que l'accès serveur aux mails/PDF, gmail-read).
+ *  Administrateurs et gestionnaires (FP.canTraiterMails) ; côté serveur, gmail-read ne donne au gestionnaire que les pièces des mails proposés.
  *  Aucune suppression : un item change de statut (traçabilité). Lecture/MAJ via
  *  FP.supabase avec erreur VISIBLE (FP.notifyError). Tout rendu échappé (FP.esc).
  *
@@ -763,6 +763,7 @@
       // RÉCUPÉRER (backfill) : relit Gmail sur une fenêtre choisie (même anciens/archivés) et re-trie — utile
       // après une reconnexion, ou pour rattraper des factures/amendes reçues avant la connexion de la boîte.
       + (function () {
+          if (!FP.isCEO()) return '<span style="margin-left:auto"></span>';   // le serveur la réserve au CEO ; les mails arrivent seuls toutes les 15 minutes
           var sel = A._bfSel || '90';
           var du = esc(A._bfDu || ''), au = esc(A._bfAu || '');
           var opt = function (v, lbl) { return '<option value="' + v + '"' + (sel === v ? ' selected' : '') + '>' + lbl + '</option>'; };
@@ -798,7 +799,7 @@
     if (A._conn && A._conn.probleme) {
       connB = '<div class="gav-clean" style="background:#FEF3C7;border-color:#FDE68A;color:#92400E">'
         + '<span>⚠️ <b>' + esc(A._conn.titre) + '</b> — ' + esc(A._conn.detail) + '</span>'
-        + '<a href="parametres.html" class="btn btn-dark" style="white-space:nowrap;text-decoration:none">Reconnecter Gmail</a></div>';
+        + (FP.canManageSociete() ? '<a href="parametres.html" class="btn btn-dark" style="white-space:nowrap;text-decoration:none">Reconnecter Gmail</a>' : '<b style="font-size:13px">Préviens ton administrateur.</b>') + '</div>';
     }
     var sel = items.filter(function (x) { return x.id === A._selId; })[0] || null;
     var pbTxt = (A._conn && A._conn.probleme) ? ('<br><span style="font-size:.78rem;color:#B45309">La récupération des mails est interrompue : ' + esc(A._conn.titre.toLowerCase()) + ' (voir le bandeau ci-dessus).</span>') : '<br><span style="font-size:.78rem">Les mails de flotte détectés apparaîtront ici.</span>';
@@ -1465,12 +1466,14 @@
   A.prestataireDeFacture = function (it) {
     try {
       var presta = [];
-      try { presta = (window.FP && FP.prestatairesActifs) ? FP.prestatairesActifs() : []; } catch (e) {}
+      try { presta = (window.FP && FP.prestatairesImportables) ? FP.prestatairesImportables() : []; } catch (e) {}
       if (!presta.length) return null;
+      var noms = function (p) { return [p.nom].concat(p.alias || []).filter(Boolean); };   // nom actuel + noms d'avant un renommage
+      var dans = FP._nomPrestaDans;                                                      // par mots entiers
       // Résout une marque/nom détecté → le prestataire CONFIGURÉ correspondant (id + nom).
       var pick = function (brand) {
         var bn = A._norm(brand); if (!bn) return null;
-        var hit = presta.filter(function (p) { var pn = A._norm(p && p.nom); return pn && (pn === bn || pn.indexOf(bn) !== -1 || bn.indexOf(pn) !== -1); })[0];
+        var hit = presta.filter(function (p) { return noms(p).some(function (nom) { return dans(nom, brand) || dans(brand, nom); }); })[0];
         if (!hit && /ulys|vinci|autoroute/.test(bn)) hit = presta.filter(function (p) { return p.id === 'ulys' || /ulys/.test(A._norm(p.nom)); })[0];
         if (!hit && /dkv|euroservice/.test(bn)) hit = presta.filter(function (p) { return p.id === 'p_dkv' || /dkv/.test(A._norm(p.nom)); })[0];
         if (!hit && /total/.test(bn)) hit = presta.filter(function (p) { return p.id === 'total' || /total/.test(A._norm(p.nom)); })[0];
@@ -1481,10 +1484,12 @@
       var hay = ' ' + A._norm([(it && it.dossier_ref && it.dossier_ref.fournisseur) || '',
         (Array.isArray(it && it.pieces) ? it.pieces.map(function (p) { return (p && p.filename) || ''; }).join(' ') : ''),
         (it && it.objet) || '', (it && it.from_email) || ''].join('  ')).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+      // Nom court ou mot courant d'une facture (« total », « péage »…) : cherché seulement chez l'émetteur, pas dans l'objet ni les fichiers.
+      var emetteur = [(it && it.dossier_ref && it.dossier_ref.fournisseur) || '', (it && it.from_email) || ''].join('  ');
+      var courant = function (nom) { var n = A._norm(nom).replace(/[^a-z0-9]+/g, ''); return n.length < 3 || /^(total|totaux|cartes?|badges?|factures?|releves?|carburants?|essence|peages?|autoroutes?|services?|flotte|vehicules?)$/.test(n); };
       // 1) un prestataire CONFIGURÉ dont le nom apparaît dans le mail/PDF (DKV, TotalEnergies, Ulys, perso…).
       for (var i = 0; i < presta.length; i++) {
-        var nm = A._norm(presta[i] && presta[i].nom);
-        if (nm && nm.length >= 3 && hay.indexOf(nm) !== -1) return { id: presta[i].id, nom: presta[i].nom };
+        if (noms(presta[i]).some(function (nm) { return dans(nm, courant(nm) ? emetteur : hay); })) return { id: presta[i].id, nom: presta[i].nom };
       }
       // 2) alias d'ÉMETTEUR → marque de destination (sociétés d'autoroute = Ulys ; variantes DKV / Total).
       var aliases = [
@@ -1505,7 +1510,7 @@
             cands.push(A._numFacNorm(base));
             base.split(/[^A-Za-z0-9]+/).forEach(function (t) { if (t && t.length >= 5) cands.push(A._numFacNorm(t)); });
           });
-          var prestaNoms = {}; presta.forEach(function (p) { prestaNoms[A._norm(p && p.nom)] = p; });
+          var prestaNoms = {}; presta.forEach(function (p) { noms(p).forEach(function (n) { prestaNoms[A._norm(n)] = p; }); });
           var hit = cands.length ? facs.filter(function (f) {
             var fnum = A._numFacNorm(f.numeroFacture != null ? f.numeroFacture : f.numero_facture);
             if (!fnum || fnum.length < 5) return false;
@@ -1844,7 +1849,7 @@
         var aPdf = !!f.file_id;
         html += '<div class="gav-rep-card" data-fi="' + i + '">'
           + '<div><b>' + esc(f.numero_facture || '(sans n°)') + '</b> · ' + esc(f.fournisseur || '—') + ' · ' + esc(euro(f.montant_ttc)) + (f.vehicule_immat ? ' · ' + esc((window.FP && FP.immatFmt) ? FP.immatFmt(f.vehicule_immat) : f.vehicule_immat) : '') + '</div>'
-          + '<div style="font-size:.76rem;margin-top:2px">PDF joint : ' + (aPdf ? '<span class="gav-rep-ok">oui</span>' : '<span class="gav-rep-warn">non</span>') + (f.file_id ? ' · <a href="factures.html?facture=' + encodeURIComponent(f.file_id) + '" target="_blank" rel="noopener">Voir la facture ↗</a>' : '') + '</div>'
+          + '<div style="font-size:.76rem;margin-top:2px">PDF joint : ' + (aPdf ? '<span class="gav-rep-ok">oui</span>' : '<span class="gav-rep-warn">non</span>') + (f.id ? ' · <a href="factures.html?facture=' + encodeURIComponent(f.id) + '" target="_blank" rel="noopener">Voir la facture ↗</a>' : '') + '</div>'
           + (aPdf
               ? '<button type="button" class="btn btn-outline gav-rep-done" data-fi="' + i + '">✓ C’est bien celle-ci — marquer le mail traité</button>'
               : '<button type="button" class="btn btn-dark gav-rep-attach" data-fi="' + i + '">📎 Joindre le PDF d’origine à cette facture</button>')

@@ -15,6 +15,8 @@
 //  Déploiement : automatique (GitHub Action au push sur main). Table reservations requise (migration).
 // ============================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { expediteurPlateforme, expediteurSociete, fichierDeLaSociete } from "../_shared/societe.mjs";
+import { instantParis, quandParis } from "../_shared/heure-paris.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -37,32 +39,19 @@ function esc(s: string) { return String(s == null ? "" : s).replace(/[&<>]/g, (c
 function ts(x: unknown): number | null { const d = new Date(String(x || "")); const t = d.getTime(); return isNaN(t) ? null : t; }
 function statutNorm(s: unknown): string { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim(); }
 function nImmat(s: unknown): string { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
-// Combine date 'YYYY-MM-DD' + heure 'HH:MM' → timestamp (ms). endOfDay=true : heure absente → 23:59 (journée entière).
-function tsDH(date: unknown, heure: unknown, endOfDay: boolean): number | null {
-  const ds = String(date || ""); if (!ds) return null;
-  let h = String(heure || ""); if (!/^\d{1,2}:\d{2}/.test(h)) h = endOfDay ? "23:59" : "00:00";
-  if (h.length === 4) h = "0" + h;
-  const d = new Date(ds + "T" + h); const t = d.getTime();
-  return isNaN(t) ? null : t;
-}
 const HORS = ["vendu", "vendue", "cede", "cédé", "cedee", "cédée", "hors service", "hors-service", "hs", "archive", "archivé", "archivée", "restitue", "restitué", "restituee", "restituée"];
 
 // --- Photos véhicule pour le PORTAIL PUBLIC : URLs SIGNÉES côté serveur (bucket privé « scans »),
 //     IMAGES uniquement, durée limitée. On n'expose JAMAIS les PDF (constats signés) ni d'autres documents,
 //     et uniquement les photos des véhicules réservables de CETTE société (le handler filtre déjà). ---
 const RE_IMG = /\.(jpe?g|png|webp|gif|heic|heif|avif)(\?|$)/i;
-function storageRef(u: string): { bucket: string; path: string } | null {
-  const m = String(u || "").match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/([^?]+)/);
-  if (m) return { bucket: decodeURIComponent(m[1]), path: decodeURIComponent(m[2]) };
-  return null;
-}
 // Signe un lot d'URLs de stockage (groupées par bucket). Les URLs hors stockage (Drive/http) passent telles quelles.
-async function signPhotos(db: ReturnType<typeof createClient>, urls: string[], ttl = 3600): Promise<Map<string, string>> {
+async function signPhotos(db: ReturnType<typeof createClient>, urls: string[], societe: string, ttl = 3600): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const byBucket: Record<string, Array<{ u: string; path: string }>> = {};
   for (const u of urls) {
     if (!u) continue;
-    const r = storageRef(u);
+    const r = fichierDeLaSociete(u, societe); if (r === null) continue;   // fichier d'une autre société
     if (r) { (byBucket[r.bucket] = byBucket[r.bucket] || []).push({ u, path: r.path }); }
     else if (/^https?:\/\//.test(u)) out.set(u, u); // Drive / URL déjà publique
   }
@@ -136,7 +125,7 @@ function vehiculeLibre(v: Record<string, unknown>, data: Record<string, unknown>
     const internal = Array.isArray(data.reservations) ? data.reservations as Array<Record<string, unknown>> : [];
     for (const r of internal) {
       if (!ni || nImmat(r.vehicule) !== ni) continue;
-      const rd = tsDH(r.debut, r.heureDebut, false), rf = tsDH(r.fin || r.debut, r.heureFin, true);
+      const rd = instantParis(r.debut, r.heureDebut, false), rf = instantParis(r.fin || r.debut, r.heureFin, true);
       if (rd == null || rf == null) continue;
       if (d0 < rf && f0 > rd) return false;
     }
@@ -164,7 +153,7 @@ function vapidReady(): boolean {
 async function sendPush(db: ReturnType<typeof createClient>, societe: string, payload: { title: string; body: string; url?: string; tag?: string }) {
   try {
     if (!vapidReady()) return;
-    const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", societe || "PXP");
+    const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", societe);
     if (!Array.isArray(data) || !data.length) return;
     const body = JSON.stringify({ title: payload.title || "Parc Pilot", body: payload.body || "", url: payload.url || "./pages/emprunts.html", tag: payload.tag, icon: "./assets/icons/icon-192.png" });
     await Promise.all((data as Array<Record<string, string>>).map(async (s) => {
@@ -174,20 +163,14 @@ async function sendPush(db: ReturnType<typeof createClient>, societe: string, pa
   } catch { /* best-effort */ }
 }
 async function societeConfig(db: ReturnType<typeof createClient>, societe: string, data: Record<string, unknown>): Promise<{ from: string; replyTo: string; to: string[]; nomSoc: string }> {
-  let envFrom = Deno.env.get("EMAIL_FROM") || "";
-  if (!envFrom || /resend\.dev/i.test(envFrom)) envFrom = "Parc Pilot <noreply@projectxparis.fr>";
+  const envFrom = expediteurPlateforme(Deno.env.get("EMAIL_FROM"));
   const p = (data.profil && typeof data.profil === "object") ? data.profil as Record<string, unknown> : {};
   const exp = String(p.mailExpediteur || "").trim();
   const copie = String(p.mailCopie || "").trim();
   const to = Array.from(new Set([exp, copie].filter(Boolean)));
   let nomSoc = String((data.societe && (data.societe as Record<string, unknown>).nom) || "").replace(/[<>"]/g, "").trim();
   if (/^parc\s*pilot$/i.test(nomSoc)) nomSoc = "";
-  if (exp) {
-    const dom = String(p.mailDomaineEnvoi || "").trim().replace(/^@/, "");
-    const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-    return { from: nomSoc ? `${nomSoc} <${fromAddr}>` : fromAddr, replyTo: exp, to, nomSoc };
-  }
-  return { from: envFrom, replyTo: "", to, nomSoc };
+  return { ...expediteurSociete(p, nomSoc, envFrom), to, nomSoc };
 }
 async function sendEmail(key: string, from: string, to: string[], subject: string, html: string, text: string, replyTo?: string) {
   if (!key || !to.length) return;
@@ -287,7 +270,7 @@ Deno.serve(async (req) => {
       const photosByVeh: Record<string, string[]> = {};
       if (availIds.length) {
         try {
-          const { data: docs } = await db.from("documents").select("vehicule_id,type,url").in("vehicule_id", availIds);
+          const { data: docs } = await db.from("documents").select("vehicule_id,type,url").eq("societe", ctx.societe).in("vehicule_id", availIds);
           (Array.isArray(docs) ? docs : []).forEach((d: Record<string, unknown>) => {
             const u = String(d.url || "");
             if (statutNorm(d.type) === "etat-des-lieux" && RE_IMG.test(u)) {
@@ -308,7 +291,7 @@ Deno.serve(async (req) => {
         photosByVeh[id] = arr.slice(0, CAP);
         photosByVeh[id].forEach((u) => { if (toSign.indexOf(u) < 0) toSign.push(u); });
       });
-      const signed = await signPhotos(db, toSign, 3600);
+      const signed = await signPhotos(db, toSign, ctx.societe);
 
       const list = avail.map((v) => {
         const photos = (photosByVeh[String(v.id)] || []).map((u) => signed.get(u) || "").filter(Boolean);
@@ -342,14 +325,17 @@ Deno.serve(async (req) => {
       if (!email && !tel) return json({ error: errMsg("contactRequis", reqLang) }, 400);
 
       // Véhicule de CETTE société, réservable, et LIBRE (autorité serveur, anti-concurrence).
-      const { data: vehsRaw } = await db.from("vehicules").select("id,immat,marque,modele,groupes,statut").eq("societe", ctx.societe);
+      const { data: vehsRaw, error: vehErr } = await db.from("vehicules").select("id,immat,marque,modele,groupes,statut").eq("societe", ctx.societe);
       const vehs = Array.isArray(vehsRaw) ? vehsRaw as Array<Record<string, unknown>> : [];
+      if (vehErr) return json({ error: errMsg("echecEnreg", reqLang) }, 503);
       const veh = vehs.find((v) => String(v.id) === vehId);
       if (!veh || !reservableIds(ctx.data, vehs).has(vehId)) return json({ error: errMsg("vehNonPropose", reqLang) }, 400);
-      const { data: r } = await db.from("reservations").select("vehicule_id,debut,fin,statut,deleted_at").eq("societe", ctx.societe);
+      const { data: r, error: rErr } = await db.from("reservations").select("vehicule_id,debut,fin,statut,deleted_at").eq("societe", ctx.societe);
       const resas = Array.isArray(r) ? r as Array<Record<string, unknown>> : [];
-      const { data: em } = await db.from("emprunts").select("vehicule,date_retour").eq("societe", ctx.societe);
+      const { data: em, error: emErr } = await db.from("emprunts").select("vehicule,date_retour").eq("societe", ctx.societe);
       const emprunts = Array.isArray(em) ? em as Array<Record<string, unknown>> : [];
+      // Base muette : une liste non lue n'est pas une liste vide → on ne réserve pas.
+      if (rErr || emErr) return json({ error: errMsg("echecEnreg", reqLang) }, 503);
       if (!vehiculeLibre(veh, ctx.data, resas, emprunts, vehId, String(veh.immat || ""), d0, f0)) return json({ error: errMsg("vehPris", reqLang) }, 409);
 
       const rec = {
@@ -358,11 +344,17 @@ Deno.serve(async (req) => {
         debut: new Date(d0).toISOString(), fin: new Date(f0).toISOString(),
         statut: "en_attente", verifie: false, source: "public",
       };
-      const ins = await db.from("reservations").insert(rec);
-      if (ins.error) return json({ error: errMsg("echecEnreg", reqLang) }, 500);
+      // LE GUICHET : la base revérifie ET enregistre d'un seul coup (deux demandes au même instant : une seule passe).
+      // Fonction pas encore dans la base → ancien chemin (vérification ci-dessus, puis ajout).
+      const g = await db.rpc("fp_reserver", { p_societe: ctx.societe, p_type: "demande", p_resa: rec });
+      if (g.error && /^(PGRST202|42883)$/.test(String(g.error.code || ""))) {
+        const ins = await db.from("reservations").insert(rec);
+        if (ins.error) return json({ error: errMsg("echecEnreg", reqLang) }, 500);
+      } else if (g.error || !g.data) return json({ error: errMsg("echecEnreg", reqLang) }, 503);
+      else if (!g.data.ok) return g.data.motif === "pris" ? json({ error: errMsg("vehPris", reqLang) }, 409) : json({ error: errMsg("echecEnreg", reqLang) }, 500);
 
       const vehLbl = [veh.marque, veh.modele].filter(Boolean).join(" ") || String(veh.immat || "le véhicule");
-      const per = new Date(d0).toLocaleString("fr-FR") + " → " + new Date(f0).toLocaleString("fr-FR");
+      const per = quandParis(d0) + " → " + quandParis(f0);
       // Notifie le(s) gestionnaire(s)
       await sendPush(db, ctx.societe, { title: "🚗 Nouvelle demande de réservation", body: nom + " — " + vehLbl + " (" + per + ")", url: "./pages/emprunts.html", tag: "resa-" + rec.id });
       const key = Deno.env.get("RESEND_API_KEY") || "";
@@ -377,7 +369,7 @@ Deno.serve(async (req) => {
       // Confirme la réception au demandeur — UNIQUEMENT s'il a laissé un e-mail (désormais facultatif).
       // Dans la LANGUE qu'il a choisie sur la page publique (FR/EN) : corps, objet, titre, texte et date localisés.
       if (key && email) {
-        const perReq = new Date(d0).toLocaleString(lang === "en" ? "en-GB" : "fr-FR") + " → " + new Date(f0).toLocaleString(lang === "en" ? "en-GB" : "fr-FR");
+        const perReq = quandParis(d0, lang) + " → " + quandParis(f0, lang);
         const prenom = esc(nom.split(" ")[0] || "");
         const corpsD = lang === "en"
           ? '<p style="margin:0 0 12px;line-height:1.55">Hi ' + prenom + ',</p>'

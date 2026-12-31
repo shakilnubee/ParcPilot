@@ -40,7 +40,7 @@ test('« Annuler » après « Payées » sur 3 amendes : tout revient, sans mess
   for (let i = 0; i < 3; i++) await page.locator('#amendes-tbody .am-cb').nth(i).check(); await page.click('#am-bulk-pay'); await calme(page);
   await expect.poll(() => (base.reglages(S).amendesJustifWatch || []).length).toBe(3);
   await ctrl(page, 'z'); await expect.poll(() => (base.reglages(S).amendesJustifWatch || []).length).toBe(0);
-  expect(base.table('amendes').map((a) => a.statut)).toEqual(['à payer', 'à payer', 'à payer']); await expect(page.getByText('Par sécurité, une liste')).toHaveCount(0);
+  await expect.poll(() => base.table('amendes').map((a) => a.statut)).toEqual(['à payer', 'à payer', 'à payer']); await expect(page.getByText('Par sécurité, une liste')).toHaveCount(0);
 });
 test('« Annuler » avec la fiche ouverte : la fiche affiche la valeur revenue', async ({ page, context }) => {
   await ouvrir(context, page, '/pages/amendes.html?amende=A-1', { tables: { amendes: [A(1)], vehicules: [V('V-1')] } }); await page.waitForSelector('#drawer.open');

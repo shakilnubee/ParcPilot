@@ -196,7 +196,7 @@ test('base coupée : le véhicule saisi reste visible à la page suivante, puis 
 
 test('deux appareils : ce que l\'un ajoute n\'efface pas ce que l\'autre a ajouté', async ({ browser, baseURL }) => {
   const o = { baseURL, serviceWorkers: 'block' }, ici = await browser.newContext(o), la = await browser.newContext(o);
-  const base = await installerFausseBase(ici, deuxSocietes({ profil: compte(B) })), avant = photo(base); await installerFausseBase(la, { base, profil: compte(B), utilisateur: { id: 'uid-2', email: 'b2@exemple.test' } });
+  const base = await installerFausseBase(ici, deuxSocietes({ profil: compte(B, 'admin') })), avant = photo(base); await installerFausseBase(la, { base, profil: compte(B, 'admin'), utilisateur: { id: 'uid-2', email: 'b2@exemple.test' } });
   const p1 = await ici.newPage(), p2 = await la.newPage(); await p1.goto('/pages/taches.html'); await prete(p1); await p2.goto('/pages/taches.html'); await p2.waitForFunction(() => window.FP && FP.depart && !window.__fpChargement, null, { timeout: 15000 });
   const ajouter = (p, id) => p.evaluate((i) => { const s = FP.settings.get(); s.taches = (s.taches || []).concat({ id: i, titre: 'Tâche ' + i, statut: 'todo' }); s.loueurs = (s.loueurs || []).concat({ id: i, nom: 'Loueur ' + i }); return FP.settings.save(s); }, id);
   await ajouter(p1, 'un'); await p1.waitForTimeout(400); await ajouter(p2, 'deux');

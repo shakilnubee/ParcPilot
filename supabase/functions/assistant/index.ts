@@ -42,16 +42,16 @@ async function reserverQuotaIA(callerId: string, destSociete: string) {
     const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!SUPA || !SERVICE || !callerId) return { autorise: true };
     const H = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
-    let profSoc = "", isCeo = false;
+    let profSoc = "", isCeo = false, lu = false;
     try {
       const pr = await fetch(`${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe,role,is_admin`, { headers: H });
-      const rows = pr.ok ? (await pr.json().catch(() => [])) : [];
+      const rows = pr.ok ? (await pr.json().catch(() => null)) : null; lu = Array.isArray(rows);
       const p = Array.isArray(rows) ? rows[0] : null;
       profSoc = String((p && p.societe) || "").trim();
       isCeo = !!(p && (p.is_admin === true || String(p.role || "").toLowerCase() === "ceo"));
     } catch (_) { /* fail-open */ }
     const societe = (isCeo && destSociete.trim()) ? destSociete.trim() : profSoc;
-    if (!societe) return { autorise: true };
+    if (!societe) return (lu && !isCeo) ? { autorise: false, sansSociete: true } : { autorise: true };   // profil illisible (panne) = on laisse passer
     let plafond = IA_PLAFOND_DEFAUT;
     try {
       const lire = async (id: string) => {
@@ -61,8 +61,7 @@ async function reserverQuotaIA(callerId: string, destSociete: string) {
         const v = d && (d.iaPlafondMensuel ?? d.iaPlafond);
         return (v != null && Number.isFinite(Number(v))) ? Math.max(0, Math.floor(Number(v))) : null;
       };
-      let p = await lire(societe);
-      if (p == null && societe === "PXP") p = await lire("global");
+      const p = await lire(societe);
       if (p != null) plafond = p;
     } catch (_) { /* défaut */ }
     if (!plafond || plafond <= 0) return { autorise: true };
@@ -182,6 +181,7 @@ Deno.serve(async (req) => {
       // (tool_result) = continuation du même tour (ne compte pas).
       if (isNewUserTurn(messages)) {
         const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
+        if (q.sansSociete) return json({ error: "Ce compte n'est rattaché à aucune société." }, 403);
         if (q && q.autorise === false) return json({ plafond: true }, 200);
       }
       const r = await callClaudeTools(anthropicKey, systemTxt, messages, tools);
@@ -195,6 +195,7 @@ Deno.serve(async (req) => {
 
     // Plafond IA par société (1 unité/question). Refus explicite → le client affiche les suggestions.
     const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
+    if (q.sansSociete) return json({ error: "Ce compte n'est rattaché à aucune société." }, 403);
     if (q && q.autorise === false) return json({ op: "unknown", plafond: true }, 200);
 
     const memoire = Array.isArray(payload.memoire) ? payload.memoire : [];

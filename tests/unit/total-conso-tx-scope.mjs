@@ -24,7 +24,7 @@ new Function('FP', block)(FP);
 // Réplique du filtre Total (fleet-views loadConso) : exclut Ulys (carte) + autres prestataires (par facnum).
 function filtreTotal(consoTx, factures) {
   const other = new Set();
-  factures.forEach(f => { if (FP.estCarburantPeage(f) && !FP.estTotalFleet(f) && !FP.estUlys(f)) { const n = String(f.numeroFacture || '').trim(); if (n) other.add(n); } });
+  factures.forEach(f => { if (FP.estReleveCarburantPeage(f) && !FP.estTotalFleet(f) && !FP.estUlys(f)) { const n = String(f.numeroFacture || '').trim(); if (n) other.add(n); } });
   return consoTx.filter(x => !String(x.carte || '').toUpperCase().startsWith('ULYS') && !other.has(String(x.facnum || '').trim()));
 }
 

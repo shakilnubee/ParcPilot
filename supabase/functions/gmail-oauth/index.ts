@@ -41,7 +41,7 @@ const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 function profileToAcces(p: { is_admin?: boolean; role?: string } | null) {
   if (!p) return "";
   if (p.is_admin) return "ceo";
-  return p.role === "gestionnaire" ? "gestionnaire" : "admin";
+  return p.role === "gestionnaire" || p.role === "admin" ? p.role : "";   // rôle vide ou inconnu = aucun accès
 }
 
 Deno.serve(async (req) => {

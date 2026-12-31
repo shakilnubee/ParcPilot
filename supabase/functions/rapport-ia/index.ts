@@ -34,22 +34,22 @@ const MODELS = (Deno.env.get("RAPPORT_MODEL") || Deno.env.get("ANTHROPIC_MODEL")
 
 // ─── PLAFOND IA par société (garde-fou de coût) — MIROIR de l'edge `translate-text`. FAIL-OPEN. ───
 const IA_PLAFOND_DEFAUT = 1000;
-async function reserverQuotaIA(callerId: string, destSociete: string): Promise<{ autorise: boolean }> {
+async function reserverQuotaIA(callerId: string, destSociete: string): Promise<{ autorise: boolean; sansSociete?: boolean }> {
   try {
     const SUPA = Deno.env.get("SUPABASE_URL");
     const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!SUPA || !SERVICE || !callerId) return { autorise: true };
     const H = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
-    let profSoc = "", isCeo = false;
+    let profSoc = "", isCeo = false, lu = false;
     try {
       const pr = await fetch(`${SUPA}/rest/v1/profiles?id=eq.${encodeURIComponent(callerId)}&select=societe,role,is_admin`, { headers: H });
-      const rows = pr.ok ? (await pr.json().catch(() => [])) : [];
+      const rows = pr.ok ? (await pr.json().catch(() => null)) : null; lu = Array.isArray(rows);
       const p = Array.isArray(rows) ? rows[0] : null;
       profSoc = String((p && p.societe) || "").trim();
       isCeo = !!(p && (p.is_admin === true || String(p.role || "").toLowerCase() === "ceo"));
     } catch (_) { /* fail-open */ }
     const societe = (isCeo && destSociete.trim()) ? destSociete.trim() : profSoc;
-    if (!societe) return { autorise: true };
+    if (!societe) return (lu && !isCeo) ? { autorise: false, sansSociete: true } : { autorise: true };   // profil illisible (panne) = on laisse passer
     let plafond = IA_PLAFOND_DEFAUT;
     try {
       const lire = async (id: string) => {
@@ -59,8 +59,7 @@ async function reserverQuotaIA(callerId: string, destSociete: string): Promise<{
         const v = d && (d.iaPlafondMensuel ?? d.iaPlafond);
         return (v != null && Number.isFinite(Number(v))) ? Math.max(0, Math.floor(Number(v))) : null;
       };
-      let p = await lire(societe);
-      if (p == null && societe === "PXP") p = await lire("global");
+      const p = await lire(societe);
       if (p != null) plafond = p;
     } catch (_) { /* défaut */ }
     if (!plafond || plafond <= 0) return { autorise: true };   // 0 = illimité
@@ -166,6 +165,7 @@ async function handle(req: Request) {
 
   // Plafond IA par société (garde-fou de coût) — compté AVANT l'appel IA.
   const q = await reserverQuotaIA(callerId, String(payload.societe || ""));
+  if (q.sansSociete) return json({ error: "Ce compte n'est rattaché à aucune société." }, 403);
   if (q && q.autorise === false) {
     return json({ ok: false, plafond: true, error: "Plafond IA mensuel atteint pour cette société" });
   }

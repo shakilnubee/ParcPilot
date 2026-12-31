@@ -234,7 +234,7 @@
 
   function headers() { return { 'Content-Type': 'application/json', 'apikey': APIKEY, 'Authorization': 'Bearer ' + APIKEY }; }
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-  function showErr(m){ var e=$('err'); e.textContent=m||t('errGeneric'); e.style.display=''; try{e.scrollIntoView({behavior:'smooth',block:'center'});}catch(x){} }
+  function showErr(m){ var e=$('err'); e.textContent=m||t('errGeneric'); e.style.display='block'; try{e.scrollIntoView({behavior:'smooth',block:'center'});}catch(x){} }
   function hideErr(){ $('err').style.display='none'; }
   function iso(dateId, timeId){ var d=$(dateId).value, t2=$(timeId).value||'00:00'; if(!d) return ''; var dt=new Date(d+'T'+t2); return isNaN(dt.getTime())?'':dt.toISOString(); }
   function fmtDate(iso){ try { return new Date(iso).toLocaleString(t('locale')); } catch(x){ return new Date(iso).toLocaleString(); } }
@@ -258,7 +258,7 @@
   if (!token) { showErr(t('errLink')); $('step-dates').classList.add('hidden'); return; }
 
   // Date par défaut : aujourd'hui → demain
-  (function(){ var tt=new Date(), tm=new Date(Date.now()+86400000); $('d-debut').value=tt.toISOString().slice(0,10); $('d-fin').value=tm.toISOString().slice(0,10); })();
+  (function(){ var jour=function(n){ var d=new Date(); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }; $('d-debut').value=jour(0); $('d-fin').value=jour(1); })();   // le jour d'ici : juste après minuit, l'heure UTC donne encore la veille
 
   // Nom de la société (GET sans dates).
   fetch(FN + '?t=' + encodeURIComponent(token) + '&lang=' + LANG, { headers: headers(), cache: 'no-store' })

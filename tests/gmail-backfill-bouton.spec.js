@@ -10,7 +10,7 @@ async function loadRender(page) {
     window.__calls = [];
     const suite = () => { const q = { then: (a, b) => Promise.resolve({ data: [], count: 0, error: null }).then(a, b) }; ['select', 'or', 'eq', 'order', 'limit', 'range'].forEach((m) => { q[m] = () => q; }); return q; };
     window.FP = {
-      esc: esc, activeSociete: () => 'PXP', deLaSociete: (q) => q, toast() {}, notifyError() {}, busy() {}, busyStop() {},
+      esc: esc, isCEO: () => true, canManageSociete: () => true, activeSociete: () => 'PXP', deLaSociete: (q) => q, toast() {}, notifyError() {}, busy() {}, busyStop() {},
       supabase: {
         from: suite,
         functions: {
@@ -69,7 +69,7 @@ async function loadRenderHang(page) {
     window.__toasts = [];
     const suite = () => { const q = { then: (a, b) => Promise.resolve({ data: [], count: 0, error: null }).then(a, b) }; ['select', 'or', 'eq', 'order', 'limit', 'range'].forEach((m) => { q[m] = () => q; }); return q; };
     window.FP = {
-      esc: esc, activeSociete: () => 'PXP', deLaSociete: (q) => q, toast(m) { window.__toasts.push(m); }, notifyError() {}, busy() {}, busyStop() {},
+      esc: esc, isCEO: () => true, canManageSociete: () => true, activeSociete: () => 'PXP', deLaSociete: (q) => q, toast(m) { window.__toasts.push(m); }, notifyError() {}, busy() {}, busyStop() {},
       supabase: {
         from: suite,
         functions: {

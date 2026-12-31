@@ -14,6 +14,8 @@
 // ============================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
+import { dossierSociete, expediteurPlateforme, expediteurSociete, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
+import { affectationEnCours, edlPour } from "../_shared/edl-periode.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -31,36 +33,30 @@ function admin() {
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
 }
 const BUCKET = "scans";
-// ⚠️ CLOISONNEMENT DES FICHIERS PAR SOCIÉTÉ (17/10/2026) : tout fichier va dans
-// « societes/<dossier-société>/… ». fpSlug DOIT rester identique à public.fp_slug (SQL) et FP.storageSlug (app.js).
-function fpSlug(s: unknown): string { return String(s || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "societe"; }
-function dossierSociete(societe: unknown): string { return "societes/" + fpSlug(societe || "PXP"); }
 // ⚠️ ISOLATION EDL (même règle que km-collect) : on estampille le PDF signé avec l'affectation EN COURS
 // (conducteur normalisé + début) → SEUL ce conducteur le verra dans son portail. _norm doit être IDENTIQUE
 // à celui de km-collect (sinon les clés ne correspondent pas).
 function _norm(s: string) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, ""); }
-async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<{ conducteur: string; debut: string } | null> {
+type Affectation = { conducteur: string; debut: string; fin: string; autres: Record<string, unknown>[]; extra?: unknown; fiches?: unknown };
+async function currentAffectation(db: ReturnType<typeof createClient>, vehiculeId: string | null, societe: string): Promise<Affectation | null> {
   if (!vehiculeId) return null;
-  const soc = societe || "PXP";
-  const pickFrom = (rows: Record<string, unknown>[]): { conducteur: string; debut: string } | null => {
-    const withNom = (rows || []).filter((a) => a && a.conducteur);
-    if (!withNom.length) return null;
-    const encours = withNom.filter((a) => !a.fin);
-    const pick = (encours.length ? encours : withNom)
-      .sort((a, b) => String(b.debut || "").localeCompare(String(a.debut || "")) || (Number(b.ordre || 0) - Number(a.ordre || 0)))[0];
-    return pick ? { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || "") } : null;
+  const soc = societe;
+  const pickFrom = async (rows: Record<string, unknown>[]): Promise<Affectation | null> => {
+    const { pick, autres, fiches, doute } = await affectationEnCours(db, rows, vehiculeId, soc);
+    if (doute) return null;   // on ne sait pas à qui est cette période : l'espace conducteur ne montre rien, le gestionnaire voit tout
+    return pick ? { conducteur: String(pick.conducteur || "").trim(), debut: String(pick.debut || ""), fin: String(pick.fin || ""), autres, extra: pick.extra || pick, fiches } : null;
   };
   try {
-    const { data: rows } = await db.from("vehicle_assignments").select("conducteur,debut,fin,ordre")
+    const { data: rows } = await db.from("vehicle_assignments").select("conducteur,debut,fin,ordre,extra")
       .eq("societe", soc).eq("veh_id", vehiculeId).is("deleted_at", null);
-    if (Array.isArray(rows) && rows.length) { const p = pickFrom(rows as Record<string, unknown>[]); if (p) return p; }
+    if (Array.isArray(rows) && rows.length) return await pickFrom(rows as Record<string, unknown>[]);
   } catch { /* repli */ }
   try {
     const { data } = await db.from("app_settings").select("data").eq("id", soc).maybeSingle();
     const s = (data && data.data && typeof data.data === "object") ? data.data as Record<string, unknown> : {};
     const affAll = (s.affectations && typeof s.affectations === "object") ? s.affectations as Record<string, unknown> : {};
     const aff = affAll[vehiculeId];
-    if (Array.isArray(aff) && aff.length) return pickFrom(aff as Record<string, unknown>[]);
+    if (Array.isArray(aff) && aff.length) return await pickFrom(aff as Record<string, unknown>[]);
   } catch { /* ignore */ }
   return null;
 }
@@ -68,20 +64,13 @@ function edlPeriode(aff: { conducteur: string; debut: string } | null) {
   return aff ? { conducteurKey: _norm(aff.conducteur || ""), debut: String(aff.debut || "") } : null;
 }
 
-// Extrait {bucket, path} d'une URL Supabase Storage (public|sign|authenticated) → pour re-signer.
-function storagePath(url: string): { bucket: string; path: string } | null {
-  const m = String(url || "").match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\/([^?]+)/);
-  if (!m) return null;
-  let p = m[2]; try { p = decodeURIComponent(p); } catch { /* garde */ }
-  return { bucket: m[1], path: p };
-}
-async function signedUrl(db: ReturnType<typeof createClient>, url: string, secs = 86400) {
-  const r = storagePath(url); if (!r) return url;
+async function signedUrl(db: ReturnType<typeof createClient>, url: string, societe: string, secs = 86400) {
+  const r = fichierDeLaSociete(url, societe); if (!r) return r === null ? "" : url;   // null = fichier d'une autre société
   try { const { data } = await db.storage.from(r.bucket).createSignedUrl(r.path, secs); return (data && data.signedUrl) || url; } catch { return url; }
 }
-async function fetchBytes(db: ReturnType<typeof createClient>, url: string): Promise<Uint8Array | null> {
+async function fetchBytes(db: ReturnType<typeof createClient>, url: string, societe: string): Promise<Uint8Array | null> {
   try {
-    const r = storagePath(url);
+    const r = fichierDeLaSociete(url, societe); if (r === null) return null;
     if (r) { const dl = await db.storage.from(r.bucket).download(r.path); if (dl.data) return new Uint8Array(await dl.data.arrayBuffer()); }
     const res = await fetch(url); if (res.ok) return new Uint8Array(await res.arrayBuffer());
   } catch { /* rien */ }
@@ -107,7 +96,7 @@ function vapidReady(): boolean {
 async function sendPush(db: ReturnType<typeof createClient>, societe: string, payload: { title: string; body: string; url?: string; tag?: string }) {
   try {
     if (!vapidReady()) return;
-    const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", societe || "PXP");
+    const { data } = await db.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("societe", societe);
     if (!Array.isArray(data) || !data.length) return;
     const body = JSON.stringify({ title: payload.title || "Parc Pilot", body: payload.body || "", url: payload.url || "./pages/vehicules.html", tag: payload.tag, icon: "./assets/icons/icon-192.png" });
     await Promise.all((data as Array<Record<string, string>>).map(async (s) => {
@@ -124,23 +113,12 @@ async function sendPush(db: ReturnType<typeof createClient>, societe: string, pa
 //    avec repli sur le secret EMAIL_FROM. Ce n'est PAS un relais ouvert : l'e-mail et le
 //    destinataire sont ceux déjà enregistrés dans edl_signatures (aucune donnée venue de la requête).
 async function societeFrom(db: ReturnType<typeof createClient>, societe: string): Promise<{ from: string; replyTo: string }> {
-  // ⚠️ Repli sur un domaine VÉRIFIÉ dans Resend (seul projectxparis.fr l'est aujourd'hui) : l'adresse de
-  // test onboarding@resend.dev ne peut écrire QU'au titulaire du compte → échec vers un destinataire tiers.
-  // N'affecte QUE le repli (une société avec mailExpediteur configuré garde son adresse scopée ci-dessous).
-  let envFrom = Deno.env.get("EMAIL_FROM") || "";
-  if (!envFrom || /resend\.dev/i.test(envFrom)) envFrom = "Parc Pilot <noreply@projectxparis.fr>";
+  const envFrom = expediteurPlateforme(Deno.env.get("EMAIL_FROM"));
   try {
-    const { data } = await db.from("app_settings").select("data").eq("id", String(societe || "PXP")).maybeSingle();
+    const { data } = await db.from("app_settings").select("data").eq("id", societe).maybeSingle();
     const d = (data && (data as { data?: Record<string, unknown> }).data) || {};
     const p = (d.profil && typeof d.profil === "object") ? d.profil as Record<string, unknown> : {};
-    const exp = String(p.mailExpediteur || "").trim();
-    if (exp) {
-      const dom = String(p.mailDomaineEnvoi || "").trim().replace(/^@/, "");
-      const fromAddr = dom ? (exp.split("@")[0] + "@" + dom) : exp;
-      let nom = String((d.societe && (d.societe as Record<string, unknown>).nom) || "").replace(/[<>"]/g, "").trim();
-      if (/^parc\s*pilot$/i.test(nom)) nom = "";
-      return { from: nom ? `${nom} <${fromAddr}>` : fromAddr, replyTo: exp };
-    }
+    return expediteurSociete(p, d.societe && (d.societe as Record<string, unknown>).nom, envFrom);
   } catch { /* repli EMAIL_FROM */ }
   return { from: envFrom, replyTo: "" };
 }
@@ -188,7 +166,7 @@ async function resolveSigner(db: ReturnType<typeof createClient>, t: string, who
 // haut-gauche → pdf-lib origine bas-gauche), avec le nom + la date sous la signature.
 async function buildSignedPdf(db: ReturnType<typeof createClient>, row: Record<string, unknown>, signers: Signer[]): Promise<Uint8Array | null> {
   try {
-    const base = await fetchBytes(db, String(row.pdf_url || "")); if (!base) return null;
+    const base = await fetchBytes(db, String(row.pdf_url || ""), String(row.societe)); if (!base) return null;
     const pdf = await PDFDocument.load(base);
     const pages = pdf.getPages();
     let font; try { font = await pdf.embedFont(StandardFonts.Helvetica); } catch { font = undefined; }
@@ -200,7 +178,7 @@ async function buildSignedPdf(db: ReturnType<typeof createClient>, row: Record<s
       if (!field || !field.page) continue;
       const page = pages[Math.max(0, Math.round(Number(field.page)) - 1)]; if (!page) continue;
       const ph = page.getHeight();
-      const sigBytes = await fetchBytes(db, s.sigUrl);
+      const sigBytes = await fetchBytes(db, s.sigUrl, String(row.societe));
       if (sigBytes) {
         let img; try { img = await pdf.embedPng(sigBytes); } catch { img = null; }
         if (img) {
@@ -238,9 +216,10 @@ Deno.serve(async (req) => {
       if (!token) return json({ error: "Lien incomplet." }, 400);
       const found = await resolveSigner(db, token, whoParam);
       if (!found || !found.row) return json({ error: "Lien de signature invalide ou expiré." }, 404);
+      if (!(found.row.societe = await societeDuLien(db, found.row))) return json({ error: REFUS_SOCIETE }, 409);
       const row = found.row; const who = found.who; const me = found.me;
       if (!me) return json({ error: "Aucun signataire correspondant à ce lien." }, 404);
-      const pdfView = await signedUrl(db, String(row.statut === "signe" && row.signed_pdf_url ? row.signed_pdf_url : row.pdf_url));
+      const pdfView = await signedUrl(db, String(row.statut === "signe" && row.signed_pdf_url ? row.signed_pdf_url : row.pdf_url), String(row.societe));
       return json({
         ok: true, plaque: row.plaque || "", modele: row.modele || "", employe: row.employe || "",
         sens: row.sens || "remise", date: row.date || "", societe: row.societe || "",
@@ -263,6 +242,7 @@ Deno.serve(async (req) => {
         if (!motif) return json({ error: "Merci d'indiquer le motif du refus." }, 400);
         const found = await resolveSigner(db, token, whoParam);
         if (!found || !found.row) return json({ error: "Lien invalide ou expiré." }, 404);
+        if (!(found.row.societe = await societeDuLien(db, found.row))) return json({ error: REFUS_SOCIETE }, 409);
         const row = found.row; const who = found.who; const me = found.me;
         const docToken = String(row.token || token);
         if (!me) return json({ error: "Signataire introuvable." }, 404);
@@ -275,7 +255,7 @@ Deno.serve(async (req) => {
         // Statut = 'refuse' → la demande sort des « en attente » (plus aucune relance côté app).
         await db.from("edl_signatures").update({ signataires: signers, statut: "refuse" }).eq("token", docToken);
         // Notifie le(s) gestionnaire(s) : refus + motif (push).
-        await sendPush(db, String(row.societe || "PXP"), {
+        await sendPush(db, String(row.societe), {
           title: "❌ État des lieux refusé",
           body: (row.plaque || "Véhicule") + " — " + (meRef.nom || "un signataire") + " a refusé de signer. Motif : " + motif.slice(0, 140),
           url: "./pages/vehicules.html?immat=" + encodeURIComponent(String(row.plaque || "")),
@@ -295,6 +275,7 @@ Deno.serve(async (req) => {
 
       const found = await resolveSigner(db, token, whoParam);
       if (!found || !found.row) return json({ error: "Lien invalide ou expiré." }, 404);
+      if (!(found.row.societe = await societeDuLien(db, found.row))) return json({ error: REFUS_SOCIETE }, 409);
       const row = found.row; const who = found.who; const me = found.me;
       const docToken = String(row.token || token); // jeton du DOCUMENT (pour l'update + les chemins de stockage)
       if (!me) return json({ error: "Signataire introuvable." }, 404);
@@ -349,12 +330,17 @@ Deno.serve(async (req) => {
             try {
               // ⚠️ ISOLATION : on estampille le PDF signé avec l'affectation EN COURS → seul ce conducteur le
               // verra dans son portail (jamais le suivant). Même clé que km-collect (edlPeriode).
-              const perSign = edlPeriode(await currentAffectation(db, String(row.vehicule_id), String(row.societe || "PXP")));
+              const perSign = edlPeriode(await currentAffectation(db, String(row.vehicule_id), String(row.societe)));
+              // Signé après une relève, l'état des lieux peut être celui du conducteur PRÉCÉDENT (restitution…) : c'est le nom du salarié signataire qui le dit.
+              // S'il n'est pas au conducteur en cours, seul ce nom est gardé (meta.nom) ; sans nom et dans le doute, rien : le gestionnaire le voit toujours.
+              const enCours = perSign ? await currentAffectation(db, String(row.vehicule_id), String(row.societe)) : null;
+              const nom = String(row.employe || "").trim(), certain = !!enCours && edlPour(nom, row.date, row.sens, enCours, enCours.autres);
               await db.from("documents").insert({
                 id: genId("D"), vehicule_id: row.vehicule_id, type: "etat-des-lieux",
                 label: "État des lieux " + (row.sens === "restitution" ? "restitution" : "remise") + " — signé " + String(row.date || "").slice(0, 10),
-                url: signedPdfUrl, societe: row.societe || "PXP",
+                url: signedPdfUrl, societe: row.societe,
                 meta: perSign ? { periode: perSign } : {},
+                ...(certain ? {} : { meta: nom ? { nom } : {} }),
               });
             } catch (e) { console.error("[edl-sign] documents insert échec (PDF signé récupérable via edl_signatures.signed_pdf_url)", e); }
           }
@@ -372,7 +358,7 @@ Deno.serve(async (req) => {
           .filter((s) => s.email && s.signed !== true)
           .sort((a, b) => (Number(a.ordre) || 0) - (Number(b.ordre) || 0))[0];
         if (next && next.notified !== true && next.mailHtml) {
-          const okMail = await sendSignEmail(db, String(row.societe || "PXP"), String(next.email), String(next.mailSubject || ""), String(next.mailHtml || ""), String(next.mailText || ""));
+          const okMail = await sendSignEmail(db, String(row.societe), String(next.email), String(next.mailSubject || ""), String(next.mailHtml || ""), String(next.mailText || ""));
           if (okMail) { next.notified = true; relayedTo = next.role === "employe" ? "salarié" : (next.nom || "signataire suivant"); }
         }
       }
@@ -390,13 +376,13 @@ Deno.serve(async (req) => {
         : relayedTo
           ? { title: "✍️ Signé — transmis au " + relayedTo, body: (row.plaque || "Véhicule") + " — " + (me.nom || "le gestionnaire") + " a signé. Le lien vient d'être envoyé au " + relayedTo + " pour sa signature.", url: "./pages/vehicules.html?immat=" + encodeURIComponent(String(row.plaque || "")), tag: "edlsign-" + docToken }
           : { title: "✍️ Signature reçue", body: (row.plaque || "Véhicule") + " — " + (me.nom || "un signataire") + " a signé. Il reste " + reste + " signature(s).", url: "./pages/vehicules.html?immat=" + encodeURIComponent(String(row.plaque || "")), tag: "edlsign-" + docToken };
-      await sendPush(db, String(row.societe || "PXP"), pushPayload);
+      await sendPush(db, String(row.societe), pushPayload);
 
       // COMPLET → envoie à TOUS les signataires l'état des lieux SIGNÉ (PDF en pièce jointe), beau message.
       if (allSigned && signedPdfUrl) {
         const plaque = String(row.plaque || "Véhicule"), modele = String(row.modele || "");
         const dateStr = String(row.date || "").slice(0, 10).split("-").reverse().join("/");
-        const { from, replyTo } = await societeFrom(db, String(row.societe || "PXP"));
+        const { from, replyTo } = await societeFrom(db, String(row.societe));
         const key = Deno.env.get("RESEND_API_KEY");
         const ppLogo = '<span style="display:inline-block;vertical-align:middle;line-height:0;margin-right:9px">'
           + '<span style="display:block;width:17px;height:4px;background:#F8A24A;border-radius:3px"></span>'
@@ -470,7 +456,7 @@ Deno.serve(async (req) => {
 
       // signedUrlOut : lien de téléchargement direct dès que TOUT est signé (bouton sur signer.html).
       let signedUrlOut = "";
-      if (allSigned && signedPdfUrl) { try { signedUrlOut = await signedUrl(db, String(signedPdfUrl)); } catch { signedUrlOut = String(signedPdfUrl); } }
+      if (allSigned && signedPdfUrl) { try { signedUrlOut = await signedUrl(db, String(signedPdfUrl), String(row.societe)); } catch { signedUrlOut = String(signedPdfUrl); } }
       return json({ ok: true, statut, allSigned, signedPdfUrl: signedUrlOut });
     }
 

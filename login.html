@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261226d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* HORS LIGNE : si une session est déjà stockée sur cet appareil, on file directement au dashboard
    (qui se charge depuis le cache) — la page de connexion, elle, a besoin du réseau. Évite de rester
    bloqué sur « Connexion » sans internet quand on est en fait déjà connecté. */
 (function(){try{
-  if(navigator.onLine!==false)return;
+  if(navigator.onLine!==false||/token_hash=|access_token=|motdepasse=|error=/.test(location.search+location.hash))return;   /* lien reçu par e-mail : jamais l'espace du compte déjà ouvert */
   var raw=localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token'); if(!raw)return;
   var t=JSON.parse(raw); if(t&&(t.access_token||t.refresh_token)){ location.replace('dashboard.html'); }
 }catch(e){}})();</script>
@@ -28,11 +28,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261226d">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="assets/js/lucide.min.js?v=20261226d"></script>
+  <script defer src="assets/js/lucide.min.js?v=20261231c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261226d">
+<link rel="stylesheet" href="assets/css/styles.css?v=20261231c">
 <style>
   :root{
     --void:#05070D; --navy:#0F1E3D; --orange:#F97316; --amber:#FB923C; --cyan:#38BDF8;
@@ -113,19 +113,23 @@
   .remember{display:flex; align-items:center; gap:.55rem; margin:.2rem 0 1.3rem; cursor:pointer; font-size:.85rem; color:var(--muted)}
   .remember input{width:16px;height:16px;accent-color:var(--orange);cursor:pointer}
 
-  #btn-login{width:100%; display:flex; align-items:center; justify-content:center; gap:.5rem; padding:.85rem 1rem; border:none; border-radius:.7rem; cursor:pointer;
+  #btn-login,#btn-pwd{width:100%; display:flex; align-items:center; justify-content:center; gap:.5rem; padding:.85rem 1rem; border:none; border-radius:.7rem; cursor:pointer;
     font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:.98rem; color:#150a02;
     background:linear-gradient(135deg,var(--amber),var(--orange)); box-shadow:0 12px 30px -10px rgba(249,115,22,.7), inset 0 1px 0 rgba(255,255,255,.35);
     transition:transform .15s, box-shadow .2s, filter .2s; position:relative; overflow:hidden}
   #btn-login:hover{transform:translateY(-2px); box-shadow:0 18px 40px -10px rgba(249,115,22,.85), inset 0 1px 0 rgba(255,255,255,.4)}
   #btn-login:active{transform:translateY(0)}
-  #btn-login:disabled{filter:saturate(.6) brightness(.9); cursor:wait}
+  #btn-login:disabled,#btn-pwd:disabled{filter:saturate(.6) brightness(.9); cursor:wait}
   /* reflet qui balaye le bouton */
   #btn-login::after{content:"";position:absolute;top:0;left:-120%;width:60%;height:100%;
     background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);transform:skewX(-18deg);animation:sheen 3.4s ease-in-out infinite}
   @keyframes sheen{0%,60%{left:-120%}100%{left:150%}}
 
   .error-box{background:rgba(220,38,38,.14); border:1px solid rgba(248,113,113,.45); color:#fecaca; padding:.65rem .85rem; border-radius:.6rem; font-size:.85rem; margin-bottom:1rem; font-family:'Space Mono',monospace}
+  /* Lien reçu par e-mail : choix du mot de passe, à la place du formulaire de connexion */
+  #pwd-form .aide{font-size:.85rem; line-height:1.5; color:var(--muted); margin:0 0 1.1rem}
+  #pwd-form #pwd-compte{margin-bottom:.5rem; overflow-wrap:anywhere}
+  .mode-mdp #login-form,.mode-mdp #login-error,.mode-mdp .footnote,.mode-mdp .demo-row,body:not(.mode-mdp) #pwd-form{display:none}
   .footnote{font-size:.75rem; color:var(--muted); margin-top:1.3rem; text-align:center}
   .demo-row{margin-top:1.15rem; padding-top:1.1rem; border-top:1px solid var(--line); text-align:center}
   .demo-row .lbl{display:block; font-size:.78rem; color:var(--muted); margin-bottom:.55rem}
@@ -225,6 +229,25 @@
         <button type="submit" id="btn-login">
           <i data-lucide="log-in" class="w-4 h-4"></i> Se connecter
         </button>
+      </form>
+
+      <!-- Invitation ou « Mot de passe oublié » : la personne choisit son mot de passe ici. -->
+      <form id="pwd-form">
+        <p id="pwd-compte" class="aide">Pour le compte qui a reçu ce lien par e-mail.</p>
+        <p class="aide">8 caractères minimum. Évite un mot de passe déjà utilisé ailleurs.</p>
+        <div id="pwd-error" class="error-box hidden" role="alert"></div>
+        <div class="field">
+          <label for="pwd-new">Nouveau mot de passe</label>
+          <div class="inwrap">
+            <input type="password" id="pwd-new" autocomplete="new-password" required />
+            <i data-lucide="lock" class="inico"></i>
+          </div>
+        </div>
+        <label class="remember">
+          <input type="checkbox" id="pwd-voir" />
+          <span>Afficher le mot de passe</span>
+        </label>
+        <button type="submit" id="btn-pwd">Enregistrer et ouvrir Parc Pilot</button>
       </form>
 
       <p class="footnote">Pas encore de compte ? Contacte l'admin pour qu'il t'en crée un.</p>
@@ -354,7 +377,7 @@
   </script>
 
   <!-- ===== Logique de connexion (inchangée) ===== -->
-  <script src="assets/js/vendor/supabase.js?v=20261226d"></script>
+  <script src="assets/js/vendor/supabase.js?v=20261231c"></script>
   <!-- Fenêtres modales « à la sauce Parc Pilot » (remplacent alert/confirm/prompt natifs) -->
   <script>
   (function(){
@@ -376,7 +399,7 @@
         okb.onclick=function(){done(type==='prompt'?(inp?inp.value:''):true);};
         if(cab)cab.onclick=function(){done(cancelVal);};
         bk.addEventListener('click',function(e){if(e.target===bk)done(cancelVal);});
-        function onk(e){if(e.key==='Escape'){e.preventDefault();done(cancelVal);}else if(e.key==='Enter'){e.preventDefault();okb.click();}}
+        function onk(e){if([].slice.call(document.querySelectorAll('.pp-dlg-bk')).pop()!==bk)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();done(cancelVal);}else if(e.key==='Enter'){e.preventDefault();okb.click();}}
         document.addEventListener('keydown',onk,true);setTimeout(function(){try{(inp||okb).focus();}catch(e){}},40);
       });}
     window.PPprompt=function(m,d,o){return dlg(Object.assign({type:'prompt',message:m,defaultValue:d},o||{}));};
@@ -394,7 +417,32 @@
   <script>
     const SUPABASE_URL = 'https://tzjuptlzoywjeigmyfuj.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_KC3TZ1zda-ja-0wkyjHUlg_aKohD6tq';
+
+    // ---- LIEN REÇU PAR E-MAIL (1/2) : son compte est tenu À PART de la session du navigateur ----
+    // Le navigateur peut avoir la session d'un AUTRE compte (ordinateur partagé, 2e onglet) : changer le mot de passe « de la session
+    // ouverte » pouvait donc changer celui de cet autre compte. La session du lien vit dans CET onglet (sessionStorage), avec son propre
+    // client ; elle ne rejoint celle du navigateur qu'une fois le mot de passe enregistré. L'adresse garde l'identifiant du compte
+    // (?motdepasse=…) : après un rechargement, le formulaire ne revient que pour lui.
+    const _lienQ = new URLSearchParams(location.search), _lienH = new URLSearchParams(location.hash.slice(1));
+    const _lienDe = (k) => _lienQ.get(k) || _lienH.get(k) || '';
+    let _jetonLien = _lienQ.get('token_hash') || '', _compteLien = _lienQ.get('motdepasse') || '';
+    const _typeLien = /^(recovery|invite)$/.test(_lienDe('type')) ? _lienDe('type') : '';
+    const _lienMort = !!(_lienDe('error') || _lienDe('error_code'));
+    const _lienEmail = !!(_jetonLien || _typeLien || _lienMort || _compteLien);
+    const CLE_LIEN = 'pp-lien-mdp', _onglet = (() => { try { sessionStorage.getItem(CLE_LIEN); return sessionStorage; } catch (e) { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = v; }, removeItem: (k) => { delete m[k]; } }; } })();
+    const adresseLien = () => history.replaceState(null, '', location.pathname + '?motdepasse=' + encodeURIComponent(_compteLien));
+    /** Compte du lien ({ id, email }), seulement si c'est bien celui de l'adresse. */
+    const compteDuLien = () => { try { const u = JSON.parse(_onglet.getItem(CLE_LIEN)).user; return u.id && u.id === _compteLien ? u : null; } catch (e) { return null; } };
+    if (!_compteLien || _jetonLien || _typeLien) _onglet.removeItem(CLE_LIEN);   // nouveau lien, ou connexion ordinaire : rien ne reste d'un lien précédent
+    if (_typeLien && !_jetonLien && _lienH.get('access_token')) try {
+      // Déjà ouvert par le service de connexion : le jeton quitte l'adresse et l'historique tout de suite, avant que la bibliothèque ne le lise.
+      const jeton = _lienH.get('access_token'), j = JSON.parse(atob(jeton.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      _compteLien = j.sub || ''; _onglet.setItem(CLE_LIEN, JSON.stringify({ access_token: jeton, refresh_token: _lienH.get('refresh_token') || '', token_type: 'bearer', expires_in: 3600, expires_at: j.exp, user: { id: j.sub, email: j.email || '' } }));
+      adresseLien();
+    } catch (e) { _compteLien = ''; }
+
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const clientLien = _lienEmail ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storage: _onglet, storageKey: CLE_LIEN, detectSessionInUrl: false } }) : null;
 
     // ⚠️ SÉCURITÉ : on ne stocke JAMAIS le mot de passe (même « brouillé » en base64, c'est
     // réversible et exfiltrable). La persistance de connexion passe par la SESSION Supabase
@@ -418,28 +466,74 @@
       alert(error ? ('Erreur : ' + error.message) : ('Email de réinitialisation envoyé à ' + email + '.\nOuvre le lien dans le mail pour choisir un nouveau mot de passe.'));
     });
 
-    // Retour depuis le lien de réinitialisation : on demande le nouveau mot de passe
-    client.auth.onAuthStateChange(async (event) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        const newPwd = await PPprompt('Choisis ton nouveau mot de passe (6 caractères minimum) :');
-        if (!newPwd) return;
-        const { error } = await client.auth.updateUser({ password: newPwd });
-        alert(error ? ('Erreur : ' + error.message) : 'Mot de passe mis à jour ✓ Tu peux maintenant te connecter.');
+    // ---- LIEN REÇU PAR E-MAIL (2/2) (invitation, « Mot de passe oublié ») : la personne choisit son mot de passe ----
+    // • ?token_hash=… (e-mails de Parc Pilot) : le lien n'est utilisé qu'au moment d'ENREGISTRER. Un antivirus de messagerie
+    //   qui ouvre les liens avant leur destinataire ne l'use donc plus, et recharger la page ne le perd pas.
+    // • #access_token=…&type=recovery (e-mail « Mot de passe oublié », anciennes invitations) : déjà utilisé par le service de
+    //   connexion, qui a ouvert une session. Tant que le mot de passe n'est pas choisi, on le redemande (?motdepasse=<compte>).
+    // • #error=… : lien expiré, déjà utilisé, ou remplacé par un plus récent → on le dit.
+    // Dans tous ces cas, jamais de passage direct au tableau de bord : la personne garderait un mot de passe qu'elle ne connaît
+    // pas, ou se retrouverait dans la session d'un autre compte ouverte sur cet appareil.
+    const titreEl = document.querySelector('.title'), sousTitreEl = document.querySelector('.subtitle'), pwdErr = document.getElementById('pwd-error'), pwdNew = document.getElementById('pwd-new'), btnPwd = document.getElementById('btn-pwd');
+    const _titres = [titreEl.textContent, sousTitreEl.textContent];
+    const montrerCompte = () => { const c = compteDuLien(); if (c && c.email) document.getElementById('pwd-compte').textContent = 'Compte : ' + c.email; };
+    const demanderMdp = () => {
+      montrerCompte(); document.body.classList.add('mode-mdp'); titreEl.textContent = 'Ton mot de passe'; sousTitreEl.textContent = 'Choisis celui que tu utiliseras pour te connecter';
+      setTimeout(() => pwdNew.focus(), 60);
+    };
+    const revenirConnexion = (texte) => {
+      _jetonLien = _compteLien = ''; _onglet.removeItem(CLE_LIEN); document.body.classList.remove('mode-mdp'); [titreEl.textContent, sousTitreEl.textContent] = _titres; history.replaceState(null, '', location.pathname);
+      const el = document.getElementById('login-error'); el.setAttribute('role', 'alert'); el.classList.remove('hidden'); el.textContent = texte;
+    };
+    const lienInutilisable = () => revenirConnexion('Ce lien ne fonctionne plus : il a expiré, il a déjà servi, ou un e-mail plus récent l\'a remplacé. Si tu as déjà choisi ton mot de passe, connecte-toi. Sinon, saisis ton e-mail puis clique sur « Mot de passe oublié ? », ou demande une nouvelle invitation.');
+    /** Le service a vraiment répondu non (par opposition à une coupure, une panne ou trop d'essais). */
+    const refuse = (e) => !!e && (e.name === 'AuthSessionMissingError' || (e.status >= 400 && e.status < 429));
+    const erreurMdp = (e) => {
+      const c = (e && e.code) || '', m = (e && e.message) || '';
+      if (c === 'weak_password') return 'Ce mot de passe est refusé car trop facile à deviner, ou déjà apparu dans une fuite de données. Choisis-en un autre, plus long, avec des lettres, des chiffres et un symbole.';
+      if (c === 'same_password') return 'C\'est déjà ton mot de passe actuel. Choisis-en un autre.';
+      if (e && e.status === 429) return 'Trop d\'essais à la suite. Attends une minute, puis réessaie.';
+      if (/fetch|network/i.test(m) || (e && e.name === 'AuthRetryableFetchError')) return 'La connexion à internet a échoué. Réessaie.';
+      return 'Le mot de passe n\'a pas pu être enregistré' + (m ? ' (' + m + ')' : '') + '. Réessaie.';
+    };
+    if (_jetonLien) demanderMdp();
+    else if (_lienEmail) {
+      if (_lienMort || !compteDuLien()) lienInutilisable();
+      else { demanderMdp(); clientLien.auth.getUser().then(({ error }) => { if (refuse(error) && !btnPwd.disabled) lienInutilisable(); }).catch(() => {}); }   // lien fermé par le service : dit avant de taper
+    } else client.auth.getSession().then(({ data: { session } }) => { if (session) window.location.href = 'dashboard.html'; });   // déjà connecté
+    document.getElementById('pwd-voir').addEventListener('change', (e) => { pwdNew.type = e.target.checked ? 'text' : 'password'; });
+    document.getElementById('pwd-form').addEventListener('submit', async (e) => {
+      e.preventDefault(); if (btnPwd.disabled) return;
+      const dire = (t) => { pwdErr.textContent = t; pwdErr.classList.remove('hidden'); btnPwd.disabled = false; btnPwd.textContent = 'Enregistrer et ouvrir Parc Pilot'; pwdNew.focus(); };
+      pwdErr.classList.add('hidden');
+      if (pwdNew.value.length < 8) return dire('Il faut au moins 8 caractères.');
+      btnPwd.disabled = true; btnPwd.textContent = 'Enregistrement…';
+      try {
+        if (_jetonLien) {
+          const { data, error } = await clientLien.auth.verifyOtp({ token_hash: _jetonLien, type: _typeLien || 'recovery' });
+          if (error && !refuse(error)) return dire(erreurMdp(error));
+          if (error) { dire(''); return lienInutilisable(); }
+          _jetonLien = ''; _compteLien = data.user.id; adresseLien(); montrerCompte();   // lien utilisé : si le mot de passe est refusé, on peut recommencer
+        }
+        if (!compteDuLien()) { dire(''); return lienInutilisable(); }                    // revérifié juste avant d'enregistrer
+        const { error } = await clientLien.auth.updateUser({ password: pwdNew.value });   // jamais « client » : ce serait la session du navigateur
+        if (error && (error.status === 401 || error.status === 403 || error.name === 'AuthSessionMissingError')) { dire(''); return lienInutilisable(); }
+        if (error) return dire(erreurMdp(error));
+      } catch (x) { return dire(erreurMdp(x)); }
+      // Mot de passe enregistré : la session du lien devient celle du navigateur. Si ça échoue, on n'entre surtout pas dans l'espace d'un autre compte.
+      let ouverte = false, email = (compteDuLien() || {}).email || '';
+      try {
+        const { data: { session } } = await clientLien.auth.getSession(); clientLien.auth.stopAutoRefresh();
+        for (let n = 0; n < 2 && !ouverte; n++) { const r = await client.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token }); ouverte = !r.error && !!r.data.session; }
+      } catch (x) {}
+      if (!ouverte) {
+        dire(''); revenirConnexion('Ton mot de passe est enregistré, mais ton espace n\'a pas pu s\'ouvrir. Connecte-toi avec ton nouveau mot de passe.');
+        document.getElementById('email').value = email; document.getElementById('password').focus(); return;
       }
+      _onglet.removeItem(CLE_LIEN);
+      try { sessionStorage.setItem('fp_session_alive', '1'); } catch (x) {}
+      window.location.replace('dashboard.html');
     });
-
-    // Si déjà connecté, redirige automatiquement vers le dashboard.
-    // ⚠️ EXCEPTION : arrivée via un lien de DÉFINITION DE MOT DE PASSE (invitation « Inviter par
-    // e-mail » OU « Mot de passe oublié »). Ces liens ouvrent une session temporaire (type=recovery/
-    // invite dans l'URL) → sans ce garde, on filerait au dashboard AVANT que la personne ait choisi
-    // son mot de passe (elle resterait avec un mot de passe aléatoire inconnu). On laisse alors la
-    // main au handler PASSWORD_RECOVERY ci-dessous.
-    var _authFlow = /\b(type=recovery|type=invite)\b/.test(location.hash || '') || /\b(type=recovery|type=invite)\b/.test(location.search || '');
-    if (!_authFlow) {
-      client.auth.getSession().then(({ data: { session } }) => {
-        if (session) window.location.href = 'dashboard.html';
-      });
-    }
 
     const form = document.getElementById('login-form');
     const errorEl = document.getElementById('login-error');

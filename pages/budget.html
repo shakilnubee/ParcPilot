@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261226d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -26,7 +26,7 @@
      l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
-    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    var vider=function(m,garde){var l=[];for(var i=0;i<m.length;i++)l.push(m.key(i));l.forEach(function(k){if(k&&!garde.test(k))m.removeItem(k);});};   /* liste prise AVANT d'effacer : sinon Chrome en sautait une au hasard */
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231c">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261226d"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231c"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261226d">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231c">
 <style>
   /* (pastilles d'échéance : composant canonique .fp-ech dans styles.css) */
 </style>
@@ -239,9 +239,9 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261226d"></script>
-<script src="../assets/js/supabase-client.js?v=20261226d"></script>
-<script src="../assets/js/app.min.js?v=20261226d"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231c"></script>
+<script src="../assets/js/supabase-client.js?v=20261231c"></script>
+<script src="../assets/js/app.min.js?v=20261231c"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -293,7 +293,7 @@
     { key: 'entretien', label: 'Entretien & réparations', reel: (y) => facturesYear(y).filter(isEnt).reduce((s, f) => s + (+f.montantTTC || 0), 0) },
     { key: 'leasing', label: 'Leasing', annuel: true, reel: () => leasingTotal() },
     { key: 'assurance', label: 'Assurance', annuel: true, reel: () => assuranceTotal() },
-    { key: 'tvs', label: 'TVS', annuel: true, reel: () => tvsTotal() },
+    { key: 'tvs', label: 'TVS', annuel: true, reel: () => tvsTotal(), note: () => FP.tvsNoteFlotte(data.vehicules) },
     // Contrats-cadres « abonnements » (télématique, autre) — source unique anti double-comptage :
     // FP.contratsCadreAbonnementsAnnuel exclut assurance/maintenance/carte-carburant/badge (déjà
     // comptés dans Assurance / Entretien / Carburant). Avant : ces abonnements ne remontaient nulle part.
@@ -384,17 +384,21 @@
   // (plus fortes hausses). Mêmes chiffres que le tableau (postesData) → cohérence garantie.
   function renderExplain(postesData, yearN1) {
     const parts = [];
-    // 1) vs BUDGET (postes avec un prévu saisi)
+    // 1) vs BUDGET : même écart que la tuile et la ligne TOTAL (tous les postes, y compris ceux sans budget)
     const withBud = postesData.filter(p => p.prevu > 0);
     const totPrevu = withBud.reduce((s, p) => s + p.prevu, 0);
     if (totPrevu > 0) {
-      const totReelB = withBud.reduce((s, p) => s + p.reel, 0);
-      const ec = totReelB - totPrevu; // >0 = dépassement
+      const ec = postesData.reduce((s, p) => s + p.reel, 0) - totPrevu; // >0 = dépassement
+      const sans = postesData.filter(p => !(p.prevu > 0) && p.reel > 0).sort((a, b) => b.reel - a.reel), horsBud = sans.reduce((s, p) => s + p.reel, 0);
       if (ec > 0) {
         const overs = withBud.filter(p => p.reel > p.prevu).map(p => ({ label: p.label, d: p.reel - p.prevu })).sort((a, b) => b.d - a.d);
         parts.push(`<div>💸 <b style="color:var(--fp-danger)">Dépassement de ${euro(ec)}</b> vs budget${overs.length ? `, surtout : ${overs.slice(0, 3).map(o => `<b>${o.label}</b> +${euro(o.d)}`).join(', ')}` : ''}.</div>`);
       } else {
         parts.push(`<div>✅ <b style="color:#059669">Sous le budget de ${euro(-ec)}</b> — marge encore disponible.</div>`);
+      }
+      if (horsBud > 0) {
+        const ecBud = ec - horsBud;   // écart des seuls postes qui ont un budget
+        parts.push(`<div id="bud-sans-budget">⚠️ <b>${euro(horsBud)} sur des postes sans budget</b> : ${sans.slice(0, 3).map(p => `<b>${p.label}</b> ${euro(p.reel)}`).join(', ')}${sans.length > 3 ? ` et ${sans.length - 3} autre${sans.length > 4 ? 's' : ''}` : ''}. ${ecBud > 0 ? `Les postes avec budget dépassent de ${euro(ecBud)}.` : `Les postes avec budget sont tenus (reste ${euro(-ecBud)}).`} Saisis un montant dans « Prévu » pour les suivre.</div>`);
       }
     }
     // 2) vs ANNÉE PRÉCÉDENTE (postes historiques uniquement)
@@ -418,7 +422,7 @@
     const bud = getBudget(year);
     const yearN1 = String(Number(year) - 1);
     let totPrevu = 0, totReel = 0;
-    const postesData = [];
+    const postesData = [], aBudget = POSTES.some(p => Number(bud[p.key]) > 0);
     const rows = POSTES.map(p => {
       const prevu = Number(bud[p.key]) || 0;
       const reel = Math.round(p.reel(year) || 0);
@@ -426,17 +430,18 @@
       // N-1 uniquement pour les postes HISTORIQUES (factures/amendes) — les postes « annuel »
       // (leasing/assurance/TVS) viennent de la config actuelle, pas d'un historique daté.
       const reelN1 = p.annuel ? null : Math.round(p.reel(yearN1) || 0);
-      postesData.push({ label: p.label, annuel: !!p.annuel, prevu, reel, reelN1 });
-      const ecart = prevu - reel; // >0 = reste ; <0 = dépassement
+      const note = p.note ? p.note() : '';
+      postesData.push({ label: p.label, annuel: !!p.annuel, prevu, reel, reelN1, ecart: (prevu || (aBudget && reel)) ? prevu - reel : null, note });
+      const ecart = prevu - reel; // >0 = reste ; <0 = dépassement. Poste sans budget : toute la dépense est en écart, comme dans le TOTAL.
       const pct = prevu > 0 ? Math.min(100, Math.round(reel / prevu * 100)) : (reel > 0 ? 100 : 0);
       const over = prevu > 0 && reel > prevu;
       const barCol = over ? 'var(--fp-danger)' : (pct > 85 ? 'var(--fp-warn)' : '#059669');
       return `<tr>
-        <td><b>${p.label}</b>${p.annuel ? ' <span class="text-xs text-slate-400">(annuel)</span>' : ''}</td>
+        <td><b>${p.label}</b>${p.annuel ? ' <span class="text-xs text-slate-400">(annuel)</span>' : ''}${note ? '<div class="text-xs" style="color:#B45309">dont ' + FP.esc(note) + '</div>' : ''}</td>
         <td class="r"><input type="text" inputmode="decimal" class="bud-in" data-key="${p.key}" value="${prevu || ''}" placeholder="—" style="width:110px;text-align:right;font-size:13px;padding:4px 8px;border:1px solid var(--fp-border);border-radius:6px"></td>
         <td class="r font-semibold">${reel ? euro(reel) : '—'}</td>
-        <td class="r" style="color:${ecart < 0 ? 'var(--fp-danger)' : '#059669'};font-weight:600">${prevu ? ((ecart < 0 ? '−' : '+') + euro(Math.abs(ecart))) : '—'}</td>
-        <td><div style="background:#EEF1F6;border-radius:9999px;height:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${barCol}"></div></div><div class="text-xs text-slate-400" style="margin-top:2px">${prevu ? pct + '%' : 'pas de budget'}</div></td>
+        <td class="r" style="color:${ecart < 0 ? 'var(--fp-danger)' : '#059669'};font-weight:600">${(prevu || (aBudget && reel)) ? ((ecart < 0 ? '−' : '+') + euro(Math.abs(ecart))) : '—'}</td>
+        <td><div style="background:#EEF1F6;border-radius:9999px;height:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${barCol}"></div></div><div class="text-xs text-slate-400" style="margin-top:2px">${prevu ? Math.round(reel / prevu * 100) + '%' : (reel ? 'dépensé sans budget' : 'pas de budget')}</div></td>
       </tr>`;
     }).join('');
     $('bud-tbody').innerHTML = rows;
@@ -448,7 +453,8 @@
     $('kpi-reel').textContent = euro(totReel);
     $('kpi-ecart').textContent = totPrevu ? ((ecTot < 0 ? '−' : '+') + euro(Math.abs(ecTot))) : '—';
     $('kpi-ecart').style.color = ecTot < 0 ? 'var(--fp-danger)' : '#059669';
-    $('kpi-ecart-sub').textContent = totPrevu ? (ecTot < 0 ? 'dépassement' : 'reste disponible') : 'définis un budget';
+    const horsBud = postesData.reduce((s, p) => s + (p.prevu > 0 ? 0 : p.reel), 0);
+    $('kpi-ecart-sub').textContent = totPrevu ? ((ecTot < 0 ? 'dépassement' : 'reste disponible') + (horsBud > 0 ? ' · ' + euro(horsBud) + ' sur des postes sans budget' : '')) : 'définis un budget';
 
     renderExplain(postesData, yearN1);
 
@@ -458,7 +464,7 @@
     const items = [
       ['Leasing (loyers)', leas],
       ['Assurance', assur],
-      ['TVS', tvs],
+      ['TVS' + (FP.tvsNoteFlotte(data.vehicules) ? ' (dont ' + FP.tvsNoteFlotte(data.vehicules) + ')' : ''), tvs],
       ['Contrats & abonnements', abos],
       ['Carburant (estimation budget)', Number(bud.carburant) || 0],
       ['Entretien (estimation budget)', Number(bud.entretien) || 0],
@@ -502,11 +508,11 @@
 
   // ---------- Relevé PDF / Excel du budget (colonnes au choix + réordonnables, moteur commun FP.fiche) ----------
   const BUD_FICHE_COLS = [
-    { id: 'poste',   label: 'Poste',           def: true,  get: p => p.label + (p.annuel ? ' (annuel)' : '') },
+    { id: 'poste',   label: 'Poste',           def: true,  get: p => p.label + (p.annuel ? ' (annuel)' : '') + (p.note ? ' — dont ' + p.note : '') },
     { id: 'prevu',   label: 'Prévu (€/an)',    def: true,  align: 'right', get: p => p.prevu ? euro(p.prevu) : '—', num: p => p.prevu || 0, sum: p => p.prevu || 0, fmt: v => euro(v) },
     { id: 'reel',    label: 'Réel',            def: true,  align: 'right', get: p => euro(p.reel), num: p => p.reel || 0, sum: p => p.reel || 0, fmt: v => euro(v) },
-    { id: 'ecart',   label: 'Écart',           def: true,  align: 'right', get: p => p.prevu ? ((p.prevu - p.reel < 0 ? '−' : '+') + euro(Math.abs(p.prevu - p.reel))) : '—', num: p => (p.prevu ? p.prevu - p.reel : 0), sum: p => (p.prevu ? p.prevu - p.reel : 0), fmt: v => (v < 0 ? '−' : '+') + euro(Math.abs(v)) },
-    { id: 'pct',     label: '% consommé',      def: false, align: 'right', get: p => p.prevu > 0 ? Math.min(100, Math.round(p.reel / p.prevu * 100)) + ' %' : '—' },
+    { id: 'ecart',   label: 'Écart',           def: true,  align: 'right', get: p => p.ecart != null ? ((p.ecart < 0 ? '−' : '+') + euro(Math.abs(p.ecart))) : '—', num: p => p.ecart, sum: p => p.ecart || 0, fmt: v => (v < 0 ? '−' : '+') + euro(Math.abs(v)) },
+    { id: 'pct',     label: '% consommé',      def: false, align: 'right', get: p => p.prevu > 0 ? Math.round(p.reel / p.prevu * 100) + ' %' : '—' },
     { id: 'type',    label: 'Source',          def: false, get: p => p.annuel ? 'Config annuelle' : 'Factures de l\'année' },
     { id: 'reelN1',  label: 'Réel N-1',        def: false, align: 'right', get: p => (p.annuel || p.reelN1 == null) ? '—' : euro(p.reelN1), num: p => (p.annuel ? null : (p.reelN1 || 0)) },
     { id: 'evo',     label: 'Évolution vs N-1', def: false, align: 'right', get: p => { if (p.annuel || p.reelN1 == null) return '—'; const d = p.reel - p.reelN1; return (d < 0 ? '−' : '+') + euro(Math.abs(d)); }, num: p => (p.annuel || p.reelN1 == null) ? null : (p.reel - p.reelN1) },
@@ -530,7 +536,7 @@
       { key: 'ecart',  label: 'Écart (€)',    format: FP.csv.numFormat },
       { key: 'reelN1', label: 'Réel N-1 (€)', format: FP.csv.numFormat },
     ],
-    getRows: () => { if (!_budLast) render(); return ((_budLast && _budLast.postesData) || []).map(p => ({ poste: p.label + (p.annuel ? ' (annuel)' : ''), prevu: p.prevu, reel: p.reel, ecart: p.prevu - p.reel, reelN1: (p.annuel || p.reelN1 == null) ? '' : p.reelN1 })); },
+    getRows: () => { if (!_budLast) render(); return ((_budLast && _budLast.postesData) || []).map(p => ({ poste: p.label + (p.annuel ? ' (annuel)' : '') + (p.note ? ' — dont ' + p.note : ''), prevu: p.prevu, reel: p.reel, ecart: p.ecart == null ? '' : p.ecart, reelN1: (p.annuel || p.reelN1 == null) ? '' : p.reelN1 })); },
   });
 
   function boot() { buildYears(); syncObjInputs(); render(); }

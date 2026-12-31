@@ -68,6 +68,9 @@
   var gErr = qs.get('error');
   if (gErr) { return fail('Google a refusé l\'accès (' + gErr + ').'); }
   if (!code) { return fail('Aucun code d\'autorisation reçu.'); }
+  // La connexion doit venir du bouton « Connecter » de ce navigateur : sinon un lien reçu brancherait la boîte de quelqu'un d'autre.
+  var attendu = null; try { attendu = sessionStorage.getItem('fp_gmail_state'); sessionStorage.removeItem('fp_gmail_state'); } catch (e) {}
+  if (!attendu || attendu !== state) { return fail('Cette connexion n\'a pas été lancée depuis Parc Pilot. Retourne dans Paramètres, puis clique sur « Connecter ».'); }
 
   // Jeton de session Parc Pilot (l'utilisateur doit être connecté dans ce navigateur).
   var tok = null;

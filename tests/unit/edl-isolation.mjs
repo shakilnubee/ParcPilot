@@ -151,26 +151,27 @@ console.log('\nCâblage serveur (km-collect + edl-sign)');
 const km = fs.readFileSync(new URL('../../supabase/functions/km-collect/index.ts', import.meta.url), 'utf8');
 const sign = fs.readFileSync(new URL('../../supabase/functions/edl-sign/index.ts', import.meta.url), 'utf8');
 test('km-collect : vehEdl prend l\'affectation en cours (avec fin) et reste fail-closed', () => {
-  assert.match(km, /async function vehEdl\([^)]*aff: \{ conducteur: string; debut: string; fin: string \} \| null\)/);
+  assert.match(km, /async function vehEdl\([^)]*aff: \{ conducteur: string; debut: string; fin: string; aConfirmer\?: boolean \} \| null, societe: string\)/);
   assert.match(km, /const per = edlPeriode\(aff\);\s*\n\s*if \(!per\) return \[\];/);
 });
 test('km-collect : estampille (meta.periode) prioritaire PUIS rattachement par date/sens', () => {
-  assert.match(km, /if \(p\) return String\(p\.conducteurKey \|\| ""\) === per\.conducteurKey/);
+  assert.match(km, /if \(p\) \{\s*if \(String\(p\.conducteurKey \|\| ""\) !== per\.conducteurKey\) return false;/);
+  assert.match(km, /if \(aff && aff\.aConfirmer\) return false;/);   // départ « à confirmer » : jamais ceux des précédents (joué pour de vrai dans serveur-societe.spec.js)
   assert.match(km, /_edlAppartientSens\(date, sens, deb, fin\)/);
   assert.match(km, /function _edlAppartientSens\(/);
   assert.match(km, /function _edlDate\(/);
 });
 test('km-collect : la galerie de VENTE utilise toutes les photos (sans filtre affectation)', () => {
   assert.match(km, /async function vehEdlPhotosToutes\(/);
-  assert.match(km, /const edl = await vehEdlPhotosToutes\(db, v\.id as string\);/);
+  assert.match(km, /const edl = await vehEdlPhotosToutes\(db, v\.id as string, soc\);/);
 });
 test('km-collect : dépôt conducteur estampillé + portail câblé sur l\'affectation en cours', () => {
   assert.match(km, /meta: perEdl \? \{ periode: perEdl \} : \{\}/);
-  assert.match(km, /const affEnCours = await currentAffectation\(db, qr\.vehicule_id, qr\.societe \|\| "PXP"\);/);
-  assert.match(km, /vehEdl\(db, qr\.vehicule_id, affEnCours\)/);
+  assert.match(km, /const affEnCours = await currentAffectation\(db, qr\.vehicule_id, qr\.societe\);/);
+  assert.match(km, /vehEdl\(db, qr\.vehicule_id, affEnCours, qr\.societe\)/);
 });
 test('edl-sign : PDF signé estampillé avec l\'affectation en cours', () => {
-  assert.match(sign, /const perSign = edlPeriode\(await currentAffectation\(db, String\(row\.vehicule_id\), String\(row\.societe \|\| "PXP"\)\)\)/);
+  assert.match(sign, /const perSign = edlPeriode\(await currentAffectation\(db, String\(row\.vehicule_id\), String\(row\.societe\)\)\)/);
   assert.match(sign, /meta: perSign \? \{ periode: perSign \} : \{\}/);
 });
 test('_norm identique côté km-collect et edl-sign (clés compatibles)', () => {

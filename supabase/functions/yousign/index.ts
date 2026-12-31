@@ -56,9 +56,9 @@ Deno.serve(async (req) => {
     if (!token) return json({ error: "Non connecté." }, 401);
     const { data: { user: caller } } = await admin.auth.getUser(token);
     if (!caller) return json({ error: "Session expirée — reconnecte-toi." }, 401);
-    const { data: prof, error: profErr } = await admin.from("profiles").select("role").eq("id", caller.id).maybeSingle();
+    const { data: prof, error: profErr } = await admin.from("profiles").select("role,societe,is_admin").eq("id", caller.id).maybeSingle();
     if (profErr || !prof) return json({ error: "Profil introuvable — accès refusé." }, 403);
-    if (prof.role === "chauffeur") return json({ error: "Accès non autorisé." }, 403);
+    if (prof.role === "chauffeur" || !(prof.is_admin || prof.societe)) return json({ error: "Accès non autorisé." }, 403);
   } catch { return json({ error: "Vérification du profil impossible — accès refusé." }, 403); }
 
   // .trim() : évite l'échec « Invalid authentication credentials » si la clé a été collée dans le
