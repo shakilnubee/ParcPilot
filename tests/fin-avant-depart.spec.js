@@ -109,3 +109,11 @@ test('import d\'emprunts : la ligne à l\'envers est laissée de côté et signa
   await page.evaluate(() => [...document.querySelectorAll('[data-data-io] button')].find((b) => /import/i.test(b.textContent)).click()); await page.fill('#fp-io-text', csv); await page.click('#fp-io-import');
   await expect(page.locator('.fp-notify')).toContainText('ligne 2'); await expect(page.locator('.fp-notify')).toContainText('ligne 4'); await expect.poll(() => base.table('emprunts').map((e) => e.vehicule).sort()).toEqual(['ZZ-905-ZZ', 'ZZ-908-ZZ']); expect(emprunt(base)).toEqual([jour(-10), null]);
 });
+test.describe('à Paris, juste après minuit', () => {
+  test.use({ timezoneId: 'Europe/Paris' });
+  test('« Clôturer » et « Changer de conducteur » proposent la date du jour, pas la veille', async ({ page, context }) => {
+    await installer(context, { periodes: [A({ debut: '2027-07-06' })] }); await page.clock.setFixedTime(new Date('2027-07-05T22:30:00Z')); await ouvrir(page);   // 6 juillet, 0 h 30
+    await clic(page, '[data-affect-cloturer]'); await expect(page.locator('#clot-date')).toHaveValue('2027-07-06'); await page.keyboard.press('Escape');
+    await page.evaluate(() => FP.changeConducteur.open(FP_DATA.vehicules[0], {})); await expect(page.locator('#fp-cc-ov input[type="date"]').first()).toHaveValue('2027-07-06');
+  });
+});

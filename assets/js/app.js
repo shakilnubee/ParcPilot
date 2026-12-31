@@ -17329,7 +17329,7 @@ FP.affectations = {
     const kept = list.filter((_, i) => !rm.has(i));
     if (opts.reopenKeep && keepRec) {
       const ki = kept.indexOf(keepRec);
-      if (ki !== -1) { kept.forEach(p => { if (p !== keepRec && !p.fin) p.fin = this._finSure(p, new Date().toISOString().slice(0, 10)); }); delete kept[ki].fin; }
+      if (ki !== -1) { kept.forEach(p => { if (p !== keepRec && !p.fin) p.fin = this._finSure(p, this.aujourdhui()); }); delete kept[ki].fin; }
     }
     s.affectations[vehId] = kept;
     this._sauver(s, [vehId]);
@@ -17548,6 +17548,8 @@ FP.affectations = {
     if (kmDeb == null || kmFin == null) return null;
     return kmFin >= kmDeb ? [kmDeb, kmFin] : null;
   },
+  // Le jour d'aujourd'hui À L'ENDROIT où l'on est (toISOString donne la veille entre minuit et 2 h à Paris).
+  aujourdhui() { const d = new Date(), n = (x) => String(x).padStart(2, '0'); return d.getFullYear() + '-' + n(d.getMonth() + 1) + '-' + n(d.getDate()); },
   // record : ferme l'entrée en cours si le nom change, en ouvre une nouvelle si un conducteur est désigné.
   // `km` (optionnel) = km AU COMPTEUR au moment du changement → stampé en km de FIN de l'ancienne période
   // ET en km de DÉBUT de la nouvelle (consigne : « quand tu mets le début/fin, tu mets aussi le km »).
@@ -17559,7 +17561,7 @@ FP.affectations = {
     if (!vehId) return;
     const nom = this._norm(nouveauConducteur);
     const vide = !nom || nom === '—';
-    const jour = dateISO || new Date().toISOString().slice(0, 10);
+    const jour = dateISO || this.aujourdhui();
     const kmN = this._km(km);
     const s = FP.settings.get();
     s.affectations = (s.affectations && typeof s.affectations === 'object') ? s.affectations : {};
@@ -17680,7 +17682,7 @@ FP.affectations = {
     const s = FP.settings.get(), list = (s.affectations && Array.isArray(s.affectations[veh.id])) ? s.affectations[veh.id] : [], o = opts.periode;
     const cur = o ? list.find(p => p && !p.fin && p.conducteur === o.conducteur && (p.debut || null) === (o.debut || null)) : this._ouverte(list, veh.chauffeur);
     if (!cur) return { done: false, raison: 'aucune' };               // rien d'ouvert → on ne clôt rien
-    const date = (opts.date && /^\d{4}-\d{2}-\d{2}/.test(String(opts.date))) ? String(opts.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const date = (opts.date && /^\d{4}-\d{2}-\d{2}/.test(String(opts.date))) ? String(opts.date).slice(0, 10) : this.aujourdhui();
     const refus = this.finAvantDepart(cur, date); if (refus) { this._refuser(refus); return { done: false, raison: 'avant-depart' }; }
     const kmDeb = this._km(cur.kmDebut);
     let kmFin = this._km(opts.km);
@@ -17997,7 +17999,7 @@ FP.affectations = {
 FP.changeConducteur = (function () {
   const STEPS = ['Restitution', 'Nouveau conducteur', 'Nouvelle affectation', 'État des lieux', 'Confirmation'];
   const esc = (s) => (FP.esc ? FP.esc(s) : String(s == null ? '' : s));
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => FP.affectations.aujourdhui();
   const dnum = (d) => (d && FP.dateNum ? FP.dateNum(d) : (d || ''));
   const kmOf = (v) => { try { return (FP.kmActuel ? FP.kmActuel(v) : (v && v.km)) || null; } catch (e) { return (v && v.km) || null; } };
   const fullName = (c) => {
@@ -25534,6 +25536,7 @@ FP.reservations = {
       const s = FP.settings._lire(), L = Array.isArray(s.reservations) ? s.reservations : [];
       s.reservations = L.some(x => x.id === d.resa.id) ? L.map(x => x.id === d.resa.id ? d.resa : x) : L.concat(d.resa);
       FP.history.horsAction(() => FP.settings._ecrireLocal(JSON.stringify(s)));
+      FP.persist._noter([{ op: 'upsert', table: 'app_settings', row: { id: soc, data: { reservations: [d.resa] } }, fusion: { mode: 'delta', cles: ['reservations'], coll: ['reservations'], bases: {} }, _soc: soc }]);   // une lecture partie juste avant ne l'efface pas de l'écran
       return { ok: true, resa: d.resa };
     } catch (e) { return { muette: true }; }
   },
@@ -25589,16 +25592,19 @@ FP.reservations = {
     // Relu en base : la demande est-elle toujours à traiter, et le véhicule toujours libre ?
     const occ = await this.occupations(), row = (occ.demandes || []).find(x => x.id === id && !x.deletedAt);
     if (!occ.demandes) return { error: 'indisponible', message: 'La base n\'a pas répondu : impossible de vérifier que le véhicule est libre. Réessaie dans un instant.' };
-    if (!row || row.statut !== 'en_attente') { await this.load(); return { error: 'traitee', message: 'Cette demande a déjà été traitée sur un autre poste.' }; }
-    const conflits = FP.conflitsVehicule(row.immat, row, { ...occ, saufDemande: id });
+    // Confirmée par NOUS au coup d'avant (la réponse s'était perdue) : on repasse au guichet avec le même id, il répond « déjà fait ».
+    const ids = this._accept = this._accept || {}, aNous = !!(row && ids[id] && occ.reservations.some(r => r && r.id === ids[id] && r.resaId === id));
+    const traitee = async () => { await this.load(); FP.refreshSettings(); return { error: 'traitee', message: 'Cette demande a déjà été traitée sur un autre poste.' }; };
+    if (!row || (row.statut !== 'en_attente' && !aNous)) return traitee();
+    const conflits = aNous ? [] : FP.conflitsVehicule(row.immat, row, { ...occ, saufDemande: id });
     const pris = (L) => ({ error: 'conflit', conflits: L, message: 'Demande non acceptée, ' + (row.immat || 'le véhicule') + ' n\'est pas libre sur ce créneau. ' + L.map(FP.conflitTexte).join(' ') });
     if (conflits.length) return pris(conflits);
-    // Même id si on réessaie après une réponse perdue : la base reconnaît sa propre confirmation.
-    const ids = this._accept = this._accept || {}, g = await this._guichet('accepter', { id: ids[id] = ids[id] || this._nouvelId(), demande: id, vehicule: row.immat || '' });
+    const g = await this._guichet('accepter', { id: ids[id] = ids[id] || this._nouvelId(), demande: id, vehicule: row.immat || '' });
     if (g.ok) { delete ids[id]; await this._mailDemandeur(row, true); await this.load(); return { error: null }; }
     if (g.muette) return { error: 'indisponible', message: 'La base n\'a pas répondu : acceptation non confirmée. Réessaie dans un instant.' };
     if (g.conflits && g.conflits.length) return pris(g.conflits);
-    if (!g.ancien) { await this.load(); return { error: 'traitee', message: 'Cette demande a déjà été traitée sur un autre poste.' }; }
+    if (g.motif === 'traitee') return traitee();
+    if (!g.ancien) return { error: g.motif, message: 'Demande non acceptée : vérifie son véhicule et ses dates.' };
     const res = await FP.db.update('reservations', id, { statut: 'confirmee', verifie: true });
     if (res && res.error) return { error: res.error };
     // Recopie dans settings.reservations (format existant d'Emprunt véhicule), anti-doublon par resaId.
@@ -25625,8 +25631,10 @@ FP.reservations = {
   async refuse(id, motifRefus) {
     const row = this._row(id); if (!row) return { error: 'introuvable' };
     if (!(FP.db && FP.db.update)) return { error: 'indisponible' };
-    const res = await FP.db.update('reservations', id, { statut: 'refusee' });
-    if (res && res.error) return { error: res.error };
+    // Seulement si elle est TOUJOURS en attente : acceptée entre-temps sur un autre poste, elle reste acceptée et aucun e-mail de refus ne part.
+    let res; try { res = await FP.supabase.from('reservations').update({ statut: 'refusee' }).eq('id', id).eq('societe', this._soc()).eq('statut', 'en_attente').select('id'); } catch (e) { res = { error: e }; }
+    if (res.error) return { error: res.error };
+    if (!(res.data || []).length) { await this.load(); FP.refreshSettings(); return { error: 'traitee', message: 'Cette demande a déjà été traitée sur un autre poste.' }; }
     await this._mailDemandeur(row, false, motifRefus);
     await this.load();
     return { error: null };

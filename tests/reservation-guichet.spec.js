@@ -55,6 +55,28 @@ test('réponse perdue après l\'enregistrement : rien de confirmé à l\'écran,
   await preparer(page, { personne: 'Gamma TEST' }); await envoyer(page); await expect(page.locator('.fp-notify').last()).toContainText('réservation non confirmée'); await expect(fenetre(page)).toHaveClass(/open/);
   await envoyer(page); await expect(fenetre(page)).not.toHaveClass(/open/); expect(resas(base)).toEqual(['Gamma TEST']);
 });
+test('acceptation dont la réponse s\'est perdue : réessayer la confirme, avec un seul e-mail au demandeur', async ({ page, context }) => {
+  const base = await installer(context, { lignes: [D('RES-1', { demandeur_email: 'delta@exemple.test' })] }); await ouvrir(page); const f = base.fonction.bind(base); let perdre = true;
+  base.fonction = (uid, p, nom, a) => { const r = f(uid, p, nom, a); if (nom === 'fp_reserver' && perdre) { perdre = false; return { data: null, error: { message: 'TypeError: Failed to fetch' } }; } return r; };
+  await page.evaluate(() => { window.__mails = []; FP.sendEmail = async (m) => { window.__mails.push(m.subject); return { ok: true }; }; });
+  await accepter(page, 'RES-1'); await expect(page.locator('.fp-dlg-backdrop').last()).toContainText('acceptation non confirmée'); await page.locator('.fp-dlg-backdrop').last().getByRole('button').last().click(); await expect(page.locator('.fp-dlg-backdrop')).toHaveCount(0); expect(await page.evaluate(() => window.__mails)).toEqual([]);
+  await accepter(page, 'RES-1'); await expect(page.locator('#tbody-resa')).toContainText('Delta TEST'); expect(resas(base)).toEqual(['Delta TEST']); expect(await page.evaluate(() => window.__mails)).toHaveLength(1);
+});
+test('demande déjà acceptée sur un autre poste : la refuser ne change rien, aucun e-mail de refus, et la réservation apparaît', async ({ page, context }) => {
+  const base = await installer(context, { lignes: [D('RES-1', { demandeur_email: 'delta@exemple.test' }), D('RES-2', { demandeur_nom: 'Libre TEST', debut: '2027-04-05T09:00:00Z', fin: '2027-04-05T10:00:00Z' })] }); await ouvrir(page); await page.evaluate(() => { window.__mails = []; FP.sendEmail = async (m) => { window.__mails.push(m.subject); return { ok: true }; }; });
+  base.fonction('uid-test', 'x', 'fp_reserver', { p_societe: S, p_type: 'accepter', p_resa: { id: 'RA', demande: 'RES-1' } }); expect(resas(base)).toEqual(['Delta TEST']);
+  const refuser = async (id) => { await page.locator('[data-demande-no="' + id + '"]').dispatchEvent('click'); await page.locator('.fp-dlg-backdrop').last().getByRole('button').last().click(); };
+  await refuser('RES-1'); await expect(page.locator('.fp-dlg-backdrop').last()).toContainText('déjà été traitée'); await page.locator('.fp-dlg-backdrop').last().getByRole('button').last().click();
+  expect(base.table('reservations')[0].statut).toBe('confirmee'); expect(await page.evaluate(() => window.__mails)).toEqual([]); await expect(page.locator('#tbody-resa')).toContainText('Delta TEST');
+  await refuser('RES-2'); await expect.poll(() => base.table('reservations')[1].statut).toBe('refusee');   // en attente : refusée comme avant
+});
+test('lecture partie juste avant l\'enregistrement : la nouvelle réservation reste à l\'écran', async ({ page, context }) => {
+  const base = await installer(context); await ouvrir(page);
+  await preparer(page, { personne: 'Gamma TEST' });
+  await page.evaluate(() => { const g = FP.reservations._guichet; FP.reservations._guichet = async function (...x) { window.__vieux = Date.now() - 5; await new Promise((r) => setTimeout(r, 20)); return g.apply(this, x); }; });
+  await envoyer(page); await expect(fenetre(page)).not.toHaveClass(/open/);
+  expect(await page.evaluate(() => FP.persist.aRejouer(window.__vieux).reduce((s, it) => FP._fusion.rejouer(s, it), { reservations: [] }).reservations.map((r) => r.personne))).toEqual(['Gamma TEST']); expect(resas(base)).toEqual(['Gamma TEST']);
+});
 test('base muette : ni réservation ni acceptation', async ({ page, context }) => {
   const base = await installer(context, { lignes: [D('RES-1')] }); await ouvrir(page); base.panne(true);
   await preparer(page, { personne: 'Gamma TEST', debut: '2027-03-09', fin: '2027-03-09' }); await envoyer(page); await expect(page.locator('.fp-notify').last()).toContainText('Réessaie dans un instant'); await expect(fenetre(page)).toHaveClass(/open/); await page.keyboard.press('Escape');

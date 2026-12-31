@@ -29,7 +29,7 @@
 -- Date + heure saisies → instant, à l'heure de Paris. Sans heure : début = 00:00, fin = minuit le soir. Illisible → null.
 create or replace function public.fp_resa_borne(p_date text, p_heure text, p_fin boolean)
 returns timestamptz language plpgsql stable set search_path = '' as $$
-declare h text := substring(coalesce(p_heure, '') from '^\d{1,2}:\d{2}'); j date;
+declare h text := substring(coalesce(p_heure, '') from '^\d{1,2}:\d{2}'); j date; m timestamp; a timestamptz; b timestamptz;
 begin
   if coalesce(p_date, '') !~ '^\d{4}-\d{2}-\d{2}' then return null; end if;
   if h is null and p_date ~ '^\d{4}-\d{2}-\d{2}[T ]\d' then
@@ -37,7 +37,12 @@ begin
     return p_date::timestamp at time zone 'Europe/Paris';
   end if;
   j := left(p_date, 10)::date;
-  if h is not null then return (j + h::time) at time zone 'Europe/Paris'; end if;
+  if h is not null then
+    -- Heure qui existe deux fois (fin octobre) : la 1re pour un début, la 2e pour une fin. Heure sautée (fin mars) : 02:30 → 03:30.
+    m := j + h::time; a := (m - interval '2 hours') at time zone 'UTC'; b := (m - interval '1 hour') at time zone 'UTC';
+    if (a at time zone 'Europe/Paris') = m and not (p_fin and (b at time zone 'Europe/Paris') = m) then return a; end if;
+    return b;
+  end if;
   return (j + case when p_fin then 1 else 0 end)::timestamp at time zone 'Europe/Paris';
 exception when others then return null;
 end $$;
@@ -71,7 +76,8 @@ begin
     v_resa := jsonb_build_object('id', v_id, 'resaId', v_demande, 'vehicule', v_plaque, 'personne', coalesce(v_ligne.demandeur_nom, ''),
       'debut', to_char(d at time zone 'Europe/Paris', 'YYYY-MM-DD'), 'heureDebut', to_char(d at time zone 'Europe/Paris', 'HH24:MI'),
       'fin', to_char(f at time zone 'Europe/Paris', 'YYYY-MM-DD'), 'heureFin', to_char(f at time zone 'Europe/Paris', 'HH24:MI'),
-      'note', 'Demande en ligne' || coalesce(' — ' || nullif(v_ligne.motif, ''), ''));
+      'note', 'Demande en ligne' || coalesce(' — ' || nullif(v_ligne.motif, ''), ''))
+      || case when v_plaque = '' then jsonb_build_object('vehiculeId', v_veh) else '{}'::jsonb end;   -- véhicule sans plaque : retrouvé par son identifiant
   elsif p_type = 'demande' then
     -- Même appel rejoué : la demande est déjà là.
     if exists (select 1 from public.reservations where id = v_id and societe = p_societe) then return jsonb_build_object('ok', true); end if;
@@ -103,7 +109,7 @@ begin
                                    public.fp_resa_borne(coalesce(nullif(r->>'fin', ''), r->>'debut'), r->>'heureFin', true) rf0) b
         cross join lateral (select case when rf0 is null or rf0 <= rd then public.fp_resa_borne(left(r->>'debut', 10), '', true) else rf0 end rf) b2
       where r->>'id' is distinct from v_id and coalesce(r->>'statut', '') !~* '^(refus|annul)'
-        and v_plaque <> '' and regexp_replace(upper(coalesce(r->>'vehicule', '')), '[^A-Z0-9]', '', 'g') = v_plaque
+        and ((v_plaque <> '' and regexp_replace(upper(coalesce(r->>'vehicule', '')), '[^A-Z0-9]', '', 'g') = v_plaque) or r->>'vehiculeId' = v_veh)
         and d < rf and f > rd
       union all
       -- Créneaux bloqués, et demandes en attente (la première arrivée garde son créneau tant qu'elle n'est pas refusée)
