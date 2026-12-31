@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -26,7 +26,7 @@
      l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
-    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    var vider=function(m,garde){var l=[];for(var i=0;i<m.length;i++)l.push(m.key(i));l.forEach(function(k){if(k&&!garde.test(k))m.removeItem(k);});};   /* liste prise AVANT d'effacer : sinon Chrome en sautait une au hasard */
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231d">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -98,6 +98,11 @@
   .set-hint { font-size: .75rem; color: var(--fp-muted); margin-top: .35rem; line-height: 1.45; }
   body.fp-dark .set-sub { background: #121a2b; border-color: #243044; }
   body.fp-dark .set-sub.muted { background: #0f1726; }
+  /* Lecture seule (gestionnaire) : grisé, non modifiable — la valeur reste lisible. */
+  .settings-section input.field-input:disabled { background: var(--fp-bg, #f1f5f9); color: var(--fp-muted); -webkit-text-fill-color: var(--fp-muted); opacity: 1; box-shadow: none; cursor: not-allowed; }
+  .settings-section input.color-input:disabled { opacity: .55; cursor: not-allowed; }
+  .groupe-row.lecture-seule .grp-drag { opacity: .35; cursor: default; }
+  .groupe-row.lecture-seule label { cursor: not-allowed; opacity: .7; }
   .color-input { width: 48px; height: 38px; border: 1px solid var(--fp-border); border-radius: .55rem; cursor: pointer; padding: 0; }
   .color-input::-webkit-color-swatch-wrapper { padding: 0; }
   .color-input::-webkit-color-swatch { border: none; border-radius: .45rem; }
@@ -1063,9 +1068,9 @@
 <!-- Toast -->
 <div class="toast" id="toast">Enregistré ✓</div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231c"></script>
-<script src="../assets/js/supabase-client.js?v=20261231c"></script>
-<script src="../assets/js/app.min.js?v=20261231c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231d"></script>
+<script src="../assets/js/supabase-client.js?v=20261231d"></script>
+<script src="../assets/js/app.min.js?v=20261231d"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -1082,6 +1087,7 @@
     const settings = FP.settings.get();
     const hidden = settings.groupesHidden || [];
     const form = $('groupes-form');
+    const fige = FP.canManageSociete() ? '' : ' disabled';   // gestionnaire : les groupes se lisent, ne se modifient pas
     const isCustom = (k) => !FP.settings.defaults.groupes[k]; // groupe créé par l'utilisateur (supprimable)
     form.innerHTML = FP.groupeKeys().map(k => {
       const g = settings.groupes[k];
@@ -1089,12 +1095,12 @@
         ? `<button type="button" class="grp-del" data-grp-del="${k}" title="Supprimer ce groupe" style="border:none;background:none;cursor:pointer;color:#DC2626;padding:0 4px;font-size:1rem">🗑</button>`
         : `<span title="Groupe par défaut (non supprimable)" style="color:#CBD5E1;padding:0 4px;font-size:.9rem">🔒</span>`;
       return `
-        <div class="groupe-row" draggable="true" data-key="${k}">
-          <span class="grp-drag" title="Glisser pour réordonner">⋮⋮</span>
+        <div class="groupe-row${fige ? ' lecture-seule' : ''}" draggable="${fige ? 'false' : 'true'}" data-key="${k}">
+          <span class="grp-drag"${fige ? '' : ' title="Glisser pour réordonner"'}>⋮⋮</span>
           <span class="dot dot-${k}" style="width: 22px; height: 22px; border-radius: 50%; display: inline-block"></span>
-          <input class="field-input" type="text" data-grp-label="${k}" value="${g.label.replace(/"/g, '&quot;')}" />
-          <input class="color-input" type="color" data-grp-color="${k}" value="${g.color}" />
-          <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer"><input type="checkbox" class="accent-teal-600 w-4 h-4" data-grp-hide="${k}" ${hidden.includes(k) ? 'checked' : ''} /> Masquer</label>
+          <input class="field-input" type="text" data-grp-label="${k}" value="${g.label.replace(/"/g, '&quot;')}"${fige} />
+          <input class="color-input" type="color" data-grp-color="${k}" value="${g.color}"${fige} />
+          <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer"><input type="checkbox" class="accent-teal-600 w-4 h-4" data-grp-hide="${k}" ${hidden.includes(k) ? 'checked' : ''}${fige} /> Masquer</label>
           ${delBtn}
         </div>
       `;
@@ -1981,10 +1987,6 @@
     const COND_COLS = [[/nom de famille|^nom$/, 'nom'], [/prenom|conducteur|^name$/, 'prenom']];
     // Factures : HT/TVA testés AVANT le TTC générique (sinon « Montant HT » tomberait sur montantTTC).
     const FAC_COLS = [[/date/, 'date'], [/fournisseur|prestataire|garage|emetteur|vendeur/, 'fournisseur'], [/type|categ|nature/, 'type'], [/\bht\b|hors ?taxe/, 'montantHT'], [/tva|t\.v\.a/, 'montantTVA'], [/ttc|montant|total|prix/, 'montantTTC'], [/facture|numero|no |ref|piece/, 'numeroFacture'], [/immat|plaque|vehicul/, 'vehiculeImmat'], [/kilom|^km$/, 'km'], [/desc|libell|objet|prestation|detail/, 'description']];
-    function parseMontant(v) { let s = String(v == null ? '' : v).replace(/[\s €$]/g, ''); if (s === '') return null;
-      if (s.indexOf(',') > -1 && s.indexOf('.') > -1) { s = (s.lastIndexOf(',') > s.lastIndexOf('.')) ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, ''); }
-      else if (s.indexOf(',') > -1) { s = s.replace(',', '.'); }
-      const n = parseFloat(s); return isFinite(n) ? n : null; }
     function normFactType(v) { if (!v) return 'autre'; const k = String(v).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
       return ({ entretien: 'entretien', reparation: 'réparation', achat: 'achat', leasing: 'leasing', cession: 'cession', sinistre: 'sinistre', autre: 'autre' })[k] || 'autre'; }
     function parseCSV(text) {
@@ -2013,7 +2015,8 @@
       const headers = rows[0].map(h => mapField(h, cols));
       if (!headers.some(Boolean)) { box.innerHTML = '<span class="text-red-600">Aucune colonne reconnue. Vérifie les en-têtes (voir la liste ci-dessous).</span>'; return; }
       const existing = (window.FP_DATA && FP_DATA[type]) ? FP_DATA[type].slice() : [];
-      const toAdd = [], datesKo = []; let dupes = 0, invalid = 0;
+      const toAdd = [], datesKo = [], nombresKo = []; let dupes = 0, invalid = 0;
+      const leNombre = (v, ligne, lire) => { const n = lire(v); if (n === null && v != null && /[^\s—–-]/.test(v)) nombresKo.push('ligne ' + ligne + ' « ' + v + ' »'); return n; };
       const laDate = (v, ligne, passe) => { const d = FP.csv.dateParse(v, passe); if (d === null) datesKo.push('ligne ' + ligne + ' « ' + v + ' »'); return d || null; };
       for (let i = 1; i < rows.length; i++) {
         const rec = {};
@@ -2024,19 +2027,19 @@
           // SOURCE UNIQUE : normaliser la plaque via FP.normImmat (retire espaces ET tirets) comme la branche
           // factures juste en dessous et le reste de l'app — sinon « AB-123-CD » garderait ses tirets.
           rec.immat = (window.FP && FP.normImmat) ? FP.normImmat(rec.immat) : rec.immat.toUpperCase().replace(/[^A-Z0-9]/g, '');
-          if (rec.km != null) rec.km = parseInt(String(rec.km).replace(/\D/g, ''), 10) || 0;
+          if (rec.km != null) rec.km = leNombre(rec.km, i + 1, FP.csv.entierParse) || 0;
           if (rec.dateMiseEnCirculation) rec.dateMiseEnCirculation = laDate(rec.dateMiseEnCirculation, i + 1, true);
           cand = rec;
         } else if (type === 'factures') {
           const date = rec.date ? laDate(rec.date, i + 1) : null;
-          const ttc = parseMontant(rec.montantTTC), ht = parseMontant(rec.montantHT), tva = parseMontant(rec.montantTVA);
+          const [ttc, ht, tva] = [rec.montantTTC, rec.montantHT, rec.montantTVA].map(v => leNombre(v, i + 1, FP.csv.numParse));
           // Une ligne doit avoir au moins une date OU un fournisseur OU un montant pour être une facture.
           if (!date && !rec.fournisseur && ttc == null) { invalid++; continue; }
           cand = { date, fournisseur: rec.fournisseur || null, numeroFacture: rec.numeroFacture || null,
             description: rec.description || null, type: normFactType(rec.type),
             montantHT: ht, montantTVA: tva, montantTTC: ttc,
             vehiculeImmat: rec.vehiculeImmat ? (FP.normImmat ? FP.normImmat(rec.vehiculeImmat) : String(rec.vehiculeImmat).toUpperCase().replace(/\s+/g, '')) : null,
-            km: rec.km != null ? (parseInt(String(rec.km).replace(/\D/g, ''), 10) || null) : null };
+            km: rec.km != null ? (leNombre(rec.km, i + 1, FP.csv.entierParse) || null) : null };
         } else {
           const prenom = rec.prenom || rec.nom; if (!prenom) { invalid++; continue; }
           cand = { key: FP.normPrenom(prenom), name: rec.prenom || prenom, nom: rec.nom || null, prenom: rec.prenom || prenom, manuel: true };
@@ -2052,6 +2055,7 @@
       box.innerHTML = `<b>${toAdd.length}</b> ${noun} à ajouter · <span class="text-slate-500">${dupes} doublon(s) ignoré(s)${invalid ? ' · ' + invalid + ' ligne(s) sans identifiant' : ''}</span>` +
         (toAdd.length ? `<div class="mt-2 text-xs text-slate-500">Ex. : ${toAdd.slice(0, 3).map(r => esc(exOf(r))).join(' · ')}${toAdd.length > 3 ? '…' : ''}</div>` : '');
       if (datesKo.length) box.innerHTML += '<div class="mt-2 text-xs" style="color:#92400e"><b>' + datesKo.length + ' date(s) non reconnue(s)</b>, à corriger <b>avant</b> d\'importer, sinon elles resteront vides : ' + esc(datesKo.slice(0, 5).join(' ; ')) + (datesKo.length > 5 ? ' ; …' : '') + '. Format attendu : JJ/MM/AAAA.</div>';
+      if (nombresKo.length) box.innerHTML += '<div class="mt-2 text-xs" style="color:#92400e"><b>' + nombresKo.length + ' nombre(s) non reconnu(s)</b>, à corriger <b>avant</b> d\'importer, sinon ils resteront vides : ' + esc(nombresKo.slice(0, 5).join(' ; ')) + (nombresKo.length > 5 ? ' ; …' : '') + '.</div>';
       $('imp-run').disabled = toAdd.length === 0;
     }
     async function run() {
@@ -2786,13 +2790,16 @@
     ['btn-save-groupes', 'btn-reset-groupes', 'btn-add-groupe', 'btn-save-notif', 'btn-reset-notif'].forEach(id => {
       const b = document.getElementById(id); if (!b) return;
       b.style.display = 'none';
-      if (b.parentNode && !b.parentNode.querySelector('.fp-config-ro-note')) {
+      if (b.parentNode && !b.closest('.settings-section').querySelector('.fp-config-ro-note')) {
         const note = document.createElement('div');
         note.className = 'fp-config-ro-note text-xs text-slate-500 mt-2';
         note.textContent = '🔒 Configuration réservée à l’administrateur (lecture seule).';
         b.parentNode.insertBefore(note, b.nextSibling);
       }
     });
+    // Et les seuils eux-mêmes ne se modifient pas (les groupes : renderGroupesForm, redessiné à chaque lecture). Le reste de
+    // l'onglet — notifications de CET appareil, récap par e-mail —, « Affichage » et « Compte » restent à lui.
+    document.querySelectorAll('.settings-section[data-sec="notifications"] input[id^="notif-"]').forEach(i => { i.disabled = true; });
   })();
 
   // ===== Référentiel des PROPRIÉTAIRES JURIDIQUES (config société — admin ; caché au gestionnaire) =====
@@ -3191,6 +3198,7 @@
     });
     const resetBtn = g('btn-reset-notif');
     if (resetBtn) resetBtn.addEventListener('click', () => {
+      if (!FP.canManageSociete()) return setSt('Réservé à l\'administrateur.', false);
       if (!(window.FP && FP.settings)) return;
       const s = FP.settings.get() || {}; delete s.notif; delete s.pleinSeuilAnormal;
       // Les seuils carte carburant (tfSeuils) se gèrent dans Contrôle → on n'y touche plus ici.

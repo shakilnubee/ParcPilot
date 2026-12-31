@@ -439,7 +439,15 @@ Deno.serve(async (req) => {
 
   const rest = (path: string, init?: RequestInit) =>
     fetch(`${SUPA}/rest/v1/${path}`, { ...(init || {}), headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", ...((init && init.headers) || {}) } });
-  const getJson = (path: string) => rest(path).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  // ⚠️ Une lecture en ÉCHEC n'est pas une liste VIDE : sans les demandes déjà envoyées, tout le monde passait pour « jamais sollicité » et recevait
+  // un nouvel e-mail chaque jour. Trois essais, puis null : à l'appelant de s'arrêter.
+  const lire = async (path: string): Promise<any[] | null> => {
+    for (let essai = 0; essai < 3; essai++) {
+      if (essai) await new Promise((r) => setTimeout(r, 400 * essai));
+      try { const r = await rest(path); if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d; } } catch { /* on réessaie */ }
+    }
+    return null;
+  };
 
   // ── GARDE ANTI-REJEU (idempotence) des rappels « la veille » (CT + rdv garage) ──────────────
   //   Réserve une clé AVANT d'envoyer (INSERT atomique, resolution=ignore-duplicates) → deux exécutions
@@ -465,11 +473,18 @@ Deno.serve(async (req) => {
 
   // --- Chargement des données (service_role = toutes sociétés). ---
   const [settingsRows, vehicules, reqs, conducteurs] = await Promise.all([
-    getJson("app_settings?select=id,data"),
-    getJson("vehicules?select=id,immat,marque,modele,chauffeur,statut,societe,km,prochain_ct&limit=100000"),
-    getJson("km_requests?select=id,vehicule_id,plaque,societe,chauffeur,email,km_avant,km_recu,sent_at,used_at,expires_at,source,created_at&order=created_at.desc&limit=100000"),
-    getJson("conducteurs?select=key,name,nom,prenom,email,masque,societe&limit=100000"),
+    lire("app_settings?select=id,data"),
+    lire("vehicules?select=id,immat,marque,modele,chauffeur,statut,societe,km,prochain_ct&limit=100000"),
+    lire("km_requests?select=id,vehicule_id,plaque,societe,chauffeur,email,km_avant,km_recu,sent_at,used_at,expires_at,source,created_at&order=created_at.desc&limit=100000"),
+    lire("conducteurs?select=key,name,nom,prenom,email,masque,societe&limit=100000"),
   ]);
+  const nonLues = Object.entries({ app_settings: settingsRows, vehicules, conducteurs, km_requests: reqs }).filter(([, l]) => !l).map(([t]) => t);
+  // Réglages, véhicules ou conducteurs illisibles : rien ne part. Demandes illisibles : pas de demande de km, mais les rappels de la veille partent
+  // (ils ont leur propre garde anti-doublon). Dans les deux cas, l'exécution est notée en erreur.
+  if (!settingsRows || !vehicules || !conducteurs) {
+    if (!dryRun) await _logRun("error", { nonLues });
+    return json({ error: "La base n'a pas répondu : aucun e-mail envoyé.", nonLues }, 503);
+  }
   const cfgBySoc: Record<string, any> = {};
   (settingsRows as any[]).forEach((r) => { if (r && r.id) cfgBySoc[r.id] = (r.data && typeof r.data === "object") ? r.data : {}; });
   // Conducteurs NON masqués groupés par société (pour résoudre l'e-mail d'une 1re demande auto).
@@ -478,7 +493,7 @@ Deno.serve(async (req) => {
 
   // Demandes groupées par véhicule.
   const reqByVeh: Record<string, any[]> = {};
-  (reqs as any[]).forEach((r) => { const k = String(r.vehicule_id || ""); if (!k) return; (reqByVeh[k] || (reqByVeh[k] = [])).push(r); });
+  (reqs || []).forEach((r) => { const k = String(r.vehicule_id || ""); if (!k) return; (reqByVeh[k] || (reqByVeh[k] = [])).push(r); });
 
   const now = Date.now();
   const summary: Record<string, { sent: number; skipped: number; failed: number }> = {};
@@ -537,6 +552,7 @@ Deno.serve(async (req) => {
 
     const list = (reqByVeh[String(veh.id)] || []).filter((r) => !r.societe || String(r.societe).trim() === soc);   // véhicule repris d'une autre société : ses anciennes demandes ne comptent pas
     const startMs = collecteStart(notif, now);
+    if (!reqs) { bump(soc, "skipped"); details.push({ societe: soc, immat: veh.immat || "", email: "", days: 0, status: "demandes-non-lues" }); continue; }
     // DÉCISION (logique PURE partagée collecte.mjs = miroir de l'aperçu client FP.kmCollecte.apercuCollecte).
     // ⚠️ On ne lit QUE km_requests (used_at) pour décider si c'est satisfait : une maj FACTURE (kmMajDates)
     // ne dispense PAS de la collecte (correctif du bug « déjà donné via facture mais relancé »… à l'envers :
@@ -666,7 +682,7 @@ Deno.serve(async (req) => {
     const _sum = (o: Record<string, { sent: number; skipped: number; failed: number }>) =>
       Object.values(o).reduce((a, x) => ({ sent: a.sent + (x.sent || 0), skipped: a.skipped + (x.skipped || 0), failed: a.failed + (x.failed || 0) }), { sent: 0, skipped: 0, failed: 0 });
     const km = _sum(summary), ct = _sum(ctSummary);
-    await _logRun((km.failed + ct.failed) > 0 ? "error" : "ok", { kmSent: km.sent, kmSkipped: km.skipped, kmFailed: km.failed, ctSent: ct.sent, ctFailed: ct.failed });
+    await _logRun((km.failed + ct.failed) > 0 || nonLues.length ? "error" : "ok", { ...(nonLues.length ? { nonLues } : {}), kmSent: km.sent, kmSkipped: km.skipped, kmFailed: km.failed, ctSent: ct.sent, ctFailed: ct.failed });
   }
-  return json({ ok: true, dryRun, model: "collecte-mensuelle", summary, details, ctSummary, ctDetails });
+  return json({ ok: !nonLues.length, ...(nonLues.length ? { nonLues } : {}), dryRun, model: "collecte-mensuelle", summary, details, ctSummary, ctDetails });
 });

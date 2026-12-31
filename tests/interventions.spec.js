@@ -9,7 +9,7 @@ import { installerFausseBase } from './fixtures/fausse-base.js';
 test.beforeEach(async ({ page }) => {
   await installerFausseBase(page.context(), { active: 'PXP' });
   await page.goto('/pages/vehicules.html', { waitUntil: 'commit', timeout: 20000 });
-  await page.waitForFunction(() => window.FP && FP.interventions && typeof FP.applyInterventionToVehicule === 'function' && typeof FP.carnetEntretien === 'function', { timeout: 15000 });
+  await page.waitForFunction(() => window.FP && FP.interventions && typeof FP.applyInterventionToVehicule === 'function' && typeof FP.carnetEntretien === 'function' && FP.baseLue && FP.baseLue(), { timeout: 15000 });   // base lue : sinon son arrivée remplace les données posées par le test
 });
 
 test('① une intervention incluse met à jour révision (date + km) SANS créer de facture', async ({ page }) => {

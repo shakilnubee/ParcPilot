@@ -60,6 +60,32 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 - **Avant la mise en ligne** : enregistrer les montants actuels dans la base (accord nécessaire), sinon devis et contrat « logiciel seul » demanderont de les ressaisir.
 - **Reste** : l'ancien contenu demeure dans l'historique public du dépôt.
 
+### 31/12/2026 — Cinq défauts trouvés par l'audit des tests 🟢 (en ligne le 31/12, accord de Shakil, PR #1842)
+- **Pages ouvertes aux visiteurs** (signature, offre d'achat, réservation ; accès inchangé) : les messages d'erreur étaient écrits mais invisibles.
+- **Relance des km** : une lecture de la base en échec passait pour « aucune demande envoyée », donc nouvel e-mail chaque jour. Trois essais, puis aucune demande ne part et l'exécution est notée en erreur.
+- **« Importer un tableau »** sur Factures et Amendes : le bouton ne faisait rien. Import qui n'ajoute que des lignes (`FP.importerLignes`), sans double, avec bilan.
+- **Nombres importés** : « 45.000 » était lu 45. Un seul lecteur (`FP.csv.numParse`, `entierParse`), un nombre illisible est signalé.
+- **Suppression des réglages d'une société** : déjà réservée au CEO en production (`20261228110000`, appliquée le 28/12, PR #1831). Test ajouté dans `roles.sql`.
+
+### 31/12/2026 — Dates de restitution, heures et simultanéité des réservations 🟢 (en ligne le 31/12, accord de Shakil, PR #1840 ; migration appliquée en production)
+- **Restitution avant le départ** : une règle unique (`FP.affectations.finAvantDepart`) refuse la date partout où elle se saisit (Clôturer, Changer de conducteur, Corriger, checklists, emprunts, import). Même jour permis, départ inconnu non bloquant. Fermeture automatique : au plus tôt le jour du départ, avec un message.
+- **Heures de Paris** : la fonction publique `reservation` tourne en UTC et décalait d'une à deux heures (`_shared/heure-paris.mjs`) ; dates proposées juste après minuit corrigées.
+- **Deux réservations au même instant** : le guichet `fp_reserver` (`20261231120000_reservation_guichet.sql`) vérifie et enregistre d'un seul coup, un à la fois par société (demandes en attente, blocages et réservations confirmées). Sans la migration, le site garde l'ancien chemin. Base muette : on ne réserve pas. Les chevauchements existants sont signalés, jamais modifiés.
+- **Reste possible** : une page ouverte avant la mise à jour n'utilise pas le guichet ; un emprunt démarré au même instant n'est vérifié que par la page.
+
+### 28/12/2026 — Audit à quatre profils : 18 points 🟢 (en ligne le 31/12, accord de Shakil, PR #1839)
+- **Argent** : sinistre remboursé en partie (l'état se déduit des montants, source unique `FP.sinistreFin`), coût estimé séparé du coût facturé, écart du budget identique partout, notes de frais carburant et péage dans le bon poste.
+- **Données et blocages** : version du dossier d'achat enregistrée (colonnes par table), date et km de départ demandés au premier conducteur, fenêtres et Échap dans l'ordre d'ouverture, factures sans PDF ouvrables, réservation refusée si le véhicule est pris, invitation qui survit à un antivirus et à un mot de passe refusé.
+- **Séparation des sociétés** : une fuite trouvée et corrigée. Au changement de compte sur le même navigateur, l'effacement de la copie locale sautait des éléments (Chrome réordonne la liste pendant l'effacement). Contenu réel des exports et droits en base ajoutés aux tests.
+- **Relecture de l'ensemble** : 15 défauts de plus corrigés avant la PR (dont : départ « à confirmer » jamais lu comme « depuis toujours », mot de passe choisi depuis un lien lié au seul compte du lien, relance d'emprunt au bon homonyme), puis l'espace conducteur (`km-collect`) et le clic rapide qui fermait la fiche.
+- **Relecture indépendante (version 0f6eed0)** : 15 défauts confirmés et corrigés. Principaux : km de remise du jour de relève chez le bon conducteur (`FP.edlHisto.periodeDe`), sinistre refusé puis accepté, « Remboursé » sans versement gardé tel quel (choix de Shakil), espace conducteur muet en cas de doute (`_shared/edl-periode.mjs`), association de deux dossiers sans perte. Deux décisions de Shakil ajoutées : après un accord puis un refus, le reste à charge redevient le coût moins l'argent reçu ; avertissement avant d'emprunter un véhicule réservé par quelqu'un d'autre.
+- **Contre-audit (version c5302eb, 29/12)** : 12 points confirmés et corrigés, puis deux relectures indépendantes. Principaux : plus de période fantôme au changement de conducteur, une seule personne désignée partout (`FP._ficheDuVehicule`, `FP.conducteurs.auNom`), km comptés une fois, paiement au garage jamais compté deux fois, date propre au sinistre (`FP.sinistreDate`, `settings.sinistreDates`), reste à charge partagé entre les mois et les années (`FP.sinistreParts`), ancien lien de mot de passe jamais gardé hors ligne.
+- **Décision de confidentialité** : un nom de conducteur qui change vraiment demande « Est-ce la même personne ? ». « Non » ne renomme jamais la fiche et en ouvre une nouvelle : aucun état des lieux, permis ou téléphone ne passe au suivant. Aucun ancien nom n'est déduit de la clé de fiche.
+- **À décider** : véhicules déjà touchés par une période en trop (repérage puis réparation à l'écran, rien exécuté) ; devis seul compté dans l'année mais pas dans le mois.
+- **Affichage** : leasing, « null null », homonymes, bouton de l'assistant, chiffres du tableau de bord, taxe estimée sans énergie, champs du gestionnaire grisés.
+- **Aucune migration**, aucune donnée modifiée. À la fusion, les fonctions `manage-users`, `km-collect` et `edl-sign` sont redéployées : renvoyer une invitation à ceux qui ne se sont pas encore connectés.
+- **Reste** : page publique de réservation (heures lues à l'heure du serveur) ; modèle d'e-mail « mot de passe oublié » à changer dans Supabase ; deux réservations enregistrées au même instant (demanderait une migration).
+
 ### 28/12/2026 — Droits de chaque rôle : vérifiés, et refusés par la base 🟢 (en ligne le 28/12, accord de Shakil, PR #1836)
 - **Vérification** : copie locale de la structure de production (aucune donnée), sociétés fictives, chaque rôle essayé sur les 44 tables et les fichiers. Aucun rôle ne lit, ne modifie ni ne supprime chez une autre société. Six relectures, puis contre-vérification de chaque constat.
 - **Base** (`20261228190000_droits_par_role.sql`, appliquée en production le 28/12) : toute la configuration refusée au gestionnaire (avant, 8 blocs seulement) ; domaine d'envoi, archivage et listes de sociétés réservés au CEO ; copies de secours des réglages en lecture seule ; prospects réservés au CEO ; le contrôle de doublon de conducteur ne renseigne plus les autres sociétés ; auteur et heure du journal et du support fixés par la base.
@@ -91,6 +117,12 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 - **Passage à la nouvelle version** : ce qui attend dans l'ancien rangement est lu et envoyé, dans l'ordre. Aucune donnée ni règle Supabase modifiée.
 - **Limites** : un onglet resté sur la version d'avant ne voit pas les saisies en attente de l'onglet à jour (il faut le recharger). Retour arrière : garder la lecture des cases `fp_pending_writes_<société>::…`, l'ancien code ne les voit pas.
 - **Tests** : `tests/unit/file-deux-onglets.mjs` et `tests/deux-onglets.spec.js` (vrais onglets) ; ils échouent sur la version d'avant.
+
+### 28/12/2026 — Règles d'accès précisées : réglages d'une société et demandes d'aide 🟢 (production, accord de Shakil, PR #1831)
+- **Fait** : `20261228110000_reglages_suppression_et_societe_aide.sql`. Règles d'accès en base uniquement, aucun changement du site, aucune donnée modifiée.
+- **Vérifié** sur une copie locale jetable de la structure, avant et après, avec les rôles CEO, Admin, Gestionnaire, compte rattaché à deux sociétés, compte sans société et serveur. Rejouable deux fois, retour en arrière vérifié à l'identique.
+- **Production** : appliquée le 28/12 et vérifiée, voir `supabase/migrations/JOURNAL.md`.
+- **31/12** : le fichier entre enfin dans le projet. Sa partie « demandes d'aide » en est retirée : `20261228190000_droits_par_role.sql` l'a remplacée depuis par une version plus stricte, déjà en production.
 
 ### 28/12/2026 — Pertes silencieuses de l'audit du 15/12 🟢 (accord de Shakil, PR #1832 ; remplace la PR #1720)
 - **Dates des fichiers importés** : une date JJ/MM/AAAA était enregistrée vide, ou jour et mois inversés dans l'import des Paramètres. Une seule lecture pour tous les imports (`FP.csv.dateParse`, colonnes `date: true` de `FP.injectDataIO`). Date non reconnue : annoncée avant l'import et dans le bilan.

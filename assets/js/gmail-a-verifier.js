@@ -1849,7 +1849,7 @@
         var aPdf = !!f.file_id;
         html += '<div class="gav-rep-card" data-fi="' + i + '">'
           + '<div><b>' + esc(f.numero_facture || '(sans n°)') + '</b> · ' + esc(f.fournisseur || '—') + ' · ' + esc(euro(f.montant_ttc)) + (f.vehicule_immat ? ' · ' + esc((window.FP && FP.immatFmt) ? FP.immatFmt(f.vehicule_immat) : f.vehicule_immat) : '') + '</div>'
-          + '<div style="font-size:.76rem;margin-top:2px">PDF joint : ' + (aPdf ? '<span class="gav-rep-ok">oui</span>' : '<span class="gav-rep-warn">non</span>') + (f.file_id ? ' · <a href="factures.html?facture=' + encodeURIComponent(f.file_id) + '" target="_blank" rel="noopener">Voir la facture ↗</a>' : '') + '</div>'
+          + '<div style="font-size:.76rem;margin-top:2px">PDF joint : ' + (aPdf ? '<span class="gav-rep-ok">oui</span>' : '<span class="gav-rep-warn">non</span>') + (f.id ? ' · <a href="factures.html?facture=' + encodeURIComponent(f.id) + '" target="_blank" rel="noopener">Voir la facture ↗</a>' : '') + '</div>'
           + (aPdf
               ? '<button type="button" class="btn btn-outline gav-rep-done" data-fi="' + i + '">✓ C’est bien celle-ci — marquer le mail traité</button>'
               : '<button type="button" class="btn btn-dark gav-rep-attach" data-fi="' + i + '">📎 Joindre le PDF d’origine à cette facture</button>')

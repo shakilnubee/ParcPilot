@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -26,7 +26,7 @@
      l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
-    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    var vider=function(m,garde){var l=[];for(var i=0;i<m.length;i++)l.push(m.key(i));l.forEach(function(k){if(k&&!garde.test(k))m.removeItem(k);});};   /* liste prise AVANT d'effacer : sinon Chrome en sautait une au hasard */
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231d">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -735,12 +735,12 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231c"></script>
-<script src="../assets/js/supabase-client.js?v=20261231c"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231d"></script>
+<script src="../assets/js/supabase-client.js?v=20261231d"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261231c"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261231c"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261231c" defer></script>
+<script src="../assets/js/app.min.js?v=20261231d"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261231d"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261231d" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -766,6 +766,13 @@
     factures.length = 0; Array.prototype.push.apply(factures, list);
   }
   rebuildFactures();
+  // Une facture se désigne par son IDENTIFIANT : sans PDF elle n'a pas de fileId, et un même PDF peut porter plusieurs factures.
+  // Un ancien lien par fileId reste compris. On cherche aussi hors de la liste : le jumeau d'un doublon n'y figure pas.
+  const factureDe = (cle) => {
+    if (cle == null || cle === '') return undefined;
+    const k = String(cle), tout = [...factures, ...(data.factures || [])];
+    return tout.find(f => String(f.id) === k) || tout.find(f => f.fileId != null && String(f.fileId) === k);
+  };
   // ⚠️ Filtres MULTI-sélection (Set) : catégories (types) + types d'intervention (intervs).
   //    Set VIDE = aucune contrainte (= « Tous »). OU dans une famille, ET entre familles (même sémantique
   //    que FP.exportSel.multiKeep). Les filtres uniques (véhicule, fournisseur, année, période) restent tels quels.
@@ -955,7 +962,7 @@
     const seen = new Set();
     // Même fournisseur, montant et date, mais des numéros différents = plusieurs factures (même règle que l'ajout : FP.dupe).
     const dups = Object.values(groups).map(g => g.filter(f => g.some(h => h !== f && !FP.dupe.numerosDifferents(f.numeroFacture, h.numeroFacture)))).filter(g => g.length > 1).filter(g => {
-      const sig = g.map(f => f.fileId || f.id || (f.fournisseur + f.date + f.montantTTC)).sort().join('|');
+      const sig = g.map(f => f.id || f.fileId || (f.fournisseur + f.date + f.montantTTC)).sort().join('|');
       if (seen.has(sig)) return false; seen.add(sig); return true;
     });
     if (!dups.length) { box.innerHTML = ''; return; }
@@ -963,9 +970,8 @@
       const f0 = g[0];
       const entete = `${escapeHtml(f0.fournisseur || '—')} · ${f0.montantTTC != null ? FP.euroPrecis(f0.montantTTC) : ''} · ${f0.date ? FP.dateNum(f0.date) : ''}${f0.numeroFacture ? ' · n° ' + escapeHtml(f0.numeroFacture) : ''}`;
       const lignes = g.map(f => {
-        const fid = f.fileId || '';
         const info = [f.date ? FP.dateNum(f.date) : '', f.vehiculeImmat || '', f.numeroFacture ? 'n° ' + f.numeroFacture : '', f.description ? String(f.description).slice(0, 40) : ''].filter(Boolean).map(escapeHtml).join(' · ');
-        return `<button type="button" ${fid ? `data-dup-open="${escapeHtml(fid)}"` : 'disabled'} class="block w-full text-left text-xs px-2 py-1.5 rounded hover:bg-amber-100" style="color:#78350f;${fid ? 'cursor:pointer' : 'opacity:.7;cursor:default'}">${fid ? '🔎 ' : '• '}${info || 'facture'}${fid ? '' : ' <span class=\"text-amber-600\">(saisie manuelle)</span>'}</button>`;
+        return `<button type="button" data-dup-open="${escapeHtml(f.id)}" class="block w-full text-left text-xs px-2 py-1.5 rounded hover:bg-amber-100" style="color:#78350f;cursor:pointer">🔎 ${info || 'facture'}${FP._factUrl(f) ? '' : ' <span class="text-amber-600">(sans PDF)</span>'}</button>`;
       }).join('');
       return `<div class="border border-amber-200 rounded-lg p-2 bg-white/60">
         <div class="text-sm font-semibold text-amber-900 mb-1">⚠ ${entete} <span class="text-amber-700">(${g.length}×)</span></div>
@@ -1041,8 +1047,8 @@
           + `<button type="button" class="ra-btn" data-ra="open" title="Ouvrir la fiche"><i data-lucide="square-arrow-out-up-right" class="w-4 h-4"></i></button></div>`;
         if (cellsArr.length) cellsArr[cellsArr.length - 1] = cellsArr[cellsArr.length - 1].replace(/<\/td>$/, ra + '</td>');
         // Sélection multiple : case en tête de la 1re cellule
-        if (faBulk && cellsArr.length) cellsArr[0] = cellsArr[0].replace(/^(<td[^>]*>)/, `$1${faBulk.cbCell(f.fileId)}`);
-        return `<tr class="cursor-pointer${faBulk && faBulk.has(f.fileId) ? ' row-selected' : ''}" data-id="${f.fileId}">${cellsArr.join('')}</tr>`;
+        if (faBulk && cellsArr.length) cellsArr[0] = cellsArr[0].replace(/^(<td[^>]*>)/, `$1${faBulk.cbCell(f.id)}`);
+        return `<tr class="cursor-pointer${faBulk && faBulk.has(f.id) ? ' row-selected' : ''}" data-id="${escapeHtml(f.id)}">${cellsArr.join('')}</tr>`;
       }).join('');
     }
     $('result-count').textContent = `${rows.length} facture${rows.length > 1 ? 's' : ''} affichée${rows.length > 1 ? 's' : ''} sur ${factures.length}`;
@@ -1129,16 +1135,16 @@
   }
 
   // Drawer
-  function openDrawer(fileId) {
-    const f = factures.find(x => x.fileId === fileId);
+  function openDrawer(cle) {
+    const f = factureDe(cle);
     if (!f) return;
-    state.currentId = fileId;
+    state.currentId = f.id;
     // Navigation précédente / suivante (suit l'ordre affiché dans le tableau : date décroissante)
     (function setupDrawerNav(){
       const liste = filtered().slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      const idx = liste.findIndex(x => x.fileId === fileId);
-      const prevId = idx > 0 ? liste[idx - 1].fileId : '';
-      const nextId = (idx >= 0 && idx < liste.length - 1) ? liste[idx + 1].fileId : '';
+      const idx = liste.findIndex(x => x.id === f.id);
+      const prevId = idx > 0 ? liste[idx - 1].id : '';
+      const nextId = (idx >= 0 && idx < liste.length - 1) ? liste[idx + 1].id : '';
       [['drawer-prev', prevId], ['drawer-next', nextId]].forEach(([bid, tid]) => {
         const btn = $(bid); if (!btn) return;
         btn.dataset.targetId = tid; btn.style.opacity = tid ? '1' : '.3'; btn.style.pointerEvents = tid ? 'auto' : 'none';
@@ -1246,7 +1252,7 @@
 
   // Édition au clic d'un champ de la facture — éditeur maison (FP.cellEditor)
   function editFaField(el, field, type) {
-    const f = factures.find(x => x.fileId === state.currentId); if (!f || !el || !FP.cellEditor) return;
+    const f = factureDe(state.currentId); if (!f || !el || !FP.cellEditor) return;
     FP.cellEditor(el, f[field] != null ? f[field] : '', type || 'text', {
       onSave: (nv) => {
         const avant = { ...f }, oldImmat = f.vehiculeImmat;   // ⚠️ capturés AVANT l'écrasement
@@ -1285,9 +1291,9 @@
           if (field === 'km' || field === 'date' || field === 'type' || field === 'description' || field === 'vehiculeImmat') recompute(f.vehiculeImmat);
         } catch (e) {}
         if (maj && FP.toast) FP.toast('✓ Fiche véhicule mise à jour : ' + maj);
-        openDrawer(f.fileId);
+        openDrawer(f.id);
       },
-      onCancel: () => openDrawer(f.fileId),
+      onCancel: () => openDrawer(f.id),
     });
   }
   // Catégorie unifiée (Lot 1) : l'éditeur inline propose des CATÉGORIES ; « Entretien et réparation »
@@ -1295,7 +1301,7 @@
   const FA_CAT_EDIT = ['Entretien et réparation', 'Achat', 'Leasing', 'Cession', 'Sinistre', 'Autre'];
   const FA_CAT_LBL2TYPE = { 'Entretien et réparation': 'entretien', 'Achat': 'achat', 'Leasing': 'leasing', 'Cession': 'cession', 'Sinistre': 'sinistre', 'Autre': 'autre' };
   function editFaType(el) {
-    const f = factures.find(x => x.fileId === state.currentId); if (!f || !el || !FP.cellEditor) return;
+    const f = factureDe(state.currentId); if (!f || !el || !FP.cellEditor) return;
     const curLabel = FP.factureCategorieLabel ? FP.factureCategorieLabel(f.type) : (f.type || 'Autre');
     FP.cellEditor(el, FA_CAT_EDIT.includes(curLabel) ? curLabel : 'Autre', 'select', {
       options: FA_CAT_EDIT,
@@ -1314,36 +1320,38 @@
         }
         const maj = syncRevisionVehicule(f);
         if (maj && FP.toast) FP.toast('✓ Fiche véhicule mise à jour : ' + maj);
-        openDrawer(f.fileId);
+        openDrawer(f.id);
       },
-      onCancel: () => openDrawer(f.fileId),
+      onCancel: () => openDrawer(f.id),
     });
   }
 
   async function deleteFacture() {
-    const f = factures.find(x => x.fileId === state.currentId);
+    const f = factureDe(state.currentId);
     if (!f) return;
     const label = f.numeroFacture || f.description || 'cette facture';
-    if (!(await FP.confirm(`Supprimer « ${label} » ?\n\nLa facture est retirée définitivement de la base.`))) return;
+    const SD = f.type === 'sinistre' ? FP.sinistreDossier : null, perdu = SD && SD.perdu(f.id);   // même règle et mêmes questions que la page Sinistres
+    if (!(await FP.confirm(`Supprimer « ${label} » ?\n\nLa facture est retirée définitivement de la base.${perdu ? '\n\nSon dossier d’assurance part avec elle : ' + SD.resume(perdu) + '. Il revient si tu restaures la facture depuis la Corbeille.' : ''}`))) return;
+    const choix = SD ? await SD.choisir(f.id, true) : undefined; if (choix === null) return;
+    if (FP.persist && await FP.persist.delete('factures', f.id, f) === false) return;   // record → Corbeille (restaurable) ; refusée par la base (déjà signalé) : rien ne bouge
     if (FP.history && FP.history.commit) FP.history.commit();
     const rm = (arr) => { const i = arr.findIndex(x => x.id === f.id); if (i >= 0) arr.splice(i, 1); };
     rm(data.factures); rm(factures);
-    if (FP.persist) FP.persist.delete('factures', f.id, f); // record → Corbeille (restaurable)
     // ⚠️ Symétrie avec l'ajout : si c'était une facture d'entretien, recaler la fiche véhicule sur les
     // factures RESTANTES (sinon « dernière révision » / km / pneus fantômes). Source unique app.js.
     if (f.vehiculeImmat && FP.recomputeVehiculeFromFactures) {
       const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(f.vehiculeImmat));
       if (v) { const rc = FP.recomputeVehiculeFromFactures(v, data.factures, [f]); if (rc && FP.toast) FP.toast('Fiche véhicule recalculée : ' + v.immat); }
     }
-    // Nettoie les réglages orphelins liés à cette facture (statut remboursement sinistre + override
-    // « est-ce une révision ? » keyé par id de facture) pour ne pas laisser de fantôme.
+    // Sinistre : le dossier reste à l'incident, ou attend sa facture sous sa clé. Le réglage « est-ce une révision ? » de la facture, lui, est retiré.
     try {
+      if (SD) SD.oublier(f.id, choix);
       const s = FP.settings.get(); let ch = false; const fid = String(f.id);
-      if (s.sinistreStatut && s.sinistreStatut[f.id] != null) { delete s.sinistreStatut[f.id]; ch = true; }
       if (s.revisionOverride && s.revisionOverride[fid] != null) { delete s.revisionOverride[fid]; ch = true; }
       if (ch) FP.settings.save(s);
     } catch (e) {}
     closeDrawer();
+    rebuildFactures();   // le jumeau d'un doublon supprimé reprend sa place dans la liste
     renderKPIs(); renderTable(); renderCharts();
   }
 
@@ -1351,10 +1359,9 @@
   FP.injectDataIO({
     export: false, // export géré par FP.makeExportMenu (Excel + CSV + période) ci-dessous
     filename: `parc-pilot-factures-${new Date().toISOString().slice(0,10)}.csv`,
-    table: 'factures', collection: 'factures', idPrefix: 'FA-IMP-',
     columns: [
       { key: 'id',            label: 'ID' },
-      { key: 'date',          label: 'Date' },
+      { key: 'date',          label: 'Date', date: true },
       { key: 'vehiculeImmat', label: 'Véhicule' },
       { key: 'fournisseur',   label: 'Fournisseur' },
       { key: 'numeroFacture', label: 'N° facture' },
@@ -1363,11 +1370,30 @@
       { key: 'montantHT',     label: 'HT (€)',  format: FP.csv.numFormat, parse: FP.csv.numParse },
       { key: 'montantTVA',    label: 'TVA (€)', format: FP.csv.numFormat, parse: FP.csv.numParse },
       { key: 'montantTTC',    label: 'TTC (€)', format: FP.csv.numFormat, parse: FP.csv.numParse },
-      { key: 'km',            label: 'Km',      format: FP.csv.numFormat, parse: FP.csv.numParse },
+      { key: 'km',            label: 'Km',      format: FP.csv.numFormat, parse: FP.csv.entierParse },
       { key: 'fileName',      label: 'Fichier' },
     ],
     getRows: () => filtered(),
-    onChange: () => { renderKPIs(); renderTable(); renderCharts(); },
+    // Un tableau n'AJOUTE que des factures : une facture déjà enregistrée n'est ni doublée ni modifiée. Montants incohérents : jamais enregistrés.
+    onImport: async (records, opts) => {
+      const inconnues = new Set();
+      const { bilan, crees } = await FP.importerLignes('factures', 'FA', records, opts, {
+        lire: (rec) => {
+          const refus = [], ht = rec.montantHT ?? null, tva = rec.montantTVA ?? null, ttc = rec.montantTTC ?? (ht != null && tva != null ? Math.round((ht + tva) * 100) / 100 : null);
+          if (!rec.date) refus.push({ colonne: 'Date', motif: 'Date manquante', action: 'Ajoute la date de la facture (JJ/MM/AAAA).' });
+          if (ttc == null) refus.push({ colonne: 'TTC (€)', motif: 'Montant manquant', action: 'Ajoute le TTC, ou le HT et la TVA.' });
+          else if (ht != null && tva != null && Math.abs(ht + tva - ttc) > 0.02) refus.push({ colonne: 'TTC (€)', valeur: ht + ' + ' + tva + ' ≠ ' + ttc, motif: 'HT + TVA ne donne pas le TTC', action: 'Corrige le montant faux.' });
+          if (refus.length) return { refus };
+          const immat = rec.vehiculeImmat ? FP.normImmat(rec.vehiculeImmat) : null; if (immat && !FP.vehByImmat(immat)) inconnues.add(rec.vehiculeImmat);
+          return { date: rec.date, vehiculeImmat: immat, fournisseur: rec.fournisseur || null, numeroFacture: rec.numeroFacture || null, description: rec.description || null, type: faTypeFromIA(String(rec.type || '').replace(/ et r[ée]paration$/i, '')) || 'autre', montantHT: ht, montantTVA: tva, montantTTC: ttc, km: rec.km || null };
+        },
+        info: () => inconnues.size ? 'Plaque(s) absente(s) de ta flotte : ' + [...inconnues].slice(0, 8).join(', ') + (inconnues.size > 8 ? '…' : '') + '. Ces factures sont enregistrées, mais rattachées à aucun véhicule.' : '',
+      });
+      crees.forEach(f => { if (f.type !== 'leasing') factures.push(f); });
+      recalerVehicules(crees);
+      renderKPIs(); renderTable(); renderCharts();
+      if (crees.length) FP.bilanImport.save(bilan); FP.bilanImport.show(bilan);
+    },
   });
 
   // ============================================================
@@ -1663,6 +1689,8 @@
       const G = RAP_GRAV[c.gravite] || RAP_GRAV.info;
       const f = fb[(c.ids && c.ids[0])] || {};
       const url = (window.FP && FP._factUrl) ? FP._factUrl(f) : '';
+      // Chaque ligne en cause ouvre sa fiche (un doublon en a plusieurs), qu'elle ait un PDF ou non.
+      const fiches = (c.ids || []).map(id => fb[id]).filter(Boolean).map((x, i, l) => `<button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:12px" data-rap-fiche="${FP.esc(x.id)}"><i data-lucide="square-arrow-out-up-right" style="width:13px;height:13px"></i> Fiche${l.length > 1 ? ' ' + (i + 1) : ''}</button>`).join(' ');
       const openBtn = url ? `<button type="button" class="btn btn-outline" style="padding:4px 8px;font-size:12px" data-rap-open="${FP.esc(url)}" data-doc-url="${FP.esc(url)}"><i data-lucide="file-text" style="width:13px;height:13px"></i> PDF</button>` : '';
       const veh = f.vehiculeImmat ? `<span class="font-mono text-xs" style="color:var(--fp-muted)">${FP.esc(f.vehiculeImmat)}</span>` : '';
       const ec = (c.ecart != null && c.ecart !== 0) ? `<div style="font-weight:700;color:${G.c};font-size:12px">${c.ecart > 0 ? '+' : ''}${rapEuro(c.ecart)}</div>` : '';
@@ -1671,11 +1699,12 @@
         <td style="white-space:nowrap;font-weight:600">${FP.esc(RAP_LBL[c.code] || c.code)}</td>
         <td class="font-mono text-xs">${FP.esc(c.numero || '—')}<br>${veh}</td>
         <td style="text-align:right;white-space:nowrap">${rapEuro(c.montant)}${ec}</td>
-        <td class="text-sm">${FP.esc(c.message)}</td>
-        <td style="white-space:nowrap">${openBtn}</td>
+        <td class="text-sm" style="white-space:normal">${FP.esc(c.message)}</td>
+        <td style="white-space:nowrap">${fiches} ${openBtn}</td>
       </tr>`;
     }).join('');
     box.innerHTML = `<div class="card" style="overflow-x:auto"><table class="fp-table" style="width:100%;min-width:720px"><thead><tr><th>Gravité</th><th>Type</th><th>Facture</th><th style="text-align:right">Montant</th><th>Détail</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    box.querySelectorAll('[data-rap-fiche]').forEach(b => b.addEventListener('click', () => openDrawer(b.dataset.rapFiche)));
     box.querySelectorAll('[data-rap-open]').forEach(b => b.addEventListener('click', () => { const u = b.getAttribute('data-rap-open'); if (window.FP && FP.openScan) FP.openScan(u); else window.open(u, '_blank', 'noopener'); }));
     if (window.lucide) try { lucide.createIcons(); } catch (e) {}
   }
@@ -2077,6 +2106,23 @@
     const k = String(ft).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
     return map[k] || null;
   }
+  // Fiches des véhicules touchés par des factures ajoutées en nombre (lot de PDF, tableau) : dernière révision, km, pneus, rendez-vous à clore.
+  function recalerVehicules(addedRows) {
+    try {
+      if (FP.recomputeVehiculeFromFactures) {
+        const touched = new Set(addedRows.map(r => r && r.vehiculeImmat ? FP.normImmat(r.vehiculeImmat) : '').filter(Boolean));
+        touched.forEach(nk => {
+          const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === nk); if (!v) return;
+          FP.recomputeVehiculeFromFactures(v, data.factures);
+          // ⚠️ SYNCHRO AUTO (symétrie avec l'ajout unitaire) : une facture de RÉVISION importée dans ce lot qui
+          // devient la dernière révision du véhicule clôture automatiquement le RDV garage + le suivi (source
+          // unique FP.clotureRevisionLot → clotureRevisionAuto, garde-fous inclus). Sinon le RDV restait ouvert
+          // après un import en lot → l'utilisateur refaisait la même action à la main (cas V-049).
+          try { if (FP.clotureRevisionLot) FP.clotureRevisionLot(v, addedRows); } catch (e) {}
+        });
+      }
+    } catch (e) {}
+  }
   async function handleFactureLot(fileList){
     const allFiles = Array.from(fileList || []).filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name) || /^image\//.test(f.type || ''));
     const modal = $('fabulk-modal'), body = $('fabulk-body');
@@ -2140,21 +2186,7 @@
     // ⚠️ Symétrie avec l'ajout UNITAIRE : recaler la fiche des véhicules touchés sur les factures restantes
     // (dernière révision / km / pneus). Sinon l'import en lot laissait les fiches désynchronisées (échéance
     // de révision fausse, « relevé km » faussement en retard, « révision manquante » à tort dans À compléter).
-    try {
-      if (FP.recomputeVehiculeFromFactures) {
-        const touched = new Set(added.map(a => a.row && a.row.vehiculeImmat ? (FP.normImmat ? FP.normImmat(a.row.vehiculeImmat) : a.row.vehiculeImmat) : '').filter(Boolean));
-        const addedRows = added.map(a => a.row);
-        touched.forEach(nk => {
-          const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === nk); if (!v) return;
-          FP.recomputeVehiculeFromFactures(v, data.factures);
-          // ⚠️ SYNCHRO AUTO (symétrie avec l'ajout unitaire) : une facture de RÉVISION importée dans ce lot qui
-          // devient la dernière révision du véhicule clôture automatiquement le RDV garage + le suivi (source
-          // unique FP.clotureRevisionLot → clotureRevisionAuto, garde-fous inclus). Sinon le RDV restait ouvert
-          // après un import en lot → l'utilisateur refaisait la même action à la main (cas V-049).
-          try { if (FP.clotureRevisionLot) FP.clotureRevisionLot(v, addedRows); } catch (e) {}
-        });
-      }
-    } catch (e) {}
+    recalerVehicules(added.map(a => a.row));
     try { renderKPIs(); renderTable(); renderCharts(); } catch (e) {}
     body.innerHTML = `<p class="font-semibold text-emerald-700 mb-1">✓ ${ok} facture(s) importée(s)</p>` +
       `<p class="text-sm text-slate-600">${dupes} doublon(s) ignoré(s)${warn ? ` · <span class="text-amber-600">${warn} à vérifier (HT+TVA ≠ TTC)</span>` : ''}${fail ? ` · <span class="text-red-600">${fail} illisible(s)</span>` : ''}${upFail ? ` · <span class="text-red-600">${upFail} justificatif(s) non joint(s) — à re-joindre</span>` : ''}${presta ? ` · <span class="text-sky-700">${presta} relevé(s) prestataire classé(s) dans Contrôle</span>` : ''}.</p>` +
@@ -2384,17 +2416,17 @@
         if (allMailDone) {
           hideFacQueueBanner();
           if (_markFailed) {
-            gmailFactureNote('⚠️ ' + (total > 1 ? ('Les ' + total + ' factures sont enregistrées') : 'Facture enregistrée') + ', mais le mail n’a pas pu être marqué « traité » — il reste dans « À vérifier ». Réessaie.', '#B45309', newF.fileId);
+            gmailFactureNote('⚠️ ' + (total > 1 ? ('Les ' + total + ' factures sont enregistrées') : 'Facture enregistrée') + ', mais le mail n’a pas pu être marqué « traité » — il reste dans « À vérifier ». Réessaie.', '#B45309', newF.id);
           } else {
             gmailFactureNote(total > 1
               ? ('✓ Les ' + total + ' factures sélectionnées sont enregistrées — mail traité.')
-              : '✓ Facture enregistrée — mail traité.', '#047857', newF.fileId);
+              : '✓ Facture enregistrée — mail traité.', '#047857', newF.id);
           }
         } else {
           gmailFactureNote(_markFailed
             ? ('⚠️ Facture ' + doneInQueue + ' sur ' + total + ' enregistrée, mais la progression n’a pas pu être sauvegardée — recharge si le lot ne reprend pas.')
             : ('✓ Facture ' + doneInQueue + ' sur ' + total + ' enregistrée — passage à la suivante…'),
-            _markFailed ? '#B45309' : '#047857', newF.fileId);
+            _markFailed ? '#B45309' : '#047857', newF.id);
           const nextInfo = { avId: av.avId, societe: FP.activeSociete(), messageId: av.messageId, queue: av.queue, facProgress: { total: total, done: done }, prefill: {} };
           try { sessionStorage.setItem('fp_gmailfac', JSON.stringify(nextInfo)); } catch (e) {}
           setTimeout(function () { openGmailFacture(nextInfo); }, 700);   // ouvre la suivante sans repasser par la liste
@@ -2403,23 +2435,23 @@
         // ===== Facture UNIQUE (parcours existant) =====
         // La facture est bien enregistrée ; seul le marquage du mail peut échouer → on le signale (pas d'échec muet).
         const marque = await marquerMailTraite(av.avId, av.attachmentId, false, av.ecarter);
-        if (marque === false) gmailFactureNote('✓ Facture enregistrée. ⚠️ Le mail n’a pas pu être marqué « traité ».', '#B45309', newF.fileId);
-        else gmailFactureNote(marque.reste ? '✓ Facture enregistrée et PDF joint. Le mail a encore ' + marque.reste + ' pièce' + (marque.reste > 1 ? 's' : '') + ' à traiter.' : '✓ Facture enregistrée, PDF joint et mail marqué traité.', '#047857', newF.fileId);
+        if (marque === false) gmailFactureNote('✓ Facture enregistrée. ⚠️ Le mail n’a pas pu être marqué « traité ».', '#B45309', newF.id);
+        else gmailFactureNote(marque.reste ? '✓ Facture enregistrée et PDF joint. Le mail a encore ' + marque.reste + ' pièce' + (marque.reste > 1 ? 's' : '') + ' à traiter.' : '✓ Facture enregistrée, PDF joint et mail marqué traité.', '#047857', newF.id);
       }
     }
   }
 
   // Bandeau de confirmation (origine Gmail) avec lien vers la facture enregistrée (ouvre son drawer).
-  function gmailFactureNote(msg, color, fileId) {
+  function gmailFactureNote(msg, color, factureId) {
     try {
       const n = document.createElement('div');
       n.setAttribute('style', 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:' + color + ';color:#fff;padding:11px 16px;border-radius:14px;font-size:13px;z-index:95;box-shadow:0 10px 30px rgba(0,0,0,.3);display:flex;align-items:center;gap:12px;max-width:92vw');
       n.innerHTML = '<span>' + (FP.esc ? FP.esc(msg) : msg) + '</span>';
-      if (fileId) {
+      if (factureId) {
         const a = document.createElement('button');
         a.textContent = 'Voir la facture';
         a.setAttribute('style', 'background:#fff;color:#0f172a;border:none;border-radius:9999px;padding:4px 12px;font-weight:700;cursor:pointer;white-space:nowrap');
-        a.addEventListener('click', () => { try { if (typeof openDrawer === 'function') openDrawer(fileId); } catch (e) {} try { n.remove(); } catch (e) {} });
+        a.addEventListener('click', () => { try { if (typeof openDrawer === 'function') openDrawer(factureId); } catch (e) {} try { n.remove(); } catch (e) {} });
         n.appendChild(a);
       }
       document.body.appendChild(n); setTimeout(() => { try { n.remove(); } catch (e) {} }, 9000);
@@ -2506,7 +2538,7 @@
     // Mode B (cochées) si une sélection existe, sinon Mode A (toutes les factures FILTRÉES, hors pagination).
     if (document.getElementById('fa-zip-btn')) document.getElementById('fa-zip-btn').addEventListener('click', async () => {
       const all = filtered();
-      const sel = (faBulk && typeof faBulk.has === 'function') ? all.filter(f => faBulk.has(f.fileId)) : [];
+      const sel = (faBulk && typeof faBulk.has === 'function') ? all.filter(f => faBulk.has(f.id)) : [];
       const listeBrute = sel.length ? sel : all;
       const liste = FP.dedupeFactures ? FP.dedupeFactures(listeBrute) : listeBrute;
       if (!liste.length) { if (FP.toast) FP.toast('Aucune facture à télécharger (ajuste les filtres).'); return; }
@@ -2657,7 +2689,7 @@
   }
   setupAutocomplete($('fa-fournisseur'), () => [...new Set((data.factures || []).map(f => f.fournisseur).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')));
   // Options véhicule : on cherche par plaque OU marque/modèle, mais on n'écrit que la PLAQUE.
-  setupAutocomplete($('fa-immat'), () => (data.vehicules || []).filter(v => v.immat).sort((a, b) => (a.immat || '').localeCompare(b.immat || '')).map(v => ({ value: v.immat, label: v.immat + (v.marque ? ' · ' + v.marque + ' ' + (v.modele || '') : '') })));
+  setupAutocomplete($('fa-immat'), () => (data.vehicules || []).filter(v => v.immat).sort((a, b) => (a.immat || '').localeCompare(b.immat || '')).map(v => ({ value: v.immat, label: FP.vehTitre(v) })));
   // Choisir la plaque PRÉ-REMPLIT le km (compteur connu du véhicule) si le champ est vide — le site
   // connaît déjà ce chiffre. (Après le choix dans l'autocomplete : petit délai pour lire la valeur finale.)
   if ($('fa-immat')) $('fa-immat').addEventListener('blur', () => setTimeout(() => {
@@ -2826,7 +2858,7 @@
       const row = ra.closest('tr[data-id]'); if (!row) return;
       const id = row.dataset.id, act = ra.dataset.ra;
       if (act === 'open') openDrawer(id);
-      else if (act === 'copy') { const f = factures.find(x => x.fileId === id); const num = f && f.numeroFacture; try { if (navigator.clipboard && num) navigator.clipboard.writeText(num); } catch (_) {} if (FP.toast) FP.toast('✓ N° de facture copié'); }
+      else if (act === 'copy') { const f = factureDe(id); const num = f && f.numeroFacture; try { if (navigator.clipboard && num) navigator.clipboard.writeText(num); } catch (_) {} if (FP.toast) FP.toast('✓ N° de facture copié'); }
       return;
     }
     const tr = e.target.closest('tr[data-id]');
@@ -2844,7 +2876,7 @@
     if (!td || !tr) return;
     const field = td.dataset.col, type = FA_EDITABLE[field];
     if (!type) return;
-    const f = data.factures.find(x => x.fileId === tr.dataset.id); // la ligne porte fileId (cf. data-id)
+    const f = factureDe(tr.dataset.id);
     if (!f) return;
     FP.cellEditor(td, f[field], type, {
       options: type === 'select' ? FA_TYPES : null,
@@ -2885,18 +2917,18 @@
     onChange: () => renderTable(),
   });
 
-  // Sélection multiple (supprimer plusieurs factures d'un coup). Clé = fileId (= data-id des lignes) ;
+  // Sélection multiple (supprimer plusieurs factures d'un coup). Clé = id (= data-id des lignes) ;
   // suppression réelle par f.id, en réutilisant la même logique que deleteFacture (recalage fiche véhicule).
   if (FP.bulkSelect) faBulk = FP.bulkSelect({
     mount: 'fa-bulk-mount', tbody: 'factures-tbody', noun: 'facture', nounPlural: 'factures',
-    getFilteredIds: () => filtered().map(f => f.fileId),
+    getFilteredIds: () => filtered().map(f => f.id),
     // Total SELON LA SÉLECTION (montant TTC des factures cochées), affiché dans la barre de sélection.
-    sumOf: (fileId) => { const f = factures.find(x => String(x.fileId) === String(fileId)); return (f && f.montantTTC != null) ? Number(f.montantTTC) : 0; },
+    sumOf: (id) => { const f = factureDe(id); return (f && f.montantTTC != null) ? Number(f.montantTTC) : 0; },
     sumLabel: (tot) => ' · ' + (FP.euro ? FP.euro(tot) : tot) + ' TTC',
-    onDelete: async (fileIds) => {
+    onDelete: async (ids) => {
       if (FP.history && FP.history.commit) FP.history.commit();
-      const set = new Set(fileIds.map(String));
-      const cibles = factures.filter(f => set.has(String(f.fileId)));
+      const set = new Set(ids.map(String));
+      const cibles = factures.filter(f => set.has(String(f.id)));
       const immats = new Set();
       cibles.forEach(f => {
         const rm = (arr) => { const i = arr.findIndex(x => x.id === f.id); if (i >= 0) arr.splice(i, 1); };
@@ -2908,11 +2940,11 @@
         try { const s = FP.settings.get(); let ch = false; const fid = String(f.id); if (s.sinistreStatut && s.sinistreStatut[f.id] != null) { delete s.sinistreStatut[f.id]; ch = true; } if (s.revisionOverride && s.revisionOverride[fid] != null) { delete s.revisionOverride[fid]; ch = true; } if (ch) FP.settings.save(s); } catch (e) {}
       });
       const recalc = () => { if (FP.recomputeVehiculeFromFactures) immats.forEach(im => { const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(im)); if (v) FP.recomputeVehiculeFromFactures(v, data.factures, cibles); }); };
-      recalc();
+      recalc(); rebuildFactures();
       renderKPIs(); renderTable(); renderCharts();
       return () => { // Annuler : ré-insère les factures supprimées
-        cibles.forEach(f => { data.factures.push(f); factures.push(f); if (FP.persist) FP.persist.insert('factures', f); });
-        recalc();
+        cibles.forEach(f => { data.factures.push(f); if (FP.persist) FP.persist.insert('factures', f); });
+        recalc(); rebuildFactures();
         renderKPIs(); renderTable(); renderCharts();
       };
     },
@@ -2968,13 +3000,13 @@
       const fid = b.dataset.dupOpen; if (fid && typeof openDrawer === 'function') openDrawer(fid);
     }); }
 
-  // Ouverture directe d'une facture via l'URL (?facture=FILEID) — depuis la recherche globale
+  // Ouverture directe d'une facture via l'URL (?facture=ID) — depuis la recherche globale
   (function openFactureFromQuery() {
     const fid = new URLSearchParams(location.search).get('facture');
     if (!fid) return;
-    const tryOpen = () => { if (factures.some(f => f.fileId === fid)) { openDrawer(fid); return true; } return false; };
+    const tryOpen = () => { if (factureDe(fid)) { openDrawer(fid); return true; } return false; };
     if (!tryOpen()) FP.quandBaseLue(() => {
-      if (!tryOpen() && !data.factures.some(f => f.fileId === fid)) FP.notifyError('Cette facture est introuvable dans « ' + FP.activeSociete() + ' ».');
+      if (!tryOpen()) FP.notifyError('Cette facture est introuvable dans « ' + FP.activeSociete() + ' ».');
     });
   })();
 
@@ -3280,8 +3312,8 @@
       });
       // ⚠️ Factures GLOBALES / multi-véhicules (TotalEnergies, Ulys) : elles n'ont PAS de plaque unique →
       // au lieu d'encombrer « Sans plaque » (qui doit rester « à classer »), on les range dans un dossier
-      // dédié « Factures globales (société) ». Détection via la SOURCE UNIQUE FP.estTotalFleet/FP.estUlys.
-      const _estGlobal = f => { try { return FP.estCarburantPeage ? FP.estCarburantPeage(f) : ((FP.estTotalFleet && FP.estTotalFleet(f)) || (FP.estUlys && FP.estUlys(f))); } catch (e) { return false; } };
+      // dédié « Factures globales (société) ». Détection via la SOURCE UNIQUE FP.estReleveCarburantPeage.
+      const _estGlobal = f => { try { return FP.estReleveCarburantPeage(f); } catch (e) { return false; } };
       ((window.FP_DATA.factures) || []).forEach(f => { const k = nImmat(f.vehiculeImmat); let vid = (k && vidByImmat[k]) || '__noplate__'; if (vid === '__noplate__' && _estGlobal(f)) vid = '__global__'; (byVeh[vid] = byVeh[vid] || { docs: [], facts: [] }).facts.push(f); });
       return byVeh;
     }
@@ -3328,7 +3360,7 @@
         const chauffeurOf = veh => (veh && veh.chauffeur && String(veh.chauffeur).trim() && String(veh.chauffeur).trim() !== '—') ? String(veh.chauffeur).trim() : '';
         let entries = Object.entries(byVeh).map(([vid, o]) => ({ vid, o, veh: vehById(vid), immat: folderImmat(vid), ch: chauffeurOf(vehById(vid)), n: o.docs.length + o.facts.length }));
         // Recherche : plaque + marque/modèle + PRÉNOM du conducteur (pour retrouver un dossier par son conducteur).
-        if (q) entries = entries.filter(e => (e.immat + ' ' + (e.veh ? (e.veh.marque + ' ' + e.veh.modele) : '') + ' ' + e.ch).toLowerCase().includes(q));
+        if (q) entries = entries.filter(e => (e.immat + ' ' + (e.veh ? FP.vehNom(e.veh) : '') + ' ' + e.ch).toLowerCase().includes(q));
         const _rank = vid => vid === '__global__' ? 1 : (vid === '__noplate__' ? 2 : 0);   // véhicules, puis Factures globales, puis Sans plaque
         entries.sort((a, b) => (_rank(a.vid) - _rank(b.vid)) || (a.immat || '').localeCompare(b.immat || ''));
         if (!entries.length) {
@@ -3349,7 +3381,7 @@
             ${_ndoc ? `<span role="button" tabindex="0" data-folder-del="${escapeHtml(e.vid)}" data-folder-name="${escapeHtml(e.immat)}" data-folder-n="${_ndoc}" title="Supprimer ce dossier (met ses ${_ndoc} document(s) à la corbeille)" style="position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:#b91c1c;background:#fff;border:1px solid #fecaca;cursor:pointer;opacity:.85"><i data-lucide="trash-2" style="width:13px;height:13px"></i></span>` : ''}
             <i data-lucide="${e.vid === '__noplate__' ? 'folder-search' : (e.vid === '__global__' ? 'building-2' : 'folder')}" style="width:40px;height:40px;color:${e.vid === '__noplate__' ? '#94a3b8' : (e.vid === '__global__' ? '#0e7490' : '#F59E0B')}"></i>
             <div style="font-family:monospace;font-weight:800;color:#0f1e3d">${escapeHtml(e.immat)}</div>
-            <div style="font-size:11px;color:#64748b">${e.vid === '__noplate__' ? 'À classer (non rattachées)' : (e.vid === '__global__' ? escapeHtml([...FP.prestatairesActifs().map(p => p.nom), 'multi-véhicules'].join(', ')) : (e.veh ? escapeHtml(e.veh.marque + ' ' + e.veh.modele) : '—'))}</div>
+            <div style="font-size:11px;color:#64748b">${e.vid === '__noplate__' ? 'À classer (non rattachées)' : (e.vid === '__global__' ? escapeHtml([...FP.prestatairesActifs().map(p => p.nom), 'multi-véhicules'].join(', ')) : (e.veh ? escapeHtml(FP.vehNom(e.veh)) : '—'))}</div>
             ${e.ch ? `<div style="font-size:11px;color:#F97316;font-weight:600">${escapeHtml(e.ch)}</div>` : ''}
             <div style="font-size:11px;color:#94a3b8">${e.n} doc${e.n > 1 ? 's' : ''}</div>
           </button>`;
@@ -3362,7 +3394,7 @@
         o.docs.forEach(d => { const y = docYear(d); byYear[y] = (byYear[y] || 0) + 1; });
         o.facts.forEach(f => { const y = factYear(f); byYear[y] = (byYear[y] || 0) + 1; });
         const years = Object.keys(byYear).sort((a, b) => ((a === 'Sans date') - (b === 'Sans date')) || b.localeCompare(a));
-        const head = `<div style="margin-bottom:12px"><button type="button" id="doc-drive-back" class="btn btn-outline text-sm"><i data-lucide="arrow-left" class="w-4 h-4"></i> Tous les dossiers</button> <span style="margin-left:8px;font-weight:700;font-family:monospace">${escapeHtml(immat)}</span> <span style="color:#64748b">${veh ? escapeHtml('· ' + veh.marque + ' ' + veh.modele) : ''}</span></div>`;
+        const head = `<div style="margin-bottom:12px"><button type="button" id="doc-drive-back" class="btn btn-outline text-sm"><i data-lucide="arrow-left" class="w-4 h-4"></i> Tous les dossiers</button> <span style="margin-left:8px;font-weight:700;font-family:monospace">${escapeHtml(immat)}</span> <span style="color:#64748b">${veh ? escapeHtml(FP.vehNom(veh) && '· ' + FP.vehNom(veh)) : ''}</span></div>`;
         box.innerHTML = head + (years.length ? `<div class="doc-grid">` + years.map(y => {
           const n = byYear[y];
           return `<button type="button" data-year="${escapeHtml(y)}" style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px 10px;border:1px solid var(--fp-border);border-radius:12px;background:#fff;cursor:pointer">
@@ -3378,7 +3410,7 @@
         const dY = o.docs.filter(d => docYear(d) === driveYear).sort((a, b) => ts(b).localeCompare(ts(a)));
         const fY = o.facts.filter(f => factYear(f) === driveYear).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
         const tiles = dY.map(d => docTile(d, DL)).join('') + fY.map(factTile).join('');
-        const head = `<div style="margin-bottom:12px"><button type="button" id="doc-drive-back" class="btn btn-outline text-sm"><i data-lucide="arrow-left" class="w-4 h-4"></i> ${escapeHtml(immat)}</button> <span style="margin-left:8px;font-weight:800">${escapeHtml(driveYear)}</span> <span style="color:#64748b">${veh ? escapeHtml('· ' + veh.marque + ' ' + veh.modele) : ''}</span></div>`;
+        const head = `<div style="margin-bottom:12px"><button type="button" id="doc-drive-back" class="btn btn-outline text-sm"><i data-lucide="arrow-left" class="w-4 h-4"></i> ${escapeHtml(immat)}</button> <span style="margin-left:8px;font-weight:800">${escapeHtml(driveYear)}</span> <span style="color:#64748b">${veh ? escapeHtml(FP.vehNom(veh) && '· ' + FP.vehNom(veh)) : ''}</span></div>`;
         box.innerHTML = head + `<div class="doc-grid">${tiles || '<div class="text-sm text-slate-400">Aucun document.</div>'}</div>`;
       }
       if (window.lucide) lucide.createIcons();
@@ -3689,6 +3721,7 @@
   // ===== Onglet NOTES DE FRAIS : dépenses collaborateur → enregistrées comme factures (type « autre »,
   // source « note-frais ») pour COMPTER dans le coût véhicule / TCO. Anti-doublon FP.dupe. =====
   (function notesFraisTab(){
+    const natureNote = (f) => { const t = FP.typeDepense(f); return NF_CATS[t] || f.categorie; };   // même poste que le budget et le rapport
     const NF_CATS = { carburant:'⛽ Carburant', peage:'🛣️ Péage', lavage:'🚿 Lavage', parking:'🅿️ Parking', repas:'🍽️ Repas', autre:'📎 Autre' };
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
     // Parseur nombre local (« 1 234,56 » → 1234.56). null si vide/invalide.
@@ -3784,7 +3817,7 @@
       return nfPeriod().src.filter(f => {
         if (cf !== 'all' && FP.norm(f.conducteur || '') !== cf) return false;
         if (!q) return true;
-        const s = FP.norm([f.vehiculeImmat, f.conducteur, NF_CATS[f.categorie] || f.categorie, f.description].join(' '));
+        const s = FP.norm([f.vehiculeImmat, f.conducteur, natureNote(f), f.description].join(' '));
         return s.includes(q);
       }).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     }
@@ -3811,7 +3844,7 @@
       $('nf-total').textContent = rows.length ? `${rows.length} note(s) · ${FP.euro(tot)}` : '';
       tb.innerHTML = rows.map(f => `<tr>
         <td style="white-space:nowrap">${FP.dateNum ? FP.dateNum(f.date) : esc(f.date)}</td>
-        <td>${esc(NF_CATS[f.categorie] || f.categorie || '—')}</td>
+        <td>${esc(natureNote(f) || '—')}</td>
         <td class="font-mono">${f.vehiculeImmat ? FP.lienVehicule(f.vehiculeImmat) : '<span class="text-slate-400">—</span>'}</td>
         <td>${f.conducteur ? FP.lienConducteur(f.conducteur) : '<span class="text-slate-400">—</span>'}</td>
         <td>${esc(f.description || '')}</td>
@@ -3839,7 +3872,7 @@
     function exportRowsData(){
       return nfRows().map(f => ({
         date: FP.dateNum ? FP.dateNum(f.date) : (f.date || ''),
-        cat: (NF_CATS[f.categorie] || f.categorie || '').replace(/^[^ ]+ /, ''),
+        cat: (natureNote(f) || '').replace(/^[^ ]+ /, ''),
         veh: f.vehiculeImmat || '',
         cond: f.conducteur || '',
         desc: f.description || '',
@@ -3899,7 +3932,9 @@
     ].join("\n");
     // Construit + persiste une note de frais depuis des champs déjà extraits. Renvoie 'ok'|'dup'.
     async function nfAddNote(o){
-      const cat = (['carburant', 'peage', 'lavage', 'parking', 'repas', 'autre'].includes(String(o.cat || '').toLowerCase())) ? String(o.cat).toLowerCase() : 'autre';
+      // Catégorie lue ou écrite = respectée (« autre » compris). Aucune catégorie : on la déduit du libellé et du commerçant, comme pour les notes venues d'un mail.
+      const lue = String(o.cat == null ? '' : o.cat).trim().toLowerCase(), vide = !lue || /^(null|undefined|n\/?a|-+|\?)$/.test(lue);
+      const cat = vide ? FP._natureNoteMail({ description: o.desc, fournisseur: o.fournisseur }) : (Object.prototype.hasOwnProperty.call(NF_CATS, lue) ? lue : FP.categorieNoteFrais(lue));
       let ht = num(o.ht), tva = num(o.tva);
       const ttc = num(o.ttc);
       if (ht != null && tva != null && Math.abs((ht + tva) - ttc) > 0.02) { ht = null; tva = null; }
@@ -3942,7 +3977,7 @@
         desc: colIndex(headers, ['libelle', 'commercant', 'description', 'objet', 'detail']),
       };
       // Mapping catégorie texte → clé interne.
-      const catKey = (v) => { const s = FP.norm(v); if (/carburant|essence|gazole|diesel|gasoil/.test(s)) return 'carburant'; if (/peage|autoroute|sanef|ulys|vinci/.test(s)) return 'peage'; if (/lavage/.test(s)) return 'lavage'; if (/parking|stationnement/.test(s)) return 'parking'; if (/repas|restaurant|resto|dejeuner/.test(s)) return 'repas'; return s ? 'autre' : ''; };
+      const catKey = FP.categorieNoteFrais;
       let ok = 0, dup = 0, fail = 0;
       for (let r = 1; r < matrix.length; r++) {
         const row = matrix[r] || [];

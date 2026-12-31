@@ -3,7 +3,7 @@
 //    appareils, deux comptes), partagent la MÊME base ;
 //  • mêmes DROITS que les règles d'accès de la vraie : le CEO (is_admin, sans société) lit et écrit tout ; tout autre
 //    compte ne lit et n'écrit que SA société ; une ligne sans société vaut « PXP » ; une écriture ailleurs est REFUSÉE ;
-//  • mêmes REFUS : identifiant déjà pris (23505), texte dans une colonne de date (22007), réglage précieux vidé d'un coup (P0001, liste relue dans la migration) ;
+//  • mêmes REFUS : colonne qui n'existe pas dans la table (PGRST204), identifiant déjà pris (23505), texte dans une colonne de date (22007), réglage précieux vidé d'un coup (P0001, liste relue dans la migration) ;
 //  • journal de tout ce qui est lu et écrit, avec la société visée.
 //
 //   const base = await installerFausseBase(context, { tables, active: 'SOC-B' });      // CEO, dans SOC-B
@@ -13,11 +13,15 @@
 // Données : toujours FICTIVES (dépôt public). `tables` = { nom_de_table: [lignes] }, colonnes comme dans l'application
 // (camelCase) ou comme en base (snake_case). null au lieu d'une liste = cette table n'existe pas en base.
 import { readFileSync } from 'node:fs';
+import { COLONNES_TABLES } from './colonnes-tables.js';
+import { guichet } from './guichet.js';
 
 const PROJET = 'tzjuptlzoywjeigmyfuj';
 const COLONNES = { montantHT: 'montant_ht', montantTVA: 'montant_tva', montantTTC: 'montant_ttc', changerCG: 'changer_cg',
-  prochainCT: 'prochain_ct', dateDernierCT: 'date_dernier_ct', autonomie: 'note_pneus', version: 'type_pneus' };
-const enBase = (ligne) => Object.fromEntries(Object.entries(ligne).map(([k, v]) => [COLONNES[k] || k.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase()), v]));
+  prochainCT: 'prochain_ct', dateDernierCT: 'date_dernier_ct' };
+// Fiche véhicule seulement : deux colonnes portent un autre nom dans l'application (un dossier d'achat a sa propre colonne « version »).
+const COLONNES_VEHICULE = { autonomie: 'note_pneus', version: 'type_pneus' };
+const enBase = (table, ligne) => Object.fromEntries(Object.entries(ligne).map(([k, v]) => [(table === 'vehicules' && COLONNES_VEHICULE[k]) || COLONNES[k] || k.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase()), v]));
 const copie = (x) => (x === undefined ? null : JSON.parse(JSON.stringify(x)));
 const cleDe = (t) => ({ conducteurs: 'key', edl_signatures: 'token', controle_findings: 'societe', gmail_connexions: 'societe' })[t] || 'id';
 const TELLES_QUELLES = ['app_settings', 'settings_items', 'driver_absences', 'vehicle_assignments', 'lease_contracts', 'lease_overrides'];
@@ -45,6 +49,8 @@ function gardeReglages(p, avant, apres) {
 // Colonnes de date : la vraie base refuse un texte (« » ou « — »), et toute la ligne avec.
 const DATE_BASE = /^(date(_.+)?|derniere_revision|prochain_ct|anti_pollution|permis_(obtention|expiration))$/;
 const malTypee = (t, l) => { const k = TELLES_QUELLES.includes(t) ? null : Object.keys(l).find((c) => DATE_BASE.test(c) && typeof l[c] === 'string' && !/^\d{4}-\d{2}-\d{2}/.test(l[c])); return k ? { data: null, count: null, error: { code: '22007', message: 'invalid input syntax for type date: "' + l[k] + '" (' + t + '.' + k + ')' } } : null; };
+// Colonne absente de la table : toute la ligne est refusée, avec le message exact de la vraie base.
+const inconnue = (t, l) => { const c = COLONNES_TABLES[t] && COLONNES_TABLES[t].split(' '), k = c && Object.keys(l).find((x) => !c.includes(x)); return k ? { data: null, count: null, error: { code: 'PGRST204', message: "Could not find the '" + k + "' column of '" + t + "' in the schema cache" } } : null; };
 const taille = (v) => (Array.isArray(v) ? v.length : v && typeof v === 'object' ? Object.keys(v).length : 0);
 
 // La vraie base ne garde pas l'ordre des clés d'un objet (jsonb : les plus courtes d'abord, puis l'ordre alphabétique).
@@ -53,7 +59,7 @@ const commeJsonb = (l) => Object.fromEntries(Object.entries(l).map(([k, v]) => [
 
 class Base {
   constructor(tables = {}) {
-    this.tables = Object.fromEntries(Object.entries(tables).map(([t, L]) => [t, L && L.map((l) => (t === 'app_settings' ? { rev: 0, ...copie(l) } : TELLES_QUELLES.includes(t) ? { deleted_at: null, ...copie(l) } : enBase(copie(l))))]));
+    this.tables = Object.fromEntries(Object.entries(tables).map(([t, L]) => [t, L && L.map((l) => (t === 'app_settings' ? { rev: 0, ...copie(l) } : TELLES_QUELLES.includes(t) ? { deleted_at: null, ...copie(l) } : enBase(t, copie(l))))]));
     this.comptes = {}; this.notes = []; this.enPanne = false; this.fichiers = {}; this.n = 1000;
   }
   table(nom) { return copie(this.tables[nom] || []); }
@@ -86,7 +92,7 @@ class Base {
     if (q.op === 'select') { noter({ op: 'lecture', cible, colonnes: q.colonnes }); return this._rendre(q, T.filter((l) => this._permis(uid, q.table, l) && this._retient(q, l))); }
     if (q.op === 'insert' || q.op === 'upsert') {
       const lignes = [].concat(q.valeur), defaut = { created_at: '2026-12-24T09:00:00.000Z' };
-      for (const l of lignes) { const e = malTypee(q.table, l); if (e) { noter({ op: 'ecriture', cible: l.societe ?? 'PXP', refuse: 'type' }); return e; } }
+      for (const l of lignes) { const e = inconnue(q.table, l) || malTypee(q.table, l); if (e) { noter({ op: 'ecriture', cible: l.societe ?? 'PXP', refuse: 'type' }); return e; } }
       const societe = q.table === 'app_settings' ? (lignes[0] || {}).id : ((lignes[0] || {}).societe ?? 'PXP');
       for (const l of lignes) {
         const deja = l[cle] == null ? null : T.find((x) => String(x[cle]) === String(l[cle]));
@@ -103,7 +109,7 @@ class Base {
     }
     const visees = T.filter((l) => this._permis(uid, q.table, l) && this._retient(q, l));
     if (q.op === 'delete') { this.tables[q.table] = T.filter((l) => !visees.includes(l)); noter({ op: 'suppression', cible, n: visees.length }); return this._rendre(q, visees); }
-    { const e = malTypee(q.table, q.valeur); if (e) { noter({ op: 'ecriture', cible, refuse: 'type' }); return e; } }
+    { const e = inconnue(q.table, q.valeur) || malTypee(q.table, q.valeur); if (e) { noter({ op: 'ecriture', cible, refuse: 'type' }); return e; } }
     for (const l of visees) {
       if (!this._permis(uid, q.table, { ...l, ...q.valeur })) { noter({ op: 'ecriture', cible, refuse: 'droits' }); return REFUS; }
       const e = this._modifier(q.table, l, q.valeur, uid); if (e) { noter({ op: 'ecriture', cible, refuse: 'garde-fou' }); return e; }
@@ -156,6 +162,12 @@ class Base {
     const table = (t) => (this.tables[t] = this.tables[t] || []), sans = (t, f) => { this.tables[t] = table(t).filter((l) => !(l.societe === soc && f(l))); }, id = () => this.n++;
     // Ordre null = celui de la base ne change pas (coalesce(p_ordre, ordre)).
     const poser = (t, cle, v) => { const l = table(t).find((x) => x.societe === soc && Object.keys(cle).every((k) => x[k] === cle[k])); if (l) Object.assign(l, v, a.p_ordre == null ? {} : { ordre: a.p_ordre }); else table(t).push({ id: id(), societe: soc, ...cle, ...v, ordre: a.p_ordre ?? 0, deleted_at: null }); };
+    // Guichet des réservations. base.sansGuichet = true : la migration n'est pas encore passée.
+    if (nom === 'fp_reserver') {
+      if (this.sansGuichet) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.fp_reserver' } };
+      const ligne = table('app_settings').find((l) => l.id === soc);
+      return { data: copie(guichet(ligne, table('reservations'), soc, a.p_type, a.p_resa, (L) => this._modifier('app_settings', ligne, { data: { ...ligne.data, reservations: L } }, uid))), error: null };
+    }
     const actes = {
       fp_element_enregistrer: () => poser('settings_items', { collection: a.p_collection, cle: a.p_cle }, { valeur: a.p_valeur }),
       fp_element_archiver: () => sans('settings_items', (l) => l.collection === a.p_collection && l.cle === a.p_cle),

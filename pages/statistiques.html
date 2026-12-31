@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -26,7 +26,7 @@
      l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
-    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    var vider=function(m,garde){var l=[];for(var i=0;i<m.length;i++)l.push(m.key(i));l.forEach(function(k){if(k&&!garde.test(k))m.removeItem(k);});};   /* liste prise AVANT d'effacer : sinon Chrome en sautait une au hasard */
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231d">
 <style>
   .chart-wrap { position: relative; height: 280px; }
   .chart-wrap-sm { position: relative; height: 220px; }
@@ -261,6 +261,7 @@
         <div class="kpi"><div class="kpi-label" title="Ce que les sinistres ont réellement coûté : réparations − remboursements/prises en charge (un sinistre remboursé = 0 €). Identique au « Reste à charge » de la page Sinistres.">Coût des sinistres <span class="text-slate-300 font-normal">(net)</span></div><div class="kpi-value" id="kpi-sin-cout" style="color: var(--fp-danger)">—</div><div class="kpi-delta">reste à charge</div></div>
         <div class="kpi"><div class="kpi-label">Conducteurs concernés</div><div class="kpi-value" id="kpi-sin-cond" style="color: var(--fp-primary)">—</div><div class="kpi-delta" id="kpi-sin-cond-sub">—</div></div>
       </div>
+      <p id="sin-regle" class="text-xs text-slate-400 mb-2"></p>
       <div id="sin-detail" class="mt-4 text-sm"></div>
     </div>
 
@@ -375,10 +376,10 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231c"></script>
-<script src="../assets/js/supabase-client.js?v=20261231c"></script>
-<script src="../assets/js/app.min.js?v=20261231c"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261231c" defer></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231d"></script>
+<script src="../assets/js/supabase-client.js?v=20261231d"></script>
+<script src="../assets/js/app.min.js?v=20261231d"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261231d" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -386,14 +387,14 @@
   const factures = data.factures || [];
 
   // Types qui comptent comme "coût d'usage" (PAS l'achat ni la cession)
-  const USAGE_TYPES = ['entretien', 'réparation', 'reparation', 'leasing', 'sinistre', 'autre', 'carburant', 'peage', 'ulys'];
+  const USAGE_TYPES = ['entretien', 'réparation', 'reparation', 'leasing', 'sinistre', 'autre', 'carburant', 'peage', 'ulys', 'note-frais'];
   // Usage = par type OU carburant/péages détectés par fournisseur (règle centrale, alignée sur le dashboard).
   const isUsage = (f) => USAGE_TYPES.includes((f.type || '').toLowerCase()) || (FP.estCarburantPeage ? FP.estCarburantPeage(f) : false);
 
   // Années disponibles + KPI TVS — reconstruits aussi au chargement Supabase (sinon figés au cache)
   function rebuildAnneeFilter() {
     const sel = $('filter-annee'); if (!sel) return; const cur = sel.value || 'all';
-    const annees = [...new Set((data.factures || []).map(f => (f.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
+    const annees = [...new Set((data.factures || []).flatMap(f => [f.date || '', f.type === 'sinistre' ? FP.sinistreDateDe(f) : '']).map(d => d.slice(0, 4)).filter(y => /^\d{4}$/.test(y)))].sort().reverse();
     sel.innerHTML = '<option value="all">Toutes les années</option>' + annees.map(y => `<option value="${y}">${y}</option>`).join('');
     sel.value = (annees.includes(cur) || cur === 'all') ? cur : 'all';
   }
@@ -404,7 +405,7 @@
     const totalTVS = FP.tvsAnnuelleFlotte ? FP.tvsAnnuelleFlotte(data.vehicules) : soumisVehs.reduce((s, v) => { const d = FP.tvsDetail(v); return s + (d.applicable && d.totalAnnee != null ? d.totalAnnee : 0); }, 0);
     const nbSoumis = soumisVehs.filter(v => { const d = FP.tvsDetail(v); return d.applicable && d.total != null && !d.elec; }).length;
     $('kpi-tvs').textContent = FP.euro(totalTVS);
-    $('kpi-tvs-sub').textContent = `${nbSoumis} véhicule${nbSoumis > 1 ? 's' : ''} soumis`;
+    $('kpi-tvs-sub').textContent = `${nbSoumis} véhicule${nbSoumis > 1 ? 's' : ''} soumis` + (FP.tvsNoteFlotte(data.vehicules) ? ' · dont ' + FP.tvsNoteFlotte(data.vehicules) : '');
     // AEN — total annuel des véhicules de fonction (avec conducteur affecté). Source unique FP.aenAnnuelFlotte.
     try {
       if ($('kpi-aen') && FP.aenAnnuelFlotte) {
@@ -611,25 +612,12 @@
   const immatChauffeur = {};
   (data.vehicules || []).forEach(v => { if (v.immat) immatChauffeur[FP.normImmat(v.immat)] = (v.chauffeur || '').trim(); }); // clé plaque NORMALISÉE (source unique)
   const escSin = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  // Plusieurs factures d'un même véhicule espacées de ≤ 30 jours = 1 seul accident
-  function clusterAccidents(sins) {
-    const groups = {};
-    sins.forEach(f => { const k = FP.normImmat(f.vehiculeImmat); if (!k) return; (groups[k] = groups[k] || []).push(f); }); // clé plaque NORMALISÉE → même véhicule = 1 groupe, quel que soit le format
-    let count = 0; const perImmat = {}; const accidents = [];
-    Object.entries(groups).forEach(([immat, fs]) => {
-      fs.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-      let lastT = -Infinity, c = 0;
-      // On mémorise la DATE du 1er justificatif de CHAQUE accident → sert à retrouver le conducteur
-      // de l'époque (attribution historique) au lieu du chauffeur actuel du véhicule.
-      fs.forEach(f => { const t = f.date ? new Date(f.date).getTime() : 0; if (t - lastT > 30 * 86400000) { count++; c++; accidents.push({ immat, date: f.date || '' }); } lastT = t; });
-      perImmat[immat] = c;
-    });
-    return { count, perImmat, accidents };
-  }
+  // Accidents SURVENUS dans l'année (date du sinistre), jamais à la date d'une facture reçue après.
+  const accidentsDe = (annee) => FP.accidentsSinistres(FP.sinistresDossiers(factures).filter(d => annee === 'all' || d.date.startsWith(annee)));
   function renderSinistres(fact, annee) {
     $('sin-periode').textContent = (annee === 'all') ? 'toutes années' : annee;
     const sins = fact.filter(f => (f.type || '').toLowerCase() === 'sinistre');
-    const { count, perImmat, accidents } = clusterAccidents(sins);
+    const accidents = accidentsDe(annee), count = accidents.length;
     // Coût = MÊME source que la page Sinistres : helper canonique FP.coutSinistre (0 pour un devis ET
     // pour un sinistre pris en charge / remboursé). Avant : montantTTC brut sans annuler PEC/remboursé
     // → le KPI Coût des Statistiques divergeait de la page Sinistres pour un incident pris en charge.
@@ -637,15 +625,16 @@
     // la page Sinistres / le Budget / le TCO). Avant : coutSinistre seul → remboursement partiel ignoré,
     // d'où un KPI « net » > au « Reste à charge » de la page Sinistres qu'il prétend égaler.
     const cout = FP.resteChargeSinistre ? FP.resteChargeSinistre(sins) : sins.reduce((s, f) => s + (FP.coutSinistre ? FP.coutSinistre(f) : (+f.montantTTC || 0)), 0);
-    // ⚠️ ATTRIBUTION HISTORIQUE (audit V2027 — P1) : chaque accident revient au conducteur qui avait le
-    //   véhicule À LA DATE de l'accident (FP.conducteurHistoriqueVeh), PAS au chauffeur ACTUEL (un accident
+    // Le coût, lui, reste celui des FACTURES de l'année (comme le Budget).
+    // ⚠️ ATTRIBUTION HISTORIQUE (audit V2027 — P1) : chaque accident revient au conducteur CONFIRMÉ, sinon à celui qui avait le
+    //   véhicule À LA DATE de l'accident (FP.sinistreConducteur), PAS au chauffeur ACTUEL (un accident
     //   d'il y a 6 mois était à tort imputé au nouveau conducteur — même source que la page Sinistres).
-    //   Repli sur le chauffeur courant uniquement quand l'historique d'affectation ne tranche pas.
+    //   Repli sur le chauffeur courant uniquement quand l'historique d'affectation ne tranche pas (jamais s'il a un « début à confirmer »).
     const condCount = {};
-    (accidents || []).forEach(({ immat, date }) => {
-      let ch = '';
-      try { const h = (FP.conducteurHistoriqueVeh && date) ? FP.conducteurHistoriqueVeh(immat, date) : null; if (h && h.statut === 'certain' && h.nom) ch = h.nom.trim(); } catch (e) {}
-      if (!ch) ch = immatChauffeur[immat] || '';
+    accidents.forEach(({ immat, dossiers }) => {
+      const h = FP.conducteurHistoriqueVeh(immat, dossiers[0].date);
+      let ch = (dossiers.map(d => FP.sinistreConducteur(d).nom).find(Boolean) || '').trim();
+      if (!ch && !(h && (h.aConfirmer || h.rendu))) ch = immatChauffeur[immat] || '';
       if (!ch || ch === '—' || FP.NON_CHAUFFEURS.includes(ch)) ch = '(non attribué)';
       condCount[ch] = (condCount[ch] || 0) + 1;
     });
@@ -656,6 +645,7 @@
     $('kpi-sin-cond').textContent = conducteurs.length;
     $('kpi-sin-cond-sub').textContent = 'avec ≥ 1 accident';
     const items = Object.entries(condCount).sort((a, b) => b[1] - a[1]);
+    $('sin-regle').textContent = annee === 'all' ? '' : 'Accidents : survenus en ' + annee + ' (date du sinistre). Coût : factures de ' + annee + '.';
     $('sin-detail').innerHTML = count === 0 ? '<span class="text-slate-500">Aucun sinistre sur la période.</span>' :
       '<div class="flex flex-wrap gap-2">' + items.map(([ch, c]) =>
         `<span style="display:inline-flex;align-items:center;gap:.35rem;background:#FFF7ED;color:#9A3412;border:1px solid #FED7AA;border-radius:9999px;padding:.25rem .7rem;font-size:.8rem;font-weight:600">${escSin(ch)} · ${c} accident${c > 1 ? 's' : ''}</span>`).join('') + '</div>';
@@ -747,9 +737,9 @@
     // charge / devis compte 0 € (source unique FP.coutSinistre, comme les KPI « Coût des sinistres »,
     // « Coût d'usage » et le TCO) ; toute autre facture compte son TTC. Sans ça, un sinistre remboursé
     // (ex. réparation 1 999 € intégralement prise en charge) gonflait à tort les répartitions.
-    const coutReel = (f) => ((f.type || '').toLowerCase() === 'sinistre') ? (FP.coutSinistre ? FP.coutSinistre(f) : (+f.montantTTC || 0)) : (+f.montantTTC || 0);
+    const coutReel = (f) => ((f.type || '').toLowerCase() === 'sinistre') ? FP.resteChargeSinistre([f]) : (+f.montantTTC || 0);   // sinistre : sa part du reste à charge, comme les cartes du haut
     // Par type
-    const perType = {}; fact.forEach(f => { const t = f.type || 'autre'; perType[t] = (perType[t] || 0) + coutReel(f); });
+    const perType = {}; fact.forEach(f => { const t = FP.typeDepense(f) || 'autre'; perType[t] = (perType[t] || 0) + coutReel(f); });
     charts.type = new Chart($('typeChart'), {
       type: 'doughnut',
       data: { labels: Object.keys(perType).map(t => FP.factureTypeLabel ? FP.factureTypeLabel(t) : t), datasets: [{ data: Object.values(perType), backgroundColor: ['#1E3A8A', '#DC2626', '#16A34A', '#7C3AED', '#F59E0B', '#7F1D1D', '#94A3B8'], borderWidth: 0 }] },
@@ -872,7 +862,7 @@
       // €/km : coût cumulé ÷ km compteur cumulé → n'a de sens qu'en « toutes années » ; sinon 0 (« — »).
       // Dénominateur = FP.kmActuel (source unique, comme la fiche véhicule), pas v.km brut.
       const kmA = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
-      return { id: v.id, immat: v.immat, modele: `${v.marque} ${v.modele}`.trim(), km: kmA, fact: factTotal, assur, tvs, amendes, total, perKm: (annee === 'all' && kmA >= MIN_KM_PERKM) ? total / kmA : 0, nb: fv.length, achatDate: achatF ? achatF.date : '', hf: FP.horsFlotte ? FP.horsFlotte(v) : false };
+      return { id: v.id, immat: v.immat, modele: FP.vehNom(v), km: kmA, fact: factTotal, assur, tvs, tvsD, amendes, total, perKm: (annee === 'all' && kmA >= MIN_KM_PERKM) ? total / kmA : 0, nb: fv.length, achatDate: achatF ? achatF.date : '', hf: FP.horsFlotte ? FP.horsFlotte(v) : false };
     }).sort((a, b) => b.total - a.total);
     renderTcoTable();
     renderPodiumPerKm(annee);
@@ -962,7 +952,7 @@
     { key: 'km',        label: 'Km',           defaultWidth: 100, render: t => FP.num(t.km) + ' km' },
     { key: 'fact',      label: 'Factures & leasing', defaultWidth: 140, render: t => t.fact ? FP.euro(t.fact) : '<span class="text-slate-400">—</span>' },
     { key: 'assur',     label: 'Assurance',    defaultWidth: 120, render: t => t.assur ? FP.euro(t.assur) : '<span class="text-slate-400">—</span>' },
-    { key: 'tvs',       label: 'TVS',          defaultWidth: 110, render: t => t.tvs ? FP.euro(t.tvs) : '<span class="text-slate-400">—</span>' },
+    { key: 'tvs',       label: 'TVS',          defaultWidth: 110, render: t => t.tvs ? FP.euro(t.tvs) + FP.tvsMention(t.tvsD) : '<span class="text-slate-400">—</span>' },
     { key: 'amendes',   label: 'Amendes',      defaultWidth: 110, render: t => t.amendes ? FP.euro(t.amendes) : '<span class="text-slate-400">—</span>' },
     { key: 'total',     label: 'Coût total',   defaultWidth: 130, cellCls: 'font-extrabold', render: t => FP.euro(t.total) },
     { key: 'perKm',     label: '€/km (tout compris)',   defaultWidth: 130, render: t => `<span title="Coût TOTAL de possession (usage + leasing + assurance + TVS + amendes) ÷ km — différent du « Coût au km » d'exploitation de la fiche véhicule" class="${t.perKm > 1 ? 'text-red-600 font-semibold' : t.perKm > 0.5 ? 'text-amber-600' : 'text-slate-700'}">${t.perKm > 0 ? FP.euroPrecis(t.perKm) : '—'}</span>` },
@@ -1076,6 +1066,7 @@
       { label: 'Coût / km (€)',   value: t => t.perKm ? Math.round(t.perKm * 1000) / 1000 : null, number: true, noTotal: true },
       { label: 'Nb factures',     value: t => Number(t.nb) || 0, number: true, noTotal: true },
       { label: 'Dernier achat',   value: t => t.achatDate || '' },
+      { label: 'Précision TVS',   value: t => t.tvs ? FP.tvsMentionTexte(t.tvsD) : '' },
     ],
     // ⚠️ MÊME périmètre que le tableau/podium à l'écran (règle « export = écran ») : on exclut les véhicules
     // SORTIS de flotte (FP.horsFlotte, flag t.hf), sinon l'export gonflait le total avec les vendus/cédés/HS.

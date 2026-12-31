@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231c",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231d",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -26,7 +26,7 @@
      l'appareil, la dernière société ouverte par le CEO (son nom seul) et la file des saisies pas encore envoyées. (On liste ce qui RESTE : une nouvelle clé est donc effacée
      d'office, sans que personne ait à y penser.) */
   figer('__fpPurger',function(){
-    var vider=function(m,garde){for(var i=m.length-1;i>=0;i--){var k=m.key(i);if(k&&!garde.test(k))m.removeItem(k);}};
+    var vider=function(m,garde){var l=[];for(var i=0;i<m.length;i++)l.push(m.key(i));l.forEach(function(k){if(k&&!garde.test(k))m.removeItem(k);});};   /* liste prise AVANT d'effacer : sinon Chrome en sautait une au hasard */
     try{vider(localStorage,/^(sb-|pp_build$|pp_lang$|pp_resa_lang$|fp_remember_|fp_dark_mode$|fp_haptics$|fp_density$|fp_install_dismissed$|fp_tour_|fp_splash_done$|fp_last_backup$|fp_last_uid$|fp_societe$|fp_push_uid$|fp_pending_writes|auto_flotte_vehicle_overrides$)/);}catch(e){}
     try{vider(sessionStorage,/^(fp_session_alive|fp_logout_burst|fp_relances)$/);}catch(e){}
   });
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231c">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231d">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231c"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231d"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231c">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231d">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .ct-card { border-left: 4px solid; padding: .85rem 1rem; border-radius: .65rem; background: white; border: 1px solid var(--fp-border); }
@@ -645,10 +645,10 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231c"></script>
-<script src="../assets/js/supabase-client.js?v=20261231c"></script>
-<script src="../assets/js/app.min.js?v=20261231c"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261231c" defer></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231d"></script>
+<script src="../assets/js/supabase-client.js?v=20261231d"></script>
+<script src="../assets/js/app.min.js?v=20261231d"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261231d" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -794,7 +794,7 @@
             <div class="font-mono font-semibold text-sm">${FP.esc(v.immat)}</div>
             <i data-lucide="${icon}" class="w-4 h-4"></i>
           </div>
-          <div class="text-xs text-slate-600 mt-1">${FP.esc(v.marque)} ${FP.esc(v.modele)}${v.chauffeur && v.chauffeur !== "—" ? " · " + FP.esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) : ""}</div>
+          <div class="text-xs text-slate-600 mt-1">${FP.esc(v.marque)} ${FP.esc(v.modele)}${v.chauffeur && v.chauffeur !== "—" ? " · " + FP.esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur) : ""}</div>
           <div class="text-xs font-semibold mt-2">${FP.date(v.prochainCT)} · ${txt}</div>
           <a href="${rdvHref}" class="ct-rdv-btn" style="display:inline-flex;align-items:center;gap:4px;margin-top:8px;font-size:.72rem;font-weight:700;color:var(--fp-accent);border:1px solid var(--fp-border);border-radius:8px;padding:3px 8px;text-decoration:none">🗓️ Prendre le RDV</a>
         </div>
@@ -834,7 +834,7 @@
       // Conducteur CLIQUABLE (fiche) via le helper partagé homonyme-safe ; un emplacement (Dépôt/Siège/
       // Navette) reste NON-cliquable (pas de fausse fiche). On garde le « prénom » comme libellé affiché.
       const chauffeur = (v.chauffeur && v.chauffeur !== '—')
-        ? (' · ' + (FP.lienChauffeurVeh ? FP.lienChauffeurVeh(v, FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur) : FP.esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur) : v.chauffeur)))
+        ? (' · ' + (FP.lienChauffeurVeh ? FP.lienChauffeurVeh(v, FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur) : FP.esc(FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur)))
         : '';
       // KM ACTUEL (mesuré) + cible de la prochaine révision + fraîcheur du relevé. LECTURE SEULE : aucun
       // calcul métier modifié (ri.kmRestant reste la source du moteur). cible = km actuel + km restant.
@@ -963,7 +963,7 @@
   async function prevenirRevision(vehId, relance) {
     const v = (data.vehicules || []).find(x => String(x.id) === String(vehId)); if (!v || !FP.msg) return;
     const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-    const c = (FP.conducteurContact ? FP.conducteurContact(chauffeur) : {}) || {};
+    const c = (FP.conducteurContact ? FP.conducteurContact(chauffeur, v) : {}) || {};
     const prenom = chauffeur.split(/\s+/)[0] || '';
     const plaque = v.immat || '';
     const lang = (FP.langueChauffeurVeh ? (FP.langueChauffeurVeh(v) === 'en') : (FP.condLangue && FP.condLangue(chauffeur) === 'en')) ? 'en' : 'fr';
@@ -1006,7 +1006,7 @@
     if (!v || !FP.msg) return;
     info = info || {};
     const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-    const c = (FP.conducteurContact ? FP.conducteurContact(chauffeur) : {}) || {};
+    const c = (FP.conducteurContact ? FP.conducteurContact(chauffeur, v) : {}) || {};
     const prenom = chauffeur.split(/\s+/)[0] || '';
     const plaque = v.immat || '';
     const lang = (FP.langueChauffeurVeh ? (FP.langueChauffeurVeh(v) === 'en') : (FP.condLangue && FP.condLangue(chauffeur) === 'en')) ? 'en' : 'fr';
@@ -1047,7 +1047,7 @@
     };
     // Conducteur + contact : on propose de le prévenir de la date (coché d'office s'il a un e-mail/tél).
     const ch = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-    const cc = (ch && FP.conducteurContact) ? (FP.conducteurContact(ch) || {}) : {};
+    const cc = (ch && FP.conducteurContact) ? (FP.conducteurContact(ch, v) || {}) : {};
     const hasContact = !!(cc.email || cc.tel);
     const fields = [
       { key: 'date', label: 'Date du rendez-vous', type: 'date', value: (prefill.date || cur.rdvDate || (rdvCur.date ? String(rdvCur.date).slice(0, 10) : '')), required: true },
@@ -1093,7 +1093,7 @@
     const targets = [];
     late.forEach(({ v, ri }) => {
       const ch = (v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
-      const c = (FP.conducteurContact ? FP.conducteurContact(ch) : {}) || {};
+      const c = (FP.conducteurContact ? FP.conducteurContact(ch, v) : {}) || {};
       if (c.email) targets.push({ v, email: c.email, chauffeur: ch, due: (ri && ri.prochaineDate) || v.prochaineRevisionDate || '' });
     });
     const sansMail = late.length - targets.length;
@@ -1142,7 +1142,7 @@
     box.innerHTML = rows.map(r => {
       const open = !!cpvExpanded[r.key];
       const head = `<div class="flex items-center justify-between gap-2 py-2 px-2 cursor-pointer hover:bg-slate-50 rounded-lg" data-cpv-toggle="${FP.esc(r.key)}">
-        <div class="min-w-0"><span class="font-mono font-semibold text-sm">${FP.esc(r.immat)}</span> <span class="text-xs text-slate-500">${FP.esc((r.marque + ' ' + r.modele).trim())}</span></div>
+        <div class="min-w-0"><span class="font-mono font-semibold text-sm">${FP.esc(r.immat)}</span> <span class="text-xs text-slate-500">${FP.esc(FP.vehNom(r))}</span></div>
         <div class="flex items-center gap-3 text-xs flex-shrink-0">
           <span class="text-slate-500">${r.n} interv.</span>
           <span class="text-slate-500" title="Coût d'entretien au km">${r.coutKm != null ? FP.euroPrecis(r.coutKm) + '/km' : '—'}</span>
@@ -1376,7 +1376,7 @@
       perVeh[k] = (perVeh[k] || 0) + (i.montantTTC || 0);
     });
     const top = Object.entries(perVeh).sort((a, b) => b[1] - a[1]).slice(0, 3);
-    const vlabel = (immat) => { const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(immat)); return v ? `${v.marque} ${v.modele}`.trim() : immat; };
+    const vlabel = (immat) => { const v = (data.vehicules || []).find(x => FP.normImmat(x.immat) === FP.normImmat(immat)); return v ? FP.vehNom(v) : immat; };
     const el = $('podium');
     if (!top.length) { el.innerHTML = `<p class="col-span-3 text-sm text-slate-500 text-center py-4">Aucune facture d'entretien ${annee === 'all' ? '(toutes années)' : annee}.</p>`; return; }
     const medals = ['🥇', '🥈', '🥉'];

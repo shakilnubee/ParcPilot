@@ -111,7 +111,29 @@ test('tâches automatiques : un véhicule sans société n\'est relancé pour pe
   const t = await charger(info, 'task-reminders'), S0 = (g, p) => depart({ app_settings: [{ id: 'global', data: { taches: g, notif: { tacheDigestHeure: 0 } } }, { id: 'PXP', data: { taches: p, notif: { tacheDigestHeure: 0 } } }] });
   S0([T('vieille')], []); expect((await envoyer(t, { dryRun: true }, h)).details.filter((d) => d.type === 'digest')).toEqual([]); S0([T('vieille')], [T('vraie')]); expect((await envoyer(t, { dryRun: true }, h)).details.filter((d) => d.type === 'digest')).toMatchObject([{ societe: 'PXP', retard: 1 }]);
 });
+test('relance des km : une lecture en panne n\'est pas une liste vide, personne n\'est resollicité ; les rappels de la veille partent quand même', async ({}, info) => {
+  const h = { 'x-cron-secret': 's' }, k = await charger(info, 'km-relance'), hier = new Date(Date.now() - 864e5).toISOString(), demain = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + 864e5));
+  const lancer = async (enPanne, o = {}) => {
+    depart({ vehicules: [V('V2', 'SOC-B', { chauffeur: 'Zoé TEST', ...o })], conducteurs: [{ key: 'zoe-test', name: 'Zoé TEST', prenom: 'Zoé', nom: 'TEST', email: 'zoe@exemple.test', societe: 'SOC-B' }], km_requests: [{ vehicule_id: 'V2', societe: 'SOC-B', email: 'zoe@exemple.test', chauffeur: 'Zoé TEST', sent_at: hier, created_at: hier }] });
+    SRV.db.app_settings[1].data.notif = { releveKmDebut: hier.slice(0, 10), releveKmJourMois: Math.min(28, +hier.slice(8, 10)), releveKmRelanceJours: 7 }; SRV.suivi = []; const vrai = globalThis.fetch;
+    globalThis.fetch = async (u, q = {}) => { if (/cron_runs/.test(u)) SRV.suivi.push(JSON.parse(q.body)); if (/push_log/.test(u) && q.method === 'POST') return { ok: true, status: 201, json: async () => [{}], text: async () => '' }; if (enPanne && new RegExp('/rest/v1/' + enPanne + '\\?').test(u) && (!q.method || q.method === 'GET')) return { ok: false, status: 500, json: async () => ({}), text: async () => 'panne' }; return vrai(u, q); };
+    return envoyer(k, {}, h);
+  };
+  expect(await lancer(null)).toMatchObject({ s: 200, ok: true }); expect(SRV.mails, 'déjà demandé hier').toEqual([]); expect(SRV.suivi.map((x) => x.status)).toEqual(['ok']);
+  expect(await lancer('km_requests')).toMatchObject({ s: 200, ok: false, nonLues: ['km_requests'] }); expect(SRV.mails, 'demandes illisibles').toEqual([]); expect(SRV.suivi).toMatchObject([{ status: 'error', detail: { nonLues: ['km_requests'] } }]);
+  await lancer('km_requests', { prochain_ct: demain }); expect(SRV.mails).toHaveLength(1); expect(SRV.mails[0].to).toContain('zoe@exemple.test');
+  for (const t of ['app_settings', 'vehicules', 'conducteurs']) { expect(await lancer(t, { prochain_ct: demain }), t).toMatchObject({ s: 503, nonLues: [t] }); expect(SRV.mails).toEqual([]); expect(SRV.suivi).toMatchObject([{ status: 'error' }]); }
+});
 test('badges Ulys : un compte sans société n\'y a pas accès, sauf le CEO', async ({}, info) => {
   const f = await charger(info, 'ulys-sync'), h = { authorization: 'Bearer j' }, essai = async (profil) => { depart({ profiles: [{ id: 'u', role: null, ...profil }] }); SRV.user = { id: 'u' }; return (await envoyer(f, { action: 'ping' }, h)).s; };
   expect(await essai({ societe: null, is_admin: false })).toBe(403); expect(await essai({ societe: 'SOC-B', is_admin: false })).toBe(403); expect(await essai({ societe: 'PXP', is_admin: false })).toBe(200); expect(await essai({ societe: null, is_admin: true })).toBe(200);
+});
+test('états des lieux : un conducteur « départ à confirmer » ne voit pas ceux des précédents ; il garde les siens une fois la date renseignée', async ({}, info) => {
+  const f = await charger(info, 'km-collect'), U = 'https://x.test/storage/v1/object/public/scans/societes/pxp/', edl = (n, label, periode) => ({ id: n, vehicule_id: 'V1', societe: 'PXP', type: 'etat-des-lieux', label, url: U + n + '.jpg', created_at: '2026-12-10T08:00:00Z', meta: periode ? { periode } : {} });
+  const docs = [edl('ancien', 'Entrée 2026-03-01'), edl('recent', 'Entrée 2026-12-10'), edl('bob', 'Entrée', { conducteurKey: 'bobessai', debut: '2026-01-01' }), edl('lea', 'Entrée', { conducteurKey: 'leatest', debut: '' })];
+  const vus = async (p) => { depart({ km_qr: QR, documents: docs, vehicle_assignments: [{ societe: 'PXP', veh_id: 'V1', ordre: 0, conducteur: 'Bob ESSAI', debut: '2026-01-01', fin: '2026-11-01', extra: {} }, { societe: 'PXP', veh_id: 'V1', ordre: 1, conducteur: 'Léa TEST', fin: null, ...p }] });
+    return (await lire(f, 'q=q1&full=1')).edl.map((e) => e.url.match(/(\w+)\.jpg/)[1]); };
+  expect(await vus({ debut: null, extra: { debutAConfirmer: true } }), 'date inconnue').toEqual(['lea']);
+  expect(await vus({ debut: '2026-12-01', extra: {} }), 'date renseignée').toEqual(['recent', 'lea']);
+  expect(await vus({ debut: '2026-12-20', extra: {} }), 'date après le dépôt').toEqual([]);
 });
