@@ -1523,7 +1523,7 @@ FP.releveKm = (function () {
       const pending = (stt && stt.sent_at && !stt.used_at) ? stt : null;
       const lastDate = last ? new Date(last.used_at) : null;
       const daysSince = lastDate ? Math.floor((today - lastDate) / 86400000) : null;
-      // Même règle que Suivi, Relances, alertes et relance automatique : un km saisi n'importe où (fiche, lot, mail, QR) compte.
+      // Même règle que Suivi, Relances, alertes et relance automatique : un km connu compte, d'où qu'il vienne (fiche, lot, facture, mail, QR).
       const statut = KC ? KC.statutKm(v) : 'jamais';
       const email = (KC && KC.emailDe) ? KC.emailDe(v) : '';
       return { v, readings, last, pending, lastDate, daysSince, statut, email };
@@ -1615,10 +1615,10 @@ FP.releveKm = (function () {
       const v = r.v;
       const km = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
       const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? esc(FP.chauffeurTexte(v)) : '<span style="color:var(--fp-muted)">— sans chauffeur</span>';
-      // Km saisi sur la fiche (ou en lot) après le dernier relevé reçu : c'est sa date qui compte, donc elle qu'on montre.
+      // Km connu autrement (fiche, lot, facture) après le dernier relevé reçu : c'est sa date qui compte, donc elle qu'on montre.
       const jourDe = (d) => new Date(d).toLocaleDateString('sv-SE'), saisi = KC && KC.dernierKmTs(v), manuel = saisi && (!r.lastDate || jourDe(saisi) > jourDe(r.lastDate));
       const lastTxt = manuel
-        ? `${FP.dateNum(jourDe(saisi))} <span class="rk-since">(il y a ${Math.max(0, Math.round((new Date(jourDe(Date.now())) - new Date(jourDe(saisi))) / 86400000))} j · saisi dans Parc Pilot)</span>`
+        ? `${FP.dateNum(jourDe(saisi))} <span class="rk-since">(il y a ${Math.max(0, Math.round((new Date(jourDe(Date.now())) - new Date(jourDe(saisi))) / 86400000))} j · fiche ou facture)</span>`
         : r.lastDate
         ? `${FP.dateNum(r.last.used_at)} <span class="rk-since">(il y a ${r.daysSince} j · ${rkChannel(r.last)})</span>`
         : '<span style="color:var(--fp-muted)">jamais</span>';

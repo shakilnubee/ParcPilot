@@ -15,7 +15,7 @@ const ligne = (page, id) => page.locator('.rk-item[data-rk-veh="' + id + '"]');
 
 for (const role of ['admin', 'gestionnaire']) test('km saisi sur la fiche : à jour, daté, et plus de demande proposée (' + role + ')', async ({ page, context }) => {
   const erreurs = await ouvrir(page, context, role, '/pages/controle.html?tab=relevekm');
-  await expect(ligne(page, 'V-1').locator('.rk-pill')).toHaveText('À jour', { timeout: 15000 }); await expect(ligne(page, 'V-1').locator('.rk-last')).toContainText(fr(-2)); await expect(ligne(page, 'V-1').locator('.rk-last')).toContainText('il y a 2 j · saisi dans Parc Pilot'); await expect(ligne(page, 'V-1').locator('[data-rk-ask]')).toHaveCount(0);
+  await expect(ligne(page, 'V-1').locator('.rk-pill')).toHaveText('À jour', { timeout: 15000 }); await expect(ligne(page, 'V-1').locator('.rk-last')).toContainText(fr(-2)); await expect(ligne(page, 'V-1').locator('.rk-last')).toContainText('il y a 2 j · fiche ou facture'); await expect(ligne(page, 'V-1').locator('[data-rk-ask]')).toHaveCount(0);
   await expect(ligne(page, 'V-2').locator('.rk-pill')).toHaveText('À relancer'); await expect(ligne(page, 'V-2').locator('[data-rk-ask]')).toHaveCount(1); expect(erreurs).toEqual([]);
 });
 test('ancien lien vers « Suivi & alertes → Relevé KM » : ouvre l\'écran de Contrôle, et les autres onglets marchent', async ({ page, context }) => {

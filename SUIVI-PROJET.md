@@ -56,7 +56,8 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ### 31/12/2026 — Relevé KM : un seul écran, et un km saisi compte partout 🟡 (prêt, pas en ligne)
 - **Défaut** : dans Contrôle → Relevé KM, un km saisi sur la fiche ou en lot restait « Jamais reçu » ou « À relancer », et l'écran proposait de le redemander au conducteur. Suivi, Relances et la relance automatique le comptaient déjà.
-- **Correction** : même règle partout (`FP.kmCollecte.statutKm`), avec la date de la saisie affichée.
+- **Correction** : même règle partout (`FP.kmCollecte.statutKm`), avec la date affichée. La collecte mensuelle garde sa règle : seule une réponse au relevé compte.
+- **Manuel** : le voyant « Envoi automatique » n'existait plus que dans la copie cachée (il supposait un envoi quotidien) ; sa description est retirée.
 - **Nettoyage** : l'ancienne copie cachée de cet écran (environ 570 lignes de `notifications.html`) est retirée ; l'ancien lien ouvre l'écran de Contrôle. Remplace la PR #1529, fermée.
 - **Tests** : `releve-km-statut.spec.js` ; ils échouent avant.
 
