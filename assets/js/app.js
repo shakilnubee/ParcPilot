@@ -3140,7 +3140,7 @@ FP.sinistreDossier = (() => {
     const s = debut(cle), grp = s.sinistreGroupes, autre = grp[membre] || membre; if (autre === cle) return cle;
     elire(s, autre);
     const rang = k => aDossier(s, k) ? 2 : vide(s, k) && !ouvert(s, k) ? 0 : 1, [garde, cote] = garder === 'autre' || (!garder && rang(autre) > rang(cle)) ? [autre, cle] : [cle, autre], deux = rang(cote) === 2, ouvre = rang(garde) < 2 && (ouvert(s, cote) || (garder && deux));
-    const Lg = lignesDe(s, garde), Lc = lignesDe(s, cote), cible = estGroupe(garde) ? garde : 'grp_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    const Lg = lignesDe(s, garde), Lc = lignesDe(s, cote), cible = estGroupe(garde) ? garde : 'grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
     if (estGroupe(cote)) { const o = origine(s, garde), l = ranger(s, cote, Lc, estGroupe(garde) ? Lg.filter(x => x !== o) : []); if (!l) return ''; photos(s, cote, l); }
     if (cible !== garde) lever(s, cible, garde);
     if (ouvre || (deux && !marque(s, cible))) { s.sinistreAssurance = s.sinistreAssurance || {}; (s.sinistreAssurance[cible] = s.sinistreAssurance[cible] || {})[ouvre ? 'ouvertChoisi' : 'ligneOrigine'] = ouvre || cible; }   // dossier propre à l'incident : aucune facture d'origine
