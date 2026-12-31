@@ -159,7 +159,8 @@ test('fiche plein écran, tout en bas : l\'assistant, « + » et « remonter » 
 });
 for (const [ecran, viewport] of [['ordinateur', { width: 1366, height: 768 }], ['téléphone', { width: 390, height: 844 }]]) test('l\'assistant s\'utilise par-dessus une fiche, ' + ecran + ' : elle reste ouverte, Échap ferme l\'assistant puis la fiche', async ({ page, context }) => {
   await page.setViewportSize(viewport); await ouvrir(page, context, '/pages/vehicules.html'); await page.click('.veh-appcard[data-id="V1"]'); const fiche = page.locator('#drawer'), a = page.locator('#fp-asst-panel'); await expect(fiche).toHaveClass(/open/); await page.waitForTimeout(700);
-  const cliquerFab = async () => { const b = await page.locator('#fp-asst-fab').boundingBox(); await page.mouse.click(Math.min(b.x + 8, viewport.width - 3), b.y + b.height / 2); };
+  const cliquerFab = async () => { const place = () => page.locator('#fp-asst-fab').boundingBox(); let b = await place(); for (let n = 0; n < 3;) { await page.waitForTimeout(220); const c = await place(); n = c.x === b.x && c.y === b.y ? n + 1 : 0; b = c; }   // il s'écarte tout seul quand la page change : on clique une fois qu'il est posé
+    await page.mouse.click(Math.min(b.x + 8, viewport.width - 3), b.y + b.height / 2); };
   await cliquerFab(); await expect(a).toBeVisible(); await expect(fiche).toHaveClass(/open/); await expect(page.locator('#fp-asst-input')).toBeFocused();
   await page.keyboard.type('Combien de véhicules'); await expect(page.locator('#fp-asst-input')).toHaveValue('Combien de véhicules'); await page.keyboard.press('Enter'); await expect(a.locator('.fp-asst-bulle').last()).not.toHaveText('…', { timeout: 15000 });
   await a.locator('.fp-asst-chip').first().click(); await expect(a.locator('.fp-asst-u')).toHaveCount(2); await a.locator('.fp-asst-hd').click({ position: { x: 60, y: 12 } }); await page.click('#fp-asst-exp'); await page.click('#fp-asst-exp'); await expect(fiche).toHaveClass(/open/);
