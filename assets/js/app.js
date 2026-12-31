@@ -1514,8 +1514,6 @@ FP.releveKm = (function () {
 
   function rkBuildRows() {
     const KC = window.FP && FP.kmCollecte;
-    const cfg = (FP.notifCfg ? FP.notifCfg() : {});
-    const seuil = cfg.releveKmJours || 45;
     const today = new Date();
     const vehs = (D().vehicules || []).filter(v => !(FP.horsFlotte && FP.horsFlotte(v)) && (!FP.kmSuivi || FP.kmSuivi(v)));
     return vehs.map(v => {
@@ -1525,16 +1523,8 @@ FP.releveKm = (function () {
       const pending = (stt && stt.sent_at && !stt.used_at) ? stt : null;
       const lastDate = last ? new Date(last.used_at) : null;
       const daysSince = lastDate ? Math.floor((today - lastDate) / 86400000) : null;
-      // Statut = même règle que les Relances (source unique) : un scan QR ne compte que s'il suit une
-      // relance mail, et « à jour » = relevé daté APRÈS le cutoff (délai + date de cycle). Le dernier
-      // relevé AFFICHÉ (date + canal) reste, lui, le plus récent tout canal.
-      const lastCompte = (KC && KC.recusComptesDe) ? (KC.recusComptesDe(v)[0] || null) : last;
-      const cutoff = (KC && KC._cutoff) ? KC._cutoff() : (today.getTime() - seuil * 86400000);
-      let statut;
-      if (lastCompte && new Date(lastCompte.used_at).getTime() >= cutoff) statut = 'ajour';
-      else if (pending) statut = 'attente';
-      else if (readings.length) statut = 'relancer';
-      else statut = 'jamais';
+      // Même règle que Suivi, Relances, alertes et relance automatique : un km connu compte, d'où qu'il vienne (fiche, lot, facture, mail, QR).
+      const statut = KC ? KC.statutKm(v) : 'jamais';
       const email = (KC && KC.emailDe) ? KC.emailDe(v) : '';
       return { v, readings, last, pending, lastDate, daysSince, statut, email };
     });
@@ -1625,7 +1615,11 @@ FP.releveKm = (function () {
       const v = r.v;
       const km = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
       const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? esc(FP.chauffeurTexte(v)) : '<span style="color:var(--fp-muted)">— sans chauffeur</span>';
-      const lastTxt = r.lastDate
+      // Km connu autrement (fiche, lot, facture) après le dernier relevé reçu : c'est sa date qui compte, donc elle qu'on montre.
+      const jourDe = (d) => new Date(d).toLocaleDateString('sv-SE'), saisi = KC && KC.dernierKmTs(v), manuel = saisi && (!r.lastDate || jourDe(saisi) > jourDe(r.lastDate));
+      const lastTxt = manuel
+        ? `${FP.dateNum(jourDe(saisi))} <span class="rk-since">(il y a ${Math.max(0, Math.round((new Date(jourDe(Date.now())) - new Date(jourDe(saisi))) / 86400000))} j · fiche ou facture)</span>`
+        : r.lastDate
         ? `${FP.dateNum(r.last.used_at)} <span class="rk-since">(il y a ${r.daysSince} j · ${rkChannel(r.last)})</span>`
         : '<span style="color:var(--fp-muted)">jamais</span>';
       const pendTxt = r.pending ? ` · <span style="color:#B45309">demande envoyée le ${FP.dateNum(r.pending.sent_at)}</span>` : '';
@@ -1865,7 +1859,7 @@ FP.releveKm = (function () {
         if (!f) return;
         if (clr) { correct(f, null); return; }
         const nk = Math.round(Number(row.querySelector('.kb-input').value));
-        if (!Number.isFinite(nk) || nk < 0) { alert('Entre un km valide (ou clique « Vider le km »).'); return; }
+        if (!Number.isFinite(nk) || nk < 0) { FP.notifyError('Entre un km valide (ou clique « Vider le km »).'); return; }
         correct(f, nk);
       }
     });
@@ -3146,7 +3140,7 @@ FP.sinistreDossier = (() => {
     const s = debut(cle), grp = s.sinistreGroupes, autre = grp[membre] || membre; if (autre === cle) return cle;
     elire(s, autre);
     const rang = k => aDossier(s, k) ? 2 : vide(s, k) && !ouvert(s, k) ? 0 : 1, [garde, cote] = garder === 'autre' || (!garder && rang(autre) > rang(cle)) ? [autre, cle] : [cle, autre], deux = rang(cote) === 2, ouvre = rang(garde) < 2 && (ouvert(s, cote) || (garder && deux));
-    const Lg = lignesDe(s, garde), Lc = lignesDe(s, cote), cible = estGroupe(garde) ? garde : 'grp_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    const Lg = lignesDe(s, garde), Lc = lignesDe(s, cote), cible = estGroupe(garde) ? garde : 'grp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
     if (estGroupe(cote)) { const o = origine(s, garde), l = ranger(s, cote, Lc, estGroupe(garde) ? Lg.filter(x => x !== o) : []); if (!l) return ''; photos(s, cote, l); }
     if (cible !== garde) lever(s, cible, garde);
     if (ouvre || (deux && !marque(s, cible))) { s.sinistreAssurance = s.sinistreAssurance || {}; (s.sinistreAssurance[cible] = s.sinistreAssurance[cible] || {})[ouvre ? 'ouvertChoisi' : 'ligneOrigine'] = ouvre || cible; }   // dossier propre à l'incident : aucune facture d'origine

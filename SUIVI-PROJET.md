@@ -54,7 +54,14 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
-### 31/12/2026 — Trois petits défauts 🟡 (prêt, pas en ligne)
+### 31/12/2026 — Relevé KM : un seul écran, et un km saisi compte partout 🟡 (prêt, pas en ligne)
+- **Défaut** : dans Contrôle → Relevé KM, un km saisi sur la fiche ou en lot restait « Jamais reçu » ou « À relancer », et l'écran proposait de le redemander au conducteur. Suivi, Relances et la relance automatique le comptaient déjà.
+- **Correction** : même règle partout (`FP.kmCollecte.statutKm`), avec la date affichée. La collecte mensuelle garde sa règle : seule une réponse au relevé compte.
+- **Manuel** : le voyant « Envoi automatique » n'existait plus que dans la copie cachée (il supposait un envoi quotidien) ; sa description est retirée.
+- **Nettoyage** : l'ancienne copie cachée de cet écran (environ 570 lignes de `notifications.html`) est retirée ; l'ancien lien ouvre l'écran de Contrôle. Remplace la PR #1529, fermée.
+- **Tests** : `releve-km-statut.spec.js` ; ils échouent avant.
+
+### 31/12/2026 — Trois petits défauts 🟢 (en ligne le 31/12, accord de Shakil, PR #1844)
 - **Contrat de location** : une fin avant le début est refusée avec un message (une fiche déjà à l'envers reste corrigeable).
 - **Coût complet du mois** : un sinistre qui n'a qu'un devis est compté dans le mois du devis, comme dans l'année.
 - **Sortie d'un salarié** : sa période sur le véhicule s'arrête au jour saisi (avant : toujours aujourd'hui) ; un jour saisi avant la remise du véhicule est refusé, sans rien effacer.

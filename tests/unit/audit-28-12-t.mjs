@@ -56,6 +56,10 @@ t('deux groupes réunis : la date écartée revient à ses factures', () => {
   depart(); const g = D.associer('s1', 's2'), h = D.associer('s3', 's4'); D.dater(R, g, D1); D.dater(R, h, D2); assert.deepEqual(D.deuxDates(g, 's3') || D.deuxDates(g, h), [D1, D2]);
   D.associer(g, 's3', undefined, 'autre'); assert.equal(dit('s1'), D2); D.detacher('s1'); assert.equal(dit('s1'), D1); assert.equal(dit('s2'), D2); D.detacher('s3'); assert.equal(dit('s3'), D2);
 });
+t('deux groupes créés dans la même milliseconde ne se confondent pas', () => {
+  const heure = Date.now, hasard = Math.random; let i = 0; Date.now = () => 1798700000000; Math.random = () => [0.12311, 0.12347][i++ % 2];
+  try { depart(); assert.notEqual(D.associer('s1', 's2'), D.associer('s3', 's4')); } finally { Date.now = heure; Math.random = hasard; }
+});
 t('facture supprimée : la date reste à l’incident, et la facture restaurée retrouve la sienne', () => {
   depart({ sinistreAssurance: { s1: A } }, 2); D.dater(R, 's1', D1); D.associer('s1', 's2'); const x = F.shift(); D.oublier('s1'); assert.equal(dit('s2'), D1); F.push(x); assert.equal(dit('s1'), D1);
   depart({ sinistreAssurance: { s1: A } }, 2); const g = D.associer('s1', 's2'); D.dater(R, g, D3); F.shift(); D.oublier('s1'); assert.equal(dit('s2'), D3); assert.equal(D.date(R, 's1'), D3, 'restaurée : même accident, même date');
