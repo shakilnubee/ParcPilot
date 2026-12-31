@@ -325,14 +325,17 @@ Deno.serve(async (req) => {
       if (!email && !tel) return json({ error: errMsg("contactRequis", reqLang) }, 400);
 
       // Véhicule de CETTE société, réservable, et LIBRE (autorité serveur, anti-concurrence).
-      const { data: vehsRaw } = await db.from("vehicules").select("id,immat,marque,modele,groupes,statut").eq("societe", ctx.societe);
+      const { data: vehsRaw, error: vehErr } = await db.from("vehicules").select("id,immat,marque,modele,groupes,statut").eq("societe", ctx.societe);
       const vehs = Array.isArray(vehsRaw) ? vehsRaw as Array<Record<string, unknown>> : [];
+      if (vehErr) return json({ error: errMsg("echecEnreg", reqLang) }, 503);
       const veh = vehs.find((v) => String(v.id) === vehId);
       if (!veh || !reservableIds(ctx.data, vehs).has(vehId)) return json({ error: errMsg("vehNonPropose", reqLang) }, 400);
-      const { data: r } = await db.from("reservations").select("vehicule_id,debut,fin,statut,deleted_at").eq("societe", ctx.societe);
+      const { data: r, error: rErr } = await db.from("reservations").select("vehicule_id,debut,fin,statut,deleted_at").eq("societe", ctx.societe);
       const resas = Array.isArray(r) ? r as Array<Record<string, unknown>> : [];
-      const { data: em } = await db.from("emprunts").select("vehicule,date_retour").eq("societe", ctx.societe);
+      const { data: em, error: emErr } = await db.from("emprunts").select("vehicule,date_retour").eq("societe", ctx.societe);
       const emprunts = Array.isArray(em) ? em as Array<Record<string, unknown>> : [];
+      // Base muette : une liste non lue n'est pas une liste vide → on ne réserve pas.
+      if (rErr || emErr) return json({ error: errMsg("echecEnreg", reqLang) }, 503);
       if (!vehiculeLibre(veh, ctx.data, resas, emprunts, vehId, String(veh.immat || ""), d0, f0)) return json({ error: errMsg("vehPris", reqLang) }, 409);
 
       const rec = {
@@ -341,8 +344,14 @@ Deno.serve(async (req) => {
         debut: new Date(d0).toISOString(), fin: new Date(f0).toISOString(),
         statut: "en_attente", verifie: false, source: "public",
       };
-      const ins = await db.from("reservations").insert(rec);
-      if (ins.error) return json({ error: errMsg("echecEnreg", reqLang) }, 500);
+      // LE GUICHET : la base revérifie ET enregistre d'un seul coup (deux demandes au même instant : une seule passe).
+      // Fonction pas encore dans la base → ancien chemin (vérification ci-dessus, puis ajout).
+      const g = await db.rpc("fp_reserver", { p_societe: ctx.societe, p_type: "demande", p_resa: rec });
+      if (g.error && /^(PGRST202|42883)$/.test(String(g.error.code || ""))) {
+        const ins = await db.from("reservations").insert(rec);
+        if (ins.error) return json({ error: errMsg("echecEnreg", reqLang) }, 500);
+      } else if (g.error || !g.data) return json({ error: errMsg("echecEnreg", reqLang) }, 503);
+      else if (!g.data.ok) return g.data.motif === "pris" ? json({ error: errMsg("vehPris", reqLang) }, 409) : json({ error: errMsg("echecEnreg", reqLang) }, 500);
 
       const vehLbl = [veh.marque, veh.modele].filter(Boolean).join(" ") || String(veh.immat || "le véhicule");
       const per = quandParis(d0) + " → " + quandParis(f0);

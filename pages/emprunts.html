@@ -904,14 +904,15 @@
     const tbody = $('tbody-resa'), empty = $('resa-empty');
     if (!resas.length) { tbody.innerHTML = ''; empty.classList.remove('hidden'); lucide.createIcons(); return; }
     empty.classList.add('hidden');
+    const S = { reservations: getResas(), blocages: FP.reservations._rows, societe: FP.activeSociete() };
     tbody.innerHTML = resas.map(r => {
-      const st = resaStatut(r);
+      const st = resaStatut(r), autres = FP.conflitsVehicule(r.vehicule, r, { ...S, sauf: r.id });   // réservées avant ce contrôle : signalées, jamais modifiées
       return `<tr data-resa-id="${escapeHtml(r.id)}" style="cursor:pointer" title="Cliquer pour modifier la réservation">
         <td class="font-mono font-semibold">${escapeHtml(vehLabel(r.vehicule))}</td>
         <td class="font-medium">${escapeHtml(r.personne || '—')}</td>
         <td>${dt(r.debut, r.heureDebut)}</td>
         <td>${dt(r.fin, r.heureFin)}</td>
-        <td><span class="${st.cls}">${st.label}</span>${r.note ? `<div class="text-xs text-slate-400">${escapeHtml(r.note)}</div>` : ''}</td>
+        <td><span class="${st.cls}">${st.label}</span>${r.note ? `<div class="text-xs text-slate-400">${escapeHtml(r.note)}</div>` : ''}${autres.length ? `<div class="text-xs font-semibold text-red-600" data-chevauche title="${escapeHtml(autres.map(FP.conflitTexte).join(' '))}">Chevauche ${autres[0].type === 'blocage' ? 'un créneau bloqué' : 'une autre réservation'}</div>` : ''}</td>
         <td class="text-right whitespace-nowrap">
           <button class="btn btn-dark !py-1 !px-2.5 text-xs" data-start="${escapeHtml(r.id)}" title="Le véhicule est pris maintenant : créer l'emprunt"><i data-lucide="play" class="w-3.5 h-3.5"></i> Démarrer</button>
           <button class="p-1.5 hover:bg-slate-100 rounded text-slate-400 hover:text-teal-600" data-resa-edit="${escapeHtml(r.id)}" title="Modifier"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
@@ -921,7 +922,7 @@
     }).join('');
     lucide.createIcons();
   }
-  let editingResaId = null;
+  let editingResaId = null, nouvelleResaId = null;   // nouvelle réservation : même id si on réessaie après une réponse perdue
   // Réservation déjà enregistrée, même véhicule, créneau inchangé ou raccourci (note, nom…) : elle ne prend rien de plus, on ne la bloque pas.
   const nePrendRienDePlus = (champs, liste, id) => { const r = id ? liste.find(x => x.id === id) : null; return !!r && FP.immatEq(r.vehicule, champs.vehicule) && FP.creneauContenu(champs, r); };
   function afficherConflits(L, refusee, permis) {
@@ -939,7 +940,7 @@
     afficherConflits(FP.conflitsVehicule(immat, champs, { reservations: getResas(), emprunts: cache, blocages: FP.reservations._rows, societe: FP.activeSociete(), sauf: editingResaId }), false, nePrendRienDePlus(champs, getResas(), editingResaId));
   }
   function openResa() {
-    editingResaId = null;
+    editingResaId = null; nouvelleResaId = FP.reservations._nouvelId();
     $('resa-title').textContent = 'Réserver un véhicule';
     $('form-resa').reset();
     $('resa-conflit').classList.add('hidden');
@@ -977,28 +978,38 @@
     if (fin === debut && heureDebut && heureFin && heureFin <= heureDebut) { FP.notifyError('L\'heure de fin doit être après l\'heure de début.'); return; }
     const champs = { vehicule: immat, personne, debut, heureDebut, fin, heureFin, note: $('r-note').value.trim() };
     // Véhicule déjà pris → on n'enregistre pas. Vérifié sur la base relue à l'instant : un collègue a pu réserver entre-temps.
+    // Base muette : on ne réserve pas (la fenêtre reste ouverte, la saisie est gardée).
     btn.disabled = true;
-    let occ; try { occ = await FP.reservations.occupations(); } finally { btn.disabled = false; }
-    if (!$('modal-resa').classList.contains('open') || editingResaId !== sauf) return;   // fenêtre fermée pendant la vérification
-    const conflits = FP.conflitsVehicule(immat, champs, { ...occ, emprunts: occ.emprunts || cache, sauf });
-    if (conflits.length && !nePrendRienDePlus(champs, occ.enBase ? occ.reservations : getResas(), sauf)) {
-      afficherConflits(conflits, true); $('resa-conflit').scrollIntoView({ block: 'nearest' });
-      if (occ.enBase) { cache = occ.emprunts; lsSet(); sortCache(); render(); FP.refreshSettings(); }   // la réservation d'un collègue apparaît aussi dans la liste
-      return;
+    const id = sauf || nouvelleResaId, ouverte = () => $('modal-resa').classList.contains('open') && editingResaId === sauf && (sauf || nouvelleResaId === id);
+    try { await enregistrerResa(id, sauf, champs, ouverte); } finally { btn.disabled = false; }
+  }
+  async function enregistrerResa(id, sauf, champs, ouverte) {
+    const occ = await FP.reservations.occupations(), immat = champs.vehicule;
+    if (!ouverte()) return;   // fenêtre fermée pendant la vérification
+    if (!occ.enBase) { FP.notifyError(FP.reservations.MUETTE); return; }
+    const refuser = (L) => {
+      afficherConflits(L, true); $('resa-conflit').scrollIntoView({ block: 'nearest' });
+      cache = occ.emprunts; lsSet(); sortCache(); render(); FP.refreshSettings(); loadDemandes();   // la réservation ou la demande d'un autre apparaît aussi dans les listes
+    };
+    const absente = () => FP.notifyError('Cette réservation a été supprimée sur un autre poste : elle n\'a pas été modifiée.');
+    const conflits = FP.conflitsVehicule(immat, champs, { ...occ, emprunts: occ.emprunts, sauf: id });
+    if (conflits.length && !nePrendRienDePlus(champs, occ.reservations, sauf)) return refuser(conflits);
+    if (sauf && !occ.reservations.some(x => x.id === sauf)) return absente();
+    // La base tranche et enregistre d'un seul coup : un collègue ou le lien public a pu prendre le créneau depuis la vérification.
+    const g = await FP.reservations._guichet(sauf ? 'modifier' : 'ajouter', { id, ...champs });
+    if (g.muette) { FP.notifyError(FP.reservations.MUETTE); return; }
+    if (g.ancien) {
+      const arr = getResas(), r = arr.find(x => x.id === id);
+      if (r) Object.assign(r, champs); else if (sauf) return absente(); else arr.push({ id, ...champs });
+      saveResas(arr);
+    } else if (!g.ok) {
+      if (!ouverte()) { FP.notifyError('Réservation non enregistrée : véhicule déjà pris sur cette période.'); return; }
+      if (g.conflits.length) return refuser(g.conflits);
+      return g.motif === 'absente' ? absente() : FP.notifyError('Réservation non enregistrée : vérifie le véhicule, les dates et les heures.');
     }
-    const arr = getResas();
-    if (sauf) {
-      const r = arr.find(x => x.id === sauf);
-      if (!r || (occ.enBase && !occ.reservations.some(x => x.id === sauf))) { FP.notifyError('Cette réservation a été supprimée sur un autre poste : elle n\'a pas été modifiée.'); return; }
-      Object.assign(r, champs);
-    } else {
-      arr.push({ id: 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...champs });
-    }
-    saveResas(arr);
-    editingResaId = null;
-    $('modal-resa').classList.remove('open');
+    if (ouverte()) { editingResaId = nouvelleResaId = null; $('modal-resa').classList.remove('open'); }
     renderResas();
-    FP.toast(conflits.length ? '⚠️ Réservation enregistrée, mais le véhicule est déjà pris sur cette période. ' + FP.conflitTexte(conflits[0]) : occ.enBase ? 'Réservation enregistrée' : 'Réservation enregistrée, mais la base n\'a pas répondu : les réservations faites sur un autre poste n\'ont pas pu être vérifiées.', conflits.length ? { duration: 8000 } : null);
+    FP.toast(conflits.length ? '⚠️ Réservation enregistrée, mais le véhicule est déjà pris sur cette période. ' + FP.conflitTexte(conflits[0]) : 'Réservation enregistrée', conflits.length ? { duration: 8000 } : null);
   }
   async function delResa(id) {
     if (!(await FP.confirm('Supprimer cette réservation ?'))) return;
@@ -1298,7 +1309,7 @@
   // Charge les demandes (table) puis affiche la boîte + la config. best-effort (table absente = inerte).
   async function loadDemandes() {
     try { if (window.FP && FP.reservations && FP.reservations.load) await FP.reservations.load(); } catch (e) {}
-    renderDemandes(); refreshResaConfig();
+    renderDemandes(); renderResas(); refreshResaConfig();
   }
   // Lien profond depuis l'alerte « demande de réservation à valider » → on fait défiler jusqu'à la boîte.
   if (new URLSearchParams(location.search).get('resademande')) setTimeout(() => { const el = $('resa-inbox'); if (el && !el.classList.contains('hidden')) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);

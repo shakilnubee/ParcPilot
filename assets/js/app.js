@@ -4919,7 +4919,7 @@ FP.conflitTexte = function (c) {
   if (c.type === 'emprunt' && c.fin === Infinity) return 'Emprunté par ' + qui + (c.debut === -Infinity ? '' : ' depuis le ' + du) + ', pas encore rendu : date de retour inconnue. Enregistre d\'abord son retour.';
   const au = quand(c.fin, c.jourFin, true), jour = c.jourDebut && c.jourFin && du === au;
   const per = jour ? 'le ' + du + ' (journée entière)' : (c.debut === -Infinity ? '' : 'du ' + du + ' ') + (c.debut === -Infinity ? 'jusqu\'au ' : 'au ') + au + (c.type === 'emprunt' && c.jourFin ? ' (heure de retour non indiquée)' : '');
-  return (c.type === 'emprunt' ? 'Emprunté par ' + qui + ' ' : c.type === 'blocage' ? 'Bloqué ' : 'Réservé par ' + qui + ' ') + per + '.';
+  return (c.type === 'emprunt' ? 'Emprunté par ' + qui + ' ' : c.type === 'blocage' ? 'Bloqué ' : c.type === 'demande' ? 'Demandé en ligne par ' + qui + ' ' : 'Réservé par ' + qui + ' ') + per + '.' + (c.type === 'demande' ? ' Accepte ou refuse d\'abord cette demande.' : '');
 };
 // ⚠️ SOURCE UNIQUE — recalcule la fiche véhicule après l'ajout, la correction ou la SUPPRESSION d'une facture (symétrique de
 // FP.applyFactureToVehicule). `avant` = la ou les factures telles qu'elles étaient avant la correction ou la suppression.
@@ -25470,6 +25470,28 @@ FP.reservations = {
       return { enBase: true, societe: this._soc(), reservations: Array.isArray(lu[0].reservations) ? lu[0].reservations : [], emprunts: FP.persist.applyTo({ emprunts: lu[1].data }, FP.persist.aRejouer(debut)).emprunts, blocages: lignes || [], demandes: lignes };
     } catch (e) { return local(); }
   },
+  // ⚠️ LE GUICHET (fonction fp_reserver de la base) — SEUL chemin pour prendre un créneau : la base vérifie ET enregistre d'un seul coup, donc deux
+  // réservations au même instant ne passent jamais toutes les deux. type : 'ajouter' | 'modifier' | 'accepter' (resa.demande = id de la demande).
+  // → { ok, resa } · { conflits } (déjà pris) · { motif } (absente, traitee…) · { ancien: true } (fonction pas encore dans la base : à l'appelant de
+  // suivre l'ancien chemin) · { muette: true } (pas de réponse : rien n'est réservé ici ; le même id peut être renvoyé sans risque de double).
+  MUETTE: 'La base n\'a pas répondu : réservation non confirmée. Réessaie dans un instant.',
+  async _guichet(type, resa) {
+    const soc = this._soc();
+    try {
+      await FP.settings._envoyer();                         // ce que ce poste vient de changer (réservation supprimée…) part d'abord
+      const r = await Promise.race([FP.supabase.rpc('fp_reserver', { p_societe: soc, p_type: type, p_resa: resa }), new Promise(x => setTimeout(x, 12000))]);
+      if (r && r.error && /^(PGRST202|42883)$/.test(r.error.code || '')) return { ancien: true };
+      if (!r || r.error || !r.data) return { muette: true };
+      if (soc !== this._soc() || FP._perimee) return { muette: true };
+      const d = r.data; if (!d.ok) return { motif: d.motif, conflits: (d.conflits || []).map(c => ({ ...c, debut: new Date(c.debut).getTime(), fin: new Date(c.fin).getTime() })) };
+      // Déjà en base : on la range dans la copie de ce poste, sans rien renvoyer (et « Annuler » n'y touche pas).
+      const s = FP.settings._lire(), L = Array.isArray(s.reservations) ? s.reservations : [];
+      s.reservations = L.some(x => x.id === d.resa.id) ? L.map(x => x.id === d.resa.id ? d.resa : x) : L.concat(d.resa);
+      FP.history.horsAction(() => FP.settings._ecrireLocal(JSON.stringify(s)));
+      return { ok: true, resa: d.resa };
+    } catch (e) { return { muette: true }; }
+  },
+  _nouvelId: () => 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
   // Libellé véhicule court pour l'e-mail (marque modèle, sinon plaque).
   _vehLbl(row) {
     try { const v = FP.vehByImmat && row.immat ? FP.vehByImmat(row.immat) : null; if (v) return [v.marque, v.modele].filter(Boolean).join(' ') || (v.immat || ''); } catch (e) {}
@@ -25523,7 +25545,14 @@ FP.reservations = {
     if (!occ.demandes) return { error: 'indisponible', message: 'La base n\'a pas répondu : impossible de vérifier que le véhicule est libre. Réessaie dans un instant.' };
     if (!row || row.statut !== 'en_attente') { await this.load(); return { error: 'traitee', message: 'Cette demande a déjà été traitée sur un autre poste.' }; }
     const conflits = FP.conflitsVehicule(row.immat, row, { ...occ, saufDemande: id });
-    if (conflits.length) return { error: 'conflit', conflits, message: 'Demande non acceptée, ' + (row.immat || 'le véhicule') + ' n\'est pas libre sur ce créneau. ' + conflits.map(FP.conflitTexte).join(' ') };
+    const pris = (L) => ({ error: 'conflit', conflits: L, message: 'Demande non acceptée, ' + (row.immat || 'le véhicule') + ' n\'est pas libre sur ce créneau. ' + L.map(FP.conflitTexte).join(' ') });
+    if (conflits.length) return pris(conflits);
+    // Même id si on réessaie après une réponse perdue : la base reconnaît sa propre confirmation.
+    const ids = this._accept = this._accept || {}, g = await this._guichet('accepter', { id: ids[id] = ids[id] || this._nouvelId(), demande: id, vehicule: row.immat || '' });
+    if (g.ok) { delete ids[id]; await this._mailDemandeur(row, true); await this.load(); return { error: null }; }
+    if (g.muette) return { error: 'indisponible', message: 'La base n\'a pas répondu : acceptation non confirmée. Réessaie dans un instant.' };
+    if (g.conflits && g.conflits.length) return pris(g.conflits);
+    if (!g.ancien) { await this.load(); return { error: 'traitee', message: 'Cette demande a déjà été traitée sur un autre poste.' }; }
     const res = await FP.db.update('reservations', id, { statut: 'confirmee', verifie: true });
     if (res && res.error) return { error: res.error };
     // Recopie dans settings.reservations (format existant d'Emprunt véhicule), anti-doublon par resaId.
@@ -25533,7 +25562,7 @@ FP.reservations = {
       if (!arr.some(r => r && r.resaId === id)) {
         const d = this._splitIso(row.debut), f = this._splitIso(row.fin);
         arr.push({
-          id: 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+          id: this._nouvelId(),
           resaId: id,  // back-ref vers la demande publique (évite les doublons)
           vehicule: row.immat || '', personne: row.demandeurNom || '',
           debut: d.date, heureDebut: d.heure, fin: f.date, heureFin: f.heure,

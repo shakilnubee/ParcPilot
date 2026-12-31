@@ -1,25 +1,15 @@
 // RÉSERVATION PUBLIQUE : les heures sont celles de Paris, sur un serveur en UTC. Vrai code de la fonction, fausse base, aucun envoi réel. Données inventées.
 process.env.TZ = 'UTC';   // comme le serveur
 import { test, expect } from '@playwright/test';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import path from 'node:path';
 import { installerFausseBase, compte } from './fixtures/fausse-base';
+import { demarrerReservation, arreterReservation } from './fixtures/reservation-serveur';
 
-const S = 'SOC-H', FAUX = `export const createClient = () => ({ from(t) { let v; const p = {}, L = () => (globalThis.RESA.db[t] = globalThis.RESA.db[t] || []); for (const m of ['select', 'eq', 'in', 'delete']) p[m] = () => p; p.insert = (x) => { v = x; return p; }; p.then = (a, b) => Promise.resolve().then(() => { if (v) L().push(v); return { data: structuredClone(L()), error: null }; }).then(a, b); return p; }, storage: { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) } });
-export default { setVapidDetails() {}, sendNotification: async (s, b) => { globalThis.RESA.push.push(JSON.parse(b).body); } };`;
-let f; const vraiFetch = globalThis.fetch;
+const S = 'SOC-H'; let libre, demander;
 test.beforeEach(async ({}, info) => {
-  globalThis.RESA = { mails: [], push: [], db: { push_subscriptions: [{ id: 'p', endpoint: 'e', p256dh: 'k', auth: 'a' }], vehicules: [{ id: 'V1', immat: 'ZZ-101-ZZ', marque: 'Exemple', modele: 'Un', statut: 'actif' }],
-    app_settings: [{ id: S, data: { reservationToken: 'jeton', reservablesCfg: { vehicules: ['V1'] }, societe: { nom: S }, profil: { mailExpediteur: 'gestion@exemple.test' }, reservations: [{ id: 'R1', vehicule: 'zz101zz', debut: '2027-07-05', heureDebut: '10:00', fin: '2027-07-05', heureFin: '12:00' }, { id: 'R2', vehicule: 'ZZ-101-ZZ', debut: '2027-01-05', heureDebut: '10:00', fin: '2027-01-05', heureFin: '12:00' }] } }] } };
-  globalThis.fetch = async (u, o) => { globalThis.RESA.mails.push(JSON.parse(o.body)); return new Response('{}'); };
-  const faux = info.outputPath('faux.mjs'), copie = info.outputPath('reservation.ts'), D = path.resolve('supabase/functions/reservation'); writeFileSync(faux, FAUX); writeFileSync(info.outputPath('package.json'), '{"type":"module"}');
-  writeFileSync(copie, readFileSync(path.join(D, 'index.ts'), 'utf8').replace(/from "([^"]+)"/g, (m, x) => 'from ' + JSON.stringify(pathToFileURL(/^\./.test(x) ? path.resolve(D, x) : faux).href)));
-  globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'x', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', RESEND_API_KEY: 'x' })[k] }, serve: (x) => { f = x; } }; await import(pathToFileURL(copie).href);
+  const F = await demarrerReservation(info, { societe: S, reservations: [{ id: 'R1', vehicule: 'zz101zz', debut: '2027-07-05', heureDebut: '10:00', fin: '2027-07-05', heureFin: '12:00' }, { id: 'R2', vehicule: 'ZZ-101-ZZ', debut: '2027-01-05', heureDebut: '10:00', fin: '2027-01-05', heureFin: '12:00' }] });
+  libre = F.libre; demander = async (...x) => (await F.demander(...x)).statut;
 });
-test.afterEach(() => { globalThis.fetch = vraiFetch; delete globalThis.RESA; delete globalThis.Deno; });
-const libre = async (debut, fin) => (await (await f(new Request('https://f.test/?t=jeton&debut=' + debut + '&fin=' + fin))).json()).vehicules.length === 1;
-const demander = async (debut, fin, o = {}) => (await f(new Request('https://f.test/', { method: 'POST', body: JSON.stringify({ action: 'submit', t: 'jeton', vehiculeId: 'V1', debut, fin, nom: 'Zoé TEST', email: 'zoe@exemple.test', ...o }) }))).status;
+test.afterEach(arreterReservation);
 
 test('réservation confirmée de 10 h à 12 h : ce créneau est pris, été comme hiver ; juste avant et juste après restent libres', async () => {
   // été : 10 h à Paris = 8 h UTC ; hiver : 9 h UTC
