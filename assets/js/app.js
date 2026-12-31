@@ -1089,7 +1089,7 @@ FP.coutCompletFlotte = function (ym, opts) {
     // Un devis ne compte que si le dossier n'a aucune vraie facture : sinon sa part est nulle et le mois n'est pas concerné (même règle que l'année).
     touches.forEach((k) => { const l = incs.get(k), vraies = l.filter((f) => !FP._sinistreEstDevis(f)); if (vraies.length && !vraies.some((f) => String(f.date || '').slice(0, 7) === ym)) touches.delete(k); });
     // Le reste à charge d'un dossier facturé sur plusieurs mois est PARTAGÉ entre ces mois (FP.sinistreParts), jamais compté en entier dans chacun.
-    touches.forEach((k) => { const parts = FP.sinistreParts(k, incs.get(k)); if (!parts) { sinistreADet++; return; } parts.forEach((v, f) => { if (String(f.date || '').slice(0, 7) === ym) sinistres += v; }); });
+    touches.forEach((k) => { const parts = FP.sinistreParts(k, incs.get(k)); if (!parts) { if (incs.get(k).some((f) => !FP._sinistreEstDevis(f))) sinistreADet++; return; } parts.forEach((v, f) => { if (String(f.date || '').slice(0, 7) === ym) sinistres += v; }); });
   } catch (e) {}
 
   const postes = [
