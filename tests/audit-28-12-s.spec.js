@@ -125,6 +125,7 @@ test('R3 formulaire « Modifier » : enregistrer sans toucher au conducteur ne c
 });
 test('R8 véhicule à Isabeau, seule période ouverte à Melchior : clôturer ou corriger celle de Melchior ne lui retire pas le véhicule', async ({ page, context }) => {
   const base = await installer(context, { chauffeur: I, km: 50000 }, [MEL()]); await ouvrir(page); await clic(page, '[data-affect-cloturer]'); await page.uncheck('#clot-pdf'); await page.click('#clot-ok'); await expect(page.locator('body')).toContainText(I + ' garde le véhicule'); expect(vehicule(base)[0]).toBe(I);
+  await expect.poll(() => periodes(base)[0][2]).toBe(J); await expect.poll(() => page.evaluate(() => FP.persist.pendingCount())).toBe(0);   // tout est enregistré avant de remettre la base au départ
   base.tables.vehicle_assignments = [MEL()]; await ouvrir(page); await corriger(page, jour(-3), '49000'); await expect.poll(() => periodes(base)[0][2]).toBe(jour(-3)); await page.waitForTimeout(300); expect(vehicule(base)[0]).toBe(I);
 });
 
