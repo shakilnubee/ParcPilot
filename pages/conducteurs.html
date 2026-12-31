@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261228i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261228i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261228i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231a">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -743,11 +743,11 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261228i"></script>
-<script src="../assets/js/supabase-client.js?v=20261228i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231a"></script>
+<script src="../assets/js/supabase-client.js?v=20261231a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261228i"></script>
-<script src="../assets/js/app.min.js?v=20261228i"></script>
+<script src="../assets/js/fleet-docs.js?v=20261231a"></script>
+<script src="../assets/js/app.min.js?v=20261231a"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1487,7 +1487,7 @@
     if (linked.length) msg += `\n\n${linked.length} d'entre eux ${linked.length > 1 ? 'sont liés' : 'est lié'} à des véhicules/amendes : ils seront archivés (véhicules et amendes NON supprimés) et leurs données personnelles (permis, adresse, tél, e-mail) seront effacées (RGPD), l'historique conservé.`;
     if (dueTotal > 0) msg += `\n\n⚠️ Attention : ${FP.euro ? FP.euro(dueTotal) : dueTotal + ' €'} d'amendes encore À PAYER sur ces conducteurs. Solde-les avant si besoin.`;
     if (!(await FP.confirm(msg))) return;
-    const _date = new Date().toISOString().slice(0, 10);
+    const _date = FP.affectations.aujourdhui();
     items.forEach(d => {
       if (d.vehicules.length + d.amendes.length > 0) {
         // Archive + PURGE RGPD (même traitement que « Sortie des effectifs »).
@@ -2489,7 +2489,7 @@
     const d = drivers.find(x => x.key === key); if (!d) return;
     _sortieKey = key;
     if ($('sortie-name')) $('sortie-name').textContent = d.name || 'ce conducteur';
-    const dateEl = $('sortie-date'); if (dateEl) dateEl.value = new Date().toISOString().slice(0, 10);
+    const dateEl = $('sortie-date'); if (dateEl) dateEl.value = FP.affectations.aujourdhui();
     const items = [];
     const vehs = d.vehicules || [];
     items.push(vehs.length
@@ -2541,7 +2541,7 @@
     const _ack = document.getElementById('sortie-ack-amendes');
     if (_ack && !_ack.checked) { if (FP.toast) FP.toast('Coche la case pour confirmer le départ malgré les amendes impayées.'); return; }
     const d = drivers.find(x => x.key === key);
-    const date = ($('sortie-date') && $('sortie-date').value) || new Date().toISOString().slice(0, 10);
+    const date = ($('sortie-date') && $('sortie-date').value) || FP.affectations.aujourdhui();
     // 1) Archive + PURGE RGPD des données perso (on garde le nom pour l'historique).
     upsertCond(key, {
       masque: true, manuel: false,

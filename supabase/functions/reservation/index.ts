@@ -16,6 +16,7 @@
 // ============================================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { expediteurPlateforme, expediteurSociete, fichierDeLaSociete } from "../_shared/societe.mjs";
+import { instantParis, quandParis } from "../_shared/heure-paris.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -38,14 +39,6 @@ function esc(s: string) { return String(s == null ? "" : s).replace(/[&<>]/g, (c
 function ts(x: unknown): number | null { const d = new Date(String(x || "")); const t = d.getTime(); return isNaN(t) ? null : t; }
 function statutNorm(s: unknown): string { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim(); }
 function nImmat(s: unknown): string { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
-// Combine date 'YYYY-MM-DD' + heure 'HH:MM' → timestamp (ms). endOfDay=true : heure absente → 23:59 (journée entière).
-function tsDH(date: unknown, heure: unknown, endOfDay: boolean): number | null {
-  const ds = String(date || ""); if (!ds) return null;
-  let h = String(heure || ""); if (!/^\d{1,2}:\d{2}/.test(h)) h = endOfDay ? "23:59" : "00:00";
-  if (h.length === 4) h = "0" + h;
-  const d = new Date(ds + "T" + h); const t = d.getTime();
-  return isNaN(t) ? null : t;
-}
 const HORS = ["vendu", "vendue", "cede", "cédé", "cedee", "cédée", "hors service", "hors-service", "hs", "archive", "archivé", "archivée", "restitue", "restitué", "restituee", "restituée"];
 
 // --- Photos véhicule pour le PORTAIL PUBLIC : URLs SIGNÉES côté serveur (bucket privé « scans »),
@@ -132,7 +125,7 @@ function vehiculeLibre(v: Record<string, unknown>, data: Record<string, unknown>
     const internal = Array.isArray(data.reservations) ? data.reservations as Array<Record<string, unknown>> : [];
     for (const r of internal) {
       if (!ni || nImmat(r.vehicule) !== ni) continue;
-      const rd = tsDH(r.debut, r.heureDebut, false), rf = tsDH(r.fin || r.debut, r.heureFin, true);
+      const rd = instantParis(r.debut, r.heureDebut, false), rf = instantParis(r.fin || r.debut, r.heureFin, true);
       if (rd == null || rf == null) continue;
       if (d0 < rf && f0 > rd) return false;
     }
@@ -332,14 +325,17 @@ Deno.serve(async (req) => {
       if (!email && !tel) return json({ error: errMsg("contactRequis", reqLang) }, 400);
 
       // Véhicule de CETTE société, réservable, et LIBRE (autorité serveur, anti-concurrence).
-      const { data: vehsRaw } = await db.from("vehicules").select("id,immat,marque,modele,groupes,statut").eq("societe", ctx.societe);
+      const { data: vehsRaw, error: vehErr } = await db.from("vehicules").select("id,immat,marque,modele,groupes,statut").eq("societe", ctx.societe);
       const vehs = Array.isArray(vehsRaw) ? vehsRaw as Array<Record<string, unknown>> : [];
+      if (vehErr) return json({ error: errMsg("echecEnreg", reqLang) }, 503);
       const veh = vehs.find((v) => String(v.id) === vehId);
       if (!veh || !reservableIds(ctx.data, vehs).has(vehId)) return json({ error: errMsg("vehNonPropose", reqLang) }, 400);
-      const { data: r } = await db.from("reservations").select("vehicule_id,debut,fin,statut,deleted_at").eq("societe", ctx.societe);
+      const { data: r, error: rErr } = await db.from("reservations").select("vehicule_id,debut,fin,statut,deleted_at").eq("societe", ctx.societe);
       const resas = Array.isArray(r) ? r as Array<Record<string, unknown>> : [];
-      const { data: em } = await db.from("emprunts").select("vehicule,date_retour").eq("societe", ctx.societe);
+      const { data: em, error: emErr } = await db.from("emprunts").select("vehicule,date_retour").eq("societe", ctx.societe);
       const emprunts = Array.isArray(em) ? em as Array<Record<string, unknown>> : [];
+      // Base muette : une liste non lue n'est pas une liste vide → on ne réserve pas.
+      if (rErr || emErr) return json({ error: errMsg("echecEnreg", reqLang) }, 503);
       if (!vehiculeLibre(veh, ctx.data, resas, emprunts, vehId, String(veh.immat || ""), d0, f0)) return json({ error: errMsg("vehPris", reqLang) }, 409);
 
       const rec = {
@@ -348,11 +344,17 @@ Deno.serve(async (req) => {
         debut: new Date(d0).toISOString(), fin: new Date(f0).toISOString(),
         statut: "en_attente", verifie: false, source: "public",
       };
-      const ins = await db.from("reservations").insert(rec);
-      if (ins.error) return json({ error: errMsg("echecEnreg", reqLang) }, 500);
+      // LE GUICHET : la base revérifie ET enregistre d'un seul coup (deux demandes au même instant : une seule passe).
+      // Fonction pas encore dans la base → ancien chemin (vérification ci-dessus, puis ajout).
+      const g = await db.rpc("fp_reserver", { p_societe: ctx.societe, p_type: "demande", p_resa: rec });
+      if (g.error && /^(PGRST202|42883)$/.test(String(g.error.code || ""))) {
+        const ins = await db.from("reservations").insert(rec);
+        if (ins.error) return json({ error: errMsg("echecEnreg", reqLang) }, 500);
+      } else if (g.error || !g.data) return json({ error: errMsg("echecEnreg", reqLang) }, 503);
+      else if (!g.data.ok) return g.data.motif === "pris" ? json({ error: errMsg("vehPris", reqLang) }, 409) : json({ error: errMsg("echecEnreg", reqLang) }, 500);
 
       const vehLbl = [veh.marque, veh.modele].filter(Boolean).join(" ") || String(veh.immat || "le véhicule");
-      const per = new Date(d0).toLocaleString("fr-FR") + " → " + new Date(f0).toLocaleString("fr-FR");
+      const per = quandParis(d0) + " → " + quandParis(f0);
       // Notifie le(s) gestionnaire(s)
       await sendPush(db, ctx.societe, { title: "🚗 Nouvelle demande de réservation", body: nom + " — " + vehLbl + " (" + per + ")", url: "./pages/emprunts.html", tag: "resa-" + rec.id });
       const key = Deno.env.get("RESEND_API_KEY") || "";
@@ -367,7 +369,7 @@ Deno.serve(async (req) => {
       // Confirme la réception au demandeur — UNIQUEMENT s'il a laissé un e-mail (désormais facultatif).
       // Dans la LANGUE qu'il a choisie sur la page publique (FR/EN) : corps, objet, titre, texte et date localisés.
       if (key && email) {
-        const perReq = new Date(d0).toLocaleString(lang === "en" ? "en-GB" : "fr-FR") + " → " + new Date(f0).toLocaleString(lang === "en" ? "en-GB" : "fr-FR");
+        const perReq = quandParis(d0, lang) + " → " + quandParis(f0, lang);
         const prenom = esc(nom.split(" ")[0] || "");
         const corpsD = lang === "en"
           ? '<p style="margin:0 0 12px;line-height:1.55">Hi ' + prenom + ',</p>'

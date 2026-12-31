@@ -14,6 +14,7 @@
 // (camelCase) ou comme en base (snake_case). null au lieu d'une liste = cette table n'existe pas en base.
 import { readFileSync } from 'node:fs';
 import { COLONNES_TABLES } from './colonnes-tables.js';
+import { guichet } from './guichet.js';
 
 const PROJET = 'tzjuptlzoywjeigmyfuj';
 const COLONNES = { montantHT: 'montant_ht', montantTVA: 'montant_tva', montantTTC: 'montant_ttc', changerCG: 'changer_cg',
@@ -161,6 +162,12 @@ class Base {
     const table = (t) => (this.tables[t] = this.tables[t] || []), sans = (t, f) => { this.tables[t] = table(t).filter((l) => !(l.societe === soc && f(l))); }, id = () => this.n++;
     // Ordre null = celui de la base ne change pas (coalesce(p_ordre, ordre)).
     const poser = (t, cle, v) => { const l = table(t).find((x) => x.societe === soc && Object.keys(cle).every((k) => x[k] === cle[k])); if (l) Object.assign(l, v, a.p_ordre == null ? {} : { ordre: a.p_ordre }); else table(t).push({ id: id(), societe: soc, ...cle, ...v, ordre: a.p_ordre ?? 0, deleted_at: null }); };
+    // Guichet des réservations. base.sansGuichet = true : la migration n'est pas encore passée.
+    if (nom === 'fp_reserver') {
+      if (this.sansGuichet) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.fp_reserver' } };
+      const ligne = table('app_settings').find((l) => l.id === soc);
+      return { data: copie(guichet(ligne, table('reservations'), soc, a.p_type, a.p_resa, (L) => this._modifier('app_settings', ligne, { data: { ...ligne.data, reservations: L } }, uid))), error: null };
+    }
     const actes = {
       fp_element_enregistrer: () => poser('settings_items', { collection: a.p_collection, cle: a.p_cle }, { valeur: a.p_valeur }),
       fp_element_archiver: () => sans('settings_items', (l) => l.collection === a.p_collection && l.cle === a.p_cle),

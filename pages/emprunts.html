@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261228i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261228i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261228i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231a">
 <style>
   .field-label { font-size: .78rem; font-weight: 600; color: var(--fp-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .35rem; }
   .field-input { width: 100%; padding: .6rem .8rem; border: 1px solid var(--fp-border); border-radius: .55rem; font-size: .9rem; background: white; }
@@ -481,9 +481,9 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261228i"></script>
-<script src="../assets/js/supabase-client.js?v=20261228i"></script>
-<script src="../assets/js/app.min.js?v=20261228i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231a"></script>
+<script src="../assets/js/supabase-client.js?v=20261231a"></script>
+<script src="../assets/js/app.min.js?v=20261231a"></script>
 <script>
   lucide.createIcons();
   const $ = (id) => document.getElementById(id);
@@ -803,11 +803,12 @@
     if (!immat || !saisie.emprunteur || !saisie.dateEmprunt) { FP.notifyError('Véhicule, emprunteur et date d\'emprunt sont obligatoires.'); return; }
     if (editing) {
       const { id, avant } = editing, obj = cache.find(x => x.id === id);
+      // Seuls les champs changés ici partent : un autre appareil a pu corriger le reste depuis l'ouverture.
+      const champs = Object.fromEntries(Object.entries(saisie).filter(([k, v]) => v !== avant[k])), refus = obj && FP.empDatesRefusees(obj, champs);
+      if (refus) { FP.alert(refus); return; }                          // rendu avant d'être pris : rien n'est écrit, la fenêtre reste ouverte
       editing = null;
       if (!obj) return;
       $('modal-new').classList.remove('open');
-      // Seuls les champs changés ici partent : un autre appareil a pu corriger le reste depuis l'ouverture.
-      const champs = Object.fromEntries(Object.entries(saisie).filter(([k, v]) => v !== avant[k]));
       if (!Object.keys(champs).length) return;
       Object.assign(obj, champs);
       sortCache(); render();
@@ -849,7 +850,7 @@
     const inconnu = e.dateRetour === RETOUR_INCONNU;
     $('ret-inconnu').checked = inconnu;
     // Si déjà rendu (avec date), on pré-remplit pour corriger ; sinon aujourd'hui
-    $('ret-date').value = (e.dateRetour && !inconnu) ? e.dateRetour : new Date().toISOString().slice(0, 10);
+    $('ret-date').value = (e.dateRetour && !inconnu) ? e.dateRetour : jourIso(new Date());
     $('ret-heure').value = e.heureRetour || new Date().toTimeString().slice(0, 5);
     const parInconnu = e.renduPar === 'Inconnu';
     $('ret-par-inconnu').checked = parInconnu;
@@ -866,6 +867,7 @@
       e.heureRetour = '';
     } else {
       if (!$('ret-date').value) { FP.notifyError('Indique la date de retour, ou coche « Je ne connais pas la date de retour ».'); return; }
+      const refus = FP.empDatesRefusees(e, { dateRetour: $('ret-date').value }); if (refus) { FP.alert(refus); return; }
       e.dateRetour = $('ret-date').value;
       e.heureRetour = $('ret-heure').value || '';
     }
@@ -890,7 +892,7 @@
   // ============================================================
   function getResas() { try { const r = FP.settings.get().reservations; return Array.isArray(r) ? r : []; } catch { return []; } }
   function saveResas(arr) { const s = FP.settings.get(); s.reservations = arr; FP.settings.save(s); }
-  const todayIso = () => new Date().toISOString().slice(0, 10);
+  const todayIso = () => jourIso(new Date());
   function resaStatut(r) {
     const t = todayIso();
     if (r.fin && r.fin < t) return { label: 'Terminée', cls: 'fp-ech ok' };
@@ -904,14 +906,15 @@
     const tbody = $('tbody-resa'), empty = $('resa-empty');
     if (!resas.length) { tbody.innerHTML = ''; empty.classList.remove('hidden'); lucide.createIcons(); return; }
     empty.classList.add('hidden');
+    const S = { reservations: getResas(), blocages: FP.reservations._rows, societe: FP.activeSociete() };
     tbody.innerHTML = resas.map(r => {
-      const st = resaStatut(r);
+      const st = resaStatut(r), autres = FP.conflitsVehicule(r.vehicule, r, { ...S, sauf: r.id });   // réservées avant ce contrôle : signalées, jamais modifiées
       return `<tr data-resa-id="${escapeHtml(r.id)}" style="cursor:pointer" title="Cliquer pour modifier la réservation">
         <td class="font-mono font-semibold">${escapeHtml(vehLabel(r.vehicule))}</td>
         <td class="font-medium">${escapeHtml(r.personne || '—')}</td>
         <td>${dt(r.debut, r.heureDebut)}</td>
         <td>${dt(r.fin, r.heureFin)}</td>
-        <td><span class="${st.cls}">${st.label}</span>${r.note ? `<div class="text-xs text-slate-400">${escapeHtml(r.note)}</div>` : ''}</td>
+        <td><span class="${st.cls}">${st.label}</span>${r.note ? `<div class="text-xs text-slate-400">${escapeHtml(r.note)}</div>` : ''}${autres.length ? `<div class="text-xs font-semibold text-red-600" data-chevauche title="${escapeHtml(autres.map(FP.conflitTexte).join(' '))}">Chevauche ${autres[0].type === 'blocage' ? 'un créneau bloqué' : 'une autre réservation'}</div>` : ''}</td>
         <td class="text-right whitespace-nowrap">
           <button class="btn btn-dark !py-1 !px-2.5 text-xs" data-start="${escapeHtml(r.id)}" title="Le véhicule est pris maintenant : créer l'emprunt"><i data-lucide="play" class="w-3.5 h-3.5"></i> Démarrer</button>
           <button class="p-1.5 hover:bg-slate-100 rounded text-slate-400 hover:text-teal-600" data-resa-edit="${escapeHtml(r.id)}" title="Modifier"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
@@ -921,7 +924,7 @@
     }).join('');
     lucide.createIcons();
   }
-  let editingResaId = null;
+  let editingResaId = null, nouvelleResaId = null;   // nouvelle réservation : même id si on réessaie après une réponse perdue
   // Réservation déjà enregistrée, même véhicule, créneau inchangé ou raccourci (note, nom…) : elle ne prend rien de plus, on ne la bloque pas.
   const nePrendRienDePlus = (champs, liste, id) => { const r = id ? liste.find(x => x.id === id) : null; return !!r && FP.immatEq(r.vehicule, champs.vehicule) && FP.creneauContenu(champs, r); };
   function afficherConflits(L, refusee, permis) {
@@ -939,12 +942,12 @@
     afficherConflits(FP.conflitsVehicule(immat, champs, { reservations: getResas(), emprunts: cache, blocages: FP.reservations._rows, societe: FP.activeSociete(), sauf: editingResaId }), false, nePrendRienDePlus(champs, getResas(), editingResaId));
   }
   function openResa() {
-    editingResaId = null;
+    editingResaId = null; nouvelleResaId = FP.reservations._nouvelId();
     $('resa-title').textContent = 'Réserver un véhicule';
     $('form-resa').reset();
     $('resa-conflit').classList.add('hidden');
     fillVehSelect();
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const dm = new Date(); dm.setDate(dm.getDate() + 1); const tomorrow = jourIso(dm);
     $('r-debut').value = tomorrow; $('r-fin').value = tomorrow;
     $('modal-resa').classList.add('open');
   }
@@ -977,28 +980,38 @@
     if (fin === debut && heureDebut && heureFin && heureFin <= heureDebut) { FP.notifyError('L\'heure de fin doit être après l\'heure de début.'); return; }
     const champs = { vehicule: immat, personne, debut, heureDebut, fin, heureFin, note: $('r-note').value.trim() };
     // Véhicule déjà pris → on n'enregistre pas. Vérifié sur la base relue à l'instant : un collègue a pu réserver entre-temps.
+    // Base muette : on ne réserve pas (la fenêtre reste ouverte, la saisie est gardée).
     btn.disabled = true;
-    let occ; try { occ = await FP.reservations.occupations(); } finally { btn.disabled = false; }
-    if (!$('modal-resa').classList.contains('open') || editingResaId !== sauf) return;   // fenêtre fermée pendant la vérification
-    const conflits = FP.conflitsVehicule(immat, champs, { ...occ, emprunts: occ.emprunts || cache, sauf });
-    if (conflits.length && !nePrendRienDePlus(champs, occ.enBase ? occ.reservations : getResas(), sauf)) {
-      afficherConflits(conflits, true); $('resa-conflit').scrollIntoView({ block: 'nearest' });
-      if (occ.enBase) { cache = occ.emprunts; lsSet(); sortCache(); render(); FP.refreshSettings(); }   // la réservation d'un collègue apparaît aussi dans la liste
-      return;
+    const id = sauf || nouvelleResaId, ouverte = () => $('modal-resa').classList.contains('open') && editingResaId === sauf && (sauf || nouvelleResaId === id);
+    try { await enregistrerResa(id, sauf, champs, ouverte); } finally { btn.disabled = false; }
+  }
+  async function enregistrerResa(id, sauf, champs, ouverte) {
+    const occ = await FP.reservations.occupations(), immat = champs.vehicule;
+    if (!ouverte()) return;   // fenêtre fermée pendant la vérification
+    if (!occ.enBase) { FP.notifyError(FP.reservations.MUETTE); return; }
+    const refuser = (L) => {
+      afficherConflits(L, true); $('resa-conflit').scrollIntoView({ block: 'nearest' });
+      cache = occ.emprunts; lsSet(); sortCache(); render(); FP.refreshSettings(); loadDemandes();   // la réservation ou la demande d'un autre apparaît aussi dans les listes
+    };
+    const absente = () => FP.notifyError('Cette réservation a été supprimée sur un autre poste : elle n\'a pas été modifiée.');
+    const conflits = FP.conflitsVehicule(immat, champs, { ...occ, emprunts: occ.emprunts, sauf: id });
+    if (conflits.length && !nePrendRienDePlus(champs, occ.reservations, sauf)) return refuser(conflits);
+    if (sauf && !occ.reservations.some(x => x.id === sauf)) return absente();
+    // La base tranche et enregistre d'un seul coup : un collègue ou le lien public a pu prendre le créneau depuis la vérification.
+    const g = await FP.reservations._guichet(sauf ? 'modifier' : 'ajouter', { id, ...champs });
+    if (g.muette) { FP.notifyError(FP.reservations.MUETTE); return; }
+    if (g.ancien) {
+      const arr = getResas(), r = arr.find(x => x.id === id);
+      if (r) Object.assign(r, champs); else if (sauf) return absente(); else arr.push({ id, ...champs });
+      saveResas(arr);
+    } else if (!g.ok) {
+      if (!ouverte()) { FP.notifyError('Réservation non enregistrée : véhicule déjà pris sur cette période.'); return; }
+      if (g.conflits.length) return refuser(g.conflits);
+      return g.motif === 'absente' ? absente() : FP.notifyError('Réservation non enregistrée : vérifie le véhicule, les dates et les heures.');
     }
-    const arr = getResas();
-    if (sauf) {
-      const r = arr.find(x => x.id === sauf);
-      if (!r || (occ.enBase && !occ.reservations.some(x => x.id === sauf))) { FP.notifyError('Cette réservation a été supprimée sur un autre poste : elle n\'a pas été modifiée.'); return; }
-      Object.assign(r, champs);
-    } else {
-      arr.push({ id: 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ...champs });
-    }
-    saveResas(arr);
-    editingResaId = null;
-    $('modal-resa').classList.remove('open');
+    if (ouverte()) { editingResaId = nouvelleResaId = null; $('modal-resa').classList.remove('open'); }
     renderResas();
-    FP.toast(conflits.length ? '⚠️ Réservation enregistrée, mais le véhicule est déjà pris sur cette période. ' + FP.conflitTexte(conflits[0]) : occ.enBase ? 'Réservation enregistrée' : 'Réservation enregistrée, mais la base n\'a pas répondu : les réservations faites sur un autre poste n\'ont pas pu être vérifiées.', conflits.length ? { duration: 8000 } : null);
+    FP.toast(conflits.length ? '⚠️ Réservation enregistrée, mais le véhicule est déjà pris sur cette période. ' + FP.conflitTexte(conflits[0]) : 'Réservation enregistrée', conflits.length ? { duration: 8000 } : null);
   }
   async function delResa(id) {
     if (!(await FP.confirm('Supprimer cette réservation ?'))) return;
@@ -1189,6 +1202,7 @@
     const R = window.FP && FP.reservations; if (!R) return;
     if (!(await FP.confirm('Refuser cette demande ? Le demandeur en sera informé par e-mail.'))) return;
     const res = await R.refuse(id, '');
+    if (res && res.message) { renderDemandes(); renderResas(); FP.alert(res.message); return; }
     if (res && res.error) { if (FP.notifyError) FP.notifyError('Impossible de refuser la demande.'); else alert('Erreur lors du refus.'); return; }
     renderDemandes();
     if (FP.toast) FP.toast('Demande refusée');
@@ -1298,7 +1312,7 @@
   // Charge les demandes (table) puis affiche la boîte + la config. best-effort (table absente = inerte).
   async function loadDemandes() {
     try { if (window.FP && FP.reservations && FP.reservations.load) await FP.reservations.load(); } catch (e) {}
-    renderDemandes(); refreshResaConfig();
+    renderDemandes(); renderResas(); refreshResaConfig();
   }
   // Lien profond depuis l'alerte « demande de réservation à valider » → on fait défiler jusqu'à la boîte.
   if (new URLSearchParams(location.search).get('resademande')) setTimeout(() => { const el = $('resa-inbox'); if (el && !el.classList.contains('hidden')) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
@@ -1321,7 +1335,7 @@
     ],
     getRows: () => filteredEmprunts(),   // ⚠️ exporter la LISTE FILTRÉE (recherche + statut + période), pas tout le cache
     onImport: (records) => {
-      let added = 0, updated = 0; const ko = FP.csv.datesNonLues(records), sansDebut = new Set(ko.filter(d => d.colonne === "Date d'emprunt").map(d => d.ligne));
+      let added = 0, updated = 0; const envers = []; const ko = FP.csv.datesNonLues(records), sansDebut = new Set(ko.filter(d => d.colonne === "Date d'emprunt").map(d => d.ligne));
       records.forEach(({ __line, ...rec }) => {
         if (sansDebut.has(__line)) return;            // date d'emprunt illisible : ligne laissée de côté et signalée
         // Sans identifiant : même véhicule, même emprunteur, même date et heure = déjà enregistré → on complète ses cases vides, jamais un double.
@@ -1331,9 +1345,11 @@
           // Mise à jour NON destructive : une case VIDE ne doit pas écraser une valeur existante.
           const champs = Object.fromEntries(Object.entries(rec).filter(([k, v]) => k !== 'id' && v !== '' && v != null && (rec.id || !deja[k])));
           if (!Object.keys(champs).length) return;
+          if (FP.empDatesRefusees(deja, champs)) { envers.push(__line); return; }   // rendu avant d'être pris : ligne laissée de côté et signalée
           Object.assign(deja, champs); updated++;
           FP.persist.update('emprunts', deja.id, champs);
         } else {
+          if (FP.empDatesRefusees({}, rec)) { envers.push(__line); return; }
           if (!rec.id) rec.id = FP.nouvelId('E');
           if (!rec.dateEmprunt) rec.dateEmprunt = null;
           if (!rec.dateRetour) rec.dateRetour = null;
@@ -1343,7 +1359,10 @@
       });
       lsSet(); sortCache(); render();
       FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour.`);
-      if (ko.length) FP.notifyError(ko.length + ' date(s) non reconnue(s) :\n' + ko.slice(0, 10).map(d => '• ligne ' + d.ligne + ', ' + d.colonne + ' : ' + d.valeur).join('\n') + (ko.length > 10 ? '\n…' : '') + (sansDebut.size ? '\n\nSans date d\'emprunt, la ligne n\'est pas importée.' : '') + '\n\nÉcris-les JJ/MM/AAAA, puis réimporte : rien ne sera créé en double.');
+      const dit = [];                                   // un seul message : deux bandeaux se cacheraient l'un l'autre
+      if (ko.length) dit.push(ko.length + ' date(s) non reconnue(s) :\n' + ko.slice(0, 10).map(d => '• ligne ' + d.ligne + ', ' + d.colonne + ' : ' + d.valeur).join('\n') + (ko.length > 10 ? '\n…' : '') + (sansDebut.size ? '\n\nSans date d\'emprunt, la ligne n\'est pas importée.' : '') + '\n\nÉcris-les JJ/MM/AAAA, puis réimporte : rien ne sera créé en double.');
+      if (envers.length) dit.push('Retour avant la date d\'emprunt, non importé : ' + envers.slice(0, 10).map(l => 'ligne ' + l).join(', ') + (envers.length > 10 ? '…' : '') + '. Corrige ces dates, puis réimporte : rien ne sera créé en double.');
+      if (dit.length) FP.notifyError(dit.join('\n\n'));
     },
   });
 

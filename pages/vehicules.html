@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261228i",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231a",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261228i">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231a">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261228i"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231a"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261228i">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231a">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -1348,12 +1348,12 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261228i"></script>
-<script src="../assets/js/supabase-client.js?v=20261228i"></script>
-<script src="../assets/js/fleet-docs.js?v=20261228i"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261228i"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231a"></script>
+<script src="../assets/js/supabase-client.js?v=20261231a"></script>
+<script src="../assets/js/fleet-docs.js?v=20261231a"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261231a"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261228i"></script><script>
+<script src="../assets/js/app.min.js?v=20261231a"></script><script>
   lucide.createIcons();
 
   const data = window.FP_DATA;
@@ -2476,6 +2476,7 @@
       const genPdf = !!ov.querySelector('#clot-pdf').checked;
       const ancien = cur.conducteur || '';
       const r = (FP.affectations && FP.affectations.cloturerRestitution) ? FP.affectations.cloturerRestitution(v, { date: date, km: km, periode: cur }) : { done: false };
+      if (r.raison === 'avant-depart') return;   // restitution avant le départ : dit à l'écran, la fenêtre reste ouverte
       if (!r.done) { if (FP.toast) FP.toast('Aucune période en cours à clôturer.'); close(); return; }
       if (FP.toast) FP.toast(r.anomalieKm ? '✓ Affectation clôturée — ⚠️ km incohérent, à compléter' : r.resteA ? '✓ Période clôturée — ' + r.resteA + ' garde le véhicule' : '✓ Affectation clôturée — véhicule sans conducteur');
       close();
@@ -2652,7 +2653,7 @@
         const i = rang(+clot.dataset.affectCloturer); if (i < 0) { refreshAffect(vehId, null); return; }
         const cur = FP.affectations.forVeh(vehId)[i];
         if (!cur || cur.fin) { if (FP.toast) FP.toast('Aucune affectation en cours à clôturer.'); return; }
-        const defDate = clot.dataset.rdate || new Date().toISOString().slice(0, 10);
+        const defDate = clot.dataset.rdate || FP.affectations.aujourdhui();
         const defKm = (FP.kmActuel ? FP.kmActuel(vv) : (vv.km || '')) || '';
         openCloturerModal(vv, cur, defDate, defKm);
         return;
@@ -2670,7 +2671,6 @@
         const _condEl = row.querySelector('[data-affect-cond]');
         const _condSaisi = _condEl ? String(_condEl.value || '').trim() : '';
         const _condKeySaisi = _condEl ? String(_condEl.dataset.affectCondkey || '').trim() : '';
-        if (debut && fin && fin < debut) { FP.alert('La date de fin ne peut pas être avant la date de début.'); return; }
         if (kmDebut != null && kmFin != null && +kmFin < +kmDebut) { FP.alert('Le km à la fin ne peut pas être inférieur au km au début.'); return; }
         // État AVANT édition de la ligne (pour détecter la TRANSITION ouvert↔fermé de CETTE période).
         const _idx = rang(+save.dataset.affectSave);
@@ -2684,7 +2684,7 @@
         if (_condSaisi) { _patch.conducteur = _condSaisi; _patch.conducteurKey = _condKeySaisi || null; }
         // La ligne (nom) utilisée pour la synchro « conducteur actuel » = le nouveau nom s'il a changé.
         const _condLigne = _condSaisi || _condAvant;
-        FP.affectations.setEntry(vehId, _idx, _patch);
+        if (FP.affectations.setEntry(vehId, _idx, _patch)) return;   // fin avant le départ : dit à l'écran, rien n'est écrit, la saisie reste
         // Renommage/ré-attribution de la période EN COURS → refléter sur le conducteur actuel du véhicule.
         try {
           if (_etaitOuverte && !fin && _condSaisi && _condSaisi.toLowerCase() !== _condAvant.toLowerCase()) {
@@ -2772,9 +2772,8 @@
         const kmDebut = box.querySelector('[data-affect-newkmdebut]').value.trim() || null;
         const kmFin = box.querySelector('[data-affect-newkmfin]').value.trim() || null;
         if (!nom) { FP.alert('Indique le nom du conducteur.'); return; }
-        if (debut && fin && fin < debut) { FP.alert('La date de fin ne peut pas être avant la date de début.'); return; }
         if (kmDebut != null && kmFin != null && +kmFin < +kmDebut) { FP.alert('Le km à la fin ne peut pas être inférieur au km au début.'); return; }
-        FP.affectations.addEntry(vehId, nom, debut, fin, kmDebut, kmFin, { debutManuel: true, debutAConfirmer: !fin });
+        if (FP.affectations.addEntry(vehId, nom, debut, fin, kmDebut, kmFin, { debutManuel: true, debutAConfirmer: !fin })) return;   // fin avant le départ : idem
         box.innerHTML = ''; box.dataset.open = '0';
         refreshAffect(vehId, null);
         if (FP.toast) FP.toast('✓ Période ajoutée');
@@ -5352,7 +5351,7 @@
       if (okBtn) okBtn.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> Terminé';
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = FP.affectations.aujourdhui();
     // Remise d'un véhicule qui n'avait pas de conducteur (ou dont le départ n'est pas connu) : la date du jour n'est pas proposée d'office.
     const enPlace = FP.affectations.courante(v.id), dateConnue = cat !== 'prise' || !!(enPlace && enPlace.debut && !FP.estEmplacement(enPlace.conducteur));
     const kmA = (FP.kmActuel ? FP.kmActuel(v) : v.km); const kmVal = (kmA != null && kmA !== '') ? kmA : '';
@@ -5457,11 +5456,15 @@
   async function _finalizeProcInner(cat, v) {
     const km = parseInt((($('proc-km') || {}).value || ''), 10);
     const kmOk = Number.isFinite(km) && km >= 0;
-    const date = (($('proc-date') || {}).value) || new Date().toISOString().slice(0, 10);
+    const date = (($('proc-date') || {}).value) || FP.affectations.aujourdhui();
     const note = (($('proc-note') || {}).value || '').trim();
     const ancien = (v.chauffeur || '').trim();
     const dateSaisie = !!(($('proc-date') || {}).value);
     if (cat === 'prise' && note && !dateSaisie) { FP.notifyError('Indique la date de la remise pour enregistrer la note.'); return; }
+    // Restitution datée avant le départ du conducteur en place : rien n'est enregistré, la fenêtre reste ouverte. (Remise sans date saisie : date du jour mise par `record`.)
+    const donne = cat === 'sortieFlotte' ? '' : (($('proc-newcond') || {}).value || '').trim();
+    const refusFin = cat === 'prise' && (!donne || donne === ancien || !dateSaisie) ? '' : FP.affectations.releveRefusee(v.id, donne, date, ancien);
+    if (refusFin) { FP.alert(refusFin); return; }
     if (cat === 'sortieFlotte') {
       const ok = FP.confirm ? await FP.confirm(`Confirmer la CESSION de ${v.immat || 'ce véhicule'} ?\n\nIl passera en « vendu » et sortira de la flotte active (il reste consultable dans « À vendre »).`) : confirm('Confirmer la cession ?');
       if (!ok) return;
