@@ -289,8 +289,19 @@
     if (!Object.keys(patch).length) return; Object.assign(fiche, patch);
     try { await envoyer(FP.persist.update(table, id, patch)); } catch (e) { Object.assign(fiche, avant); FP.persist.oublierRefus([id], Object.keys(patch)); throw e; }
   }
+  // Date saisie à la main (« 02/11/2026 ») ou lue → AAAA-MM-JJ ; '' si ce n'est pas une date.
+  function jour(v) { const s = String(v == null ? '' : v).trim(); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : (FP.dateLue && FP.dateLue(s)) || ''; }
+  const montants = (g) => FP.montantsFacture({ montantHT: num(g('montantHT')), montantTVA: num(g('montantTVA')), montantTTC: num(g('montantTTC')) });   // TTC = HT + TVA s'il n'est pas écrit
+  // Ce qu'il reste à compléter avant d'enregistrer ([] = rien). Un document non lu ne doit jamais créer une fiche vide.
+  FP2.manque = function (model, edited) {
+    const g = k => (edited && Object.prototype.hasOwnProperty.call(edited, k)) ? edited[k] : val(model, k), sc = schemaFor(normType(model.type_document)) || {};
+    if (sc.cible === 'factures') return FP.factureManque({ date: jour(g('date')), fournisseur: g('fournisseur'), ...montants(g) });
+    if (sc.cible === 'sinistres') return [!jour(g('date')) && 'la date', !String(g('immat') || '').trim() && 'le véhicule'].filter(Boolean);
+    return (sc.champs || []).some(c => String(g(c[0]) == null ? '' : g(c[0])).trim()) ? [] : ['au moins une information'];
+  };
   FP2.save = async function (model, edited, o) {
     o = o || {};
+    if (!o.id) { const m = FP2.manque(model, edited); if (m.length) throw new Error('il manque ' + m.join(', ') + '. Complète, puis enregistre.'); }   // o.id : pièce de mail, déjà contrôlée par son écran
     const g = k => (edited && Object.prototype.hasOwnProperty.call(edited, k)) ? edited[k] : val(model, k);
     const t = normType(model.type_document);
     const cible = (schemaFor(t) || {}).cible;
@@ -359,8 +370,8 @@
       try { if (FP.vehiculeDepuisScan) { const _m = FP.vehiculeDepuisScan({ immat: g('immat'), vin: g('vin'), marque: g('marque'), modele: g('modele') }, data.vehicules || []); if (_m && _m.veh) _vehImmat = FP.normImmat ? FP.normImmat(_m.veh.immat) : (_m.veh.immat || '').toUpperCase(); } } catch (e) {}
       // Fournisseur non lu → vide, à compléter. Jamais deviné : une société peut avoir plusieurs cartes carburant.
       const fournisseur = g('fournisseur') || '';
-      const rec = { id: uid('F'), societe: societe(), date: g('date') || '', fournisseur, numeroFacture: g('numero') || '',
-        montantHT: num(g('montantHT')), montantTVA: num(g('montantTVA')), montantTTC: num(g('montantTTC')),
+      const rec = { id: uid('F'), societe: societe(), date: jour(g('date')) || g('date') || '', fournisseur, numeroFacture: g('numero') || '',
+        ...montants(g),
         vehiculeImmat: _vehImmat, km: intv(g('km')), description: g('description') || '', type: factureType,
         fileId: model._fileUrl || null };  // PDF scanné rattaché → bouton « Voir » sur la fiche facture
       Object.assign(rec, o.id ? { id: o.id } : null, o.champs);
@@ -378,7 +389,7 @@
       const tiers = [g('tiersPlaque') && ('plaque ' + g('tiersPlaque')), g('tiersAssureur') && ('assureur ' + g('tiersAssureur')), g('tiersNom')].filter(Boolean).join(', ');
       const descFull = [g('circonstances'), g('lieu') ? ('Lieu : ' + g('lieu')) : '', tiers ? ('Tiers : ' + tiers) : ''].filter(Boolean).join(' · ') || 'Sinistre déclaré';
       const rec = { id: o.id || 'F-SIN-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), societe: societe(),
-        date: g('date') || '', vehiculeImmat: FP.normImmat ? FP.normImmat(g('immat')) : (g('immat') || '').toUpperCase(), description: descFull, type: 'sinistre', montantTTC: num(g('montantTTC')),
+        date: jour(g('date')) || g('date') || '', vehiculeImmat: FP.normImmat ? FP.normImmat(g('immat')) : (g('immat') || '').toUpperCase(), description: descFull, type: 'sinistre', montantTTC: num(g('montantTTC')),
         fileId: model._fileUrl || null };  // pièce scannée rattachée → bouton « Voir »
       // Anti-doublon (règle plateforme) : un sinistre n'a ni n° ni fournisseur, donc la règle
       // générique « factures » ne le rattrape pas → contrôle dédié : même véhicule + même date +

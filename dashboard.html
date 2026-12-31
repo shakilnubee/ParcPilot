@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="assets/css/styles.css?v=20261231f">
 <style>
   .dash-widget { position: relative; margin-bottom: 1.5rem; }
   .dash-widget.dragging { opacity: .5; }
@@ -298,7 +298,7 @@
       <div class="flex justify-between items-start gap-4 flex-wrap">
         <div>
           <img id="soc-logo-img" alt="Logo de la société" loading="lazy" hidden style="height:58px;max-width:220px;object-fit:contain;margin-bottom:10px;border-radius:10px;background:rgba(15,30,61,.04);padding:5px 9px" />
-          <div id="soc-name-badge" hidden style="display:inline-block;margin-bottom:8px;font-weight:800;font-size:1.05rem;color:#fff;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:4px 12px"></div>
+          <div id="soc-name-badge" hidden style="display:inline-block;margin-bottom:8px;font-weight:800;font-size:1.05rem;color:var(--fp-text);background:var(--fp-surface);border:1px solid var(--fp-border);border-radius:9px;padding:4px 12px"></div>
           <div class="fp-eyebrow" style="margin-bottom:.4rem">Parc Pilot · pilotage de flotte</div>
           <h1 class="text-2xl font-extrabold text-white" style="color:#fff" data-edit-key="dashboard.title">Tableau de bord</h1>
           <p id="fp-greeting" class="text-sm mt-1" style="color:#C7D2E4;font-weight:600;min-height:1.25em"></p>
@@ -455,7 +455,7 @@
           <div>
             <div class="kpi-label">Véhicules</div>
             <div class="kpi-value" id="kpi-vehicules">—</div>
-            <div class="kpi-delta">au total</div>
+            <div class="kpi-delta" id="kpi-vehicules-note">au total</div>
           </div>
           <div class="kpi-ic">
             <i data-lucide="car"></i>
@@ -709,11 +709,11 @@
   </main>
 </div>
 
-<script src="assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="assets/js/supabase-client.js?v=20261231e"></script>
-<script src="assets/js/app.min.js?v=20261231e"></script>
+<script src="assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="assets/js/supabase-client.js?v=20261231f"></script>
+<script src="assets/js/app.min.js?v=20261231f"></script>
 <!-- Carte « Mails à vérifier » du Tableau de bord : SOURCE UNIQUE = module « À vérifier » (FP_AVERIFIER.loadPending). -->
-<script src="assets/js/gmail-a-verifier.js?v=20261231e"></script>
+<script src="assets/js/gmail-a-verifier.js?v=20261231f"></script>
 <!-- Upsell gestion déléguée : visible uniquement pour les ADMINS clients (ni CEO, ni gestionnaire, ni salarié), masquable -->
 <script>
 (function(){
@@ -728,11 +728,11 @@
       b.id='fp-upsell';
       b.style.cssText='margin-bottom:1.25rem;border:1px solid rgba(249,115,22,.35);background:linear-gradient(145deg,rgba(249,115,22,.14),rgba(249,115,22,.04));border-radius:16px;padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap';
       b.innerHTML='<div style="flex:1;min-width:240px">'
-        +'<div style="font-weight:800;color:#fff;font-size:14px">Manque de temps pour gérer votre flotte ?</div>'
-        +'<div style="color:#C7D2E4;font-size:13px;margin-top:2px">Confiez-nous tout : amendes, contrôles, entretiens, relances… Une facture claire, sans embauche. <b style="color:#fff">Sans engagement.</b></div>'
+        +'<div style="font-weight:800;color:var(--fp-text);font-size:14px">Manque de temps pour gérer votre flotte ?</div>'
+        +'<div style="color:var(--fp-muted);font-size:13px;margin-top:2px">Confiez-nous tout : amendes, contrôles, entretiens, relances… Une facture claire, sans embauche. <b style="color:var(--fp-text)">Sans engagement.</b></div>'
         +'</div>'
         +'<a href="mailto:jis.nubee@gmail.com?subject=Gestion%20d%C3%A9l%C3%A9gu%C3%A9e%20de%20ma%20flotte" class="btn btn-primary text-sm" style="white-space:nowrap"><i data-lucide="user-cog" class="w-4 h-4"></i> Découvrir la gestion déléguée</a>'
-        +'<button id="fp-upsell-x" aria-label="Masquer" style="background:transparent;border:none;color:#8598B4;cursor:pointer;font-size:20px;line-height:1;padding:2px 6px">×</button>';
+        +'<button id="fp-upsell-x" aria-label="Masquer" style="background:transparent;border:none;color:var(--fp-muted);cursor:pointer;font-size:20px;line-height:1;padding:2px 6px">×</button>';
       host.parentNode.insertBefore(b, host);
       var x=document.getElementById('fp-upsell-x');
       if(x) x.addEventListener('click',function(){ b.remove(); try{localStorage.setItem('fp_upsell_deleg_dismiss','1');}catch(e){} });
@@ -743,7 +743,7 @@
   document.addEventListener('DOMContentLoaded', function(){ setTimeout(initUpsell, 500); });
 })();
 </script>
-<script src="assets/js/vendor/chart.umd.min.js?v=20261231e" defer></script>
+<script src="assets/js/vendor/chart.umd.min.js?v=20261231f" defer></script>
 <script>
   lucide.createIcons();
 
@@ -957,6 +957,7 @@
   function peindreChiffres() {
     const fa = (data.vehicules || []).filter(v => !(FP.horsFlotte ? FP.horsFlotte(v) : FP.estVendu(v)));   // parc possédé
     poserChiffre('kpi-vehicules', fa.length);
+    { const hs = chiffres.surs && !listeAbsente(['vehicules']) && FP.sortisNonVendus(data.vehicules); document.getElementById('kpi-vehicules-note').textContent = hs ? '+ ' + hs : 'au total'; }   // la page Véhicules les compte
     poserChiffre('kpi-conducteurs', condCount(), ['vehicules', 'amendes', 'conducteurs']);
     // Amendes restant à payer — TOUTES années (l'argent dû reste dû, 2026 comme 2027).
     poserChiffre('kpi-amendes', (data.amendes || []).filter(a => FP.estAPayer(a)).length, ['amendes']);
@@ -1044,7 +1045,7 @@
     const style = 'display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;text-decoration:none';
     document.getElementById('onb-steps').innerHTML = steps.map(st => {
       const badge = `<span style="display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;flex:0 0 auto;background:${st.done ? '#10B981' : '#e2e8f0'};color:${st.done ? '#fff' : '#64748b'};font-size:12px">${st.done ? '✓' : `<i data-lucide="${st.ic}" style="width:13px;height:13px"></i>`}</span>`;
-      const txt = `<span style="font-size:13px;${st.done ? 'color:#94a3b8;text-decoration:line-through' : 'color:#0f1e3d;font-weight:600'}">${st.label}</span>`;
+      const txt = `<span style="font-size:13px;${st.done ? 'color:var(--fp-faint);text-decoration:line-through' : 'color:#0f1e3d;font-weight:600'}">${st.label}</span>`;
       if (st.action) return `<button type="button" data-onb-action="${st.action}" style="${style};font:inherit;text-align:left;cursor:pointer">${badge}${txt}</button>`;
       return `<a href="${st.href}" style="${style}">${badge}${txt}</a>`;
     }).join('');

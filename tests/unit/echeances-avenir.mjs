@@ -18,6 +18,7 @@ FP.kmSuivi = () => true;
 FP.alertesOff = () => false;
 FP.num = (n) => String(n);
 FP.leasingContrat = (immat) => (FP.normImmat(immat) === 'OFPX101' ? { kmContrat: 60000, debut: '2024-01-01', dureeMois: 36 } : null);
+FP.leasingContratDe = FP.leasingContrat;
 FP.leasingEcheance = (c) => (c ? '2026-12-20' : null);
 FP.revisionInfo = (v) => {
   if (FP.normImmat(v.immat) === 'ZP198DE') {

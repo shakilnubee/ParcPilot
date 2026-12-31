@@ -18,13 +18,7 @@ FP.coutFactureExploit = (f) => !['leasing', 'sinistre', 'achat', 'cession'].incl
 FP.coutMois = (data, ym, ded) => (ded || data.factures || []).filter((f) => (f.date || '').slice(0, 7) === ym && FP.coutFactureExploit(f)).reduce((s, f) => s + (Number(f.montantTTC) || 0), 0);
 FP.montantDu = (a) => Number(a.montant) || 0;
 // Leasing : seul OF-PX-101 est en leasing, loyer mensuel 500. Un 2ᵉ leasing SANS loyer saisi (manquant).
-FP.estLeasing = (v) => ['OFPX101', 'ZP198DE'].includes(FP.normImmat(v && v.immat));
-FP.leasingInfo = (v) => {
-  const k = FP.normImmat(v && v.immat);
-  if (k === 'OFPX101') return { loyer: 500 };
-  if (k === 'ZP198DE') return { loyer: null };   // leasing sans loyer saisi → manquant, 0 €
-  return null;
-};
+FP.leasingMois = (ym, data) => (data.vehicules.some((v) => v.id === 'v1') ? { nb: 1, loyer: 500, partiels: 0, manquants: 1 } : { nb: 0, loyer: 0, partiels: 0, manquants: 0 });   // vrai calcul : audit-31-12-calculs.mjs
 FP.assuranceAnnuelle = () => 2400;                 // ÷ 12 = 200
 FP.tvsDetail = (v) => (FP.normImmat(v && v.immat) === 'ZP198DE' ? { applicable: true, total: 1200 } : { applicable: false });  // 1200 ÷ 12 = 100
 FP._sinistreEstDevis = (f) => f && f.id === 'sD';  // le devis est exclu

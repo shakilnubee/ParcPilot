@@ -73,7 +73,7 @@ test('Tableau : le devis est dans « Coût estimé », jamais dans « Coût fact
   expect(col('ZZ-101-ZZ', 'Suivi remb.')).toBe('Partiellement remboursé'); expect(col('ZZ-101-ZZ', 'Reste à recevoir')).toMatch(/250/); expect(col('ZZ-101-ZZ', 'Total facturé')).toMatch(/1 ?000/);
   const lisible = (b) => { let s = b.toString('latin1'); for (let i = 0; (i = b.indexOf('stream', i)) >= 0; i += 6) { const d = b[i + 6] === 13 ? i + 8 : i + 7; try { s += inflateSync(b.subarray(d)).toString('latin1'); } catch (e) { /* pas compressé */ } } return s; };
   const xlsx = await prendre('xlsx'); let feuille = ''; for (let i = 0; (i = xlsx.indexOf('PK\u0003\u0004', i, 'latin1')) >= 0; i += 4) { const n = xlsx.readUInt16LE(i + 26), d = i + 30 + n + xlsx.readUInt16LE(i + 28), c = xlsx.subarray(d, d + xlsx.readUInt32LE(i + 18)); feuille += (xlsx.readUInt16LE(i + 8) ? inflateRawSync(c) : c).toString('utf8'); }
-  expect(feuille).toContain('Partiellement remboursé'); expect(feuille).toMatch(/250,00/);
+  expect(feuille).toContain('Partiellement remboursé'); expect(feuille).toMatch(/<c [^>]*><v>250<\/v><\/c>/);   // vrai nombre dans Excel, plus un texte « 250,00 € »
   // le PDF s'ouvre en aperçu : on relit le fichier produit
   await page.waitForTimeout(1300);
   await page.evaluate(() => { const o = URL.createObjectURL; URL.createObjectURL = (b) => { if (b && b.type === 'application/pdf') window.__pdf = b; return o.call(URL, b); }; });

@@ -54,6 +54,7 @@ const gener = (page) => page.evaluate((ids) => { document.querySelector('main').
 const ouvert = (page, id) => page.evaluate((i) => (i === 'fp-asst-fab' ? document.getElementById('fp-asst-panel').classList.contains('open') : i === 'fp-fab' ? document.getElementById(i).classList.contains('open') : window.scrollY < 1400), id);
 const refermer = (page, id) => page.evaluate((i) => { if (i === 'fp-asst-fab') document.getElementById('fp-asst-x').click(); else if (i === 'fp-fab') document.getElementById(i).classList.remove('open'); else window.scrollTo({ top: 1500, behavior: 'instant' }); }, id);
 for (const [ecran, viewport] of [['ordinateur', { width: 1366, height: 768 }], ['fenêtre étroite', { width: 600, height: 800 }]]) for (const [id, sel] of FLOTTANTS) {
+  if (id === 'fp-asst-fab' && ecran !== 'ordinateur') continue;   // sur téléphone il reste entier (audit-31-12-mails-interface)
   if (id === 'fp-totop' && ecran === 'ordinateur') continue;   // à gauche sur ordinateur : test suivant, et audit-28-12-p quand il est écarté
   test(`souris, ${ecran} : ${id} écarté répond partout où il dépasse, jusqu'au dernier pixel`, async ({ page, context }) => {
     test.setTimeout(90000); await page.setViewportSize(viewport); await ouvrir(page, context, '/pages/vehicules.html'); await gener(page); const f = page.locator('#' + id); if (id === 'fp-fab' && !(await f.isVisible())) return;
@@ -81,10 +82,10 @@ test('ordinateur, « remonter » (à gauche) : vrai clic sur ses quatre bords ; 
   const p = await page.locator('#fp-fab-btn').boundingBox(); await page.mouse.move(1364, p.y + 27); await page.waitForTimeout(250); await page.mouse.down(); await page.mouse.up(); const menu = page.locator('.fp-fab-item').last(); await expect(menu).toBeVisible();
   await page.evaluate(() => document.activeElement.blur()); await page.mouse.move(700, 300); await page.waitForTimeout(300); for (const i of await page.locator('.fp-fab-item').all()) await expect(i).toBeInViewport({ ratio: 1 });
 });
-test('téléphone (tactile) : la partie qui dépasse répond au doigt', async ({ browser, baseURL }) => {
+test('téléphone (tactile) : la partie qui dépasse répond au doigt ; l\'assistant, lui, reste entier', async ({ browser, baseURL }) => {
   const c = await browser.newContext({ baseURL, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), p = await c.newPage(); await ouvrir(p, c, '/pages/vehicules.html'); await gener(p);
-  for (const [id, sel] of FLOTTANTS) { const f = p.locator('#' + id); if (!(await f.isVisible())) continue; await expect(f).toHaveClass(/fp-ecarte/); await p.waitForTimeout(350); const b = await p.locator(sel).boundingBox();
-    for (const x of [389, Math.ceil(b.x) + 4]) { await p.touchscreen.tap(x, b.y + b.height / 2); await expect.poll(() => ouvert(p, id), { message: id + ' à ' + x }).toBe(true); await refermer(p, id); await p.waitForTimeout(700); await expect(f, 'il s\'écarte encore après').toHaveClass(/fp-ecarte/); } }
+  for (const [id, sel] of FLOTTANTS) { const f = p.locator('#' + id); if (!(await f.isVisible())) continue; const entier = id === 'fp-asst-fab'; await (entier ? expect(f).toHaveAttribute('style', /translate/) : expect(f).toHaveClass(/fp-ecarte/)); await p.waitForTimeout(350); const b = await p.locator(sel).boundingBox(); if (entier) expect([b.x >= 0, b.x + b.width <= 390], 'entier').toEqual([true, true]);
+    for (const x of [entier ? Math.floor(b.x + b.width) - 4 : 389, Math.ceil(b.x) + 4]) { await p.touchscreen.tap(x, b.y + b.height / 2); await expect.poll(() => ouvert(p, id), { message: id + ' à ' + x }).toBe(true); await refermer(p, id); await p.waitForTimeout(700); if (!entier) await expect(f, 'il s\'écarte encore après').toHaveClass(/fp-ecarte/); } }
   await c.close();
 });
 

@@ -54,6 +54,19 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
+### 31/12/2026 — Audit complet du site : 20 anomalies et 9 observations 🟡 (prêt, pas en ligne)
+- **Conducteurs** : le conducteur suivant ne voit plus rien du précédent (déclarations, questions, nom, téléphone, amendes, homonymes, véhicule rendu). Le QR et les liens ne changent pas (décision de Shakil, en attendant le portail salarié). La relance de km va au conducteur actuel ; la réponse à un signalement va à celui qui avait le véhicule le jour de l'envoi (`FP.auteurSignalement`), et en cas de doute le gestionnaire choisit.
+- **Factures et documents** : fichier abîmé refusé avant l'envoi (`FP.fichierIllisible`) ; date, fournisseur et montant TTC exigés depuis un scan ou un import (`FP.factureManque`, `FP.montantsFacture`) ; tout document s'ouvre par une adresse signée (`FP.signedScanUrlStrict`, `FP.openScan`, `FP.lireDoc`), le stockage reste privé.
+- **Montants** : exports en vrais nombres au centime, ligne de totaux, notes de frais au centime. « 7599,50 » saisi comme prix de vente n'est plus lu 759 950. Les prix d'un véhicule restent enregistrés à l'euro (colonnes entières) : l'arrondi est annoncé.
+- **Leasing** : une seule liste de contrats (`FP.leasingContrats`), lue jour par jour (`FP.leasingMois`, `FP.leasingEnCours`) ; contrats successifs, renouvellement saisi à l'avance et forfait en cours pris en compte. Des mois passés peuvent changer : ils étaient faux.
+- **Commercial** : un seul calcul (`PP_BAREME.proposition`) du devis au contrat, à l'e-mail et à la facturation ; formulaire de contact accepté aussi quand on est connecté (`prospect-envoi.js`). Barèmes inchangés.
+- **Mails** : jamais d'avis annoncé s'il manque, anglais complet, démarche notée seulement si l'envoi a eu lieu (`amendeMailEnvoye`).
+- **Assistant** : « total » n'est plus pris pour TotalEnergies ; un filtre non géré est dit, jamais ignoré.
+- **Affichage** : bouton de l'assistant entier sur téléphone, textes lisibles, statuts comptés sans tenir compte des majuscules.
+- **À la mise en ligne** : fonctions `km-collect`, `km-relance`, `edl-sign`. Aucune migration.
+- **À décider** : centimes sur les prix des véhicules (migration de deux colonnes) ; auteur d'un signalement enregistré (colonne ou portail salarié).
+
+### 28/12/2026 — Tarifs non affichés et noms de clients retirés des fichiers publics 🟡 (prêt, pas en ligne)
 ### 31/12/2026 — Trois petits défauts 🟡 (prêt, pas en ligne)
 - **Contrat de location** : une fin avant le début est refusée avec un message (une fiche déjà à l'envers reste corrigeable).
 - **Coût complet du mois** : un sinistre qui n'a qu'un devis est compté dans le mois du devis, comme dans l'année.

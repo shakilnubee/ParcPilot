@@ -55,7 +55,7 @@ for (const [ecran, viewport] of [['ordinateur', { width: 1366, height: 768 }], [
       await page.setViewportSize(viewport); await ouvrir(page, context, '/pages/vehicules.html'); await page.click('.veh-appcard[data-id="V1"]'); await expect(page.locator('#drawer')).toHaveClass(/open/); await page.waitForTimeout(700);
       await gener(page, 'body'); await page.waitForTimeout(700);
       const barre = await page.evaluate(() => { const d = document.getElementById('drawer'); return d.offsetWidth - d.clientWidth; }); expect(barre, 'barre visible').toBeGreaterThan(5);
-      await expect(page.locator('#fp-asst-fab')).toHaveClass(/fp-ecarte/);
+      if (viewport.width > 640) await expect(page.locator('#fp-asst-fab')).toHaveClass(/fp-ecarte/); else await expect(page.locator('#fp-asst-fab'), 'téléphone : entier (audit du 31/12)').toBeInViewport({ ratio: 1 });
       const W = viewport.width, boites = []; for (const [, sel] of FLOTTANTS) { const l = page.locator(sel); if (await l.isVisible()) { const b = await l.boundingBox(); if (b.x > W / 2) boites.push(b); } }
       expect(await tirer(page, '#drawer', W - Math.ceil(barre / 2), [...boites.map((b) => Math.round(b.y + b.height / 2)), 420])).toEqual([]);
       await page.evaluate(() => document.getElementById('drawer').scrollTo({ top: 300, behavior: 'instant' })); await page.waitForTimeout(700);
@@ -65,7 +65,7 @@ for (const [ecran, viewport] of [['ordinateur', { width: 1366, height: 768 }], [
   test('page, ' + ecran + ' : la barre de défilement se tire, les boutons écartés restent cliquables', async ({ baseURL }, info) => {
     test.setTimeout(110000); await avecBarres({ baseURL }, info, viewport, async (page, context) => {
       await ouvrir(page, context, '/pages/vehicules.html'); await page.evaluate(() => { document.querySelector('main').style.minHeight = '3000px'; window.scrollTo(0, 1500); }); await gener(page, 'main'); await page.waitForTimeout(700);
-      const [W, C] = await page.evaluate(() => [innerWidth, document.documentElement.clientWidth]); expect(W - C, 'barre visible').toBeGreaterThan(5); await expect(page.locator('#fp-asst-fab')).toHaveClass(/fp-ecarte/);
+      const [W, C] = await page.evaluate(() => [innerWidth, document.documentElement.clientWidth]); expect(W - C, 'barre visible').toBeGreaterThan(5); if (viewport.width > 640) await expect(page.locator('#fp-asst-fab')).toHaveClass(/fp-ecarte/); else await expect(page.locator('#fp-asst-fab'), 'téléphone : entier (audit du 31/12)').toBeInViewport({ ratio: 1 });
       expect(await cliquer(page, C)).toEqual([]);
       expect(await tirer(page, null, W - Math.ceil((W - C) / 2), [720, 655])).toEqual([]);
     });
@@ -102,6 +102,10 @@ test('« Nouveau conducteur » sans nom : Échap ferme le message, la saisie res
   await ouvrir(page, context, '/pages/vehicules.html'); await page.evaluate(() => { FP.newConducteurModal(''); }); const o = page.locator('#fp-newcond-ov'); await expect(o).toBeVisible();
   const mail = o.locator('input[type="email"]').first(); await mail.fill('essai@exemple.test'); await o.getByRole('button', { name: /créer|enregistrer|ajouter|valider/i }).last().click(); await expect(page.locator('.fp-dlg-backdrop')).toContainText('prénom');
   await page.waitForTimeout(80); await page.keyboard.press('Escape'); await expect(page.locator('.fp-dlg-backdrop')).toHaveCount(0); await page.waitForTimeout(200); await expect(mail).toBeVisible(); await expect(mail).toHaveValue('essai@exemple.test');
+});
+test('« Nouveau conducteur » : une case déjà choisie garde le curseur, sinon il va sur « Prénom »', async ({ page, context }) => {
+  await ouvrir(page, context, '/pages/vehicules.html'); const actif = () => page.evaluate(async (choix) => { FP.newConducteurModal(''); if (choix) document.getElementById(choix).focus(); await new Promise((r) => setTimeout(r, 200)); const id = document.activeElement.id; document.getElementById('fp-nc-cancel').click(); document.activeElement.blur(); return id; }, choix); let choix = 'fp-nc-email';
+  expect(await actif()).toBe('fp-nc-email'); choix = ''; expect(await actif()).toBe('fp-nc-prenom');
 });
 test('deux messages l\'un sur l\'autre : Échap et Entrée n\'agissent que sur celui du dessus', async ({ page, context }) => {
   await ouvrir(page, context, '/pages/vehicules.html'); const D = page.locator('.fp-dlg-backdrop');

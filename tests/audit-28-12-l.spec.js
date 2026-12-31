@@ -175,7 +175,7 @@ test('14. « Montant réglé » : paiement au garage saisi dans le champ dédié
   await expect(page.locator('#fs-arecevoir')).toHaveText(/^500\s€$/);
   const x = net(feuilles(await exporter(page, 'xlsx'))); expect(x).toMatch(/711[,.<]/); expect(x).toMatch(/350[,.<]/);
   const cellules = [...lisible(await exporter(page, 'pdf')).replace(/[\s\u0080-\u00a0\u202f]/g, '').matchAll(/\(([^()]*)\)Tj/g)].map((m) => m[1]).join('|');
-  expect(cellules).toContain('|711,00|Garage|'); expect(cellules).toContain('|350,00|Garage+entreprise|'); expect(cellules).toMatch(/TOTAL\|.*\|1211\|.*\|500\|/);   // réglé 150 + 711 + 350 ; à recevoir = l'écran
+  expect(cellules).toContain('|711,00|Garage|'); expect(cellules).toContain('|350,00|Garage+entreprise|'); expect(cellules).toMatch(/TOTAL\|.*\|1211,00\|.*\|500,00\|/);   // réglé 150 + 711 + 350 ; à recevoir = l'écran
 });
 
 test('Société vide (admin) et téléphone : rien ne déborde, la mention reste lisible', async ({ page, context }) => {

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .ct-card { border-left: 4px solid; padding: .85rem 1rem; border-radius: .65rem; background: white; border: 1px solid var(--fp-border); }
@@ -645,10 +645,10 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
-<script src="../assets/js/app.min.js?v=20261231e"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261231e" defer></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
+<script src="../assets/js/app.min.js?v=20261231f"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261231f" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -983,19 +983,22 @@
       : ((lang === 'en') ? ('Service to schedule — ' + plaque) : ('Révision à prévoir — ' + plaque));
     let html = undefined;
     try { const bodyHtml = '<div style="white-space:pre-wrap;line-height:1.5">' + (FP.esc ? FP.esc(text) : text).replace(/\n/g, '<br>') + '</div>'; html = FP.mailBrand ? FP.mailBrand({ title: subj, prenom: '', nomSoc: soc, logoUrl: logo, plaque: plaque, lang: lang, bodyHtml: bodyHtml }) : bodyHtml; } catch (e) {}
+    let note = false;
     FP.msg.open({
       phone: c.tel || '', email: c.email || '', nom: prenom || plaque, title: (relance ? 'Relancer — Révision ' : 'Demander un RDV — Révision ') + plaque,
       text: text, lang: lang,
       emailSubject: subj,
       emailHtml: html,
       emailNomSoc: soc, emailLogo: logo,
-      attachments: gAtt ? [Object.assign({ _auto: true }, gAtt)] : []
+      attachments: gAtt ? [Object.assign({ _auto: true }, gAtt)] : [],
+      // SUIVI (prévenu / relancé) : noté une fois, quand l'e-mail est parti ou que le SMS / WhatsApp / la copie est lancé.
+      // Fenêtre refermée ou e-mail en échec → rien n'est noté : le conducteur n'a pas été prévenu.
+      onEnvoi: (canal) => {
+        if (note || !FP.revSuivi) return; note = true;
+        if (relance) FP.revSuivi.marquerRelance(v, canal); else FP.revSuivi.marquerPrevenu(v, canal);
+        renderRevList();
+      }
     });
-    // On enregistre le SUIVI (prévenu / relancé) dès l'ouverture du composer : c'est l'action délibérée
-    // « je préviens ». Le statut « Conducteur prévenu — RDV à confirmer » reste honnête (on a sollicité ;
-    // SMS/WhatsApp ne confirment pas l'envoi — on ne prétend donc jamais « envoyé », on dit « prévenu »).
-    try { if (FP.revSuivi) { if (relance) FP.revSuivi.marquerRelance(v); else FP.revSuivi.marquerPrevenu(v); } } catch (e) {}
-    renderRevList();
   }
   // « ✉️ Prévenir de la date » : CONFIRMATION au conducteur que le RDV est PRIS pour telle date.
   //    ⚠️ SOURCE UNIQUE = exactement le MÊME composant 3 canaux (FP.msg.open) et le MÊME modèle « rdvgarage »
@@ -1106,7 +1109,8 @@
       const { v, email, chauffeur, due } = targets[i];
       if (busy && busy.update) busy.update('Envoi ' + (i + 1) + ' / ' + targets.length + '…');
       const plaque = v.immat || '';
-      const gAtt = (FP.garages && FP.garages.pdfAttachmentDe) ? FP.garages.pdfAttachmentDe(v) : null;
+      let gAtt = (FP.garages && FP.garages.pdfAttachmentDe) ? FP.garages.pdfAttachmentDe(v) : null;
+      if (gAtt && FP.pieceMailSignee) gAtt = await FP.pieceMailSignee(gAtt);   // fiche introuvable : le rappel part sans elle (son texte ne l'annonce pas)
       const item = { type: 'entretien', veh: v, immat: plaque, conducteur: chauffeur, contact: { email }, dueDate: due, joursRestants: null, urgence: 'retard' };
       let built = null; try { built = FP.relances ? await FP.relances.message(item) : null; } catch (e) {}
       const subject = built ? built.subject : ('Entretien à prévoir — ' + plaque);

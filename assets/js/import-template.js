@@ -40,7 +40,7 @@
       { key: 'entiteRattachement', label: 'Entité de rattachement', hint: 'Entité / établissement de rattachement', ex: 'Siège' },
       { key: 'modeDetention', label: 'Mode de détention', hint: 'Achat, leasing (LLD/LOA), location…', ex: 'Leasing' },
       { key: 'paysImmat', label: "Pays d'immatriculation", hint: "Pays d'immatriculation du véhicule", ex: 'France' },
-      { key: 'valeurAchat', label: "Prix d'achat", hint: "Prix d'achat TTC (€) — un nombre (ou le loyer si leasing)", ex: '28000' }
+      { key: 'valeurAchat', label: "Prix d'achat", hint: "Prix d'achat TTC (€, sans centimes) — un nombre (ou le loyer si leasing)", ex: '28000' }
     ],
     conducteurs: [
       { key: 'name', label: 'Conducteur', hint: 'Nom affiché du conducteur (si tu n\'as pas Prénom/Nom séparés)', ex: 'Camille Martin' },

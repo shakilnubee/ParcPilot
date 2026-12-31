@@ -87,3 +87,13 @@ export function decideCollecteAction(opts) {
   if (days >= relanceJours) return { action: "relance", reason: "relance", days };
   return { action: "skip", reason: "attente", days };
 }
+
+// À qui va la RELANCE : à la personne qui a reçu la demande, sauf si le véhicule a changé de conducteur depuis (l'ancien ne doit pas
+// recevoir un nouveau lien vers un véhicule qu'il n'a plus). `memePersonne(a, b)` compare deux noms.
+// → { chauffeur, email } ; email vide = à retrouver dans la fiche du conducteur.
+export function destinataireRelance(demande, chauffeurActuel, memePersonne) {
+  const actuel = String(chauffeurActuel || "").trim(), avant = String((demande && demande.chauffeur) || "").trim();
+  const change = !!avant && (!actuel || actuel === "—" || !memePersonne(avant, actuel));
+  if (change) return { chauffeur: actuel === "—" ? "" : actuel, email: "" };
+  return { chauffeur: avant || actuel, email: String((demande && demande.email) || "") };
+}

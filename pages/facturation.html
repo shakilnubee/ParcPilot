@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   /* (pastilles d'échéance : composant canonique .fp-ech dans styles.css) */
 </style>
@@ -224,9 +224,9 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
-<script src="../assets/js/app.min.js?v=20261231e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
+<script src="../assets/js/app.min.js?v=20261231f"></script>
   <script>window.FP_PDF=1;</script>
 <script>
   lucide.createIcons();
@@ -297,7 +297,10 @@
   const DEVKEY = 'jis_devis_amounts_v1';
   const normNom = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
   const loadDev = () => json(DEVKEY);
-  const devSuggest = (soc) => { const r = loadDev()[normNom(soc)]; return (r && Number(r.mensuel) > 0) ? Math.round(Number(r.mensuel)) : 0; };
+  const devSuggest = (soc) => { const r = loadDev()[normNom(soc)]; return (r && Number(r.mensuel) > 0) ? Number(r.mensuel) : 0; };
+  // Devis de moins d'un an avec remise ou prestations : la 1re année n'est pas « mensuel × 12 », on le rappelle.
+  const devRappel = (soc) => { const r = loadDev()[normNom(soc)]; if (!r || !(r.remise > 0 || r.ponctuel > 0) || Date.now() - new Date(r.date) > 366 * 864e5) return '';
+    return `Devis du ${new Date(r.date).toLocaleDateString('fr-FR')} : ${r.mensuel > 0 ? 'total 1re année ' + money(r.total) + ' = ' + money(r.mensuel) + ' × 12' : 'abonnement sur devis'} + mise en service ${money(r.mes)}${r.ponctuel > 0 ? ' + prestations ' + money(r.ponctuel) : ''}${r.remise > 0 ? ' − remise ' + money(r.remise) : ''}`; };
   const pullDevis = () => pvRead('devis_amounts').then((res) => { if (res.found) { poser(DEVKEY, res.data); render(); } });
 
   function boot(){
@@ -328,8 +331,8 @@
       if (actif) { mrr += prix; nActifs++; if (paye) encaisse += prix; else impayes++; }
       const sug = (!prix) ? devSuggest(soc) : 0;
       return `<tr>
-        <td><b>${esc(soc)}</b></td>
-        <td class="r"><input type="text" inputmode="decimal" class="fa-prix" data-soc="${esc(soc)}" value="${prix || ''}" placeholder="—" style="width:100px;text-align:right;font-size:13px;padding:4px 8px;border:1px solid var(--fp-border);border-radius:6px">${sug ? `<button type="button" class="fa-sugg" data-soc="${esc(soc)}" data-v="${sug}" title="Montant proposé par le devis — cliquer pour l'appliquer" style="display:block;margin:3px 0 0 auto;font-size:11px;color:#2563eb;background:none;border:0;cursor:pointer;padding:0">💡 ${esc(euro(sug))} (devis)</button>` : ''}</td>
+        <td><b>${esc(soc)}</b>${devRappel(soc) ? `<div class="fa-devis" style="font-size:11px;color:#b45309;max-width:260px;white-space:normal">${esc(devRappel(soc))}</div>` : ''}</td>
+        <td class="r"><input type="text" inputmode="decimal" class="fa-prix" data-soc="${esc(soc)}" value="${prix || ''}" placeholder="—" style="width:100px;text-align:right;font-size:13px;padding:4px 8px;border:1px solid var(--fp-border);border-radius:6px">${sug ? `<button type="button" class="fa-sugg" data-soc="${esc(soc)}" data-v="${sug}" title="Montant proposé par le devis — cliquer pour l'appliquer" style="display:block;margin:3px 0 0 auto;font-size:11px;color:#2563eb;background:none;border:0;cursor:pointer;padding:0">💡 ${esc(money(sug))} (devis)</button>` : ''}</td>
         <td class="c"><input type="checkbox" class="fa-actif" data-soc="${esc(soc)}" ${actif ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--fp-accent);cursor:pointer"></td>
         <td class="c"><input type="checkbox" class="fa-paye" data-soc="${esc(soc)}" ${paye ? 'checked' : ''} style="width:18px;height:18px;accent-color:#059669;cursor:pointer"></td>
         <td><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-outline text-xs fa-fact" data-soc="${esc(soc)}"><i data-lucide="file-down" class="w-3.5 h-3.5"></i> Facture PDF</button><button type="button" class="btn btn-outline text-xs fa-send" data-soc="${esc(soc)}" title="Télécharger la facture et préparer l'e-mail au client"><i data-lucide="send" class="w-3.5 h-3.5"></i> Envoyer</button><button type="button" class="btn btn-outline text-xs fa-client" data-soc="${esc(soc)}" title="Coordonnées de facturation (adresse, SIREN, TVA, e-mail)"><i data-lucide="building" class="w-3.5 h-3.5"></i> Coordonnées</button><button type="button" class="btn btn-outline text-xs fa-del" data-soc="${esc(soc)}" title="Retirer ce client / cette société de la liste" style="color:#dc2626;border-color:#fecaca"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Supprimer</button></div></td>

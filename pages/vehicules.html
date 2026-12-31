@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   /* Petites additions locales pour cette page */
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
@@ -538,7 +538,7 @@
   .veh-photo .veh-brand { display:flex; align-items:center; justify-content:center; }
   .veh-photo .veh-brand svg { height:54px; width:auto; max-width:64%; max-height:64px; color:#fff; fill:#fff; }
   .veh-photo .veh-brand-img { height:52px; width:auto; max-width:64%; object-fit:contain; filter:brightness(0) invert(1); }
-  .veh-photo .veh-st { position:absolute; top:11px; right:11px; z-index:2; }
+  .veh-photo .veh-st { position:absolute; top:11px; right:11px; z-index:2; border-radius:9999px; background:var(--fp-surface); }   /* fond plein : illisible sur la couleur du groupe */
   .veh-cbody { padding:14px 16px 16px; }
   .veh-cbody .mm { font-size:1.05rem; font-weight:800; color:var(--fp-text,#0B1220); letter-spacing:-.01em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .veh-cbody .md { font-size:.86rem; font-weight:700; color:var(--fp-muted,#5B6676); margin-top:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -774,7 +774,7 @@
       <div class="kpi kpi-filter" data-statut-filter="all" style="cursor:pointer" title="Voir tous les véhicules">
         <div class="kpi-label">Total flotte</div>
         <div class="kpi-value" id="kpi-total">—</div>
-        <div class="kpi-delta">véhicules</div>
+        <div class="kpi-delta" id="kpi-total-note">véhicules</div>
       </div>
       <div class="kpi kpi-filter" data-statut-filter="actif" style="cursor:pointer" title="Voir les véhicules actifs">
         <div class="kpi-label">Actifs</div>
@@ -1348,12 +1348,12 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
-<script src="../assets/js/fleet-docs.js?v=20261231e"></script>
-<script src="../assets/js/vendor/qrcode.js?v=20261231e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
+<script src="../assets/js/fleet-docs.js?v=20261231f"></script>
+<script src="../assets/js/vendor/qrcode.js?v=20261231f"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261231e"></script><script>
+<script src="../assets/js/app.min.js?v=20261231f"></script><script>
   lucide.createIcons();
 
   const data = window.FP_DATA;
@@ -1630,8 +1630,7 @@
       const d = todo[i];
       if (_sbE) _sbE.scan('des états des lieux', 'Lecture ' + (i + 1) + '/' + todo.length);
       try {
-        const u = FP.signedScanUrl ? (await FP.signedScanUrl(d.url, 600)) : d.url;
-        const resp = await fetch(u); const blob = await resp.blob();
+        const blob = await FP.lireDoc(d.url);
         const isPdf = /pdf/i.test(blob.type || '') || /\.pdf($|\?)/i.test(d.url || '');
         const file = new File([blob], isPdf ? 'edl.pdf' : 'edl.jpg', { type: blob.type || (isPdf ? 'application/pdf' : 'image/jpeg') });
         const r = await FP.scanEdlKm(file);
@@ -1683,8 +1682,7 @@
       const { v, d } = jobs[i];
       if (_sbA) _sbA.scan('des états des lieux', 'Lecture ' + (i + 1) + '/' + jobs.length);
       try {
-        const u = FP.signedScanUrl ? (await FP.signedScanUrl(d.url, 600)) : d.url;
-        const resp = await fetch(u); const blob = await resp.blob();
+        const blob = await FP.lireDoc(d.url);
         const isPdf = /pdf/i.test(blob.type || '') || /\.pdf($|\?)/i.test(d.url || '');
         const file = new File([blob], isPdf ? 'edl.pdf' : 'edl.jpg', { type: blob.type || (isPdf ? 'application/pdf' : 'image/jpeg') });
         const r = await FP.scanEdlKm(file);
@@ -2183,7 +2181,7 @@
       }
     } catch (e) {}
     const histRows = list.map(ins => {
-      const flags = Object.entries(ins.items || {}).filter(([, val]) => val === 'ko').map(([k]) => k);
+      const flags = Object.entries(ins.items || {}).filter(([, val]) => val === 'ko').map(([k]) => k), obs = FP.affectations.observations(ins);
       const badge = ins.sens === 'Sortie'
         ? '<span style="background:#fef3c7;color:#92400e;padding:1px 8px;border-radius:9999px;font-size:11px;font-weight:700">📤 Sortie</span>'
         : '<span style="background:#dcfce7;color:#166534;padding:1px 8px;border-radius:9999px;font-size:11px;font-weight:700">📥 Entrée</span>';
@@ -2192,8 +2190,7 @@
       return `<div style="border:1px solid var(--fp-border);border-radius:10px;padding:9px 11px;position:relative">
         <button type="button" data-insp-del="${escapeHtml(ins.id)}" title="Supprimer" style="position:absolute;top:7px;right:7px;background:rgba(15,30,61,.1);color:#64748b;border:none;border-radius:6px;width:22px;height:22px;cursor:pointer">✕</button>
         <div class="flex items-center gap-2 flex-wrap">${badge}<span class="text-sm font-semibold text-slate-800">${escapeHtml(FP.dateNum(ins.date))}</span>${ins.km != null ? `<span class="text-xs text-slate-500">${FP.num(ins.km)} km</span>` : ''}${_docLink}</div>
-        ${flags.length ? `<div class="text-xs mt-1" style="color:#dc2626">⚠ À signaler : ${flags.map(escapeHtml).join(', ')}</div>` : '<div class="text-xs mt-1 text-emerald-600">✓ Rien à signaler</div>'}
-        ${ins.note ? `<div class="text-xs text-slate-500 mt-1">${escapeHtml(ins.note)}</div>` : ''}
+        ${obs ? `<div class="text-xs mt-1" style="color:${flags.length ? '#dc2626' : 'var(--fp-muted,#475569)'}">${flags.length ? '⚠ ' : '📝 '}${escapeHtml(obs)}</div>` : '<div class="text-xs mt-1 text-emerald-600">✓ Rien à signaler</div>'}
       </div>`;
     }).join('');
     const items = INSP_ITEMS.map(it => `<label class="flex items-center justify-between gap-2 text-sm py-0.5"><span class="text-slate-600">${escapeHtml(it)}</span>
@@ -2241,14 +2238,14 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
       evts.push({ date: d, icon, color, label, sub: sub || '' });
     };
-    push(v.dateMiseEnCirculation, '🚗', '#0e7490', 'Mise en circulation', v.valeurAchat ? ('Achat ' + FP.euro(v.valeurAchat)) : '');
+    push(v.dateMiseEnCirculation, '🚗', '#0e7490', 'Mise en circulation', v.valeurAchat ? ('Achat ' + FP.euroExact(v.valeurAchat)) : '');
     (data.factures || []).forEach(f => {
       if (!f.vehiculeImmat || normImmat(f.vehiculeImmat) !== np) return;
       const isSin = f.type === 'sinistre';
       const isEnt = /entretien|r[eé]vision/i.test(f.type || '');
       push(f.date, isSin ? '⚠️' : (isEnt ? '🔧' : '📄'), isSin ? '#DC2626' : (isEnt ? '#F59E0B' : '#64748b'),
         f.fournisseur || f.type || 'Facture',
-        [f.description ? String(f.description).slice(0, 50) : '', f.montantTTC != null ? FP.euro(f.montantTTC) : ''].filter(Boolean).join(' · '));
+        [f.description ? String(f.description).slice(0, 50) : '', f.montantTTC != null ? FP.euroPrecis(f.montantTTC) : ''].filter(Boolean).join(' · '));
     });
     (data.amendes || []).forEach(a => {
       const pl = a.vehiculeImmat || a.plaque || a.immatriculation || '';
@@ -2256,7 +2253,7 @@
       push(a.date, '🎫', '#F59E0B', 'Amende' + (a.prenom ? (' · ' + a.prenom) : ''),
         [a.motif || '', a.montant != null ? FP.euroPrecis(a.montant) : ''].filter(Boolean).join(' · '));
     });
-    (getInspections(v.id) || []).forEach(ins => push(ins.date, ins.sens === 'Sortie' ? '📤' : '📥', '#10B981', 'État des lieux · ' + ins.sens, ins.km != null ? (FP.num(ins.km) + ' km') : ''));
+    (getInspections(v.id) || []).forEach(ins => push(ins.date, ins.sens === 'Sortie' ? '📤' : '📥', '#10B981', 'État des lieux · ' + ins.sens, [ins.km != null ? FP.num(ins.km) + ' km' : '', FP.affectations.observations(ins)].filter(Boolean).join(' · ')));
     push(v.dateDernierCT, '🛠️', '#7C3AED', 'Contrôle technique', '');
     push(v.dateChangementPneus, '🛞', '#0891B2', 'Changement de pneus', '');
     // Historique d'affectation daté (qui conduit, depuis quand)
@@ -2319,6 +2316,9 @@
     const _edlFor = (a) => (_edl.periodes || []).find(p =>
       String(p.conducteur || '') === String(a.conducteur || '') && (p.debut || null) === (a.debut || null) && (p.fin || null) === (a.fin || null)
     ) || { remise: [], restitution: [] };
+    // Observations notées lors de la remise / restitution, dans la carte de la personne concernée.
+    const _obsDe = (ids) => getInspections(vehId).filter(x => x && FP.affectations.observations(x) && ids.includes(FP.edlHisto.periodeDe(x.date, x.sens, raw, x.pour).i))
+      .map(x => `<div class="text-xs edl-obs" style="margin-top:7px;color:var(--fp-muted,#475569)">📝 <b>${x.sens === 'Sortie' ? 'Restitution' : 'Remise'} du ${escapeHtml(FP.dateNum(x.date))}</b> : ${escapeHtml(FP.affectations.observations(x))}</div>`).join('');
     const _isPhoto = (d) => !!(FP.edlHisto && FP.edlHisto.isPhoto(d));
     const _docTile = (d) => {
       let dt = ''; try { const iso = FP.edlHisto.dateDe(d); if (iso) dt = FP.dateNum(iso); } catch (e) {}
@@ -2400,7 +2400,7 @@
       const _addSens = hasOut ? 'restitution' : 'remise';
       const _addBtn = (FP.edlCompl && FP.edlCompl.addBtnHTML) ? FP.edlCompl.addBtnHTML({ vehId, sens: _addSens, date: _isoIn(a, _addSens), apresSignature: _apresSig, conducteurKey: a.conducteurKey || '', debut: a.debut || '', fin: a.fin || '' }) : '';
       const _complSection = (FP.edlCompl && FP.edlCompl.sectionHTML) ? FP.edlCompl.sectionHTML(_complArr) : '';
-      const edlBlock = `${_gallery('Remise', '📥', _remIni)}${_gallery('Restitution', '📤', _resIni)}${_complSection}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${_signBtn(a)}${_impBtn(a, 'remise', 'Importer une remise (PDF)')}${_impBtn(a, 'restitution', 'Importer une restitution (PDF)')}${_addBtn}</div>`;
+      const edlBlock = `${_gallery('Remise', '📥', _remIni)}${_gallery('Restitution', '📤', _resIni)}${_obsDe(g.recs.map(r => r.i))}${_complSection}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${_signBtn(a)}${_impBtn(a, 'remise', 'Importer une remise (PDF)')}${_impBtn(a, 'restitution', 'Importer une restitution (PDF)')}${_addBtn}</div>`;
       return `<details class="fp-aff-card" ${enCours ? 'open' : ''} data-affect-row="${i}" style="border:1px solid ${enCours ? 'rgba(22,163,74,.45)' : 'var(--fp-border)'};border-radius:12px;margin-bottom:10px;background:var(--fp-card,#fff);overflow:hidden">
         <summary class="fp-aff-sum" style="cursor:pointer;display:flex;gap:11px;align-items:flex-start;padding:12px 13px">
           <span style="width:9px;height:9px;border-radius:50%;flex:none;margin-top:6px;background:${dot}"></span>
@@ -2582,7 +2582,11 @@
               // Langue du conducteur (fr / autre→en) — résolue sur la fiche EN COURS du véhicule (clé),
               // fiable pour les homonymes (source unique FP.langueChauffeurVeh).
               const lang = (FP.langueChauffeurVeh ? FP.langueChauffeurVeh(veh) : (FP.condLangue ? FP.condLangue(veh.chauffeur) : 'fr'));
-              const motif = mo || 'Rendez-vous garage';
+              let motif = mo || (lang === 'en' ? 'Garage appointment' : 'Rendez-vous garage');
+              if (mo && lang === 'en' && FP.tradTacheContenu) {   // motif dans la langue du conducteur (même traduction que les tâches)
+                const tr = await FP.tradTacheContenu({ titre: mo }, 'en'); motif = tr.titre || mo;
+                if (tr.incertain && FP.toast) FP.toast('⚠️ Traduction indisponible — vérifie le motif avant d\'envoyer');
+              }
               const dateFr = FP.date ? FP.date(dt) : dt;
               const msg = FP.fillTags(FP.mailModeleProfilL('mailModeleRdvGarage', 'rdvgarage', lang), { prenom, immat: veh.immat, motif, date: dateFr });
               let logo = ''; try { const lu = (FP.settings.get().profil || {}).logoUrl; if (/^https?:\/\//.test(String(lu || ''))) logo = String(lu); } catch (_) {}
@@ -2591,8 +2595,8 @@
               const emailOpts = {};
               let noteAgenda = '';
               try { const reply = ((FP.societeProfil ? FP.societeProfil() : {}) || {}).mailExpediteur || ''; if (reply) emailOpts.replyTo = reply; } catch (_) {}
-              if (FP.ics) { try { const evI = { uid: 'rdvg-' + veh.id, title: motif + ' · ' + (veh.immat || ''), date: dt, location: '', description: 'Véhicule : ' + (veh.immat || '') + ((veh.marque || veh.modele) ? (' (' + ((veh.marque || '') + ' ' + (veh.modele || '')).trim() + ')') : '') }; const b64 = FP.ics.b64(evI); if (b64) { emailOpts.attachments = [{ filename: 'rendez-vous.ics', content: b64, content_type: 'text/calendar' }]; noteAgenda = FP.calendarBtnHtml ? FP.calendarBtnHtml(evI) : ''; } } catch (_) {} }
-              const html = FP.mailShell ? FP.mailShell({ brand: soc, logoUrl: logo, title: motif, bodyHtml: '<div style="white-space:pre-wrap;line-height:1.55">' + FP.esc(msg).replace(/\n/g, '<br>') + '</div>' + noteAgenda }) : '';
+              if (FP.ics) { try { const evI = { uid: 'rdvg-' + veh.id, title: motif + ' · ' + (veh.immat || ''), date: dt, location: '', description: (lang === 'en' ? 'Vehicle: ' : 'Véhicule : ') + (veh.immat || '') + ((veh.marque || veh.modele) ? (' (' + ((veh.marque || '') + ' ' + (veh.modele || '')).trim() + ')') : '') }; const b64 = FP.ics.b64(evI); if (b64) { emailOpts.attachments = [{ filename: 'rendez-vous.ics', content: b64, content_type: 'text/calendar' }]; noteAgenda = FP.calendarBtnHtml ? FP.calendarBtnHtml(evI, { lang: lang }) : ''; } } catch (_) {} }
+              const html = FP.mailShell ? FP.mailShell({ brand: soc, logoUrl: logo, lang: lang, title: motif, bodyHtml: '<div style="white-space:pre-wrap;line-height:1.55">' + FP.esc(msg).replace(/\n/g, '<br>') + '</div>' + noteAgenda }) : '';
               const _subjRdv = (FP.mailObjetL ? FP.mailObjetL('rdvgarage', { motif: motif, date: dateFr, immat: veh.immat, prenom: prenom }, lang) : '') || (motif + (lang === 'en' ? ' on ' : ' le ') + dateFr + ' (' + (veh.immat || '') + ')');
               // PDF du garage rattaché → joint aussi à ce mail de RDV (l'utilisateur peut le retirer).
               const _gAttRdv = (FP.garages && FP.garages.pdfAttachmentDe) ? FP.garages.pdfAttachmentDe(veh) : null;
@@ -2829,7 +2833,7 @@
     { key: 'entiteRattachement',    label: 'Entité de rattachement', defaultWidth: 170, render: v => escapeHtml(v.entiteRattachement) || '—' },
     { key: 'modeDetention',         label: 'Mode de détention', defaultWidth: 150, render: v => { if (v.modeDetention) return escapeHtml(v.modeDetention); try { if (window.FP && FP.loueurOf && FP.loueurOf(v)) return '<span class="text-slate-400">Leasing (LLD) · à confirmer</span>'; } catch (e) {} return '—'; } },
     { key: 'paysImmat',             label: "Pays d'immat.",     defaultWidth: 120, render: v => escapeHtml(v.paysImmat) || '—' },
-    { key: 'valeurAchat',           label: 'Valeur achat',      defaultWidth: 120, cellCls: 'text-right', render: v => v.valeurAchat ? FP.euro(v.valeurAchat) : '—' },
+    { key: 'valeurAchat',           label: 'Valeur achat',      defaultWidth: 120, cellCls: 'text-right', render: v => v.valeurAchat ? FP.euroExact(v.valeurAchat) : '—' },
     { key: 'vin',                   label: 'VIN',               defaultWidth: 180, cellCls: 'font-mono text-xs', render: v => escapeHtml(v.vin) || '—' },
     { key: 'critAir',               label: "Crit'Air",          defaultWidth: 90,  render: v => (!v.critAir || v.critAir === '-' || v.critAir === '0') ? '<span class="text-slate-300">—</span>' : escapeHtml(v.critAir) },
     { key: 'sanef',                 label: 'Sanef',             defaultWidth: 80,  render: v => checkCell(v.sanef) },
@@ -3155,12 +3159,11 @@
       ? active
       : active.filter(v => FP.vehGroupes(v).includes(state.groupe));
 
-    // ⚠️ Statut comparé de façon TOLÉRANTE (min/espaces) : un véhicule importé en « Actif »/« ACTIF »/« actif »
-    // ne doit pas disparaître du compteur (cohérent avec FP.estVendu/horsFlotte qui normalisent déjà).
-    const _st = v => String(v.statut || '').toLowerCase().trim();
+    // ⚠️ Statut comparé de façon TOLÉRANTE (FP.memeStatut) : MÊME règle que le filtre du tableau.
     $('kpi-total').textContent       = scope.length;
-    $('kpi-actifs').textContent      = scope.filter(v => _st(v) === 'actif').length;
-    $('kpi-entretien').textContent   = scope.filter(v => FP.estEnEntretien ? FP.estEnEntretien(v) : _st(v) === 'entretien').length;
+    { const hs = FP.sortisNonVendus(scope); $('kpi-total-note').textContent = 'véhicules' + (hs ? ', dont ' + hs : ''); }
+    $('kpi-actifs').textContent      = scope.filter(v => FP.memeStatut(v.statut, 'actif')).length;
+    $('kpi-entretien').textContent   = scope.filter(v => FP.estEnEntretien(v)).length;
 
     // Compteurs des onglets (sur la flotte active, hors vendus — un véhicule dans 2 groupes compte dans les 2)
     const cntAll = document.getElementById('cnt-all');
@@ -3181,7 +3184,7 @@
       // Filtre « Vendus » : passer par FP.estVendu (tolère « vendue »/accents/casse) — sinon un véhicule
       // saisi « vendue » est masqué par défaut ET absent du filtre « Vendus » → invisible partout.
       else if (state.statut === 'vendu') { if (!FP.estVendu(v)) return false; }
-      else if (v.statut !== state.statut) return false;
+      else if (!FP.memeStatut(v.statut, state.statut)) return false;   // même règle que les compteurs
       if (state.categorie !== 'all' && v.categorie !== state.categorie) return false;
       // Énergie : comparée via FP.normCarburant (regroupe « EL »→Électrique, codes P.3…) pour rester juste
       // quelle que soit la forme stockée. '__none__' = carburant non renseigné. On NE DÉDUIT PAS l'énergie
@@ -3381,7 +3384,7 @@
     let html = '';
     FP.groupeKeys().forEach(k => { if (byG[k]) html += shelf(FP.groupeLabel(k), byG[k]); });
     if (none.length) html += shelf('Sans groupe', none);
-    host.innerHTML = html || '<p class="text-slate-400 text-center py-8">Aucun véhicule.</p>';
+    FP.garderRails(host, '.cc-rail', () => { host.innerHTML = html || '<p class="text-slate-400 text-center py-8">Aucun véhicule.</p>'; });
     // Logos de marque : chaîne de replis (URLs suivantes) puis silhouette voiture si tout échoue.
     host.querySelectorAll('img.veh-brand-img').forEach(img => {
       let fb = []; try { fb = JSON.parse(img.dataset.fallback || '[]'); } catch (e) {}
@@ -3957,7 +3960,7 @@
                 <div style="display:flex;gap:5px;flex-wrap:wrap">${_revChip}${_incChip}</div>
               </div>
               <div class="flex items-center gap-2 whitespace-nowrap">
-                ${_inclus ? '' : `<span class="font-semibold">${FP.euro(f.montantTTC)}</span>`}
+                ${_inclus ? '' : `<span class="font-semibold">${FP.euroPrecis(f.montantTTC)}</span>`}
                 ${_ref ? `<button type="button" class="btn btn-outline" style="padding:2px 8px;font-size:11px;display:inline-flex;align-items:center;gap:4px" data-carnet-pdf="${escapeHtml(_ref)}"><i data-lucide="eye" class="w-3 h-3"></i>Voir</button>` : ''}
               </div>
             </div>`; }), 3)}
@@ -4051,7 +4054,7 @@
         const head = `<div class="flex justify-between"><span class="text-slate-600">${FP.esc(('Leasing ' + _loueur).trim())}</span><span class="font-medium">${FP.euro(lc.loyerMois)}/mois${c.dureeMois ? ' · ' + c.dureeMois + ' mois' : ''}</span></div>`;
         let prog = '';
         if (c.debut && c.dureeMois) {
-          const debut = new Date(c.debut); const fin = new Date(debut); fin.setMonth(fin.getMonth() + c.dureeMois);
+          const debut = new Date(c.debut), fin = FP.leasingEcheance(c);
           const moisEc = Math.max(0, (Date.now() - debut) / (1000 * 60 * 60 * 24 * 30.44));
           const pT = Math.max(0, Math.min(100, moisEc / c.dureeMois * 100));
           const moYr = d => { try { return String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear(); } catch (e) { return '—'; } };
@@ -4241,7 +4244,7 @@
                 ${FP.donutHTML(Math.min(100, pct), { size: 84, stroke: 10, color: col, label: pct + '%', textColor: col, fontSize: 18 })}
                 <div class="text-sm">
                   <div>Dépensé ${yr} : <b>${FP.euro(coutTotal)}</b></div>
-                  <div class="text-slate-500">Budget : ${FP.euro(budget)}</div>
+                  <div class="text-slate-500">Budget : ${FP.euroExact(budget)}</div>
                   <div style="color:${col};font-weight:700;margin-top:2px">${pct > 100 ? `⚠️ Dépassé de ${FP.euro(coutTotal - budget)}` : `Reste ${FP.euro(Math.max(0, budget - coutTotal))}`}</div>
                 </div>
               </div>`
@@ -4352,8 +4355,8 @@
           <div class="flex justify-between"><span class="text-slate-600">Dernière révision</span><span class="font-medium text-right">${(!drRevDate && estNeuf) ? '<span class="text-emerald-600">Véhicule neuf — pas encore de révision</span>' : `<span data-df="derniereRevision" data-dt="date">${drRevDate ? FP.dateNum(drRevDate) : '<span class="text-slate-400">—</span>'}</span> · <span data-df="kmDernierReleve" data-dt="number" class="text-slate-500">${(drRevKm != null) ? FP.num(drRevKm) + ' km' : (drRevKmAV ? '⚠️ km à vérifier' : '—')}</span>`}</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Révision préconisée</span><span class="font-medium cursor-pointer" data-rev-interval="${escapeHtml(v.id)}" title="Cliquer pour personnaliser l'intervalle de révision de CE véhicule">tous les ${FP.num(rev.intervalle.km)} km / ${rev.intervalle.mois} mois${(window.FP && FP.revisionIntervallePerso && FP.revisionIntervallePerso(v)) ? ' <span style="color:var(--fp-accent);font-size:.7rem;font-weight:700">(perso)</span>' : ''} <span style="color:var(--fp-accent)">✏️</span></span></div>
           <div class="flex justify-between"><span class="text-slate-600">Prochaine révision (est.)</span><span class="font-medium" style="${revColor}">${revProchaine}${rev.niveau ? ' ⚠️' : ''}</span></div>${leaseHTML}
-          <div class="flex justify-between"><span class="text-slate-600">Valeur d'achat</span><span class="font-medium" data-df="valeurAchat" data-dt="number">${v.valeurAchat ? FP.euro(v.valeurAchat) : '<span class="text-slate-400">—</span>'}</span></div>
-          <div class="flex justify-between"><span class="text-slate-600">Prix de vente <span class="text-slate-400 text-xs">(si à vendre)</span></span><span class="font-medium" data-df="prixVente" data-dt="number">${v.prixVente ? FP.euro(v.prixVente) : '<span class="text-slate-400">—</span>'}</span></div>
+          <div class="flex justify-between"><span class="text-slate-600">Valeur d'achat</span><span class="font-medium" data-df="valeurAchat" data-dt="number">${v.valeurAchat ? FP.euroExact(v.valeurAchat) : '<span class="text-slate-400">—</span>'}</span></div>
+          <div class="flex justify-between"><span class="text-slate-600">Prix de vente <span class="text-slate-400 text-xs">(si à vendre)</span></span><span class="font-medium" data-df="prixVente" data-dt="number">${v.prixVente ? FP.euroExact(FP.estVendu(v) ? FP.prixVendu(v) : v.prixVente) : '<span class="text-slate-400">—</span>'}</span></div>
           ${(() => { const c = FP.decoteVehicule && FP.decoteVehicule(v); return c ? `<div class="flex justify-between"><span class="text-slate-600">Valeur estimée (revente) <span class="text-slate-400 text-xs">indicatif</span></span><span class="font-medium" style="color:var(--fp-accent)">${FP.euro(c.valeur)}</span></div>` : ''; })()}
         </div>
       </div>
@@ -4562,7 +4565,7 @@
           }
         } catch (e2) {}
         if (v.antiPollution && v.antiPollution !== '—') _pushEch('Anti-poll.', v.antiPollution);
-        try { const _fc = (typeof lease !== 'undefined' && lease && FP.leasingEcheance) ? FP.leasingEcheance(lease) : null; if (_fc && !isNaN(_fc)) _pushEch('Fin leasing', _fc.toISOString().slice(0, 10)); } catch (e2) {}
+        try { const _fc = FP._leasingISO(FP.leasingEcheance(FP.leasingContratDe(v.immat))); if (_fc) _pushEch('Fin leasing', _fc); } catch (e2) {}
         const _echHTML = _echItems.length ? _echItems.join('') : '<span class="ins-none">Aucune échéance connue</span>';
 
         let _loyerM = 0; try { const _cc = FP.leasingCoutContrat ? FP.leasingCoutContrat(v.immat) : null; if (_cc && _cc.loyerMois) _loyerM = Number(_cc.loyerMois) || 0; } catch (e2) {}
@@ -4773,7 +4776,12 @@
     $('f-modele').value     = vehicule?.modele || '';
     $('f-categorie').value  = vehicule ? (vehicule.categorie || '') : 'Citadine';   // vide = pas renseignée, ou hors de cette liste : gardée telle quelle
     $('f-km').value         = vehicule?.km ?? 0;
-    $('f-statut').value     = vehicule?.statut || 'actif';
+    {   // Statut hors liste (« hors service », « sinistre »…) : gardé tel quel, sinon enregistrer la fiche l'effaçait.
+      const sel = $('f-statut'), st = vehicule?.statut || 'actif'; sel.querySelectorAll('[data-autre]').forEach(o => o.remove());
+      let o = [...sel.options].find(x => FP.memeStatut(x.value, st));
+      if (!o) { o = new Option(st.charAt(0).toUpperCase() + st.slice(1), st); o.dataset.autre = '1'; sel.add(o); }
+      sel.value = o.value;
+    }
     // Champ Chauffeur : si le conducteur actuel est un EMPLACEMENT (Dépôt/Siège/Navette), on part d'un champ
     // VIDE, prêt à saisir une PERSONNE — avant, « Dépôt » restait collé dans le champ et empêchait d'affecter
     // quelqu'un (le picker cherchait « Dépôt »). On mémorise l'emplacement (dataset) : laisser le champ VIDE à
@@ -4862,7 +4870,7 @@
       if (!suivi) statutHtml += '<div class="text-xs" style="color:#B45309;margin-top:4px">🔕 Km non suivi — ce véhicule n\'est plus relancé.</div>';
       if (st) {
         if (st.used_at) {
-          statutHtml = `<div class="text-xs" style="color:#15803D;margin-top:4px">✅ Km reçu le ${FP.dateNum(st.used_at)}${st.km_recu != null ? ' : <b>' + FP.num(st.km_recu) + ' km</b>' : ''}</div>`;
+          statutHtml = `<div class="text-xs" style="color:#15803D;margin-top:4px">✅ Km reçu le ${FP.dateNum(st.used_at)}${st.km_recu != null ? ' : <b>' + FP.num(st.km_recu) + ' km</b>' : ''} · ${escapeHtml(FP.kmCollecte.origine(st))}</div>`;
         } else if (st.sent_at) {
           statutHtml = `<div class="text-xs text-slate-500" style="margin-top:4px">⏳ Demande envoyée le ${FP.dateNum(st.sent_at)} — en attente de réponse</div>`;
         }
@@ -5372,7 +5380,7 @@
         <input id="proc-newcond" type="text" class="field-input w-full mt-1" value="${esc(condVal)}" placeholder="Choisir ou créer un conducteur…" autocomplete="off"></label>`;
     } else {
       html += `<div class="grid grid-cols-2 gap-2">
-        <label class="block"><span class="text-xs text-slate-600">Prix de vente (€)</span><input id="proc-prix" type="number" min="0" class="field-input w-full mt-1" placeholder="€"></label>
+        <label class="block"><span class="text-xs text-slate-600">Prix de vente (€)</span><input id="proc-prix" type="number" min="0" step="0.01" class="field-input w-full mt-1" placeholder="€"></label>
         <label class="block"><span class="text-xs text-slate-600">Acheteur</span><input id="proc-acheteur" type="text" class="field-input w-full mt-1" placeholder="Nom de l'acheteur"></label></div>`;
     }
     // GROUPE(S) du véhicule — à la remise / reprise, un changement de conducteur va souvent de pair avec un
@@ -5408,7 +5416,7 @@
         let cond = v.chauffeur || '';
         if (cat === 'prise') { const typed = (($('proc-newcond') || {}).value || '').trim(); if (typed) cond = typed; }
         const d = (($('proc-date') || {}).value || '').trim();   // même date que la checklist
-        FP.edl.open(v, { sens: edlSens, conducteur: cond, date: d || undefined });
+        FP.edl.open(v, { sens: edlSens, conducteur: cond, date: d || undefined, observations: ($('proc-note') || {}).value });   // la note déjà tapée suit dans le PDF
       } catch (e) {}
     });
     const dossB = $('proc-dossier'); if (dossB) dossB.addEventListener('click', () => { try { if (FP.docsFolder) FP.docsFolder.open(v, { title: '📁 Dossier de vente — ' + (v.immat || '') }); } catch (e) {} });
@@ -5420,28 +5428,9 @@
   // COMPLÈTE (km/note manquants) au lieu d'en créer un 2e → plus de doublon « Sortie » dans l'historique
   // quand on fait les photos signées PUIS « Terminer la reprise » avec une note. Sens normalisé Entrée/Sortie
   // (comme ensureInspection et le badge d'affichage), pour que les deux chemins se retrouvent bien.
-  function recordInspection(vehId, km, date, note, sens) {
-    try {
-      const s = FP.settings.get();
-      s.inspections = (s.inspections && typeof s.inspections === 'object') ? s.inspections : {};
-      const kmN = (Number.isFinite(km) && km >= 0) ? km : null;
-      const d = date || new Date().toISOString().slice(0, 10);
-      const sv = String(sens || '').toLowerCase();
-      const sn = (sv.indexOf('sort') >= 0 || sv.indexOf('resti') >= 0) ? 'Sortie' : 'Entrée';
-      const listv = s.inspections[vehId] || [];
-      const existing = listv.find(x => x && x.date === d && x.sens === sn);
-      if (existing) {
-        let ch = false;
-        if (kmN != null && existing.km == null) { existing.km = kmN; ch = true; }
-        // Remplace une note générique (« État des lieux (…) ») par la vraie note saisie à la reprise.
-        if (note && (!existing.note || /^État des lieux/i.test(existing.note))) { existing.note = note; ch = true; }
-        if (ch) FP.settings.save(s);
-        return;
-      }
-      const rec = { id: 'INS' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: d, sens: sn, km: kmN, items: {}, note: note || 'État des lieux' };
-      s.inspections[vehId] = [rec, ...listv];
-      FP.settings.save(s);
-    } catch (e) {}
+  // `conducteur` = la personne de CET état des lieux : deux conducteurs le même jour ont chacun le leur.
+  function recordInspection(vehId, km, date, note, sens, conducteur) {
+    FP.affectations.ensureInspection(vehId, { sens, date, km: Number.isFinite(km) ? km : null, note, conducteur });
   }
   // Applique la reprise / la cession : ferme la période du conducteur (km + date), met à jour le véhicule,
   // réaffecte (ou libère), et pour la cession passe en « vendu » + enregistre prix/acheteur (lié À vendre).
@@ -5468,17 +5457,17 @@
     if (cat === 'sortieFlotte') {
       const ok = FP.confirm ? await FP.confirm(`Confirmer la CESSION de ${v.immat || 'ce véhicule'} ?\n\nIl passera en « vendu » et sortira de la flotte active (il reste consultable dans « À vendre »).`) : confirm('Confirmer la cession ?');
       if (!ok) return;
-      const prix = parseInt((($('proc-prix') || {}).value || ''), 10);
+      const saisiPrix = ($('proc-prix') || {}).value || '', exact = FP.csv.numParse(saisiPrix), prix = FP.prixVehicule(saisiPrix, { muet: true });   // exact : au centime, dans la cession
       const acheteur = (($('proc-acheteur') || {}).value || '').trim();
       try { if (FP.affectations) FP.affectations.record(v.id, '', date, ancien, kmOk ? km : null); } catch (e) {}
       v.chauffeur = ''; v.statut = 'vendu';
       v.groupes = [];   // sorti du parc → retiré AUTOMATIQUEMENT de tous les groupes
       const pf = ['chauffeur', 'statut', 'groupes'];
       if (kmOk && km >= (FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0))) { v.km = km; pf.push('km'); }
-      if (Number.isFinite(prix) && prix > 0) { v.prixVente = prix; pf.push('prixVente'); }
+      if (prix) { v.prixVente = prix; pf.push('prixVente'); }
       await persistVehFields(v, pf);
-      try { const s = FP.settings.get(); s.vehCession = (s.vehCession && typeof s.vehCession === 'object') ? s.vehCession : {}; s.vehCession[v.id] = { date, prix: (Number.isFinite(prix) && prix > 0) ? prix : null, acheteur: acheteur || '', note: note || '' }; FP.settings.save(s); } catch (e) {}
-      if (note || kmOk) recordInspection(v.id, kmOk ? km : null, date, note || 'Cession / sortie de flotte', 'Sortie');
+      try { const s = FP.settings.get(); s.vehCession = (s.vehCession && typeof s.vehCession === 'object') ? s.vehCession : {}; s.vehCession[v.id] = { date, prix: exact > 0 ? exact : null, acheteur: acheteur || '', note: note || '' }; FP.settings.save(s); } catch (e) {}
+      if (note || kmOk) recordInspection(v.id, kmOk ? km : null, date, note || 'Cession / sortie de flotte', 'Sortie', ancien);
       try { if (v.immat && FP.archiveVehicleDocs) FP.archiveVehicleDocs(v.immat); } catch (e) {}
       if (FP.toast) FP.toast('✓ Véhicule cédé — visible dans « À vendre » (Vendu)');
     } else if (cat === 'prise') { // remise au conducteur — EN TEMPS RÉEL, tout facultatif
@@ -5501,7 +5490,7 @@
       } else if (kmOk && km >= (FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0))) {
         v.km = km; await persistVehFields(v, ['km']);
       }
-      if (dateSaisie && (note || kmOk)) recordInspection(v.id, kmOk ? km : null, date, note || 'Remise au conducteur', 'Remise');
+      if (dateSaisie && (note || kmOk)) recordInspection(v.id, kmOk ? km : null, date, note || 'Remise au conducteur', 'Remise', nouveau);
       if (FP.toast) FP.toast('✓ Remise enregistrée' + (nouveau ? ' — ' + nouveau : ''));
     } else { // restitution
       const nouveau = (($('proc-newcond') || {}).value || '').trim();
@@ -5510,7 +5499,7 @@
       const pf = ['chauffeur'];
       if (kmOk && km >= (FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0))) { v.km = km; pf.push('km'); }
       await persistVehFields(v, pf);
-      if (note) recordInspection(v.id, kmOk ? km : null, date, note, 'Sortie');
+      if (note) recordInspection(v.id, kmOk ? km : null, date, note, 'Sortie', ancien);
       if (FP.toast) FP.toast(nouveau ? ('✓ Repris et réaffecté à ' + nouveau) : '✓ Véhicule repris — maintenant libre');
     }
     // 🔗 UNIFICATION — un km saisi lors d'une remise / reprise / cession compte comme un relevé →
@@ -5652,7 +5641,7 @@
       { key: 'entiteRattachement', label: 'Entité de rattachement' },
       { key: 'modeDetention', label: 'Mode de détention' },
       { key: 'paysImmat', label: "Pays d'immatriculation" },
-      { key: 'valeurAchat', label: "Valeur d'achat", aliases: ["Prix d'achat"], format: FP.csv.numFormat, parse: FP.csv.numParse },
+      { key: 'valeurAchat', label: "Valeur d'achat", aliases: ["Prix d'achat"], format: FP.csv.numFormat, parse: FP.CENTIMES_VEHICULE ? FP.csv.numParse : FP.csv.entierParse },
       { key: 'co2',       label: 'CO2 (g/km)', format: FP.csv.numFormat, parse: FP.csv.numParse },
       { key: 'puissanceFiscale', label: 'Puissance fiscale', format: FP.csv.numFormat, parse: FP.csv.numParse },
     ],
@@ -6134,7 +6123,8 @@
       if (done) return; done = true;
       if (save) {
         let nv = el.value;
-        if (type === 'number') nv = (nv === '' ? null : parseFloat(nv));
+        if (field === 'prixVente' || field === 'valeurAchat') nv = FP.prixVehicule(nv);
+        else if (type === 'number') nv = (nv === '' ? null : parseFloat(nv));
         else if (type === 'date') {
           nv = (nv || '').trim();
           if (nv) {
@@ -6231,8 +6221,8 @@
     { id:'entiteRattachement', label:'Entité de rattachement', def:false, align:'left', get:v=>v.entiteRattachement||'—' },
     { id:'modeDetention',   label:'Mode de détention', def:false, align:'left', get:v=>v.modeDetention||'—' },
     { id:'paysImmat',       label:"Pays d'immat.",   def:false, align:'left',  get:v=>v.paysImmat||'—' },
-    { id:'valeurAchat',     label:'Valeur d\'achat', def:false, align:'right', get:v=>v.valeurAchat?FP.euro(v.valeurAchat):'—' },
-    { id:'prixVente',       label:'Prix de vente',   def:false, align:'right', get:v=>v.prixVente?FP.euro(v.prixVente):'—' },
+    { id:'valeurAchat',     label:'Valeur d\'achat', def:false, align:'right', get:v=>v.valeurAchat?FP.euroExact(v.valeurAchat):'—' },
+    { id:'prixVente',       label:'Prix de vente',   def:false, align:'right', get:v=>v.prixVente?FP.euroExact(FP.estVendu(v) ? FP.prixVendu(v) : v.prixVente):'—' },
     // — Pneumatiques (optionnelles) : source unique FP.pneus.get (repli sur l'ancienne chaîne). Jamais inventé.
     { id:'pneuDimAv',   label:'Pneus — dimension avant',   def:false, align:'left',  get:v=>{ try{ return (FP.pneus?FP.pneus.get(v).av.dim:'')||'—'; }catch(e){ return '—'; } } },
     { id:'pneuDimAr',   label:'Pneus — dimension arrière', def:false, align:'left',  get:v=>{ try{ return (FP.pneus?FP.pneus.get(v).ar.dim:'')||'—'; }catch(e){ return '—'; } } },
@@ -6421,7 +6411,7 @@
       const plausible = Number.isFinite(ttc) && ttc >= 1500 && ttc <= 400000; // fourchette réaliste d'un véhicule
       if (!plausible || !coherent) { douteux++; continue; }
       if (v.valeurAchat == null || v.valeurAchat === '' || Number(v.valeurAchat) === 0) {
-        v.valeurAchat = Math.round(ttc);
+        v.valeurAchat = FP.prixVehicule(ttc, { muet: true });
         try { await persistVehFields(v, ['valeurAchat']); done++; } catch (e) { console.warn('[lireFA écriture]', v.immat, e); }
       }
     }
@@ -6605,7 +6595,7 @@
       { label: 'Couleur',         value: v => v.couleur || '' },
       { label: 'Boîte',           value: v => v.boite || '' },
       { label: "Valeur d'achat",  value: v => { const n = Number(v.valeurAchat); return isNaN(n) ? null : n; }, number: true, noTotal: true },
-      { label: 'Prix de vente',   value: v => { const n = Number(v.prixVente); return isNaN(n) ? null : n; }, number: true, noTotal: true },
+      { label: 'Prix de vente',   value: v => { const n = Number(FP.estVendu(v) ? FP.prixVendu(v) : v.prixVente); return isNaN(n) ? null : n; }, number: true, noTotal: true },
       { label: 'Propriétaire juridique', value: v => (window.FP && FP.proprioCanon ? FP.proprioCanon(v.proprietaire) : v.proprietaire) || '' },
       { label: 'Entité de rattachement', value: v => v.entiteRattachement || '' },
       { label: 'Mode de détention', value: v => v.modeDetention || '' },
@@ -7055,7 +7045,7 @@
     if (!inp) return;
     const s = FP.settings.get(); s.budgets = (s.budgets && typeof s.budgets === 'object') ? s.budgets : {};
     const val = parseFloat(String(inp.value).replace(',', '.'));
-    if (Number.isFinite(val) && val > 0) s.budgets[inp.dataset.id] = Math.round(val); else delete s.budgets[inp.dataset.id];
+    if (Number.isFinite(val) && val > 0) s.budgets[inp.dataset.id] = Math.round(val * 100) / 100; else delete s.budgets[inp.dataset.id];
     FP.settings.save(s);
     if (drawerVehId) openDrawer(drawerVehId); // rafraîchit la barre de progression
   });
@@ -7490,7 +7480,7 @@
       ['Mode de détention', clean(v.modeDetention || ((FP.loueurOf && FP.loueurOf(v)) ? 'Leasing (LLD)' : '') || '—')],
       ["Pays d'immat.", clean(v.paysImmat || '—')],
       ['Assurance', clean(v.assurance || (FP.assureurLabelVeh && FP.assureurLabelVeh(v)) || (FP.assuranceLabel && FP.assuranceLabel()) || '—')],
-      ["Valeur d'achat", v.valeurAchat ? clean(FP.euro(v.valeurAchat)) : '—'],
+      ["Valeur d'achat", v.valeurAchat ? clean(FP.euroExact(v.valeurAchat)) : '—'],
     ];
     const tech = [
       ['VIN', clean(v.vin || '—')],
@@ -7518,7 +7508,7 @@
     doc.autoTable({
       startY: cy, margin: { left: 12, right: 12 },
       head: [['Date', 'Prestation', 'Montant']],
-      body: carnet.length ? carnet.map(f => [f.date ? FP.dateNum(f.date) : '—', clean(f.description || f.fournisseur || f.numeroFacture || 'Facture'), clean(FP.euro(f.montantTTC))]) : [['—', 'Aucune facture', '']],
+      body: carnet.length ? carnet.map(f => [f.date ? FP.dateNum(f.date) : '—', clean(f.description || f.fournisseur || f.numeroFacture || 'Facture'), clean(FP.euroPrecis(f.montantTTC))]) : [['—', 'Aucune facture', '']],
       styles: { fontSize: 9, cellPadding: 2.2, textColor: [30, 41, 59], lineColor: [238, 242, 247], lineWidth: 0.1 },
       headStyles: { fillColor: [15, 30, 61], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 },
       alternateRowStyles: { fillColor: [248, 250, 252] },
@@ -7583,7 +7573,7 @@
     if (v.prixVente) {
       doc.setFillColor(255, 247, 237); doc.roundedRect(12, cy - 6, W - 24, 12, 2, 2, 'F');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(234, 88, 12);
-      doc.text('Prix de vente : ' + clean(FP.euro(v.prixVente)), 16, cy + 2);
+      doc.text('Prix de vente : ' + clean(FP.euroExact(FP.estVendu(v) ? FP.prixVendu(v) : v.prixVente)), 16, cy + 2);
       cy += 12;
     }
     // Photo (best-effort)
@@ -7626,7 +7616,7 @@
       doc.autoTable({
         startY: cy, margin: { left: 12, right: 12 },
         head: [['Date', 'Type', 'Prestation', 'Km', 'Montant']],
-        body: hist.map(f => [f.date ? FP.dateNum(f.date) : '—', clean(f.type || '—'), clean(f.description || f.fournisseur || '—'), f.km ? clean(FP.num(f.km)) + ' km' : '—', f.montantTTC ? clean(FP.euro(f.montantTTC)) : '—']),
+        body: hist.map(f => [f.date ? FP.dateNum(f.date) : '—', clean(f.type || '—'), clean(f.description || f.fournisseur || '—'), f.km ? clean(FP.num(f.km)) + ' km' : '—', f.montantTTC ? clean(FP.euroPrecis(f.montantTTC)) : '—']),
         styles: { fontSize: 9, cellPadding: 2.2, textColor: [30, 41, 59], lineColor: [233, 238, 245], lineWidth: 0.1, overflow: 'ellipsize' },
         headStyles: { fillColor: [15, 30, 61], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8.5 },
         alternateRowStyles: { fillColor: [248, 250, 252] },
@@ -8065,7 +8055,7 @@
       try {
         const email = msgVehEmailOf(v);
         const prenom = String(v.chauffeur).trim().split(/\s+/)[0];
-        const html = FP.mailBrand({ title: subject, prenom, plaque: v.immat || '', nomSoc, logoUrl, bodyHtml });
+        const html = FP.mailBrand({ title: subject, prenom, plaque: v.immat || '', nomSoc, logoUrl, bodyHtml, lang: FP.langueChauffeurVeh ? FP.langueChauffeurVeh(v) : 'fr' });
         const payload = { to: email, subject, html, text: body };
         if (attachments.length) payload.attachments = attachments;
         await FP.sendEmail(payload);

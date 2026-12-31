@@ -37,8 +37,10 @@ test('null / undefined → chaîne vide', () => {
   assert.strictEqual(FP.csvGuard(null), '');
   assert.strictEqual(FP.csvGuard(undefined), '');
 });
-test('un nombre négatif saisi comme number reste neutralisé une fois stringifié', () => {
-  assert.strictEqual(FP.csvGuard(-5), "'-5");
+test('un simple nombre négatif reste un nombre (avoir de 30 €) ; tout le reste qui commence par « - » est neutralisé', () => {
+  assert.strictEqual(FP.csvGuard(-5), '-5');
+  assert.strictEqual(FP.csvGuard('-12,50'), '-12,50');
+  for (const v of ['-5+1', '-A1', '-1 000', '-', '--5', '-5;=1', '-5\n=1', '-12,50 €']) assert.strictEqual(FP.csvGuard(v), "'" + v);
 });
 
 console.log(`\ncsv-injection : ${ok} ok, ${ko} ko`);

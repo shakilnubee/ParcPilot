@@ -4,15 +4,15 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>Onboarding — Parc Pilot</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="assets/js/lucide.min.js?v=20261231e"></script>
-<script defer src="assets/js/import-template.js?v=20261231e"></script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261231e">
+<script defer src="assets/js/lucide.min.js?v=20261231f"></script>
+<script defer src="assets/js/import-template.js?v=20261231f"></script>
+<link rel="stylesheet" href="assets/css/styles.css?v=20261231f">
 <script>
 // Garde PROPRIÉTAIRE (JIS) — outil interne d'intégration client : seul l'e-mail du propriétaire peut ouvrir, même par URL.
 (function(){
@@ -390,7 +390,14 @@
   }
   function effectiveTpl(id){ var c=catalog(); for(var i=0;i<c.length;i++) if(c[i].id===id) return c[i]; return null; }
 
-  function fmtEur(n){ return Math.round(+n||0).toLocaleString('fr-FR'); }
+  function fmtEur(n){ n = Math.round((+n||0)*100)/100; return n.toLocaleString('fr-FR', { minimumFractionDigits: n%1 ? 2 : 0, maximumFractionDigits:2 }); }
+  // Prestations ponctuelles, remise et totaux du devis (calculés par le devis, jamais refaits ici).
+  function lignesDevis(d){
+    var L = (d.options||[]).map(function(o){ return '• Prestation ponctuelle — ' + o.label + ' : ' + fmtEur(o.total) + ' € (' + o.qte + ' × ' + fmtEur(o.prix) + ' €), facturée une seule fois'; });
+    if (d.remise > 0) L.push('• Remise commerciale : − ' + fmtEur(d.remise) + ' € la première année (' + (+d.remisePct).toLocaleString('fr-FR') + ' % de ' + fmtEur(d.assiette) + ' €, hors prestations ponctuelles)');
+    if (d.total != null && d.mensuel != null) L.push('• Total de la première année : ' + fmtEur(d.total) + ' €, puis ' + fmtEur(d.mensuel) + ' € / mois (' + fmtEur(d.annuel) + ' € / an)');
+    return L;
+  }
   function todayFr(){ try { return new Date().toLocaleDateString('fr-FR'); } catch(e){ return ''; } }
   function dureeTxt(m){ m = parseInt(m,10)||0; if(!m) return ''; if(m===12) return '1 an'; if(m%12===0) return (m/12)+' ans'; return m+' mois'; }
   function tplById(id){ return effectiveTpl(id); }
@@ -410,12 +417,13 @@
     var map = {
       "[Prénom]": d.prenom, "[Nom]": d.nom, "[Société]": d.soc || fd.soc,
       "[Nombre de véhicules]": veh,
-      "[Abonnement mensuel]": (d.mensuel!=null && d.mensuel!=='') ? (fmtEur(d.mensuel)+' € / mois') : '',
-      "[Montant de mise en place]": (d.mes!=null && d.mes!=='') ? (fmtEur(d.mes)+' €') : '',
+      "[Abonnement mensuel]": (d.mensuel!=null && d.mensuel!=='') ? (fmtEur(d.mensuel)+' € / mois') : (devisData ? 'tarif sur devis, après analyse de la flotte' : ''),
+      "[Montant de mise en place]": (d.mes!=null && d.mes!=='') ? (+d.mes > 0 ? fmtEur(d.mes)+' €' : 'offerte') : '',
       "[Durée d'engagement]": dureeTxt(d.duree),
       "[Période]": fd.periodeLabel,
       "[N° facture]": fd.numero,
       "[Montant]": fd.montantTxt,
+      "[Date du devis]": d.date,
       "[Date]": todayFr(),
       "[Signature]": sig
     };
@@ -433,7 +441,12 @@
   }
   function renderMissing(){
     if(!mailMissing) return;
-    var m = missingTokens();
+    var m = missingTokens(), d = devisData || {}, txt = mailBody ? mailBody.value : '';
+    // Texte personnalisé qui donne un prix sans la remise ou les prestations du devis : on ne dit pas « tout est renseigné ».
+    if(/€/.test(txt) && (d.remise > 0 || (d.options||[]).length) && lignesDevis(d).some(function(l){ return txt.indexOf(l) === -1; })){
+      mailMissing.innerHTML = '<span style="color:#b45309;font-weight:700">⚠️ Ce message ne reprend pas toutes les conditions du devis. À vérifier ou à recopier :</span><br>' + lignesDevis(d).map(esc).join('<br>') + (m.length ? '<br>À compléter : ' + m.map(esc).join(' ') : '');
+      return;
+    }
     if(!m.length){ mailMissing.innerHTML = '<span style="color:#059669;font-weight:700">✓ Toutes les variables sont renseignées.</span>'; return; }
     mailMissing.innerHTML = '<span style="color:#b45309;font-weight:700">⚠️ À compléter :</span> '
       + m.map(function(t){ return '<code style="background:#FEF3C7;color:#92400e;border-radius:4px;padding:1px 6px;font-weight:700">'+esc(t)+'</code>'; }).join(' ');
@@ -457,8 +470,8 @@
     if (mailModel) mailModel.value = id;
     // Modèle devis NON modifié + données devis → proposition chiffrée automatique.
     // S'il a été personnalisé (override) ou s'il est perso, on respecte SON texte (variables remplies).
-    if (tpl.devis && devisData && !tpl.overridden){
-      var mail = buildProposalEmail({ formule:(tpl.devis==='logiciel'?'logiciel':'delegue'), prenom:devisData.prenom, soc:devisData.soc, veh:devisData.veh, mensuel:devisData.mensuel, mes:devisData.mes });
+    if (tpl.devis && devisData && tpl.devis === devisData.formule && !tpl.overridden){
+      var mail = buildProposalEmail(devisData);
       if(mailSubject) mailSubject.value = fillVars(mail.subject);
       if(mailBody) mailBody.value = fillVars(mail.body);   // résout [Signature] → signature courante
     } else {
@@ -721,14 +734,15 @@
              })
              .catch(function(){ savedOk=false; refreshStoreNote(); });
 
-  // ===== Construction de la proposition commerciale à partir des chiffres du devis (INCHANGÉ) =====
+  // ===== Construction de la proposition commerciale à partir des chiffres du devis =====
   // (fmtEur et SIGN sont définis plus haut dans la bibliothèque.) Formule logiciel OU gestion déléguée.
   function buildProposalEmail(d){
     var prenom = (d.prenom||'').trim();
     var hello = 'Bonjour' + (prenom ? ' ' + prenom : '') + ',';
     var veh = Math.max(1, parseInt(d.veh,10) || 1);
     var vehTxt = veh + ' véhicule' + (veh>1?'s':'');
-    var mensuel = fmtEur(d.mensuel);
+    var mensuel = d.mensuel == null ? 'tarif sur devis, après analyse de la flotte,' : fmtEur(d.mensuel) + ' € / mois';
+    var conditions = lignesDevis(d).map(function(l){ return l + '\n'; }).join('');
     var mesOffert = !(+d.mes > 0);
     var mes = fmtEur(d.mes);
     var soc = (d.soc||'').trim();
@@ -737,10 +751,10 @@
       var body = hello + '\n\n'
         + 'Suite à nos derniers échanges, j\'ai adapté ma proposition à ton souhait de disposer de Parc Pilot en logiciel seul, tout en conservant la gestion quotidienne de la flotte en interne.\n\n'
         + 'Je peux ainsi te proposer :\n\n'
-        + '• Logiciel Parc Pilot : ' + mensuel + ' € / mois pour les ' + vehTxt + ' actuels\n'
+        + '• Logiciel Parc Pilot : ' + mensuel + ' pour les ' + vehTxt + ' actuels\n'
         + '• Engagement de 1 an\n'
         + '• Mise en place initiale : ' + (mesOffert ? 'offerte' : mes + ' €, facturée une seule fois') + '\n'
-        + '• Un accès gestionnaire inclus\n'
+        + conditions + '• Un accès gestionnaire inclus\n'
         + '• TVA non applicable – art. 293 B du CGI\n\n'
         + 'L\'abonnement donne accès à l\'ensemble des fonctionnalités de Parc Pilot : véhicules et conducteurs, documents, échéances et alertes, entretiens, contrats, amendes, sinistres, coûts et TCO, budgets, kilométrages, portail conducteur, QR codes, tableaux de bord, etc.\n\n'
         + 'Dans cette formule, la gestion opérationnelle reste assurée par vos équipes. Parc Pilot permet ainsi de centraliser, automatiser et faciliter le suivi de votre flotte au quotidien.\n\n'
@@ -752,7 +766,7 @@
         + '• la création, la programmation, la fourniture et l\'installation des QR codes dans les véhicules ;\n'
         + '• l\'onboarding et l\'accompagnement à la prise en main, si nécessaire.\n\n'
         + 'L\'objectif est de vous remettre un environnement complet et opérationnel dès le démarrage, afin que vous puissiez ensuite utiliser le logiciel en toute autonomie.\n\n'
-        + 'Comme prévu, les ' + mensuel + ' € / mois correspondent au logiciel seul pour les ' + vehTxt + ' actuels, avec un engagement d\'un an.\n\n'
+        + (d.mensuel == null ? '' : 'Comme prévu, les ' + mensuel + (d.remise > 0 ? ' (avant remise)' : '') + ' correspondent au logiciel seul pour les ' + vehTxt + ' actuels, avec un engagement d\'un an.\n\n')
         + 'Si tu souhaites par la suite me confier certaines tâches de gestion ou de suivi, nous pourrons simplement adapter la prestation et la facturation en fonction des missions confiées. De même, si le nombre de véhicules évolue de manière importante ou si Parc Pilot est déployé auprès d\'autres entités du Groupe, nous pourrons adapter le tarif en fonction du volume concerné.\n\n'
         + 'Je reste disponible si tu as des questions.' + SIGN;
       return { subject: subject, body: body };
@@ -762,10 +776,10 @@
     var bodyG = hello + '\n\n'
       + 'Suite à nos échanges, voici ma proposition pour la gestion déléguée de votre flotte avec Parc Pilot (logiciel inclus).\n\n'
       + 'Je peux ainsi te proposer :\n\n'
-      + '• Gestion déléguée (logiciel Parc Pilot inclus) : ' + mensuel + ' € / mois pour ' + vehTxt + '\n'
+      + '• Gestion déléguée (logiciel Parc Pilot inclus) : ' + mensuel + ' pour ' + vehTxt + '\n'
       + '• Engagement de 1 an\n'
       + '• Mise en service : ' + (mesOffert ? 'offerte' : mes + ' €, facturée une seule fois') + '\n'
-      + '• TVA non applicable – art. 293 B du CGI\n\n'
+      + conditions + '• TVA non applicable – art. 293 B du CGI\n\n'
       + 'Je m\'occupe pour vous du suivi des amendes et désignations, des entretiens et contrôles techniques, des contrats et leasings, des relances conducteurs et des alertes d\'échéances. Vous recevez un suivi clair, sans rien gérer.\n\n'
       + 'La mise en service' + (mesOffert ? ' (offerte)' : ' de ' + mes + ' €') + ' comprend l\'audit, la reprise et l\'intégration complète de votre flotte (véhicules, conducteurs, documents), afin de vous remettre un environnement opérationnel dès le démarrage.\n\n'
       + 'Si le nombre de véhicules évolue de manière importante ou si Parc Pilot est déployé auprès d\'autres entités du Groupe, nous pourrons adapter le tarif en fonction du volume concerné.\n\n'

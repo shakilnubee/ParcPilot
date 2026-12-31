@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const app = fs.readFileSync(new URL('../../assets/js/app.js', import.meta.url), 'utf8');
 const bout = (d, f) => { const a = app.indexOf(d), b = app.indexOf(f, a); assert.ok(a >= 0 && b > a, d); return app.slice(a, b); };
 let R = {}, F = []; globalThis.window = { FP_DATA: { get factures() { return F; } } };
-const FP = new Function('FP', bout('FP.coutCompletFlotte = ', '\n};') + '\n};\n' + bout('FP.dedupeFactures = ', '\n};') + '\n};\n' + bout('FP.sinistreStatutOf = ', '// ⚠️ SOURCE UNIQUE — DOSSIERS SINISTRES') + '\nreturn FP;')({ settings: { get: () => R, save() {} } });
+const FP = new Function('FP', bout('FP.coutCompletFlotte = ', '\n};') + '\n};\n' + bout('FP.dedupeFactures = ', '\n};') + '\n};\n' + bout('FP.sinistreStatutOf = ', '// ⚠️ SOURCE UNIQUE — DOSSIERS SINISTRES') + '\nreturn FP;')({ settings: { get: () => R, save() {} }, leasingMois: () => ({ nb: 0, loyer: 0, partiels: 0, manquants: 0 }) });
 const fac = (id, date, montantTTC, o = {}) => ({ id, date, montantTTC, type: 'sinistre', ...o });
 const cas = (l, d = {}, statut = 'attente') => { F = l; R = { sinistreGroupes: Object.fromEntries(l.map((f) => [f.id, 'g'])), sinistreStatut: { g: statut }, sinistreAssurance: { g: d } }; };
 const mois = (ym) => FP.coutCompletFlotte(ym, { data: { factures: F }, settings: R }).postes.find((p) => p.key === 'sinistres').montant;

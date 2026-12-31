@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <title>Parc Pilot — Le poste de pilotage de votre flotte automobile</title>
 <link rel="manifest" href="manifest.json">
@@ -34,11 +34,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="assets/css/styles.css?v=20261231f">
 <style>
   /* ===== Effets cockpit (ambiance, derrière le contenu) ===== */
   .fx-layer{position:fixed;inset:0;pointer-events:none;overflow:hidden}
@@ -696,14 +696,13 @@
   </div>
 </div>
 
-<script src="assets/js/vendor/supabase.js?v=20261231e"></script>
+<script src="assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="assets/js/prospect-envoi.js?v=20261231f"></script>
 <script>
 /* Modale prospect : ouverture depuis les boutons .js-prospect + insertion anonyme dans la table prospects */
 (function(){
   var backdrop = document.getElementById('pp-backdrop');
   if (!backdrop) return;
-  var client = null;
-  try { client = supabase.createClient('https://tzjuptlzoywjeigmyfuj.supabase.co', 'sb_publishable_KC3TZ1zda-ja-0wkyjHUlg_aKohD6tq'); } catch (e) {}
   var okEl = document.getElementById('pp-ok'), errEl = document.getElementById('pp-err');
   var msg = document.getElementById('pp-message');
   var open = function(sujet){
@@ -726,8 +725,8 @@
     e.preventDefault();
     var sendBtn = document.getElementById('pp-send');
     okEl.classList.add('pp-hide'); errEl.classList.add('pp-hide');
-    // Honeypot : rempli = robot → on fait comme si c'était envoyé, sans rien insérer.
-    var ppHp = document.getElementById('pp-hp'); if (ppHp && ppHp.value) { document.getElementById('pp-form').reset(); okEl.classList.remove('pp-hide'); return; }
+    var refus = function(t){ errEl.textContent = t; errEl.classList.remove('pp-hide'); PP_PROSPECT.montrer(errEl); };
+    var piege = PP_PROSPECT.piege(document.getElementById('pp-hp')); if (piege) { refus(piege); return; }
     var ppPrenom = document.getElementById('pp-prenom').value.trim(), ppNom = document.getElementById('pp-nom').value.trim();
     var rec = {
       // Saisie séparée Prénom/Nom ; stockage combiné « Prénom Nom » (compatibilité prospects.nom, pas de nouvelle colonne).
@@ -737,24 +736,18 @@
       societe: document.getElementById('pp-societe').value.trim() || null,
       message: document.getElementById('pp-message').value.trim() || null,
     };
-    if (!ppPrenom || !rec.email) { errEl.textContent = 'Prénom et e-mail sont obligatoires.'; errEl.classList.remove('pp-hide'); return; }
-    if (!client) { errEl.textContent = 'Envoi indisponible — écrivez à jis.nubee@gmail.com.'; errEl.classList.remove('pp-hide'); return; }
+    if (!ppPrenom || !rec.email) { refus('Prénom et e-mail sont obligatoires.'); return; }
     sendBtn.disabled = true; sendBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Envoi…'; if (window.lucide) lucide.createIcons();
-    var res = await client.from('prospects').insert(rec);
+    var res = await PP_PROSPECT.envoyer(rec);
     sendBtn.disabled = false; sendBtn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Envoyer ma demande'; if (window.lucide) lucide.createIcons();
-    if (res.error) {
-      errEl.textContent = /relation .*prospects.* does not exist|schema cache/i.test(res.error.message || '')
-        ? "Le formulaire n'est pas encore activé côté serveur. Réessayez bientôt (ou écrivez à jis.nubee@gmail.com)."
-        : ('Erreur : ' + (res.error.message || 'envoi impossible') + ' — vous pouvez écrire à jis.nubee@gmail.com.');
-      errEl.classList.remove('pp-hide'); return;
-    }
+    if (!res.ok) { refus(res.message); return; }
     document.getElementById('pp-form').reset();
-    okEl.classList.remove('pp-hide');
+    okEl.classList.remove('pp-hide'); PP_PROSPECT.montrer(okEl);
   });
 })();
 </script>
 
-<script src="assets/js/app.min.js?v=20261231e"></script>
+<script src="assets/js/app.min.js?v=20261231f"></script>
 <script>
   lucide.createIcons();
 

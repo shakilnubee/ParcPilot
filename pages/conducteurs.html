@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   .driver-card { position: relative; background: white; border: 1px solid var(--fp-border); border-radius: .85rem; padding: 1.1rem; cursor: pointer; transition: all .12s; }
   .driver-card.selected { border-color: var(--fp-accent); box-shadow: inset 0 0 0 2px var(--fp-accent); }
@@ -159,7 +159,7 @@
   /* Une seule stat : amendes (chip coloré) */
   .cc-amende { margin-top:13px; display:inline-flex; align-items:center; gap:7px; padding:8px 13px; border-radius:12px; font-weight:700; font-size:.82rem; }
   .cc-amende b { font-size:1.05rem; font-weight:900; font-variant-numeric:tabular-nums; }
-  .cc-amende.ok { background:color-mix(in srgb,#10B981 15%, var(--fp-surface)); color:#0E9F6E; }
+  .cc-amende.ok { background:color-mix(in srgb,#10B981 10%, var(--fp-surface)); color:#15803D; }
   .cc-amende.warn { background:color-mix(in srgb,#F59E0B 20%, var(--fp-surface)); color:#B45309; }
   .cc-amende.danger { background:color-mix(in srgb,#EF4444 17%, var(--fp-surface)); color:#DC2626; }
   @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .cc-amende.ok{color:#34D399} :root:not([data-theme="light"]) .cc-amende.warn{color:#FBBF24} :root:not([data-theme="light"]) .cc-amende.danger{color:#F87171} :root:not([data-theme="light"]) .cc-conge{color:#FBBF24} }
@@ -743,11 +743,11 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/fleet-docs.js?v=20261231e"></script>
-<script src="../assets/js/app.min.js?v=20261231e"></script>
+<script src="../assets/js/fleet-docs.js?v=20261231f"></script>
+<script src="../assets/js/app.min.js?v=20261231f"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1394,9 +1394,11 @@
       grid.innerHTML = groupedHtml(filtered);
     } else {
       grid.className = 'cond-cartes';
-      grid.innerHTML = cartesHtml(filtered);
-      // Flèches « 3D » de défilement horizontal sur chaque étagère/rangée (surtout PC) — helper central.
-      if (window.FP && FP.railArrowsAll) { FP.railArrowsAll('.cc-rail', grid); FP.railArrowsAll('.cc-tiles', grid); FP.railArrowsAll('.cc-pills', grid); }
+      FP.garderRails(grid, '.cc-rail, .cc-tiles, .cc-pills', () => {
+        grid.innerHTML = cartesHtml(filtered);
+        // Flèches « 3D » de défilement horizontal sur chaque étagère/rangée (surtout PC) — helper central.
+        if (window.FP && FP.railArrowsAll) { FP.railArrowsAll('.cc-rail', grid); FP.railArrowsAll('.cc-tiles', grid); FP.railArrowsAll('.cc-pills', grid); }
+      });
     }
     $('view-cards')?.classList.toggle('active', state.view === 'cards');
     $('view-galerie')?.classList.toggle('active', state.view === 'galerie');
@@ -1576,8 +1578,10 @@
     const gCol = hdrRest >= 9 ? '#34d399' : hdrRest >= 6 ? '#fbbf24' : '#f87171';
     // ⚠️ Décompte minuit→minuit via FP.joursRestants (pas new Date()>new Date() qui compare à l'HEURE courante
     // → « expiré » le matin du jour J alors que la ligne de détail le dit encore valide). Même source que l'échéance.
-    const permisOk = !d.permisExpiration || (FP.joursRestants ? FP.joursRestants(d.permisExpiration) >= 0 : new Date(d.permisExpiration) > new Date());
-    const hdrChips = [permisOk ? '<span class="fp-chip good">Permis valide</span>' : '<span class="fp-chip bad">Permis expiré</span>'];
+    // Jamais « valide » faute de donnée. Seule absence de date normale : un permis français d'avant le 19/01/2013, valable jusqu'au 19/01/2033.
+    const permisFin = d.permisExpiration || (d.permisObtention && String(d.permisObtention).slice(0, 10) < '2013-01-19' ? '2033-01-19' : ''), permisSt = FP.echeanceStatut(permisFin, 'permis').statut;
+    const permisVu = d.permisType || d.permisNumero || d.permisObtention || d.permisExpiration || d.permisUrl;
+    const hdrChips = [permisSt === 'expire' ? '<span class="fp-chip bad">Permis expiré</span>' : permisSt !== 'inconnu' ? '<span class="fp-chip good">Permis valide</span>' : permisVu ? '<span class="fp-chip warn">Permis à vérifier</span>' : '<span class="fp-chip ghost">Permis non renseigné</span>'];
     // Score de suivi conducteur (source unique FP.santeConducteur) — chip en tête, couleur = niveau.
     const dSante = FP.santeConducteur ? FP.santeConducteur(d, data) : null;
     if (dSante) {
@@ -1827,18 +1831,23 @@
         const lang = (FP.condLangue ? FP.condLangue(condObj || prenom) : 'fr');
         const L = (fr, en) => (lang === 'en' ? en : fr);
         // Message ÉDITABLE (Paramètres → E-mails → « bienvenue conducteur »), balises {prenom} {plaque}.
-        const msg = (FP.mailModeleProfilL && FP.fillTags)
+        let msg = (FP.mailModeleProfilL && FP.fillTags)
           ? FP.fillTags(FP.mailModeleProfilL('mailModeleBienvenue', 'bienvenue', lang), { prenom: prenom, plaque: plaque })
           : L(`Bonjour ${prenom},\nBienvenue à bord ! Le véhicule ${plaque} dispose d'un QR code.`, `Hello ${prenom},\nWelcome on board! Vehicle ${plaque} has a QR code.`);
+        // Sans véhicule (ou lien illisible) : pas d'espace à ouvrir. On le dit au gestionnaire, et le message ne parle pas d'un bouton qui n'y est pas.
+        if (!portail) {
+          msg = FP.mailSansBouton(msg);
+          if (FP.toast) FP.toast(veh ? '⚠️ Lien de l\'espace conducteur indisponible : le message part sans le bouton. Vérifie la connexion, puis recommence.' : '⚠️ Aucun véhicule affecté à ' + (prenom || 'ce conducteur') + ' : le message part sans le bouton vers son espace. Affecte-lui d\'abord un véhicule pour qu\'il y soit.');
+        }
         const text = msg + (portail ? (L('\n\n👉 Ton espace véhicule : ', '\n\n👉 Your vehicle space: ') + portail) : '');
         let emailHtml = '';
         if (email && FP.mailBrand) {
           let _logo = ''; try { const lu = (FP.settings.get().profil || {}).logoUrl; if (/^https?:\/\//.test(String(lu || ''))) _logo = String(lu); } catch (er) {}
           let _soc = FP.nomSociete();
           const body = `<div style="white-space:pre-wrap;line-height:1.55">${FP.esc(msg).replace(/\n/g, '<br>')}</div>`;
-          const btn = portail ? `<a href="${FP.esc(portail)}" style="display:inline-block;background:#F97316;color:#0B1220;text-decoration:none;padding:14px 26px;border-radius:10px;font-weight:800;font-size:15px">Accéder à mon espace →</a>` : '';
+          const btn = portail ? `<a href="${FP.esc(portail)}" style="display:inline-block;background:#F97316;color:#0B1220;text-decoration:none;padding:14px 26px;border-radius:10px;font-weight:800;font-size:15px">${L('Accéder à mon espace →', 'Access my space →')}</a>` : '';
           const _vehLbl = veh ? ((veh.marque || '') + ' ' + (veh.modele || '')).trim() : '';
-          emailHtml = FP.mailBrand({ title: L('Bienvenue à bord', 'Welcome on board'), prenom: prenom, plaque: plaque, vehicule: _vehLbl, nomSoc: _soc, logoUrl: _logo, bodyHtml: body, buttonHtml: btn });
+          emailHtml = FP.mailBrand({ title: L('Bienvenue à bord', 'Welcome on board'), prenom: prenom, plaque: plaque, vehicule: _vehLbl, nomSoc: _soc, logoUrl: _logo, bodyHtml: body, buttonHtml: btn, lang: lang });
         }
         let _reply = ''; try { _reply = ((FP.societeProfil ? FP.societeProfil() : {}) || {}).mailExpediteur || ''; } catch (er) {}
         const _objBienv = (FP.mailObjetL ? FP.mailObjetL('bienvenue', { prenom: prenom, plaque: plaque }, lang) : '') || L('Bienvenue à bord 🚗 — l\'espace véhicule', 'Welcome on board 🚗 — your vehicle space');
@@ -2507,11 +2516,11 @@
       const lignes = dues.slice(0, 12).map(a => {
         const lbl = a.numeroAvis ? ('n° ' + a.numeroAvis) : (a.motif || 'Amende');
         const dt = a.date ? FP.date(a.date) : '';
-        const m = FP.euro(FP.montantDu ? (FP.montantDu(a) || 0) : (+a.montant || 0));
+        const m = FP.euroPrecis(FP.montantDu ? (FP.montantDu(a) || 0) : (+a.montant || 0));
         return `<div style="display:flex;justify-content:space-between;gap:10px;padding:2px 0"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(lbl)}${dt ? (' · ' + escapeHtml(dt)) : ''}</span><b style="white-space:nowrap">${m}</b></div>`;
       }).join('');
       items.push(`<div style="border:1px solid #FCA5A5;background:#FEF2F2;border-radius:10px;padding:10px 12px;margin:2px 0">
-        <div style="font-weight:800;color:#b91c1c">⚠️ ${dues.length} amende(s) impayée(s) — ${FP.euro(totalDu)} encore dû</div>
+        <div style="font-weight:800;color:#b91c1c">⚠️ ${dues.length} amende(s) impayée(s) — ${FP.euroPrecis(totalDu)} encore dû</div>
         <div style="margin-top:6px;font-size:12px;color:#7f1d1d">${lignes}${dues.length > 12 ? `<div style="opacity:.7">+ ${dues.length - 12} autre(s)…</div>` : ''}</div>
         <a href="amendes.html?conducteur=${encodeURIComponent(d.name || '')}" class="btn btn-outline text-xs" style="margin-top:8px;color:#b91c1c;border-color:#FCA5A5"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Voir / solder ses amendes</a>
         <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:700;color:#b91c1c;cursor:pointer"><input type="checkbox" id="sortie-ack-amendes"> Je confirme le départ <u>malgré</u> ces amendes impayées</label>
@@ -3433,8 +3442,8 @@
     { id: 'permisExp', label: 'Permis expire le',  def: false, get: d => { const v = _cr(d).permisExpiration; return v ? FP.dateNum(v) : ''; } },
     { id: 'nbAmendes', label: 'Nb amendes',        def: true,  align: 'right', get: d => String((d.amendes || []).length), num: d => (d.amendes || []).length },
     { id: 'points',    label: 'Points retirés',    def: true,  align: 'right', get: d => String(_condPoints(d)), num: d => _condPoints(d) },
-    { id: 'aPayer',    label: 'À payer',           def: false, align: 'right', get: d => FP.euro(_condAPayer(d)), num: d => _condAPayer(d), sum: d => _condAPayer(d), fmt: v => FP.euro(v) },
-    { id: 'coutTotal', label: 'Coût total généré', def: false, align: 'right', get: d => FP.euro(_condCout(d)), num: d => _condCout(d), sum: d => _condCout(d), fmt: v => FP.euro(v) },
+    { id: 'aPayer',    label: 'À payer',           def: false, align: 'right', get: d => FP.euroPrecis(_condAPayer(d)), num: d => _condAPayer(d), sum: d => _condAPayer(d), fmt: v => FP.euroPrecis(v) },
+    { id: 'coutTotal', label: 'Coût total généré', def: false, align: 'right', get: d => FP.euroPrecis(_condCout(d)), num: d => _condCout(d), sum: d => _condCout(d), fmt: v => FP.euroPrecis(v) },
     // Colonne technique : l'identifiant interne du conducteur (sert à relier congés, cartes, docs…). Décochée par défaut.
     { id: 'cle',       label: 'Clé (identifiant interne)', def: false, mono: true, get: d => d.key || '' },
   ];

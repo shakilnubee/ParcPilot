@@ -122,6 +122,7 @@
         <div><label>Nb de sociétés</label><input id="f-socn" type="number" min="1" value="1"></div>
       </div>
 
+      <div id="f-saisie" class="hint" role="status" style="display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:8px 10px;margin:10px 0"></div>
       <div class="hint" id="f-formule-hint" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:8px;padding:8px 10px;margin:10px 0"></div>
 
       <label>Remise commerciale (%)</label>
@@ -149,7 +150,7 @@
       <div class="actions">
         <button class="btn" id="btn-mail" style="background:#0284c7;color:#fff">📧 Préparer l'e-mail au client</button>
       </div>
-      <p class="hint">Génère l'e-mail de proposition <b>déjà rempli</b> avec les chiffres de ce devis (société, nb de véhicules, loyer, mise en place) — tu n'as qu'à le copier-coller et l'envoyer.</p>
+      <p class="hint">Génère l'e-mail de proposition <b>déjà rempli</b> avec les chiffres de ce devis (société, nb de véhicules, loyer, mise en place, prestations, remise, total) — tu n'as qu'à le copier-coller et l'envoyer.</p>
     </div>
   </div>
 
@@ -209,8 +210,8 @@
 
 </div>
 
-<script src="assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="assets/js/bareme.js?v=20261231e"></script>
+<script src="assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="assets/js/bareme.js?v=20261231f"></script>
 <script>
 // ================= Tarif (HT) — barème PARTAGÉ (assets/js/bareme.js, éditable sur bareme.html) =================
 var FALLBACK = { refVeh:65, minMensuel:590, r1:65, r2:60, r3:54, surDevisMin:80, supplements:[] };
@@ -292,7 +293,22 @@ function selectedOptions(){
   });
 }
 
+// Saisie impossible (vide, 0, négative, décimale, remise hors 0-100) : le calcul prend une valeur de repli, on le DIT.
+function signalerSaisies(){
+  var msgs = [];
+  function entier(el, nom){ var v = (el.value||'').trim(); if (!/^\d+$/.test(v) || +v < 1) msgs.push(nom+' : saisie invalide, calcul fait avec '+Math.max(1, parseInt(v,10)||1)+'.'); }
+  entier($('f-veh'), 'Nombre de véhicules'); entier($('f-socn'), 'Nombre de sociétés');
+  document.querySelectorAll('#opt-list .opt-chk').forEach(function(cb){
+    var q = cb.checked && document.querySelector('#opt-list .opt-qty[data-key="'+cb.dataset.key+'"]');
+    if (q) entier(q, 'Quantité « '+cb.parentNode.querySelector('span').firstChild.textContent+' »');
+  });
+  var r = $('f-remise'), rv = parseFloat(r.value);
+  if (r.validity.badInput || rv < 0 || rv > 100) msgs.push('Remise : saisie invalide, calcul fait avec '+Math.min(100, Math.max(0, rv||0))+' %.');
+  var box = $('f-saisie'); box.style.display = msgs.length ? 'block' : 'none'; box.textContent = msgs.length ? '⚠️ ' + msgs.join(' ') : '';
+}
+
 function render(){
+  signalerSaisies();
   var nb = Math.max(1, parseInt($('f-veh').value,10) || 1);
   var socn = Math.max(1, parseInt($('f-socn').value,10) || 1);
   var remise = Math.min(100, Math.max(0, parseFloat($('f-remise').value) || 0));
@@ -344,10 +360,8 @@ function render(){
   });
 
   // -- Sous-total / remise (la remise NE s'applique PAS aux prestations ponctuelles) --
-  var baseRemisable = lignes.reduce(function(s,l){ return s + ((l.ponctuel||l.offert||l.surDevis)?0:l.total); },0);
-  var totalPonctuel = lignes.reduce(function(s,l){ return s + ((l.ponctuel)?l.total:0); },0);
-  var montantRemise = baseRemisable * (remise/100);
-  var ht = baseRemisable - montantRemise + totalPonctuel;
+  var prop = PP_BAREME.proposition({ mensuel: devisFlotte ? null : loyerMensuel, mes: mesOfferte ? 0 : MES_PRIX, remisePct: remise, options: opts });
+  var montantRemise = prop.remise, ht = prop.total;
 
   // -- Rendu des lignes --
   var html = lignes.map(function(l){
@@ -364,7 +378,7 @@ function render(){
   $('o-lines').innerHTML = html;
 
   // -- Sous-total HT (avant remise) + remise, affichés au-dessus du total --
-  var sousTotal = baseRemisable + totalPonctuel;
+  var sousTotal = prop.sousTotal;
   var stRow = $('o-strow'), remRow = $('o-remrow');
   if (montantRemise > 0) {
     if (stRow) { stRow.style.display = 'flex'; $('o-soustotal').textContent = euro(sousTotal); }
@@ -422,8 +436,10 @@ function render(){
     + ($('f-mail').value? '<br>'+esc($('f-mail').value):'')
     + '<br>'+nb+' véhicule'+(nb>1?'s':'')+(socn>1?' · '+socn+' sociétés':'');
 
-  // -- Mémorise les montants calculés pour passer au générateur de contrat --
-  window.__devisCalc = { mensuel: devisFlotte ? 0 : loyerMensuel, mensuelRef: loyerMensuel, mesAmount: mesOfferte ? 0 : MES_PRIX };
+  // -- LA proposition : transmise telle quelle au contrat, à l'e-mail et à la facturation (jamais recalculée à part) --
+  prop.veh = nb; prop.socn = socn; prop.duree = 12; prop.formule = logiciel ? 'logiciel' : 'delegue';
+  prop.num = dval('f-num'); prop.date = $('o-date').textContent; prop.soc = dval('f-soc');
+  window.__devisCalc = prop;
 }
 
 // -- Date du jour (une seule fois, à l'ouverture) --
@@ -502,58 +518,40 @@ $('btn-dl').addEventListener('click', function(){
 // -- Passerelle vers le générateur de contrat : on transmet toutes les infos saisies --
 function dval(id){ var el=$(id); return el ? (el.value||'').trim() : ''; }
 
-// F4 — mémorise le MENSUEL proposé par société (table privée CEO jis_private_settings id='devis_amounts'),
-// pour que la page Facturation puisse PROPOSER ce montant en 1 clic (jamais de montant inventé). Silencieux.
+// F4 — mémorise la proposition par société (table privée CEO jis_private_settings id='devis_amounts'), pour que la page
+// Facturation puisse PROPOSER le mensuel en 1 clic et rappeler la 1re année (jamais de montant inventé). Silencieux.
+// Lecture ratée → on n'écrit rien (sinon les propositions des autres sociétés seraient effacées).
 function _normNomSoc(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,''); }
-function persistDevisMontant(socRaw, mensuel, formule){
+async function persistDevisMontant(p){
   try {
-    socRaw = String(socRaw||'').trim(); mensuel = Math.round(Number(mensuel)||0);
-    if (!socRaw || mensuel <= 0) return;
+    if (!p.soc) return;
     var tok=''; try { var t=JSON.parse(localStorage.getItem('sb-tzjuptlzoywjeigmyfuj-auth-token')||'null'); if(t&&t.access_token&&!(t.expires_at&&t.expires_at*1000<Date.now())) tok=t.access_token; } catch(e){}
     if (!tok) return;
     var base='https://tzjuptlzoywjeigmyfuj.supabase.co/rest/v1/jis_private_settings';
     var H={ 'apikey':'sb_publishable_KC3TZ1zda-ja-0wkyjHUlg_aKohD6tq', 'Authorization':'Bearer '+tok, 'Content-Type':'application/json' };
-    fetch(base+'?select=data&id=eq.devis_amounts', { headers:H }).then(function(r){ return r.ok ? r.json() : []; }).then(function(rows){
-      var data=(rows && rows[0] && rows[0].data && typeof rows[0].data==='object') ? rows[0].data : {};
-      data[_normNomSoc(socRaw)] = { mensuel:mensuel, soc:socRaw, formule:formule, date:new Date().toISOString().slice(0,10) };
-      fetch(base+'?on_conflict=id', { method:'POST', headers:Object.assign({ 'Prefer':'resolution=merge-duplicates' }, H), body:JSON.stringify({ id:'devis_amounts', data:data }) }).catch(function(){});
-    }).catch(function(){});
+    var r = await fetch(base+'?select=data&id=eq.devis_amounts', { headers:H }); if (!r.ok) return;
+    var rows = await r.json(), data=(rows && rows[0] && rows[0].data && typeof rows[0].data==='object') ? rows[0].data : {};
+    data[_normNomSoc(p.soc)] = { mensuel:p.mensuel||0, soc:p.soc, formule:p.formule, date:new Date().toISOString().slice(0,10), mes:p.mes, ponctuel:p.ponctuel, remisePct:p.remisePct, remise:p.remise, total:p.total };
+    await fetch(base+'?on_conflict=id', { method:'POST', keepalive:true, headers:Object.assign({ 'Prefer':'resolution=merge-duplicates' }, H), body:JSON.stringify({ id:'devis_amounts', data:data }) });
   } catch(e){}
 }
+// Transmet la proposition affichée puis change de page. On laisse 2,5 s au plus à l'enregistrement pour la facturation
+// (changer de page tout de suite l'interrompait).
+async function transmettre(cle, infos, page){
+  render();   // ce qui part = ce qui est à l'écran, même si le navigateur a remis d'anciennes saisies
+  var p = Object.assign({}, window.__devisCalc, infos);
+  try { sessionStorage.removeItem(cle); sessionStorage.setItem(cle, JSON.stringify(p)); } catch(e){}
+  await Promise.race([persistDevisMontant(p), new Promise(function(z){ setTimeout(z, 2500); })]);
+  window.location.href = page;
+}
 $('btn-contrat').addEventListener('click', function(){
-  var calc = window.__devisCalc || { mensuel:0, mesAmount:0 };
-  var payload = {
-    soc: dval('f-soc'), forme: dval('f-forme'), siren: dval('f-siren'), adr: dval('f-adr'),
-    rep: dval('f-contact'), qual: dval('f-qual'), mail: dval('f-mail'),
-    veh: dval('f-veh'), socn: dval('f-socn'),
-    formule: (state.formule === 'logiciel') ? 'logiciel' : 'delegue',
-    mensuel: Math.round(calc.mensuel || 0),
-    mes: Math.round(calc.mesAmount || 0),
-    duree: 12
-  };
-  try { sessionStorage.setItem('pp_devis_to_contrat', JSON.stringify(payload)); } catch(e){}
-  persistDevisMontant(payload.soc, (window.__devisCalc||{}).mensuelRef, payload.formule);
-  window.location.href = 'contrat.html';
+  transmettre('pp_devis_to_contrat', { forme: dval('f-forme'), siren: dval('f-siren'), adr: dval('f-adr'), rep: dval('f-contact'), qual: dval('f-qual'), mail: dval('f-mail') }, 'contrat.html');
 });
 
-// -- Passerelle vers l'e-mail (onboarding) : on transmet les chiffres pour un mail déjà rempli --
+// -- Passerelle vers l'e-mail (onboarding) : la même proposition, pour un mail déjà rempli --
 $('btn-mail').addEventListener('click', function(){
-  var calc = window.__devisCalc || { mensuel:0, mesAmount:0 };
-  var contact = dval('f-contact');                       // « Prénom Nom »
-  var prenom = contact ? contact.split(/\s+/)[0] : '';   // 1er mot = prénom
-  var nom = contact ? contact.split(/\s+/).slice(1).join(' ') : '';  // reste = nom (pour la variable [Nom] de l'e-mail)
-  var payload = {
-    soc: dval('f-soc'), prenom: prenom, nom: nom, mail: dval('f-mail'),
-    veh: Math.max(1, parseInt(dval('f-veh'),10) || 1),
-    socn: Math.max(1, parseInt(dval('f-socn'),10) || 1),
-    formule: (state.formule === 'logiciel') ? 'logiciel' : 'delegue',
-    mensuel: Math.round(calc.mensuel || 0),
-    mes: Math.round(calc.mesAmount || 0),
-    duree: 12
-  };
-  try { sessionStorage.setItem('pp_devis_to_mail', JSON.stringify(payload)); } catch(e){}
-  persistDevisMontant(payload.soc, (window.__devisCalc||{}).mensuelRef, payload.formule);
-  window.location.href = 'onboarding.html?tab=mail';
+  var mots = dval('f-contact').split(/\s+/);   // « Prénom Nom » : 1er mot = prénom, reste = nom
+  transmettre('pp_devis_to_mail', { prenom: mots[0], nom: mots.slice(1).join(' '), mail: dval('f-mail') }, 'onboarding.html?tab=mail');
 });
 
 buildOptions();
@@ -581,6 +579,7 @@ render();
 })();
 
 // Barème synchronisé (autre appareil) reçu → on reconstruit les options et on recalcule.
+window.addEventListener('pageshow', render);   // retour arrière : le navigateur remet les saisies après coup, le devis doit les suivre
 window.addEventListener('pp:bareme-ready', function(){ buildOptions(); syncMesDefault(); syncFormuleUI(); render(); });
 </script>
 </body>

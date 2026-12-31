@@ -99,9 +99,9 @@
         <td style="font-family:monospace">${esc(f.numeroFacture || '—')}</td>
         <td>${esc(f.description || '—')}</td>
         <td>${esc(f.fournisseur || 'Ulys')}</td>
-        <td style="text-align:right">${f.montantHT != null ? FP.euro(f.montantHT) : '—'}</td>
-        <td style="text-align:right">${f.montantTVA != null ? FP.euro(f.montantTVA) : '—'}</td>
-        <td style="text-align:right;font-weight:700">${f.montantTTC != null ? FP.euro(f.montantTTC) : '—'}</td>
+        <td style="text-align:right">${f.montantHT != null ? FP.euroPrecis(f.montantHT) : '—'}</td>
+        <td style="text-align:right">${f.montantTVA != null ? FP.euroPrecis(f.montantTVA) : '—'}</td>
+        <td style="text-align:right;font-weight:700">${f.montantTTC != null ? FP.euroPrecis(f.montantTTC) : '—'}</td>
         <td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-outline" style="padding:3px 10px;font-size:12px" data-uls-voir="${esc(f.id)}"><i data-lucide="eye" class="w-3 h-3"></i> Voir</button> <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:12px;color:#B91C1C;border-color:#FCA5A5" data-uls-del="${esc(f.id)}" title="Supprimer cette facture"><i data-lucide="trash-2" class="w-3 h-3"></i></button></td>
       </tr>`).join('');
       const more = $('uls-more');
@@ -345,16 +345,16 @@
       // du détail conso à enregistrer → on continue si fac OU rows. On abandonne seulement si tout est vide.
       if (!fac.length && !rows.length){ ulsImpStatus('Aucune donnée Ulys lisible' + (skipped ? ' ('+skipped+' fichier(s) non reconnus — PDF avec couche texte Ulys, ou CSV export Ulys)' : '') + '.', 'err'); return; }
       _ulsPending = { fac, rows, tx, skipped };
-      const facLines = fac.map(p => `<tr><td style="font-family:monospace">${esc(p.numero)}</td><td>${p.date?FP.date(p.date):'—'}</td><td>${esc(moisLabel(p.mois))}</td><td style="text-align:right">${p.ht!=null?FP.euro(p.ht):'—'}</td><td style="text-align:right">${p.tva!=null?FP.euro(p.tva):'—'}</td><td style="text-align:right;font-weight:700">${FP.euro(p.ttc)}</td></tr>`).join('');
+      const facLines = fac.map(p => `<tr><td style="font-family:monospace">${esc(p.numero)}</td><td>${p.date?FP.date(p.date):'—'}</td><td>${esc(moisLabel(p.mois))}</td><td style="text-align:right">${p.ht!=null?FP.euroPrecis(p.ht):'—'}</td><td style="text-align:right">${p.tva!=null?FP.euroPrecis(p.tva):'—'}</td><td style="text-align:right;font-weight:700">${FP.euroPrecis(p.ttc)}</td></tr>`).join('');
       const collabs = [...new Set(rows.map(c => c.conducteur).filter(Boolean))];
       const withTtc = rows.filter(c => c.ttc != null);
       const sumTtc = withTtc.reduce((s,c) => s + (Number(c.ttc)||0), 0);
       // Bloc détail : tableau avec montants si dispo, sinon puces (noms seuls)
       let detailBlock;
       if (withTtc.length){
-        const consoLines = rows.map(c => `<tr><td>${esc(c.conducteur)}</td><td>${esc(moisLabel(c.mois))}</td><td style="text-align:right">${c.nb!=null?c.nb:'—'}</td><td style="text-align:right">${c.km!=null?FP.num(c.km)+' km':'—'}</td><td style="text-align:right;font-weight:700">${c.ttc!=null?FP.euro(c.ttc):'—'}</td></tr>`).join('');
+        const consoLines = rows.map(c => `<tr><td>${esc(c.conducteur)}</td><td>${esc(moisLabel(c.mois))}</td><td style="text-align:right">${c.nb!=null?c.nb:'—'}</td><td style="text-align:right">${c.km!=null?FP.num(c.km)+' km':'—'}</td><td style="text-align:right;font-weight:700">${c.ttc!=null?FP.euroPrecis(c.ttc):'—'}</td></tr>`).join('');
         detailBlock =
-          '<div class="text-sm font-semibold mt-4 mb-2">Détail par collaborateur : '+withTtc.length+' · total '+FP.euro(sumTtc)+'</div>'
+          '<div class="text-sm font-semibold mt-4 mb-2">Détail par collaborateur : '+withTtc.length+' · total '+FP.euroPrecis(sumTtc)+'</div>'
           + '<div class="scrollable" style="max-height:260px"><table class="fp-table" style="font-size:13px"><thead><tr><th>Collaborateur</th><th>Période</th><th style="text-align:right">Trajets</th><th style="text-align:right">Km</th><th style="text-align:right">TTC</th></tr></thead><tbody>'+consoLines+'</tbody></table></div>';
       } else {
         const collabChips = collabs.length
@@ -387,7 +387,7 @@
       ulsImpStatus('<span class="inline-flex items-center gap-2"><span class="fa-spin"></span> Enregistrement…</span>', 'working');
       let okF=0, _iF=0;
       for (const p of _ulsPending.fac){
-        if (_busy) _busy.update('Facture ' + (++_iF) + '/' + _nF + ' · ' + p.numero + ' (' + FP.euro(p.ttc) + ')…');
+        if (_busy) _busy.update('Facture ' + (++_iF) + '/' + _nF + ' · ' + p.numero + ' (' + FP.euroPrecis(p.ttc) + ')…');
         const f = { id:'ULYS-'+p.numero, societe:FP.activeSociete(), date:p.date||null, fournisseur:'Ulys', numeroFacture:p.numero, description:FP.prestaFactureDesc({ prestaNom:'Ulys', categorie:'peage', mois:p.mois }), type:'peage', montantHT:p.ht, montantTVA:p.tva, montantTTC:p.ttc };
         // Stocke le PDF d'origine (MÊME système que TotalEnergies) → bouton « Voir » = aperçu intégré.
         if (p._file) { try { const url = await FP.uploadScan(p._file, 'factures-total', { name:'ULYS-'+p.numero }); if (url) Object.assign(f, { fileId:url, fileName:p._file.name }); } catch(e){ console.warn('[uls upload PDF]', e); } }
@@ -428,7 +428,7 @@
     }
 
     async function deleteUlsFacture(f){
-      if (!(await FP.confirm(`Supprimer la facture ${f.numeroFacture || f.id} (${f.montantTTC != null ? FP.euro(f.montantTTC) : '—'}) ?`))) return;
+      if (!(await FP.confirm(`Supprimer la facture ${f.numeroFacture || f.id} (${f.montantTTC != null ? FP.euroPrecis(f.montantTTC) : '—'}) ?`))) return;
       const idx = (window.FP_DATA.factures || []).findIndex(x => x.id === f.id);
       if (idx >= 0) window.FP_DATA.factures.splice(idx, 1);
       try { await FP.persist.delete('factures', f.id); } catch (e) { console.error('[uls-del]', e); }
@@ -623,7 +623,7 @@
         { id: 'nom', label: 'Conducteur', def: true, get: r => r.nom },
         { id: 'trajets', label: 'Trajets', def: true, align: 'right', get: r => r.trajets ? String(r.trajets) : '—', sum: r => r.trajets, fmt: t => String(Math.round(t)) },
         { id: 'km', label: 'Km', def: true, align: 'right', get: r => r.km ? FP.num(r.km) + ' km' : '—', sum: r => r.km, fmt: t => FP.num(Math.round(t)) + ' km' },
-        { id: 'ttc', label: 'TTC', def: true, align: 'right', get: r => FP.euro(r.ttc), sum: r => r.ttc },
+        { id: 'ttc', label: 'TTC', def: true, align: 'right', get: r => FP.euroPrecis(r.ttc), sum: r => r.ttc },
       ] });
     });
 
@@ -699,9 +699,9 @@
         <td style="font-family:monospace">${esc(f.numeroFacture || '—')}</td>
         <td>${esc(f.description || '—')}</td>
         <td>${esc(f.fournisseur || 'TotalEnergies')}</td>
-        <td style="text-align:right">${f.montantHT != null ? FP.euro(f.montantHT) : '—'}</td>
-        <td style="text-align:right">${f.montantTVA != null ? FP.euro(f.montantTVA) : '—'}</td>
-        <td style="text-align:right;font-weight:700">${f.montantTTC != null ? FP.euro(f.montantTTC) : '—'}</td>
+        <td style="text-align:right">${f.montantHT != null ? FP.euroPrecis(f.montantHT) : '—'}</td>
+        <td style="text-align:right">${f.montantTVA != null ? FP.euroPrecis(f.montantTVA) : '—'}</td>
+        <td style="text-align:right;font-weight:700">${f.montantTTC != null ? FP.euroPrecis(f.montantTTC) : '—'}</td>
         <td style="text-align:right;white-space:nowrap"><button type="button" class="btn btn-outline" style="padding:3px 10px;font-size:12px" data-tf-voir="${esc(f.id)}"><i data-lucide="eye" class="w-3 h-3"></i> Voir</button> <button type="button" class="btn btn-outline" style="padding:3px 8px;font-size:12px;color:#B91C1C;border-color:#FCA5A5" data-tf-del="${esc(f.id)}" title="Supprimer cette facture (et retirer sa conso du cumul)"><i data-lucide="trash-2" class="w-3 h-3"></i></button></td>
       </tr>`).join('');
       const more = $('tf-more');
@@ -783,7 +783,7 @@
     async function deleteTfFacture(f){
       const num = f.numeroFacture || '';
       const liees = (conso || []).filter(c => String(c.id).split('-').pop() === num);
-      const msg = `Supprimer la facture ${num || f.id} (${f.montantTTC != null ? FP.euro(f.montantTTC) : '—'}) ?`
+      const msg = `Supprimer la facture ${num || f.id} (${f.montantTTC != null ? FP.euroPrecis(f.montantTTC) : '—'}) ?`
         + (liees.length ? `\n\n${liees.length} ligne(s) de consommation liée(s) seront aussi retirées du cumul.` : '');
       if (!(await FP.confirm(msg))) return;
       // 1) la facture
@@ -1357,12 +1357,12 @@
       const rows = cond ? Object.values(g) : Object.values(g).sort((a, b) => b.ttc - a.ttc);
       FP.fiche.open({ key: 'totalfleet', title: 'Relevé Total Fleet — carburant & péages' + (label && label !== 'Toutes les périodes' ? ' — ' + label : ''), rows, cols: [
         { id: 'nom', label: cond ? 'Mois' : 'Conducteur / Véhicule', def: true, get: r => r.nom },
-        { id: 'carb', label: 'Carburant', def: true, align: 'right', get: r => FP.euro(r.carb), sum: r => r.carb },
+        { id: 'carb', label: 'Carburant', def: true, align: 'right', get: r => FP.euroPrecis(r.carb), sum: r => r.carb },
         { id: 'litres', label: 'Litres', def: true, align: 'right', get: r => FP.num(Math.round(r.litres)) + ' L', sum: r => r.litres, fmt: t => FP.num(Math.round(t)) + ' L' },
-        { id: 'peage', label: 'Péage', def: true, align: 'right', get: r => FP.euro(r.peage), sum: r => r.peage },
-        { id: 'ht', label: 'HT', def: false, align: 'right', get: r => FP.euro(r.ht), sum: r => r.ht },
-        { id: 'tva', label: 'TVA', def: false, align: 'right', get: r => FP.euro(r.tva), sum: r => r.tva },
-        { id: 'ttc', label: 'TTC', def: true, align: 'right', get: r => FP.euro(r.ttc), sum: r => r.ttc },
+        { id: 'peage', label: 'Péage', def: true, align: 'right', get: r => FP.euroPrecis(r.peage), sum: r => r.peage },
+        { id: 'ht', label: 'HT', def: false, align: 'right', get: r => FP.euroPrecis(r.ht), sum: r => r.ht },
+        { id: 'tva', label: 'TVA', def: false, align: 'right', get: r => FP.euroPrecis(r.tva), sum: r => r.tva },
+        { id: 'ttc', label: 'TTC', def: true, align: 'right', get: r => FP.euroPrecis(r.ttc), sum: r => r.ttc },
       ] });
     });
 
@@ -1647,28 +1647,28 @@
       const facLines = factures.map(r => '<tr style="border-top:1px solid var(--fp-border)">'
         + '<td style="font-family:monospace">' + esc(r.numero) + '</td><td>' + esc(r.paysLabel) + '</td>'
         + '<td style="white-space:nowrap">' + esc(r.dmy||'—') + '</td>'
-        + '<td style="text-align:right">' + (r.ht!=null?FP.euro(r.ht):'—') + '</td>'
-        + '<td style="text-align:right">' + (r.tva!=null?FP.euro(r.tva):'—') + '</td>'
-        + '<td style="text-align:right;font-weight:700">' + (r.ttc!=null?FP.euro(r.ttc):'—')
+        + '<td style="text-align:right">' + (r.ht!=null?FP.euroPrecis(r.ht):'—') + '</td>'
+        + '<td style="text-align:right">' + (r.tva!=null?FP.euroPrecis(r.tva):'—') + '</td>'
+        + '<td style="text-align:right;font-weight:700">' + (r.ttc!=null?FP.euroPrecis(r.ttc):'—')
         + (existing.has(r.numero.toUpperCase())?' <span style="color:#94A3B8;font-weight:400">· deja importee</span>':'') + warn(r) + '</td></tr>').join('');
 
       const sumC = (k) => conso.reduce((s,c)=>s+(c[k]||0),0);
       const consoLines = conso.map(c => '<tr style="border-top:1px solid var(--fp-border)">'
         + '<td>' + esc(c.conducteur || c.plaque || c.carte) + (c.isNew?' <span style="color:#B45309;font-size:11px">! nouvelle carte</span>':'') + '</td>'
         + '<td style="text-align:center;color:#64748B">' + esc(c.type_vehicule||'—') + '</td>'
-        + '<td style="text-align:right">' + FP.euro(c.carburant_ttc) + '</td>'
+        + '<td style="text-align:right">' + FP.euroPrecis(c.carburant_ttc) + '</td>'
         + '<td style="text-align:right;color:#64748B">' + (c.litres?Math.round(c.litres)+' L':'—') + '</td>'
-        + '<td style="text-align:right">' + (c.boutique_ttc?FP.euro(c.boutique_ttc):'—') + '</td>'
-        + '<td style="text-align:right">' + (c.peage_ttc?FP.euro(c.peage_ttc):'—') + '</td>'
-        + '<td style="text-align:right;font-weight:700">' + FP.euro(c.total_ttc) + '</td></tr>').join('');
+        + '<td style="text-align:right">' + (c.boutique_ttc?FP.euroPrecis(c.boutique_ttc):'—') + '</td>'
+        + '<td style="text-align:right">' + (c.peage_ttc?FP.euroPrecis(c.peage_ttc):'—') + '</td>'
+        + '<td style="text-align:right;font-weight:700">' + FP.euroPrecis(c.total_ttc) + '</td></tr>').join('');
 
       const facBlock = factures.length ? (
-        '<div class="text-sm font-semibold mb-2">Factures : ' + factures.length + ' detectee(s) — ' + FP.euro(sumTTC) + ' TTC' + (dupes?(' · ' + dupes + ' deja presente(s)'):'') + '</div>'
+        '<div class="text-sm font-semibold mb-2">Factures : ' + factures.length + ' detectee(s) — ' + FP.euroPrecis(sumTTC) + ' TTC' + (dupes?(' · ' + dupes + ' deja presente(s)'):'') + '</div>'
         + '<div class="scrollable" style="max-height:200px"><table class="fp-table" style="font-size:13px">'
         + '<thead><tr><th>N°</th><th>Pays</th><th>Date</th><th style="text-align:right">HT</th><th style="text-align:right">TVA</th><th style="text-align:right">TTC</th></tr></thead>'
         + '<tbody>' + facLines + '</tbody></table></div>') : '';
       const consoBlock = conso.length ? (
-        '<div class="text-sm font-semibold mt-4 mb-2">Consommation par conducteur : ' + conso.length + ' carte(s) — ' + FP.euro(sumC('total_ttc')) + ' TTC'
+        '<div class="text-sm font-semibold mt-4 mb-2">Consommation par conducteur : ' + conso.length + ' carte(s) — ' + FP.euroPrecis(sumC('total_ttc')) + ' TTC'
         + ' <span style="font-weight:400;color:#64748B">· s\'ajoute (cumul) au detail existant, sans rien ecraser</span></div>'
         + '<div class="scrollable" style="max-height:240px"><table class="fp-table" style="font-size:13px">'
         + '<thead><tr><th>Conducteur</th><th style="text-align:center">Type</th><th style="text-align:right">Carburant</th><th style="text-align:right">Litres</th><th style="text-align:right">Boutique</th><th style="text-align:right">Peage</th><th style="text-align:right">Total</th></tr></thead>'
@@ -1765,7 +1765,7 @@
         } catch (e) { console.warn('[tf-import attach PDF]', e); if (!attachErr) attachErr = (e && (e.message || e.error || e)) + ''; }
       }
       for (const r of freshF){
-        if (_busy) _busy.update('Facture ' + (++_iF) + '/' + _nF + ' · ' + r.numero + ' (' + FP.euro(r.ttc) + ')…');
+        if (_busy) _busy.update('Facture ' + (++_iF) + '/' + _nF + ' · ' + r.numero + ' (' + FP.euroPrecis(r.ttc) + ')…');
         // Stocke le PDF d'origine pour pouvoir le rouvrir (bouton « Ouvrir le PDF »)
         let fileUrl = null;
         if (r._file && FP.uploadScan) {

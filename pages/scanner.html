@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -63,11 +63,11 @@
 <title>Scanner IA — Parc Pilot</title>
 <link rel="manifest" href="../manifest.json">
 <meta name="theme-color" content="#0F1E3D">
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};</script>
-<script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+<script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
 <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   .drop { border:2px dashed var(--fp-border); border-radius:1rem; padding:2.5rem 1.5rem; text-align:center; cursor:pointer; transition:.15s; background:#fff; }
   .drop:hover, .drop.over { border-color:var(--fp-accent); background:#FFF7ED; }
@@ -249,11 +249,11 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
-<script src="../assets/js/app.min.js?v=20261231e"></script>
-<script src="../assets/js/lecture-document.js?v=20261231e"></script>
-<script src="../assets/js/scanner2.js?v=20261231e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
+<script src="../assets/js/app.min.js?v=20261231f"></script>
+<script src="../assets/js/lecture-document.js?v=20261231f"></script>
+<script src="../assets/js/scanner2.js?v=20261231f"></script>
 <script>
   if (window.lucide) lucide.createIcons();
   var $ = function (id) { return document.getElementById(id); };
@@ -263,8 +263,17 @@
   function setStep(name, state){ document.querySelectorAll('#sc-steps .step').forEach(function(el){ if(el.dataset.step===name){ el.classList.remove('done'); el.classList.add(state||'on'); } }); }
   function stepDone(name){ var el=document.querySelector('#sc-steps .step[data-step="'+name+'"]'); if(el){ el.classList.remove('on'); el.classList.add('done'); } }
 
-  function handleFile(file){
+  // Ce que porte un champ encore vide : une date se choisit dans un calendrier, les informations indispensables sont marquées d'une étoile.
+  var estDate = function(key, v){ v=String(v==null?'':v); return /^\d{4}-\d{2}-\d{2}$/.test(v) || (v==='' && /^(date|prochainCT)/.test(key)); };
+  var ESSENTIELS = { factures:['date','fournisseur','montantTTC'], sinistres:['date','immat'] };
+  var etoile = function(schema, key){ return (ESSENTIELS[schema.cible]||[]).indexOf(key)>=0 ? ' <span style="color:#b91c1c" title="Indispensable pour enregistrer">*</span>' : ''; };
+  var _lecture = 0;   // un nouveau dépôt annule l'affichage du précédent
+
+  async function handleFile(file){
     if(!file) return;
+    var moi = ++_lecture; _model = null; _file = null; $('sc-result').innerHTML=''; $('sc-steps').classList.add('hidden'); $('sc-status').textContent='Vérification du fichier…';
+    var refus = await FP.fichierIllisible(file); if(moi!==_lecture) return;
+    if(refus){ $('sc-status').innerHTML='<div class="anom elevee" role="alert"><b>'+esc(file.name||'Document')+'</b> — '+esc(refus)+' Rien n\'a été enregistré.</div>'; return; }
     _file = file;
     $('sc-steps').classList.remove('hidden');
     document.querySelectorAll('#sc-steps .step').forEach(function(el){ el.classList.remove('on','done'); });
@@ -276,23 +285,26 @@
       if(step==='extract'){ stepDone('detect'); setStep('extract'); $('sc-status').textContent='Extraction'+(info&&info.label?' — '+info.label:'')+'…'; }
       if(step==='coherence'){ stepDone('extract'); setStep('coherence'); $('sc-status').textContent='Contrôle de cohérence…'; }
     }).then(async function(model){
+      if(moi!==_lecture) return;
       stepDone('coherence'); $('sc-status').textContent='';
       try { model._fileUrl = await upP; } catch(e){ model._fileUrl = null; }
       // ⚠️ Ne pas faire croire que le document est joint s'il n'a pas pu être téléversé : on marque
       //    l'échec pour PRÉVENIR à l'écran de validation (les infos lues restent enregistrables).
       if (!model._fileUrl) model._uploadFailed = true;
+      if(moi!==_lecture) return;
       _model = model;
       if (model && model._ulys) { renderUlys(model); return; }
       if (model && model._redirect) { renderRedirect(model._redirect); return; }
       renderValidation(model);
     }).catch(function(err){
+      if(moi!==_lecture) return;
       console.error('[scanner2]', err);
       $('sc-status').innerHTML = '<span style="color:#b91c1c">Échec de la lecture : '+esc(err.message||err)+'. Réessaie avec un document plus net.</span>';
     });
   }
 
   function renderUlys(model){
-    var U = model._ulys, euro = function(n){ return (window.FP&&FP.euro)?FP.euro(n):(n==null?'—':n+' €'); };
+    var U = model._ulys, euro = function(n){ return (window.FP&&FP.euroPrecis)?FP.euroPrecis(n):(n==null?'—':n+' €'); };
     var mlabel = function(m){ return (window.FP&&FP.ulys)?FP.ulys.moisLabel(m):(m||''); };
     var fac = U.fac||[], rows = (U.rows||[]).filter(function(c){return c.ttc!=null;});
     var sumTtc = rows.reduce(function(s,c){return s+(Number(c.ttc)||0);},0);
@@ -374,6 +386,7 @@
     // ===== COLONNE DROITE : le formulaire assisté =====
     var form = '<div class="sc-rev-head"><span class="font-extrabold text-lg" style="color:var(--fp-primary)">'+esc(schema.label)+'</span><span class="flex items-center gap-2">'+qualBadge+(model.nouveau_scan_recommande?' <span class="conf faible">nouveau scan conseillé</span>':'')+'</span></div>';
     if(model._uploadFailed){ form += '<div class="anom elevee" style="margin-bottom:.75rem"><b>⚠️ Le fichier n\'a pas pu être stocké</b> — les informations lues ci-dessous seront enregistrées, mais le document (PDF/photo) ne sera PAS joint. Vérifie ta connexion et re-scanne si tu veux garder le fichier.</div>'; }
+    if(model.echec){ form += '<div class="anom elevee" id="sc-nonlu" style="margin-bottom:.75rem"><b>Ce document n\'a pas pu être lu automatiquement.</b> Recopie les informations depuis le document'+(schema.cible==='factures' ? ' ; la date, le fournisseur et le montant TTC sont indispensables. Si ce n\'est pas une facture, annule et ajoute-le depuis la fiche du véhicule ou du conducteur.' : '.')+'</div>'; }
     var anoms = (model.anomalies||[]).filter(Boolean);
     if(anoms.length){ form += '<div class="mb-3">'; anoms.forEach(function(a){ var g=(a.gravite||'moyenne'); form += '<div class="anom '+esc(g)+'"><b>⚠️ '+esc(a.type||'anomalie')+'</b> — '+esc(a.description||'')+'</div>'; }); form += '</div>'; }
 
@@ -420,12 +433,12 @@
       var need = !!(ch && ch.verification_humaine_requise);
       var cls = !hasVal ? '' : ((conf==='faible'||need) ? 'low' : (conf==='moyen' ? 'warn' : ''));
       var multiline = (key==='description'||key==='mentionsZ'||key==='garanties'||key==='motif');
-      var isISODate = /^\d{4}-\d{2}-\d{2}$/.test(String(v==null?'':v));
+      var isISODate = estDate(key, v);
       var input = multiline ? '<textarea rows="2" data-k="'+key+'">'+esc(v==null?'':v)+'</textarea>'
         : (isISODate ? '<input type="date" data-k="'+key+'" value="'+esc(v)+'">' : '<input type="text" data-k="'+key+'" value="'+esc(v==null?'':v)+'">');
       var confPill = (hasVal && conf) ? '<span class="conf '+esc(conf)+'">'+esc(conf)+'</span>' : '';
       var metaBits = []; if(ch&&ch.page) metaBits.push('p.'+ch.page); if(ch&&ch.libelle_document) metaBits.push('« '+ch.libelle_document+' »');
-      form += '<div class="fld '+cls+'"><label>'+esc(libelle)+' '+confPill+'</label>'+input+(metaBits.length?'<div class="meta">'+esc(metaBits.join(' · '))+'</div>':'')+'</div>';
+      form += '<div class="fld '+cls+'"><label>'+esc(libelle)+etoile(schema,key)+' '+confPill+'</label>'+input+(metaBits.length?'<div class="meta">'+esc(metaBits.join(' · '))+'</div>':'')+'</div>';
     });
     form += '</div>';
     var miss = (model.champs_manquants||[]).filter(function(m){return m&&(m.importance==='élevée'||m.importance==='elevee');});
@@ -480,7 +493,9 @@
   async function doSave(){
     var edited = {};
     document.querySelectorAll('#sc-result [data-k]').forEach(function(el){ edited[el.getAttribute('data-k')] = (el.value||'').trim(); });
-    var btn = $('sc-save'); if(btn){ btn.disabled=true; btn.textContent='Enregistrement…'; }
+    var btn = $('sc-save'); if(btn && btn.disabled) return;
+    var m = FP2.manque(_model, edited); if(m.length){ var c=(ESSENTIELS[(FP2.schemaFor(_model.type_document)||{}).cible]||[]).map(function(k){ return document.querySelector('#sc-result [data-k="'+k+'"]'); }).filter(function(e){ return e && !e.value.trim(); })[0]; FP.notifyError('Avant d\'enregistrer, indique '+m.join(', ')+'.'); if(c) try{ c.focus(); }catch(e){} return; }
+    if(btn){ btn.disabled=true; btn.textContent='Enregistrement…'; }
     try {
       var target = await FP2.save(_model, edited);
       // Doublon refusé par l'utilisateur (anti-doublon central) : on n'affiche PAS « enregistré ».
@@ -507,7 +522,7 @@
   function typeLabel(m){ var s = m && FP2.schemaFor(m.type_document); return s ? s.label : (m && m.type_document ? m.type_document : 'document'); }
   function hasBlocking(m){ if((m.qualite_document||'')==='insuffisante') return true; return (m.anomalies||[]).some(function(a){ var g=(a&&a.gravite||'').toLowerCase(); return g==='haute'||g==='elevee'||g==='élevée'; }); }
   function batchSummary(item){ var m=item.model, s=m&&FP2.schemaFor(m.type_document); if(!s) return ''; var out=[]; for(var i=0;i<s.champs.length && out.length<3;i++){ var v=fieldVal(m, s.champs[i][0]); if(v!=='') out.push(v); } return out.join(' · '); }
-  function batchFieldsHtml(item, idx){ var m=item.model, s=m&&FP2.schemaFor(m.type_document); if(!s) return ''; var h='<div class="grid sm:grid-cols-2 gap-3" data-batch-fields="'+idx+'" style="margin-top:.6rem">'; s.champs.forEach(function(c){ var key=c[0], lib=c[1], v=fieldVal(m,key); var ml=(key==='description'||key==='mentionsZ'||key==='garanties'||key==='motif'); var isISO=/^\d{4}-\d{2}-\d{2}$/.test(String(v)); var input = ml ? ('<textarea rows="2" data-k="'+key+'">'+esc(v)+'</textarea>') : (isISO ? ('<input type="date" data-k="'+key+'" value="'+esc(v)+'">') : ('<input type="text" data-k="'+key+'" value="'+esc(v)+'">')); h+='<div class="fld"><label>'+esc(lib)+'</label>'+input+'</div>'; }); h+='</div>'; return h; }
+  function batchFieldsHtml(item, idx){ var m=item.model, s=m&&FP2.schemaFor(m.type_document); if(!s) return ''; var h='<div class="grid sm:grid-cols-2 gap-3" data-batch-fields="'+idx+'" style="margin-top:.6rem">'; s.champs.forEach(function(c){ var key=c[0], lib=c[1], v=fieldVal(m,key); var ml=(key==='description'||key==='mentionsZ'||key==='garanties'||key==='motif'); var isISO=estDate(key, v); var input = ml ? ('<textarea rows="2" data-k="'+key+'">'+esc(v)+'</textarea>') : (isISO ? ('<input type="date" data-k="'+key+'" value="'+esc(v)+'">') : ('<input type="text" data-k="'+key+'" value="'+esc(v)+'">')); h+='<div class="fld"><label>'+esc(lib)+etoile(s,key)+'</label>'+input+'</div>'; }); h+='</div>'; return h; }
 
   function handleFiles(fileList){ var files=Array.prototype.slice.call(fileList||[]).filter(Boolean); if(!files.length) return; if(files.length===1){ handleFile(files[0]); return; } runBatch(files); }
 
@@ -547,6 +562,7 @@
   }
   async function processItem(it){
     it.status='processing'; it.error=''; renderLiveState(it);
+    var refus = await FP.fichierIllisible(it.file); if(refus){ it.status='error'; it.error=refus; renderLiveState(it); updateLiveHeader(); return; }
     var upP = (window.FP && FP.uploadScan) ? FP.uploadScan(it.file,'scans-v2').catch(function(){return null;}) : Promise.resolve(null);
     try{
       var model = await FP2.run(it.file, function(){});
@@ -555,7 +571,7 @@
       it.model = model;
       if(model && model._redirect){ it.status='redirect'; it.redirect=model._redirect; }
       else if(model && model._ulys){ it.status='ulys'; it.include=true; }
-      else if(FP2.schemaFor(model.type_document)){ it.status='ok'; it.include=!hasBlocking(model); }
+      else if(FP2.schemaFor(model.type_document)){ it.status='ok'; it.include=!hasBlocking(model) && !FP2.manque(model).length; }
       else { it.status='error'; it.error='Type non reconnu'; }
     }catch(err){ it.status='error'; it.error=(err&&(err.message||err))||'échec de lecture'; }
     renderLiveState(it); updateLiveHeader();
@@ -563,7 +579,7 @@
   // File d'exécution à concurrence limitée (évite de saturer le navigateur / le quota IA).
   async function runPool(list, limit, worker){ var i=0; async function next(){ if(i>=list.length) return; var it=list[i++]; await worker(it); return next(); } var r=[]; for(var k=0;k<Math.min(limit,list.length);k++) r.push(next()); await Promise.all(r); }
   async function runBatch(files){
-    _model=null; _file=null; revokeThumbs();
+    _lecture++; _model=null; _file=null; revokeThumbs();
     _batch = files.map(function(f,i){ return { file:f, name:(f.name||'document'), size:(f.size||0), status:'pending', model:null, error:'', include:false, _idx:i }; });
     renderBatchLive();
     await runPool(_batch, 3, processItem);
@@ -585,21 +601,22 @@
     html+='<div class="flex items-center justify-between flex-wrap gap-2 mb-1"><div class="font-extrabold text-lg" style="color:var(--fp-primary)">Dépôt groupé — '+_batch.length+' document(s) lus</div><span class="text-sm text-slate-500">'+okCount+' prêt(s) à enregistrer</span></div>';
     html+='<p class="text-xs text-slate-500 mb-3">Vérifie la liste, décoche ce que tu ne veux pas, ou clique « Modifier » pour corriger un document. Rien n\'est enregistré tant que tu n\'as pas cliqué sur « Tout enregistrer ».</p>';
     _batch.forEach(function(it, idx){
-      var canSave=(it.status==='ok'||it.status==='ulys');
+      var canSave=(it.status==='ok'||it.status==='ulys'), reste=it.status==='ok' ? FP2.manque(it.model) : [];
       html+='<div style="border:1px solid var(--fp-border);border-radius:.7rem;padding:.6rem .8rem;margin-bottom:.5rem;background:'+(canSave?'#fff':'#FAFAFA')+'">';
       html+='<div class="flex items-center gap-2 flex-wrap">';
       html+= canSave ? ('<input type="checkbox" data-inc="'+idx+'" '+(it.include?'checked':'')+' style="width:16px;height:16px">') : '<span style="width:16px"></span>';
       html+=statusBadge(it);
       html+='<span class="text-sm font-semibold" style="color:var(--fp-primary)">'+esc(it.name)+'</span>';
-      if(canSave && it.status==='ok'){ html+='<button class="btn btn-outline" data-toggle="'+idx+'" style="margin-left:auto;font-size:.75rem;padding:.2rem .5rem">Modifier ▾</button>'; }
+      if(canSave && it.status==='ok'){ html+='<button class="btn btn-outline" data-toggle="'+idx+'" style="margin-left:auto;font-size:.75rem;padding:.2rem .5rem">'+(reste.length?'Réduire ▴':'Modifier ▾')+'</button>'; }
       html+='</div>';
       var sum = canSave ? batchSummary(it) : (it.status==='redirect' ? (it.redirect&&it.redirect.reason||'') : (it.error||''));
       if(sum) html+='<div class="text-xs text-slate-500 mt-1" style="line-height:1.4">'+esc(sum)+'</div>';
+      if(reste.length) html+='<div class="text-xs mt-1" style="color:#b45309;font-weight:600">À compléter avant d\'enregistrer : '+esc(reste.join(', '))+'.</div>';
       if(it.status==='error') html+='<div class="mt-1"><button type="button" class="sc-retry" data-retry="'+idx+'">↻ Réessayer ce fichier</button></div>';
       // ⚠️ Fichier non téléversé : les infos seront enregistrées mais le document ne sera pas joint.
       if(canSave && it.model && it.model._uploadFailed){ html+='<div class="text-xs mt-1" style="color:#b45309;font-weight:600">⚠️ Fichier non stocké (le document ne sera pas joint) — re-scanne pour le garder.</div>'; }
       if(it.status==='redirect' && it.redirect){ html+='<a class="text-xs font-semibold" style="color:var(--fp-accent)" href="../pages/'+esc(it.redirect.page)+'">→ Ouvrir l\'outil dédié</a>'; }
-      if(it.status==='ok'){ html+='<div data-body="'+idx+'" hidden>'+batchFieldsHtml(it, idx)+'</div>'; }
+      if(it.status==='ok'){ html+='<div data-body="'+idx+'"'+(reste.length?'':' hidden')+'>'+batchFieldsHtml(it, idx)+'</div>'; }
       html+='</div>';
     });
     html+='<div class="flex gap-2 mt-3"><button id="sc-batch-save" class="btn btn-dark"><i data-lucide="check" class="w-4 h-4"></i> Tout enregistrer ('+incCount+')</button><button id="sc-batch-cancel" class="btn btn-outline">Annuler</button></div>';
@@ -616,7 +633,11 @@
   async function batchSaveAll(){
     var items=[]; _batch.forEach(function(it,idx){ if(it.include && (it.status==='ok'||it.status==='ulys')) items.push({it:it, idx:idx}); });
     if(!items.length){ FP.notifyError('Coche au moins un document à enregistrer.'); return; }
-    var b=$('sc-batch-save'); if(b){ b.disabled=true; b.textContent='Enregistrement…'; }
+    var b=$('sc-batch-save'); if(b && b.disabled) return;
+    var saisie=function(idx){ var e={}, cont=$('sc-result').querySelector('[data-batch-fields="'+idx+'"]'); if(cont) cont.querySelectorAll('[data-k]').forEach(function(el){ e[el.getAttribute('data-k')]=(el.value||'').trim(); }); return e; };
+    var trous=items.map(function(x){ var m=x.it.status==='ok' ? FP2.manque(x.it.model, saisie(x.idx)) : []; return m.length ? x.it.name+' : '+m.join(', ') : ''; }).filter(Boolean);
+    if(trous.length){ FP.notifyError('Rien n\'est encore enregistré. À compléter (ou à décocher) : '+trous.join(' ; ')+'.'); return; }
+    if(b){ b.disabled=true; b.textContent='Enregistrement…'; }
     var okc=0, failc=0, skipc=0;
     for(var i=0;i<items.length;i++){
       var it=items[i].it, idx=items[i].idx;
@@ -624,9 +645,7 @@
         var res;
         if(it.status==='ulys'){ res=await FP2.saveUlys(it.model); }
         else {
-          var edited={}; var cont=$('sc-result').querySelector('[data-batch-fields="'+idx+'"]');
-          if(cont) cont.querySelectorAll('[data-k]').forEach(function(el){ edited[el.getAttribute('data-k')]=(el.value||'').trim(); });
-          res=await FP2.save(it.model, edited);
+          res=await FP2.save(it.model, saisie(idx));
         }
         // ⚠️ FP2.save NE LÈVE PAS quand l'utilisateur refuse un doublon (FP.dupe) : il renvoie {annule:true}.
         // Sans ce test, un doublon refusé était compté « enregistré » (compteur menteur). On le compte « ignoré ».

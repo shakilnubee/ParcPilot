@@ -1,6 +1,7 @@
 // À QUI est un état des lieux ? Règles communes à km-collect (ce que l'espace conducteur montre) et edl-sign (nom posé sur le PDF signé).
 // La clé d'un conducteur est souvent son seul prénom : sans date de départ, elle ne distingue pas deux conducteurs qui se suivent.
 // EN CAS DE DOUTE → false : l'espace conducteur n'affiche rien, le gestionnaire voit toujours tout dans l'application.
+import { cleSeule } from "./triage.mjs";
 const jour = (x) => String(x || "").slice(0, 10);
 
 // Rang d'une affectation : la plus récente d'abord ; « départ à confirmer » et en cours = donnée en dernier (même règle que FP.affectations.courante).
@@ -58,14 +59,21 @@ export function trierAffectations(rows, chauffeur, fiches) {
   const doute = !!pick && N.length > 0 && (!lui.includes(pick) || (ouvertes.length > 1 && lui.some(autre)) || (!memesMots(N, P) && L.some(autre)) || douteux(N, P, fiches));
   return { pick, autres: L.filter((a) => a !== pick), doute };
 }
-// Affectation en cours d'un véhicule d'après ses lignes, le nom de son conducteur et les fiches de la société. Illisible (panne) → doute.
-export async function affectationEnCours(db, rows, vehiculeId, societe) {
+// Fiches conducteurs → leurs noms (listes de mots).
+const fichesDe = (C) => (C || []).map((c) => Object.assign([...new Set(mots((c.prenom || c.name || "") + " " + (c.nom || "")))], { sansNom: !mots(c.nom).length }));
+// Nom du conducteur inscrit sur le véhicule + fiches de la société. lu = false : véhicule illisible (panne).
+async function conducteurEtFiches(db, vehiculeId, societe) {
   let chauffeur = "", lu = true, fiches = null;
   try {
-    const { data: C, error: e } = await db.from("conducteurs").select("prenom,nom,name").eq("societe", societe); 
-    if (!e && (C || []).length < 1000) fiches = (C || []).map((c) => Object.assign([...new Set(mots((c.prenom || c.name || "") + " " + (c.nom || "")))], { sansNom: !mots(c.nom).length }));   // 1 000 = la base a pu couper la liste
+    const { data: C, error: e } = await db.from("conducteurs").select("prenom,nom,name").eq("societe", societe);
+    if (!e && (C || []).length < 1000) fiches = fichesDe(C);   // 1 000 = la base a pu couper la liste
     const { data, error } = await db.from("vehicules").select("chauffeur").eq("id", vehiculeId).eq("societe", societe).maybeSingle(); lu = !error; chauffeur = String((data && data.chauffeur) || "");
   } catch { lu = false; }
+  return { chauffeur, lu, fiches };
+}
+// Affectation en cours d'un véhicule d'après ses lignes, le nom de son conducteur et les fiches de la société. Illisible (panne) → doute.
+export async function affectationEnCours(db, rows, vehiculeId, societe) {
+  const { chauffeur, lu, fiches } = await conducteurEtFiches(db, vehiculeId, societe);
   const r = trierAffectations(rows, chauffeur, fiches);
   return { ...r, fiches, doute: r.doute || !lu };
 }
@@ -108,4 +116,61 @@ export function edlPour(nom, date, sens, cur, autres) {
   if ((!compatibles(N, C) || douteux(N, C, cur.fiches)) && !ancien) return false;
   const lui = (N.length <= C.length || ancien) && !desAutres(cur, autres).some((a) => [mots(a.conducteur), ...anciens(a)].some((m) => m.length && (dans(N, m) || dans(m, N))));
   return lui || edlCertain(date, sens, cur, autres);
+}
+
+// ── ESPACE CONDUCTEUR (QR du véhicule, et les liens envoyés, qui sont les mêmes) : il montre le conducteur EN PLACE, rien de celui d'avant. ──
+export const jourParis = (d) => { const t = new Date(d); return isNaN(t.getTime()) ? "" : new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(t); };
+const couvre = (a, j) => (!jour(a.debut) || jour(a.debut) <= j) && (!a.fin || jour(a.fin) >= j);
+// Toutes les affectations d'un véhicule (sinon l'ancienne copie des réglages). Une lecture en panne lève une erreur : jamais « personne d'autre » à tort.
+const PANNE = "Service momentanément indisponible. Réessaie dans un instant.";
+export async function lireAffectations(db, vehiculeId, societe) {
+  const lire = async (q) => { const { data, error } = await q; if (error) throw new Error(PANNE); return data; };
+  const rows = await lire(db.from("vehicle_assignments").select("conducteur,debut,fin,ordre,extra").eq("societe", societe).eq("veh_id", vehiculeId).is("deleted_at", null));
+  if ((rows || []).length) return rows;
+  const r = await lire(db.from("app_settings").select("data").eq("id", societe).maybeSingle()), A = ((r && r.data) || {}).affectations;
+  return (A && Array.isArray(A[vehiculeId]) && A[vehiculeId]) || [];
+}
+// `nom` (conducteur affiché) a-t-il rendu le véhicule avant aujourd'hui (`j`) ? inscrit = son nom est resté sur le véhicule : il n'est alors
+// « parti » que si quelqu'un d'autre l'a eu depuis. Parti → plus rien de personnel à son sujet.
+export function estParti(rows, nom, inscrit, j) {
+  const L = (rows || []).filter((a) => a && a.conducteur), N = mots(nom), S = L.filter((a) => compatibles(N, mots(a.conducteur)) || anciens(a).some((m) => compatibles(N, m)));
+  if (!S.length || S.some((a) => !a.fin || jour(a.fin) >= j)) return false;
+  const rendu = S.map((a) => jour(a.fin)).sort().pop();
+  return !inscrit || L.some((a) => !S.includes(a) && jour(a.debut) <= j && (!a.fin || jour(a.fin) > rendu));
+}
+// Jour écrit par le conducteur : « 2026-03-01 » ou « 01/03/2026 à 10:00 ». Autre chose → "".
+const jourSaisi = (x) => { const s = String(x || ""), f = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/); return f ? f[3] + "-" + f[2] + "-" + f[1] : /^\d{4}-\d{2}-\d{2}/.test(s) ? jour(s) : ""; };
+// Un signalement du véhicule est-il de SA période ? Le jour du passage : on ne sait pas lequel des deux l'a envoyé. incident = date de l'événement
+// déclaré : un fait d'avant, déclaré en retard par le conducteur précédent, n'est pas à lui. Doute → non.
+export function signalementDeSaPeriode(creeLe, incident, cur, autres) {
+  const A = desAutres(cur, autres), j = jourParis(creeLe), le = jourSaisi(incident); if (!A.length) return true;
+  const sien = (d) => couvre(cur, d) && !A.some((a) => couvre(a, d)) && (!!jour(cur.debut) || A.every((a) => a.fin && jour(a.fin) < d));   // départ inconnu : après le retour de tous les autres
+  return !!j && sien(j) && (!le || le === j || sien(le));
+}
+// Les signalements que le QR peut montrer : ceux de l'affectation en cours. → fonction (signalement) => oui/non.
+export async function signalementsDuQr(db, vehiculeId, societe) {
+  const rows = await lireAffectations(db, vehiculeId, societe); if (!rows.length) return () => true;   // aucun conducteur connu
+  const { chauffeur, lu, fiches } = await conducteurEtFiches(db, vehiculeId, societe); if (!lu) throw new Error(PANNE);
+  const { pick, autres, doute } = trierAffectations(rows, chauffeur, fiches);
+  if (!pick || doute || estParti(rows, pick.conducteur, mots(chauffeur).length > 0, jourParis(new Date()))) return () => false;
+  return (d) => signalementDeSaPeriode(d.created_at, d.date_incident, pick, autres);
+}
+// Une amende au nom `nom` peut-elle être celle d'un AUTRE conducteur de ce véhicule (même prénom seul, ou mêmes prénom et nom) ? Alors on ne la montre pas.
+// Connu par un seul mot (« Melchior »), il a rendu puis repris le véhicule : c'est lui les deux fois si UNE SEULE fiche de la société peut porter ce nom.
+// Deux fiches possibles, liste des fiches non lue, ou clés de fiche différentes : on ne sait pas → deux personnes.
+const seulAuNom = (n, fiches) => { const P = (fiches || []).filter((f) => f.includes(n) || compatibles(f, [n])); return P.length === 1 && compatibles(P[0], [n]); };
+const revenu = (cur, a) => { const C = mots(cur.conducteur); return C.length === 1 && memesMots(C, mots(a.conducteur)) && !(champ(cur, "conducteurKey") && champ(a, "conducteurKey")) && seulAuNom(C[0], cur.fiches); };
+export function amendeDouteuse(nom, cur, rows) {
+  const N = mots(nom), H = (rows || []).filter((a) => a && [mots(a.conducteur), ...anciens(a)].some((m) => memesMots(N, m) || (N.length === 1 && m[0] === N[0])));
+  return cur ? desAutres(cur, H).some((a) => !revenu(cur, a)) : H.some((a) => H.some((b) => a !== b && !memePersonne(a, b)));
+}
+// La fiche du conducteur affiché, retrouvée par son nom : une seule possible, sinon celle que désigne la clé de sa période, sinon aucune (homonymes).
+// Nom de famille écrit autrement que sur la fiche : le prénom, s'il est seul à le porter et que ce n'est pas un autre conducteur de ce véhicule (rows).
+export function ficheAuNom(C, nom, cle, societe, rows) {
+  const N = mots(nom), F = (C || []).map((c) => ({ c, m: [mots((c.prenom || "") + " " + (c.nom || "")), mots(c.name)].filter((m) => m.length) }));
+  const exact = F.filter((f) => f.m.some((m) => memesMots(N, m))), proches = exact.length ? exact : F.filter((f) => f.m.some((m) => compatibles(N, m)));
+  const prenom = F.filter((f) => f.m.some((m) => m[0] === N[0])), autre = (f) => (rows || []).some((a) => a && !compatibles(N, mots(a.conducteur)) && f.m.some((m) => compatibles(m, mots(a.conducteur))));
+  const L = proches.length ? proches : prenom.length === 1 && !autre(prenom[0]) ? prenom : [];
+  const f = L.length === 1 ? L[0] : cle ? L.find((x) => cleSeule(x.c.key, societe) === String(cle)) : null;
+  return f ? f.c : undefined;
 }
