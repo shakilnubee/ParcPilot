@@ -108,6 +108,15 @@ test('espace conducteur : cas certains gardés — conducteur seul de ce prénom
   poser([BOB, aff(1, 'Alex', null, null)], [doc('deBob', 'État des lieux — remise — 2026-01-01', '2026-01-01'), doc('rendu', 'État des lieux — restitution — 2026-11-01', '2026-11-01'), doc('neuf', 'État des lieux — remise — 2026-11-03', '2026-11-03')]); expect(await portail(f), 'ancienne période sans date après Bob').toEqual(['neuf']);
   poser([aff(0, 'Dépôt', '2026-02-01', null), aff(1, 'Alex', null, null, CONF)], docs); expect(await portail(f), 'dépôt resté ouvert').toEqual(['mien']);
 });
+test('QR public d\'un véhicule sans conducteur : ni nom, ni amende, ni classement, ni ancien état des lieux ; tout revient avec un conducteur', async ({}, info) => {
+  const f = await charger(info, 'km-collect'), docs = [doc('ancien', 'État des lieux — restitution — 2026-11-01', '2026-11-01'), doc('stampe', 'Entrée', '2026-05-10', alex('2026-01-01'))], loin = '2099-01-01';
+  const o = { conducteurs: [{ key: 'alex', name: 'Alex TEST', prenom: 'Alex', nom: 'TEST', poste: 'Livreur', tel: '0100000000', societe: S }], amendes: [{ id: 'M1', prenom: 'Alex', montant: 45, numero_avis: '1', date: '2026-05-01', societe: S }] };
+  const lire = async (chauffeur, l) => { poser(l, docs, { ...o, vehicules: [{ ...V(), chauffeur }] }); return (await f(new Request('https://f.test/?q=q&full=1'))).json(); };
+  for (const [chauffeur, l] of [['', [aff(0, 'Alex TEST', '2026-01-01', '2026-11-01')]], ['—', [aff(0, 'Alex TEST', '2026-01-01', '2026-11-01')]], [null, []]]) {
+    const d = await lire(chauffeur, l); expect(d.ok).toBe(true); expect(d.veh.marque, 'le véhicule reste visible').toBeTruthy(); expect([d.edl, d.amendes, d.podium, d.conducteur]).toEqual([[], [], [], { langue: 'fr' }]); expect(JSON.stringify(d)).not.toMatch(/Alex|TEST|Livreur|0100000000/);
+  }
+  for (const [chauffeur, l] of [['Alex TEST', [aff(0, 'Alex TEST', '2026-01-01', null)]], ['', [aff(0, 'Alex TEST', '2026-01-01', null)]], ['', [aff(0, 'Alex TEST', '2026-01-01', loin)]]]) { const d = await lire(chauffeur, l); expect(d.conducteur.prenom).toBe('Alex'); expect(d.podium).toHaveLength(1); }
+});
 test('PDF signé après la relève : la restitution de Bob n\'est pas mise au nom de Léa', async ({}, info) => {
   const e = await charger(info, 'edl-sign'), f = await charger(info, 'km-collect'), BOB = aff(0, 'Bob ESSAI', '2026-01-01', '2026-11-01');
   const signer = async (sens, date, lignes) => { poser(lignes, [], { edl_signatures: [{ token: 'd', vehicule_id: 'V-1', societe: S, plaque: 'P', sens, date, pdf_url: U + 'edl.pdf', statut: 'en_attente', signataires: [{ role: 'employe', email: 'e@exemple.test', nom: 'E' }] }] });
