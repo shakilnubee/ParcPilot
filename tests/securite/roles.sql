@@ -100,6 +100,7 @@ begin
   end loop;
   foreach q in array array['adminA', 'gestA', 'sans'] loop
     perform pg_temp.attendu(q, 'réglages : lit chez les autres', format('select 1 from public.app_settings where id <> %L', case q when 'sans' then 'ROLE-VIDE' else 'ROLE-A' end), '0'); perform pg_temp.attendu(q, 'réglages : modifie B', 'update public.app_settings set data = data where id = ''ROLE-B''', '0');
+    if q <> 'sans' then perform pg_temp.attendu(q, 'réglages : supprime les siens', 'delete from public.app_settings where id = ''ROLE-A''', '0'); end if;   -- réservé au CEO : la base ne garde pas de copie d'une ligne supprimée
     perform pg_temp.attendu(q, 'réglages : supprime B', 'delete from public.app_settings where id = ''ROLE-B''', '0'); perform pg_temp.attendu(q, 'réglages : crée pour une autre société', 'insert into public.app_settings(id, data) values (''ROLE-Z'', ''{}'')', 'refus');
   end loop;
   raise notice 'DROITS PAR RÔLE : tout est conforme.';
