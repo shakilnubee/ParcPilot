@@ -2476,6 +2476,7 @@
       const genPdf = !!ov.querySelector('#clot-pdf').checked;
       const ancien = cur.conducteur || '';
       const r = (FP.affectations && FP.affectations.cloturerRestitution) ? FP.affectations.cloturerRestitution(v, { date: date, km: km, periode: cur }) : { done: false };
+      if (r.raison === 'avant-depart') return;   // restitution avant le départ : dit à l'écran, la fenêtre reste ouverte
       if (!r.done) { if (FP.toast) FP.toast('Aucune période en cours à clôturer.'); close(); return; }
       if (FP.toast) FP.toast(r.anomalieKm ? '✓ Affectation clôturée — ⚠️ km incohérent, à compléter' : r.resteA ? '✓ Période clôturée — ' + r.resteA + ' garde le véhicule' : '✓ Affectation clôturée — véhicule sans conducteur');
       close();
@@ -2670,7 +2671,6 @@
         const _condEl = row.querySelector('[data-affect-cond]');
         const _condSaisi = _condEl ? String(_condEl.value || '').trim() : '';
         const _condKeySaisi = _condEl ? String(_condEl.dataset.affectCondkey || '').trim() : '';
-        if (debut && fin && fin < debut) { FP.alert('La date de fin ne peut pas être avant la date de début.'); return; }
         if (kmDebut != null && kmFin != null && +kmFin < +kmDebut) { FP.alert('Le km à la fin ne peut pas être inférieur au km au début.'); return; }
         // État AVANT édition de la ligne (pour détecter la TRANSITION ouvert↔fermé de CETTE période).
         const _idx = rang(+save.dataset.affectSave);
@@ -2684,7 +2684,7 @@
         if (_condSaisi) { _patch.conducteur = _condSaisi; _patch.conducteurKey = _condKeySaisi || null; }
         // La ligne (nom) utilisée pour la synchro « conducteur actuel » = le nouveau nom s'il a changé.
         const _condLigne = _condSaisi || _condAvant;
-        FP.affectations.setEntry(vehId, _idx, _patch);
+        if (FP.affectations.setEntry(vehId, _idx, _patch)) return;   // fin avant le départ : dit à l'écran, rien n'est écrit, la saisie reste
         // Renommage/ré-attribution de la période EN COURS → refléter sur le conducteur actuel du véhicule.
         try {
           if (_etaitOuverte && !fin && _condSaisi && _condSaisi.toLowerCase() !== _condAvant.toLowerCase()) {
@@ -2772,9 +2772,8 @@
         const kmDebut = box.querySelector('[data-affect-newkmdebut]').value.trim() || null;
         const kmFin = box.querySelector('[data-affect-newkmfin]').value.trim() || null;
         if (!nom) { FP.alert('Indique le nom du conducteur.'); return; }
-        if (debut && fin && fin < debut) { FP.alert('La date de fin ne peut pas être avant la date de début.'); return; }
         if (kmDebut != null && kmFin != null && +kmFin < +kmDebut) { FP.alert('Le km à la fin ne peut pas être inférieur au km au début.'); return; }
-        FP.affectations.addEntry(vehId, nom, debut, fin, kmDebut, kmFin, { debutManuel: true, debutAConfirmer: !fin });
+        if (FP.affectations.addEntry(vehId, nom, debut, fin, kmDebut, kmFin, { debutManuel: true, debutAConfirmer: !fin })) return;   // fin avant le départ : idem
         box.innerHTML = ''; box.dataset.open = '0';
         refreshAffect(vehId, null);
         if (FP.toast) FP.toast('✓ Période ajoutée');
@@ -5462,6 +5461,10 @@
     const ancien = (v.chauffeur || '').trim();
     const dateSaisie = !!(($('proc-date') || {}).value);
     if (cat === 'prise' && note && !dateSaisie) { FP.notifyError('Indique la date de la remise pour enregistrer la note.'); return; }
+    // Restitution datée avant le départ du conducteur en place : rien n'est enregistré, la fenêtre reste ouverte. (Remise sans date saisie : date du jour mise par `record`.)
+    const donne = cat === 'sortieFlotte' ? '' : (($('proc-newcond') || {}).value || '').trim();
+    const refusFin = cat === 'prise' && (!donne || donne === ancien || !dateSaisie) ? '' : FP.affectations.releveRefusee(v.id, donne, date, ancien);
+    if (refusFin) { FP.alert(refusFin); return; }
     if (cat === 'sortieFlotte') {
       const ok = FP.confirm ? await FP.confirm(`Confirmer la CESSION de ${v.immat || 'ce véhicule'} ?\n\nIl passera en « vendu » et sortira de la flotte active (il reste consultable dans « À vendre »).`) : confirm('Confirmer la cession ?');
       if (!ok) return;

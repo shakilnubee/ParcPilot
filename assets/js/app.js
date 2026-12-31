@@ -4865,6 +4865,14 @@ FP.EMP_RETOUR_INCONNU = '1900-01-01';
 // « 1900-01-01 » = rendu à une date inconnue, via la case « je ne connais pas la date de retour »).
 // EN COURS = aucune dateRetour du tout. (Ne PAS traiter la sentinelle comme « en cours ».)
 FP.empEnCours = (e) => !(e && e.dateRetour && String(e.dateRetour).slice(0, 10));
+// Dates d'emprunt impossibles (rendu avant d'être pris) si on applique `patch` → la raison à afficher, sinon ''. Même règle que les conducteurs (FP.affectations.finAvantDebut).
+FP.empDatesRefusees = (e, patch) => {
+  const a = { ...e, ...patch }, dit = d => FP.dateNum(String(d).slice(0, 10));
+  if (a.dateRetour === FP.EMP_RETOUR_INCONNU || !FP.affectations.finAvantDebut(a.dateEmprunt, a.dateRetour, { debut: e.dateEmprunt, fin: e.dateRetour })) return '';
+  return String(a.dateRetour).slice(0, 10) === String(e.dateRetour || '').slice(0, 10)
+    ? 'Ce véhicule a été rendu le ' + dit(a.dateRetour) + ' : l\'emprunt ne peut pas commencer après (' + dit(a.dateEmprunt) + '). Si c\'est la date de retour qui est fausse, corrige-la d\'abord avec « Retour » sur la ligne de l\'emprunt.'
+    : (a.emprunteur || 'L\'emprunteur') + ' a pris ce véhicule le ' + dit(a.dateEmprunt) + ' : le retour ne peut pas être avant (' + dit(a.dateRetour) + '). Si c\'est la date d\'emprunt qui est fausse, corrige-la d\'abord avec « Modifier » sur la ligne de l\'emprunt.';
+};
 // Jours écoulés depuis la date d'emprunt (calendaires, minuit → aujourd'hui).
 FP.empJoursDepuis = (e) => { const d = (e && e.dateEmprunt) ? new Date(String(e.dateEmprunt).slice(0, 10)) : null; if (!d || isNaN(d)) return 0; const t = new Date(); t.setHours(0, 0, 0, 0); return Math.floor((t - d) / 86400000); };
 // SOURCE UNIQUE « emprunt en retard » (règle choisie par l'utilisateur) : en cours ET emprunté
@@ -17125,6 +17133,27 @@ FP.restaurerReglages.texte = (b) => {
   return p.length ? ' — remis aussi en base : ' + p.join(', ') : '';
 };
 FP.affectations = {
+  // ⚠️ RÈGLE UNIQUE — la fin est-elle avant le début ? Le même jour est permis ; une date inconnue ne bloque jamais. Dates déjà comme ça en base et
+  // qu'on ne change pas (`avant` = { debut, fin }) : pas de refus, on peut corriger le reste (km, nom). Sert aussi aux emprunts (FP.empDatesRefusees).
+  finAvantDebut(debut, fin, avant) { const j = x => String(x || '').slice(0, 10), d = j(debut), f = j(fin); return !!d && !!f && f < d && !(avant && j(avant.debut) === d && j(avant.fin) === f); },
+  // ⚠️ SOURCE UNIQUE — restitution datée AVANT le départ → la raison à afficher (la date de départ, et comment la corriger), sinon ''. L'écran la montre
+  // et n'enregistre rien ; les fonctions qui écrivent la vérifient aussi. `champ` = la case à corriger quand le départ est sous les yeux.
+  finAvantDepart(p, fin, champ, avant) {
+    if (!p || !this.finAvantDebut(p.debut, fin, avant)) return '';
+    const dit = d => FP.dateNum(String(d).slice(0, 10));
+    return (this._nomEcrit(p.conducteur) || 'Le conducteur') + ' a reçu ce véhicule le ' + dit(p.debut) + ' : la restitution ne peut pas être avant (' + dit(fin) + '). Si c\'est la date de départ qui est fausse, corrige-la '
+      + (champ ? 'dans la case « ' + champ + ' ».' : 'd\'abord avec « Corriger les dates / km » sur la carte du conducteur.');
+  },
+  _refuser(raison) { (FP.alert || FP.notifyError)(raison); return raison; },
+  // Donner le véhicule à `nouveau` ('' = le libérer) ce jour-là fermerait-il une période avant son départ ? À demander AVANT `record` quand la date est saisie.
+  releveRefusee(vehId, nouveau, date, ancien) { const p = this._ouverte(this.forVeh(vehId), ancien); return p && this._change(p, nouveau) ? this.finAvantDepart(p, date) : ''; },
+  // Vrai changement de conducteur (clé canonique, pas le libellé affiché : une faute de frappe corrigée n'en est pas un).
+  _change(p, nom) { const k = this._cle(nom); return this._cle(p.conducteur) !== k || (!!k && this._surementAutre(p, nom)); },
+  // État des lieux de restitution daté avant TOUS les départs de cette personne (sans nom : de tout le monde) → la raison, sinon ''.
+  restitutionAvantDepart(vehId, nom, date) {
+    const L = this.forVeh(vehId).filter(Boolean), n = this._nomEcrit(nom), P = n ? this._auNomDe(L, n).map(i => L[i]) : L;
+    return P.length && P.every(p => this.finAvantDepart(p, date)) ? this.finAvantDepart(P.reduce((m, p) => (p.debut < m.debut ? p : m)), date) : '';
+  },
   _norm(n) { return (n == null ? '' : String(n)).trim(); },
   // ⚠️ CLÉ CANONIQUE pour COMPARER deux affectations (jamais le libellé brut affiché) : un EMPLACEMENT
   // (Dépôt/Siège/Navette, suffixe de site inclus) → 'lieu:<cle>' ; une PERSONNE → FP.condGroupKey
@@ -17244,7 +17273,9 @@ FP.affectations = {
   },
   // Rendre le véhicule clôt aussi les autres périodes ouvertes de la MÊME personne commencées avant cette date (doublons), sans leur donner de km : il
   // n'est compté qu'une fois. Une période commencée APRÈS la date de fin est un vrai retour : elle reste ouverte, et il garde le véhicule.
-  _clore(list, p, fin) { p.fin = fin; list.forEach(q => { if (q && q !== p && !q.fin && this._memeTitulaire(q, p) && !(q.debut && q.debut > fin)) q.fin = fin; }); },
+  // ⚠️ JAMAIS UNE PÉRIODE À L'ENVERS : fin posée par le site (date du jour) alors que le départ est plus tard → fermée au jour de son départ, qui est gardé.
+  _finSure(p, fin) { return this.finAvantDepart(p, fin) ? String(p.debut).slice(0, 10) : fin; },
+  _clore(list, p, finVoulue) { const fin = this._finSure(p, finVoulue); p.fin = fin; list.forEach(q => { if (q && q !== p && !q.fin && this._memeTitulaire(q, p) && !(q.debut && q.debut > fin)) q.fin = fin; }); },
   // Un conducteur était sur la fiche AVANT que l'historique n'existe : on trace sa sortie pour ne rien perdre. Pas s'il a déjà rendu le véhicule.
   // Début inconnu : « depuis l'origine » pour le tout premier ; « à confirmer » si quelqu'un l'a eu avant lui (sinon il prendrait ses amendes).
   _rattraper(list, ancien, fin, kmFin) {
@@ -17298,7 +17329,7 @@ FP.affectations = {
     const kept = list.filter((_, i) => !rm.has(i));
     if (opts.reopenKeep && keepRec) {
       const ki = kept.indexOf(keepRec);
-      if (ki !== -1) { kept.forEach(p => { if (p !== keepRec && !p.fin) p.fin = new Date().toISOString().slice(0, 10); }); delete kept[ki].fin; }
+      if (ki !== -1) { kept.forEach(p => { if (p !== keepRec && !p.fin) p.fin = this._finSure(p, new Date().toISOString().slice(0, 10)); }); delete kept[ki].fin; }
     }
     s.affectations[vehId] = kept;
     this._sauver(s, [vehId]);
@@ -17543,9 +17574,13 @@ FP.affectations = {
     const cleNew = vide ? '' : this._cle(nom);
     const ancien = this._norm(ancienConducteur);
     if (!encours && ancien && ancien !== '—' && (this._cle(ancien) !== cleNew || this._surementAutre({ conducteur: ancien }, nom))) { rattrapee = this._rattraper(list, ancien, jour, kmN); changed = !!rattrapee; }
-    const cleCur = encours ? this._cle(encours.conducteur) : '', sorti = encours || rattrapee;
-    if (cleCur !== cleNew || (encours && cleNew && this._surementAutre(encours, nom))) {   // vrai changement (clé canonique, pas le libellé affiché : une faute de frappe corrigée n'en est pas un)
-      if (encours) { this._clore(list, encours, jour); if (kmN != null && encours.kmFin == null) encours.kmFin = kmN; changed = true; } // on clôt l'affectation précédente
+    const sorti = encours || rattrapee;
+    if (encours ? this._change(encours, nom) : cleNew) {   // vrai changement
+      if (encours) {
+        // Date saisie : l'écran a déjà demandé (releveRefusee). Date du jour : on ne bloque pas, mais on le dit.
+        if (this.finAvantDepart(encours, jour)) FP.notifyError('Le départ de ' + encours.conducteur + ' est enregistré au ' + FP.dateNum(String(encours.debut).slice(0, 10)) + ', après la restitution (' + FP.dateNum(jour) + ') : sa période est fermée au jour de son départ. Si ce départ est faux, corrige-le avec « Corriger les dates / km » sur la carte du conducteur.');
+        this._clore(list, encours, jour); if (kmN != null && encours.kmFin == null) encours.kmFin = kmN; changed = true; // on clôt l'affectation précédente
+      }
       if (!vide) {
         const lieu = x => !!(FP.estEmplacement && FP.estEmplacement(x)), sortant = sorti ? sorti.conducteur : '';   // il l'avait déjà rendu : véhicule libre, on ne sait pas depuis quand le nouveau l'a
         const inconnu = !dateISO && !lieu(nom) && (!sortant || lieu(sortant));
@@ -17646,6 +17681,7 @@ FP.affectations = {
     const cur = o ? list.find(p => p && !p.fin && p.conducteur === o.conducteur && (p.debut || null) === (o.debut || null)) : this._ouverte(list, veh.chauffeur);
     if (!cur) return { done: false, raison: 'aucune' };               // rien d'ouvert → on ne clôt rien
     const date = (opts.date && /^\d{4}-\d{2}-\d{2}/.test(String(opts.date))) ? String(opts.date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+    const refus = this.finAvantDepart(cur, date); if (refus) { this._refuser(refus); return { done: false, raison: 'avant-depart' }; }
     const kmDeb = this._km(cur.kmDebut);
     let kmFin = this._km(opts.km);
     let anomalieKm = false;
@@ -17667,11 +17703,13 @@ FP.affectations = {
     return { done: true, conducteur: ancien, date: date, kmFin: kmFin, anomalieKm: anomalieKm, resteA: autre ? veh.chauffeur : '' };
   },
   // --- Édition manuelle (crayon dans la fiche véhicule) ---
-  // Modifie les dates début/fin (et km début/fin) d'une entrée (index = position dans le tableau stocké).
+  // Modifie les dates début/fin (et km début/fin) d'une entrée (index = position dans le tableau stocké). Fin avant le départ : rien n'est écrit, renvoie la raison.
   setEntry(vehId, index, patch) {
     const s = FP.settings.get();
     const list = (s.affectations && Array.isArray(s.affectations[vehId])) ? s.affectations[vehId] : null;
     if (!list || !list[index]) return;
+    const p0 = list[index], refus = this.finAvantDepart({ conducteur: this._norm(patch.conducteur) || p0.conducteur, debut: 'debut' in patch ? patch.debut : p0.debut }, 'fin' in patch ? patch.fin : p0.fin, 'Début', p0);   // seul le résultat compte
+    if (refus) return this._refuser(refus);
     // Date de début SAISIE À LA MAIN = verrouillée (marqueur « manuel ») → jamais écrasée par le raccord
     // auto de la date d'un état des lieux (vider le champ rend la main à l'auto). Même règle que le km.
     if ('debut' in patch) {
@@ -17729,17 +17767,20 @@ FP.affectations = {
   // elle voyait un véhicule encore à l'ancien conducteur sans période ouverte, et lui en rouvrait une.
   changer(veh, o) {
     const s = FP.settings.get(); s.affectations = (s.affectations && typeof s.affectations === 'object') ? s.affectations : {};
-    const list = Array.isArray(s.affectations[veh.id]) ? s.affectations[veh.id] : [], kmFin = this._km(o.kmFin), p = this._ouverte(list, o.ancien);
+    const list = Array.isArray(s.affectations[veh.id]) ? s.affectations[veh.id] : [], kmFin = this._km(o.kmFin), p = this._ouverte(list, o.ancien), refus = this.finAvantDepart(p, o.fin);
+    if (refus) return this._refuser(refus);                           // rien n'est écrit
     if (p) { this._clore(list, p, o.fin); p.kmFin = kmFin; p.kmFinManuel = kmFin != null; } else this._rattraper(list, o.ancien, o.fin, kmFin);
     list.push(this._nouvelle(this._norm(o.nouveau), o.debut, null, o.kmDebut, null, { debutManuel: true, debutAConfirmer: true, conducteurKey: o.conducteurKey }));
     s.affectations[veh.id] = list; veh.chauffeur = o.nouveau;
     this._sauver(s, [veh.id]);
     this._propagerKm(veh.id, Math.max(kmFin || 0, this._km(o.kmDebut) || 0));
+    return '';
   },
   // Ajoute une période à la main (backfill : conducteur connu à une date connue + km début/fin optionnels).
   addEntry(vehId, conducteur, debut, fin, kmDebut, kmFin, opts) {
     const nom = this._norm(conducteur);
     if (!vehId || !nom) return;
+    const refus = this.finAvantDepart({ conducteur: nom, debut }, fin, 'Début'); if (refus) return this._refuser(refus);
     const s = FP.settings.get();
     s.affectations = (s.affectations && typeof s.affectations === 'object') ? s.affectations : {};
     const list = Array.isArray(s.affectations[vehId]) ? s.affectations[vehId] : [];
@@ -18084,6 +18125,7 @@ FP.changeConducteur = (function () {
   function onNext() {
     readInputs();
     if (step === 1 && !D.newCond) { if (FP.toast) FP.toast('Choisis (ou crée) un conducteur.'); return; }
+    if (step === 0 && D.oldName) { const A = FP.affectations, refus = A.finAvantDepart(A._ouverte(A.forVeh(veh.id), D.oldName), D.restDate || today()); if (refus) { FP.alert(refus); return; } }
     if (step < STEPS.length - 1) { step++; if (step === 2 && D.startKm == null) { D.startKm = (D.oldName && D.restKm != null ? D.restKm : kmOf(veh)); D.kmPropose = D.startKm; } render(); return; }
     apply();
   }
@@ -18094,7 +18136,8 @@ FP.changeConducteur = (function () {
       const vid = veh.id;
       // 1) Clôturer la période de l'ancien conducteur, ouvrir la NOUVELLE et changer le conducteur du véhicule : un seul enregistrement, puis le km.
       //    Date SAISIE (debutManuel) → jamais héritée/écrasée ; CLÉ du conducteur choisi (identité fiable, homonyme-safe) en plus du nom complet.
-      FP.affectations.changer(veh, { ancien: D.oldName, fin: D.restDate || today(), kmFin: D.oldName ? D.restKm : null, nouveau: D.newName, debut: D.startDate || null, kmDebut: D.startKm, conducteurKey: (D.newCond && D.newCond.key) || null });
+      const refus = FP.affectations.changer(veh, { ancien: D.oldName, fin: D.restDate || today(), kmFin: D.oldName ? D.restKm : null, nouveau: D.newName, debut: D.startDate || null, kmDebut: D.startKm, conducteurKey: (D.newCond && D.newCond.key) || null });
+      if (refus) { if (b) b.close(); step = 0; render(); return; }      // le départ a changé pendant la saisie : retour à la date de restitution
       // 2) Inspection de SORTIE (trace le km/date de restitution) — non destructif.
       if (D.oldName && (D.restKm != null || D.restDate)) { try { FP.affectations.ensureInspection(vid, { sens: 'Sortie', date: D.restDate || today(), km: D.restKm, conducteur: D.oldName }); } catch (e) {} }
       // 3) Inspection d'ENTRÉE (km/date de prise en main).
@@ -24529,6 +24572,9 @@ FP.edl = {
       ov._busy = true;
       hideErr();
       const data = collect();
+      // Restitution datée avant son départ : on le dit AVANT de faire (et signer) le document. L'état des lieux n'écrit aucune date de fin : on peut continuer.
+      const avantDepart = data.sens === 'restitution' && FP.affectations ? FP.affectations.restitutionAvantDepart(veh.id, data.employe, data.date) : '';
+      if (avantDepart && !await FP.confirm(avantDepart, { title: 'Restitution avant le départ', okText: 'Continuer quand même', cancelText: 'Corriger la date', danger: false })) { ov._busy = false; return; }
       // SIGNATURE « SUR PLACE » : on recueille les signatures (conducteur + société) AVANT de générer le
       // PDF, puis on les appose directement dans le PDF côté client (aucun lien e-mail, tout de suite).
       const _smode0 = data.signMode || 'integree';

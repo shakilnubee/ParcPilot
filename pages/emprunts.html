@@ -803,11 +803,12 @@
     if (!immat || !saisie.emprunteur || !saisie.dateEmprunt) { FP.notifyError('Véhicule, emprunteur et date d\'emprunt sont obligatoires.'); return; }
     if (editing) {
       const { id, avant } = editing, obj = cache.find(x => x.id === id);
+      // Seuls les champs changés ici partent : un autre appareil a pu corriger le reste depuis l'ouverture.
+      const champs = Object.fromEntries(Object.entries(saisie).filter(([k, v]) => v !== avant[k])), refus = obj && FP.empDatesRefusees(obj, champs);
+      if (refus) { FP.alert(refus); return; }                          // rendu avant d'être pris : rien n'est écrit, la fenêtre reste ouverte
       editing = null;
       if (!obj) return;
       $('modal-new').classList.remove('open');
-      // Seuls les champs changés ici partent : un autre appareil a pu corriger le reste depuis l'ouverture.
-      const champs = Object.fromEntries(Object.entries(saisie).filter(([k, v]) => v !== avant[k]));
       if (!Object.keys(champs).length) return;
       Object.assign(obj, champs);
       sortCache(); render();
@@ -866,6 +867,7 @@
       e.heureRetour = '';
     } else {
       if (!$('ret-date').value) { FP.notifyError('Indique la date de retour, ou coche « Je ne connais pas la date de retour ».'); return; }
+      const refus = FP.empDatesRefusees(e, { dateRetour: $('ret-date').value }); if (refus) { FP.alert(refus); return; }
       e.dateRetour = $('ret-date').value;
       e.heureRetour = $('ret-heure').value || '';
     }
@@ -1332,7 +1334,7 @@
     ],
     getRows: () => filteredEmprunts(),   // ⚠️ exporter la LISTE FILTRÉE (recherche + statut + période), pas tout le cache
     onImport: (records) => {
-      let added = 0, updated = 0; const ko = FP.csv.datesNonLues(records), sansDebut = new Set(ko.filter(d => d.colonne === "Date d'emprunt").map(d => d.ligne));
+      let added = 0, updated = 0; const envers = []; const ko = FP.csv.datesNonLues(records), sansDebut = new Set(ko.filter(d => d.colonne === "Date d'emprunt").map(d => d.ligne));
       records.forEach(({ __line, ...rec }) => {
         if (sansDebut.has(__line)) return;            // date d'emprunt illisible : ligne laissée de côté et signalée
         // Sans identifiant : même véhicule, même emprunteur, même date et heure = déjà enregistré → on complète ses cases vides, jamais un double.
@@ -1342,9 +1344,11 @@
           // Mise à jour NON destructive : une case VIDE ne doit pas écraser une valeur existante.
           const champs = Object.fromEntries(Object.entries(rec).filter(([k, v]) => k !== 'id' && v !== '' && v != null && (rec.id || !deja[k])));
           if (!Object.keys(champs).length) return;
+          if (FP.empDatesRefusees(deja, champs)) { envers.push(__line); return; }   // rendu avant d'être pris : ligne laissée de côté et signalée
           Object.assign(deja, champs); updated++;
           FP.persist.update('emprunts', deja.id, champs);
         } else {
+          if (FP.empDatesRefusees({}, rec)) { envers.push(__line); return; }
           if (!rec.id) rec.id = FP.nouvelId('E');
           if (!rec.dateEmprunt) rec.dateEmprunt = null;
           if (!rec.dateRetour) rec.dateRetour = null;
@@ -1354,7 +1358,10 @@
       });
       lsSet(); sortCache(); render();
       FP.toast(`Import terminé ✓ — ${added} ajout(s), ${updated} mise(s) à jour.`);
-      if (ko.length) FP.notifyError(ko.length + ' date(s) non reconnue(s) :\n' + ko.slice(0, 10).map(d => '• ligne ' + d.ligne + ', ' + d.colonne + ' : ' + d.valeur).join('\n') + (ko.length > 10 ? '\n…' : '') + (sansDebut.size ? '\n\nSans date d\'emprunt, la ligne n\'est pas importée.' : '') + '\n\nÉcris-les JJ/MM/AAAA, puis réimporte : rien ne sera créé en double.');
+      const dit = [];                                   // un seul message : deux bandeaux se cacheraient l'un l'autre
+      if (ko.length) dit.push(ko.length + ' date(s) non reconnue(s) :\n' + ko.slice(0, 10).map(d => '• ligne ' + d.ligne + ', ' + d.colonne + ' : ' + d.valeur).join('\n') + (ko.length > 10 ? '\n…' : '') + (sansDebut.size ? '\n\nSans date d\'emprunt, la ligne n\'est pas importée.' : '') + '\n\nÉcris-les JJ/MM/AAAA, puis réimporte : rien ne sera créé en double.');
+      if (envers.length) dit.push('Retour avant la date d\'emprunt, non importé : ' + envers.slice(0, 10).map(l => 'ligne ' + l).join(', ') + (envers.length > 10 ? '…' : '') + '. Corrige ces dates, puis réimporte : rien ne sera créé en double.');
+      if (dit.length) FP.notifyError(dit.join('\n\n'));
     },
   });
 
