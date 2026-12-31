@@ -29196,7 +29196,7 @@ FP.bilanImport = {
       + stat('à corriger', bilan.aCorriger || 0, '#dc2626', 'aCorriger')
       + '</div>'
       + (ecart != null ? '<div style="font-size:13px;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:' + (ecart === 0 ? '#f0fdf4' : '#fffbeb') + ';border:1px solid ' + (ecart === 0 ? '#bbf7d0' : '#fde68a') + '"><b>' + E(bilan.attendu) + '</b> attendu(s), <b>' + E(bilan.present) + '</b> présent(s) dans la société' + (ecart === 0 ? ' — <span style="color:#16a34a;font-weight:700">tout concorde ✓</span>' : ' — <span style="color:#b45309;font-weight:700">écart de ' + Math.abs(ecart) + '</span>') + '</div>' : '')
-      + (bilan.datesNonLues ? '<div style="font-size:13px;color:#92400e;margin-bottom:10px"><b>' + bilan.datesNonLues + ' valeur(s) non reconnue(s)</b> : le reste de ces lignes a bien été importé.</div>' : '')
+      + (bilan.datesNonLues ? '<div style="font-size:13px;color:#92400e;margin-bottom:10px"><b>' + E(((L) => L.length === Number(bilan.datesNonLues) ? FP.csv.quoiNonLu(L) : bilan.datesNonLues + ' date(s) non reconnue(s)')((bilan.lignes || []).filter(l => l && /non reconnue?, non importé/.test(l.motif || '')))) + '</b> : le reste de ces lignes a bien été importé.</div>' : '')
       + (bilan.info ? '<div style="font-size:13px;color:#92400e;margin-bottom:10px">' + E(bilan.info) + '</div>' : '')
       + (bilan.remplaces ? '<div style="font-size:12px;color:#b45309;margin-bottom:10px">' + bilan.remplaces + ' valeur(s) existante(s) remplacée(s) après confirmation.</div>' : '')
       + '<div id="fp-bi-detail"></div>'

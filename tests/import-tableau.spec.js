@@ -38,6 +38,6 @@ test('ligne refusée par la base : comptée « à corriger », jamais annoncée 
 });
 test('véhicules : « 45.000 » km = 45 000, « 28.500,00 » = 28 500 ; un nombre illisible est signalé', async ({ page, context }) => {
   const base = await installer(context); await ouvrir(page, '/pages/vehicules.html');
-  await importer(page, [['Immatriculation', 'Marque', 'Km', 'Valeur d\'achat'], ['ZZ-902-ZZ', 'Exemple', '45.000', '28.500,00'], ['ZZ-903-ZZ', 'Exemple', '45,000', 'à voir']]); await expect(bilan(page)).toContainText('1 valeur(s) non reconnue(s)');
+  await importer(page, [['Immatriculation', 'Marque', 'Km', 'Valeur d\'achat'], ['ZZ-902-ZZ', 'Exemple', '45.000', '28.500,00'], ['ZZ-903-ZZ', 'Exemple', '45,000', 'à voir']]); await expect(bilan(page)).toContainText('1 nombre(s) non reconnu(s)');
   await expect.poll(() => base.table('vehicules').slice(1).map((v) => [v.immat, v.km, v.valeur_achat ?? v.valeurAchat ?? null])).toEqual([['ZZ-902-ZZ', 45000, 28500], ['ZZ-903-ZZ', 45000, null]]);
 });
