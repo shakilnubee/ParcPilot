@@ -390,6 +390,9 @@ try {
   });
 }
 
+// 17) UNE SEULE fonction serveur de lecture : « scan-doc ». L'ancienne (même nom, S majuscule) ne comptait pas les scans dans le plafond IA.
+for (const f of htmlFiles().concat(readdirSync(join(ROOT, 'assets/js')).filter((x) => x.endsWith('.js')).map((x) => join(ROOT, 'assets/js', x)))) if (/['"]Scan-doc['"]/.test(readFileSync(f, 'utf8'))) errors.push(`Ancienne fonction « Scan-doc » appelée dans ${f} : utiliser FP._SCAN_FN.`);
+
 // -- rapport --
 if (warn.length) for (const w of warn) console.log(`⚠️  ${w}`);
 if (errors.length) {

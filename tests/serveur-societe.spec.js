@@ -96,6 +96,21 @@ test('e-mails et IA : un compte sans société n\'obtient rien ; un e-mail prép
   const ia = [['assistant', { question: 'combien ?', mode: 'x' }], ['rapport-ia', { stats: { a: 1 } }], ['scan-doc', { fileBase64: 'AAAA', mediaType: 'image/png' }]];
   for (const [nom, corps] of ia) { const f = await charger(info, nom); qui({ role: 'admin', societe: null, is_admin: false }); const r = await envoyer(f, corps, h); expect([nom, r.s, /rattaché à aucune société/.test(r.error || '')]).toEqual([nom, 403, true]); }
 });
+test('scan : compté dans le plafond de SA société, refusé au-delà ; le test « l\'IA répond-elle ? » n\'est pas compté ; aucun document chez OpenAI sans accord', async ({}, info) => {
+  const f = await charger(info, 'scan-doc'), h = { authorization: 'Bearer j' }, doc = { fileBase64: 'QUJD', mediaType: 'image/png', docType: 'facture', prompt: 'Lis ce document et rends un JSON strict.', societe: 'PXP' }; let quota, vers;
+  const poser = (autorise) => { depart({ profiles: [{ id: 'moi', role: 'gestionnaire', societe: 'SOC-B', is_admin: false }] }); SRV.user = { id: 'moi' }; quota = []; vers = []; const base = globalThis.fetch;
+    globalThis.fetch = async (u, o = {}) => { const rep = (j) => ({ ok: true, status: 200, json: async () => j, text: async () => JSON.stringify(j) });
+      if (/fp_ia_consommer/.test(u)) { quota.push(JSON.parse(o.body)); return rep([{ autorise, compteur: 1000, plafond: 1000 }]); }
+      if (/anthropic|openai/.test(u)) { const b = JSON.parse(o.body); vers.push([new URL(u).host, b.model, JSON.stringify(b).includes('Lis ce document')]); return rep({ content: [{ type: 'text', text: '{"numeroFacture":"F1"}' }] }); }
+      return base(u, o); }; };
+  ENV.OPENAI_API_KEY = 'o';
+  try {
+    poser(true); expect(await envoyer(f, doc, h)).toMatchObject({ s: 200, ok: true, fields: { numeroFacture: 'F1' } }); expect(quota.map((q) => q.p_societe), 'la société du compte, pas celle demandée').toEqual(['SOC-B']); expect(vers).toEqual([['api.anthropic.com', 'claude-sonnet-5', true]]);
+    poser(false); expect(await envoyer(f, doc, h)).toMatchObject({ s: 429, plafondAtteint: true }); expect(vers).toEqual([]);
+    poser(false); expect(await envoyer(f, { ...doc, docType: 'ping' }, h)).toMatchObject({ s: 200, ok: true }); expect(quota).toEqual([]); expect(vers, 'question fixée par le serveur').toEqual([['api.anthropic.com', 'claude-sonnet-5', false]]);
+    poser(true); expect((await envoyer(f, { ...doc, docType: 'ping', fileBase64: 'A'.repeat(5000) }, h)).s, 'un vrai document déguisé en test').toBe(400); expect(vers).toEqual([]);
+  } finally { delete ENV.OPENAI_API_KEY; }
+});
 test('boîte Gmail : le gestionnaire n\'ouvre que les pièces des mails proposés dans SA société ; ni la boîte, ni sa configuration', async ({}, info) => {
   const f = await charger(info, 'gmail-read'), h = { authorization: 'Bearer j' }, P = (role) => { depart({ profiles: [{ id: 'moi', role, societe: 'SOC-B', is_admin: false }], gmail_connexions: [{ societe: 'SOC-B', refresh_token: 'r', email: 'b@exemple.test' }], gmail_a_verifier: [{ id: 'x', societe: 'SOC-B', message_id: 'vu' }, { id: 'y', societe: 'PXP', message_id: 'autre' }] }); SRV.user = { id: 'moi' };
     globalThis.fetch = async (u) => ({ ok: true, status: 200, json: async () => (/oauth2/.test(u) ? { access_token: 't' } : { data: 'QUJD' }), text: async () => '' }); }, piece = (m) => ({ action: 'attachment', messageId: m, attachmentId: 'p' });

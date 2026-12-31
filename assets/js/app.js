@@ -23094,36 +23094,30 @@ FP.scanIA = async function (file, docType, promptOverride, opts) {
     // ou un modèle qui ajoute du texte, était TRONQUÉ → JSON invalide → « lecture impossible »).
     // Les grandes extractions (tableaux) peuvent demander plus via opts.maxTokens (plafonné à 8192).
     payload.maxTokens = opts.maxTokens || 2048;
-    // Le nom de l'Edge Function est sensible à la casse côté serveur. On essaie les variantes
-    // courantes (elle est déployée en « Scan-doc »). On teste EN PREMIER le nom qui a déjà marché
-    // dans la session (FP._scanFn) → plus d'appel 404 inutile à chaque scan.
-    const names = [...new Set([FP._scanFn, 'Scan-doc', 'scan-doc'].filter(Boolean))];
     FP._scanLastErr = '';
-    for (const name of names) {
-      try {
-        const { data, error } = await FP.supabase.functions.invoke(name, { body: payload });
-        if (!error && data && data.ok && data.fields) {
-          FP._scanFn = name; FP._scanLastErr = '';
-          // Lecture croisée OpenAI + Claude (docs importants) : on expose le détail + on prévient si des
-          // champs sont « à vérifier » (divergence entre les 2 lecteurs, ou valeur introuvable par le 2e).
-          // Les champs en DIVERGENCE sont déjà VIDÉS côté serveur (jamais une donnée douteuse en silence).
-          try {
-            FP._scanLecteur = data.lecteur || 'claude';
-            FP._scanControle = data.controle || null;
-            FP._scanAVerifier = Array.isArray(data.aVerifier) ? data.aVerifier : [];
-            if (FP._scanAVerifier.length && FP.toast) FP.toast('⚠️ Lecture croisée : ' + FP._scanAVerifier.length + ' champ(s) à vérifier (les 2 IA ne concordent pas) — ils sont laissés vides, contrôle le document.');
-          } catch (e) {}
-          return data.fields;
-        }
-        // Capture la VRAIE raison (au lieu d'un « null » muet) pour l'afficher à l'utilisateur.
-        if (error) { try { FP._scanLastErr = (FP._aiErrText ? await FP._aiErrText(error) : (error.message || '')); } catch (_) { FP._scanLastErr = error.message || ''; } }
-        else if (data && data.error) {
-          // « lecture impossible » = l'IA a répondu mais le serveur n'a pas su en extraire le JSON.
-          // On joint le DÉBUT de la réponse brute du modèle (data.raw) → diagnostic précis.
-          FP._scanLastErr = data.error + (data.raw ? ' — réponse du modèle : ' + String(data.raw).replace(/\s+/g, ' ').slice(0, 220) : '');
-        }
-      } catch (e) { FP._scanLastErr = (e && (e.message || String(e))) || ''; }
-    }
+    try {
+      const { data, error } = await FP.supabase.functions.invoke(FP._SCAN_FN, { body: payload });
+      if (!error && data && data.ok && data.fields) {
+        FP._scanLastErr = '';
+        // Lecture croisée OpenAI + Claude (docs importants) : on expose le détail + on prévient si des
+        // champs sont « à vérifier » (divergence entre les 2 lecteurs, ou valeur introuvable par le 2e).
+        // Les champs en DIVERGENCE sont déjà VIDÉS côté serveur (jamais une donnée douteuse en silence).
+        try {
+          FP._scanLecteur = data.lecteur || 'claude';
+          FP._scanControle = data.controle || null;
+          FP._scanAVerifier = Array.isArray(data.aVerifier) ? data.aVerifier : [];
+          if (FP._scanAVerifier.length && FP.toast) FP.toast('⚠️ Lecture croisée : ' + FP._scanAVerifier.length + ' champ(s) à vérifier (les 2 IA ne concordent pas) — ils sont laissés vides, contrôle le document.');
+        } catch (e) {}
+        return data.fields;
+      }
+      // Capture la VRAIE raison (au lieu d'un « null » muet) pour l'afficher à l'utilisateur.
+      if (error) { try { FP._scanLastErr = (FP._aiErrText ? await FP._aiErrText(error) : (error.message || '')); } catch (_) { FP._scanLastErr = error.message || ''; } }
+      else if (data && data.error) {
+        // « lecture impossible » = l'IA a répondu mais le serveur n'a pas su en extraire le JSON.
+        // On joint le DÉBUT de la réponse brute du modèle (data.raw) → diagnostic précis.
+        FP._scanLastErr = data.error + (data.raw ? ' — réponse du modèle : ' + String(data.raw).replace(/\s+/g, ' ').slice(0, 220) : '');
+      }
+    } catch (e) { FP._scanLastErr = (e && (e.message || String(e))) || ''; }
     // Plafond IA mensuel de la société atteint (HTTP 429) : ce n'est PAS une panne IA → message dédié,
     // pas de bandeau alarmant. Le message exact (compteur/plafond) vient du serveur, déjà dans _scanLastErr.
     FP._scanPlafond = /plafond mensuel de scans ia/i.test(FP._scanLastErr || '');
@@ -23428,6 +23422,8 @@ FP.aiContext = function (data) {
 // NE PAS remettre un pixel 1×1 : l'API Anthropic a durci sa validation et REJETTE les images 1×1
 // (« Could not process image ») → faux « IA indisponible » + assistant cassé, alors que le code n'a
 // pas bougé (c'est le fournisseur qui a changé). On envoie donc une vraie petite image blanche 120×120.
+// ⚠️ UNE SEULE fonction serveur de lecture, sans nom de secours : l'ancienne (« S » majuscule) ne comptait pas les scans dans le plafond de la société.
+FP._SCAN_FN = 'scan-doc';
 FP._AI_PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAAArElEQVR42u3QMQEAAAwCIPuX1hbbAxFIOREFokUjWrRoRItGtGjRiBaNaNGiES0a0aJFI1o0okWLRrRoRIsWjWjRiBYtGtGiES1aNKJFI1q0aESLRrRo0YgWjWjRohEtGtGiRSNaNKJFi0a0aESLFo1o0YgWLRrRohEtWjSiRSNatGhEi0a0aNGIFo1o0aIRLRrRokUjWjSiRYtGtGhEixaNaNGIFi0a0aIR/W9X9yEZOQxh8QAAAABJRU5ErkJggg==';
 FP.askIA = async function (question, opts) {
   opts = opts || {};
@@ -23454,18 +23450,14 @@ FP.askIA = async function (question, opts) {
     '{ "reponse": "<ta réponse en français>" }',
   ].join('\n');
   const payload = { fileBase64: FP._AI_PIXEL, mediaType: 'image/png', docType: 'question', prompt, maxTokens: opts.maxTokens || 900 };
-  const names = [...new Set([FP._scanFn, 'Scan-doc', 'scan-doc'].filter(Boolean))];
-  for (const name of names) {
-    try {
-      const { data, error } = await FP.supabase.functions.invoke(name, { body: payload });
-      if (!error && data && data.ok && data.fields) {
-        FP._scanFn = name;
-        const f = data.fields;
-        if (typeof f === 'string') return f;
-        return f.reponse || f.answer || f.text || (typeof f === 'object' ? JSON.stringify(f) : String(f));
-      }
-    } catch (_) { /* essaie le nom suivant */ }
-  }
+  try {
+    const { data, error } = await FP.supabase.functions.invoke(FP._SCAN_FN, { body: payload });
+    if (!error && data && data.ok && data.fields) {
+      const f = data.fields;
+      if (typeof f === 'string') return f;
+      return f.reponse || f.answer || f.text || (typeof f === 'object' ? JSON.stringify(f) : String(f));
+    }
+  } catch (_) {}
   return null;
 };
 
@@ -23490,7 +23482,6 @@ FP.aiHealth = async function (opts) {
   if (!(FP.supabase && FP.supabase.functions)) return { ok: false, reason: 'Connexion au serveur indisponible (non connecté ?).', transient: true };
   const payload = { fileBase64: FP._AI_PIXEL, mediaType: 'image/png', docType: 'ping',
     prompt: 'Test de disponibilité. Ignore l\'image (volontairement vide). Réponds STRICTEMENT en JSON : { "reponse": "ok" }.', maxTokens: 40 };
-  const names = [...new Set([FP._scanFn, 'Scan-doc', 'scan-doc'].filter(Boolean))];
   // On retente si l'échec est un simple hoquet réseau (le 1er appel « réveille » parfois la fonction
   // qui dort → le 2ᵉ passe). Un échec « serveur » (modèle/clé/quota) n'est PAS retenté (inutile).
   const tries = Math.max(0, opts.retries != null ? opts.retries : 2);
@@ -23498,15 +23489,12 @@ FP.aiHealth = async function (opts) {
   let lastNet = false;
   for (let attempt = 0; attempt <= tries; attempt++) {
     lastNet = false;
-    for (const name of names) {
-      try {
-        const { data, error } = await FP.supabase.functions.invoke(name, { body: payload });
-        if (error) { reason = await FP._aiErrText(error); if (FP._isNetFail(reason)) lastNet = true; continue; }
-        if (data && data.ok) { FP._scanFn = name; return { ok: true, model: data.model || null }; }
-        if (data && data.error) { reason = data.error; continue; } // vraie erreur serveur → pas transitoire
-        reason = 'Réponse inattendue du service IA.';
-      } catch (e) { reason = (e && e.message) || String(e); if (FP._isNetFail(reason)) lastNet = true; }
-    }
+    try {
+      const { data, error } = await FP.supabase.functions.invoke(FP._SCAN_FN, { body: payload });
+      if (error) { reason = await FP._aiErrText(error); if (FP._isNetFail(reason)) lastNet = true; }
+      else if (data && data.ok) return { ok: true, model: data.model || null };
+      else reason = (data && data.error) || 'Réponse inattendue du service IA.';   // vraie erreur serveur → pas transitoire
+    } catch (e) { reason = (e && e.message) || String(e); if (FP._isNetFail(reason)) lastNet = true; }
     if (lastNet && attempt < tries) { await new Promise((res) => setTimeout(res, 900 * (attempt + 1))); continue; }
     break; // succès impossible, ou échec non-transitoire : inutile de réessayer
   }
