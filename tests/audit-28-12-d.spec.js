@@ -22,6 +22,7 @@ let erreurs; test.beforeEach(({ page }) => { erreurs = []; page.on('pageerror', 
 // ───────── 8. Factures sans PDF ─────────
 for (const [role, profil] of Object.entries(PROFILS)) test('doublon sans PDF : chaque facture s\'ouvre depuis la liste, l\'encadré et le rapprochement (' + role + ')', async ({ page, context }) => {
   const base = await ouvrir(page, context, '/pages/factures.html', { factures: [F(1), F(2), F(3, { numeroFacture: 'EX-0099', description: 'Seule' })] }, profil);
+  await page.addStyleTag({ content: '#drawer.drawer{transition:none!important}' });   // sans l'animation (elle a son test plus bas) : sur une machine chargée, un clic partait pendant le glissement
   const fiche = page.locator('#drawer.open'), desc = page.locator('#fa-desc-val'), fermer = async () => { await page.locator('#drawer-close').click(); await expect(fiche).toHaveCount(0); };
   await clicLigne(page, 'Seule'); await expect(fiche).toBeVisible(); await expect(desc).toHaveText('Seule'); await fermer();
   await page.locator('#fa-doublons summary').click(); const lignes = page.locator('#fa-doublons [data-dup-open]'); await expect(lignes).toHaveCount(2);
@@ -32,6 +33,12 @@ for (const [role, profil] of Object.entries(PROFILS)) test('doublon sans PDF : c
   await page.evaluate(() => document.getElementById('tab-btn-factures').click()); const visible = await page.locator('#factures-tbody tr', { hasText: 'EX-0042' }).textContent(), garde = visible.includes('Ligne 1') ? 2 : 1;
   await clicLigne(page, 'EX-0042'); await page.click('#drawer-delete'); await page.locator('.fp-dlg-backdrop .fp-dlg-actions .fp-dlg-btn').last().click();
   await expect.poll(() => base.table('factures').map((f) => f.id).sort()).toEqual(['FA-' + garde, 'FA-3'].sort()); await expect(page.locator('#factures-tbody')).toContainText('Ligne ' + garde); await expect(page.locator('#fa-doublons [data-dup-open]')).toHaveCount(0);
+});
+test('fiche en train de se fermer : ses boutons ne répondent plus (sinon « Supprimer » viserait la facture d\'avant)', async ({ page, context }) => {
+  await ouvrir(page, context, '/pages/factures.html', { factures: [F(1), F(3, { numeroFacture: 'EX-0099', description: 'Seule' })] }); await clicLigne(page, 'Seule'); await expect(page.locator('#drawer.open')).toBeVisible(); await page.waitForTimeout(600);
+  const touche = () => page.evaluate(() => { const r = document.getElementById('drawer-delete').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(e && e.closest('#drawer')); });
+  expect(await touche()).toBe(true);
+  expect(await page.evaluate(() => { document.getElementById('drawer-close').click(); const r = document.getElementById('drawer-delete').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(e && e.closest('#drawer')); })).toBe(false);
 });
 test('un même PDF pour deux factures : chacune sa fiche ; en cocher une n\'en supprime qu\'une ; ancien lien compris', async ({ page, context }) => {
   const url = 'https://exemple.test/lot.pdf', base = await ouvrir(page, context, '/pages/factures.html?facture=' + encodeURIComponent('drive-ancien'), { factures: [F(1, { fileId: url, numeroFacture: 'EX-1111' }), F(2, { fileId: url, numeroFacture: 'EX-2222' }), F(3, { fileId: 'drive-ancien', numeroFacture: 'EX-3333' })] });
