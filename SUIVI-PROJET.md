@@ -54,6 +54,13 @@ Le mode d'emploi du staging est dans `supabase/staging/README.md`.
 
 ## 5. Journal des réalisations
 
+### 31/12/2026 — Derniers points de sécurité (PR ouverte, rien d'appliqué en production)
+
+- **Base** (`20261231170000_droits_sans_compte.sql`) : sans compte, il ne reste que la fiche publique du QR et l'envoi du formulaire de contact. Les fonctions internes, les tables et les anciennes règles « tout le monde » sont fermées. `tests/securite/roles.sql` refuse désormais toute fonction, table ou règle oubliée.
+- **Lignes sans société** (`20261231180000_lignes_sans_societe.sql`) : elles reçoivent leur société seulement si une facture ou un véhicule la prouve, après copie dans `archives`. Le reste n'est pas touché.
+- **QR public** : un véhicule sans conducteur ne montre plus ni conducteur, ni état des lieux, ni amende d'une personne passée.
+- À appliquer avec accord, après la sauvegarde ; puis noter dans `supabase/migrations/JOURNAL.md`.
+
 ### 31/12/2026 — Scans : une seule fonction serveur, comptée dans le plafond 🟡 (prêt, pas en ligne)
 - **Défaut** : le site appelait d'abord l'ancienne fonction de lecture (« Scan-doc », août 2026), restée active à côté de la récente (« scan-doc »). Ses scans n'étaient pas comptés dans le plafond IA mensuel, et un refus de l'une était contourné par l'autre. Aucune fuite entre sociétés : elle ne lit pas la base.
 - **Correction** : un seul nom (`FP._SCAN_FN`), gardé par `check-bugs`. Même IA qu'avant (Claude Sonnet 5). OpenAI ne reçoit aucun document sans le réglage explicite `OPENAI_SCAN=oui`. Le test « l'IA répond-elle ? » n'est pas compté, et sa question est fixée par le serveur.
