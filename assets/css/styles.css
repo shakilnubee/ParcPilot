@@ -14,7 +14,7 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
 /* ===== Sélection multi-lignes réutilisable (FP.bulkSelect) ===== */
 .fp-bulk-selall { display: inline-flex; align-items: center; gap: .5rem; font-size: .82rem; color: #5A6577; cursor: pointer; margin-bottom: .6rem; width: max-content; user-select: none; }
 .fp-bulk-selall input { width: 15px; height: 15px; accent-color: #F97316; cursor: pointer; margin: 0; }
-.fp-bulk-total { color: #94a3b8; }
+.fp-bulk-total { color: var(--fp-faint); }
 .fp-bulkbar { display: none; align-items: center; gap: .6rem; padding: .55rem .85rem; border-radius: .65rem; background: #0B1220; color: #fff; margin-bottom: .75rem; flex-wrap: wrap; }
 .fp-bulkbar.active { display: flex; }
 .fp-bulkbar-count { font-size: .85rem; font-weight: 600; margin-right: auto; }
@@ -40,7 +40,7 @@ input, textarea, select, [contenteditable="true"], [contenteditable=""] {
 .fp-nf-x { background: none; border: none; color: #94a3b8; cursor: pointer; font-size: .9rem; }
 .fp-nf-body { font-size: .82rem; color: #475569; line-height: 1.45; }
 .fp-nf-actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .7rem; }
-.fp-nf-never { background: none; border: none; color: #94a3b8; font-size: .78rem; cursor: pointer; }
+.fp-nf-never { background: none; border: none; color: var(--fp-muted); font-size: .78rem; cursor: pointer; }
 .fp-nf-ok { background: var(--fp-accent); color: #fff; border: none; border-radius: 8px; padding: .35rem .7rem; font-size: .8rem; font-weight: 700; cursor: pointer; }
 @media print { .fp-nf { display: none !important; } }
 
@@ -349,8 +349,8 @@ main.flex-1::before { content: ''; position: absolute; top: 0; left: 0; right: 0
   background: linear-gradient(145deg, #fff, #eef2f7); border: 1px solid var(--fp-border); box-shadow: inset 0 2px 0 rgba(255,255,255,.9), 0 8px 18px -10px rgba(15,30,61,.3); }
 .fp-empty .fp-empty-ic svg { width: 28px; height: 28px; }
 .fp-empty .fp-empty-title { font-weight: 700; color: #475569; }
-.badge-ok     { background: color-mix(in srgb, var(--fp-ok) 14%, transparent);     color: #15803D; }
-.badge-warn   { background: color-mix(in srgb, var(--fp-warn) 17%, transparent);   color: #B45309; }
+.badge-ok     { background: color-mix(in srgb, var(--fp-ok) 10%, var(--fp-surface));     color: #15803D; }
+.badge-warn   { background: color-mix(in srgb, var(--fp-warn) 13%, var(--fp-surface));   color: #B45309; }
 .badge-danger { background: color-mix(in srgb, var(--fp-danger) 14%, transparent); color: #B91C1C; }
 .badge-info   { background: color-mix(in srgb, var(--fp-data) 14%, transparent);   color: #0369A1; }
 /* Mode sombre — pastilles d'icônes KPI + badges colorés : le fond s'assombrit (color-mix avec la
@@ -513,7 +513,7 @@ html.fp-compact .fp-table td { padding: .32rem .7rem; font-size: .8rem; }
 .fp-sidebar nav a[data-nav="brochure.html"]      { order: 45; }
 .fp-sidebar nav a[data-nav="prix.html"]          { order: 46; }
 /* Intitulés de section dans la sidebar (« Espace de travail » / « Compte ») — façon SaaS */
-.fp-nav-group { font-size: .64rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: rgba(255,255,255,.36); padding: .7rem 1rem .3rem; user-select: none; pointer-events: none; }
+.fp-nav-group { font-size: .64rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: rgba(255,255,255,.55); padding: .7rem 1rem .3rem; user-select: none; pointer-events: none; }
 /* Onglet privé « JIS » (CEO uniquement) : en-tête cliquable + sous-liens repliables. */
 .fp-jis-group { display: flex; flex-direction: column; }
 .fp-jis-toggle { cursor: pointer; }
@@ -1235,8 +1235,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus
 /* Chiffres KPI : police de la marque (Inter), juste alignés (tabular-nums) — pas de monospace. */
 .kpi-value { font-family: var(--fp-title); font-variant-numeric: tabular-nums; font-size: 1.85rem; font-weight: 700; letter-spacing: -.01em; color: var(--fp-text); margin-top: .35rem; line-height: 1.05; }
 .kpi-delta { font-size: .8rem; font-weight: 600; margin-top: .35rem; font-variant-numeric: tabular-nums; }
-.kpi-delta.up   { color: var(--fp-ok); }
-.kpi-delta.down { color: var(--fp-danger); }
+.kpi-delta.up   { color: #15803D; }
+.kpi-delta.down { color: #B91C1C; }
+/* Chiffres et textes en couleur d'état : mêmes teintes que les badges et pastilles (lisibles sur fond clair, au moins 4,5:1), pas les couleurs vives des fonds. */
+.kpi-value[style*="--fp-ok"], .kpi-delta[style*="--fp-ok"] { color: #15803D !important; }
+.kpi-value[style*="--fp-warn"], .kpi-delta[style*="--fp-warn"] { color: #B45309 !important; }
+.kpi-value[style*="--fp-danger"], .kpi-delta[style*="--fp-danger"] { color: #B91C1C !important; }
+.text-slate-400 { color: var(--fp-faint); } .text-slate-500 { color: var(--fp-muted); }   /* gris des textes secondaires : 2,6:1 et 4,4:1 avant, au moins 4,5:1 maintenant */
 /* La colonne texte (libellé + chiffre) doit pouvoir rétrécir : sinon, dans une grille serrée (3 bulles
    sur mobile), le libellé « EN RETARD » / « TERMINÉES » débordait et se retrouvait ROGNÉ. min-width:0
    autorise le retour à la ligne, overflow-wrap coupe proprement les mots trop longs. */

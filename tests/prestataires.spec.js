@@ -126,11 +126,12 @@ test('menu de gauche : même hauteur au premier affichage, une fois les données
   expect(m0, 'le prestataire est là dès le premier affichage').toContain('Total Fleet'); await attendre(page); await page.waitForTimeout(500); expect(await menu(page), 'mémoire déjà remplie : rien ne bouge').toEqual(m0); expect(await haut()).toBe(h0);
   await page.goBack(); await attendre(page); await page.waitForTimeout(300); expect(await haut()).toBe(a);
 });
-test('ticket carburant sans fournisseur lu : le fournisseur reste vide, même chez PXP', async ({ page, context }) => {
+test('ticket carburant sans fournisseur lu : le fournisseur n\'est pas deviné, il est demandé, même chez PXP', async ({ page, context }) => {
   await installerFausseBase(context, { profil: compte('PXP', 'admin'), tables: { ...flotteFictive('PXP'), app_settings: [{ id: 'PXP', data: { societe: { nom: 'PXP' } } }] } });
   await ouvrir(page, '/pages/scanner.html');
-  const f = await page.evaluate(async () => { const r = await FP2.save({ type_document: 'facture_carburant', champs: [] }, { date: '2026-11-07', montantHT: '51,03', montantTVA: '10,21', montantTTC: '61,24' }, {}); return FP_DATA.factures.find((x) => x.id === r.id); });
-  expect({ fournisseur: f.fournisseur, type: f.type, ttc: f.montantTTC }).toEqual({ fournisseur: '', type: 'carburant', ttc: 61.24 });
+  const f = await page.evaluate(async () => { const m = { type_document: 'facture_carburant', champs: [] }, v = { date: '2026-11-07', montantHT: '51,03', montantTVA: '10,21', montantTTC: '61,24' }, refus = await FP2.save(m, v, {}).then(() => '', (e) => e.message), n = FP_DATA.factures.length;
+    const r = await FP2.save(m, { ...v, fournisseur: 'Station Exemple' }, {}), x = FP_DATA.factures.find((y) => y.id === r.id); return { refus, ajouts: FP_DATA.factures.length - n, fournisseur: x.fournisseur, type: x.type, ttc: x.montantTTC }; });
+  expect(f).toEqual({ refus: 'il manque le fournisseur. Complète, puis enregistre.', ajouts: 1, fournisseur: 'Station Exemple', type: 'carburant', ttc: 61.24 });
 });
 
 // ---- renommage, mails, plusieurs postes ----

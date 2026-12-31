@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   /* Dossier assurance (mobile) : les grilles à 3 colonnes contiennent des champs date/select dont la
      largeur minimale ne rentre pas sur un petit écran → débordement. On autorise le rétrécissement
@@ -726,11 +726,11 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261231e"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261231e" defer></script>
+<script src="../assets/js/app.min.js?v=20261231f"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261231f" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -2472,7 +2472,7 @@
     if (crf) { handleCourrierScan(crf); return; }
     // Photos du sinistre (bouton « ＋ Ajouter ») : upload + rattachement à CET incident (sin:<clé>).
     const pf = e.target.closest('.sin-photos-file');
-    if (pf) { const files = pf.files; const key = pf.dataset.key, immat = pf.dataset.immat || ''; pf.value = ''; uploadSinistrePhotos(files, key, immat); return; }
+    if (pf) { const files = Array.from(pf.files || []); /* copie : vider le champ vide aussi sa liste */ const key = pf.dataset.key, immat = pf.dataset.immat || ''; pf.value = ''; uploadSinistrePhotos(files, key, immat); return; }
   });
 
   // Ajoute des photos à UN sinistre : upload (dossier société) → ligne documents 'sinistre-doc' rattachée
@@ -2565,31 +2565,12 @@
   function sinDocView(u) {
     if (!u) return;
     if (!/^https?:\/\//.test(u)) { window.open('https://drive.google.com/file/d/' + u + '/view', '_blank', 'noopener'); return; }
-    if (!/\/scans\//.test(u)) { if (FP.openScan) FP.openScan(u); else window.open(u, '_blank', 'noopener'); return; }
-    // Fichier du bucket PRIVÉ « scans » : on OUVRE l'onglet dans le geste de clic (sinon bloqué), puis on
-    // SIGNE en mode STRICT. Si l'objet est INTROUVABLE (upload jamais abouti) → message clair au lieu
-    // d'afficher le JSON brut « Bucket not found ».
-    const w = window.open('', '_blank');
-    (async () => {
-      let su = null;
-      try { su = FP.signedScanUrlStrict ? await FP.signedScanUrlStrict(u) : (FP.signedScanUrl ? await FP.signedScanUrl(u) : u); } catch (_) {}
-      if (su == null) {
-        try { if (w) w.close(); } catch (_) {}
-        const msg = 'Ce document n\'est pas disponible : le fichier n\'a pas été déposé correctement dans le stockage. Supprime la ligne (menu ⋯) puis redépose le document.';
-        if (FP.notifyError) FP.notifyError(msg); else alert(msg);
-        return;
-      }
-      if (FP._openBlobTab) FP._openBlobTab(w, su); else if (w) { try { w.location = su; } catch (_) {} }
-    })();
+    FP.openScan(u);   // SOURCE UNIQUE : onglet ouvert dans le geste, lien signé, message clair si le fichier manque
   }
   // Télécharger : lien signé → <a download>.
   async function sinDocDownload(u, name) {
     if (!u) return;
-    // SOURCE UNIQUE : passe par FP.telechargerDoc (blob + extension d'origine + repli onglet). Repli local
-    // historique si le helper n'est pas chargé.
-    if (window.FP && FP.telechargerDoc) { FP.telechargerDoc(u, name || 'document'); return; }
-    try { const su = (FP.signedScanUrl && /\/scans\//.test(u)) ? (await FP.signedScanUrl(u)) : u; const a = document.createElement('a'); a.href = su || u; a.download = (name || 'document'); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }
-    catch (_) { if (FP.openScan) FP.openScan(u); }
+    FP.telechargerDoc(u, name || 'document');   // SOURCE UNIQUE : blob + extension d'origine, message clair si le fichier manque
   }
   // Supprimer (confirmation nommée) : retire la RÉFÉRENCE du dossier + supprime le FICHIER seulement s'il
   // n'est plus référencé ailleurs. Les infos déjà enregistrées (n° dossier, franchise…) sont conservées.
@@ -2729,8 +2710,7 @@
     // Nom/type dérivés du fichier RÉEL (image ou PDF) : une relecture IA d'une PHOTO de courrier doit partir
     // comme une image (FP.scanIA se base sur le type MIME), pas être forcée en « .pdf ».
     try {
-      const su = FP.signedScanUrl ? (await FP.signedScanUrl(url)) : url;
-      const blob = await (await fetch(su || url)).blob();
+      const blob = await FP.lireDoc(url);
       const ext = ((/\.(\w{2,5})(\?|$)/.exec(url) || [])[1] || (/pdf/i.test(blob.type) ? 'pdf' : 'jpg')).toLowerCase();
       file = new File([blob], 'courrier.' + ext, { type: blob.type || (ext === 'pdf' ? 'application/pdf' : 'image/' + (ext === 'jpg' ? 'jpeg' : ext)) });
     } catch (_) {}
@@ -2756,8 +2736,7 @@
     for (let i = 0; i < urls.length; i++) {
       if (tp) tp.update('Analyse du document ' + (i + 1) + '/' + urls.length + '…');
       try {
-        const su = FP.signedScanUrl ? (await FP.signedScanUrl(urls[i])) : urls[i];
-        const blob = await (await fetch(su || urls[i])).blob();
+        const blob = await FP.lireDoc(urls[i]);
         const ext = ((/\.(\w{2,5})(\?|$)/.exec(urls[i]) || [])[1] || (/pdf/i.test(blob.type) ? 'pdf' : 'jpg')).toLowerCase();
         const file = new File([blob], 'courrier.' + ext, { type: blob.type || (ext === 'pdf' ? 'application/pdf' : 'image/' + (ext === 'jpg' ? 'jpeg' : ext)) });
         let res = await FP.scanIA(file, 'courrier', FP.courrierAssureurPrompt(immat));
@@ -2971,6 +2950,10 @@
       if (window.lucide) lucide.createIcons();
       return;
     }
+    // Helper : ouvre le sélecteur de fichier (photos/courrier/constat) de CE dossier (input repéré par data-key —
+    // les inputs ne sont plus enfants du bouton depuis la refonte « Documents du dossier »).
+    // Déclaré AVANT son premier usage : plus bas, le bouton « photos » plantait sans rien ouvrir.
+    const _openSinFile = (cls, key, replaceUrl) => { const inp = $('timeline').querySelector('.' + cls + '[data-key="' + key + '"]'); if (inp) { if (replaceUrl) inp.dataset.replace = replaceUrl; else delete inp.dataset.replace; inp.click(); } };
     // 📷 Ajouter des photos au sinistre → ouvre le sélecteur de fichiers (plusieurs ; appareil photo mobile).
     const addPh = e.target.closest('.sin-addphotos-btn');
     if (addPh) { _openSinFile('sin-photos-file', addPh.dataset.key); return; }
@@ -2978,7 +2961,7 @@
     const phOpen = e.target.closest('.sin-photo-open');
     if (phOpen) {
       const u = phOpen.dataset.url; if (!u) return;
-      (async () => { try { const su = (FP.signedScanUrl && /\/scans\//.test(u)) ? await FP.signedScanUrl(u, 3600) : u; window.open(su || u, '_blank', 'noopener'); } catch (_) { window.open(u, '_blank', 'noopener'); } })();
+      FP.openScan(u);
       return;
     }
     // 📷 Retirer une photo du sinistre — traçable (corbeille FP.docTrash + suppression + délien), jamais silencieux.
@@ -3056,9 +3039,6 @@
       if (FP.toast) FP.toast('✓ Conducteur confirmé : ' + nom);
       return;
     }
-    // Helper : ouvre le sélecteur de fichier (courrier/constat) de CE dossier (input repéré par data-key —
-    // les inputs ne sont plus enfants du bouton depuis la refonte « Documents du dossier »).
-    const _openSinFile = (cls, key, replaceUrl) => { const inp = $('timeline').querySelector('.' + cls + '[data-key="' + key + '"]'); if (inp) { if (replaceUrl) inp.dataset.replace = replaceUrl; else delete inp.dataset.replace; inp.click(); } };
     // Zone de glisser-déposer : clic sur la zone (hors boutons de choix) → sélecteur de fichier.
     const dz = e.target.closest('.sin-dz');
     if (dz && !e.target.closest('.sin-dz-as') && !e.target.closest('.sin-dz-cancel')) {
@@ -3506,20 +3486,21 @@
     inp.addEventListener('change', async () => {
       const files = [...(inp.files || [])]; inp.value = ''; if (!files.length) return;
       setStatus((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('des constats', 'Lecture de ' + files.length + ' fichier(s)') : '<span class="inline-flex items-center gap-2">⏳ Lecture de ' + files.length + ' fichier(s)…</span>', 'working');
-      let ok = 0, dup = 0, fail = 0, noDoc = 0;
+      let ok = 0, dup = 0, fail = 0, noDoc = 0; const refuses = [];
       for (const f of files) {
         try {
+          const refus = await FP.fichierIllisible(f); if (refus) { refuses.push(f.name + ' : ' + refus); continue; }
           let det = {};
-          try { const ia = await FP.scanIA(f, 'facture'); if (ia) det = ia; } catch (_) {}
+          try { const ia = await FP.scanIA(f, 'facture'); if (ia) det = { ...ia, ...FP.montantsFacture(ia) }; } catch (_) {}
+          // Un dossier créé sans date, fournisseur ni montant serait vide : il se déclare à la main.
+          const reste = FP.factureManque(det); if (reste.length) { refuses.push(f.name + ' : il manque ' + reste.join(', ') + '. Passe par « Déclarer un sinistre », puis dépose la facture sur sa carte.'); continue; }
           const url = await FP.uploadScan(f, 'documents');
           if (!url) noDoc++;   // facture lue mais document non stocké → à signaler
           const fact = {
             id: FP.nouvelId('F-SIN'), date: det.date || null, vehiculeImmat: det.vehiculeImmat || null,
             fournisseur: det.fournisseur || null, numeroFacture: det.numeroFacture || null,
             description: f.name || 'Facture sinistre', type: 'sinistre',
-            montantHT: Number.isFinite(det.montantHT) ? det.montantHT : null,
-            montantTVA: Number.isFinite(det.montantTVA) ? det.montantTVA : null,
-            montantTTC: Number.isFinite(det.montantTTC) ? det.montantTTC : null,
+            montantHT: det.montantHT, montantTVA: det.montantTVA, montantTTC: det.montantTTC,
             km: Number.isFinite(det.km) ? det.km : null,
             fileId: url, fileName: f.name || null,
           };
@@ -3536,7 +3517,7 @@
       refreshAll(); if (typeof renderDrive === 'function') renderDrive();
       // ⚠️ On DIT ce qui a échoué (fichier non lu) ou n'a pas pu être joint (doc non stocké) — jamais silencieux.
       const warn = [fail ? (fail + ' fichier(s) en échec (non enregistrés)') : '', noDoc ? (noDoc + ' sans document joint (réessaie)') : ''].filter(Boolean).join(' · ');
-      setStatus(`<b>✓ ${ok} facture(s) sinistre ajoutée(s)</b>${dup ? ' · ' + dup + ' doublon(s) ignoré(s)' : ''}${warn ? ' · ⚠️ ' + warn : ''}. Complète le montant / véhicule sur la ligne si besoin.`, (fail && !ok) ? 'err' : 'ok');
+      setStatus(`<b>✓ ${ok} facture(s) sinistre ajoutée(s)</b>${dup ? ' · ' + dup + ' doublon(s) ignoré(s)' : ''}${warn ? ' · ⚠️ ' + warn : ''}. Complète le montant / véhicule sur la ligne si besoin.${refuses.length ? '<br><b>Non enregistré(s) :</b> ' + refuses.map(escapeHtml).join(' ; ') : ''}`, ((fail || refuses.length) && !ok) ? 'err' : 'ok');
     });
   })();
 
@@ -4320,7 +4301,7 @@
       // ⚡ Signature des URLs EN PARALLÈLE (Promise.all) au lieu d'une par une → l'aperçu des pièces
       //    jointes s'affiche bien plus vite quand un sinistre/EDL a plusieurs photos.
       await Promise.all(els.map(async el => {
-        try { const s = await FP.signedScanUrl(el.getAttribute('data-signsrc'), 3600); if (el.tagName === 'IMG') el.src = s; else el.setAttribute('href', s); } catch (e) {}
+        try { const brut = el.getAttribute('data-signsrc'), s = await FP.signedScanUrlStrict(brut, 3600); if (el.tagName === 'IMG') el.src = s || brut; else if (s) el.setAttribute('href', s); else el.setAttribute('data-doc-url', brut); } catch (e) {}
       }));
     },
     cardHTML(d) {
@@ -4364,42 +4345,36 @@
       const bgCol = traite ? '#fff' : (isInfo ? infoBg : '#FFF7F5');
       const line = (lbl, val) => val ? `<div class="text-sm"><span class="text-slate-500">${lbl} :</span> <b>${FP.esc(val)}</b></div>` : '';
       // Prévenir / répondre au conducteur par SMS / WhatsApp (accusé de réception d'un signalement, ou
-      // réponse à une question). Numéro = chauffeur actuel du véhicule. Bouton déclaratif → helper FP.msg.
+      // réponse à une question). Destinataire = celui qui l'a envoyé (FP.auteurSignalement), jamais le nouveau
+      // conducteur ; dans le doute, le bouton demande à qui écrire. Bouton déclaratif → helper FP.msg.
+      const _aut = FP.auteurSignalement(d);
       let smsBtn = '';
       if (!isEdl && !isKm) {
-        const veh = (data.vehicules || []).find(v => (FP.immatEq ? FP.immatEq(v.immat, d.plaque || '') : (FP.normImmat(v.immat) === FP.normImmat(d.plaque || ''))));
-        const chauffeur = (veh && veh.chauffeur && veh.chauffeur !== '—') ? String(veh.chauffeur).trim() : '';
-        const _contact = (FP.conducteurContact ? (FP.conducteurContact(chauffeur, veh) || {}) : {});
-        const tel = _contact.tel || '';
-        const email = _contact.email || '';
-        const prenom = chauffeur ? chauffeur.split(/\s+/)[0] : '';
+        const tel = _aut.tel, email = _aut.email, prenom = _aut.prenom, _p = prenom ? ' ' + prenom : '';
         const _nbp = String(d.plaque || '').replace(/-/g, '‑').replace(/ /g, ' ');
         const _veh = d.plaque ? ('le véhicule ' + _nbp) : 'le véhicule';
-        const _lang = (FP.langueChauffeurVeh ? FP.langueChauffeurVeh(veh) : (FP.condLangue ? FP.condLangue(chauffeur) : 'fr'));
         const _vehEn = d.plaque ? ('vehicle ' + _nbp) : 'the vehicle';
-        const msgTxt = (_lang === 'en')
-          ? (isQuestion
-              ? `Hello ${prenom},\n💬 In reply to your question about ${_vehEn}: `
-              : `Hello ${prenom},\n👍 Your report about ${_vehEn} has been received. We're taking care of it.`)
-          : (isQuestion
-              ? `Bonjour ${prenom},\n💬 En réponse à la question concernant ${_veh} : `
-              : `Bonjour ${prenom},\n👍 Le signalement concernant ${_veh} est bien arrivé. On s'en occupe !`);
+        const txtEn = (isQuestion
+              ? `Hello${_p},\n💬 In reply to your question about ${_vehEn}: `
+              : `Hello${_p},\n👍 Your report about ${_vehEn} has been received. We're taking care of it.`);
+        const txtFr = (isQuestion
+              ? `Bonjour${_p},\n💬 En réponse à la question concernant ${_veh} : `
+              : `Bonjour${_p},\n👍 Le signalement concernant ${_veh} est bien arrivé. On s'en occupe !`);
         // 3 canaux (règle projet) : SMS + WhatsApp + Email. data-msg-email → le bouton 📧 Email apparaît
         // dans FP.msg.open dès qu'une adresse est connue. (La réponse ÉCRITE persistée reste le bouton dédié.)
-        smsBtn = `<button type="button" class="btn btn-outline text-xs" data-msg-open data-msg-phone="${FP.esc(tel)}" data-msg-email="${FP.esc(email)}" data-msg-nom="${FP.esc(prenom)}" data-msg-title="${FP.esc((isQuestion ? 'Répondre à ' : 'Prévenir ') + (prenom || 'le conducteur'))}" data-msg-text="${FP.esc(msgTxt)}"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> ${isQuestion ? 'Répondre' : 'SMS / WhatsApp / Email'}</button>`;
+        smsBtn = `<button type="button" class="btn btn-outline text-xs" data-msg-open data-msg-phone="${FP.esc(tel)}" data-msg-email="${FP.esc(email)}" data-msg-nom="${FP.esc(prenom)}" data-msg-title="${FP.esc((isQuestion ? 'Répondre à ' : 'Prévenir ') + (prenom || 'le conducteur'))}" data-msg-lang="${_aut.lang}" data-msg-doute="${FP.esc(_aut.doute)}" data-msg-text-en="${FP.esc(txtEn)}" data-msg-text="${FP.esc(_aut.lang === 'en' ? txtEn : txtFr)}"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> ${isQuestion ? 'Répondre' : 'SMS / WhatsApp / Email'}</button>`;
       }
       // Véhicule concerné (marque + modèle) pour bien distinguer les demandes de véhicules différents.
       const _vehObj = (data.vehicules || []).find(v => FP.immatEq ? FP.immatEq(v.immat, d.plaque || '') : (FP.normImmat(v.immat) === FP.normImmat(d.plaque || '')));
       const _vehTxt = _vehObj ? [_vehObj.marque, _vehObj.modele].filter(Boolean).join(' ') : '';
-      // Conducteur attribué au véhicule (= qui a envoyé la demande depuis le QR) — même source que le
-      // bouton SMS/WhatsApp ci-dessus (v.chauffeur). Affiché en tête pour savoir d'un coup d'œil qui c'est.
-      const _chaufTxt = (_vehObj && _vehObj.chauffeur && _vehObj.chauffeur !== '—') ? FP.chauffeurTexte(_vehObj) : '';
+      // Qui a envoyé la demande depuis le QR — même source que le bouton SMS/WhatsApp ci-dessus. Affiché en tête pour savoir d'un coup d'œil qui c'est.
+      const _chaufTxt = _aut.doute ? 'conducteur à vérifier' : _aut.actuel ? FP.chauffeurTexte(_vehObj) : _aut.nom;
       return `<div style="border:1px solid ${borderCol};border-left:5px solid ${isInfo ? infoBorder : (traite ? '#CBD5E1' : '#EF4444')};border-radius:12px;padding:14px 16px;background:${bgCol};box-shadow:0 2px 8px -4px rgba(15,30,61,.18)" data-decl="${FP.esc(d.id)}">
         <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
           <div class="flex items-center gap-2.5 flex-wrap">
             <span class="font-mono font-extrabold text-sm" style="background:#0F1E3D;color:#fff;padding:3px 11px;border-radius:7px;letter-spacing:.5px">${FP.esc(d.plaque || '—')}</span>
             ${_vehTxt ? `<b class="text-sm text-slate-700">${FP.esc(_vehTxt)}</b>` : ''}
-            ${_chaufTxt ? `<span class="text-sm" style="display:inline-flex;align-items:center;gap:3px;color:var(--fp-primary);font-weight:700" title="Conducteur attribué à ce véhicule"><i data-lucide="user" class="w-3.5 h-3.5" style="display:inline;vertical-align:-2px"></i>${FP.esc(_chaufTxt)}</span>` : ''}
+            ${_chaufTxt ? `<span class="text-sm" style="display:inline-flex;align-items:center;gap:3px;color:var(--fp-primary);font-weight:700" title="${FP.esc(_aut.doute || (_aut.actuel ? 'Conducteur attribué à ce véhicule' : 'Conducteur du véhicule le jour de l\'envoi'))}"><i data-lucide="user" class="w-3.5 h-3.5" style="display:inline;vertical-align:-2px"></i>${FP.esc(_chaufTxt)}</span>` : ''}
             ${tag}<span class="text-xs text-slate-400">reçu le ${FP.esc(when)}</span>${stageChip}</div>
         </div>
         ${line('Quand', d.date_incident)}${line('Lieu', d.lieu)}
@@ -4493,13 +4468,15 @@
     },
     // ===== Réponse ÉCRITE au conducteur (facultative) =====
     // Stockée sur la déclaration (reponse/reponse_at) → visible côté conducteur dans « Mes signalements »
-    // (portail QR, Edge Function myDeclarations) ET envoyée par e-mail (best-effort) au chauffeur du
-    // véhicule. « Tout connecté » : un seul point d'écriture, même donnée partout.
+    // (portail QR, Edge Function myDeclarations) ET envoyée par e-mail (best-effort) à celui qui a
+    // envoyé le signalement (FP.auteurSignalement ; dans le doute, le gestionnaire choisit). « Tout connecté » : un seul point d'écriture, même donnée partout.
     async reply(id) {
       const d = this.rows.find(x => String(x.id) === String(id)); if (!d) return;
-      const prev = String(d.reponse || '');
+      const prev = String(d.reponse || ''), aut = FP.auteurSignalement(d);
       const txt = await FP.prompt(
-        'Écris ta réponse au conducteur (facultatif). Il la verra dans « Mes signalements » depuis le QR de son véhicule, et la recevra par e-mail si son adresse est connue.',
+        aut.doute ? 'Écris ta réponse (facultatif). On ne sait pas qui a envoyé ce signalement : ' + aut.doute + '. Aucun e-mail ne partira tout seul : tu choisiras ensuite à qui l\'envoyer.'
+          : aut.actuel ? 'Écris ta réponse au conducteur (facultatif). Il la verra dans « Mes signalements » depuis le QR de son véhicule, et la recevra par e-mail si son adresse est connue.'
+          : 'Écris ta réponse à ' + aut.nom + ' (facultatif), qui a envoyé ce signalement quand il avait ce véhicule. ' + (aut.email ? 'Elle lui sera envoyée par e-mail.' : 'Aucune adresse e-mail connue : elle sera seulement enregistrée.'),
         prev,
         { title: 'Répondre au conducteur', multiline: true, okText: 'Envoyer la réponse', placeholder: 'Bonjour, …' }
       );
@@ -4516,11 +4493,15 @@
     },
     async emailReply(d, reponse) {
       try {
-        const veh = (data.vehicules || []).find(v => (FP.immatEq ? FP.immatEq(v.immat, d.plaque || '') : (FP.normImmat(v.immat) === FP.normImmat(d.plaque || ''))));
-        const chauffeur = (veh && veh.chauffeur && veh.chauffeur !== '—') ? String(veh.chauffeur).trim() : '';
-        const contact = (chauffeur && FP.conducteurContact) ? FP.conducteurContact(chauffeur, veh) : {};
-        const email = String((contact && contact.email) || '').trim();
-        if (!email) { if (FP.toast) FP.toast('Réponse enregistrée — le conducteur la verra dans son espace (aucune adresse e-mail connue).'); return; }
+        const veh = FP.vehByImmat(d.plaque, data.vehicules);
+        let aut = FP.auteurSignalement(d);
+        if (aut.doute) {
+          const c = await FP.choisirDestinataire(aut.doute, 'email');
+          if (!c) { if (FP.toast) FP.toast('Réponse enregistrée, aucun e-mail envoyé.'); return; }
+          aut = { nom: FP.conducteurs.displayName(c), email: String(c.email).trim(), lang: FP.condLangue(c), actuel: false };
+        }
+        const email = aut.email;
+        if (!email) { if (FP.toast) FP.toast(aut.actuel ? 'Réponse enregistrée — le conducteur la verra dans son espace (aucune adresse e-mail connue).' : 'Réponse enregistrée, mais pas envoyée : aucune adresse e-mail connue pour ' + aut.nom + '.'); return; }
         if (!FP.sendEmail) { if (FP.toast) FP.toast('Réponse enregistrée (envoi e-mail indisponible ici).'); return; }
         const prof = FP.societeProfil ? FP.societeProfil() : {};
         let socNom = String((prof && prof.nom) || '').trim();
@@ -4529,7 +4510,7 @@
         // via FP.hostSocieteLogo) — pas prof.mailLogo (souvent vide → logo manquant dans la réponse).
         try { if (FP.hostSocieteLogo) await FP.hostSocieteLogo(); } catch (e) {}
         let logoUrl = ''; try { const _p = (FP.settings.get().profil) || {}; logoUrl = _p.logoDataUrl || _p.logoUrl || ''; } catch (e) {}
-        const lang = (FP.langueChauffeurVeh ? (FP.langueChauffeurVeh(veh) === 'en') : (FP.condLangue ? FP.condLangue(chauffeur) === 'en' : false)) ? 'en' : 'fr';
+        const lang = aut.lang;
         const vehLbl = veh ? [veh.marque, veh.modele].filter(Boolean).join(' ') : '';
         const quoted = declCatDisplay(String(d.description || '')).trim();
         const esc = FP.esc;
@@ -4544,9 +4525,9 @@
              ${quoted ? '<p style="margin:16px 0 4px;font-size:12px;color:#94A3B8;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Ton signalement</p><p style="margin:0;font-size:13px;color:#AEBBD2;white-space:pre-line">' + esc(quoted) + '</p>' : ''}`;
         const subject = (lang === 'en' ? 'Reply to your report' : 'Réponse à ton signalement') + (d.plaque ? ' · ' + d.plaque : '');
         const title = lang === 'en' ? 'Reply from your fleet manager' : 'Réponse de ton gestionnaire';
-        const html = FP.mailBrand({ nomSoc: socNom, logoUrl: logoUrl, prenom: chauffeur, plaque: d.plaque || '', vehicule: vehLbl, title, bodyHtml, lang });
+        const html = FP.mailBrand({ nomSoc: socNom, logoUrl: logoUrl, prenom: aut.nom, plaque: d.plaque || '', vehicule: vehLbl, title, bodyHtml, lang });
         await FP.sendEmail({ to: email, cc: '', subject, html, text: reponse, replyTo: (prof && prof.mailExpediteur) || '' });
-        if (FP.toast) FP.toast('Réponse envoyée au conducteur (espace + e-mail ✅).');
+        if (FP.toast) FP.toast(aut.actuel ? 'Réponse envoyée au conducteur (espace + e-mail ✅).' : 'Réponse envoyée par e-mail à ' + aut.nom + '.');
       } catch (e) { if (FP.toast) FP.toast('Réponse enregistrée — l\'e-mail n\'a pas pu partir.'); }
     },
     async remove(id) {
@@ -4584,7 +4565,8 @@
         if (!socNom || /^parc\s*pilot$/i.test(socNom)) socNom = FP.activeSociete();
         let contact = ''; try { contact = (FP.societeProfil ? (FP.societeProfil().mailExpediteur || '') : ''); } catch (e) {}
         const veh = ((window.FP_DATA && FP_DATA.vehicules) || []).find(v => FP.normImmat(v.immat) === FP.normImmat(d.plaque || '')) || null;
-        const conducteur = String(d.conducteur || (veh && veh.chauffeur && veh.chauffeur !== '—' ? veh.chauffeur : '') || '').trim();
+        // Celui qui avait le véhicule à la date du signalement (ou du dossier), jamais le conducteur actuel par défaut.
+        const _aut = d.conducteur ? null : FP.auteurSignalement(d), conducteur = String(d.conducteur || (_aut.doute ? 'À vérifier' : _aut.actuel && veh.chauffeur ? veh.chauffeur : _aut.nom)).trim();
         let assNom = '', assPolice = '';
         try {
           const a = (FP.assureurOf && veh) ? FP.assureurOf(veh) : null;
@@ -4783,8 +4765,8 @@
         const imgs = [], pdfs = [], failed = [];
         for (const a of atts) {
           let src = a.url; try { if (FP.signedScanUrl) src = await FP.signedScanUrl(a.url, 3600); } catch (e) {}
-          let blob = null; try { const r = await fetch(src); blob = await r.blob(); } catch (e) { failed.push(a.label || a.url); continue; }
-          if (!blob) { failed.push(a.label || a.url); continue; }
+          let blob = null; try { const r = await fetch(src); if (!r.ok) throw new Error('http'); blob = await r.blob(); } catch (e) { failed.push(a.label || 'pièce sans nom'); continue; }
+          if (!blob) { failed.push(a.label || 'pièce sans nom'); continue; }
           const isPdf = (blob.type && /pdf/i.test(blob.type)) || /\.pdf(\?|$)/i.test(String(a.url));
           if (isPdf) { pdfs.push({ blob, url: a.url, label: a.label || '', isConstat: !!a.isConstat }); }
           else { let du = null; try { du = await blobToDataUrl(blob); } catch (e) {} if (du && /^data:image\//i.test(du)) imgs.push(du); }

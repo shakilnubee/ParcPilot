@@ -261,7 +261,7 @@
   // Date ou nombre vidé à l'écran (« » ou « — ») = pas de valeur : la base refuse ces textes dans une colonne de date ou de nombre,
   // et TOUTE la ligne serait perdue (véhicule remis par « Annuler » ou par la Corbeille).
   const SANS_TEXTE = /^(date(_.+)?|derniere_revision|prochain_ct|anti_pollution|permis_(obtention|expiration)|km(_dernier_releve)?|montant(_.+)?|points|retrait_points|co2|puissance_fiscale|prix_vente|valeur_achat)$/;
-  const toDb     = (table, row) => { const o = remapKeys(row, camelToSnake, table); for (const k in o) if ((o[k] === '' || o[k] === '—') && SANS_TEXTE.test(k)) o[k] = null; return o; };
+  const toDb     = (table, row) => { const o = remapKeys(row, camelToSnake, table); for (const k in o) if ((o[k] === '' || o[k] === '—') && SANS_TEXTE.test(k)) o[k] = null; if (table === 'vehicules' && !FP.CENTIMES_VEHICULE) for (const k of ['prix_vente', 'valeur_achat']) if (o[k] != null && !Number.isInteger(o[k]) && isFinite(o[k])) o[k] = Math.round(o[k]); return o; };   // prix d'un véhicule : colonnes ENTIÈRES, une décimale ferait refuser toute la ligne
 
   // Cohérence compteur : le « km à jour » ne peut jamais être INFÉRIEUR au « km de la dernière
   // révision » (un véhicule roule toujours vers l'avant). Certaines lignes importées ont un

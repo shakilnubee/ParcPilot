@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* HORS LIGNE : si une session est déjà stockée sur cet appareil, on file directement au dashboard
    (qui se charge depuis le cache) — la page de connexion, elle, a besoin du réseau. Évite de rester
    bloqué sur « Connexion » sans internet quand on est en fait déjà connecté. */
@@ -28,11 +28,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="assets/css/styles.css?v=20261231f">
 <style>
   :root{
     --void:#05070D; --navy:#0F1E3D; --orange:#F97316; --amber:#FB923C; --cyan:#38BDF8;
@@ -143,7 +143,7 @@
   #prospect-backdrop{position:fixed; inset:0; z-index:200; display:none; align-items:center; justify-content:center; padding:1.5rem;
     background:rgba(5,7,13,.72); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px)}
   #prospect-backdrop.on{display:flex}
-  .pcard{width:100%; max-width:440px; background:linear-gradient(180deg, rgba(16,26,46,.98), rgba(10,17,34,.98));
+  .pcard{width:100%; max-width:440px; max-height:calc(100vh - 3rem); overflow:auto; /* écran bas : le bouton reste atteignable */ background:linear-gradient(180deg, rgba(16,26,46,.98), rgba(10,17,34,.98));
     border:1px solid var(--line); border-radius:1.1rem; padding:1.6rem 1.5rem; box-shadow:0 30px 80px -20px rgba(0,0,0,.8);
     animation:pcardIn .35s cubic-bezier(.16,1,.3,1) both}
   @keyframes pcardIn{from{opacity:0; transform:translateY(14px) scale(.97)} to{opacity:1; transform:none}}
@@ -377,7 +377,8 @@
   </script>
 
   <!-- ===== Logique de connexion (inchangée) ===== -->
-  <script src="assets/js/vendor/supabase.js?v=20261231e"></script>
+  <script src="assets/js/vendor/supabase.js?v=20261231f"></script>
+  <script src="assets/js/prospect-envoi.js?v=20261231f"></script>
   <!-- Fenêtres modales « à la sauce Parc Pilot » (remplacent alert/confirm/prompt natifs) -->
   <script>
   (function(){
@@ -597,8 +598,8 @@
       e.preventDefault();
       const okEl = document.getElementById('prospect-ok'), errEl = document.getElementById('prospect-err'), sendBtn = document.getElementById('p-send');
       okEl.classList.add('hidden'); errEl.classList.add('hidden');
-      // Honeypot : rempli = robot → on fait comme si c'était envoyé, sans rien insérer.
-      const pHp = document.getElementById('p-hp'); if (pHp && pHp.value) { document.getElementById('prospect-form').reset(); okEl.classList.remove('hidden'); return; }
+      const refus = (t) => { errEl.textContent = t; errEl.classList.remove('hidden'); PP_PROSPECT.montrer(errEl); };
+      const piege = PP_PROSPECT.piege(document.getElementById('p-hp')); if (piege) { refus(piege); return; }
       const pPrenom = document.getElementById('p-prenom').value.trim(), pNom = document.getElementById('p-nom').value.trim();
       const rec = {
         // Saisie séparée Prénom/Nom ; stockage combiné « Prénom Nom » (compatibilité prospects.nom, pas de nouvelle colonne).
@@ -608,18 +609,13 @@
         societe: document.getElementById('p-societe').value.trim() || null,
         message: document.getElementById('p-message').value.trim() || null,
       };
-      if (!pPrenom || !rec.email) { errEl.textContent = 'Prénom et e-mail sont obligatoires.'; errEl.classList.remove('hidden'); return; }
+      if (!pPrenom || !rec.email) { refus('Prénom et e-mail sont obligatoires.'); return; }
       sendBtn.disabled = true; sendBtn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Envoi…'; lucide.createIcons();
-      const { error } = await client.from('prospects').insert(rec);
+      const res = await PP_PROSPECT.envoyer(rec);
       sendBtn.disabled = false; sendBtn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Envoyer ma demande'; lucide.createIcons();
-      if (error) {
-        errEl.textContent = /relation .*prospects.* does not exist|schema cache/i.test(error.message || '')
-          ? "Le formulaire n'est pas encore activé côté serveur. Réessaie bientôt (ou écris à jis.nubee@gmail.com)."
-          : ('Erreur : ' + (error.message || 'envoi impossible') + ' — tu peux écrire à jis.nubee@gmail.com.');
-        errEl.classList.remove('hidden'); return;
-      }
+      if (!res.ok) { refus(res.message); return; }
       document.getElementById('prospect-form').reset();
-      okEl.classList.remove('hidden');
+      okEl.classList.remove('hidden'); PP_PROSPECT.montrer(okEl);
     });
 
     lucide.createIcons();

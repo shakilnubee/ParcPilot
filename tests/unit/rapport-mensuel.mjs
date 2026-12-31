@@ -22,6 +22,7 @@ FP.estAPayer = (a) => String((a && a.statut) || '').toLowerCase().normalize('NFD
 FP.montantDu = (a) => Number(a.montant) || 0;
 FP.ctIgnored = () => false;
 FP.leasingContrat = (immat) => (FP.normImmat(immat) === 'OFPX101' ? { kmContrat: 60000, debut: '2023-12-20', dureeMois: 36 } : null);
+FP.leasingContratDe = FP.leasingContrat;
 FP.leasingEcheance = (c) => (c ? '2026-12-20' : null);   // dans ~19 j depuis le 01/12
 FP.euro = (x) => (Math.round(Number(x) || 0)) + ' €';
 FP.vehByImmat = (immat) => (DATA.vehicules || []).find((v) => FP.normImmat(v.immat) === FP.normImmat(immat)) || null;

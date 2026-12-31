@@ -42,10 +42,10 @@
 //  Déploiement : automatique (GitHub Action deploy-edge-functions.yml au push sur main).
 // ============================================================================
 
-import { expediteurPlateforme, expediteurSociete } from "../_shared/societe.mjs";
+import { expediteurPlateforme, expediteurSociete, fichierDeLaSociete } from "../_shared/societe.mjs";
 import { cleSeule } from "../_shared/triage.mjs";
 import { buildRappelTargets, normMotif } from "./rappel-veille.mjs";
-import { collecteStart, collecteActive, decideCollecteAction } from "./collecte.mjs";
+import { collecteStart, collecteActive, decideCollecteAction, destinataireRelance } from "./collecte.mjs";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -145,8 +145,8 @@ function mailNoWrap(html: string): string {
   const nw = (m: string) => '<span style="white-space:nowrap">' + m + '</span>';
   try { return String(html).replace(/>([^<]+)</g, (_full, txt) => '>' + String(txt).replace(RE_DATE, nw).replace(RE_PLATE, nw) + '<'); } catch (_) { return html; }
 }
-function mailDoc(inner: string): string {
-  return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">'
+function mailDoc(inner: string, lang = "fr"): string {
+  return '<!DOCTYPE html><html lang="' + lang + '"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<meta name="color-scheme" content="only light">'
     + '<meta name="supported-color-schemes" content="only light">'
@@ -225,7 +225,7 @@ const DEF_OBJ_RAPPELGARAGE_EN = "Reminder: {motif} tomorrow ({immat})";
 function pickTxt(profVal: unknown, profValEn: unknown, defFr: string, defEn: string, lang: string): string {
   const en = lang === "en";
   if (en) { const ve = String(profValEn ?? "").trim(); if (ve) return ve; }
-  const v = String(profVal ?? "").trim(); if (v) return v;
+  const v = String(profVal ?? "").trim(); if (v && !(en && v.replace(/\r\n/g, "\n") === defFr.trim())) return v;   // texte français d'origine enregistré tel quel = pas une personnalisation
   if (en && defEn) return defEn;
   return defFr;
 }
@@ -320,7 +320,7 @@ function buildMail(opts: { prenom: string; immat: string; marque: string; link: 
     + '<p style="margin:10px 0 0;font-size:12px;color:#8A93A3;text-align:center">' + helpTxt + '<a href="' + esc(link) + '" style="color:#8A93A3;text-decoration:underline">' + helpLink + '</a></p>';
   const html = brandedCard({ title, prenom, plate, bodyInner, nomSoc, logoUrl });
   const text = msg + "\n\n" + linkTxt + link + "\n\n" + (nomSoc || "Parc Pilot");
-  return { subject, html: mailDoc(html), text };
+  return { subject, html: mailDoc(html, en ? "en" : "fr"), text };
 }
 
 // Fichier calendrier (.ics) base64 pour joindre le rendez-vous à l'e-mail (Google / Apple / Outlook
@@ -363,8 +363,8 @@ function buildCtMail(opts: { prenom: string; immat: string; marque: string; date
   // Message ÉDITABLE (Paramètres → E-mails). {prenom} {immat} {motif} {date}.
   const msg = fillTags((opts.modele && String(opts.modele).trim()) ? String(opts.modele) : (en ? DEF_RAPPELGARAGE_EN : DEF_RAPPELGARAGE), { prenom, immat, motif, date: dateFr });
   // Fichier agenda (.ics) du RDV (date = demain) → joint à l'e-mail + note d'explication.
-  const icsB64 = buildIcs({ uid: "rdv-" + immat + "-" + String(opts.dateIso || "").slice(0, 10), title: motif + (immat ? " · " + immat : ""), dateIso: String(opts.dateIso || ""), description: immat ? ("Véhicule : " + immat) : "" });
-  const gUrl = gcalUrl({ title: motif + (immat ? " · " + immat : ""), dateIso: String(opts.dateIso || ""), description: immat ? ("Véhicule : " + immat) : "" });
+  const icsB64 = buildIcs({ uid: "rdv-" + immat + "-" + String(opts.dateIso || "").slice(0, 10), title: motif + (immat ? " · " + immat : ""), dateIso: String(opts.dateIso || ""), description: immat ? ((en ? "Vehicle: " : "Véhicule : ") + immat) : "" });
+  const gUrl = gcalUrl({ title: motif + (immat ? " · " + immat : ""), dateIso: String(opts.dateIso || ""), description: immat ? ((en ? "Vehicle: " : "Véhicule : ") + immat) : "" });
   const calBlock = (gUrl || icsB64)
     ? '<div style="text-align:center;margin:18px 0 2px">'
       + (gUrl ? '<a href="' + gUrl + '" style="display:inline-block;background:#F97316;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:800;font-size:14px">' + (en ? "📅 Add to my calendar" : "📅 Ajouter à mon agenda") + '</a>' : '')
@@ -378,7 +378,7 @@ function buildCtMail(opts: { prenom: string; immat: string; marque: string; date
     : "";
   const html = brandedCard({ title: esc(motif) + (en ? ' tomorrow' : ' demain'), prenom, plate, bodyInner: bodyText(msg) + calBlock, nomSoc, logoUrl });
   const text = msg + "\n\n" + (nomSoc || "Parc Pilot");
-  return { subject, html: mailDoc(html), text, ics: icsB64 };
+  return { subject, html: mailDoc(html, en ? "en" : "fr"), text, ics: icsB64 };
 }
 
 Deno.serve(async (req) => {
@@ -441,12 +441,34 @@ Deno.serve(async (req) => {
     fetch(`${SUPA}/rest/v1/${path}`, { ...(init || {}), headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json", ...((init && init.headers) || {}) } });
   // ⚠️ Une lecture en ÉCHEC n'est pas une liste VIDE : sans les demandes déjà envoyées, tout le monde passait pour « jamais sollicité » et recevait
   // un nouvel e-mail chaque jour. Trois essais, puis null : à l'appelant de s'arrêter.
-  const lire = async (path: string): Promise<any[] | null> => {
+  const lirePage = async (path: string): Promise<{ l: any[]; total: number | null } | null> => {
     for (let essai = 0; essai < 3; essai++) {
       if (essai) await new Promise((r) => setTimeout(r, 400 * essai));
-      try { const r = await rest(path); if (r.ok) { const d = await r.json(); if (Array.isArray(d)) return d; } } catch { /* on réessaie */ }
+      try { const r = await rest(path, { headers: { Prefer: "count=exact" } }); if (r.ok) { const d = await r.json(), t = String(r.headers?.get("content-range") || "").split("/")[1]; if (Array.isArray(d)) return { l: d, total: /^\d+$/.test(t || "") ? Number(t) : null }; } } catch { /* on réessaie */ }
     }
     return null;
+  };
+  // La base peut couper une réponse (1 000 lignes d'ordinaire), quelle que soit la limite demandée : on lit donc par pages, dans un ordre fixe (`ordre` =
+  // colonne unique), jusqu'au nombre de lignes qu'elle annonce. Une page manquante = liste illisible (null), jamais une liste plus courte.
+  const PAGE = 1000;
+  const lire = async (path: string, ordre: string): Promise<any[] | null> => {
+    const tout: any[] = [];
+    for (;;) {
+      const p = await lirePage(`${path}&order=${ordre}&limit=${PAGE}&offset=${tout.length}`); if (!p) return null;
+      tout.push(...p.l);
+      if (p.total == null ? p.l.length < PAGE : tout.length >= p.total) return tout;
+      if (!p.l.length) return null;
+    }
+  };
+
+  // Lien téléchargeable d'une pièce : fichier de la société → lien signé (1 h) ; d'une autre société ou introuvable → "" ; lien externe → tel quel.
+  const lienPiece = async (url: string, soc: string): Promise<string> => {
+    const f = fichierDeLaSociete(url, soc); if (!f) return f === null ? "" : url;
+    try {
+      const r = await fetch(`${SUPA}/storage/v1/object/sign/${f.bucket}/${f.path.split("/").map(encodeURIComponent).join("/")}`, { method: "POST", headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 3600 }) });
+      const d = await r.json().catch(() => null);
+      return r.ok && d && d.signedURL ? `${SUPA}/storage/v1${d.signedURL}` : "";
+    } catch { return ""; }
   };
 
   // ── GARDE ANTI-REJEU (idempotence) des rappels « la veille » (CT + rdv garage) ──────────────
@@ -472,11 +494,12 @@ Deno.serve(async (req) => {
   };
 
   // --- Chargement des données (service_role = toutes sociétés). ---
-  const [settingsRows, vehicules, reqs, conducteurs] = await Promise.all([
-    lire("app_settings?select=id,data"),
-    lire("vehicules?select=id,immat,marque,modele,chauffeur,statut,societe,km,prochain_ct&limit=100000"),
-    lire("km_requests?select=id,vehicule_id,plaque,societe,chauffeur,email,km_avant,km_recu,sent_at,used_at,expires_at,source,created_at&order=created_at.desc&limit=100000"),
-    lire("conducteurs?select=key,name,nom,prenom,email,masque,societe&limit=100000"),
+  const [settingsRows, vehicules, reqs, conducteurs, affectations] = await Promise.all([
+    lire("app_settings?select=id,data", "id"),
+    lire("vehicules?select=id,immat,marque,modele,chauffeur,statut,societe,km,prochain_ct", "id"),
+    lire("km_requests?select=id,vehicule_id,plaque,societe,chauffeur,email,km_avant,km_recu,sent_at,used_at,expires_at,source,created_at", "created_at.desc,id"),
+    lire("conducteurs?select=key,name,nom,prenom,email,masque,societe", "societe,key"),
+    lire("vehicle_assignments?select=societe,veh_id,debut&deleted_at=is.null", "id"),
   ]);
   const nonLues = Object.entries({ app_settings: settingsRows, vehicules, conducteurs, km_requests: reqs }).filter(([, l]) => !l).map(([t]) => t);
   // Réglages, véhicules ou conducteurs illisibles : rien ne part. Demandes illisibles : pas de demande de km, mais les rappels de la veille partent
@@ -525,7 +548,11 @@ Deno.serve(async (req) => {
     if (replyTo) payload.reply_to = replyTo;
     try {
       const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      if (!r.ok) { bump(soc, "failed"); details.push({ societe: soc, immat: veh.immat || "", email, days, status: "resend-echec", error: (await r.text().catch(() => "")).slice(0, 200) }); return; }
+      if (!r.ok) {
+        // Envoi REFUSÉ : la demande n'est pas partie, elle ne compte pas comme envoyée (sinon le conducteur recevrait la relance d'une demande jamais reçue).
+        await rest("km_requests?token=eq." + token, { method: "PATCH", body: JSON.stringify({ sent_at: null }), headers: { Prefer: "return=minimal" } }).catch(() => null);
+        bump(soc, "failed"); details.push({ societe: soc, immat: veh.immat || "", email, days, status: "resend-echec", error: (await r.text().catch(() => "")).slice(0, 200) }); return;
+      }
       bump(soc, "sent"); details.push({ societe: soc, immat: veh.immat || "", email, days, status: relance ? "relance-envoyee" : "1re-demande-envoyee" });
     } catch (e) {
       bump(soc, "failed"); details.push({ societe: soc, immat: veh.immat || "", email, days, status: "reseau-echec", error: String(e).slice(0, 200) });
@@ -564,16 +591,19 @@ Deno.serve(async (req) => {
       continue;
     }
     const relance = decision.action === "relance";
-    // Chauffeur + e-mail : pour une relance, on garde l'e-mail de la demande de CE cycle (le chauffeur a
-    // pu changer depuis) ; repli sur la résolution par le chauffeur actuel du véhicule.
+    // Chauffeur + e-mail : une relance retourne au destinataire de la demande de CE cycle S'IL A TOUJOURS LE VÉHICULE (encore à son nom, et pas donné
+    // depuis à un homonyme) ; sinon elle va au conducteur actuel, jamais à l'ancien.
     let chauffeur = String(veh.chauffeur || "");
     let email = "";
     if (relance) {
       const sentThis = list.filter((r) => r.sent_at && new Date(r.sent_at).getTime() >= startMs)
         .sort((a, b) => new Date(b.sent_at).getTime() - new Date(a.sent_at).getTime());
       const pend = sentThis[0];
-      chauffeur = (pend && pend.chauffeur) || veh.chauffeur || "";
-      email = cleanEmails([pend && pend.email])[0] || cleanEmails([resolveEmail(chauffeur, condBySoc[soc] || [])])[0] || "";
+      // Véhicule redonné depuis la demande (même à un homonyme), ou historique illisible : l'adresse de l'ancienne demande ne sert plus.
+      const redonne = !affectations || !!pend && (affectations as any[]).some((a) => a.societe === soc && String(a.veh_id) === String(veh.id) && String(a.debut || "") >= String(pend.sent_at).slice(0, 10));
+      const dest = destinataireRelance(redonne ? null : pend, veh.chauffeur, (a: string, b: string) => /\s/.test(a) && /\s/.test(b) ? normNomComplet(a) === normNomComplet(b) : normPrenom(a) === normPrenom(b));
+      chauffeur = dest.chauffeur;
+      email = cleanEmails([dest.email])[0] || cleanEmails([resolveEmail(chauffeur, condBySoc[soc] || [])])[0] || "";
     } else {
       email = cleanEmails([resolveEmail(chauffeur, condBySoc[soc] || [])])[0] || "";
     }
@@ -663,8 +693,10 @@ Deno.serve(async (req) => {
           const rm = (data.garageParMarque && typeof data.garageParMarque === "object") ? data.garageParMarque : {};
           const gid = vg[veh.id] || rm[normM(veh.marque)] || "";
           const g = gid ? prest.find((x: any) => x && x.id === gid) : null;
-          if (g && g.pdfUrl) {
-            const att = { filename: String(g.pdfName || ((g.nom || "garage") + ".pdf")), path: String(g.pdfUrl) };
+          // Fichier privé : lien signé, et seulement s'il est à cette société. Introuvable → le rappel part sans (son texte ne l'annonce pas).
+          const lien = g && g.pdfUrl ? await lienPiece(String(g.pdfUrl), soc) : "";
+          if (lien) {
+            const att = { filename: String(g.pdfName || ((g.nom || "garage") + ".pdf")), path: lien };
             if (Array.isArray(payload.attachments)) (payload.attachments as any[]).push(att);
             else payload.attachments = [att];
           }

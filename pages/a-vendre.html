@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   .pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; }
   /* Pipeline « À vendre » = 5 étapes fixes (… → Vendu) : toujours sur UNE ligne, dans l'ordre, pour que la
@@ -376,9 +376,9 @@
   </main>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
-<script src="../assets/js/app.min.js?v=20261231e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
+<script src="../assets/js/app.min.js?v=20261231f"></script>
 <script>
   lucide.createIcons();
 
@@ -427,7 +427,7 @@
       return s + (v.prixVente || cote || 0);
     }, 0));
     $('kpi-vendus').textContent = vendus.length;
-    $('kpi-encaisse').textContent = FP.euro(vendus.reduce((s, v) => s + (v.prixVenduFinal || v.prixVente || 0), 0));
+    $('kpi-encaisse').textContent = FP.euroExact(vendus.reduce((s, v) => s + (FP.prixVendu(v)), 0));
   }
 
   function renderPipeline() {
@@ -445,18 +445,18 @@
         <h3>${col.label} <span class="count">${byCol[col.key].length}</span></h3>
         ${byCol[col.key].map(v => {
           const estim = FP.valeurRevente ? FP.valeurRevente(v) : null;
-          const prixSugg = v.prixVente || estim;
+          const prixSugg = (estVendu(v) ? FP.prixVendu(v) : v.prixVente) || estim;
           return `
             <div class="veh-card" data-id="${v.id}">
               <div class="flex justify-between items-start mb-1">
                 <a class="immat" href="vehicules.html?veh=${encodeURIComponent(v.id)}" title="Ouvrir la fiche véhicule" onclick="event.stopPropagation()">${FP.esc(v.immat)}</a>
-                <span class="price">${prixSugg ? FP.euro(prixSugg) : '—'}</span>
+                <span class="price">${prixSugg ? FP.euroExact(prixSugg) : '—'}</span>
               </div>
               <div class="text-xs text-slate-600 mb-1">${FP.esc(v.marque)} ${FP.esc(v.modele)}</div>
               <div class="text-xs text-slate-400">${FP.num(FP.kmActuel ? FP.kmActuel(v) : v.km)} km · ${FP.esc(v.chauffeur ? (FP.prenomAffiche ? FP.prenomAffiche(v.chauffeur, v) : v.chauffeur) : '—')}</div>
               ${estim ? `<div class="text-xs mt-1" style="color:var(--fp-accent)" title="Estimation indicative : valeur d'achat, âge et kilométrage">💡 Cote estimée : <b>${FP.euro(estim)}</b></div>` : ''}
               <div class="qr-vente" data-qrv="${FP.esc(v.id)}" style="display:none"></div>
-              <input type="number" class="price-input" data-field="prixVente" data-id="${v.id}" placeholder="Prix visé (€)" value="${v.prixVente || ''}" />
+              <input type="number" min="0" step="any" class="price-input" data-field="prixVente" data-id="${v.id}" placeholder="Prix visé (€)" value="${v.prixVente || ''}" />
               <select class="status-select" data-field="pipelineStatut" data-id="${v.id}">
                 ${PIPELINE.map(p => `<option value="${p.key}" ${pipelineOf(v) === p.key ? 'selected' : ''}>${p.label}</option>`).join('')}
               </select>
@@ -521,7 +521,7 @@
     if (!el || !el.closest('.veh-card')) return;
     const id = el.dataset.id;
     const field = el.dataset.field;
-    const value = field === 'prixVente' ? ((n => Number.isFinite(n) && n > 0 ? n : null)(parseInt(el.value, 10))) : el.value;
+    const value = field === 'prixVente' ? FP.prixVehicule(el.value) : el.value;
     const v = data.vehicules.find(x => x.id === id);
     if (!v) return;
     const patch = { [field]: value };
@@ -531,13 +531,17 @@
         v.groupes = []; patch.groupes = [];   // sorti du parc → retiré AUTOMATIQUEMENT de tous les groupes
         // PRIX DE VENTE RÉEL (comme la modale de cession) → « Encaissé » juste (sinon on comptait le prix VISÉ).
         // On trace aussi la cession (vehCession) pour cohérence avec la fiche. Laisser vide = garder le prix visé.
+        let exact = null;   // au centime, gardé dans la cession
         try {
           // Modale brandée Parc Pilot (FP.prompt) — le handler est déjà async, on await pour garder la
           // sémantique synchrone (la cession ci-dessous s'exécute APRÈS la saisie du prix réel).
           const ask = FP.prompt ? await FP.prompt('Prix de vente RÉEL de ' + (v.immat || 'ce véhicule') + ' (€) — laisse vide pour garder le prix visé :', v.prixVente || '') : null;
-          if (ask !== null) { const n = parseInt(String(ask).replace(/[^\d]/g, ''), 10); if (Number.isFinite(n) && n > 0) { v.prixVente = n; patch.prixVente = n; } }
+          if (ask !== null) {
+            exact = FP.csv.numParse(ask); const n = FP.prixVehicule(ask, { muet: true });
+            if (n) { v.prixVente = n; patch.prixVente = n; } else if (String(ask).trim()) FP.notifyError('Prix illisible : « ' + ask + ' ». Le prix visé est gardé, corrige-le sur la carte.');
+          }
         } catch (e) {}
-        try { const s = FP.settings.get(); s.vehCession = (s.vehCession && typeof s.vehCession === 'object') ? s.vehCession : {}; const prev = s.vehCession[v.id] || {}; s.vehCession[v.id] = { date: prev.date || new Date().toISOString().slice(0, 10), prix: (v.prixVente || null), acheteur: prev.acheteur || '', note: prev.note || '' }; FP.settings.save(s); } catch (e) {}
+        try { const s = FP.settings.get(); s.vehCession = (s.vehCession && typeof s.vehCession === 'object') ? s.vehCession : {}; const prev = s.vehCession[v.id] || {}; s.vehCession[v.id] = { date: prev.date || new Date().toISOString().slice(0, 10), prix: ((exact > 0 && exact) || v.prixVente || null), acheteur: prev.acheteur || '', note: prev.note || '' }; FP.settings.save(s); } catch (e) {}
         if (v.immat && FP.archiveVehicleDocs) FP.archiveVehicleDocs(v.immat);
       }
       // Repasser d'un « Vendu » à une étape antérieure doit ANNULER le statut « vendu » global
@@ -602,6 +606,7 @@
   window.addEventListener('pageshow', (e) => { if (e && e.persisted) loadOffresVente(); });
 
   // ---------- Export CSV ----------
+  const lignesExport = () => getVendreVehs().map(v => estVendu(v) ? { ...v, prixVente: FP.prixVendu(v) || null } : v);   // vendu : prix réel, au centime
   const AV_EXPORT_COLS = [
     { key: 'immat',     label: 'Immat.' },
     { key: 'marque',    label: 'Marque' },
@@ -616,13 +621,13 @@
     exportOnly: true,
     filename: `parc-pilot-a-vendre-${new Date().toISOString().slice(0,10)}.csv`,
     columns: AV_EXPORT_COLS,
-    getRows: () => getVendreVehs(),
+    getRows: lignesExport,
   });
   // ── Centre unifié « Exporter » (remplace Relevé PDF + Export Excel) ──
   if (FP.makeExportMenu) FP.makeExportMenu({
     mount: '#av-io-mount', sheetName: 'À vendre',
     baseName: () => 'a-vendre-' + new Date().toISOString().slice(0, 10),
-    releve: () => ({ key: 'a-vendre', title: 'Véhicules à vendre', cols: FP.ficheColsFromExport(AV_EXPORT_COLS), rows: getVendreVehs() }),
+    releve: () => ({ key: 'a-vendre', title: 'Véhicules à vendre', cols: FP.ficheColsFromExport(AV_EXPORT_COLS), rows: lignesExport() }),
   });
   // Relevé PDF / Excel / CSV (colonnes au choix + réordonnables).
   { const b = document.getElementById('btn-releve-av'); if (b) b.addEventListener('click', () => {
@@ -888,7 +893,7 @@
   // ============================================================================
   (function archiveModule(){
     const esc = (s) => (window.FP && FP.esc) ? FP.esc(s) : String(s == null ? '' : s);
-    const euro = (n) => (window.FP && FP.euro) ? FP.euro(n) : (Number(n) || 0) + ' €';
+    const euro = (n) => FP.euroExact(n);
     const vehsAll = () => ((window.data && Array.isArray(data.vehicules)) ? data.vehicules : ((window.FP_DATA && FP_DATA.vehicules) || []));
     const vehById = (id) => vehsAll().find(v => v && String(v.id) === String(id)) || null;
     const state = { search: '', type: 'all', statut: 'actives', sort: 'date' };
@@ -1383,7 +1388,7 @@
       const ok = FP.confirm ? await FP.confirm('Créer le véhicule dans la flotte à partir de ce dossier d\'achat ?\n(Tu pourras compléter sa fiche ensuite.)') : confirm('Créer le véhicule dans la flotte ?');
       if (!ok) return;
       const id = FP.nouvelId('V');
-      const newV = { id: id, immat: immat, marque: d.marque || '', modele: d.modele || '', version: d.version || '', carburant: d.motorisation || '', vin: d.vin || '', valeurAchat: (d.prixTtc != null ? d.prixTtc : d.prixHt) || null, statut: 'actif', km: 0, groupes: ['non-classe'] };
+      const newV = { id: id, immat: immat, marque: d.marque || '', modele: d.modele || '', version: d.version || '', carburant: d.motorisation || '', vin: d.vin || '', valeurAchat: FP.prixVehicule(d.prixTtc != null ? d.prixTtc : d.prixHt, { muet: true }), statut: 'actif', km: 0, groupes: ['non-classe'] };
       try {
         const res = await FP.db.insert('vehicules', newV); if (res && res.error) throw res.error;
         (data.vehicules = data.vehicules || []).push(newV);

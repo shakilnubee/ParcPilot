@@ -18,7 +18,7 @@
 import { cleSeule } from "../_shared/triage.mjs";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { dossierSociete, expediteurPlateforme, fichierDeLaSociete, REFUS_SOCIETE, societeDuLien } from "../_shared/societe.mjs";
-import { aConfirmer, affectationEnCours, clesDe, depotCertain, edlCertain, edlPour, trierAffectations } from "../_shared/edl-periode.mjs";
+import { aConfirmer, affectationEnCours, amendeDouteuse, clesDe, depotCertain, edlCertain, edlPour, estParti, ficheAuNom, jourParis, lireAffectations, signalementsDuQr, trierAffectations } from "../_shared/edl-periode.mjs";
 import webpush from "npm:web-push@3.6.7";
 
 const CORS = {
@@ -164,23 +164,12 @@ async function signUrl(db: ReturnType<typeof createClient>, url: string, societe
 // « clé@société » (un identifiant est unique dans toute la base) ; les réglages (langue…), eux, gardent la clé seule.
 // Conducteur (prénom / nom / poste) rattaché au véhicule, retrouvé par le nom « chauffeur » du véhicule.
 function _norm(s: string) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, ""); }
-async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: string, societe: string) {
+async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: string, societe: string, aff: Affectation | null, affectations: Record<string, unknown>[]) {
   const name = String(chauffeur || "").trim();
   if (!name || name === "—") return null;
   const rows = ((await db.from("conducteurs").select("prenom,nom,poste,name,key,tel").eq("societe", societe)).data || []) as Record<string, unknown>[];
-  const key = _norm(name);
-  // 1) Correspondance sur le NOM COMPLET (prénom+nom OU champ `name`).
-  let hit = rows.find((c) => _norm(String(c.prenom || "") + String(c.nom || "")) === key || _norm(String(c.name || "")) === key);
-  // 2) Repli : le champ `chauffeur` du véhicule est SOUVENT juste le PRÉNOM (ex. « Shakil ») alors que la
-  //    fiche conducteur porte le nom complet (« Shakil Nubeebaccus ») → l'égalité stricte échouait et le
-  //    poste n'apparaissait pas. On retrouve alors le conducteur par son prénom (1er mot du chauffeur).
-  if (!hit) {
-    const first = _norm((name.split(/\s+/)[0]) || name);
-    if (first) {
-      hit = rows.find((c) => _norm(String(c.prenom || "")) === first)
-         || rows.find((c) => { const f = _norm(String(c.prenom || "") + String(c.nom || "")) || _norm(String(c.name || "")); return !!f && f.indexOf(first) === 0; });
-    }
-  }
+  // Nom complet, sinon nom abrégé (le véhicule ne porte souvent que le PRÉNOM). Deux fiches possibles : celle de la période en cours, sinon aucune.
+  const hit = ficheAuNom(rows, name, String((aff && (aff.extra as Record<string, unknown>)?.conducteurKey) || ""), societe, affectations) as Record<string, unknown> | undefined;
   if (!hit) return { prenom: name.split(" ")[0] || name, nom: name.split(" ").slice(1).join(" "), poste: "", name, key: "" };
   // Un conducteur peut n'avoir que `name` (prénom/nom vides) → on dérive prénom/nom du nom complet,
   // sinon le portail n'affichait AUCUN nom (bandeau conducteur absent).
@@ -193,7 +182,7 @@ async function vehConducteur(db: ReturnType<typeof createClient>, chauffeur: str
 // Amendes DU CONDUCTEUR (pour le portail « Mes amendes ») : montant + n° d'avis + date + motif,
 // SANS PDF ni pièce jointe. Rattachées par le prénom/nom du conducteur (normalisé). Le montant renvoyé
 // est le montant DÛ (majoré si l'amende est marquée majorée, sinon le montant courant).
-async function vehAmendes(db: ReturnType<typeof createClient>, societe: string, conducteur: Record<string, unknown> | null) {
+async function vehAmendes(db: ReturnType<typeof createClient>, societe: string, conducteur: Record<string, unknown> | null, aff: Affectation | null, affectations: Record<string, unknown>[]) {
   if (!conducteur) return [];
   const soc = societe;
   const { data } = await db.from("amendes").select("*").eq("societe", soc);
@@ -222,7 +211,7 @@ async function vehAmendes(db: ReturnType<typeof createClient>, societe: string, 
     let mine = false;
     if (hasNom && ((fullKey && ap === fullKey) || (nameKey && ap === nameKey))) mine = true; // prénom + nom = certain
     else if (firstKey && ap === firstKey) mine = !firstShared;                               // prénom seul → seulement si unique
-    if (!mine) continue;
+    if (!mine || amendeDouteuse(a.prenom, aff, aff ? aff.autres : affectations)) continue;   // un autre conducteur de ce véhicule porte ce nom : on ne tranche pas
     const majoree = a.majoree === true || a.majoree === "true";
     const montant = (majoree && a.montant_majore != null && a.montant_majore !== "") ? Number(a.montant_majore) : (Number(a.montant) || 0);
     const pts = Number(a.points);
@@ -841,14 +830,19 @@ Deno.serve(async (req) => {
         if (url.searchParams.get("full") === "1") {
           const veh = await vehInfo(db, qr.vehicule_id);
           // Nom du conducteur : champ `chauffeur` du véhicule, sinon l'affectation en cours (historique).
-          const chauffeurNom = await chauffeurActuel(db, qr.vehicule_id, qr.societe, veh ? String(veh.chauffeur || "") : "");
+          let chauffeurNom = await chauffeurActuel(db, qr.vehicule_id, qr.societe, veh ? String(veh.chauffeur || "") : "");
           // Affectation EN COURS (pour n'afficher QUE les EDL de ce conducteur — isolation).
           const affEnCours = await currentAffectation(db, qr.vehicule_id, qr.societe);
+          // Il a rendu le véhicule (libre, ou donné à un autre depuis) : le QR ne montre plus ni son nom, ni son téléphone, ni ses amendes, ni ses états des lieux.
+          let affectations: Record<string, unknown>[] = [], illisible = false, parti = false;
+          try { affectations = await lireAffectations(db, qr.vehicule_id, qr.societe); } catch { illisible = true; }
+          const inscrit = String((veh && veh.chauffeur) || "").trim().replace(/^—$/, "");
+          if (illisible || estParti(affectations, chauffeurNom, !!inscrit, jourParis(new Date()))) { chauffeurNom = ""; parti = true; }
           const [docs0, edl0, portal, conducteur] = await Promise.all([
             vehDocs(db, qr.vehicule_id, veh, qr.societe),
-            vehEdl(db, qr.vehicule_id, affEnCours, qr.societe),
+            parti ? [] : vehEdl(db, qr.vehicule_id, affEnCours, qr.societe),
             portalConfig(db, qr.societe, qr.plaque || ""),
-            vehConducteur(db, chauffeurNom, qr.societe),
+            vehConducteur(db, chauffeurNom, qr.societe, affEnCours, affectations),
           ]);
           // Bucket privé → on SIGNE les URLs pour qu'elles s'ouvrent depuis la page publique.
           const docs = (await Promise.all(docs0.map(async (d) => ({ ...d, url: await signUrl(db, d.url, qr.societe) })))).filter((d) => d.url);
@@ -919,7 +913,7 @@ Deno.serve(async (req) => {
           delete (portal as Record<string, unknown>).condLangues;   // pas besoin de l'exposer au client
           const conducteur2 = conducteur ? { ...conducteur, langue } : { langue };
           // Amendes du conducteur (montant + n° d'avis) pour l'onglet « Mes amendes » du portail (sans PDF).
-          const amendes = await vehAmendes(db, qr.societe, conducteur as Record<string, unknown> | null);
+          const amendes = await vehAmendes(db, qr.societe, conducteur as Record<string, unknown> | null, affEnCours, affectations);
           // Podium des amendes (prénom + rang seulement) — classement de la flotte, affiché en tête de l'onglet.
           const podium = await amendesPodium(db, qr.societe);
           // ⚠️ La page v.html lit `portail` (français) → on émet cette clé (pas `portal`).
@@ -1007,7 +1001,9 @@ Deno.serve(async (req) => {
           .eq("vehicule_id", qr.vehicule_id).eq("societe", qr.societe)
           .order("created_at", { ascending: false })
           .limit(30);
-        const list = (data || []).map((d: Record<string, unknown>) => ({
+        // Seulement ceux de la période en cours : jamais ceux du conducteur précédent.
+        const sien = await signalementsDuQr(db, qr.vehicule_id, qr.societe);
+        const list = (data || []).filter(sien).map((d: Record<string, unknown>) => ({
           id: String(d.id || ""), type: String(d.type || "sinistre"),
           date: String(d.date_incident || "") || (d.created_at ? String(d.created_at).slice(0, 10) : ""),
           lieu: String(d.lieu || ""), description: String(d.description || ""),
@@ -1029,8 +1025,8 @@ Deno.serve(async (req) => {
         if (err) return json({ error: err }, 404);
         const id = String(body.id || "").trim();
         if (!id) return json({ error: "Déclaration introuvable." }, 400);
-        const { data: cur } = await db.from("declarations_conducteur").select("id,vehicule_id,statut").eq("id", id).eq("societe", qr.societe).maybeSingle();
-        if (!cur || cur.vehicule_id !== qr.vehicule_id) return json({ error: "Déclaration introuvable." }, 404);
+        const { data: cur } = await db.from("declarations_conducteur").select("id,vehicule_id,statut,created_at,date_incident").eq("id", id).eq("societe", qr.societe).maybeSingle();
+        if (!cur || cur.vehicule_id !== qr.vehicule_id || !(await signalementsDuQr(db, qr.vehicule_id, qr.societe))(cur)) return json({ error: "Déclaration introuvable." }, 404);
         if (String(cur.statut || "nouveau") !== "nouveau") return json({ error: "Cette déclaration a déjà été prise en compte par ton gestionnaire — tu ne peux plus la modifier." }, 409);
         const patch: Record<string, unknown> = {};
         if (typeof body.description === "string") { const d = String(body.description).trim(); if (!d) return json({ error: "La description ne peut pas être vide." }, 400); patch.description = d.slice(0, 4000); }

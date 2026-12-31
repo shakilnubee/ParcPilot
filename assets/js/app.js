@@ -328,6 +328,8 @@ const FP = {
     const v = Number(n);
     return _fpFmt('euroPrecis', () => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })).format(Number.isFinite(v) ? v : 0);
   },
+  // Montant EXACT : les centimes ne s'affichent que s'il y en a (7 599 € / 7 599,50 €).
+  euroExact(n) { const v = Math.round((Number(n) || 0) * 100) / 100; return Number.isInteger(v) ? FP.euro(v) : FP.euroPrecis(v); },
   // ⚡ PERF « coquille d'abord » — source unique. Exécute fn APRÈS le 1er rendu (2 frames) pour que la page
   // (coquille + squelette) s'affiche TOUT DE SUITE, puis que les gros calculs/rendus se fassent sans geler
   // l'ouverture. Repli setTimeout si pas de requestAnimationFrame. fn ne doit jamais casser l'init si elle jette.
@@ -371,7 +373,7 @@ const FP = {
       'sinistre':     { cls: 'badge-danger', label: 'Sinistre', pulse: true },
       'hors service': { cls: 'badge-danger', label: 'Hors service', pulse: true },
     };
-    const m = map[statut] || { cls: 'badge-info', label: (FP.esc ? FP.esc(statut) : statut) };
+    const m = map[Object.keys(map).find((k) => FP.memeStatut(k, statut))] || { cls: 'badge-info', label: (FP.esc ? FP.esc(statut) : statut) };
     return `<span class="badge ${m.cls}">${m.pulse ? '<span class="badge-dot"></span>' : ''}${m.label}</span>`;
   },
   // Petite explosion de confettis (succès). Respecte prefers-reduced-motion.
@@ -682,6 +684,26 @@ FP.estEnEntretien = (v) => ((v && v.statut) || '').toString().toLowerCase().trim
 // il se comporte comme un véhicule NORMAL partout (alertes, échéances CT/assurance, stats, TCO, km…) ;
 // la SEULE différence est son étiquette « à vendre ». Source unique utilisée par toutes les alertes.
 FP.horsFlotte = (v) => ['vendu', 'vendue', 'cédé', 'cede', 'cédée', 'cedee', 'hors service', 'hors-service', 'hs', 'archive', 'archivé', 'archivée', 'restitué', 'restitue', 'restituée', 'restituee'].includes(((v && v.statut) || '').toString().toLowerCase().trim());
+// PRIX D'UN VÉHICULE (vente, achat) — seul point de lecture d'une saisie : « 7 599,50 € », « 7.599 », « 7599.5 »… → nombre, null si vide
+// ou illisible. Dans la base ces deux colonnes sont des nombres ENTIERS : les centimes sont arrondis à l'euro le plus proche et c'est DIT.
+// Le jour où elles les acceptent (numeric), passer CENTIMES_VEHICULE à true : saisie, affichage, export et offre publique suivent.
+FP.CENTIMES_VEHICULE = false;
+FP.prixVehicule = (saisie, opts) => {
+  let n = FP.csv.numParse(saisie); if (!(n > 0)) return null;
+  n = Math.round(n * 100) / 100; if (FP.CENTIMES_VEHICULE) return n;
+  const e = Math.round(n); if (e !== n && !(opts && opts.muet) && FP.toast) FP.toast('Ce prix se garde sans les centimes : ' + FP.euroPrecis(n) + ' est enregistré ' + FP.euro(e) + '.');
+  return e || null;
+};
+// Prix RÉEL de vente : au centime quand la cession l'a gardé (vehCession accepte les centimes) et qu'il n'a pas été changé depuis.
+FP.prixVendu = (v) => {
+  const p = Number(v && v.prixVente) || 0; let c = 0; try { c = Number(((FP.settings.get().vehCession || {})[v.id] || {}).prix) || 0; } catch (e) {}
+  return c && (!p || Math.round(c) === Math.round(p)) ? c : p;
+};
+// Deux statuts désignent-ils le même état ? « Actif », « actif », « A vendre »… (fiches importées ou saisies autrement).
+FP.memeStatut = (a, b) => { const n = (x) => FP.norm(x).trim(); return n(a) === n(b); };
+// Véhicules sortis du parc SANS être vendus (hors service, restitué…) : ce qui sépare « Total flotte » (Véhicules) du
+// tableau de bord. Renvoie « 1 hors service », ou '' s'il n'y en a pas.
+FP.sortisNonVendus = (vehicules) => { const l = (vehicules || []).filter((v) => FP.horsFlotte(v) && !FP.estVendu(v)); return l.length ? l.length + (l.every((v) => /^h/.test(FP.norm(v.statut).trim())) ? ' hors service' : ' hors service ou sorti' + (l.length > 1 ? 's' : '')) : ''; };
 // ⚠️ HELPER CANONIQUE — IMMOBILISATION d'un véhicule (garage / hors service temporaire).
 // UNE seule source de vérité : app_settings.vehImmobilise[vehId] = { since:'YYYY-MM-DD' } (par société,
 // synchronisé sur tous les appareils via FP.settings). À utiliser PARTOUT (dashboard, alertes, fiche…)
@@ -1030,7 +1052,7 @@ FP.anomalies.build = function (sources) {
 // d'exploitation » (factures entretien/carburant/péages/réparation du mois) : il AJOUTE, SANS double
 // comptage (chaque poste vient d'une source DISJOINTE), les engagements et charges du mois :
 //   1) Exploitation (RÉEL, factures du mois)            → FP.coutMois (type ≠ leasing/sinistre/achat/cession)
-//   2) Loyers leasing du mois (ESTIMÉ, récurrent)       → Σ FP.leasingInfo(v).loyer (véh. en leasing possédés)
+//   2) Loyers leasing du mois (ESTIMÉ, récurrent)       → FP.leasingMois (TOUS les contrats, au prorata des jours)
 //   3) Assurance au prorata mensuel (ESTIMÉ)            → FP.assuranceAnnuelle(vehs possédés) ÷ 12
 //   4) TVS au prorata mensuel (ESTIMÉ)                  → Σ FP.tvsDetail(v).total ÷ 12 (véh. soumis possédés)
 //   5) Amendes dues reçues ce mois (RÉEL)               → Σ FP.montantDu (amendes du mois)
@@ -1057,16 +1079,9 @@ FP.coutCompletFlotte = function (ym, opts) {
   const ded = (FP.dedupeFactures ? FP.dedupeFactures(factures) : factures);
   const exploitation = FP.coutMois ? n(FP.coutMois(data, ym, ded)) : 0;
 
-  // 2) Loyers leasing du mois — Σ des loyers MENSUELS des véhicules en leasing possédés.
-  let leasing = 0, leasingNb = 0, leasingManquant = 0;
-  owned.forEach((v) => {
-    try {
-      if (!(FP.estLeasing && FP.estLeasing(v))) return;
-      const info = FP.leasingInfo ? FP.leasingInfo(v) : null;
-      const loyer = (info && info.loyer != null) ? n(info.loyer) : null;
-      if (loyer != null && loyer > 0) { leasing += loyer; leasingNb++; } else leasingManquant++;
-    } catch (e) {}
-  });
+  // 2) Loyers leasing du mois — mêmes contrats et mêmes loyers que la page Contrats (FP.leasingMois).
+  const L = FP.leasingMois(ym, data), pl = (x) => (x > 1 ? 's' : '');
+  const leasingNote = L.nb + ' v\u00e9hicule' + pl(L.nb) + ' en leasing' + (L.partiels ? ' \u00b7 ' + L.partiels + ' au prorata des jours' : '') + (L.manquants ? ' \u00b7 ' + L.manquants + ' sans loyer saisi' : '');
 
   // 3) Assurance — prime annuelle du parc possédé ÷ 12.
   let assurAnnuelle = 0; try { assurAnnuelle = FP.assuranceAnnuelle ? n(FP.assuranceAnnuelle(owned)) : 0; } catch (e) {}
@@ -1094,7 +1109,7 @@ FP.coutCompletFlotte = function (ym, opts) {
 
   const postes = [
     { key: 'exploitation', label: 'Co\u00fbt d\u2019exploitation', montant: r2(exploitation), nature: 'reel', note: 'Factures du mois (entretien, carburant, p\u00e9ages, r\u00e9paration)' },
-    { key: 'leasing', label: 'Loyers leasing', montant: r2(leasing), nature: 'estime', note: leasingNb + ' v\u00e9hicule' + (leasingNb > 1 ? 's' : '') + ' en leasing' + (leasingManquant ? ' \u00b7 ' + leasingManquant + ' sans loyer saisi' : '') },
+    { key: 'leasing', label: 'Loyers leasing', montant: L.loyer, nature: 'estime', note: leasingNote },
     { key: 'assurance', label: 'Assurance (prorata mensuel)', montant: assurance, nature: 'estime', note: assurAnnuelle > 0 ? (r2(assurAnnuelle) + ' \u20ac / an \u00f7 12') : 'Prime annuelle non saisie' },
     { key: 'tvs', label: 'TVS (prorata mensuel)', montant: tvs, nature: 'estime', precision: tvsNote, note: tvsAnnuelle > 0 ? (r2(tvsAnnuelle) + ' \u20ac / an \u00f7 12' + (tvsNote ? ' \u00b7 ' + tvsNote : '')) : 'Aucune TVS due' },
     { key: 'amendes', label: 'Amendes dues (re\u00e7ues ce mois)', montant: r2(amendesDues), nature: 'reel', note: '' },
@@ -1149,7 +1164,7 @@ FP.rapportMensuel = function (ym, opts) {
   const ctList = actifs.filter((v) => v.prochainCT && v.prochainCT !== '\u2014' && !(FP.ctIgnored && FP.ctIgnored(v)))
     .map((v) => ({ v: v, j: jr(v.prochainCT) })).filter((x) => x.j != null && x.j >= 0 && x.j <= SEUIL).sort((a, b) => a.j - b.j);
   if (ctList.length) attention.push({ type: 'ct', pill: 'amber', titre: ctList.length + ' contr\u00f4le' + (ctList.length > 1 ? 's' : '') + ' technique' + (ctList.length > 1 ? 's' : '') + ' \u00e0 pr\u00e9voir', detail: ctList.slice(0, 3).map((x) => (x.v.immat || '?') + ' (dans ' + x.j + ' j)').join(' \u00b7 '), items: ctList.map((x) => ({ immat: x.v.immat, id: x.v.id, jours: x.j })) });
-  const lldList = actifs.map((v) => { let fin = null; try { const c = FP.leasingContrat && FP.leasingContrat(v.immat); fin = (c && FP.leasingEcheance) ? FP.leasingEcheance(c) : null; } catch (e) {} return { v: v, fin: fin, j: fin ? jr(fin) : null }; })
+  const lldList = actifs.map((v) => { let fin = null; try { const c = FP.leasingContratDe(v.immat); fin = (c && FP.leasingEcheance) ? FP.leasingEcheance(c) : null; } catch (e) {} return { v: v, fin: fin, j: fin ? jr(fin) : null }; })
     .filter((x) => x.j != null && x.j >= 0 && x.j <= SEUIL).sort((a, b) => a.j - b.j);
   if (lldList.length) attention.push({ type: 'lld', pill: 'blue', titre: lldList.length + ' restitution' + (lldList.length > 1 ? 's' : '') + ' LLD \u00e0 venir', detail: lldList.slice(0, 3).map((x) => (x.v.immat || '?') + ' (dans ' + x.j + ' j)').join(' \u00b7 '), items: lldList.map((x) => ({ immat: x.v.immat, id: x.v.id, jours: x.j })) });
   const assurMap = (S.assuranceEcheance && typeof S.assuranceEcheance === 'object') ? S.assuranceEcheance : {};
@@ -1253,7 +1268,7 @@ FP.echeancesAVenir = function (opts) {
     } catch (e) {}
     // Restitution LLD (date exacte)
     try {
-      const c = FP.leasingContrat && FP.leasingContrat(v.immat);
+      const c = FP.leasingContratDe(v.immat);
       const fin = (c && FP.leasingEcheance) ? FP.leasingEcheance(c) : null;
       const d = parseDate(fin);
       if (d) add(Object.assign({ type: 'lld', exact: true, pill: 'blue', titre: 'Restitution LLD', detail: base.veh + ' \u00b7 fin de contrat de leasing', date: d }, base));
@@ -1506,7 +1521,7 @@ FP.releveKm = (function () {
     relancer: { label: 'À relancer',  bg: 'rgba(194,65,12,.14)',  fg: '#C2410C', dot: '#FB923C' },
     jamais:   { label: 'Jamais reçu', bg: 'rgba(185,28,28,.12)',  fg: '#B91C1C', dot: '#EF4444' },
   };
-  const rkChannel = (r) => (r && r.source === 'qr' ? 'QR scanné' : 'E-mail');
+  const rkChannel = (r, court) => esc(FP.kmCollecte.origine(r, court));
   const esc = (s) => (FP.esc ? FP.esc(s) : String(s == null ? '' : s));
   const D = () => window.FP_DATA || { vehicules: [] };
   let _box = null, _onChange = null;
@@ -1626,7 +1641,7 @@ FP.releveKm = (function () {
       const km = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0);
       const chauffeur = (v.chauffeur && v.chauffeur !== '—') ? esc(FP.chauffeurTexte(v)) : '<span style="color:var(--fp-muted)">— sans chauffeur</span>';
       const lastTxt = r.lastDate
-        ? `${FP.dateNum(r.last.used_at)} <span class="rk-since">(il y a ${r.daysSince} j · ${rkChannel(r.last)})</span>`
+        ? `${FP.dateNum(r.last.used_at)} <span class="rk-since">(il y a ${r.daysSince} j · ${rkChannel(r.last, true)})</span>`
         : '<span style="color:var(--fp-muted)">jamais</span>';
       const pendTxt = r.pending ? ` · <span style="color:#B45309">demande envoyée le ${FP.dateNum(r.pending.sent_at)}</span>` : '';
       let hist = '';
@@ -1637,7 +1652,7 @@ FP.releveKm = (function () {
           if (older && rd.km_recu != null && older.km_recu != null) {
             const dk = Number(rd.km_recu) - Number(older.km_recu);
             const dj = Math.max(1, Math.round((new Date(rd.used_at) - new Date(older.used_at)) / 86400000));
-            delta = ` <span class="rk-delta">+${FP.num(dk)} km en ${dj} j</span>`;
+            delta = ` <span class="rk-delta">${dk < 0 ? '−' : '+'}${FP.num(Math.abs(dk))} km en ${dj} j</span>`;
           }
           return `<div class="rk-hrow"><span class="rk-hdate">${FP.dateNum(rd.used_at)}</span><b>${FP.num(rd.km_recu)} km</b>${delta}<span class="rk-hchan">${rkChannel(rd)}</span></div>`;
         }).join('');
@@ -2562,30 +2577,7 @@ FP.tco = function (v, opts) {
 // = offre + avenant, sinon loyer de base ; override loyer par plaque prioritaire) ×12. Sert à ce que le
 // leasing du Budget/écran corresponde à celui des Contrats (avant, le Budget ratait les LLD).
 FP.leasingLocaleaseAnnuel = function (data) {
-  try {
-    const list = FP.settings.get().localeaseContrats;
-    if (!Array.isArray(list)) return 0;
-    const ov = FP.getLeasingOverrides ? FP.getLeasingOverrides() : {};
-    // Index plaque → véhicule pour exclure les véhicules SORTIS (vendu/restitué/hors service) — cohérent TCO.
-    const vehByImmat = {}; try { (((data || {}).vehicules) || (window.FP_DATA && window.FP_DATA.vehicules) || []).forEach(v => { const k = FP.normImmat(v && v.immat || ''); if (k) vehByImmat[k] = v; }); } catch (e) {}
-    // ⚠️ Anti-doublon par PLAQUE : un même véhicule ne compte qu'UNE fois, même si deux contrats LLD ont été
-    // saisis pour sa plaque (ressaisie / 2e appareil) — sinon le loyer annuel est compté en DOUBLE (+ ligne
-    // dupliquée). Le dernier contrat saisi pour une plaque l'emporte. (Règle anti-doublon / « une info = une fois ».)
-    const _byPlate = {}, _noPlate = [];
-    list.forEach(c => { const k = FP.normImmat(c && c.immat || ''); if (k) _byPlate[k] = c; else _noPlate.push(c); });
-    const mens = Object.keys(_byPlate).map(k => _byPlate[k]).concat(_noPlate).reduce((s, c) => {
-      // Contrat LLD terminé (échéance connue et dépassée) → on ne projette plus son loyer annuel.
-      if (FP.leasingTermine && FP.leasingTermine(c)) return s;
-      const _v = vehByImmat[FP.normImmat(c && c.immat || '')];
-      if (_v && FP.horsFlotte(_v)) return s; // véhicule sorti de la flotte → plus de loyer projeté
-      const ik = String(c.immat || '').toUpperCase();
-      const o = (ik && ov[ik]) ? ov[ik].loyer : null;
-      const base = (o != null && o !== '') ? Number(o) : c.loyerTTC;
-      const off = FP.leasingLoyerCourant ? FP.leasingLoyerCourant({ loyer: base, avenants: c.avenants }) : null;
-      return s + (off != null ? off : (Number(base) || 0));
-    }, 0);
-    return mens * 12;
-  } catch (e) { return 0; }
+  try { return 12 * FP.leasingProjetes(data || window.FP_DATA).filter(u => u.source === 'ajoute').reduce((s, u) => s + u.loyer, 0); } catch (e) { return 0; }
 };
 // ⚠️ HELPERS CANONIQUES — leasing de la flotte (mêmes règles que la page Contrats, qui reste la
 // référence). Objectif : que Budget/Statistiques comptent le leasing EXACTEMENT comme Contrats
@@ -2626,44 +2618,7 @@ FP.estProprioLeasing = (proprietaire) => {
   return false;
 };
 // Loyer mensuel BPCE total de la flotte (offre courante sinon médiane des factures 'leasing'). HORS Localease.
-FP.leasingMensuelFlotte = (data) => {
-  data = data || {};
-  const actifs = (data.vehicules || []).filter(v => !FP.horsFlotte(v));
-  const norm = (x) => FP.normImmat ? FP.normImmat(x || '') : String(x || '').trim().toUpperCase();
-  // ⚠️ ANTI-DOUBLE-COMPTAGE (bug audit 14/12) : la plaque de FICHE (« ZZ-124-PJ ») et la plaque de
-  // FACTURE (« ZZ124PJ », normalisée) désignent le MÊME véhicule. Avant, un Set mélangeant les deux
-  // formats bruts créait DEUX entrées → le loyer BPCE était compté 2× (Budget ≠ Contrats). On indexe
-  // désormais TOUT par plaque NORMALISÉE, exactement comme contrats.html (rebuildLeasingData).
-  const byVeh = {};
-  (data.factures || []).filter(f => f.type === 'leasing').forEach(f => {
-    const k = norm(f.vehiculeImmat); if (!k) return;
-    (byVeh[k] = byVeh[k] || []); if ((f.montantTTC || 0) > 0) byVeh[k].push(f.montantTTC);
-  });
-  const median = arr => { if (!arr || !arr.length) return null; const s = [...arr].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-  // 1 entrée par véhicule PHYSIQUE (clé normalisée). On garde une plaque « représentative » au format
-  // d'origine (fiche de préférence) pour FP.leasingContrat, qui résout déjà tiret/espace/casse.
-  const rep = {};
-  actifs.filter(v => FP.estProprioLeasing(v.proprietaire)).forEach(v => { const k = norm(v.immat); if (k && !rep[k]) rep[k] = v.immat; });
-  Object.keys(byVeh).forEach(k => { if (!rep[k]) rep[k] = k; });
-  // Les plaques ayant un contrat LLD (settings.localeaseContrats) sont déjà comptées par
-  // FP.leasingLocaleaseAnnuel → on les EXCLUT ici (sinon double compte Budget/Contrats).
-  const lldSet = new Set();
-  try { (FP.settings.get().localeaseContrats || []).forEach(c => { const k = norm(c && c.immat); if (k) lldSet.add(k); }); } catch (e) {}
-  // Index plaque normalisée → véhicule (pour exclure les véhicules SORTIS : vendu/restitué/hors service).
-  const vehByImmat = {}; (data.vehicules || []).forEach(v => { const k = norm(v && v.immat); if (k) vehByImmat[k] = v; });
-  let mens = 0;
-  Object.keys(rep).forEach(k => {
-    if (lldSet.has(k)) return; // déjà compté par leasingLocaleaseAnnuel
-    const _v = vehByImmat[k];
-    if (_v && FP.horsFlotte(_v)) return; // véhicule vendu/restitué/sorti → on ne projette plus son loyer (cohérent TCO)
-    const c = FP.leasingContrat ? FP.leasingContrat(rep[k]) : null;
-    if (c && FP.leasingTermine && FP.leasingTermine(c)) return; // contrat fini → plus de loyer projeté
-    const off = (c && FP.leasingLoyerCourant) ? FP.leasingLoyerCourant(c) : null;
-    const m = (off != null) ? off : median(byVeh[k]);
-    if (m > 0) mens += m;
-  });
-  return mens;
-};
+FP.leasingMensuelFlotte = (data) => FP.leasingProjetes(data).filter(u => u.source !== 'ajoute').reduce((s, u) => s + u.loyer, 0);
 // ⚠️ SOURCE UNIQUE — MALUS écologique (coût UNIQUE, payé une seule fois au départ du contrat de
 // leasing). Deux sources possibles selon le type de ligne : override/base BPCE via FP.leasingContrat,
 // OU le contrat Localease/Ayvens (settings.localeaseContrats[].malus). FP.leasingMalus(v|immat) renvoie
@@ -2746,6 +2701,166 @@ FP.leasingMalusAnnuelFlotte = (data) => {
 // Coût annuel leasing total = BPCE (× 12) + Localease/Ayvens (déjà annuel) + malus amorti (coût unique
 // réparti sur la durée). Source unique flotte (Budget, dashboard, Contrats lisent ce même total).
 FP.leasingAnnuelFlotte = (data) => FP.leasingMensuelFlotte(data) * 12 + (FP.leasingLocaleaseAnnuel ? FP.leasingLocaleaseAnnuel(data) : 0) + FP.leasingMalusAnnuelFlotte(data);
+
+/*<leasing-flotte>*/
+// ===== CONTRATS DE LEASING DE LA FLOTTE — LISTE UNIQUE, toutes provenances =====
+// Un contrat peut être saisi à DEUX endroits : « Ajouter un contrat » (settings.localeaseContrats) ou forfait par plaque
+// (settings.leasingContrats) ; à défaut, on le déduit du propriétaire (loueur) ou des factures de leasing. Le rapport
+// mensuel ne lisait que les forfaits : un contrat ajouté dans Contrats n'y apparaissait jamais. Ne plus lire une seule
+// des deux sources pour compter des loyers : passer par ces helpers.
+// Plaque d'un contrat ajouté sans plaque : retrouvée par conducteur + modèle, seulement s'il n'y a pas d'ambiguïté.
+FP.leasingImmatLLD = (c, vehicules) => {
+  if (!c) return ''; if (c.immat) return c.immat;
+  const norm = s => (s || '').toString().trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const cond = norm(c.conducteur); if (!cond || /nouveaux? collaborateurs?/.test(cond)) return '';
+  const mdl = norm(c.modele).split(' ')[0], prenom = cond.split(' ')[0];
+  const cands = (vehicules || []).filter(v => { const vc = norm(v.chauffeur); return vc && vc.split(' ')[0] === prenom && (!mdl || norm(v.modele).includes(mdl)); });
+  const surs = cands.filter(v => /localease/.test(norm(v.proprietaire))), pool = surs.length ? surs : cands;
+  return new Set(pool.map(v => FP.normImmat(v.immat)).filter(Boolean)).size === 1 ? (pool.find(v => FP.normImmat(v.immat)).immat || '') : '';
+};
+// Début d'un contrat ajouté : date saisie, sinon 1re affectation du véhicule, sinon mise en circulation.
+FP.leasingDebutLLD = (c, v) => {
+  if (c && c.debut) return { debut: c.debut, source: 'saisie' };
+  let histo = '';
+  try { if (v && FP.affectations && FP.affectations.forVeh) FP.affectations.forVeh(v.id).forEach(a => { if (a && a.debut && (!histo || String(a.debut) < histo)) histo = String(a.debut); }); } catch (e) {}
+  const debut = histo || (v && v.dateMiseEnCirculation) || '';
+  return { debut: debut, source: histo ? 'histo' : (debut ? 'mec' : null) };
+};
+// Date -> AAAA-MM-JJ (+ 12 h : même jour quel que soit le fuseau) ; '' si absente ou illisible.
+FP._leasingISO = (d) => { const x = d ? new Date(d) : null; return x && !isNaN(x) ? new Date(+x + 432e5).toISOString().slice(0, 10) : ''; };
+FP._leasingAuj = () => { const n = new Date(); return FP.ymLocal(n) + '-' + String(n.getDate()).padStart(2, '0'); };
+// 1er jour NON dû ('' = pas de fin connue). Fin calculée (début + durée) : l'anniversaire n'est pas dû. Fin SAISIE (contrat ou
+// avenant) : dernier jour dû, donc le lendemain — sauf si elle tombe pile à l'anniversaire du début (même jour que la fin calculée).
+FP.leasingFinExclue = (c) => {
+  const fin = FP._leasingISO(FP.leasingEcheance(c)); if (!fin) return '';
+  const lisible = d => d && !isNaN(new Date(d)), saisie = lisible(c.fin || c.dateFin) || (Array.isArray(c.avenants) && c.avenants.some(a => a && a.date && lisible(a.fin)));
+  return saisie && fin.slice(8) !== FP._leasingISO(c.debut).slice(8) ? FP._leasingISO(+new Date(fin) + 864e5) : fin;
+};
+// Contrat ajouté tel qu'il s'applique vraiment : début effectif + loyers corrigés par le forfait de la même plaque (saisie ou
+// import de facture). Un forfait DATÉ ne corrige que ses propres dates : fini, il ne change pas le loyer du contrat suivant.
+FP.leasingContratAjoute = (c, vehicules) => {
+  const immat = FP.leasingImmatLLD(c, vehicules), k = FP.normImmat(immat), v = k ? (vehicules || []).find(x => x && FP.normImmat(x.immat) === k) : null, num = x => (x != null && x !== '' ? Number(x) : null);
+  const r = { debut: FP.leasingDebutLLD(c, v).debut || null, dureeMois: Number(c.dureeMois) || 0, fin: c.fin || c.dateFin || null, loyer: num(c.loyerTTC), avenants: Array.isArray(c.avenants) ? c.avenants : [], malus: +c.malus || 0 };
+  const o = k ? FP.leasingOverride(immat) : {}, debut = FP._leasingISO(r.debut), avs = (Array.isArray(o.avenants) ? o.avenants : []).filter(a => a && a.date && num(a.loyer) != null && String(a.date) > debut).map(a => ({ date: a.date, loyer: a.loyer }));
+  if (num(o.loyer) != null) {
+    const du = FP._leasingISO(o.debut), au = du ? FP.leasingFinExclue(o.kmContrat && !o.dureeMois ? Object.assign({}, o, { dureeMois: 36 }) : o) : '', avant = Object.assign({}, r);
+    const base = (jour) => FP.leasingLoyerAt({ loyer: o.loyer, avenants: o.avenants }, (jour || '1900-01-01') + 'T12:00:00');
+    if (!du || du <= debut) { if (!au || au > debut) r.loyer = base(debut); } else avs.push({ date: du, loyer: base(du) });
+    if (au && au > debut && FP.leasingLoyerAt(avant, au + 'T12:00:00') != null) avs.push({ date: au, loyer: FP.leasingLoyerAt(avant, au + 'T12:00:00') });
+  }
+  if (avs.length) r.avenants = r.avenants.concat(avs);
+  return r;
+};
+// Une ligne = un contrat : { immat, v, source ('ajoute' | 'forfait' | 'deduit' | 'factures'), src, contrat, du, au } ; `au` = 1er jour NON compté.
+FP._leasingLigne = (source, immat, v, contrat, src) => ({ immat: immat, v: v || null, source: source, src: src || null, contrat: contrat, du: FP._leasingISO(contrat.debut), au: FP.leasingFinExclue(contrat) });
+// Contrats SAISIS pour une plaque (ajoutés, puis forfait), véhicule sorti ou non.
+FP.leasingDePlaque = (immat, vehicules) => {
+  const k = FP.normImmat(immat), vehs = vehicules || (window.FP_DATA && window.FP_DATA.vehicules) || []; if (!k) return [];
+  const l = (FP.settings.get().localeaseContrats || []).filter(c => c && FP.normImmat(FP.leasingImmatLLD(c, vehs)) === k).map(c => FP._leasingLigne('ajoute', immat, null, FP.leasingContratAjoute(c, vehs), c));
+  const f = FP.leasingContrat(immat); return f ? l.concat(FP._leasingLigne('forfait', immat, null, f)) : l;
+};
+// Contrat qui s'applique un JOUR donné : un contrat ajouté prime sur le forfait ; à deux, celui qui a commencé le plus tard (à égalité,
+// le dernier saisi). Jamais deux le même jour. Le forfait compte donc dès qu'aucun contrat ajouté n'est actif.
+FP._leasingLe = (us, jour) => {
+  const rang = u => (u.source === 'ajoute' ? 3 : u.source === 'forfait' ? 2 : u.source === 'deduit' ? 1 : 0);
+  return us.filter(u => (!u.du || u.du <= jour) && (!u.au || jour < u.au)).reduce((a, u) => (!a || rang(u) > rang(a) || (rang(u) === rang(a) && u.du >= a.du) ? u : a), undefined);
+};
+// Contrat de RÉFÉRENCE d'un véhicule : celui en cours, sinon le prochain à venir, sinon le dernier terminé. Un renouvellement
+// saisi à l'avance ne remplace donc pas le contrat en cours.
+FP._leasingReference = (us, jour) => {
+  const auj = jour || FP._leasingAuj(), le = FP._leasingLe(us, auj); if (le) return le;
+  const avenir = us.filter(u => u.du > auj).sort((a, b) => a.du.localeCompare(b.du)); if (avenir.length) return FP._leasingLe(us, avenir[0].du) || avenir[0];
+  return us.slice().sort((a, b) => a.au.localeCompare(b.au)).pop() || null;
+};
+// Loyer mensuel à afficher pour un contrat : celui d'aujourd'hui, ou celui du 1er jour s'il n'a pas commencé.
+FP.leasingLoyerAffiche = (c) => { const auj = FP._leasingAuj(), du = c ? FP._leasingISO(c.debut) : ''; return FP.leasingLoyerAt(c, (du > auj ? du : auj) + 'T12:00:00'); };
+FP.leasingLLDde = (immat) => { const r = FP._leasingReference(FP.leasingDePlaque(immat).filter(u => u.source === 'ajoute')); return r ? r.src : null; };
+// Contrat d'un véhicule, quelle que soit sa provenance (échéances, fiche) : le contrat de référence.
+FP.leasingContratDe = (immat) => { const r = FP._leasingReference(FP.leasingDePlaque(immat)); return r ? r.contrat : null; };
+// Tous les contrats de la flotte. Véhicules sortis exclus, sauf jusqu'à leur date de sortie si elle est enregistrée.
+FP.leasingContrats = (data) => {
+  data = data || {}; const S = FP.settings.get(), vehs = data.vehicules || [], norm = FP.normImmat, parPlaque = {}, factures = {}, ajoutes = {}, out = [];
+  vehs.forEach(v => { const k = norm(v && v.immat); if (k && (!parPlaque[k] || FP.horsFlotte(parPlaque[k]))) parPlaque[k] = v; });
+  (data.factures || []).forEach(f => { const k = f && f.type === 'leasing' ? norm(f.vehiculeImmat) : ''; if (k) (factures[k] = factures[k] || []).push(f); });
+  const mediane = l => { const s = (l || []).map(f => +f.montantTTC).filter(x => x > 0).sort((a, b) => a - b), m = s.length >> 1; return !s.length ? null : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const garder = (u) => {
+    const v = u.v; if (v && FP.horsFlotte(v)) { const x = (S.vehCession || {})[v.id], sortie = String((x && x.date) || (typeof x === 'string' ? x : '')).slice(0, 10); if (!sortie) return; if (!u.au || sortie < u.au) u.au = sortie; }
+    out.push(u);
+  };
+  (S.localeaseContrats || []).forEach(c => {
+    if (!c) return; const immat = FP.leasingImmatLLD(c, vehs), k = norm(immat), u = FP._leasingLigne('ajoute', immat, parPlaque[k], FP.leasingContratAjoute(c, vehs), c);
+    if (k) (ajoutes[k] = ajoutes[k] || []).push(u); else garder(u);
+  });
+  Object.keys(Object.assign({}, ajoutes, factures, parPlaque)).forEach(k => {
+    const v = parPlaque[k], immat = v ? v.immat : k, us = (ajoutes[k] || []).slice(), f = FP.leasingContrat(immat);
+    if (f) { const estime = FP.leasingLoyerAffiche(f) == null; us.push(Object.assign(FP._leasingLigne('forfait', immat, v, estime ? Object.assign({}, f, { loyer: mediane(factures[k]) }) : f), { estime: estime })); }
+    else if (!us.length && v && FP.estLeasing(v)) us.push(FP._leasingLigne('deduit', immat, v, { debut: v.dateMiseEnCirculation, loyer: mediane(factures[k]) }));
+    // Factures de leasing d'un mois qu'aucun contrat ne couvre : comptées ce mois-là, et seulement ce mois-là (une vieille facture
+    // isolée ne vaut pas un loyer sans fin). `apart` : la plaque a aussi un contrat, qui seul dit si un loyer court encore.
+    const parMois = {}, apart = us.length > 0; FP.dedupeFactures(factures[k] || []).forEach(x => { const m = String(x.date || '').slice(0, 7); if (/^\d{4}-\d{2}$/.test(m)) parMois[m] = (parMois[m] || 0) + (+x.montantTTC || 0); });
+    const contrats = us.slice(); Object.keys(parMois).sort().forEach(m => {
+      const du = m + '-01', p = m.split('-').map(Number), au = new Date(Date.UTC(p[0], p[1], 1)).toISOString().slice(0, 10);
+      if (parMois[m] > 0 && !FP._leasingCouvre(contrats, m)) us.push({ immat: immat, v: v || null, source: 'factures', src: null, apart: apart, contrat: { debut: du, loyer: parMois[m] }, du: du, au: au });
+    });
+    us.forEach(garder);
+  });
+  return out;
+};
+// Un contrat couvre-t-il au moins un jour de ce mois (AAAA-MM) ? Si oui, ses loyers font foi et non les factures.
+FP._leasingCouvre = (us, ym) => us.some(u => u.source !== 'factures' && (!u.du || u.du.slice(0, 7) <= ym) && (!u.au || u.au > ym + '-01') && !(u.au && u.au <= u.du));
+FP._leasingParVehicule = (data) => { const m = new Map(); FP.leasingContrats(data).forEach((u, i) => { const k = FP.normImmat(u.immat) || '#' + i; m.set(k, (m.get(k) || []).concat(u)); }); return m; };
+// Loyers d'UN véhicule pour un mois : { jours comptés, loyer }, au prorata des jours (début, fin, avenant ou renouvellement en
+// cours de mois). `jusqua` (AAAA-MM-JJ, compris) arrête le compte à ce jour.
+FP._leasingMoisDe = (us, ym, jusqua) => {
+  const p = ym.split('-').map(Number), nj = new Date(p[0], p[1], 0).getDate(), fin = !jusqua || jusqua.slice(0, 7) > ym ? nj : jusqua.slice(0, 7) < ym ? 0 : +jusqua.slice(8, 10), b = new Set([1]);
+  const borne = d => { d = String(d || ''); if (d.slice(0, 7) === ym) b.add(+d.slice(8, 10) || 1); };
+  us.forEach(u => { borne(u.du); borne(u.au); (u.contrat.avenants || []).forEach(a => a && borne(a.date)); });
+  const l = [...b].filter(j => j <= fin).sort((x, y) => x - y); let jours = 0, du = 0;
+  l.forEach((j, i) => { const iso = ym + '-' + String(j).padStart(2, '0'), u = FP._leasingLe(us, iso), n = (i + 1 < l.length ? l[i + 1] : fin + 1) - j; if (u) { jours += n; du += n * (FP.leasingLoyerAt(u.contrat, iso + 'T12:00:00') || 0); } });
+  return { jours: jours, nj: nj, loyer: du / nj };
+};
+// Loyers d'un MOIS (AAAA-MM) pour toute la flotte.
+FP.leasingMois = (ym, data) => {
+  const r = { nb: 0, loyer: 0, partiels: 0, manquants: 0 };
+  FP._leasingParVehicule(data).forEach(us => {
+    const m = FP._leasingMoisDe(us, String(ym)); if (!m.jours) return;
+    if (!(m.loyer > 0)) { r.manquants++; return; }
+    r.nb++; r.loyer += m.loyer; if (m.jours < m.nj) r.partiels++;
+  });
+  r.loyer = Math.round(r.loyer * 100) / 100; return r;
+};
+// Coût de leasing d'UN véhicule sur une année ('2025') ou depuis le début ('all', jusqu'à aujourd'hui) : TOUS ses contrats, un seul par
+// jour, + le malus de chacun l'année de son départ. `us` = ses lignes (FP._leasingParVehicule) ; `couvre(date)` = facture à écarter.
+FP.leasingCoutPeriode = (us, annee, malusVeh) => {
+  const cs = (us || []).filter(u => u.source === 'ajoute' || u.source === 'forfait').filter(u => !u.estime && FP.leasingLoyerAffiche(u.contrat) != null), auj = FP._leasingAuj(), tout = annee === 'all';
+  const couvre = (date) => FP._leasingCouvre(cs, String(date || '').slice(0, 7)); if (!cs.length) return { loyers: 0, malus: 0, couvre: () => false };
+  const debuts = cs.map(u => u.du).filter(Boolean).sort(), an0 = tout ? +(debuts[0] || auj).slice(0, 4) : +annee, an1 = tout ? +auj.slice(0, 4) : +annee; let loyers = 0, malus = 0;
+  for (let a = an0; a <= an1; a++) for (let m = 1; m <= 12; m++) loyers += FP._leasingMoisDe(cs, a + '-' + String(m).padStart(2, '0'), tout ? auj : '').loyer;
+  const departs = cs.filter(u => FP._leasingLe(cs, u.du) === u), propre = departs.some(u => +u.contrat.malus > 0);
+  departs.forEach((u, i) => { if (tout ? (!u.du || u.du <= auj) : u.du.slice(0, 4) === String(annee)) malus += propre ? +u.contrat.malus || 0 : (i === 0 ? +malusVeh || 0 : 0); });
+  return { loyers: Math.round(loyers * 100) / 100, malus: malus, couvre: couvre };
+};
+// Contrats EN COURS aujourd'hui (ou à la date donnée) : nombre et loyer mensuel plein. `aVenir` = pas encore commencés.
+FP.leasingEnCours = (data, jour) => {
+  const iso = jour || FP._leasingAuj(), r = { nb: 0, loyer: 0, manquants: 0, aVenir: 0, lignes: [] };
+  FP._leasingParVehicule(data).forEach(tous => {
+    const us = tous.filter(x => !x.apart), u = FP._leasingLe(us, iso); if (!u) { if (us.some(x => x.du > iso)) r.aVenir++; return; }
+    const l = FP.leasingLoyerAt(u.contrat, iso + 'T12:00:00') || 0;
+    r.nb++; r.loyer += l; if (!(l > 0)) r.manquants++; r.lignes.push({ immat: u.immat, loyer: l, fin: u.au && u.au === FP.leasingFinExclue(u.contrat) ? FP._leasingISO(FP.leasingEcheance(u.contrat)) : u.source === 'factures' ? '' : u.au });
+  });
+  r.loyer = Math.round(r.loyer * 100) / 100; return r;
+};
+// Loyers PROJETÉS (Contrats, Budget) : un seul contrat par véhicule, celui de référence s'il n'est pas terminé — en cours, ou à venir si
+// rien ne court. [{ …ligne, loyer }]. Véhicules sortis exclus.
+FP.leasingProjetes = (data) => {
+  const auj = FP._leasingAuj(), out = [];
+  FP._leasingParVehicule(data).forEach(tous => {
+    const u = FP._leasingReference(tous.filter(x => !x.apart && !(x.v && FP.horsFlotte(x.v)) && !(x.au && x.au <= auj) && (x.source !== 'factures' || x.du <= auj)), auj); if (!u) return;
+    out.push(Object.assign({}, u, { loyer: FP.leasingLoyerAffiche(u.contrat) || 0 }));
+  });
+  return out;
+};
+/*</leasing-flotte>*/
 
 // ⚠️ SOURCE UNIQUE — dépendances d'un véhicule (factures / amendes / emprunts en cours) avant
 // suppression, pour un AVERTISSEMENT identique partout (fiche véhicule ET Contrats).
@@ -3480,7 +3595,7 @@ FP.facturesZip = async function (veh) {
           const ext = /pdf/i.test(blob.type) ? '.pdf' : (/jpe?g/i.test(blob.type) ? '.jpg' : (/png/i.test(blob.type) ? '.png' : '.pdf'));
           let fn = base + ext, k = 1; while (used[fn]) { fn = base + ' (' + (++k) + ')' + ext; } used[fn] = 1;
           zip.file(fn, blob); inc++; fileCol = fn;
-        } catch (e) { fail++; fileCol = '(échec du téléchargement) ' + url; }
+        } catch (e) { fail++; fileCol = '(échec du téléchargement — réessaie l’export)'; }
       } else if (url && isDrive) {
         drive.push((f.date || '').slice(0, 10) + ' · ' + (f.fournisseur || '') + (f.montantTTC != null ? ' · ' + f.montantTTC + ' €' : '') + '  →  ' + url);
         fileCol = '(lien Google Drive — voir liens-Drive.txt)';
@@ -3667,14 +3782,19 @@ FP.amendeStatut = (a) => {
 // Aucun statut ne la porte → on la mémorise par société dans app_settings.amendeDemarche[id] (synchronisé,
 // ajouté à COLLECTION_KEYS + _PRECIOUS). Sert à faire suivre « Relancer » à la bonne démarche.
 FP.amendeDemarcheGet = (id) => { try { const m = FP.settings.get().amendeDemarche; return (m && m[id]) || ''; } catch (e) { return ''; } };
-FP.amendeDemarcheSet = (id, v) => {
+// `conducteur` : fourni seulement quand l'e-mail est RÉELLEMENT parti (envoi confirmé, pas un brouillon ouvert) → on retient à qui.
+FP.amendeDemarcheSet = (id, v, conducteur) => {
   try {
     const s = FP.settings.get();
+    if (conducteur) s.amendeMailEnvoye = Object.assign({}, s.amendeMailEnvoye, { [id]: String(conducteur) });
     const m = (s.amendeDemarche && typeof s.amendeDemarche === 'object') ? s.amendeDemarche : {};
     if (v) m[id] = v; else delete m[id];
     s.amendeDemarche = m; FP.settings.save(s);
   } catch (e) {}
 };
+// Un e-mail est-il bien parti au conducteur inscrit AUJOURD'HUI sur l'amende ? Sinon, aucun message ne lui dit de regarder sa boîte mail.
+FP.amendeMailEnvoye = (a) => { try { const m = FP.settings.get().amendeMailEnvoye; return !!(a && m && FP._memeTexte(m[a.id], a.prenom)); } catch (e) { return false; } };
+FP.amendeSansRenvoiMail = (txt) => String(txt == null ? '' : txt).replace(/\n?(Regarde ta boîte mail|Check your inbox)( 📩)?/g, '');
 // ⚠️ SOURCE UNIQUE — quelle relance proposer pour cette amende ? (utilisée par le bouton « Relancer » ET
 // par le bloc « Suivi » → même logique, même aperçu). Renvoie :
 //  'paiement'    → relance de PAIEMENT (j'attends un règlement) ;
@@ -4745,7 +4865,7 @@ FP.setVehKm = function (v, newKm, opts) {
     v.km = n;
     // Correction forcée VERS LE BAS : il faut aussi redescendre kmDernierReleve, sinon FP.kmActuel garde l'ancien max.
     if (opts.force && (Number(v.kmDernierReleve) || 0) > n) { v.kmDernierReleve = n; patch.kmDernierReleve = n; }
-    FP.persist.update('vehicules', v.id, patch);
+    opts.envoi = FP.persist.update('vehicules', v.id, patch);   // pour qui doit savoir si c'est vraiment enregistré
     // 🔗 UNIFICATION — un km écrit ici vient d'être RELEVÉ → on réarme le rappel « relevé km à faire »
     // (settings.kmMajDates), exactement comme un relevé QR/mail/manuel. Donc TOUTE saisie de km (relevé,
     // EDL, restitution, période…) éteint le rappel partout, sans double-saisie.
@@ -5952,6 +6072,13 @@ FP.kmCollecte = {
   },
   // Tous les relevés REÇUS (used_at + km_recu), le plus récent d'abord (mail + QR confondus).
   recus() { return (this._cache || []).filter(r => r.used_at && r.km_recu != null); },
+  // SOURCE UNIQUE — D'OÙ VIENT UN RELEVÉ, ET DE QUI (historique des relevés). `court` : l'origine seule.
+  // Un scan du QR collé ne dit pas qui a scanné ; une saisie faite avant le 31/12/2026 n'a pas gardé son auteur.
+  origine(r, court) {
+    if (!r) return '';
+    const s = r.source, qui = String((s === 'manuel' ? r.email : r.chauffeur) || '').trim(), o = s === 'manuel' ? 'Saisie manuelle' : s === 'qr' ? 'QR scanné' : 'E-mail';
+    return o + (!court && qui ? ' · ' + qui : '');
+  },
   // Relevés reçus d'un véhicule (par id), triés du plus récent au plus ancien.
   recusDe(v) {
     if (!v) return [];
@@ -6209,15 +6336,23 @@ FP.kmCollecte = {
     const row = {
       token, vehicule_id: v.id, plaque: v.immat || '', societe, chauffeur: v.chauffeur || '',
       km_avant: (kmAvant != null && Number.isFinite(Number(kmAvant))) ? Math.round(Number(kmAvant)) : null,
-      km_recu: km, used_at: now, source: 'manuel'
+      km_recu: km, used_at: now, source: 'manuel', email: FP.userEmail || null   // qui l'a saisi (voir origine)
     };
     try {
+      // Un relevé plus haut est arrivé pendant que la page était ouverte : on ne fait pas reculer le compteur sans le dire.
+      const frais = ((await FP.db.ligne('vehicules', v)) || {}).data, kmBase = frais ? FP.kmActuel(frais) : 0;
+      if (kmBase > km && kmBase > (Number(kmAvant) || 0)) {
+        v.km = frais.km; v.kmDernierReleve = frais.kmDernierReleve;
+        return { ok: false, error: 'Le compteur est passé à ' + FP.num(kmBase) + ' km entre-temps. Vérifie, puis réessaie.' };
+      }
       const { error } = await FP.supabase.from('km_requests').insert(row); if (error) throw error;
       // Met à jour la fiche via l'écrivain CANONIQUE (le gestionnaire fait autorité → force = correction
       // à la hausse OU à la baisse, en recalant kmDernierReleve pour que la baisse ne soit pas annulée).
-      FP.setVehKm(v, km, { force: true });
+      const o = { force: true }, pose = FP.setVehKm(v, km, o), envoi = pose ? await o.envoi : false;
       try { if (Array.isArray(this._cache)) this._cache.unshift(row); this._byVeh[v.id] = row; } catch (e) {}
       this._reconcileKmDates();
+      // Jamais « ✓ Enregistré » si le compteur du véhicule, lui, ne l'est pas.
+      if (envoi !== true) return { ok: false, error: envoi === false ? 'Relevé ajouté à l\'historique, mais le compteur du véhicule n\'a pas pu être mis à jour.' : 'Relevé ajouté à l\'historique ; le compteur du véhicule sera mis à jour dès que la connexion revient.' };
       return { ok: true, km };
     } catch (e) { return { ok: false, error: 'Échec de l\'enregistrement : ' + (e.message || e) }; }
   },
@@ -6341,7 +6476,7 @@ FP.kmCollecte = {
       : ((fullName ? T.hi + ' ' + fullName + ',\n\n' : T.hi + ',\n\n')
         + T.askTxt + (plaque ? ' ' + (v.immat || '') : '') + '.\n'
         + T.clickTxt + ' ' + link + '\n\n' + (nomSoc || 'Parc Pilot'));
-    return { subject, html: (FP.mailDocument ? FP.mailDocument(html) : html), text };
+    return { subject, html: (FP.mailDocument ? FP.mailDocument(html, L) : html), text };
   },
   // Envoie une demande pour UN véhicule. → { ok, error?, link? }
   async send(v, opts) {
@@ -6370,7 +6505,11 @@ FP.kmCollecte = {
     try { if (FP.hostSocieteLogo) await FP.hostSocieteLogo(); } catch (e) {}
     const mail = this._mail(v, link);
     try { await FP.sendEmail({ to: email, subject: mail.subject, html: mail.html, text: mail.text }); }
-    catch (e) { return { ok: false, error: "Demande créée mais l'e-mail n'est pas parti : " + (e.message || e), link }; }
+    catch (e) {
+      // Pas partie → plus de date d'envoi : sinon la fiche afficherait « demande envoyée » et la relance automatique suivrait une demande jamais reçue.
+      try { await FP.supabase.from('km_requests').update({ sent_at: null }).eq('token', token).eq('societe', societe); } catch (e2) {}
+      return { ok: false, error: "Demande créée mais l'e-mail n'est pas parti : " + (e.message || e), link };
+    }
     try { this._byVeh[v.id] = row; if (Array.isArray(this._cache)) this._cache.unshift(row); } catch (e) {}
     return { ok: true, link, email };
   },
@@ -8082,6 +8221,50 @@ FP.conducteurHistoriqueVeh = (immat, date) => {
   } catch (e) { return res; }
 };
 
+// ⚠️ SOURCE UNIQUE — QUI a envoyé ce signalement (portail du véhicule) ? L'auteur n'est pas enregistré : c'est le conducteur du jour de l'envoi,
+// JAMAIS le conducteur actuel par défaut (le nouveau ne doit rien voir de l'ancien). Même prudence que le portail : au moindre doute, personne.
+//   → { nom, prenom, fiche, tel, email, lang, actuel, doute } ; doute = la raison à dire au gestionnaire ('' = auteur sûr) ; actuel = il a encore le véhicule.
+FP.auteurSignalement = (d) => {
+  const rep = (o) => Object.assign({ nom: '', prenom: '', fiche: null, tel: '', email: '', lang: 'fr', actuel: false, doute: '' }, o), douteux = (doute) => rep({ doute });
+  try {
+    const veh = FP.vehByImmat(d && d.plaque); if (!veh) return douteux('ce véhicule n\'est plus dans le parc');
+    const t = new Date(d.created_at || ''); if (isNaN(t.getTime())) return douteux('la date d\'envoi est inconnue');
+    const jourEnvoi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+    const af = FP.affectations, L = af.forVeh(veh.id).filter(p => p && p.conducteur), memeNom = (p, q) => FP.normPrenom(p.conducteur) === FP.normPrenom(q.conducteur);
+    const ficheDe = (p) => (p.conducteurKey && FP.conducteursTous().find(c => c.key === p.conducteurKey)) || FP.conducteurs.auNom(p.conducteur) || null;
+    const memePers = (p, q) => { const a = ficheDe(p), b = ficheDe(q); return a && b ? a.key === b.key : !a && !b && af._memeTitulaire(p, q); };
+    const auJour = (jour) => {   // → { p } la période de la seule personne possible ce jour-là, sinon { doute }
+      const h = FP.conducteurHistoriqueVeh(d.plaque, jour), P = L.filter(p => FP.periodeCouvre(p, jour) === 'oui');
+      if (h.statut === 'inconnu') return { doute: h.aConfirmer ? 'la date de départ du conducteur est à confirmer' : L.length ? 'personne n\'avait ce véhicule ce jour-là' : 'ce véhicule n\'a pas d\'historique de conducteurs' };
+      const autre = P.find(p => !memePers(p, P[0]));
+      if (h.statut !== 'certain' || autre) return { doute: autre && memeNom(autre, P[0]) ? 'deux conducteurs du même nom avaient ce véhicule ce jour-là' : 'le véhicule a changé de conducteur ce jour-là' };
+      if (L.some(p => FP.periodeCouvre(p, jour) === 'peut-etre' && !memePers(p, P[0]))) return { doute: 'la date de départ d\'un autre conducteur est à confirmer' };
+      return { p: P.find(p => !p.fin) || P[0] };
+    };
+    const env = auJour(jourEnvoi); if (env.doute) return douteux(env.doute);
+    // Un fait daté d'avant, quand un autre conduisait, peut avoir été déclaré en retard par cet autre.
+    const m = String(d.date_incident || '').match(/^(?:(\d{4})-(\d{2})-(\d{2})|(\d{2})\/(\d{2})\/(\d{4}))/), faits = m ? (m[1] ? m[1] + '-' + m[2] + '-' + m[3] : m[6] + '-' + m[5] + '-' + m[4]) : '';
+    if (faits && faits !== jourEnvoi && L.some(p => !memePers(p, env.p))) { const f = auJour(faits); if (f.doute || !memePers(f.p, env.p)) return douteux('les faits datent d\'avant, quand le véhicule n\'était pas à la même personne'); }
+    const p = env.p, nom = String(p.conducteur).trim(), fiche = ficheDe(p), inscrit = String(veh.chauffeur || '').trim();
+    if (!fiche) {
+      if (['Dépôt', ...(FP.NON_CHAUFFEURS || [])].some(x => FP.normPrenom(x) === FP.normPrenom(nom))) return douteux('le véhicule était libre ce jour-là');
+      if (FP.conducteursTous().filter(c => c && !c.masque && FP.normPrenom(c.prenom || c.name || c.key) === FP.normPrenom(nom)).length > 1) return douteux('plusieurs conducteurs portent le nom « ' + nom + ' »');
+    } else if (fiche.masque) return douteux(nom + ' est archivé');
+    // Période encore ouverte alors que le véhicule est au nom d'un autre : on ne sait pas quand il a changé de mains.
+    if (!p.fin && inscrit && inscrit !== '—' && af._surementAutre(p, inscrit)) return douteux('le véhicule est au nom de ' + inscrit + ', mais l\'historique dit encore ' + nom);
+    const f2 = FP.condFicheDeVehicule(veh), actuel = fiche ? !!f2 && f2.key === fiche.key : !!inscrit && af._estLui(p, inscrit);
+    return rep({ nom: (fiche && !/\s/.test(nom) && FP.conducteurs.displayName(fiche)) || nom, prenom: nom.split(/\s+/)[0], fiche, tel: (fiche && fiche.tel) || '', email: String((fiche && fiche.email) || '').trim(), lang: FP.condLangue(fiche || nom), actuel });
+  } catch (e) { return douteux('l\'historique du véhicule n\'a pas pu être lu'); }
+};
+// Auteur incertain → le gestionnaire choisit à qui écrire. → la fiche du conducteur choisi, ou null (rien ne part).
+FP.choisirDestinataire = async (raison, canal) => {
+  const F = ((FP.conducteurs && FP.conducteurs.list()) || []).filter(c => c && !c.masque && (canal === 'email' ? c.email : (c.email || c.tel)));
+  if (!F.length) { await FP.alert('On ne sait pas qui a envoyé ce signalement : ' + raison + '. Aucun conducteur n\'a de coordonnées enregistrées, rien n\'est envoyé.'); return null; }
+  const choix = F.map(c => ({ v: c.key, label: FP.conducteurs.displayName(c) + ' — ' + (c.email || c.tel) })).sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+  const k = await FP.prompt('On ne sait pas qui a envoyé ce signalement : ' + raison + '. Rien ne part tout seul. À qui veux-tu écrire ?', '', { title: 'Choisir le destinataire', okText: 'Continuer', cancelText: 'Ne rien envoyer', choix });
+  return (k && F.find(c => c.key === k)) || null;
+};
+
 // ⚠️ SOURCE UNIQUE — un n° de carte/badge est-il un badge PERSONNEL (enregistré sur la fiche PROPRE du
 // conducteur : condBadgeUlys / condCarteTotal) ? Consigne explicite utilisateur : un badge Ulys/carte
 // carburant appartient à la PERSONNE et la SUIT quand elle change de voiture (ex. « Ahmed » garde son
@@ -9060,7 +9243,7 @@ FP.newConducteurModal = function (prefillName) {
     g('fp-nc-nom').value = parts.join(' ');
     g('fp-nc-tel').value = ''; g('fp-nc-email').value = ''; g('fp-nc-permis').value = '';
     ov.style.display = 'flex';
-    setTimeout(() => g('fp-nc-prenom').focus(), 50);
+    setTimeout(() => { if (!ov.contains(document.activeElement)) g('fp-nc-prenom').focus(); }, 50);   // jamais si une autre case est déjà choisie : la saisie y partirait
     const done = (r) => { ov.style.display = 'none'; g('fp-nc-save').onclick = g('fp-nc-cancel').onclick = g('fp-nc-x').onclick = null; resolve(r); };
     g('fp-nc-cancel').onclick = () => done(null);
     g('fp-nc-x').onclick = () => done(null);
@@ -9621,6 +9804,8 @@ FP.fillTags = function (tpl, o) {
     const v = String(map[k] == null ? '' : map[k]).trim();
     s = s.replace(new RegExp('\\{' + k + '\\}', 'gi'), v);   // remplacement DIRECT (pas d'espace ajouté)
   });
+  // {lien} : seulement s'il est fourni (la fiche véhicule le remplit elle-même, après coup).
+  if (o.lien != null) s = s.replace(/\{lien\}/gi, () => String(o.lien).trim());
   // Balise {infos} = emplacement des INFOS PRATIQUES (lieu/horaire) + NOTE du conducteur, insérées ENTRE les
   // infos principales et la formule de fin du modèle. NON trimée (ses sauts de ligne sont significatifs) ;
   // absente → vide (un modèle sans infos reste propre). Source unique : FP.composerMsgConducteur la remplit.
@@ -9689,6 +9874,8 @@ FP._mailEstObsolete = function (defKey, val) {
   if (/^relanceEntretien/.test(defKey) && /\{date\}/.test(t) && !/\{revision\}/.test(t)) return true;
   return false;
 };
+// Un texte français enregistré mais IDENTIQUE au texte d'origine n'est pas une personnalisation : le conducteur anglophone reçoit l'anglais.
+FP._memeTexte = (a, b) => { const n = (x) => String(x == null ? '' : x).replace(/\r\n/g, '\n').trim(); return !!n(b) && n(a) === n(b); };
 // Modèle e-mail ACTIF : texte personnalisé de la société (profil[profilKey]) sinon défaut (MAIL_DEFAUT[defKey]).
 FP.mailModeleProfil = function (profilKey, defKey) { return FP.mailModeleProfilL(profilKey, defKey, 'fr'); };
 // Idem, mais SELON LA LANGUE (fr/en). lang==='en' → modèle EN personnalisé (profil[key+'_en']) sinon
@@ -9703,7 +9890,7 @@ FP.mailModeleProfilL = function (profilKey, defKey, lang) {
   //   modèle FR saisi par l'utilisateur → « j'ai pas les mêmes mails que dans mes réglages ». Un vrai
   //   texte anglais s'obtient en remplissant le champ « English » du modèle (il repasse alors en tête).
   if (en) { const ve = prof[profilKey + '_en']; if (ve && String(ve).trim() && !FP._mailEstObsolete(defKey + '_en', ve)) return String(ve); }
-  const v = prof[profilKey]; if (v && String(v).trim() && !FP._mailEstObsolete(defKey, v)) return String(v);   // FR personnalisé = les réglages de l'utilisateur (sauf ancien défaut périmé → nouveau défaut)
+  const v = prof[profilKey]; if (v && String(v).trim() && !FP._mailEstObsolete(defKey, v) && !(en && FP._memeTexte(v, FP.MAIL_DEFAUT[defKey]))) return String(v);   // FR personnalisé = les réglages de l'utilisateur (sauf ancien défaut périmé → nouveau défaut)
   if (en) { const de = FP.MAIL_DEFAUT[defKey + '_en']; if (de && String(de).trim()) return String(de); }
   return FP.MAIL_DEFAUT[defKey] || '';
 };
@@ -9762,7 +9949,7 @@ FP.mailObjetL = function (defKey, tags, lang) {
   let raw = '';
   // Même priorité que le CORPS : objet EN perso → objet FR perso (les réglages) → défaut EN → défaut FR.
   if (en) { const pe = prof['mailObjet' + Cap + '_en']; if (pe && String(pe).trim()) raw = String(pe); }
-  if (!raw) { const p = prof['mailObjet' + Cap]; if (p && String(p).trim()) raw = String(p); }
+  if (!raw) { const p = prof['mailObjet' + Cap]; if (p && String(p).trim() && !(en && FP._memeTexte(p, FP.MAIL_OBJET_DEFAUT[defKey]))) raw = String(p); }
   if (!raw && en && FP.MAIL_OBJET_DEFAUT[defKey + '_en']) raw = FP.MAIL_OBJET_DEFAUT[defKey + '_en'];
   if (!raw) raw = FP.MAIL_OBJET_DEFAUT[defKey] || '';
   const out = FP.fillTags ? FP.fillTags(raw, tags || {}) : raw;
@@ -11235,7 +11422,7 @@ const COLLECTION_KEYS = new Set([
   'profil', 'societe',
   // — Groupes de véhicules : deux postes qui en créent un chacun gardent les deux.
   'groupes',
-  'importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'amendeDemarche', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
+  'importBilans', 'taches', 'tachesAutoFaites', 'rappelsFaits', 'rappelsPerso', 'vehImmobilise', 'amendeMontantPaye', 'amendeMontants', 'amendeDemarche', 'amendeMailEnvoye', 'kmMajDates', 'sinistreStage', 'sinistreStatut', 'sinistreGroupes', 'docStatus', 'permisMasque', 'condDocs', 'leasingContrats', 'kmSuiviExclus', 'inspections', 'reservations', 'docTypes', 'loueurs', 'alertesMasquees', 'alertesMasqueesInfo', 'assureurs', 'assureurVeh', 'assuranceEcheance', 'assurancePrimes',
   // — Favoris d'export NOMMÉS par l'utilisateur (map keyée par module : factures/sinistres/amendes/… →
   //   fusion fine par module, sinon un favori créé sur un appareil efface ceux d'un autre module) :
   'ficheFavoris',
@@ -12823,7 +13010,7 @@ FP.assistant._plaqueRaw = function (q) {
   return '';
 };
 // Fournisseurs/prestataires connus (pour reconnaître « facture Total » même sans « de »).
-FP.assistant._FOURN = ['totalenergies', 'total', 'dkv', 'ulys', 'sanef', 'eurotoll', 'vinci', 'aprr', 'shell', 'bp', 'esso', 'avia', 'as24', 'eni', 'eurotunnel', 'norauto', 'euromaster', 'feu vert', 'speedy', 'midas', 'ayvens', 'arval', 'leaseplan', 'alphabet'];
+FP.assistant._FOURN = ['totalenergies', 'total energies?', 'dkv', 'ulys', 'sanef', 'eurotoll', 'vinci', 'aprr', 'shell', 'bp', 'esso', 'avia', 'as24', 'eni', 'eurotunnel', 'norauto', 'euromaster', 'feu vert', 'speedy', 'midas', 'ayvens', 'arval', 'leaseplan', 'alphabet'];
 // Marques auto courantes (détection « BYD », « byd », « renault »…), complétées par les marques réelles du parc.
 FP.assistant._MARQUES = ['byd', 'tesla', 'renault', 'peugeot', 'citroen', 'ds', 'bmw', 'mercedes', 'audi', 'volkswagen', 'vw', 'toyota', 'kia', 'hyundai', 'dacia', 'fiat', 'ford', 'opel', 'nissan', 'volvo', 'mg', 'cupra', 'skoda', 'seat', 'mini', 'jeep', 'land rover', 'porsche', 'mazda', 'honda', 'suzuki', 'alfa romeo', 'lexus', 'polestar', 'smart'];
 // FOURNISSEUR cité : après « de/du/chez », sinon n'importe quel fournisseur connu présent dans la phrase. '' si absent.
@@ -12835,15 +13022,15 @@ FP.assistant._fournisseurRaw = function (norm) {
     let s = m[1].trim().replace(/\b(ce mois|mois dernier|cette annee|cet? annee|annee|en \d{4}|\d{4}|aujourd hui|maintenant|total\s+ttc|cette semaine|derniers? mois)\b.*/, '').trim();
     s = s.replace(/^(la|le|les|mes|nos|mon|ma|des|du|de)\s+/, '').trim();
     // un mot GÉNÉRIQUE (« de la flotte », « des véhicules »…) n'est pas un fournisseur
-    if (s && !/^(flotte|parc|vehicules?|voitures?|mois|annee|semaine|societe|conducteurs?|chauffeurs?|tout|total|exploitation)\b/.test(s)) return s;
+    // ni une plaque, ni un thème qui a sa propre réponse, ni un mois. « total » seul n'est un fournisseur qu'après « chez » / « facture(s) de » / « dépense(s) de ».
+    if (s === 'total' && !/\btotal\s+(ht|ttc|de|des|du|d)\b/.test(norm)) return s;
+    if (s && !FP.assistant._plaqueRaw(s) && !/^(flotte|parc|vehicules?|voitures?|mois|annee|semaine|societe|conducteurs?|chauffeurs?|tout|total|exploitation|carburants?|essence|gazole|peages?|entretiens?|reparations?|assurances?|leasings?|loyers?|sinistres?|amendes?|septembre|octobre|novembre|decembre|janvier|fevrier|mars|avril|mai|juin|juillet|aout|\d+)\b/.test(s)) return s;
   }
   // repli : un fournisseur connu mentionné (ex. « c quoi le montant de la dernière facture total »).
-  //  ⚠️ « total » est aussi un adverbe (coût TOTAL, montant TOTAL, total de la flotte) → on l'ignore dans ce sens.
-  const totalAdverbe = /\b(cout|montant|prix|somme|depense|budget)\s+total/.test(norm) || /\btotal\s+(de|des|du|de la|de mes|ht|ttc)\b/.test(norm) || /\bau total\b/.test(norm);
-  for (const f of FP.assistant._FOURN) {
-    if (f === 'total' && totalAdverbe) continue;
-    if (new RegExp('\\b' + f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(norm)) return f;
-  }
+  //  ⚠️ « total » est d'abord un mot courant (« loyer mensuel total », « au total ») : le fournisseur n'est reconnu que juste après facture,
+  //  carburant, carte, station ou plein, et jamais devant « de / du / ht / ttc » (« facture total du mois » = un montant total).
+  if (/\b(factures?|carburant|essence|gazole|cartes?|stations?|pleins?)\s+total\b(?!\s+(de|des|du|d|ht|ttc|par)\b)/.test(norm)) return 'total';
+  for (const f of FP.assistant._FOURN) { if (new RegExp('\\b' + f + '\\b').test(norm)) return f === 'total energies?' ? 'totalenergies' : f; }
   return '';
 };
 // MARQUE citée : marque connue OU marque réellement présente dans le parc. '' si absente.
@@ -12868,6 +13055,7 @@ FP.assistant._plan = function (question, ctx) {
   norm = norm.replace(/\bcb\b/g, 'combien').replace(/\bcbien\b/g, 'combien').replace(/\bya t il\b/g, 'il y a').replace(/\bya til\b/g, 'il y a').replace(/\bya\b/g, 'il y a')
     .replace(/\bvehic\b/g, 'vehicule').replace(/\bbagnoles?\b/g, 'voiture').replace(/\bcaisses?\b/g, 'voiture')
     .replace(/\bsep?embre\b/g, 'septembre').replace(/\bdamende(s)?\b/g, 'amende').replace(/\bpv\b/g, 'amende').replace(/\bcontrav(ention)?s?\b/g, 'amende')
+    .replace(/\b(contoles?|controls?|controle?s)\b/g, 'controle').replace(/\b(asurances?|assurence)\b/g, 'assurance').replace(/\bsinitres?\b/g, 'sinistre').replace(/\bvehicul(es|s)?\b/g, 'vehicules').replace(/\blea[sz]ings?\b/g, 'leasing').replace(/\bamande(s)?\b/g, 'amende$1')
     .replace(/\bmnt?a?nt\b/g, 'montant').replace(/\bmntt\b/g, 'montant').replace(/\bconso\b/g, 'consommation')
     // élisions sans apostrophe (« doctobre », « dexploitation », « lassurance ») → on réinsère l'espace
     .replace(/\bd(octobre|novembre|decembre|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|exploitation)\b/g, 'd $1')
@@ -12881,7 +13069,7 @@ FP.assistant._plan = function (question, ctx) {
   const pourquoi = /\bpourquoi\b.*\b(apparait|apparai|a verifier|ne correspond|correspond pas|compte|double|manque|bloque|en attente|rouge|alerte)\b/.test(norm);
   const aideMarqueur = /\bcomment\b/.test(norm)
     || /\b(a quoi sert|c est quoi|qu est ce|expliqu|aide moi|parametr|configur|connecter|brancher|activer|desactiver|importer|exporter)\b/.test(norm)
-    || (/\bou\b/.test(norm) && /\b(trouv|retrouv|modif|config|regl|chang|situ|ajout|export|import|activ|voir|consult|affich|parametr|mettre|saisi|renseign|se trouve|est le|est la|sont)\w*/.test(norm));
+    || (/\bou\b/.test(norm) && /\b(trouv|retrouv|modif|config|regl|chang|situ|attribu|declar|creer|supprim|ajout|export|import|activ|voir|consult|affich|parametr|mettre|saisi|renseign|se trouve|est le|est la|sont)\w*/.test(norm));
   if (explicatif) return { op: 'aide', question };
   if ((aideMarqueur || pourquoi) && !COUNT_RE.test(norm)) return { op: 'aide', question };
   const marquesParc = (ctx && ctx.marques) || [];
@@ -12892,39 +13080,87 @@ FP.assistant._plan = function (question, ctx) {
   const statut = FP.assistant._statutAmende(norm);
   const has = (re) => re.test(norm);
   const isVeh = /\b(vehicules?|voitures?|parc|flotte|bagnoles?|caisses?)\b/.test(norm);
+  const conducteur = FP.assistant._condCite(norm, ctx);
+  const sur = (o) => { if (per) o.periode = per; if (conducteur) o.conducteur = conducteur; if (plaque) o.plaque = plaque; if (marque) o.marque = marque; return o; };
+  // --- Leasing (nombre, loyers, contrat d'un véhicule) : avant les fournisseurs, « loyer mensuel total » n'est pas TotalEnergies ---
+  if (has(/\b(leasings?|lld|loa|loyers?|credit bail)\b/)) return has(/\b(factures?|amendes?|sinistres?|km|kilometr\w*|assurances?|assureurs?|budget|penalites?)\b/) || four ? null : sur({ op: 'leasing' });
   // --- Véhicule précis (plaque) ---
   if (plaque && has(/\b(qui conduit|conducteur|chauffeur|qui roule|qui a|attribue|affecte)\b/)) return { op: 'qui_conduit', plaque };
   if (plaque && has(/\b(cout|tco|coute|depense|combien coute|budget|coute|coutent)\b/)) return { op: 'cout_vehicule', plaque };
   // --- Véhicules par MARQUE (le cas BYD) ---
-  if (marque && (has(/\b(combien|nombre|cb|il y a|possede|ai je|a t on|on a|chez nous|compte)\b/) || isVeh || /^[a-z ]+\??$/.test(norm))) return { op: 'vehicules_marque', marque };
+  const autreTheme = has(/\b(cout\w*|prix|budget|depens\w*|paye\w*|amendes?|factures?|sinistres?|assur\w*|revisions?|entretiens?|carburant|essence|gazole|peages?|consommation|ct|controle|neufs?|electriques?|hybrides?|vendus?|hors service|km|kilometr\w*)\b/);
+  if (marque && !autreTheme && !conducteur && (has(/\b(combien|nombre|cb|il y a|possede|ai je|a t on|on a|chez nous|compte)\b/) || isVeh || /^[a-z ]+\??$/.test(norm))) return { op: 'vehicules_marque', marque };
   // --- Factures fournisseur / dépenses ---
-  if (has(/\bfactures?\b/) && has(/\b(derniere|dernier|dernieres|recente|recent|recentes)\b/)) return { op: 'derniere_facture', fournisseur: four };
-  if (four && (/depens|paye|factur|coute|cout\b/.test(norm) || has(/\b(combien|montant|total)\b/)) && !has(/\bderniere\b/)) return { op: 'depense_fournisseur', fournisseur: four, periode: per };
+  if (has(/\bfactures?\b/) && has(/\b(derniere|dernier|dernieres|recente|recent|recentes)\b/)) return sur({ op: 'derniere_facture', fournisseur: four });
+  if (four && (/depens|paye|factur|coute|cout\b/.test(norm) || has(/\b(combien|montant|total)\b/)) && !has(/\bderniere\b/)) return has(/\b(impaye\w*|a payer|en attente)\b/) ? null : sur({ op: 'depense_fournisseur', fournisseur: four, periode: per });
+  if (has(/\bfactures?\b/) && has(/\b(combien|nombre|montant|total|somme|cout)\b/) && !has(/\b(impaye\w*|a payer|payees?|en attente|doublons?|entretien|carburant|peages?|sinistres?|amendes?|achats?)\b/)) return sur({ op: 'factures', periode: per });
+  if (has(/\b(vehicules?|voitures?)\b/) && has(/\b(cout\w*|cher|chers|couteux|couteuses?)\b/) && has(/\b(le plus|les plus|plus)\b/)) return per || marque || conducteur ? null : { op: 'vehicules_couteux' };
   // --- Sinistres / assurance ---
-  if (/assurance/.test(norm) && !has(/\bsinistre/)) return { op: 'assurance_prime' };
-  if (has(/\bsinistre/)) return { op: 'sinistres_cout', periode: per };
+  if (has(/\bassureurs?\b/) && !has(/\bsinistre/)) return sur({ op: 'assureurs' });
+  if (/assurance/.test(norm) && !has(/\bsinistre/)) return sur({ op: 'assurance_prime' });
+  if (has(/\bsinistre/)) return FP.assistant._motifAmende(norm) || has(/\b(bris|glace|pare brise|grele|vols?|incendies?|vandalisme|collisions?)\b/) ? null : sur({ op: 'sinistres_cout', periode: per });   // un type de sinistre : on ne sait pas trier
   // --- Amendes ---
-  if (/(qui a le plus\s+(?:d\s+)?amendes?|plus\s+(?:d\s+)?amendes?|classement\s+(?:des?\s+|par\s+)?.*amendes?|top\s+(?:des?\s+)?amendes?|conducteur.*plus.*amendes?|qui prend le plus|palmares.*amendes?|podium.*amendes?)/.test(norm) || (has(/\bamendes?\b/) && has(/\b(classement|palmares|podium|par conducteur)\b/))) return { op: 'top_amendes' };
+  if (/(qui a le plus\s+(?:d\s+)?amendes?|plus\s+(?:d\s+)?amendes?|classement\s+(?:des?\s+|par\s+)?.*amendes?|top\s+(?:des?\s+)?amendes?|conducteur.*plus.*amendes?|qui prend le plus|palmares.*amendes?|podium.*amendes?)/.test(norm) || (has(/\bamendes?\b/) && has(/\b(classement|palmares|podium|par conducteur)\b/))) return sur({ op: 'top_amendes' });
   if (has(/\bamendes?\b/)) {
+    // Motif (« pour excès de vitesse »), jour même ou veille, « la plus chère » : filtres connus. Tout autre mot (« contestées », « par
+    // véhicule »…) : on dit qu'on ne sait pas, plutôt que de donner les amendes à payer.
+    const now = (ctx && ctx.now) || new Date(), motif = FP.assistant._motifAmende(norm), max = has(/\bplus (cheres?|elevees?|grosses?|couteuses?|fortes?)\b/), j = has(/\baujourd hui\b/) ? 0 : has(/\bhier\b/) ? 1 : -1;
+    const jour = j < 0 ? null : new Date(now.getFullYear(), now.getMonth(), now.getDate() - j), iso = jour && FP.assistant._jourIso(jour), quand = jour && !per ? { from: iso, to: iso, label: j ? 'hier' : 'aujourd’hui' } : per;
+    if (!conducteur || (ctx && ctx.noms || []).includes(conducteur)) {
+      const nom = new Set(String(conducteur || '').split(/[ -]/)), reste = norm.replace(/[^a-z0-9 ]/g, ' ').replace(FP.assistant._MOTIFS_RE, ' ').replace(/\b(plus (cheres?|elevees?|grosses?|couteuses?|fortes?)|aujourd hui|hier|en attente de paiement|depuis le debut|(?:20)\d\d|\d{1,3} derniers? (mois|jours)|derniers? (mois|trimestre|\d{1,3} (mois|jours))|(annee|an|mois|semaine) (derniere?|passee?|prochaine?|en cours))\b/g, ' ').split(' ')
+        .filter(w => w && !nom.has(w) && !FP.assistant._MOIS.includes(w) && !/^(amendes?|pv|contraventions?|infractions?|combien|nombre|cb|montants?|totale?s?|totaux|sommes?|cout\w*|valeur|liste|il|elle|y|a|ai|t|ont|eu|recue?s?|prise?s?|commises?|constatees?|payees?|payes?|payer|pay|regler|reglees?|impaye(e?s?)|soldees?|acquitt\w*|rembours\w*|non|pas|encore|reste|restent|restant\w*|dues?|doit|dois|doivent|devons|jai|mes|on|nous|je|j|c|ce|cet|cette|ces|est|sont|quel|quelle|quels|quelles|qu|que|qui|de|d|du|des|la|le|l|les|un|une|mon|mes|ma|nos|notre|en|au|aux|dans|sur|pour|par|et|chez|flotte|parc|societe|entreprise|toute?s?|tous|mois|annee|an|semaine|trimestre|depuis|debut|courant|ci|actuel\w*|maintenant|svp|stp|s|te|plait|moi|donne|montre|affiche|voir|bonjour|ca|fait|avons|avez|vous|conducteurs?|chauffeurs?)$/.test(w));
+      if (!plaque && !marque && reste.length || has(/\bpar (vehicules?|voitures?|mois|an|annee|semaine|marques?|societes?|motifs?)\b/)) return null;
+    }
+    if (max && (conducteur || plaque || marque)) return null;
+    if (motif || max || jour || statut === 'recues' || (!statut && has(/\b(montants?|totale?|sommes?|cout\w*|valeur)\b/))) { const o = sur({ op: 'amendes_periode', statut: statut || 'recues' }); if (quand) o.periode = quand; if (motif) o.motif = motif; if (max) o.max = true; return o; }
+    if (conducteur || plaque || marque) return sur({ op: 'amendes_periode', periode: per, statut: statut || 'recues' });
     // reçues/infraction sur une période (ex. « amendes en septembre ») vs « à payer » (statut, sans période)
     if (per && statut !== 'apayer') return { op: 'amendes_periode', periode: per, statut: statut || 'recues' };
     if (statut === 'payee') return { op: 'amendes_periode', periode: per, statut: 'payee' };
     return { op: 'amendes_apayer' };
   }
   // --- Carburant / péages ---
-  if (has(/\b(carburant|essence|gazole|gasoil|carbu|peage|peages|consommation)\b/)) return { op: 'carburant', periode: per, fournisseur: four };
+  if (has(/\b(carburant|essence|gazole|gasoil|carbu|peage|peages|consommation)\b/)) {
+    if (has(/\b(moyenne|moyen|litres?|tva|taux|prix|cartes?|badges?|vehicules?|voitures?)\b/)) return null;   // autre chose qu'une dépense
+    return sur({ op: 'carburant', periode: per, fournisseur: four });
+  }
   // --- CT / révisions ---
-  if (has(/\bcontroles?\s+techniques?\b/) || has(/\brevision\s+technique/) || /\bct\b/.test(norm)) return { op: 'ct' };
-  if (has(/\b(revisions?|entretien a|entretien a venir|entretiens? a faire|vidange)\b/)) return { op: 'revisions' };
+  if (has(/\bcontroles?\s+techniques?\b/) || has(/\brevision\s+technique/) || /\bct\b/.test(norm)) return sur({ op: 'ct' });
+  if (has(/\b(revisions?|entretien a|entretien a venir|entretiens? a faire|vidange)\b/)) return sur({ op: 'revisions' });
   // --- Conducteurs ---
   let mn = norm.match(/\b(?:vehicules?|voitures?)\s+(?:de|du|d|pour|conduits? par)\s+([a-z][a-z \-]{1,40})$/) || norm.match(/\bque conduit\s+([a-z][a-z \-]{1,40})$/);
   if (mn) return { op: 'vehicules_conducteur', nom: mn[1].trim() };
   if (has(/\b(combien|nombre|cb|il y a)\b/) && has(/\b(conducteur|conducteurs|chauffeur|chauffeurs)\b/)) return { op: 'conducteurs_compte' };
-  // --- Coût / dépenses flotte ---
-  if (has(/\b(cout|depense|depenses|budget|coute)\b/) && (has(/\b(flotte|total|tout|global|exploitation)\b/) || per)) return { op: 'cout_flotte', periode: per };
+  // --- Coût / dépenses flotte ---  (un poste précis — entretien, pneus, prévu… — n'est pas toute la dépense de la flotte)
+  if (has(/\b(cout|depense|depenses|budget|coute)\b/) && has(/\b(entretiens?|reparations?|pneus?|garage|parking|lavage|tvs|taxes?|prevus?|previsionnel|restant|reste)\b/)) return null;
+  if (has(/\b(cout|depense|depenses|budget|coute)\b/) && (has(/\b(flotte|total|tout|global|exploitation)\b/) || per)) return sur({ op: 'cout_flotte', periode: per });
   // --- Taille de la flotte (générique, en dernier) ---
-  if ((has(/\b(combien|nombre|taille|total|il y a|possede|ai je)\b/) && isVeh) || /\bflotte\b/.test(norm)) return { op: 'flotte' };
+  if (isVeh && has(/\b(combien|nombre|taille|total|il y a|possede|ai je|flotte|sans)\b/)) {
+    const st = has(/\bvendu(e?s)?\b/) ? 'vendu' : has(/\bhors service\b/) ? 'hors service' : has(/\ba vendre\b/) ? 'à vendre' : has(/\ben entretien\b/) ? 'entretien' : has(/\b(sans|pas de) (conducteur|chauffeur)\b/) ? 'sans conducteur' : '';
+    const en = (norm.match(/\b(electriques?|hybrides?|diesels?|essence)\b/) || [''])[0].replace(/s$/, '');
+    // Un mot que l'on ne sait pas compter (« de plus de 5 ans », « noirs », un prénom…) : pas de réponse, plutôt que la taille de toute la flotte.
+    const reste = norm.replace(/[^a-z0-9 ]/g, ' ').replace(/\b(vendu(e?s)?|hors service|a vendre|en entretien|(sans|pas de) (conducteur|chauffeur)|electriques?|hybrides?|diesels?|essence)\b/g, ' ').split(' ')
+      .filter(w => w && !/^(combien|nombre|taille|totale?|il|y|a|t|possede|possedons|ai|jai|je|vehicules?|voitures?|parc|flotte|automobile|bagnoles?|de|d|la|le|l|les|des|du|en|service|circulation|actifs?|actuellement|aujourd|hui|avons|avez|on|nous|vous|notre|nos|nous|ma|mon|mes|quel|quelle|est|sont|ce|c|qu|que|tout|tous|toute|dans|au|j|chez|donne|moi|svp|stp|s|il|te|plait|bonjour|ca|fait|gere|gerons|et|motorisation|moteur|societe|entreprise|boite)$/.test(w));
+    if (reste.length || (st && en) || conducteur) return null;
+    return st ? { op: 'vehicules_statut', statut: st } : en ? { op: 'vehicules_energie', energie: en } : { op: 'flotte' };
+  }
   return null;
+};
+// Motif d'amende cité (« pour excès de vitesse », « de stationnement ») : { nom, re } où re se cherche dans le motif enregistré ; null si aucun.
+FP.assistant._MOTIFS = [['excès de vitesse', /\b(exces de vitesse|vitesses?|radars?)\b/], ['stationnement', /\b(stationnements?|station\w*|parkings?|fps)\b/], ['feu rouge', /\bfeux?( rouges?)?\b/], ['téléphone', /\btelephones?( au volant)?\b/],
+  ['ceinture', /\bceintures?\b/], ['stop', /\bstops?\b/], ['sens interdit', /\bsens interdits?\b/], ['alcool', /\b(alcool\w*|stupefiants?)\b/], ['ligne continue', /\blignes? (continues?|blanches?)\b/], ['priorité', /\b(refus de )?priorites?\b/]];
+FP.assistant._MOTIFS_RE = new RegExp(FP.assistant._MOTIFS.map(m => m[1].source).join('|'), 'g');
+FP.assistant._motifAmende = (norm) => { const m = FP.assistant._MOTIFS.find(x => x[1].test(norm)); return m ? m[0] : ''; };
+FP.assistant._jourIso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+// Conducteur visé par la question (« amendes de Léa », « sinistres pour Paul ») : un nom connu du parc ; à défaut, le mot qui suit
+// « amendes / sinistres de », pour répondre « introuvable » plutôt que le total de toute la flotte. '' si aucun.
+FP.assistant._condCite = function (norm, ctx) {
+  const mots = '(?:de|d|du|pour|par|a|et|que|qu)', t = ' ' + norm.replace(/[^a-z0-9 -]/g, ' ').replace(/ +/g, ' ') + ' ';
+  const connus = ((ctx && ctx.noms) || []).filter(n => n.length >= 3 && !FP.assistant._MOIS.includes(n)).sort((a, b) => b.length - a.length);
+  for (const n of connus) if (t.includes(' ' + n + ' ') && new RegExp(' ' + mots + ' ' + n.replace(/[^a-z0-9 -]/g, '') + ' ').test(t)) return n;
+  const m = t.match(/ (?:amendes?|sinistres?) (?:recues? |payees? |a payer )?(?:de|d|pour) ([a-z][a-z-]{2,}(?: [a-z-]{2,})?) /);
+  if (!m || FP.assistant._MOIS.includes(m[1].split(' ')[0]) || /^(cette|cet|ces|ce|la|le|les|l|mon|ma|mes|nos|notre|toute?s?|tous|flotte|parc|vehicules?|voitures?|conducteurs?|chauffeurs?|societe|annee|mois|semaine|trimestre|combien|moins|plus|aujourd|hier|entreprise|boite|motifs?|police|gendarmerie|circulation|route|ville|autoroute|retard|exces|refus|bris|glace|pare|grele|vols?|incendies?|vandalisme|collisions?|depassement|defaut|conduite|franchissement)\b/.test(m[1]) || FP.assistant._motifAmende(m[1])) return '';
+  return m[1].split(' ')[0];
 };
 // Catalogue des opérations (sert au repli IA : ce que l'assistant sait faire + entités utiles).
 FP.assistant.CATALOGUE = [
@@ -12945,6 +13181,10 @@ FP.assistant.CATALOGUE = [
   { id: 'depense_fournisseur', desc: 'combien dépensé chez un fournisseur (période)', fournisseur: true, periode: true },
   { id: 'sinistres_cout', desc: 'coût des sinistres (reste à charge) et nombre (période)', periode: true },
   { id: 'assurance_prime', desc: "prime d'assurance annuelle de la flotte" },
+  { id: 'leasing', desc: 'véhicules en LEASING (LLD, LOA) : nombre, loyer mensuel total, contrat d’un véhicule', plaque: true },
+  { id: 'factures', desc: 'nombre et montant total des factures d’exploitation (période)', periode: true, plaque: true },
+  { id: 'vehicules_couteux', desc: 'véhicules les plus coûteux de l’année' },
+  { id: 'assureurs', desc: 'nombre et noms des assureurs' },
   { id: 'aide', desc: "AIDE FONCTIONNELLE : expliquer COMMENT utiliser une fonctionnalité, OÙ trouver/modifier un réglage, COMMENT importer/exporter/configurer/déclarer, ou POURQUOI quelque chose se produit (ce n'est PAS une question chiffrée)" },
 ];
 
@@ -13009,6 +13249,8 @@ FP.assistant._aideAnswer = async function (question) {
     return { ok: false, message: 'Je n’ai pas trouvé ça dans le manuel 🙂 Reformule, ou ouvre le manuel — ex. « comment ajouter un véhicule ? », « où attribuer une carte carburant ? », « comment déclarer un sinistre ? ».', link: { href: '/pages/manuel.html', label: 'Ouvrir le manuel' } };
   }
   const best = hits[0].e;
+  const mots = A._norm(question).split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !A._KB_STOP.has(w)), couverts = new Set((best.motsCles || []).concat(A._norm(best.titre).split(/[^a-z0-9]+/)).map(w => A._norm(w).replace(/s$/, '')));
+  const exact = !/\b(combien|nombre|montant|cb|quel(le)?s?|qui|quand|liste|supprime|efface|envoie|bonjour|bonsoir|salut|merci)\b|^(le |au )?total$|\d/.test(A._norm(question)) && mots.length > 0 && mots.every(w => couverts.has(w.replace(/s$/, '')));
   const href = '/' + String(best.route || 'pages/manuel.html').replace(/^\/+/, '');
   // texte du manuel : retire un éventuel emoji de tête, puis le « Titre — » (le titre est déjà dans t),
   // puis 1re phrase en accroche et le reste en détail (coupé). On ne répète jamais le titre dans l'accroche.
@@ -13023,7 +13265,7 @@ FP.assistant._aideAnswer = async function (question) {
   // autres sujets proches (titres cliquables ultérieurement ; pour l'instant, repères texte).
   const autres = hits.slice(1, 4).filter(h => h.s >= 2 && h.e.titre !== best.titre).map(h => ({ label: '→ ' + h.e.titre }));
   return {
-    ok: true, aide: true,
+    ok: true, aide: true, exact,
     t: (best.titre || 'Aide') + (best.module ? ' · ' + best.module : ''),
     v: lead,
     sub: reste || '',
@@ -13046,13 +13288,60 @@ FP.assistant._per = function (p, defautNorm) {
   if (p && typeof p.periode === 'string' && p.periode.trim()) { const r = A._periode(A._norm(p.periode), new Date()); if (r) return r; }
   return defautNorm ? A._periode(defautNorm, new Date()) : null;
 };
+// Filtres que chaque réponse applique vraiment. Tout le reste est refusé par `compute`.
+FP.assistant._FILTRES = { leasing: 'plaque', factures: 'plaque', cout_vehicule: 'plaque', qui_conduit: 'plaque', vehicules_marque: 'marque', amendes_periode: 'cond', sinistres_cout: 'cond', aide: 'plaque cond marque' };
+// Période d'un seul mois plein → 'AAAA-MM' (loyers de leasing d'un mois) ; '' sinon.
+FP.assistant._moisSeul = (op, per) => { const f = String((per && per.from) || ''), t = String((per && per.to) || ''); return op === 'leasing' && /-01$/.test(f) && f.slice(0, 7) === t.slice(0, 7) && +t.slice(8) >= 28 ? f.slice(0, 7) : ''; };
 FP.assistant.compute = function (p) {
   const A = FP.assistant; const D = A._data();
   const op = p && (p.op || p.intent);
   if (!op) return null;
   const esc = FP.esc || (s => s);
   const inPer = (f, per) => A._dansPeriode(f && f.date, per);
+  // Un filtre demandé et que cette réponse n'applique pas : on le dit, au lieu d'annoncer le total de toute la flotte.
+  const cond = p.conducteur || (op !== 'vehicules_conducteur' && p.nom) || '', gere = A._FILTRES[op] || '';
+  const hors = p.plaque && !/plaque/.test(gere) ? 'plaque' : cond && !/cond/.test(gere) ? 'cond' : p.marque && !/marque/.test(gere) ? 'marque' : p.periode && typeof p.periode === 'object' && /^(leasing|top_amendes|ct|revisions|assurance_prime|assureurs|derniere_facture)$/.test(op) && !A._moisSeul(op, p.periode) ? 'periode' : '';
+  if (hors) {
+    const v = hors === 'plaque' && FP.vehByImmat ? FP.vehByImmat(p.plaque) : null, quoi = { plaque: 'pour un seul véhicule', cond: 'pour un seul conducteur', marque: 'pour une seule marque', periode: 'pour cette période' }[hors];
+    return { inconnu: true, t: 'Je ne sais pas', v: 'Je ne sais pas encore répondre à cette question ' + quoi + '.', sub: 'Je préfère ne rien annoncer plutôt que de donner le total de la flotte.',
+      link: hors === 'plaque' ? { href: 'vehicules.html' + (v ? '?immat=' + encodeURIComponent(v.immat || '') : ''), label: v ? 'Ouvrir la fiche' : 'Voir les véhicules' } : hors === 'cond' ? { href: 'conducteurs.html', label: 'Voir les conducteurs' } : null };
+  }
   switch (op) {
+    case 'leasing': {
+      // Même calcul que la page Contrats et le rapport mensuel (FP.leasingEnCours / FP.leasingMois).
+      const lien = { href: 'contrats.html', label: 'Ouvrir Contrats' }, prix = (n) => FP.euroExact ? FP.euroExact(n) : A._euro(n), dt = (d) => FP.date ? FP.date(d) : d;
+      const r = FP.leasingEnCours(D);
+      if (p.plaque) {
+        const v = FP.vehByImmat ? FP.vehByImmat(p.plaque) : null, k = FP.normImmat(p.plaque), l = r.lignes.find(x => FP.normImmat(x.immat) === k);
+        if (!v && !l) return { t: 'Véhicule introuvable', v: 'Aucun véhicule « ' + esc(p.plaque) + ' ».', link: { href: 'vehicules.html', label: 'Voir les véhicules' } };
+        return l ? { t: 'Leasing — ' + (l.immat || ''), v: l.loyer > 0 ? prix(l.loyer) + ' par mois' : 'Loyer non saisi', sub: l.fin ? 'Fin du contrat le ' + dt(l.fin) + '.' : 'Date de fin non renseignée.', link: lien }
+          : { t: 'Leasing — ' + ((v && v.immat) || p.plaque), v: 'Pas de contrat de leasing en cours.', link: lien };
+      }
+      const m = p.periode && A._moisSeul(op, p.periode), x = m ? FP.leasingMois(m, D) : r, manque = x.manquants || 0;
+      return { t: 'Leasing' + (m ? ' — ' + p.periode.label : ''), v: (m ? x.nb + manque : x.nb) + ' véhicule' + ((m ? x.nb + manque : x.nb) > 1 ? 's' : '') + ' en leasing · ' + prix(x.loyer) + ' par mois',
+        items: m ? null : r.lignes.slice().sort((a, b) => String(a.fin || '9').localeCompare(String(b.fin || '9'))).slice(0, 10).map(l => ({ label: (l.immat || 'Sans plaque') + (l.fin ? ' · fin ' + dt(l.fin) : ''), pill: l.loyer > 0 ? prix(l.loyer) : 'loyer non saisi' })),
+        sub: 'Loyers TTC' + (m ? ' du mois, au prorata des jours' : ' des contrats en cours aujourd’hui') + ', mêmes contrats que la page Contrats.' + (manque ? ' ' + manque + ' sans loyer saisi, non compté' + (manque > 1 ? 's' : '') + '.' : '') + (!m && r.aVenir ? ' ' + r.aVenir + ' contrat' + (r.aVenir > 1 ? 's' : '') + ' à venir, non compté' + (r.aVenir > 1 ? 's' : '') + '.' : ''), link: lien };
+    }
+    case 'factures': {
+      const r = A._toolFactures({ periode: p.periode, plaque: p.plaque });
+      return { t: 'Factures' + (p.plaque ? ' — ' + esc(p.plaque) : '') + ' — ' + r.filtres.periode, v: r.count + ' facture' + (r.count > 1 ? 's' : '') + ' · ' + A._euro(r.total_ttc_eur), sub: 'Factures d’exploitation TTC, dédoublonnées (sinistres, leasing et achats à part).', link: r.lien };
+    }
+    case 'vehicules_couteux': {
+      const r = A._toolTopCouteux({});
+      return { t: 'Véhicules les plus coûteux — ' + r.annee, v: r.classement.length ? r.classement[0].plaque + ' · ' + A._euro(r.classement[0].cout_eur) : 'Aucune dépense enregistrée cette année.', items: r.classement.map(x => ({ label: x.plaque, pill: A._euro(x.cout_eur) })), sub: 'Coût d’exploitation de l’année, même base que la fiche véhicule.', link: r.lien };
+    }
+    case 'assureurs': {
+      const r = A._toolAssurances(), n = r.nb_assureurs_distincts;
+      return { t: 'Assureurs', v: n ? n + ' assureur' + (n > 1 ? 's' : '') + ' : ' + esc(r.assureurs.join(', ')) : 'Aucun assureur enregistré.', sub: r.nb_vehicules_assures + ' véhicule(s) rattaché(s) à un assureur.', link: r.lien };
+    }
+    case 'vehicules_statut': {
+      const l = p.statut === 'sans conducteur' ? A._actifs().filter(v => !v.chauffeur || v.chauffeur === '—') : (D.vehicules || []).filter(v => p.statut === 'vendu' ? FP.estVendu(v) : FP.memeStatut(v.statut, p.statut));
+      return { t: 'Véhicules — ' + p.statut, v: l.length + ' véhicule' + (l.length > 1 ? 's' : ''), items: l.slice(0, 10).map(v => ({ label: (v.immat || '') + (v.modele ? ' · ' + v.modele : ''), pill: '' })), sub: p.statut === 'sans conducteur' ? 'Véhicules en service sans conducteur attitré.' : 'Statut de la fiche véhicule.', link: { href: 'vehicules.html', label: 'Voir les véhicules' } };
+    }
+    case 'vehicules_energie': {
+      const r = A._toolVehicules({ energie: p.energie });
+      return { t: 'Véhicules — ' + r.filtres.motorisation, v: r.count + ' véhicule' + (r.count > 1 ? 's' : '') + ' en service', items: r.exemples.map(x => ({ label: x })), sub: 'Énergie de la fiche véhicule (les fiches sans énergie ne sont pas comptées).', link: r.lien };
+    }
     case 'flotte': {
       const actifs = A._actifs();
       const vendus = (D.vehicules || []).filter(v => FP.estVendu && FP.estVendu(v)).length;
@@ -13085,12 +13374,23 @@ FP.assistant.compute = function (p) {
     case 'amendes_periode': {
       const per = A._per(p, null);
       const statut = p.statut || 'recues';
+      if (cond) {
+        const r = A._toolAmendes({ conducteur: cond, statut, periode: per, motif: p.motif });
+        if (r.message) return { t: 'Quel conducteur ?', v: r.message, link: r.lien || { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
+        return { t: 'Amendes de ' + esc(r.filtres.conducteur) + (p.motif ? ' (' + p.motif + ')' : '') + ' — ' + r.filtres.statut + (per ? ' — ' + per.label : ''), v: r.count + ' amende' + (r.count > 1 ? 's' : '') + ' · ' + A._euro(r.montant_du_eur), sub: r.note, link: r.lien };
+      }
       let list = (D.amendes || []);
       // La date de l'amende (a.date) = date de l'INFRACTION. Pas de date de paiement stockée → limite signalée.
       if (per) list = list.filter(a => inPer(a, per));
       if (statut === 'payee') list = list.filter(a => FP.estPayee ? FP.estPayee(a) : /payee|paye/i.test(a.statut || ''));
+      if (statut === 'apayer') list = list.filter(a => FP.estAPayer(a));
+      if (p.motif) list = A._parMotif(list, p.motif);
+      if (p.max && list.length) {
+        const a = list.reduce((x, y) => ((Number(FP.montantDu(y)) || 0) > (Number(FP.montantDu(x)) || 0) ? y : x));
+        return { t: 'Amende la plus chère' + (per ? ' — ' + per.label : ''), v: (FP.euroExact ? FP.euroExact(FP.montantDu(a)) : A._euro(FP.montantDu(a))) + (a.motif ? ' · ' + esc(a.motif) : ''), sub: [a.prenom, a.plaque || a.vehiculeImmat, a.date && FP.date ? FP.date(a.date) : ''].filter(Boolean).map(esc).join(' · '), link: { href: 'amendes.html', label: 'Voir les amendes' } };
+      }
       const total = list.reduce((s, a) => s + (FP.montantDu ? Number(FP.montantDu(a)) || 0 : Number(a.montant) || 0), 0);
-      const quoi = statut === 'payee' ? 'payées' : 'reçues';
+      const quoi = (statut === 'payee' ? 'payées' : statut === 'apayer' ? 'à payer' : 'reçues') + (p.motif ? ' (' + p.motif + ')' : '');
       return { t: 'Amendes ' + quoi + (per ? ' — ' + per.label : ''), v: list.length + ' amende' + (list.length > 1 ? 's' : '') + ' · ' + A._euro(total),
         sub: statut === 'payee'
           ? 'Statut « payée » (la date de paiement n’est pas enregistrée → période = date d’infraction).'
@@ -13190,6 +13490,11 @@ FP.assistant.compute = function (p) {
     }
     case 'sinistres_cout': {
       const per = A._per(p, null);
+      if (cond) {
+        const r = A._toolSinistres({ conducteur: cond, periode: per });
+        if (r.message) return { t: 'Quel conducteur ?', v: r.message, link: r.lien || { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
+        return { t: 'Sinistres de ' + esc(r.filtres.conducteur) + (per ? ' — ' + per.label : ''), v: r.count + ' sinistre' + (r.count > 1 ? 's' : '') + ' · reste à charge ' + A._euro(r.reste_a_charge_eur), sub: 'Même calcul que la page Sinistres.', link: r.lien };
+      }
       const sinAll = (D.factures || []).filter(f => String(f.type || '').toLowerCase() === 'sinistre');
       const sin = sinAll.filter(f => inPer(f, per));
       // Nombre = sinistres SURVENUS pendant la période (FP.sinistreDate) ; coût = factures de la période, comme le Budget.
@@ -13211,6 +13516,12 @@ FP.assistant.compute = function (p) {
 // Marques réellement présentes dans le parc (aide la détection « BYD », « MG »…).
 FP.assistant._marques = function () {
   try { return [...new Set((FP.assistant._data().vehicules || []).map(v => FP.assistant._norm(v.marque || '')).filter(x => x.length >= 2))]; } catch (e) { return []; }
+};
+// Prénoms, noms et noms complets des conducteurs de la société, en minuscules sans accents.
+FP.assistant._noms = function () {
+  const A = FP.assistant, L = new Set(), D = A._data();
+  try { (D.conducteurs || []).forEach(c => { const p = A._norm(c.prenom), n = A._norm(c.nom); [p, n, p && n ? p + ' ' + n : '', A._norm(c.name)].forEach(x => x && L.add(x)); }); (D.vehicules || []).forEach(v => { const x = A._norm(v.chauffeur); if (x.length > 2) { L.add(x); L.add(x.split(' ')[0]); } }); } catch (e) {}
+  return [...L];
 };
 // ---- Repli IA : question libre (+ mémoire) → PLAN structuré (Edge « assistant », compté plafond IA). ----
 //  L'IA COMPREND (fautes, synonymes, suivi) et renvoie { op, marque, fournisseur, plaque, nom, statut, periode } —
@@ -13238,7 +13549,7 @@ FP.assistant._viaIA = async function (question, memory) {
 // ---- Point d'entrée : question (+ mémoire) → réponse. Planificateur CLIENT d'abord, IA en repli. ----
 FP.assistant.ask = async function (question, opts) {
   opts = opts || {}; FP.assistant._lastErr = '';
-  const ctx = { marques: FP.assistant._marques(), now: new Date() };
+  const ctx = { marques: FP.assistant._marques(), noms: FP.assistant._noms(), now: new Date() };
   let p = FP.assistant._plan(question, ctx);
   let viaIA = false;
   if (!p) { p = await FP.assistant._viaIA(question, opts.memory); viaIA = !!p; }
@@ -13246,17 +13557,20 @@ FP.assistant.ask = async function (question, opts) {
   //  question a été classée 'aide', soit rien d'autre n'a matché → on tente l'aide avant d'abandonner.
   if (!p || (p.op || p.intent) === 'aide') {
     const aide = await FP.assistant._aideAnswer((p && p.question) || question);
-    if (aide && aide.ok) { aide.viaIA = viaIA; aide.plan = p || { op: 'aide' }; return aide; }
+    // Question non reconnue : une page du manuel n'est une réponse que si elle porte sur TOUS les mots de la question. Sinon on le dit.
+    if (!p && aide && aide.ok && !aide.exact && !/plafond mensuel de scans ia/i.test(FP.assistant._lastErr || '')) return { ok: false, message: 'Je ne sais pas répondre à cette question. Le sujet le plus proche dans le manuel : « ' + aide.t + ' ». Reformule, par exemple : « combien de véhicules en leasing ? », « amendes de septembre », « dernière facture de TotalEnergies ».', link: aide.link };
+    if (aide && aide.ok && (p || aide.exact)) { aide.viaIA = viaIA; aide.plan = p || { op: 'aide' }; return aide; }
     const plaf = /plafond mensuel de scans ia/i.test(FP.assistant._lastErr || '');
     if (!p && plaf) return { ok: false, plafond: true, message: 'Le plafond de scans IA du mois est atteint, je ne peux pas interpréter une question libre pour l’instant. Essaie une des suggestions, ou reformule avec un mot-clé (amendes, carburant, CT, véhicules…).' };
     return aide || { ok: false, message: 'Je n’ai pas trouvé ça dans le manuel 🙂 Reformule, ou ouvre le manuel.', link: { href: '/pages/manuel.html', label: 'Ouvrir le manuel' } };
   }
   const op = p.op || p.intent;
-  const connue = (FP.assistant.CATALOGUE || []).some(c => c.id === op);
+  const connue = (FP.assistant.CATALOGUE || []).some(c => c.id === op) || /^vehicules_(statut|energie)$/.test(op);   // ces deux-là : reconnues ici seulement
   const ans = connue ? FP.assistant.compute(p) : null;
   if (!ans) {
     return { ok: false, message: 'Je ne sais pas encore répondre à ça 🙂 Essaie une des suggestions ci-dessus, ou reformule — par exemple : « combien de BYD ? », « amendes de septembre », « coût carburant en novembre », « dernière facture de Total », « coût des sinistres cette année ».' };
   }
+  if (ans.inconnu) return { ok: false, message: ans.v + ' ' + ans.sub, link: ans.link, plan: p };
   ans.ok = true; ans.viaIA = viaIA; ans.plan = p;
   return ans;
 };
@@ -13273,6 +13587,7 @@ FP.assistant.resetConversation = function () { FP.assistant._conv = []; };
 // Période libre (« 2026 », « septembre », « mois dernier », « cette année ») → {from,to,label} ou null.
 FP.assistant._perTxt = function (txt) {
   const A = FP.assistant; if (!txt) return null;
+  if (typeof txt === 'object') return txt.from || txt.to ? txt : null;   // déjà un intervalle
   const per = A._periode(A._norm(String(txt)), new Date());
   if (per) return per;
   const m = String(txt).match(/\b(20\d\d)\b/);
@@ -13293,6 +13608,8 @@ FP.assistant._resoudreCond = function (nom) {
   return { prenom: np, noms: noms };
 };
 // Outil amendes AVEC filtre conducteur (le compute standard ne filtre pas par conducteur → la cause du bug « Jimmy »).
+// Amendes d'un motif donné (motif enregistré, sans accents ni majuscules).
+FP.assistant._parMotif = (list, motif) => { const m = FP.assistant._MOTIFS.find(x => x[0] === motif); return m ? list.filter(a => m[1].test(FP.assistant._norm((a && a.motif) || ''))) : list; };
 FP.assistant._toolAmendes = function (input) {
   const A = FP.assistant; const D = A._data();
   let list = (D.amendes || []).slice();
@@ -13301,11 +13618,12 @@ FP.assistant._toolAmendes = function (input) {
   const filtres = { periode: per ? per.label : 'tout l’historique' };
   if (input.conducteur) {
     const r = A._resoudreCond(input.conducteur);
-    if (!r.prenom) return { count: 0, message: 'Conducteur « ' + input.conducteur + ' » introuvable — vérifie le nom.', lien: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
+    if (!r.prenom || (!r.noms.length && !list.some(a => FP.normPrenom(a.prenom || a.conducteur || '') === r.prenom))) return { count: 0, message: 'Conducteur « ' + input.conducteur + ' » introuvable — vérifie le nom.', lien: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
     if (r.noms.length > 1) return { ambigu: true, message: 'Plusieurs conducteurs correspondent à « ' + input.conducteur + ' » : ' + r.noms.join(', ') + '. Lequel ?', candidats: r.noms };
     list = list.filter(a => (FP.normPrenom ? FP.normPrenom(a.prenom || a.conducteur || '') : '') === r.prenom);
     filtres.conducteur = r.noms[0] || input.conducteur;
   }
+  if (input.motif) { list = A._parMotif(list, input.motif); filtres.motif = input.motif; }
   const st = (input.statut || '').toLowerCase();
   if (st === 'apayer') { list = list.filter(a => FP.estAPayer ? FP.estAPayer(a) : false); filtres.statut = 'à payer'; }
   else if (st === 'payee' || st === 'payée') { list = list.filter(a => FP.estPayee ? FP.estPayee(a) : /pay[ée]/i.test(a.statut || '')); filtres.statut = 'payées'; }
@@ -13325,7 +13643,7 @@ FP.assistant._toolFactures = function (input) {
   const filtres = { periode: per ? per.label : 'tout l’historique' };
   if (per) list = list.filter(f => A._dansPeriode(f && f.date, per));
   if (input.fournisseur) { const q = A._norm(input.fournisseur); list = list.filter(f => A._norm(f.fournisseur || '').includes(q)); filtres.fournisseur = input.fournisseur; }
-  if (input.plaque && FP.immatEq) { list = list.filter(f => FP.immatEq(f.immat || f.plaque || '', input.plaque)); filtres.plaque = input.plaque; }
+  if (input.plaque && FP.immatEq) { list = list.filter(f => FP.immatEq(f.vehiculeImmat || f.immat || f.plaque || '', input.plaque)); filtres.plaque = input.plaque; }
   const ttc = list.reduce((s, f) => s + (Number(f.montantTTC) || 0), 0);
   return { count: list.length, total_ttc_eur: Math.round(ttc), filtres: filtres,
     note: 'Factures dédoublonnées (même source que la page Factures).', lien: { href: 'factures.html', label: 'Ouvrir les factures' } };
@@ -13391,7 +13709,7 @@ FP.assistant._toolSinistres = function (input) {
   const filtres = { periode: per ? per.label : 'tout l’historique' };
   if (input.conducteur) {
     const r = A._resoudreCond(input.conducteur);
-    if (!r.prenom) return { count: 0, message: 'Conducteur « ' + input.conducteur + ' » introuvable.', lien: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
+    if (!r.prenom || !r.noms.length) return { count: 0, message: 'Conducteur « ' + input.conducteur + ' » introuvable.', lien: { href: 'conducteurs.html', label: 'Voir les conducteurs' } };
     if (r.noms.length > 1) return { ambigu: true, message: 'Plusieurs conducteurs correspondent à « ' + input.conducteur + ' » : ' + r.noms.join(', ') + '. Lequel ?', candidats: r.noms };
     sins = sins.filter(f => {
       const conf = FP.sinistreConducteur && f.id ? FP.sinistreConducteur(f) : null;
@@ -13425,8 +13743,8 @@ FP.assistant._toolDepenses = function (input) {
   if (per) facs = facs.filter(f => A._dansPeriode(f.date, per));
   const keyOf = (f) => {
     if (/fourniss/.test(dim)) return f.fournisseur || '—';
-    if (/vehic|plaq/.test(dim)) return (f.immat || f.plaque || '—');
-    if (/conduct/.test(dim)) { const imm = f.immat || f.plaque; const v = (imm && FP.vehByImmat) ? FP.vehByImmat(imm) : null; return (v && v.chauffeur) || '—'; }
+    if (/vehic|plaq/.test(dim)) return (f.vehiculeImmat || f.immat || f.plaque || '—');
+    if (/conduct/.test(dim)) { const imm = f.vehiculeImmat || f.immat || f.plaque; const v = (imm && FP.vehByImmat) ? FP.vehByImmat(imm) : null; return (v && v.chauffeur) || '—'; }
     return f.fournisseur || '—';
   };
   const m = {}; facs.forEach(f => { const k = String(keyOf(f) || '—'); m[k] = (m[k] || 0) + (Number(f.montantTTC) || 0); });
@@ -13473,6 +13791,7 @@ FP.assistant.TOOLS = [
     input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, periode: { type: 'string' } } } },
   { name: 'depense_fournisseur', description: 'Combien dépensé chez un fournisseur donné (période optionnelle), ou sa dernière facture.',
     input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, periode: { type: 'string' }, derniere: { type: 'boolean', description: 'true = dernière facture seulement' } }, required: ['fournisseur'] } },
+  { name: 'leasing', description: 'Véhicules en leasing (LLD, LOA) : nombre, loyer mensuel total TTC et contrats en cours ; ou le contrat d’un véhicule (par sa plaque).', input_schema: { type: 'object', properties: { plaque: { type: 'string' } } } },
   { name: 'get_sinistres', description: 'Sinistres : nombre et reste à charge, filtrable par conducteur et période (ex: sinistres de Jimmy en 2026).', input_schema: { type: 'object', properties: { conducteur: { type: 'string' }, periode: { type: 'string' } } } },
   { name: 'echeances', description: 'Contrôles techniques (CT) ou révisions à venir / en retard.',
     input_schema: { type: 'object', properties: { type: { type: 'string', enum: ['ct', 'revision'] } }, required: ['type'] } },
@@ -13505,6 +13824,7 @@ FP.assistant._execTool = async function (name, input) {
     case 'cout_exploitation': return A._viaCompute(input.plaque ? { op: 'cout_vehicule', plaque: input.plaque } : { op: 'cout_flotte', periode: input.periode });
     case 'carburant_peages': return A._viaCompute({ op: 'carburant', fournisseur: input.fournisseur, periode: input.periode });
     case 'depense_fournisseur': return A._viaCompute(input.derniere ? { op: 'derniere_facture', fournisseur: input.fournisseur } : { op: 'depense_fournisseur', fournisseur: input.fournisseur, periode: input.periode });
+    case 'leasing': return A._viaCompute({ op: 'leasing', plaque: input.plaque });
     case 'get_sinistres': return A._toolSinistres(input);
     case 'echeances': return A._viaCompute({ op: input.type === 'revision' ? 'revisions' : 'ct' });
     case 'assurance': return A._viaCompute({ op: 'assurance_prime' });
@@ -13585,17 +13905,15 @@ FP.assistant.askLLM = async function (question) {
 FP.assistant._pref = function () { return /\/pages\//.test(location.pathname) ? '' : 'pages/'; };
 FP.assistant._renderAnswer = function (ans) {
   const esc = FP.esc || (s => s);
-  if (!ans || !ans.ok) return '<div class="fp-asst-a"><div class="fp-asst-bulle">' + esc((ans && ans.message) || 'Je n’ai pas compris.') + '</div></div>';
   const pref = FP.assistant._pref();
+  // href absolu (http… ou /… racine, ex. aide fonctionnelle) = tel quel ; sinon préfixe selon la page.
+  const lien = (l) => l && l.href ? '<a class="fp-asst-link" href="' + esc((/^https?:/i.test(l.href) || l.href.charAt(0) === '/') ? l.href : (pref + l.href)) + '">' + esc(l.label || 'Ouvrir') + ' →</a>' : '';
+  if (!ans || !ans.ok) return '<div class="fp-asst-a"><div class="fp-asst-bulle">' + esc((ans && ans.message) || 'Je n’ai pas compris.') + (ans && ans.link ? '<br>' + lien(ans.link) : '') + '</div></div>';
   // Réponse du moteur conversationnel (Tool Use) : texte libre de l'IA + lien éventuel du dernier outil.
   if (ans.llm) {
     let h2 = '<div class="fp-asst-a"><div class="fp-asst-bulle">';
     h2 += '<div class="fp-asst-txt">' + esc(ans.text || '—').replace(/\n+/g, '<br>') + '</div>';
-    if (ans.link && ans.link.href) {
-      const raw = ans.link.href;
-      const href = (/^https?:/i.test(raw) || raw.charAt(0) === '/') ? raw : (pref + raw);
-      h2 += '<a class="fp-asst-link" href="' + esc(href) + '">' + esc(ans.link.label || 'Ouvrir') + ' →</a>';
-    }
+    h2 += lien(ans.link);
     h2 += '</div></div>';
     return h2;
   }
@@ -13609,12 +13927,7 @@ FP.assistant._renderAnswer = function (ans) {
   }
   if (ans.sub) h += '<div class="fp-asst-src">' + esc(ans.sub) + '</div>';
   if (ans.limite) h += '<div class="fp-asst-lim">⚠️ ' + esc(ans.limite) + '</div>';
-  if (ans.link && ans.link.href) {
-    // href absolu (http… ou /… racine, ex. aide fonctionnelle) = tel quel ; sinon préfixe selon la page.
-    const raw = ans.link.href;
-    const href = (/^https?:/i.test(raw) || raw.charAt(0) === '/') ? raw : (pref + raw);
-    h += '<a class="fp-asst-link" href="' + esc(href) + '">' + esc(ans.link.label || 'Ouvrir') + ' →</a>';
-  }
+  h += lien(ans.link);
   h += '</div></div>';
   return h;
 };
@@ -13622,7 +13935,7 @@ FP.assistant._css = function () {
   if (document.getElementById('fp-asst-css')) return;
   const st = document.createElement('style'); st.id = 'fp-asst-css';
   st.textContent =
-    '#fp-asst-fab{position:fixed;right:1.1rem;bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9997;width:54px;height:54px;border-radius:50%;border:none;cursor:pointer;background:linear-gradient(135deg,var(--fp-accent),#fb923c);color:#fff;box-shadow:0 10px 28px -8px rgba(249,115,22,.6);display:flex;align-items:center;justify-content:center;font-size:24px;transition:transform .18s}' +
+    '#fp-asst-fab{position:fixed;right:calc(1.1rem + env(safe-area-inset-right,0px));bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9997;width:54px;height:54px;border-radius:50%;border:none;cursor:pointer;background:linear-gradient(135deg,var(--fp-accent),#fb923c);color:#fff;box-shadow:0 10px 28px -8px rgba(249,115,22,.6);display:flex;align-items:center;justify-content:center;font-size:24px;transition:transform .18s}' +
     '#fp-asst-fab:not(.fp-ecarte):hover{transform:scale(1.06)}' +
     '#fp-asst-panel{position:fixed;right:1.1rem;bottom:calc(1.1rem + 66px + env(safe-area-inset-bottom,0px));z-index:9998;width:520px;max-width:calc(100vw - 2rem);height:78vh;max-height:min(78vh,760px);background:var(--fp-surface,#fff);border:1px solid var(--fp-border,#e3e8f0);border-radius:16px;box-shadow:0 24px 60px -18px rgba(11,18,32,.5);display:none;flex-direction:column;overflow:hidden;animation:fp-pop-in .16s ease}' +
     '#fp-asst-panel.full{right:12px;left:12px;top:12px;bottom:12px;width:auto;max-width:none;height:auto;max-height:none;border-radius:16px}' +
@@ -13658,19 +13971,21 @@ FP.assistant._css = function () {
 };
 // BOUTONS FLOTTANTS (assistant, « + », remonter) : ils ne recouvrent JAMAIS un bouton ou un lien de la page. Dès que
 // l'un d'eux se trouve sur un élément cliquable, il s'écarte contre le bord le plus proche : le droit, ou le gauche pour « remonter » sur ordinateur (il en reste une languette, qui répond au clic et ressort au
-// survol ou au clavier) ; la place libre, il revient. Vérifié à l'ARRÊT du défilement (jamais pendant : chaque lecture de position coûte cher
+// survol ou au clavier) ; la place libre, il revient. Sur téléphone, l'assistant ne s'écarte pas : il se pose, entier, sur la place libre la plus proche. Vérifié à l'ARRÊT du défilement (jamais pendant : chaque lecture de position coûte cher
 // sur un téléphone modeste, et on ne touche rien en défilant), au redimensionnement et quand la page change.
 FP.degagerFlottants = function () {
   if (FP._flottants) return; FP._flottants = true;
   const IDS = ['fp-asst-fab', 'fp-fab', 'fp-totop'], ACTION = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="tab"],[role="checkbox"],[data-nav-href],[data-doc-url],[onclick]', SURVOL = window.matchMedia('(hover: hover)');
-  const gene = (el) => {
-    const x = el.offsetLeft, y = el.offsetTop, l = el.offsetWidth, h = el.offsetHeight, vus = new Set();   // sa place NORMALE (offset* ignore le décalage)
+  const gene = (el, dx = 0, dy = 0, large = false) => {
+    const x = el.offsetLeft + dx, y = el.offsetTop + dy, l = el.offsetWidth, h = el.offsetHeight, vus = new Set();   // sa place NORMALE (offset* ignore le décalage)
     for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) {
       for (const n of document.elementsFromPoint(Math.min(x + 1 + (l - 2) * i / 5, innerWidth - 1), y + 1 + (h - 2) * j / 5)) {
         if (vus.has(n)) continue; vus.add(n);
         if (IDS.some((id) => { const f = document.getElementById(id); return f && f.contains(n); })) continue;
         const a = n.closest(ACTION); if (!a) continue;
-        const r = a.getBoundingClientRect(); if (r.width * r.height < 40000) return true;                   // (une grande carte reste cliquable partout ailleurs)
+        const r = a.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;          // (une grande carte reste cliquable partout ailleurs)
+        if (large && l * h < .15 * r.width * r.height && !(cx > x && cx < x + l && cy > y && cy < y + h)) continue;   // « large » : le bout d'une ligne entière non plus
+        if (r.width * r.height < 40000) return true;
       }
     }
     return false;
@@ -13685,11 +14000,25 @@ FP.degagerFlottants = function () {
     }
     return 0;
   };
+  // TÉLÉPHONE (debout ou couché) : l'assistant reste ENTIER à l'écran, une languette y est trop petite pour le doigt. Il prend la place libre la plus
+  // proche : au-dessus, sinon à gauche, sinon ailleurs ; dans une liste serrée, sur le bout d'une ligne (jamais sur un petit bouton). La place qu'il occupe est gardée tant qu'elle est libre (il ne saute pas à chaque arrêt).
+  const TELEPHONE = window.matchMedia('(max-width: 640px), (max-height: 480px)'); let place = null;
+  const placeLibre = (el) => {
+    const x = el.offsetLeft, y = el.offsetTop, l = el.offsetWidth, h = el.offsetHeight, bord = document.documentElement.clientWidth - x - l;
+    const autres = IDS.map((id) => document.getElementById(id)).filter((f) => f && f !== el && f.offsetWidth && getComputedStyle(f).opacity !== '0').map((f) => [f.offsetLeft, f.offsetTop, f.offsetWidth, f.offsetHeight]);
+    let lignes = false; const libre = ([dx, dy]) => x + dx >= 0 && y + dy >= 8 && !autres.some(([a, b, c, d]) => x + dx < a + c + 8 && x + dx + l > a - 8 && y + dy < b + d + 8 && y + dy + h > b - 8) && !gene(el, dx, dy, lignes);
+    if (place && libre(place)) return place;
+    for (lignes of [false, true]) for (const part of [0, 1, .5, .25, .75]) for (let dy = 0; y + dy >= 8; dy -= 12) {
+      const p = [-Math.round((x - bord) * part), dy]; if (libre(p)) return p;                                // part 1 : même marge, à gauche
+    }
+    return null;
+  };
   const verifier = () => IDS.map((id) => {                                                                    // on lit tout, PUIS on écrit : un seul calcul de mise en page
     const el = document.getElementById(id); if (!el || !el.offsetWidth || el.classList.contains('open')) return null;
     if (SURVOL.matches && el.matches(':hover')) { el.addEventListener('mouseleave', bientot, { once: true }); return null; }   // jamais de mouvement sous la souris : on revérifie quand elle part
-    const loin = gene(el); return [el, loin, loin && el.offsetLeft >= innerWidth / 2 ? barre(el) : 0];   // la barre de défilement est à droite
-  }).forEach((r) => { if (r) { r[0].classList.toggle('fp-ecarte', r[1]); r[0].classList.toggle('fp-barree', r[2] > 0); r[0].style.setProperty('--fp-barre', r[2] + 'px'); } });
+    let loin = gene(el); if (id === 'fp-asst-fab') { place = loin && TELEPHONE.matches ? placeLibre(el) : null; if (place) loin = false; }
+    return [el, loin, loin && el.offsetLeft >= innerWidth / 2 ? barre(el) : 0];   // la barre de défilement est à droite
+  }).forEach((r) => { if (r) { if (r[0].id === 'fp-asst-fab') r[0].style.translate = place ? place[0] + 'px ' + place[1] + 'px' : ''; r[0].classList.toggle('fp-ecarte', r[1]); r[0].classList.toggle('fp-barree', r[2] > 0); r[0].style.setProperty('--fp-barre', r[2] + 'px'); } });
   let t = null, debut = 0;
   const bientot = (e) => {                                                                                   // 150 ms après le dernier mouvement ; une page qui change sans arrêt n'attend pas plus de 600 ms, sauf pendant qu'elle défile
     const n = Date.now(); if (!t || (e && e.type === 'scroll')) debut = n;
@@ -14004,7 +14333,7 @@ FP.customFields = {
   display(def, val) {
     if ((val == null || val === '') && def && def.type !== 'checkbox' && def.defaultValue != null && def.defaultValue !== '') val = def.defaultValue;
     if (val == null || val === '') return '';
-    if (def.type === 'money') { const n = Number(val); return isFinite(n) ? (FP.euro ? FP.euro(n) : n + ' €') : String(val); }
+    if (def.type === 'money') { const n = Number(val); return isFinite(n) ? FP.euroPrecis(n) : String(val); }
     if (def.type === 'checkbox') return val ? 'Oui' : 'Non';
     if (def.type === 'date') return FP.date ? FP.date(val) : String(val);
     if (def.type === 'number') return (FP.num ? FP.num(val) : String(val));
@@ -14230,7 +14559,7 @@ FP.automations = {
             if (!(FP.estAPayer && FP.estAPayer(a))) return;
             if (!a.date) return;
             const j = FP.joursRestants ? -FP.joursRestants(a.date) : null; // jours ÉCOULÉS depuis la date
-            if (j != null && j >= seuil) out.push({ key: 'am:' + a.id, label: (a.prenom || 'Amende') + ' — ' + (FP.euro ? FP.euro(FP.montantDu ? FP.montantDu(a) : a.montant) : '') + ' dû depuis ' + j + ' j', amendeId: a.id, email: (FP.conducteurContact ? (FP.conducteurContact(a.prenom || '').email || '') : '') });
+            if (j != null && j >= seuil) out.push({ key: 'am:' + a.id, label: (a.prenom || 'Amende') + ' — ' + (FP.euroPrecis ? FP.euroPrecis(FP.montantDu ? FP.montantDu(a) : a.montant) : '') + ' dû depuis ' + j + ' j', amendeId: a.id, email: (FP.conducteurContact ? (FP.conducteurContact(a.prenom || '').email || '') : '') });
           });
         } catch (e) {}
       }
@@ -15145,11 +15474,13 @@ FP.installNavHref = function () {
   // non récupérable en CORS) ou l'indisponibilité du lecteur → repli NOUVEL ONGLET (jamais d'écran vide).
   const openDocInApp = (u) => {
     if (!u) return;
-    if (!(FP.docReview && FP.docReview.openOverlay) || !/\/scans\//.test(u) || !FP.signedScanUrl) { openDoc(u); return; }
+    if (!(FP.docReview && FP.docReview.openOverlay) || !/\/scans\//.test(u)) { openDoc(u); return; }
     const ov = FP.docReview.openOverlay(null, { label: '📄 Document', loadingLabel: 'Chargement du document…' });
     const fallback = () => { try { ov.close(); } catch (e) {} openDoc(u); };
-    FP.signedScanUrl(u, 600).then((su) => {
-      fetch(su || u).then((r) => { if (!r || !r.ok) throw new Error('http'); return r.blob(); })
+    const info = {};
+    FP.signedScanUrlStrict(u, 600, info).then((su) => {
+      if (!su) { try { ov.close(); } catch (e) {} FP.notifyError(FP.docIndispoMsg(info.etat)); return; }
+      fetch(su).then((r) => { if (!r || !r.ok) throw new Error('http'); return r.blob(); })
         .then((b) => { const ext = /pdf/i.test(b.type) ? '.pdf' : (/(png|jpe?g|webp|gif)/i.exec(b.type || '') ? '.' + RegExp.$1.replace('jpeg', 'jpg') : '.pdf'); ov.setFile(new File([b], 'document' + ext, { type: b.type || 'application/pdf' })); })
         .catch(fallback);
     }).catch(fallback);
@@ -16765,7 +17096,7 @@ FP.leasingEcheance = (c) => {
   const debut = c.debut ? new Date(c.debut) : null;
   const duree = Number(c.dureeMois != null ? c.dureeMois : c.duree);
   if (!debut || isNaN(debut) || !duree) return null;
-  const f = new Date(debut.getTime()); f.setMonth(f.getMonth() + duree); return f;
+  const f = new Date(debut.getTime()); f.setUTCMonth(f.getUTCMonth() + duree); return f;   // en UTC, comme les dates saisies : le jour ne dépend pas du fuseau
 };
 // ⚠️ HELPER CANONIQUE — un contrat est TERMINÉ (loyer à NE PLUS projeter dans les coûts annuels/TCO)
 // uniquement si son échéance est CONNUE et DÉPASSÉE. Échéance inconnue → considéré actif (on compte).
@@ -16773,8 +17104,8 @@ FP.leasingEcheance = (c) => {
 // sans supprimer aucune donnée passée (les loyers déjà réglés restent dans l'historique des factures).
 FP.leasingTermine = (c, when) => {
   const ech = FP.leasingEcheance(c); if (!ech) return false;
-  const d = when ? new Date(when) : new Date(); d.setHours(0, 0, 0, 0);
-  return ech < d;
+  const d = when ? new Date(when) : new Date(), jour = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  return FP.leasingFinExclue(c) <= jour;   // fin saisie : encore dû ce jour-là ; fin calculée : l'anniversaire ne l'est plus
 };
 FP.leasingActif = (c, when) => !FP.leasingTermine(c, when);
 
@@ -16810,9 +17141,10 @@ FP.leasingNiveau = (ratio, moisEcoules) => {
 FP.leasingInfo = (v) => {
   const c = FP.leasingContrat(v.immat);
   if (!c) return null;
+  { const r = FP._leasingReference(FP.leasingDePlaque(v.immat)); if (r && r.source === 'ajoute' && !FP._leasingLe([FP._leasingLigne('forfait', v.immat, v, c)], FP._leasingAuj())) return null; }   // forfait fini ou futur, un contrat ajouté l'a remplacé
   const today = new Date();
   const debut = new Date(c.debut);
-  const finContrat = new Date(debut); finContrat.setMonth(finContrat.getMonth() + c.dureeMois);
+  const finContrat = FP.leasingEcheance(c);   // prolongation ou fin saisie comprises, comme partout
   const moisEcoules = Math.max(0, (today - debut) / (1000 * 60 * 60 * 24 * 30.44));
   const km = FP.kmActuel ? FP.kmActuel(v) : (Number(v.km) || 0); // compteur réel total (max saisi / dernier relevé) — source unique
   // Km au compteur au DÉBUT du contrat (facultatif) → km réellement roulés SOUS le forfait. Vide = contrat parti de 0.
@@ -17220,6 +17552,20 @@ FP.affectations = {
   _anciens(p) { const x = p && p.anciensNoms; return x && Array.isArray(x.noms) && this._memesMots(this._mots(x.de), this._mots(p.conducteur)) ? x.noms : []; },
   // Nom écrit sur un état des lieux ('' si vide ou « — »).
   _nomEcrit(x) { const n = this._norm(x); return this._cle(n) ? n : ''; },
+  // Une note saisie n'est jamais perdue : elle remplace une note posée automatiquement, et s'ajoute à une vraie note.
+  NOTE_AUTO: /^(État des lieux( \([^)]*\))?|(Km lu|Date lue) automatiquement.*|Remise au conducteur|Cession \/ sortie de flotte)$/i,
+  _noter(x, note) {
+    const n = this._norm(note), deja = this._norm(x.note); if (!n || deja.includes(n) || (deja && this.NOTE_AUTO.test(n))) return false;
+    x.note = deja && !this.NOTE_AUTO.test(deja) ? deja + ' — ' + n : n; return true;
+  },
+  // SOURCE UNIQUE — CE QUI A ÉTÉ OBSERVÉ lors d'un état des lieux (points à signaler, note, observations du formulaire) → texte, '' si rien.
+  observations(x) {
+    if (!x) return '';
+    const e = x.edl || {}, points = o => Object.entries(o || {}).map(([k, v]) => k + ' : ' + v), ko = Object.entries(x.items || {}).filter(([, v]) => v === 'ko').map(([k]) => k), note = this._norm(x.note);
+    const l = [...(ko.length ? ['À signaler : ' + ko.join(', ')] : []), ...points(e.ext), ...points(e.int), e.comExt, e.comInt, ...(e.manquants && e.manquants.length ? ['Non fourni : ' + e.manquants.join(', ')] : []), ...(e.autres ? ['Autres accessoires : ' + e.autres] : []), e.comAcc].filter(Boolean);
+    if (note && !this.NOTE_AUTO.test(note) && !l.includes(note)) l.push(note);
+    return l.join(' · ');
+  },
   // L'inspection de ce jour et de ce sens qui n'est pas au nom d'une AUTRE personne (deux remises le même jour = deux inspections).
   _inspection(listv, date, sens, nom) { return (listv || []).find(x => x && x.date === date && x.sens === sens && (!nom || !x.pour || this._cle(x.pour) === this._cle(nom))); },
   // Enregistre : réglages (affichage immédiat + copie de transition) PUIS table (source), véhicule par véhicule.
@@ -17891,8 +18237,13 @@ FP.affectations = {
       const listv = s.inspections[vehId] || [];
       const nom = this._nomEcrit(o.conducteur), existing = this._inspection(listv, d, sensNorm, nom);   // nom écrit sur l'état des lieux → `pour`
       let changed = false;
-      if (existing) { if (nom && !existing.pour) { existing.pour = nom; changed = true; } if (kmN != null && existing.km == null) { existing.km = kmN; changed = true; } }
-      else { s.inspections[vehId] = [{ id: 'INS' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: d, sens: sensNorm, km: kmN, items: {}, note: 'État des lieux (' + (sensNorm === 'Sortie' ? 'restitution' : 'remise') + ')', ...(nom ? { pour: nom } : {}) }, ...listv]; changed = true; }
+      if (existing) { if (nom && !existing.pour) { existing.pour = nom; changed = true; } if (kmN != null && existing.km == null) { existing.km = kmN; changed = true; } if (this._noter(existing, o.note)) changed = true; }
+      else { s.inspections[vehId] = [{ id: 'INS' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: d, sens: sensNorm, km: kmN, items: {}, note: this._norm(o.note) || 'État des lieux (' + (sensNorm === 'Sortie' ? 'restitution' : 'remise') + ')', ...(nom ? { pour: nom } : {}) }, ...listv]; changed = true; }
+      // Observations saisies dans le formulaire d'état des lieux : gardées avec l'inspection (écran), pas seulement dans le PDF. `null` = effacées en rouvrant le formulaire.
+      if (o.edl !== undefined) {
+        const x = existing || s.inspections[vehId][0], neuf = o.edl && !o.repris ? { ...(x.edl || {}), ...o.edl } : o.edl;
+        if (JSON.stringify(x.edl || null) !== JSON.stringify(neuf)) { if (neuf) x.edl = neuf; else delete x.edl; changed = true; }
+      }
       if (changed) FP.settings.save(s);
       this._propagerKm(vehId, kmN);   // 🔗 le km de l'EDL/inspection remonte au compteur du véhicule (raise-only)
       return changed;
@@ -18272,6 +18623,13 @@ FP.edlHisto = {
     if (ouverte >= 0) return !clos || (d >= clos && !(resti && L[ouverte].debut)) ? a(ouverte, true) : PERSONNE;
     return resti && T.length ? a(derniere(T), true) : PERSONNE;      // véhicule rendu : la restitution complète le dernier ; une remise est au prochain
   },
+  // Un état des lieux signé à distance ou déposé par le conducteur porte la période pour laquelle il a été fait (meta.periode, posé par le serveur) :
+  // elle tranche quand la date ne suffit pas (deux conducteurs le même jour). → sa position dans `periodes`, -1 si pas d'estampille ou si elle ne désigne pas UNE période.
+  _estampille(d, periodes) {
+    const m = d && d.meta, e = m && !m.nom && m.periode, cle = e && String(e.conducteurKey || ''); if (!cle) return -1;
+    const l = periodes.map((a, i) => i).filter(i => String(periodes[i].debut || '') === String(e.debut || '') && [periodes[i].conducteur, ...FP.affectations._anciens(periodes[i])].some(n => FP.normLoose(n) === cle));
+    return l.length === 1 ? l[0] : -1;
+  },
   // Historique EDL d'un véhicule groupé par période d'affectation.
   // → { periodes: [{ ...a, remise:[docs], restitution:[docs] }], orphelins:[docs], total }
   parVehicule(veh, docs) {
@@ -18284,6 +18642,7 @@ FP.edlHisto = {
     eds.forEach(d => {
       // Priorité à l'appartenance PAR SENS (tranche les bornes partagées remise↔restitution). Repli sur
       // dansPeriode pour une borne SANS période concurrente (ex. 1re période du véhicule) → pas d'orphelin.
+      const est = this._estampille(d, periodes); if (est >= 0) { periodes[est][this.sensDe(d)].push(d); return; }
       const r = this.periodeDe(this.dateDe(d), this.sensDe(d), periodes.slice().reverse(), d.meta && d.meta.nom);   // la plus récente d'abord
       let p = r.i < 0 || r.hors ? null : periodes[periodes.length - 1 - r.i];
       if (!p && !r.doute) p = periodes.find(x => this.dansPeriode(this.dateDe(d), x));
@@ -18299,7 +18658,8 @@ FP.edlHisto = {
       const remise = [], restitution = [];
       // Même règle de borne partagée que parVehicule (sens-aware) : une restitution datée au DÉBUT de la
       // période du conducteur suivant ne « déborde » pas sur lui, et inversement pour une remise.
-      eds.forEach(d => { const nom = d.meta && d.meta.nom; if (this.appartient(d, a) && (!nom || FP.affectations._auNomDe([a], nom).length)) (this.sensDe(d) === 'restitution' ? restitution : remise).push(d); });
+      const siennes = FP.affectations.forVeh(a.vehId);
+      eds.forEach(d => { const nom = d.meta && d.meta.nom, p = siennes[this._estampille(d, siennes)]; if (p ? p.conducteur === a.conducteur && (p.debut || '') === (a.debut || '') : this.appartient(d, a) && (!nom || FP.affectations._auNomDe([a], nom).length)) (this.sensDe(d) === 'restitution' ? restitution : remise).push(d); });
       return Object.assign({}, a, { remise, restitution });
     });
   }
@@ -18516,7 +18876,8 @@ FP.leasingTotalVerse = (c, upto) => {
   // Fin du contrat = échéance CANONIQUE (fin explicite / avenant de prolongation, sinon début+durée) →
   // un contrat prolongé compte bien ses mois supplémentaires, un contrat raccourci s'arrête plus tôt.
   let end = (FP.leasingEcheance && FP.leasingEcheance(c)) || null;
-  if (!end || isNaN(end)) { end = new Date(start); end.setMonth(end.getMonth() + (Number(c.dureeMois) || 0)); }
+  if (end && FP.leasingFinExclue(c) !== FP._leasingISO(end)) end = new Date(+end + 864e5);   // fin saisie = dernier jour dû
+  if (!end || isNaN(end)) { end = new Date(start); end.setUTCMonth(end.getUTCMonth() + (Number(c.dureeMois) || 0)); }
   const now = upto ? new Date(upto) : new Date();
   const stop = now < end ? now : end;
   if (stop <= start) return 0;
@@ -18527,7 +18888,7 @@ FP.leasingTotalVerse = (c, upto) => {
     .sort((a, b) => a - b);
   let total = 0, cur = new Date(start), guard = 0;
   while (cur < stop && guard++ < 600) {
-    const next = new Date(cur); next.setMonth(next.getMonth() + 1);   // fin du mois « plein » courant
+    const next = new Date(cur); next.setUTCMonth(next.getUTCMonth() + 1);   // fin du mois « plein » courant
     const monthEnd = next < stop ? next : stop;                        // clip au dernier jour compté
     const dInMonth = (next - cur) / 86400000;                          // durée d'un mois plein (jours)
     // Bornes de sous-période DANS ce mois = avenants tombant entre cur et monthEnd.
@@ -18564,7 +18925,7 @@ FP.leasingEngagement = (c) => {
       const start = new Date(c.debut);
       const end = (FP.leasingEcheance) ? FP.leasingEcheance(c) : null;
       if (!isNaN(start) && end && !isNaN(end) && end > start) {
-        const t = FP.leasingTotalVerse(c, end);
+        const t = FP.leasingTotalVerse(c, new Date(+end + 2 * 864e5));
         if (t != null) return Math.round(t * 100) / 100;
       }
     } catch (e) {}
@@ -18576,31 +18937,13 @@ FP.leasingEngagement = (c) => {
 // TCO, sans double comptage. Deux stockages existent :
 //   1) contrat « km/forfait » (FP.leasingContrat) ;
 //   2) contrat LLD saisi dans l'app (settings.localeaseContrats, table « Leasing (LLD) » des Contrats).
-// Règle anti-double-comptage : UN véhicule = UN SEUL contrat. Priorité au forfait S'IL PORTE UN LOYER
-// (offre/override), sinon on prend le contrat LLD retrouvé par la plaque. Si le forfait n'a pas de
-// loyer connu (contrats PXP historiques) ET qu'aucun LLD n'existe → null : le TCO retombe alors sur
-// les factures 'leasing' (comportement inchangé). Renvoie { loyerMois, contrat, source } ou null.
+// UN véhicule = UN SEUL contrat à la fois : celui de référence (FP._leasingReference : en cours, sinon à venir, sinon terminé).
+// Contrat terminé ou sans loyer connu → null : le TCO retombe alors sur les factures 'leasing'. Renvoie { loyerMois, contrat, source }.
 FP.leasingCoutContrat = (immat) => {
-  const norm = s => FP.normImmat ? FP.normImmat(s) : String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const key = norm(immat); if (!key) return null;
-  // 1) Forfait avec loyer (offre ou override) → fait foi.
   try {
-    const c1 = FP.leasingContrat ? FP.leasingContrat(immat) : null;
-    if (c1) { const loyer = FP.leasingLoyerCourant ? FP.leasingLoyerCourant(c1) : (c1.loyer != null ? Number(c1.loyer) : null); if (loyer != null) { if (FP.leasingTermine && FP.leasingTermine(c1)) return null; /* contrat fini → plus de loyer (cohérent Contrats/Budget) */ return { loyerMois: loyer, contrat: c1, source: 'forfait' }; } }
-  } catch (e) {}
-  // 2) Contrat LLD (Localease/Ayvens…) saisi dans l'app, retrouvé par la plaque.
-  try {
-    const list = FP.settings.get().localeaseContrats;
-    if (Array.isArray(list)) {
-      const it = list.find(c => norm(c.immat) === key);
-      if (it) {
-        const contrat = { debut: it.debut || null, dureeMois: Number(it.dureeMois) || 0, loyer: (it.loyerTTC != null && it.loyerTTC !== '') ? Number(it.loyerTTC) : null, avenants: Array.isArray(it.avenants) ? it.avenants : [], fin: it.fin || it.dateFin || null };
-        const loyer = FP.leasingLoyerCourant ? FP.leasingLoyerCourant(contrat) : contrat.loyer;
-        if (loyer != null) { if (FP.leasingTermine && FP.leasingTermine(contrat)) return null; /* contrat fini → plus de loyer */ return { loyerMois: loyer, contrat, source: 'lld' }; }
-      }
-    }
-  } catch (e) {}
-  return null;
+    const u = FP._leasingReference(FP.leasingDePlaque(immat)); if (!u || FP.leasingTermine(u.contrat)) return null;   // contrat fini → plus de loyer
+    const loyer = FP.leasingLoyerAffiche(u.contrat); return loyer == null ? null : { loyerMois: loyer, contrat: u.contrat, source: u.source === 'ajoute' ? 'lld' : 'forfait' };
+  } catch (e) { return null; }
 };
 
 // Véhicule concerné par le contrôle anti-pollution (utilitaires + camions/engins
@@ -18726,7 +19069,7 @@ FP.timelineHTML = (events, opts) => {
   if (!events || !events.length) return '<p class="text-sm text-slate-400 py-2">Aucun événement daté pour l’instant.</p>';
   const esc = FP.esc ? FP.esc : (s) => String(s == null ? '' : s);
   const rows = events.map(e => {
-    const m = (e.montant != null && e.montant > 0) ? `<span style="font-weight:700;white-space:nowrap;color:#0f172a">${FP.euro ? FP.euro(e.montant) : e.montant}</span>` : '';
+    const m = (e.montant != null && e.montant > 0) ? `<span style="font-weight:700;white-space:nowrap;color:#0f172a">${FP.euroPrecis ? FP.euroPrecis(e.montant) : e.montant}</span>` : '';
     const d = FP.date ? FP.date(e.date) : e.date;
     return `<div style="display:flex;gap:.65rem;align-items:stretch">
       <div style="flex:0 0 auto;display:flex;flex-direction:column;align-items:center">
@@ -19558,7 +19901,7 @@ FP.buildAlertes = (data) => {
         niveau: 'warn', categorie: 'Amendes', sort: 999, muteKey: 'amende-echue',
         message: `${echues.length} amende${echues.length > 1 ? 's' : ''} : échéance dépassée (risque de majoration)`,
         detail: 'Le tarif de départ n\'est peut-être plus valable : règle-les vite et vérifie si un avis de majoration est arrivé. Le montant affiché reste le tarif de départ tant que l\'avis majoré n\'est pas importé (Parc Pilot n\'invente pas le majoré).',
-        vehicules: echues.map(a => { const _dlf = (((FP.getAmendeMontants && FP.getAmendeMontants(a.id)) || {}).dateLimiteForfaitaire) || a.dateLimiteForfaitaire; return ({ label: `${a.prenom || '—'}${a.numeroAvis ? ' · avis ' + a.numeroAvis : ''} — ${FP.euro(FP.montantDu(a))} (échéance ${_dlf ? FP.date(_dlf) : 'estimée'} dépassée)`, target: 'amendes.html?filtre=apayer' }); }),
+        vehicules: echues.map(a => { const _dlf = (((FP.getAmendeMontants && FP.getAmendeMontants(a.id)) || {}).dateLimiteForfaitaire) || a.dateLimiteForfaitaire; return ({ label: `${a.prenom || '—'}${a.numeroAvis ? ' · avis ' + a.numeroAvis : ''} — ${FP.euroPrecis(FP.montantDu(a))} (échéance ${_dlf ? FP.date(_dlf) : 'estimée'} dépassée)`, target: 'amendes.html?filtre=apayer' }); }),
       });
     }
   } catch (e) {}
@@ -19574,7 +19917,7 @@ FP.buildAlertes = (data) => {
           message: `${sansJustif.length} amende${sansJustif.length > 1 ? 's' : ''} payée${sansJustif.length > 1 ? 's' : ''} sans justificatif`,
           detail: 'Ajoute le reçu de paiement sur la fiche de l\'amende',
           sort: 1200,
-          vehicules: sansJustif.map(a => { const md = FP.montantDu ? FP.montantDu(a) : a.montant; return { label: `${a.prenom || '?'} · ${a.motif || 'amende'}${md ? ' · ' + FP.euro(md) : ''} (${FP.date(a.date)})`, target: 'amendes.html?amende=' + encodeURIComponent(a.id) }; }),
+          vehicules: sansJustif.map(a => { const md = FP.montantDu ? FP.montantDu(a) : a.montant; return { label: `${a.prenom || '?'} · ${a.motif || 'amende'}${md ? ' · ' + FP.euroPrecis(md) : ''} (${FP.date(a.date)})`, target: 'amendes.html?amende=' + encodeURIComponent(a.id) }; }),
         });
       }
     }
@@ -19607,7 +19950,7 @@ FP.buildAlertes = (data) => {
         detail: 'Payez avant la date limite estimée pour éviter la majoration (estimation — vérifiez l\'avis)',
         sort: 1100,
         vehicules: risque.map(x => ({
-          label: `${x.a.prenom || '?'} · ${x.a.motif || 'amende'}${x.a.montant ? ' · ' + FP.euro(x.a.montant) : ''} — ${x.jours < 0 ? `limite dépassée (~${-x.jours} j)` : `~${x.jours} j restants`} · limite est. ${FP.date(x.lim.toISOString())}`,
+          label: `${x.a.prenom || '?'} · ${x.a.motif || 'amende'}${x.a.montant ? ' · ' + FP.euroPrecis(x.a.montant) : ''} — ${x.jours < 0 ? `limite dépassée (~${-x.jours} j)` : `~${x.jours} j restants`} · limite est. ${FP.date(x.lim.toISOString())}`,
           target: 'amendes.html?amende=' + encodeURIComponent(x.a.id),
         })),
       });
@@ -19915,7 +20258,7 @@ FP.buildAlertes = (data) => {
       out.push({ niveau: 'info', categorie: 'Factures', message: `${sansPdf.length} facture(s) Total sans PDF stocké`,
         detail: "Le PDF n'a pas pu être enregistré (stockage). Ré-importe les relevés Total pour rattacher les PDF.", sort: 700,
         target: 'factures.html',
-        vehicules: sansPdf.slice(0, 100).map(f => ({ label: `${f.numeroFacture || f.id} — ${f.date ? FP.date(f.date) : '—'}${f.montantTTC != null ? ' · ' + FP.euro(f.montantTTC) : ''}`, target: 'factures.html' })) });
+        vehicules: sansPdf.slice(0, 100).map(f => ({ label: `${f.numeroFacture || f.id} — ${f.date ? FP.date(f.date) : '—'}${f.montantTTC != null ? ' · ' + FP.euroPrecis(f.montantTTC) : ''}`, target: 'factures.html' })) });
     }
   } catch (e) {}
 
@@ -20220,23 +20563,8 @@ FP.buildEcheances = (data) => {
     const tgt = 'vehicules.html?veh=' + v.id;
     if (v.prochainCT && v.prochainCT !== '—' && !FP.ctIgnored(v)) push(v.prochainCT, 'Contrôle technique', 'CT — ' + v.immat, veh, tgt);
     if (FP.concerneAntiPollution(v) && v.antiPollution && v.antiPollution !== '—') push(v.antiPollution, 'Anti-pollution', 'Anti-pollution — ' + v.immat, veh, tgt);
-    // Fin de leasing (BPCE forfait) — sinon repli sur le contrat LLD (Localease/Ayvens) saisi dans
-    // l'app, dont le coût est déjà compté ailleurs mais dont la date de fin manquait au calendrier
-    // (rule 0-source). Un seul contrat par véhicule → on n'ajoute le LLD que si BPCE n'a rien donné.
-    const l = FP.leasingInfo && FP.leasingInfo(v);
-    if (l && l.finContrat && !isNaN(l.finContrat)) push(l.finContrat.toISOString(), 'Leasing', 'Fin leasing — ' + v.immat, veh, 'contrats.html');
-    else {
-      try {
-        const list = FP.settings.get().localeaseContrats;
-        if (Array.isArray(list)) {
-          const it = list.find(c => FP.normImmat(c.immat) === FP.normImmat(v.immat));
-          if (it && it.debut && Number(it.dureeMois) > 0) {
-            const fin = new Date(it.debut);
-            if (!isNaN(fin)) { fin.setMonth(fin.getMonth() + Number(it.dureeMois)); push(fin.toISOString(), 'Leasing', 'Fin leasing — ' + v.immat, veh, 'contrats.html'); }
-          }
-        }
-      } catch (e) {}
-    }
+    // Fin de leasing : même contrat de référence que les alertes et la fiche (en cours, sinon à venir, sinon terminé).
+    try { const fin = FP.leasingEcheance(FP.leasingContratDe(v.immat)); if (fin) push(FP._leasingISO(fin) + 'T12:00:00.000Z', 'Leasing', 'Fin leasing — ' + v.immat, veh, 'contrats.html'); } catch (e) {}
     // Échéance d'ASSURANCE (date lue sur l'attestation/carte verte) — était dans les Alertes mais MANQUAIT
     // au calendrier/Renouvellements (risque de rater un renouvellement d'assurance planifié via le calendrier).
     try { const ech = FP.assuranceEcheanceOf ? FP.assuranceEcheanceOf(v) : null; const fin = ech && String(ech.fin || '').trim();
@@ -20682,7 +21010,10 @@ FP.dialog = function (opts) {
     let input = null;
     if (type === 'prompt') {
       // `multiline:true` → zone de texte (plusieurs lignes). Entrée = saut de ligne ; Ctrl/⌘+Entrée = valider.
-      if (opts.multiline) {
+      if (opts.choix) {   // liste au lieu d'un texte libre : [{ v, label }], rien de choisi d'avance
+        input = document.createElement('select'); input.className = 'fp-dlg-input';
+        [{ v: '', label: '— Choisir —' }].concat(opts.choix).forEach(c => { const o = document.createElement('option'); o.value = c.v; o.textContent = c.label; input.appendChild(o); });
+      } else if (opts.multiline) {
         input = document.createElement('textarea'); input.className = 'fp-dlg-input';
         input.rows = opts.rows || 4; input.style.resize = 'vertical'; input.style.minHeight = '90px'; input.style.lineHeight = '1.45';
       } else {
@@ -23536,6 +23867,35 @@ FP.aiHealthLabel = function (r) {
   return { level: 'err', msg: 'Service IA indisponible.', hint: r.reason, reason: r.reason };
 };
 
+// Le fichier s'ouvre-t-il ? '' = oui ; sinon la raison, à montrer telle quelle. À appeler AVANT de lire ou de ranger un document.
+// Un PDF protégé par mot de passe est accepté (il existe bien, on le saisit à la main) ; un format photo que CE navigateur ne sait pas
+// afficher (HEIC, TIFF) aussi. Si le lecteur PDF ne se charge pas (connexion coupée), on juge sur la structure du fichier.
+FP.fichierIllisible = async (file) => {
+  if (!file) return 'Aucun fichier.';
+  if (!file.size) return 'Ce fichier est vide (0 octet). Enregistre-le ou scanne-le de nouveau, puis redépose-le.';
+  const nom = file.name || '', pdf = /pdf/i.test(file.type || '') || /\.pdf$/i.test(nom), image = /^image\//i.test(file.type || '') || /\.(jpe?g|png|webp|gif|bmp|svg|heic|heif|tiff?)$/i.test(nom);
+  if (!pdf && !image) return 'Ce format n’est pas pris en charge. Dépose un PDF ou une photo (JPG, PNG).';
+  let octets; try { octets = await file.arrayBuffer(); } catch (e) { return 'Ce fichier n’a pas pu être ouvert sur cet appareil. Choisis-le de nouveau.'; }
+  const abime = 'Ce fichier est abîmé : il ne s’ouvre pas. Demande une nouvelle copie, ou scanne-le de nouveau.', texte = (n) => new TextDecoder('latin1').decode(new Uint8Array(octets, 0, Math.min(n, octets.byteLength)));
+  if (pdf) {
+    if (!/%PDF-/.test(texte(1024)) || !/\d+\s+\d+\s+obj/.test(texte(octets.byteLength))) return abime;
+    try { await FP.ocr.loadScript(FP.ocr.PDFJS_CDN); window.pdfjsLib.GlobalWorkerOptions.workerSrc = FP.ocr.PDFJS_WORKER; } catch (e) { return ''; }
+    try { const d = await window.pdfjsLib.getDocument({ data: octets }).promise, n = d.numPages; try { d.destroy(); } catch (e) {} return n > 0 ? '' : abime; } catch (e) { return /InvalidPDF|MissingPDF|FormatError/.test((e && e.name) || '') ? abime : ''; }
+  }
+  // Vieux iPhone / iPad : createImageBitmap n'existe pas ; et un SVG n'y passe jamais. On essaie alors d'afficher l'image avant de conclure.
+  try { const b = await createImageBitmap(file); if (b.close) b.close(); return ''; } catch (e) {
+    const u = URL.createObjectURL(file), ok = await new Promise((fin) => { const im = new Image(); im.onload = () => fin(true); im.onerror = () => fin(false); im.src = u; }); URL.revokeObjectURL(u); if (ok) return '';
+    return /^(II\*|MM\0\*)|^.{4}ftyp(hei|hev|mif|msf|avif)/.test(texte(16)) ? '' : abime;
+  }
+};
+// Montants d'une facture lue (nombres, ou textes « 123,45 »), en nombres ; TTC absent mais HT et TVA connus → leur somme.
+FP.montantsFacture = (o) => {
+  const [ht, tva, lu] = ['montantHT', 'montantTVA', 'montantTTC'].map((k) => FP.csv.numParse(o && o[k]));
+  return { montantHT: ht, montantTVA: tva, montantTTC: lu != null ? lu : ht != null && tva != null ? +(ht + tva).toFixed(2) : null };
+};
+// Ce qui manque à une facture pour compter dans les totaux et le budget ([] = rien). Sans ces trois informations, elle n'est pas enregistrée.
+FP.factureManque = (f) => [!/^\d{4}-\d{2}-\d{2}/.test(String((f && f.date) || '')) && 'la date', !String((f && f.fournisseur) || '').trim() && 'le fournisseur', !Number(f && f.montantTTC) && 'le montant TTC'].filter(Boolean);
+
 FP.uploadScan = async function (file, folder, opts) {
   opts = opts || {};
   if (!FP.supabase || !FP.supabase.storage) throw new Error('Stockage indisponible (Supabase non chargé).');
@@ -23676,20 +24036,29 @@ FP.signedScanUrl = async (url, expires) => {
     return (error || !data || !data.signedUrl) ? url : data.signedUrl;
   } catch (e) { return url; }
 };
-// Variante STRICTE : sert à savoir si le document EXISTE VRAIMENT (pour ne pas afficher l'erreur
-// brute « Bucket not found » dans un aperçu). Renvoie : le lien SIGNÉ si l'objet existe ; `null` si
-// l'objet/bucket est INTROUVABLE (erreur createSignedUrl) ; l'URL d'origine si on ne peut pas trancher
-// (Supabase pas encore prêt, ou URL hors bucket « scans »).
-FP.signedScanUrlStrict = async (url, expires) => {
+// Variante STRICTE : le lien SIGNÉ, ou `null` si on n'a pas pu en obtenir un — jamais l'adresse d'origine d'un fichier stocké, qui ne
+// s'ouvre pas (stockage privé). Une adresse déjà signée est re-signée : elle a pu expirer. Hors stockage (Drive…) : l'adresse telle quelle.
+// `info.etat` dit pourquoi c'est `null` : 'absent' (fichier introuvable) ou 'reseau' (connexion coupée, page pas encore prête : à réessayer).
+FP.signedScanUrlStrict = async (url, expires, info) => {
+  const r = FP._storageRef(url); info = info || {};
+  if (!r) return url;
   try {
-    const r = FP._storageRef(url);
-    if (!r) return url;                                      // pas un fichier Storage → on ne juge pas
-    if (!(FP.supabase && FP.supabase.storage)) return url;   // pas encore prêt → repli, pas d'erreur
+    for (let i = 0; i < 40 && !(FP.supabase && FP.supabase.storage); i++) await new Promise(ok => setTimeout(ok, 100));   // page qui finit de charger
     const { data, error } = await FP.supabase.storage.from(r.bucket).createSignedUrl(r.path, expires || 3600);
-    if (error || !data || !data.signedUrl) return null;      // objet/bucket manquant → aperçu impossible
-    return data.signedUrl;
-  } catch (e) { return null; }
+    if (data && data.signedUrl && !error) return data.signedUrl;
+    info.etat = /not.?found|introuvable/i.test(String((error && (error.message || error.error)) || '')) || String(error && error.statusCode) === '404' ? 'absent' : 'reseau';
+  } catch (e) { info.etat = 'reseau'; }
+  return null;
 };
+// Contenu d'un document (blob) pour le lire ou le mettre dans un ZIP. Jamais la réponse d'erreur du stockage prise pour le document : on lève une erreur.
+FP.lireDoc = async (url) => {
+  const info = {}, u = await FP.signedScanUrlStrict(url, 600, info); if (!u) throw new Error(FP.docIndispoMsg(info.etat));
+  const r = await fetch(u); if (!r.ok) throw new Error('http ' + r.status); return r.blob();
+};
+// Message affiché quand un document ne s'ouvre pas : on ne conseille de le redéposer que s'il est vraiment absent.
+FP.docIndispoMsg = (etat) => etat === 'absent'
+  ? 'Ce document n\'est pas disponible : le fichier est introuvable dans le stockage. Supprime la ligne (menu ⋯) puis redépose le document.'
+  : 'Le document n\'a pas pu être chargé (connexion interrompue ?). Il n\'est pas perdu : réessaie dans un instant.';
 // Ouvre un document : lien signé si c'est un fichier du bucket, sinon ouverture normale.
 // Ouvre un fichier stocké via un BLOB servi par l'origine du site (parc-pilot.fr) → l'adresse de l'onglet
 // affiche « blob:https://parc-pilot.fr/… » au lieu de « …supabase.co » (plus propre / discret), et le
@@ -23697,28 +24066,34 @@ FP.signedScanUrlStrict = async (url, expires) => {
 // (CORS, réseau). Le blob est révoqué après 10 min (le temps que le document reste ouvert).
 FP._openBlobTab = (w, url) => {
   if (!url) { if (w) { try { w.close(); } catch (e) {} } return; }
-  try { if (w) w.document.write('<!doctype html><meta charset="utf-8"><title>Parc Pilot</title><body style="margin:0;font:15px system-ui,-apple-system,sans-serif;color:#64748b;display:flex;align-items:center;justify-content:center;height:100vh">⏳ Ouverture du document…</body>'); } catch (e) {}
+  const page = (html) => { try { if (w) { w.document.open(); w.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Parc Pilot</title><body style="margin:0;font:15px system-ui,-apple-system,sans-serif;color:#64748b;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;height:100vh;text-align:center;padding:0 16px;box-sizing:border-box">' + html + '</body>'); w.document.close(); } } catch (e) {} };
+  page('⏳ Ouverture du document…');
   fetch(url).then(r => { if (!r.ok) throw new Error('http'); return r.blob(); })
-    .then(b => { const bu = URL.createObjectURL(b); if (w) { try { w.opener = null; } catch (e) {} w.location = bu; } else { window.open(bu, '_blank', 'noopener'); } setTimeout(() => { try { URL.revokeObjectURL(bu); } catch (e) {} }, 600000); })
-    .catch(() => { if (w) { try { w.location = url; } catch (e) {} } else { window.open(url, '_blank', 'noopener'); } });
+    .then(b => {
+      const bu = URL.createObjectURL(b), ext = /pdf/i.test(b.type) ? 'pdf' : FP.extDoc(url, ((/image\/(\w+)/i.exec(b.type || '') || [])[1] || 'pdf').replace('jpeg', 'jpg')).replace(/[^a-z0-9]/gi, '');
+      const svg = /svg/i.test(b.type) || ext === 'svg';   // un SVG peut contenir du code : montré comme image, jamais ouvert comme une page du site
+      if (w) {
+        try { w.opener = null; } catch (e) {}
+        // Navigateur réglé pour TÉLÉCHARGER les PDF : il quitte rarement cette page → elle ne doit pas rester sur « Ouverture… ».
+        page((svg ? '<img src="' + bu + '" alt="" style="max-width:100%;max-height:80vh">' : '<span>Si le document ne s\'affiche pas ici, il a été téléchargé.</span>') + '<a href="' + bu + '" download="document.' + ext + '" style="color:#0e7490;font-weight:700">Télécharger le document</a>');
+        if (!svg) w.location = bu;
+      } else if (svg) { const a = document.createElement('a'); a.href = bu; a.download = 'document.svg'; a.click(); } else window.open(bu, '_blank', 'noopener');
+      setTimeout(() => { try { URL.revokeObjectURL(bu); } catch (e) {} }, 600000);
+    })
+    .catch(() => {
+      if (FP._storageRef(url)) { try { if (w) w.close(); } catch (e) {} FP.notifyError(FP.docIndispoMsg('reseau')); return; }   // jamais la réponse brute du stockage
+      if (w) { try { w.location = url; } catch (e) {} } else window.open(url, '_blank', 'noopener');
+    });
 };
 FP.openScan = (url) => {
   if (!url) return;
-  if (!/\/scans\//.test(url)) { window.open(url, '_blank', 'noopener'); return; } // lien Drive/externe : ouverture directe
+  if (!FP._storageRef(url)) { window.open(url, '_blank', 'noopener'); return; } // lien Drive/externe : ouverture directe
   const w = window.open('', '_blank'); // ouvert TOUT DE SUITE (dans le geste de clic → pas bloqué)
-  // ⚠️ Bucket « scans » PRIVÉ : on SIGNE en mode STRICT. Si l'objet est INTROUVABLE (upload jamais abouti)
-  // ou si l'URL est une adresse « public » non signable, on affiche un MESSAGE CLAIR — JAMAIS la réponse
-  // brute « Bucket not found » du stockage (on ne navigue jamais vers un lien /object/public/scans/).
-  const strict = FP.signedScanUrlStrict ? FP.signedScanUrlStrict(url) : FP.signedScanUrl(url);
-  Promise.resolve(strict).then(u => {
-    if (u == null || (u === url && /\/object\/public\/scans\//.test(url))) {
-      try { if (w) w.close(); } catch (e) {}
-      const msg = 'Ce document n\'est pas disponible : le fichier n\'a pas été déposé correctement dans le stockage. Supprime la ligne (menu ⋯) puis redépose le document.';
-      if (FP.notifyError) FP.notifyError(msg); else if (FP.toast) FP.toast(msg); else alert(msg);
-      return;
-    }
-    FP._openBlobTab(w, u);
-  }).catch(() => { try { if (w) w.close(); } catch (e) {} if (FP.notifyError) FP.notifyError('Document indisponible — réessaie.'); });
+  // ⚠️ Bucket « scans » PRIVÉ : on SIGNE en mode STRICT, sinon MESSAGE CLAIR — jamais la réponse brute « Bucket not found » du stockage.
+  const info = {}, dire = () => { try { if (w) w.close(); } catch (e) {} FP.notifyError(FP.docIndispoMsg(info.etat)); };
+  Promise.resolve(FP.signedScanUrlStrict ? FP.signedScanUrlStrict(url, 600, info) : FP.signedScanUrl(url)).then(u => {
+    if (u == null || /\/object\/public\/scans\//.test(u)) dire(); else FP._openBlobTab(w, u);
+  }).catch(dire);
 };
 
 // ===== Visionneuse de PHOTOS glissante (source unique) — prev/suivant + swipe + clavier =====
@@ -23780,11 +24155,9 @@ FP.openPdf = function (ref, emptyMsg) {
   const raw = String(ref == null ? '' : ref).trim();
   if (!raw || /^IMP-/i.test(raw)) { if (FP.toast) FP.toast(emptyMsg || 'Aucun PDF disponible'); return false; }
   const toFinal = (u) => /^https?:\/\//.test(u) ? u : ('https://drive.google.com/file/d/' + u + '/view');
-  const needSign = (/\/scans\//.test(raw) || /\/storage\/v1\/object\//.test(raw)) && FP.signedScanUrl;
+  const needSign = !!FP._storageRef(raw);
   if (!needSign) { window.open(toFinal(raw), '_blank', 'noopener'); return true; }
-  const w = window.open('', '_blank');
-  FP.signedScanUrl(raw, 600).then(u => FP._openBlobTab(w, toFinal(u || raw)))
-    .catch(() => { const f = toFinal(raw); if (w) w.location = f; else window.open(f, '_blank', 'noopener'); });
+  FP.openScan(raw);   // même ouverture signée, mêmes messages
   return true;
 };
 
@@ -23866,13 +24239,8 @@ FP.telechargerDoc = async function (url, nomSansExt, opts) {
     let real = raw;
     const isScan = (/\/scans\//.test(raw) || /\/storage\/v1\/object\//.test(raw));
     if (isScan && FP.signedScanUrlStrict) {
-      const su = await FP.signedScanUrlStrict(raw, 600);
-      // Objet INTROUVABLE (upload jamais abouti) → message clair, JAMAIS la réponse brute « Bucket not found ».
-      if (su == null || (su === raw && /\/object\/public\/scans\//.test(raw))) {
-        const msg = 'Ce document n\'est pas disponible : le fichier n\'a pas été déposé correctement dans le stockage. Supprime la ligne (menu ⋯) puis redépose le document.';
-        if (FP.notifyError) FP.notifyError(msg); else if (FP.toast) FP.toast(msg);
-        return false;
-      }
+      const info = {}, su = await FP.signedScanUrlStrict(raw, 600, info);
+      if (su == null) { FP.notifyError(FP.docIndispoMsg(info.etat)); return false; }   // message clair, JAMAIS la réponse brute « Bucket not found »
       real = su;
     } else if (isScan && FP.signedScanUrl) { try { real = (await FP.signedScanUrl(raw, 600)) || raw; } catch (e) {} }
     const resp = await fetch(real);
@@ -23884,7 +24252,7 @@ FP.telechargerDoc = async function (url, nomSansExt, opts) {
     return true;
   } catch (e) {
     // Ne JAMAIS ouvrir un lien /object/public/scans/ brut (→ « Bucket not found ») : seulement un lien externe/Drive.
-    if (/\/object\/public\/scans\//.test(raw)) { if (FP.notifyError) FP.notifyError('Document indisponible — réessaie, ou redépose-le.'); return false; }
+    if (FP._storageRef(raw)) { FP.notifyError(FP.docIndispoMsg('reseau')); return false; }
     try { window.open(toFinal(raw), '_blank', 'noopener'); } catch (_) {}
     if (FP.toast) FP.toast('Téléchargement direct impossible (document externe) — ouvert dans un onglet.');
     return false;
@@ -23934,8 +24302,10 @@ FP.mountDocReviewHosts = function (root) {
       // Repli si le moteur canvas n'est pas dispo : iframe natif (comportement d'avant).
       if (!(FP.docReview && FP.docReview.build)) { host.innerHTML = '<iframe src="' + escA + '" style="width:100%;height:100%;border:0" title="Aperçu du document"></iframe>'; return; }
       (async function () {
+        const info = {};
         try {
-          const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
+          const su = await FP.signedScanUrlStrict(url, 600, info); if (!su) throw new Error('document indisponible');
+          const r = await fetch(su); if (!r.ok) throw new Error('HTTP ' + r.status);
           const blob = await r.blob();
           const isPdf = /pdf/i.test(blob.type) || /\.pdf(\?|#|$)/i.test(url);
           const name = isPdf ? 'document.pdf' : 'document';
@@ -23944,8 +24314,8 @@ FP.mountDocReviewHosts = function (root) {
           host.innerHTML = dr.html; dr.wire(host); host._fpdr = dr;
         } catch (e) {
           host.innerHTML = '<div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px;text-align:center;color:var(--fp-muted)">'
-            + '<span>Aperçu indisponible ici.</span>'
-            + '<a href="' + escA + '" target="_blank" rel="noopener" class="btn btn-outline">Ouvrir dans un nouvel onglet ↗</a></div>';
+            + '<span>' + (info.etat ? FP.docIndispoMsg(info.etat) : 'Aperçu indisponible ici.') + '</span>'
+            + (info.etat === 'absent' ? '' : '<a href="' + escA + '" target="_blank" rel="noopener" class="btn btn-outline">Ouvrir dans un nouvel onglet ↗</a>') + '</div>';
         }
       })();
     });
@@ -24075,15 +24445,26 @@ FP.downloadXlsx = function (filename, headers, rows, opts) {
     return true;
   } catch (e) { console.warn('[downloadXlsx]', e); if (FP.toast) FP.toast('Export Excel impossible.'); return false; }
 };
-// Intercepte les clics sur les liens « Voir / Ouvrir » d'un document → ouverture signée.
-document.addEventListener('click', (e) => {
-  const a = e.target.closest && e.target.closest('a[href]');
-  if (!a) return;
-  const href = a.getAttribute('href') || '';
-  if (!/\/scans\//.test(href)) return; // seulement les fichiers stockés (pas les liens Drive, etc.)
-  e.preventDefault();
-  FP.openScan(href);
-}, true);
+// Liens « Voir / Ouvrir » vers un fichier stocké : ouverture signée au clic gauche, Ctrl/Cmd/Maj + clic ET clic molette.
+{
+  const lien = (e) => { const a = e.target && e.target.closest && e.target.closest('a[href*="/scans/"]'); return a || null; };
+  const ouvrir = (e) => { if (e.type === 'auxclick' && e.button !== 1) return; const a = lien(e); if (!a) return; e.preventDefault(); FP.openScan(a.getAttribute('href')); };
+  document.addEventListener('click', ouvrir, true); document.addEventListener('auxclick', ouvrir, true);
+  // Clic DROIT (« ouvrir dans un nouvel onglet », « copier l'adresse ») : le navigateur suit l'adresse du lien telle qu'elle est, sans passer
+  // par nous. On y met donc un lien signé de courte durée dès que le lien est survolé, touché ou atteint au clavier. Fichier absent : le lien
+  // devient un simple bouton, qui affiche le message clair.
+  const preparer = async (e) => {
+    const a = lien(e), href = a && a.getAttribute('href'); if (!a || a.isContentEditable || (a._signeLe && a._signeHref === href && Date.now() - a._signeLe < 240000)) return;   // même lien, signé il y a peu
+    a._signeLe = Date.now(); a._signeHref = href; const info = {}, u = await FP.signedScanUrlStrict(href, 600, info);
+    if (a.getAttribute('href') !== href) return;                 // le lien a changé entre-temps
+    if (u) { a._signeHref = u; a.setAttribute('href', u); } else if (info.etat === 'absent') {
+      // Lien réutilisé ensuite pour un AUTRE document : l'ancienne adresse ne doit pas rester derrière.
+      const mo = new MutationObserver(() => { if (!a.hasAttribute('href')) return; mo.disconnect(); if (a.getAttribute('data-doc-url') === href) { a.removeAttribute('data-doc-url'); a.removeAttribute('role'); } a._signeLe = 0; });
+      a.removeAttribute('href'); a.setAttribute('data-doc-url', href); a.setAttribute('role', 'button'); a.tabIndex = 0; a.style.cursor = 'pointer'; mo.takeRecords(); mo.observe(a, { attributes: true, attributeFilter: ['href'] });
+    } else a._signeLe = 0;
+  };
+  for (const t of ['pointerover', 'focusin']) document.addEventListener(t, preparer, true);
+}
 
 // === Images / iframes de documents privés : SIGNATURE AUTOMATIQUE ===
 // Le bucket "scans" peut être privé (RGPD) : tout <img>/<iframe>/<embed> qui pointe vers un
@@ -24091,15 +24472,20 @@ document.addEventListener('click', (e) => {
 // clic sur les liens) grâce à un MutationObserver → aucune page à modifier, présentes et futures.
 // (Lien plus long, 1 h, car une image reste affichée un moment ; repli sur l'URL d'origine si le
 //  bucket est resté public → aucune coupure.)
+FP._signatureValide = (url) => {   // adresse déjà signée et pas encore expirée (la date de fin est écrite dans le jeton)
+  if (!/\/object\/sign\//.test(url)) return false;
+  try { const j = (/[?&]token=([^&]+)/.exec(url) || [])[1].split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(atob(j)).exp * 1000 > Date.now() + 5000; } catch (e) { return true; }
+};
 FP._signMedia = function (el) {
   try {
     const cur = el.getAttribute('src') || '';
     // Tout objet Supabase Storage (n'importe quel bucket), pas seulement « /scans/ » (ex. factures).
     if (!cur || !(/\/scans\//.test(cur) || /\/storage\/v1\/object\//.test(cur))) return;
-    if (el.dataset.scanSigned === '1') return;
-    el.dataset.scanSigned = '1';
-    if (/\/object\/sign\//.test(cur)) return; // déjà un lien signé
-    FP.signedScanUrlStrict(cur, 3600).then(u => {
+    if (el._scanVu === cur) return; el._scanVu = cur;   // une même balise peut recevoir un AUTRE document : on compare l'adresse
+    if (FP._signatureValide(cur)) return;
+    const info = {};
+    FP.signedScanUrlStrict(cur, 3600, info).then(u => {
+      if (el._scanVu !== cur) return;                   // un autre document a été demandé entre-temps
       if (u === null) {
         // Document INTROUVABLE (objet/bucket manquant) : au lieu de laisser l'iframe afficher l'erreur
         // brute « Bucket not found » (JSON illisible), on remplace par un message propre. Vaut pour
@@ -24107,11 +24493,11 @@ FP._signMedia = function (el) {
         const msg = document.createElement('div');
         msg.className = 'scan-missing';
         msg.style.cssText = 'padding:1.1rem;text-align:center;color:var(--fp-muted,#64748b);font-size:.85rem;line-height:1.5;border:1px dashed var(--fp-border);border-radius:.55rem;background:var(--fp-surface,#f8fafc)';
-        msg.innerHTML = '📄 Aperçu indisponible — ce document n\'a pas pu être chargé (fichier introuvable). Réimporte-le, ou ouvre-le via « Ouvrir en grand ».';
+        msg.textContent = '📄 Aperçu indisponible. ' + FP.docIndispoMsg(info.etat);
         if (el.parentNode) el.parentNode.replaceChild(msg, el);
         return;
       }
-      if (u && u !== cur) el.setAttribute('src', u);
+      if (u && u !== cur) { el._scanVu = u; el.setAttribute('src', u); }   // notée AVANT : elle n'est pas re-signée, même si l'horloge de l'appareil est fausse
     });
   } catch (e) {}
 };
@@ -24364,12 +24750,15 @@ FP.edl = {
     // Restitution faite après coup : le compteur d'aujourd'hui comprend les km du conducteur suivant → on propose son km de fin connu, sinon rien.
     try { const L = FP.affectations.forVeh(veh.id), p = sens === 'restitution' && L[FP.edlHisto.periodeDe(today, sens, L, FP.affectations._nomEcrit(cond)).i]; if (p && FP.affectations._kmGenes(L, p, 'kmFin', km).length) km = p.kmFin != null ? p.kmFin : ''; } catch (e) {}
     const modele = ((veh.marque || '') + ' ' + (veh.modele || '')).trim();
+    // Formulaire rouvert pour le même état des lieux (même personne, même jour, même sens) : ce qui y avait été saisi est repris.
+    const _vu = (((FP.settings.get().inspections) || {})[veh.id] || []).find(x => x && x.edl && x.pour && x.date === today && x.sens === (sens === 'restitution' ? 'Sortie' : 'Entrée') && FP.affectations._cle(x.pour) === FP.affectations._cle(cond));
+    const repris = _vu ? _vu.edl : { comExt: String(opts.observations || '').trim() };
     const inp = (id, val, ph) => `<input id="${id}" value="${esc(val)}" placeholder="${esc(ph || '')}" style="flex:1 1 180px;min-width:0;max-width:100%;border:1px solid #e2e8f0;border-radius:8px;padding:6px 9px;font-size:13px">`;
     const infoRow = (lbl, field) => `<label style="display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;margin-bottom:7px"><span style="flex:0 0 155px;min-width:120px;font-size:13px;color:#64748b">${lbl}</span>${field}</label>`;
-    const rowInput = (grp, label) => `<label style="display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid #f1f5f9"><span style="flex:0 0 180px;min-width:140px;font-size:12.5px;color:#334155">${esc(label)}</span><input data-edl="${grp}" data-lbl="${esc(label)}" placeholder="RAS — ou précisez (rayure, impact…)" style="flex:1 1 150px;min-width:0;border:1px solid #e2e8f0;border-radius:8px;padding:5px 9px;font-size:12.5px"></label>`;
-    const accRow = (label) => `<label style="display:inline-flex;gap:7px;align-items:center;font-size:12.5px;color:#334155;margin:3px 14px 3px 0"><input type="checkbox" data-acc="${esc(label)}" checked> ${esc(label)}</label>`;
+    const rowInput = (grp, label) => `<label style="display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid #f1f5f9"><span style="flex:0 0 180px;min-width:140px;font-size:12.5px;color:#334155">${esc(label)}</span><input data-edl="${grp}" data-lbl="${esc(label)}" value="${esc((repris[grp] || {})[label] || '')}" placeholder="RAS — ou précisez (rayure, impact…)" style="flex:1 1 150px;min-width:0;border:1px solid #e2e8f0;border-radius:8px;padding:5px 9px;font-size:12.5px"></label>`;
+    const accRow = (label) => `<label style="display:inline-flex;gap:7px;align-items:center;font-size:12.5px;color:#334155;margin:3px 14px 3px 0"><input type="checkbox" data-acc="${esc(label)}"${(repris.manquants || []).includes(label) ? '' : ' checked'}> ${esc(label)}</label>`;
     const sec = t => `<div style="font-weight:800;color:#0f1e3d;margin:16px 0 6px;padding-bottom:3px;border-bottom:2px solid #f1f5f9">${esc(t)}</div>`;
-    const ta = (id, ph) => `<textarea id="${id}" rows="2" placeholder="${esc(ph || 'Commentaires…')}" style="width:100%;border:1px solid #e2e8f0;border-radius:8px;padding:6px 9px;font-size:12.5px;margin-top:4px"></textarea>`;
+    const ta = (id, ph, val) => `<textarea id="${id}" rows="2" placeholder="${esc(ph || 'Commentaires…')}" style="width:100%;border:1px solid #e2e8f0;border-radius:8px;padding:6px 9px;font-size:12.5px;margin-top:4px">${esc(val || '')}</textarea>`;
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,30,61,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:14px';
     ov.innerHTML = `<style>
@@ -24397,14 +24786,14 @@ FP.edl = {
         ${infoRow(`<span id="edl-date-lbl">${sens === 'restitution' ? 'Date de restitution' : 'Date de remise'}</span>`, `<input id="edl-date" type="date" value="${esc(today)}" style="flex:1;border:1px solid #e2e8f0;border-radius:8px;padding:6px 9px;font-size:13px">`)}
         ${sec('État extérieur — cochez / précisez')}
         ${this.EXT.map(l => rowInput('ext', l)).join('')}
-        ${ta('edl-com-ext', 'Commentaires (extérieur)…')}
+        ${ta('edl-com-ext', 'Commentaires (extérieur)…', repris.comExt)}
         ${sec('État intérieur — cochez / précisez')}
         ${this.INT.map(l => rowInput('int', l)).join('')}
-        ${ta('edl-com-int', 'Commentaires (intérieur)…')}
+        ${ta('edl-com-int', 'Commentaires (intérieur)…', repris.comInt)}
         ${sec('Accessoires fournis avec le véhicule')}
         <div style="margin:2px 0">${this.ACC.map(accRow).join('')}</div>
-        <label style="display:flex;gap:10px;align-items:center;margin-top:6px"><span style="flex:0 0 60px;font-size:12.5px;color:#64748b">Autres</span>${inp('edl-autres', '', 'Autres accessoires…')}</label>
-        ${ta('edl-com-acc', 'Commentaires (accessoires)…')}
+        <label style="display:flex;gap:10px;align-items:center;margin-top:6px"><span style="flex:0 0 60px;font-size:12.5px;color:#64748b">Autres</span>${inp('edl-autres', repris.autres || '', 'Autres accessoires…')}</label>
+        ${ta('edl-com-acc', 'Commentaires (accessoires)…', repris.comAcc)}
         ${sec('Photos de l\'état du véhicule')}
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
           <label style="cursor:pointer;border:1px solid #e2e8f0;border-radius:8px;padding:6px 12px;font-size:12.5px;color:#0f1e3d;background:#fff;display:inline-flex;gap:6px;align-items:center">📷 Prendre une photo<input type="file" data-edl-photos accept="image/*" multiple capture="environment" style="display:none"></label>
@@ -24618,7 +25007,9 @@ FP.edl = {
         // (pas d'IA) ; synchronisé via settings. Idempotent (ne double pas, n'écrase pas une valeur saisie).
         try {
           if (FP.affectations && FP.affectations.ensureInspection) {
-            FP.affectations.ensureInspection(veh.id, { sens: data.sens, date: data.date, km: data.km, conducteur: data.employe });
+            const note = l => { const o = {}; l.forEach(r => { if (r.val.toUpperCase() !== 'RAS') o[r.label] = r.val; }); return Object.keys(o).length ? o : null; };
+            const manquants = data.acc.filter(a => !a.on).map(a => a.label), vu = Object.fromEntries(Object.entries({ ext: note(data.ext), int: note(data.int), comExt: data.comExt, comInt: data.comInt, manquants: manquants.length ? manquants : null, autres: data.autres, comAcc: data.comAcc }).filter(([, x]) => x));
+            FP.affectations.ensureInspection(veh.id, { sens: data.sens, date: data.date, km: data.km, conducteur: data.employe, edl: Object.keys(vu).length ? vu : (_vu ? null : undefined), repris: !!_vu });
             // 🔗 Le km TAPÉ dans l'EDL (= PDF signé, valeur sûre) pilote DIRECTEMENT la période, sans scan :
             // remise → kmDebut ; restitution → kmFin ; gère le cas « nouveau conducteur » (période ouverte).
             if (FP.affectations.applyEdlKm) FP.affectations.applyEdlKm(veh.id, data.sens, data.km, data.date, { conducteur: data.employe });
@@ -24831,18 +25222,22 @@ FP.edl = {
         }
         // C) À défaut (« Aucune », ou pas d'e-mail) : e-mail avec le PDF en pièce jointe.
         if (!signed && !sentForSign && !surSigs && data.to && FP.sendEmail) {
-          const phrase = isRestit
-            ? `Tu trouveras ci-joint l'<b>état des lieux de restitution</b> du véhicule <b>${esc(data.immat)}</b> (${esc(data.modele)}), rendu le ${esc(FP.date(data.date))}.`
-            : `Tu trouveras ci-joint l'<b>état des lieux</b> du véhicule <b>${esc(data.immat)}</b> (${esc(data.modele)}) qui t'est remis le ${esc(FP.date(data.date))}.`;
-          const _bodyH = `<p style="margin:0 0 14px">Bonjour,</p><p style="margin:0 0 14px;line-height:1.5">${phrase}</p><p style="margin:0;line-height:1.5">Merci de vérifier, dater et signer.</p>`;
-          const html = FP.mailShell ? FP.mailShell({ brand: data.socNom || '', logoUrl: '', title: 'État des lieux', bodyHtml: _bodyH }) : `<p>Bonjour,</p><p>${phrase}</p><p>Merci de vérifier, dater et signer.</p>`;
-          try { await FP.sendEmail({ to: data.to, cc: prof.mailCopie || '', subject: 'État des lieux (' + motLbl + ') · ' + data.immat, html, text: 'État des lieux (' + motLbl + ') du véhicule ' + data.immat + ' en pièce jointe.', replyTo: prof.mailExpediteur || '', attachments: [{ filename: fname, content: b64 }] }); mailed = true; } catch (e) { mailFail = true; console.warn('[edl mail]', e); }
+          const _en = data.lang === 'en', _v = `<b>${esc(data.immat)}</b> (${esc(data.modele)})`, _d = esc(FP.date(data.date));   // langue choisie pour le document
+          const phrase = _en
+            ? (isRestit ? `Please find attached the <b>return condition report</b> for vehicle ${_v}, returned on ${_d}.` : `Please find attached the <b>condition report</b> for vehicle ${_v}, handed over to you on ${_d}.`)
+            : (isRestit ? `Tu trouveras ci-joint l'<b>état des lieux de restitution</b> du véhicule ${_v}, rendu le ${_d}.` : `Tu trouveras ci-joint l'<b>état des lieux</b> du véhicule ${_v} qui t'est remis le ${_d}.`);
+          const _bodyH = `<p style="margin:0 0 14px">${_en ? 'Hello' : 'Bonjour'},</p><p style="margin:0 0 14px;line-height:1.5">${phrase}</p><p style="margin:0;line-height:1.5">${_en ? 'Please check, date and sign it.' : 'Merci de vérifier, dater et signer.'}</p>`;
+          const html = FP.mailShell ? FP.mailShell({ brand: data.socNom || '', logoUrl: '', lang: _en ? 'en' : 'fr', title: _en ? 'Condition report' : 'État des lieux', bodyHtml: _bodyH }) : _bodyH;
+          try { await FP.sendEmail({ to: data.to, cc: prof.mailCopie || '', subject: (_en ? 'Condition report (' + (isRestit ? 'return' : 'handover') + ') · ' : 'État des lieux (' + motLbl + ') · ') + data.immat, html, text: _en ? 'The condition report for vehicle ' + data.immat + ' is attached.' : 'État des lieux (' + motLbl + ') du véhicule ' + data.immat + ' en pièce jointe.', replyTo: prof.mailExpediteur || '', attachments: [{ filename: fname, content: b64 }] }); mailed = true; } catch (e) { mailFail = true; console.warn('[edl mail]', e); }
         }
         // C-bis) SIGNÉ SUR PLACE : on envoie une COPIE du PDF déjà signé (au conducteur + copie société), si e-mail connu.
         if (surSigs && data.to && FP.sendEmail) {
-          const _bodyH = `<p style="margin:0 0 14px">Bonjour,</p><p style="margin:0;line-height:1.5">Tu trouveras ci-joint l'<b>état des lieux ${isRestit ? 'de restitution ' : ''}</b>du véhicule <b>${esc(data.immat)}</b> (${esc(data.modele)}), <b>signé</b> le ${esc(FP.date(data.date))}.</p>`;
-          const html = FP.mailShell ? FP.mailShell({ brand: data.socNom || '', logoUrl: '', title: 'État des lieux signé', bodyHtml: _bodyH }) : `<p>Bonjour,</p>${_bodyH}`;
-          try { await FP.sendEmail({ to: data.to, cc: prof.mailCopie || '', subject: 'État des lieux signé (' + motLbl + ') · ' + data.immat, html, text: 'État des lieux signé du véhicule ' + data.immat + ' en pièce jointe.', replyTo: prof.mailExpediteur || '', attachments: [{ filename: fname, content: b64 }] }); mailed = true; } catch (e) { mailFail = true; console.warn('[edl mail]', e); }
+          const _en = data.lang === 'en', _v = `<b>${esc(data.immat)}</b> (${esc(data.modele)})`, _d = esc(FP.date(data.date));
+          const _bodyH = _en
+            ? `<p style="margin:0 0 14px">Hello,</p><p style="margin:0;line-height:1.5">Please find attached the <b>${isRestit ? 'return ' : ''}condition report</b> for vehicle ${_v}, <b>signed</b> on ${_d}.</p>`
+            : `<p style="margin:0 0 14px">Bonjour,</p><p style="margin:0;line-height:1.5">Tu trouveras ci-joint l'<b>état des lieux ${isRestit ? 'de restitution ' : ''}</b>du véhicule ${_v}, <b>signé</b> le ${_d}.</p>`;
+          const html = FP.mailShell ? FP.mailShell({ brand: data.socNom || '', logoUrl: '', lang: _en ? 'en' : 'fr', title: _en ? 'Condition report signed' : 'État des lieux signé', bodyHtml: _bodyH }) : _bodyH;
+          try { await FP.sendEmail({ to: data.to, cc: prof.mailCopie || '', subject: (_en ? 'Condition report signed (' + (isRestit ? 'return' : 'handover') + ') · ' : 'État des lieux signé (' + motLbl + ') · ') + data.immat, html, text: _en ? 'The signed condition report for vehicle ' + data.immat + ' is attached.' : 'État des lieux signé du véhicule ' + data.immat + ' en pièce jointe.', replyTo: prof.mailExpediteur || '', attachments: [{ filename: fname, content: b64 }] }); mailed = true; } catch (e) { mailFail = true; console.warn('[edl mail]', e); }
         }
         close();
         const seq = sentForSign && signersList.length > 1;   // gestionnaire d'abord, puis salarié
@@ -25728,19 +26123,7 @@ FP.docsFolder = {
         .map(f => ({ _fact: true, type: key, url: this._factUrl(f), label: (f.fournisseur ? ('Facture ' + f.fournisseur) : "Facture d'achat") + (f.date ? ' · ' + (FP.dateNum ? FP.dateNum(f.date) : f.date) : '') }));
     } catch (e) { return []; }
   },
-  async _open(url) {
-    // ⚠️ On ouvre l'onglet IMMÉDIATEMENT (dans le geste de clic) puis on y pose l'URL signée une fois
-    //    résolue. Sinon le window.open APRÈS un await perd le « geste utilisateur » → l'onglet s'ouvre
-    //    EN ARRIÈRE-PLAN (derrière la fenêtre / le dossier). On ne met pas 'noopener' pour garder la main
-    //    sur l'onglet, et on coupe `opener` nous-mêmes (sécurité).
-    let w = null; try { w = window.open('about:blank', '_blank'); if (w) { try { w.opener = null; } catch (e) {} } } catch (e) {}
-    try {
-      let u = url; if (FP.signedScanUrl && /\/scans\//.test(String(url || ''))) u = await FP.signedScanUrl(url, 604800);
-      if (w) { try { w.location.href = u || url; } catch (e) { window.open(u || url, '_blank'); } }
-      else window.open(u || url, '_blank');
-    }
-    catch (e) { if (w) { try { w.location.href = url; } catch (e2) {} } else window.open(url, '_blank'); }
-  },
+  _open(url) { FP.openScan(url); },   // onglet ouvert dans le geste de clic, adresse signée, message clair si le fichier manque
   // Ouvre le dossier d'un véhicule (checklist de documents de vente). opts.title facultatif.
   open(veh, opts) {
     opts = opts || {};
@@ -26223,13 +26606,22 @@ FP.dupe = {
   },
   _label(table){ return { factures:'Une facture', amendes:'Une amende', vehicules:'Un véhicule', conducteurs:'Un conducteur', emprunts:'Un emprunt', dossiers_achat:'Un dossier d\'achat', documents:'Un document' }[table] || 'Un élément'; },
   _tag(d){ return d.numeroFacture ? ' n° ' + d.numeroFacture : d.numeroAvis ? ' avis ' + d.numeroAvis : d.immat ? ' ' + d.immat : (d.marque || d.modele) ? ' ' + [d.marque, d.modele].filter(Boolean).join(' ') : (d.name || d.prenom) ? ' ' + (d.name || d.prenom) : (d.label || d.name) ? ' « ' + (d.label || d.name) + ' »' : ''; },
+  // Ce qui a été comparé pour conclure au doublon, dit en clair (même règle que `find`).
+  _compare(table, rec, d){
+    const n = (s) => this._n(s);
+    if (table === 'factures') return n(rec.numeroFacture) && n(rec.numeroFacture) === n(d.numeroFacture) ? 'même numéro de facture' + (rec.montantTTC != null && d.montantTTC != null ? ' et même montant TTC' : '') : 'même fournisseur, même date et même montant TTC';
+    if (table === 'dossiers_achat') return n(rec.immat) ? 'même immatriculation' : 'même marque, même modèle, même fournisseur et même date de commande';
+    if (table === 'documents') return n(rec.driveId || rec.fileId) ? 'même fichier' : 'même véhicule, même type et même nom';
+    return { amendes: 'même numéro d\'avis', vehicules: 'même immatriculation', conducteurs: 'même nom', emprunts: 'même véhicule, même conducteur et même date de début' }[table] || 'mêmes informations';
+  },
+  _suite: '« Ajouter quand même » crée une deuxième ligne, sans rien changer à celle qui existe. « Annuler » n\'enregistre rien.',
   // Garde AVANT insertion : renvoie false si l'utilisateur refuse d'ajouter un doublon.
   // (Version simple OK/Annuler — conservée pour les points d'ajout qui ne gèrent PAS la fusion.)
   async confirmAdd(table, rec, list){
     const d = this.find(table, rec, list);
     if (!d) return true;
-    const extra = d.montantTTC != null ? ' · ' + FP.euro(d.montantTTC) : d.montant != null ? ' · ' + FP.euro(d.montant) : '';
-    return await FP.confirm(`⚠️ Doublon possible\n\n${this._label(table)} identique semble déjà exister (${this._tag(d).trim()}${extra}).\n\nL'ajouter quand même ?`, { okText: 'Ajouter quand même', cancelText: 'Annuler', danger: false });
+    const extra = d.montantTTC != null ? ' · ' + FP.euroPrecis(d.montantTTC) : d.montant != null ? ' · ' + FP.euroPrecis(d.montant) : '';
+    return await FP.confirm(`⚠️ Doublon possible\n\n${this._label(table)} existe déjà avec les mêmes repères : ${this._tag(d).trim()}${extra} (${this._compare(table, rec, d)}).\n\n${this._suite}`, { okText: 'Ajouter quand même', cancelText: 'Annuler', danger: false });
   },
   // ---- FUSION ----
   // Une valeur est « vide » (donc remplaçable par la fusion) si null/''/[] ou, pour les groupes,
@@ -26310,18 +26702,18 @@ FP.dupe = {
     const d = this.find(table, rec, list);
     if (!d) return { action: 'add' };
     const { patch, labels } = this.mergePatch(table, d, rec);
-    const extra = d.montantTTC != null ? ' · ' + FP.euro(d.montantTTC) : d.montant != null ? ' · ' + FP.euro(d.montant) : '';
+    const extra = d.montantTTC != null ? ' · ' + FP.euroPrecis(d.montantTTC) : d.montant != null ? ' · ' + FP.euroPrecis(d.montant) : '';
     const canMerge = labels.length > 0;
     const fillLine = canMerge
-      ? `<div style="margin-top:12px;padding:10px 12px;background:rgba(249,115,22,.10);border-radius:10px;"><b>Fusionner</b> complétera les champs vides de l'existant :<br><span style="color:var(--fp-text,#111A2B);font-weight:600;">${labels.join(', ')}</span></div>`
-      : `<div style="margin-top:12px;padding:10px 12px;background:rgba(148,163,184,.12);border-radius:10px;color:var(--fp-muted,#5A6577);">Le document scanné n'apporte aucun champ manquant : rien à fusionner.</div>`;
+      ? `<div style="margin-top:12px;padding:10px 12px;background:rgba(249,115,22,.10);border-radius:10px;"><b>Fusionner</b> complète seulement les cases vides de la fiche qui existe, sans rien remplacer :<br><span style="color:var(--fp-text,#111A2B);font-weight:600;">${labels.join(', ')}</span></div>`
+      : `<div style="margin-top:12px;padding:10px 12px;background:rgba(148,163,184,.12);border-radius:10px;color:var(--fp-muted,#5A6577);">Ta saisie ne contient rien de plus que la fiche qui existe : il n'y a rien à compléter.</div>`;
     const buttons = [];
     if (canMerge) buttons.push({ label: '🔗 Fusionner avec l\'existant', value: 'merge', kind: 'primary' });
     buttons.push({ label: 'Ajouter quand même', value: 'add', kind: 'neutral' });
     buttons.push({ label: 'Annuler', value: 'cancel', kind: 'danger' });
     const choice = await this._choiceModal({
       title: '⚠️ Doublon possible',
-      html: `${this._label(table)} identique semble déjà exister (<b>${FP.esc ? FP.esc(this._tag(d).trim()) : this._tag(d).trim()}${extra}</b>).${fillLine}`,
+      html: `${this._label(table)} existe déjà avec les mêmes repères : <b>${FP.esc(this._tag(d).trim())}${extra}</b> (${this._compare(table, rec, d)}).${fillLine}<div style="margin-top:12px">${this._suite}</div>`,
       buttons,
     });
     if (choice === 'merge') { Object.assign(d, patch); return { action: 'merge', existing: d, patch }; }
@@ -27308,7 +27700,7 @@ FP.injectLogoutButton = () => {
         <span class="fp-user-email" style="margin-left: auto; font-size: .65rem; opacity: .5; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
         <i data-lucide="power" class="fp-logout-power" style="width:16px;height:16px;flex-shrink:0;margin-left:.4rem;opacity:.85" title="Se déconnecter"></i>
       </button>
-      <div class="fp-user-role" style="margin-top:.4rem; font-size:.62rem; letter-spacing:.04em; text-transform:uppercase; color:rgba(255,255,255,.4); padding-left:.85rem;"></div>
+      <div class="fp-user-role" style="margin-top:.4rem; font-size:.62rem; letter-spacing:.04em; text-transform:uppercase; color:rgba(255,255,255,.55); padding-left:.85rem;"></div>
     `;
     sb.appendChild(div);
     if (window.lucide && lucide.createIcons) { try { lucide.createIcons(); } catch (e) {} } // rend l'icône « power »
@@ -27436,7 +27828,7 @@ FP.smartAnswers = (q) => {
 
   // 1) « combien de … »
   if (has('combien', 'nombre de', 'nb ')) {
-    if (has('vehicule', 'voiture')) { const n = vehs.filter(v => !FP.estVendu(v)).length; out.push({ icon: '💡', label: `${n} véhicules actifs`, sub: 'dans la flotte', url: pref + 'vehicules.html' }); }
+    if (has('vehicule', 'voiture')) { const n = vehs.filter(v => !FP.horsFlotte(v)).length; out.push({ icon: '💡', label: `${n} véhicules`, sub: 'dans la flotte, hors vendus et hors service', url: pref + 'vehicules.html' }); }
     if (has('amende')) out.push({ icon: '💡', label: `${am.length} amendes`, sub: 'enregistrées', url: pref + 'amendes.html' });
     if (has('facture')) out.push({ icon: '💡', label: `${facts.length} factures`, sub: 'enregistrées', url: pref + 'factures.html' });
     if (has('conducteur', 'chauffeur', 'salarie')) out.push({ icon: '💡', label: `${conds.length} conducteurs`, sub: 'enregistrés', url: pref + 'conducteurs.html' });
@@ -27510,7 +27902,8 @@ FP._exportBrandLines = function (title) {
 // Anti-injection de formule CSV (source UNIQUE) : préfixe d'une apostrophe toute valeur commençant par
 // = + - @ (ou tab/CR), sinon Excel/LibreOffice/Sheets l'exécute comme une formule à l'ouverture. À utiliser
 // dans TOUT builder CSV (y compris ad-hoc) avant le quoting. Renvoie la chaîne neutralisée.
-FP.csvGuard = (v) => { const s = String(v == null ? '' : v); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
+// Seule exception : un simple nombre négatif (« -30 », « -12,50 » : un avoir), qui ne peut rien exécuter et doit rester un nombre dans Excel.
+FP.csvGuard = (v) => { const s = String(v == null ? '' : v); return /^[=+\-@\t\r]/.test(s) && !/^-\d+([.,]\d+)?$/.test(s) ? "'" + s : s; };
 FP.csv = {
   BOM: '﻿',
   _esc(v) {
@@ -27520,7 +27913,7 @@ FP.csv = {
     // interprétée comme une FORMULE par Excel/LibreOffice/Sheets. Une donnée scannée/saisie malveillante
     // (fournisseur, description, motif…) pourrait s'exécuter à l'ouverture du fichier par l'utilisateur.
     // On la neutralise en la préfixant d'une apostrophe (source UNIQUE → protège tous les exports CSV).
-    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+    v = FP.csvGuard(v);
     if (/[";\n\r]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
     return v;
   },
@@ -27689,13 +28082,13 @@ FP.xlsx = (function () {
         return cell(colLetter(i) + rn, v, !!c.number, c.number ? (isIntCol[i] ? 4 : 2) : 0);
       }).join('') + '</row>';
     });
-    if (opts.total && data.length) {
+    const iTot = opts.total && data.length ? FP.exportRows.colTotal(columns) : -1;
+    if (iTot >= 0) {
       const rn = data.length + HR + 1;
       const sums = columns.map(c => (c.number && !c.noTotal) ? Math.round(data.reduce((s, r) => { const v = c.value(r); return s + (isNaN(v) || v == null ? 0 : Number(v)); }, 0) * 100) / 100 : null);
-      const firstNum = columns.findIndex(c => c.number);
       body += `<row r="${rn}">` + columns.map((c, i) => {
         if (c.number && !c.noTotal) return cell(colLetter(i) + rn, sums[i], true, isIntCol[i] ? 5 : 3);
-        if (i === Math.max(0, firstNum - 1)) return cell(colLetter(i) + rn, 'TOTAL', false, 1);
+        if (i === iTot) return cell(colLetter(i) + rn, 'TOTAL', false, 1);
         return cell(colLetter(i) + rn, '', false, 1);
       }).join('') + '</row>';
     }
@@ -27756,32 +28149,36 @@ FP.xlsx = (function () {
 // colDefs = [{ label, value(row), number?:bool }] · kind = 'xlsx' | 'csv' · opts = { sheetName, total }
 FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
   opts = opts || {};
-  if (kind === 'csv') {
-    const cols = colDefs.map(c => ({
-      key: c.label, label: c.label,
-      format: (_, r) => { const v = c.value(r); return c.number ? (v == null || v === '' || isNaN(v) ? '' : FP.csv.numFormat(v)) : v; },
-    }));
-    let data = rows.slice();
-    if (opts.total && rows.length) {
-      const firstNum = colDefs.findIndex(c => c.number);
-      // ligne TOTAL synthétique : on enrobe value() via un faux row marqué
-      const marker = { __total: true };
-      colDefs.forEach((c, i) => {
-        if (c.number && !c.noTotal) marker['__' + i] = Math.round(rows.reduce((s, r) => { const v = c.value(r); return s + (isNaN(v) || v == null ? 0 : Number(v)); }, 0) * 100) / 100;
-        else if (c.number) marker['__' + i] = null;
-        else marker['__' + i] = (i === Math.max(0, firstNum - 1) ? 'TOTAL' : '');
-      });
-      const cols2 = colDefs.map((c, i) => ({
-        key: c.label, label: c.label,
-        format: (_, r) => r.__total ? (c.number ? (r['__' + i] == null ? '' : FP.csv.numFormat(r['__' + i])) : r['__' + i]) : (c.number ? (() => { const v = c.value(r); return v == null || v === '' || isNaN(v) ? '' : FP.csv.numFormat(v); })() : c.value(r)),
-      }));
-      FP.csv.download(baseName + '.csv', cols2, data.concat([marker]));
-      return;
-    }
-    FP.csv.download(baseName + '.csv', cols, data);
-    return;
-  }
+  if (kind === 'csv') { const t = FP.exportRows.csv(colDefs, rows, opts); FP.csv.download(baseName + '.csv', t.cols, t.rows, { title: opts.title }); return; }
   FP.xlsx.download(baseName + '.xlsx', colDefs, rows, opts);
+};
+// Colonne où écrire « TOTAL » : juste avant la première colonne totalisée (-1 = rien à totaliser, donc pas de ligne de total).
+FP.exportRows.colTotal = (colDefs) => { const i = colDefs.findIndex(c => c.number && !c.noTotal); return i < 0 ? -1 : Math.max(0, i - 1); };
+// Colonnes et lignes du CSV, ligne TOTAL comprise : sert au fichier ET à son aperçu, pour qu'ils soient toujours identiques.
+FP.exportRows.csv = function (colDefs, rows, opts) {
+  const nombre = (v) => (v == null || v === '' || isNaN(v)) ? '' : FP.csv.numFormat(v);
+  const cols = colDefs.map((c, i) => ({ key: '_' + i, label: c.label, format: (_, r) => r && r.__total ? r.__total[i] : c.number ? nombre(c.value(r)) || (c.siVide ? c.siVide(r) : '') : c.value(r) }));
+  const data = (rows || []).slice(), iTot = opts && opts.total && data.length ? FP.exportRows.colTotal(colDefs) : -1;
+  if (iTot >= 0) data.push({ __total: colDefs.map((c, i) => (c.number && !c.noTotal) ? nombre(Math.round(rows.reduce((s, r) => { const v = c.value(r); return s + (isNaN(v) || v == null ? 0 : Number(v)); }, 0) * 100) / 100) : (i === iTot ? 'TOTAL' : '')) });
+  return { cols, rows: data };
+};
+// Total d'une colonne, tel qu'on l'affiche (PDF, aperçus) : le format de la colonne, sinon des euros au centime près.
+FP.exportTotal = (c, t) => { t = Math.round(t * 100) / 100; return c.fmt ? c.fmt(t) : FP.euroPrecis(t); };
+// Colonnes d'un relevé (FP.fiche) → colonnes de fichier : les montants et les kilométrages partent en VRAIS nombres, au centime près, jamais
+// en texte arrondi (« 14 € » pour 13,76). Dans l'ordre : `num(r)` ; sinon `sum(r)` ; sinon le texte affiché, si toute la colonne est de la
+// forme « 1 234,56 € » ou « 61 200 km ». Case « — » (non renseigné, à ne pas confondre avec 0) : reste « — » dans le CSV, vide dans Excel.
+FP.exportCols = function (cols, rows) {
+  const vide = (t) => t == null || t === '' || t === '—', net = (n) => { n = Number(n); return isFinite(n) ? Math.round(n * 1e6) / 1e6 : ''; };
+  const lu = (t) => { const m = /^([+\-−]?)([\d\s]+(?:,\d+)?)\s*(?:€|km)$/.exec(String(t).trim()); return m ? net((m[1] && m[1] !== '+' ? '-' : '') + m[2].replace(/\s/g, '').replace(',', '.')) : null; };
+  return cols.map((col) => {
+    let value = null;
+    if (typeof col.num === 'function') value = (r) => { const v = col.num(r); return vide(v) ? '' : net(v); };
+    else if (col.num) value = (r) => { const v = col.get(r); return vide(v) ? '' : net(v); };
+    else if (typeof col.sum === 'function') value = (r) => vide(col.get(r)) ? '' : net(col.sum(r));
+    else if (col.align === 'right') { const T = (rows || []).map(r => col.get(r)).filter(t => !vide(t)); if (T.length && T.every(t => lu(t) != null)) value = (r) => { const t = col.get(r); return vide(t) ? '' : lu(t); }; }
+    if (!value) return { label: col.label, value: col.get, number: false };
+    return { label: col.label, value, number: true, noTotal: typeof col.sum !== 'function', siVide: (r) => col.get(r) === '—' ? '—' : '' };
+  });
 };
 
 // Composant RÉUTILISABLE : un bouton « Exporter » + menu (Excel .xlsx / CSV), avec en option
@@ -27838,7 +28235,7 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
       let cfg = null;
       if (releveFn) { let r = null; try { r = releveFn(); } catch (e) {} if (r) cfg = { key: r.key || ('exp-' + (opts.sheetName || 'export')), title: r.title || opts.sheetName || 'Relevé', cols: (r.cols || []).slice(), getRows: () => { try { return (releveFn().rows) || []; } catch (e) { return []; } }, date: r.date || (hasPeriod ? (row => opts.period.dateOf(row)) : null) }; }
       if (!cfg) {
-        const cols = (opts.columns || []).map((c, i) => ({ id: 'c' + i, label: c.label, def: true, get: c.value, num: !!c.number, align: c.number ? 'right' : undefined, sum: (c.number && !c.noTotal) ? c.value : undefined }));
+        const cols = (opts.columns || []).map((c, i) => ({ id: 'c' + i, label: c.label, def: true, get: c.number ? (r => { const v = c.value(r); return v == null || v === '' || isNaN(v) ? '' : Number(v).toLocaleString('fr-FR', { minimumFractionDigits: /€/.test(c.label) ? 2 : 0, maximumFractionDigits: 3 }); }) : c.value, num: c.number ? c.value : undefined, align: c.number ? 'right' : undefined, sum: (c.number && !c.noTotal) ? c.value : undefined, fmt: /€/.test(c.label) ? undefined : FP.num }));
         cfg = { key: 'exp-' + (opts.sheetName || 'export'), title: opts.sheetName || 'Export', cols: cols, getRows: () => { try { return (typeof opts.getRows === 'function' ? opts.getRows() : []) || []; } catch (e) { return []; } }, date: hasPeriod ? (row => opts.period.dateOf(row)) : null };
       }
       cfg.imports = imports; cfg.baseName = opts.baseName; cfg.filters = opts.filters; cfg.groupBy = opts.groupBy;
@@ -28012,17 +28409,12 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
 
   // Export du contenu choisi (mêmes colonnes + même ordre que le PDF) en Excel ou CSV.
   // `explicitC` (optionnel) = contexte déjà construit (par FP.exportCenter) au lieu de lire la modale.
-  function doExport(kind, explicitC) {
+  function doExport(kind, explicitC, opts) {
     const c = explicitC || ctx(); if (!c) return;
-    const cols = c.cols.map(col => ({ label: col.label, value: (r) => (typeof col.num === 'function' ? col.num(r) : col.get(r)), number: !!col.num }));
+    const cols = FP.exportCols(c.cols, c.rows);
     const base = (clean(c.title).replace(/[^\wÀ-ÿ \-]+/g, '').trim().replace(/\s+/g, '-') || 'export') + '_' + c.today.split('/').reverse().join('-');
     try {
-      if (kind === 'xlsx') {
-        FP.xlsx.download(base + '.xlsx', cols, c.rows, { title: c.title, sheetName: clean(c.title).slice(0, 28) || 'Export' });
-      } else {
-        const ccols = c.cols.map((col, i) => ({ key: '_' + i, label: col.label, format: (_, r) => (typeof col.num === 'function' ? col.num(r) : col.get(r)) }));
-        FP.csv.download(base + '.csv', ccols, c.rows, { title: c.title });
-      }
+      FP.exportRows(base, cols, c.rows, kind === 'xlsx' ? 'xlsx' : 'csv', { title: c.title, sheetName: clean(c.title).slice(0, 28) || 'Export', total: !!(opts && opts.totaux) });
     } catch (e) { alert('Export impossible : ' + (e && e.message || e)); }
   }
 
@@ -28093,7 +28485,7 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
         if (idx < firstSumCol) return;   // déjà couvert par le colSpan du libellé
         if (typeof c.sum === 'function') {
           const t = rows.reduce((s, r) => { const n = Number(c.sum(r)); return s + (isFinite(n) ? n : 0); }, 0);
-          footRow.push({ content: clean(c.fmt ? c.fmt(t) : FP.euro(t)), styles: { halign: c.align === 'right' ? 'right' : 'left' } });
+          footRow.push({ content: clean(FP.exportTotal(c, t)), styles: { halign: c.align === 'right' ? 'right' : 'left' } });
         } else footRow.push('');
       });
       foot = [footRow];
@@ -28248,9 +28640,9 @@ FP.exportRows = function (baseName, colDefs, rows, kind, opts) {
     // ── API publique pour FP.exportCenter (le « Centre Import/Export » riche) : génère la sortie à partir
     //    d'un contexte EXPLICITE { cols:[{label,get,num,align,sum,...}], title, rows } — colonnes déjà
     //    choisies/ordonnées + lignes déjà filtrées. Réutilise EXACTEMENT le même moteur (aucune duplication).
-    //    opts = { logo, paysage, totaux } pour le PDF.
+    //    opts = { logo, paysage, totaux } pour le PDF ; { totaux } pour Excel et CSV (ligne TOTAL).
     pdfPreview(explicitCtx, opts) { build(); openPreview(Object.assign({ today: new Date().toLocaleDateString('fr-FR') }, explicitCtx), opts || {}); },
-    exportFile(kind, explicitCtx) { build(); doExport(kind, Object.assign({ today: new Date().toLocaleDateString('fr-FR') }, explicitCtx)); },
+    exportFile(kind, explicitCtx, opts) { build(); doExport(kind, Object.assign({ today: new Date().toLocaleDateString('fr-FR') }, explicitCtx), opts); },
     // Permet à exportCenter de revenir à la fenêtre « colonnes » classique si besoin.
     _closeAll() { if (modal) modal.style.display = 'none'; if (prev) prev.style.display = 'none'; },
   };
@@ -28664,7 +29056,7 @@ FP.exportSel = {
     return cols.map(c => {
       if (typeof c.sum !== 'function') return '';
       const t = (rows || []).reduce((s, r) => { const n = Number(c.sum(r)); return s + (isFinite(n) ? n : 0); }, 0);
-      return c.fmt ? c.fmt(t) : (FP.euro ? FP.euro(t) : String(t));
+      return FP.exportTotal(c, t);
     });
   }
   // Groupes ACTIFS pour la sortie : regroupement par dimension (prioritaire) sinon présentation manuelle par groupe.
@@ -28872,10 +29264,10 @@ FP.exportSel = {
     const sample = rows.slice(0, 8), opts = optsOf();
     if (fmt === 'pdf') host.innerHTML = pvPdf(cols, sample, rows, opts, c.groups);
     else if (fmt === 'xlsx') host.innerHTML = pvXls(cols, sample, rows, opts);
-    else host.innerHTML = pvCsv(cols, sample, rows);
+    else host.innerHTML = pvCsv(cols, sample, rows, opts);
   }
   function renderAll() { renderSel(true); renderMain(); }
-  function totalsCells(cols, rows) { if (!cols.some(c => typeof c.sum === 'function')) return null; const first = cols.findIndex(c => typeof c.sum === 'function'); return cols.map((c, i) => { if (typeof c.sum === 'function') { const t = rows.reduce((s, r) => { const n = Number(c.sum(r)); return s + (isFinite(n) ? n : 0); }, 0); return { t: c.fmt ? c.fmt(t) : (FP.euro ? FP.euro(t) : String(t)), num: 1 }; } return { t: i === Math.max(0, first - 1) ? 'TOTAL' : '' }; }); }
+  function totalsCells(cols, rows) { if (!cols.some(c => typeof c.sum === 'function')) return null; const first = cols.findIndex(c => typeof c.sum === 'function'); return cols.map((c, i) => { if (typeof c.sum === 'function') { const t = rows.reduce((s, r) => { const n = Number(c.sum(r)); return s + (isFinite(n) ? n : 0); }, 0); return { t: FP.exportTotal(c, t), num: 1 }; } return { t: i === Math.max(0, first - 1) ? 'TOTAL' : '' }; }); }
   function pvPdf(cols, sample, rows, opts, gmeta) {
     const th = cols.map(c => `<th>${esc(c.label)}</th>`).join('');
     const rowHtml = r => `<tr>${cols.map(c => `<td${c.align === 'right' ? ' style="text-align:right"' : ''}>${esc(cellTxt(r, c))}</td>`).join('')}</tr>`;
@@ -28905,10 +29297,10 @@ FP.exportSel = {
     if (tr) tf = `<tr>${tr.map(x => `<td class="${x.num ? 'fp-xc-num' : ''}" style="font-weight:800;background:#e7f2ea">${esc(x.t)}</td>`).join('')}</tr>`;
     return `<div class="fp-xc-xls"><table><thead><tr>${hdr}</tr></thead><tbody><tr>${lbl}</tr>${body}${tf}</tbody></table></div>` + (rows.length > sample.length ? `<div style="color:#94a3b8;font-size:10px;padding:0 10px 10px">… +${rows.length - sample.length} lignes</div>` : '');
   }
-  function pvCsv(cols, sample, rows) {
-    const q = s => { s = FP.csvGuard(s); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const head = cols.map(c => q(c.label)).join(';');
-    const lines = sample.map(r => cols.map(c => q(cellTxt(r, c))).join(';'));
+  function pvCsv(cols, sample, rows, opts) {
+    // Même fabrication que le fichier (nombres, protection, ligne TOTAL calculée sur TOUTES les lignes) : l'aperçu montre ce qui sort.
+    const t = FP.exportRows.csv(FP.exportCols(cols, rows), rows, { total: opts.totaux });
+    const lines = FP.csv.build(t.cols, t.rows.slice(0, sample.length).concat(t.rows.slice(rows.length)), { brand: false }).replace(FP.csv.BOM, '').split('\r\n'), head = lines.shift();
     return `<div class="fp-xc-csv"><span class="h">${esc(head)}</span>\n${esc(lines.join('\n'))}</div>` + (rows.length > sample.length ? `<div style="color:#94a3b8;font-size:10px;padding:0 10px 10px">UTF-8 · séparateur « ; » · +${rows.length - sample.length} lignes</div>` : '');
   }
   // ── Favoris : partagés avec FP.fiche (settings.ficheFavoris[key]) — enrichis (format + options + filtres). ──
@@ -28950,10 +29342,10 @@ FP.exportSel = {
     if (dimGroups && forData) {
       const lbl = new Map(); dimGroups.forEach(g => g.rows.forEach(r => lbl.set(r, g.label)));
       const cols = [{ label: 'Groupe', get: r => lbl.get(r) || '', num: false }].concat(
-        chosen.map(c => ({ label: c.label, get: c.get, num: c.num, align: c.align, sum: c.sum, mono: c.mono, tint: c.tint })));
+        chosen.map(c => ({ label: c.label, get: c.get, num: c.num, align: c.align, sum: c.sum, fmt: c.fmt, mono: c.mono, tint: c.tint })));
       return { cols, title: titleOf(), rows, groups: null };
     }
-    const cols = chosen.map(c => ({ label: c.label, get: c.get, num: c.num, align: c.align, sum: c.sum, mono: c.mono, tint: c.tint }));
+    const cols = chosen.map(c => ({ label: c.label, get: c.get, num: c.num, align: c.align, sum: c.sum, fmt: c.fmt, mono: c.mono, tint: c.tint }));
     // Méta de sections pour le PDF : libellé + nombre + SOUS-TOTAL par groupe (sommes des colonnes sommables).
     const groupsMeta = groups ? groups.map(g => ({ label: g.label, count: g.rows.length, subtotal: subtotalCells(chosen, g.rows) })) : null;
     return { cols, title: titleOf(), rows, groups: groupsMeta };
@@ -28978,7 +29370,7 @@ FP.exportSel = {
       if (fmt === 'pdf') {
         if (FP.fiche && FP.fiche.pdfPreview) { FP.fiche.pdfPreview(c, opts); if (FP.toast) FP.toast('Aperçu PDF ouvert'); }
       } else if (FP.fiche && FP.fiche.exportFile) {
-        FP.fiche.exportFile(fmt, c); if (FP.toast) FP.toast('Téléchargement ' + (fmt === 'xlsx' ? 'Excel' : 'CSV') + ' démarré ✓');
+        FP.fiche.exportFile(fmt, c, opts); if (FP.toast) FP.toast('Téléchargement ' + (fmt === 'xlsx' ? 'Excel' : 'CSV') + ' démarré ✓');
       }
     } catch (e) {
       console.warn('[exportCenter doExport]', e);
@@ -29281,8 +29673,8 @@ FP.injectDataIO = function (cfg) {
     vin: { hint: 'N° de série / VIN — carte grise, champ E', ex: 'VF3ABCDE1234567' },
     carburant: { hint: "Type d'énergie — à choisir dans la liste", ex: 'Diesel', choices: ['Essence', 'Diesel', 'Électrique', 'Hybride', 'Hybride rechargeable', 'GPL', 'Hydrogène', 'Micro-hybride'] },
     proprietaire: { hint: 'Propriétaire ou loueur (leasing)', ex: 'Loueur Exemple' },
-    valeurdachat: { hint: "Prix d'achat TTC (€) — un nombre", ex: '28000' },
-    valeurachat: { hint: "Prix d'achat TTC (€) — un nombre", ex: '28000' },
+    valeurdachat: { hint: "Prix d'achat TTC (€, sans centimes) — un nombre", ex: '28000' },
+    valeurachat: { hint: "Prix d'achat TTC (€, sans centimes) — un nombre", ex: '28000' },
     co2: { hint: 'Émissions CO₂ en g/km — carte grise, champ V.7', ex: '118' },
     puissancefiscale: { hint: 'Puissance fiscale en CV — carte grise, champ P.6', ex: '6' },
   };
@@ -29768,14 +30160,21 @@ FP.mailAttachCheck = (file, currentTotal) => {
   if ((Number(currentTotal) || 0) + (Number(file.size) || 0) > FP.MAIL_ATT_MAX_TOTAL) return { ok: false, error: (file.name || 'fichier') + ' : dépasse la taille totale (' + FP.fmtFileSize(FP.MAIL_ATT_MAX_TOTAL) + ')' };
   return { ok: true };
 };
+// Pièce prête à partir : fichier du bucket privé → lien signé. null = fichier introuvable (l'appelant n'envoie alors pas un message qui l'annonce).
+FP.pieceMailSignee = async (a, duree) => {
+  if (!a || a.content || !a.path || !/\/scans\//.test(a.path)) return a || null;
+  const p = await (FP.signedScanUrlStrict || FP.signedScanUrl)(a.path, duree || 604800);
+  return p ? { filename: a.filename, path: p } : null;
+};
 // Prépare les pièces jointes pour Resend : signe tout chemin du bucket PRIVÉ `scans` (sinon Resend 403 → échec).
-// Les pièces en `content` (base64) passent telles quelles. Renvoie un tableau prêt pour FP.sendEmail.
+// Les pièces en `content` (base64) passent telles quelles. Renvoie un tableau prêt pour FP.sendEmail. Pièce introuvable : erreur claire,
+// l'e-mail ne part pas (ni sans sa pièce, ni avec une adresse que le destinataire ne pourrait pas ouvrir).
 FP.prepareMailAttachments = async (atts) => {
   const out = [];
   for (const a of (atts || [])) {
     if (!a) continue;
     if (a.content) { out.push({ filename: a.filename, content: a.content }); }
-    else if (a.path) { let p = a.path; try { if (FP.signedScanUrl && /\/scans\//.test(p)) p = await FP.signedScanUrl(a.path, 604800); } catch (e) {} out.push({ filename: a.filename, path: p }); }
+    else if (a.path) { const info = {}, p = await FP.signedScanUrlStrict(a.path, 604800, info); if (!p) throw new Error('pièce jointe « ' + (a.filename || 'document') + ' » : ' + FP.docIndispoMsg(info.etat)); out.push({ filename: a.filename, path: p }); }
   }
   return out;
 };
@@ -29803,6 +30202,7 @@ FP.msg = {
     return 'https://wa.me/' + p + (text ? ('?text=' + encodeURIComponent(text)) : '');
   },
   // Sélecteur SMS / WhatsApp / Copier. phone/nom/text pré-remplis et modifiables avant envoi.
+  // opts.onEnvoi(canal) : appelé quand l'e-mail est parti, ou quand on passe la main (SMS, WhatsApp, copie, partage) — jamais à la simple ouverture.
   open(opts) {
     opts = opts || {};
     if (FP._ensureMailListStyle) FP._ensureMailListStyle();
@@ -29948,10 +30348,10 @@ FP.msg = {
     async function refreshAttLinks() {
       try {
         const paths = atts.map(a => a && a.path).filter(Boolean);
-        const signed = (await Promise.all(paths.map(p => (FP.signedScanUrl ? FP.signedScanUrl(p, 604800) : Promise.resolve(p))))).filter(Boolean);
+        const signed = (await Promise.all(paths.map(p => FP.signedScanUrlStrict(p, 604800)))).filter(Boolean);
         // RÈGLE : on RACCOURCIT le lien signé (sinon URL géante et moche dans le SMS/WhatsApp).
         _attLinks = await Promise.all(signed.map(s => (FP.shortenUrl ? FP.shortenUrl(s) : s)));
-      } catch (e) { _attLinks = atts.map(a => a && a.path).filter(Boolean); }
+      } catch (e) { _attLinks = []; }
       const note = q('#fp-msg-chan-note'); if (note) note.style.display = _attLinks.length ? '' : 'none';
       const sh = q('#fp-msg-share'); if (sh) sh.style.display = (_attLinks.length && navigator && navigator.share) ? '' : 'none';
     }
@@ -30004,12 +30404,14 @@ FP.msg = {
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
     q('#fp-msg-x').addEventListener('click', close);
     // SMS / WhatsApp / Copier : on envoie le texte ENRICHI du lien du document (le conducteur l'ouvre d'un tap).
-    q('#fp-msg-sms').addEventListener('click', () => { window.location.href = FP.msg.smsHref(ph(), txFull()); });
+    const envoye = (canal) => { try { if (typeof opts.onEnvoi === 'function') opts.onEnvoi(canal); } catch (e) {} };
+    q('#fp-msg-sms').addEventListener('click', () => { envoye('sms'); window.location.href = FP.msg.smsHref(ph(), txFull()); });
     q('#fp-msg-wa').addEventListener('click', () => {
       if (!FP.msg.intl(ph())) { q('#fp-msg-phone').focus(); return; }
-      window.open(FP.msg.waHref(ph(), txFull()), '_blank', 'noopener');
+      window.open(FP.msg.waHref(ph(), txFull()), '_blank', 'noopener'); envoye('whatsapp');
     });
     q('#fp-msg-copy').addEventListener('click', () => {
+      envoye('copie');
       try { if (FP.copy) FP.copy(txFull()); else if (navigator.clipboard) navigator.clipboard.writeText(txFull()); } catch (_) {}
       if (FP.toast) FP.toast('✓ Message copié');
     });
@@ -30025,7 +30427,7 @@ FP.msg = {
       try {
         const shareData = { text: txFull(), title: opts.title || 'Document' };
         if (files.length && navigator.canShare && navigator.canShare({ files })) shareData.files = files;
-        await navigator.share(shareData);
+        await navigator.share(shareData); envoye('partage');
       } catch (e) { /* annulé par l'utilisateur ou non supporté : le lien dans le texte reste le repli */ }
     }); }
     refreshAttLinks();   // pré-signe les liens du/des document(s) dès l'ouverture (toggle note + bouton Partager)
@@ -30036,7 +30438,7 @@ FP.msg = {
     // l'utilisateur saisit l'adresse dans son appli. Permet le 3e canal (e-mail) même sans adresse.
     if (!opts.email && opts.mailto) { const eb = q('#fp-msg-email'); if (eb) eb.addEventListener('click', () => {
       const subj = (q('#fp-msg-subject') && q('#fp-msg-subject').value.trim()) || opts.emailSubject || opts.mailtoSubject || opts.title || 'Message';
-      window.location.href = 'mailto:?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(txFull());
+      envoye('email'); window.location.href = 'mailto:?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(txFull());
     }); }
     if (opts.email) { const eb = q('#fp-msg-email'); if (eb) eb.addEventListener('click', async () => {
       if (!(window.FP && FP.sendEmail)) { if (FP.toast) FP.toast('Envoi e-mail indisponible'); return; }
@@ -30054,20 +30456,11 @@ FP.msg = {
         // (URL publique du bucket « scans » qui est PRIVÉ) → Resend ne peut PAS la télécharger (403) et ÉCHOUE
         // tout l'envoi. On SIGNE donc chaque `path` avant l'envoi (même correctif que les amendes qui, elles,
         // marchent). Les pièces en `content` (base64) passent telles quelles.
-        const allAtt = [];
-        for (const a of merged) {
-          if (!a) continue;
-          if (a.content) { allAtt.push(a); }
-          else if (a.path) {
-            let p = a.path;
-            try { if (FP.signedScanUrl && /\/scans\//.test(p)) p = await FP.signedScanUrl(a.path, 604800); } catch (e) {}
-            allAtt.push({ filename: a.filename, path: p });
-          }
-        }
+        const allAtt = await FP.prepareMailAttachments(merged);
         if (allAtt.length) payload.attachments = allAtt; else delete payload.attachments;
-        await FP.sendEmail(payload);
+        await FP.sendEmail(payload); envoye('email');
         if (FP.toast) FP.toast('✓ E-mail envoyé à ' + opts.email); close();
-      } catch (err) { eb.disabled = false; eb.textContent = oldTxt; if (FP.notifyError) FP.notifyError('Échec de l\'e-mail'); else alert('Échec de l\'envoi de l\'e-mail : ' + (err && err.message || err)); }
+      } catch (err) { eb.disabled = false; eb.textContent = oldTxt; if (FP.notifyError) FP.notifyError('E-mail non envoyé : ' + (err && err.message || err)); else alert('Échec de l\'envoi de l\'e-mail : ' + (err && err.message || err)); }
     }); }
     // Modèles rapides (chips) : remplissent le message d'un tap.
     const tpls = Array.isArray(opts.templates) ? opts.templates : [];
@@ -30101,10 +30494,17 @@ FP.msg = {
   }
 };
 // Boutons déclaratifs réutilisables : <button data-msg-open data-msg-phone data-msg-nom data-msg-text data-msg-title>
-document.addEventListener('click', (e) => {
+// data-msg-doute = raison pour laquelle on ne sait pas à qui écrire → on demande d'abord (data-msg-text-en : le texte si la personne choisie est en anglais).
+document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('[data-msg-open]');
   if (!b) return;
   e.preventDefault();
+  if (b.getAttribute('data-msg-doute')) {
+    const c = await FP.choisirDestinataire(b.getAttribute('data-msg-doute')); if (!c) return;
+    const lang = FP.condLangue(c), prenom = String(c.prenom || c.name || '').trim(), t = (lang === 'en' && b.getAttribute('data-msg-text-en')) || b.getAttribute('data-msg-text') || '';
+    FP.msg.open({ phone: c.tel || '', email: c.email || '', nom: prenom, lang, text: t.replace(/^(Bonjour|Hello) ?,/, (_, s) => s + (prenom ? ' ' + prenom : '') + ','), title: 'Écrire à ' + prenom });
+    return;
+  }
   FP.msg.open({
     phone: b.getAttribute('data-msg-phone') || '',
     // Canal E-mail (règle « 3 canaux ») : si data-msg-email est fourni, FP.msg.open affiche le bouton 📧
@@ -30112,6 +30512,7 @@ document.addEventListener('click', (e) => {
     email: b.getAttribute('data-msg-email') || '',
     emailSubject: b.getAttribute('data-msg-emailsubject') || '',
     nom: b.getAttribute('data-msg-nom') || '',
+    lang: b.getAttribute('data-msg-lang') || '',
     text: b.getAttribute('data-msg-text') || '',
     title: b.getAttribute('data-msg-title') || ''
   });
@@ -30222,6 +30623,14 @@ FP.share = function (opts) {
     window.addEventListener('resize', () => window.requestAnimationFrame(update));
     setTimeout(update, 60); setTimeout(update, 320); update();
   };
+  // Liste redessinée en arrière-plan (documents arrivés, changement reçu d'un autre poste) : ses rangées gardent leur défilement, sinon une AUTRE
+  // carte se retrouve sous le doigt. Une rangée dont les cartes ont changé (filtre, tri, ajout) repart du début, comme avant.
+  FP.garderRails = function (root, selector, dessiner) {
+    const cle = (r) => [...r.children].map((c) => Object.values(c.dataset).join('/')).join('|');
+    const avant = new Map(); root.querySelectorAll(selector).forEach((r) => { if (r.scrollLeft) avant.set(cle(r), r.scrollLeft); });
+    dessiner();
+    if (avant.size) root.querySelectorAll(selector).forEach((r) => { const x = avant.get(cle(r)); if (x) r.scrollTo({ left: x, behavior: 'instant' }); });
+  };
   FP.railArrowsAll = function (selector, root) {
     try { (root || document).querySelectorAll(selector).forEach(el => FP.railArrows(el)); } catch (e) {}
   };
@@ -30246,24 +30655,22 @@ FP.releveKmInbox = (function () {
   async function signPhotos(box) {
     if (!(box && FP.signedScanUrl)) return;
     await Promise.all(Array.from(box.querySelectorAll('[data-signsrc]')).map(async el => {
-      try { const s = await FP.signedScanUrl(el.getAttribute('data-signsrc'), 3600); if (el.tagName === 'IMG') el.src = s; else el.setAttribute('href', s); } catch (e) {}
+      try { const brut = el.getAttribute('data-signsrc'), s = await FP.signedScanUrlStrict(brut, 3600); if (el.tagName === 'IMG') el.src = s || brut; else if (s) el.setAttribute('href', s); else el.setAttribute('data-doc-url', brut); } catch (e) {}
     }));
   }
   function cardHTML(d) {
     const v = vehDe(d.plaque);
     const vehTxt = v ? [v.marque, v.modele].filter(Boolean).join(' ') : '';
-    const chauf = (v && v.chauffeur && v.chauffeur !== '—') ? String(v.chauffeur).trim() : '';
     const when = d.created_at ? FP.dateNum(String(d.created_at).slice(0, 10)) : '';
     const traite = d.statut === 'traite';
     const pref = (location.pathname.indexOf('/pages/') !== -1) ? '' : 'pages/';
     const line = (lbl, val) => val ? `<div class="text-sm"><span class="text-slate-500">${lbl} :</span> <b>${esc(val)}</b></div>` : '';
     // Prévenir le conducteur (accusé de réception) : 3 canaux (SMS + WhatsApp + Email) via le helper commun.
     let msgBtn = '';
-    const _c = chauf && FP.conducteurContact ? (FP.conducteurContact(chauf, v) || {}) : {};
-    const prenom = chauf ? chauf.split(/\s+/)[0] : '';
-    if (_c.tel || _c.email) {
-      const txt = `Bonjour ${prenom},\n👍 Ton relevé de kilométrage pour ${d.plaque ? ('le véhicule ' + d.plaque) : 'ton véhicule'} est bien reçu. Merci !`;
-      msgBtn = `<button type="button" class="btn btn-outline text-xs" data-msg-open data-msg-phone="${esc(_c.tel || '')}" data-msg-email="${esc(_c.email || '')}" data-msg-nom="${esc(prenom)}" data-msg-title="Prévenir ${esc(prenom || 'le conducteur')}" data-msg-text="${esc(txt)}"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> SMS / WhatsApp / Email</button>`;
+    const _c = FP.auteurSignalement(d), prenom = _c.prenom, chauf = _c.doute ? 'conducteur à vérifier' : _c.actuel ? String(v.chauffeur).trim() : _c.nom;   // celui qui l'a envoyé, pas le conducteur actuel
+    if (_c.tel || _c.email || _c.doute) {
+      const txt = `Bonjour${prenom ? ' ' + prenom : ''},\n👍 Ton relevé de kilométrage pour ${d.plaque ? ('le véhicule ' + d.plaque) : 'ton véhicule'} est bien reçu. Merci !`;
+      msgBtn = `<button type="button" class="btn btn-outline text-xs" data-msg-open data-msg-phone="${esc(_c.tel || '')}" data-msg-email="${esc(_c.email || '')}" data-msg-nom="${esc(prenom)}" data-msg-doute="${esc(_c.doute)}" data-msg-title="Prévenir ${esc(prenom || 'le conducteur')}" data-msg-text="${esc(txt)}"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> SMS / WhatsApp / Email</button>`;
     }
     const borderCol = traite ? 'var(--fp-border)' : '#FDBA74';
     const bgCol = traite ? '#fff' : '#FFF7ED';
@@ -30271,7 +30678,7 @@ FP.releveKmInbox = (function () {
         <div class="flex items-center gap-2.5 flex-wrap mb-2">
           <span class="font-mono font-extrabold text-sm" style="background:#0F1E3D;color:#fff;padding:3px 11px;border-radius:7px;letter-spacing:.5px">${esc((FP.immatFmt && d.plaque) ? FP.immatFmt(d.plaque) : (d.plaque || '—'))}</span>
           ${vehTxt ? `<b class="text-sm text-slate-700">${esc(vehTxt)}</b>` : ''}
-          ${chauf ? `<span class="text-sm" style="display:inline-flex;align-items:center;gap:3px;color:var(--fp-primary);font-weight:700"><i data-lucide="user" class="w-3.5 h-3.5" style="display:inline;vertical-align:-2px"></i>${esc(chauf)}</span>` : ''}
+          ${chauf ? `<span class="text-sm" style="display:inline-flex;align-items:center;gap:3px;color:var(--fp-primary);font-weight:700" title="${esc(_c.doute)}"><i data-lucide="user" class="w-3.5 h-3.5" style="display:inline;vertical-align:-2px"></i>${esc(chauf)}</span>` : ''}
           <span style="background:#FFEDD5;color:#9A3412;padding:1px 8px;border-radius:9999px;font-size:11px;font-weight:800">📸 Relevé KM</span>
           <span class="text-xs text-slate-400">reçu le ${esc(when)}</span>
           ${traite ? '<span class="text-xs" style="color:#16a34a;font-weight:700">✓ traité</span>' : ''}
@@ -30620,8 +31027,8 @@ FP.mailNoWrap = function (html) {
   const wrap = (t) => t.replace(RE_DATE, nowrap).replace(RE_PLATE, nowrap);
   try { return String(html).replace(/>([^<]+)</g, (full, txt) => '>' + wrap(txt) + '<'); } catch (e) { return html; }
 };
-FP.mailDocument = function (inner) {
-  return '<!DOCTYPE html><html lang="fr"><head>'
+FP.mailDocument = function (inner, lang) {
+  return '<!DOCTYPE html><html lang="' + (String(lang) === 'en' ? 'en' : 'fr') + '"><head>'
     + '<meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<meta name="color-scheme" content="only light">'
@@ -30736,13 +31143,13 @@ FP.ics = {
 // Bloc HTML « 📅 Ajouter à mon agenda » pour les e-mails de rendez-vous : un bouton cliquable
 // (Google Agenda) + une mention du fichier .ics joint (Apple / Outlook). Vide si pas de date valide.
 FP.calendarBtnHtml = function (ev, opts) {
-  opts = opts || {};
+  opts = opts || {}; const en = String(opts.lang) === 'en';
   const url = (FP.ics && FP.ics.googleUrl) ? FP.ics.googleUrl(ev) : '';
   if (!url) return '';
   return '<div style="text-align:center;margin:18px 0 2px">'
-    + '<a href="' + url + '" style="display:inline-block;background:#F97316;color:#0B1220;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:800;font-size:14px">📅 Ajouter à mon agenda</a>'
+    + '<a href="' + url + '" style="display:inline-block;background:#F97316;color:#0B1220;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:800;font-size:14px">📅 ' + (en ? 'Add to my calendar' : 'Ajouter à mon agenda') + '</a>'
     + '</div>'
-    + (opts.ics === false ? '' : '<p style="font-size:12px;color:#94A3B8;text-align:center;margin:6px 0 0">Ou ouvre le fichier agenda joint (Apple / Outlook).</p>');
+    + (opts.ics === false ? '' : '<p style="font-size:12px;color:#94A3B8;text-align:center;margin:6px 0 0">' + (en ? 'Or open the attached calendar file (Apple / Outlook).' : 'Ou ouvre le fichier agenda joint (Apple / Outlook).') + '</p>');
 };
 
 // ⚠️ SOURCE UNIQUE DU DESIGN E-MAIL (validé « Lueur orange », généralisé à toute la plateforme le
@@ -30785,7 +31192,7 @@ FP.mailAmende = function (o) {
       + '</td>'
       + '<td style="background:#ffffff;color:#0b0b0b;font-family:Arial,sans-serif;font-weight:800;font-size:22px;letter-spacing:3px;padding:7px 18px;border:2px solid #0b0b0b;border-radius:0 8px 8px 0">' + esc(o.plaque) + '</td></tr></table>'
     : '';
-  const eur = (n) => { try { return (FP.euro ? FP.euro(n) : (Number(n).toFixed(2).replace('.', ',') + ' €')); } catch (e) { return String(n); } };
+  const eur = (n) => { try { return (FP.euroPrecis ? FP.euroPrecis(n) : (Number(n).toFixed(2).replace('.', ',') + ' €')); } catch (e) { return String(n); } };
   const hasMontant = (o.montant != null && o.montant !== '' && !isNaN(Number(o.montant)));
   const hasAvis = !!(o.numeroAvis && String(o.numeroAvis).trim());
   // Résumé en 3 colonnes (destinataire · montant · n° d'avis), chacune affichée seulement si fournie,
@@ -30833,7 +31240,7 @@ FP.mailAmende = function (o) {
     // ── PIED SOMBRE avec le logo Parc Pilot (source unique, inchangé) ──
     + FP.mailFooterHtml(nomSoc)
     + '</div>'
-    + '</td></tr></table>');
+    + '</td></tr></table>', o.lang);
 };
 
 // ===== Gabarit d'e-mail SIMPLE (en-tête sombre + corps blanc) — pour les e-mails « système » =====
@@ -30871,7 +31278,7 @@ FP.mailShell = function (o) {
     // Pied de page Parc Pilot — même logo que tous les autres e-mails (source unique).
     + FP.mailFooterHtml(o.nomSoc || (o.brand && o.brand !== 'Parc Pilot' ? o.brand : ''))
     + '</div>'
-    + '</td></tr></table>');
+    + '</td></tr></table>', o.lang);
 };
 
 // ===== E-MAILS D'AMENDE — SOURCE UNIQUE (résolution modèle + balises + rendu) =====
@@ -30917,11 +31324,11 @@ FP.amendeMailObjet = function (kind, tags, lang, reply) {
   return (reply ? 'Re: ' : '') + base;
 };
 // Modèle d'e-mail d'amende ACTIF (custom société sinon défaut), bilingue FR/EN selon la langue du conducteur.
-FP.mailModeleAmende = function (kind, prenom) {
+FP.mailModeleAmende = function (kind, prenom, lang) {
   const map = { paiement: 'mailModelePaiement', designation: 'mailModeleDesignation', relance: 'mailModeleRelance', relanceDesignation: 'mailModeleRelanceDesignation' };
   const base = map[kind]; if (!base) return '';
   let prof = {}; try { prof = FP.societeProfil ? FP.societeProfil() : {}; } catch (e) {}
-  const en = !!(FP.condLangue && FP.condLangue(prenom) === 'en');
+  const en = lang ? String(lang) === 'en' : !!(FP.condLangue && FP.condLangue(prenom) === 'en');
   if (en) {
     const c = prof[base + '_en']; if (c && String(c).trim()) return String(c);
     const d = FP.MAIL_DEFAUT[kind + '_en']; if (d && String(d).trim()) return String(d);
@@ -30929,23 +31336,39 @@ FP.mailModeleAmende = function (kind, prenom) {
   const v = prof[base]; if (v && String(v).trim()) return String(v);
   return FP.MAIL_DEFAUT[kind] || '';
 };
+// Sans avis à joindre, le message ne doit pas l'annoncer : on retire la phrase du modèle d'origine (« L'avis original est joint… »).
+FP.amendeSansAvis = function (txt) {
+  return String(txt == null ? '' : txt)
+    .replace(/ ?L['’]avis original est joint à ce mail pour information\./g, '')
+    .replace(/ ?The original notice is attached to this email for your information\./g, '');
+};
+// Un modèle réécrit par la société peut annoncer l'avis autrement : on ne le réécrit pas, on prévient avant d'envoyer.
+FP.amendePrometAvis = function (txt) {
+  return String(txt == null ? '' : txt).split(/[.!?\n]/).some((p) => (/\bavis\b/i.test(p) && /\b(ci-)?joint(e|s|es)?\b|pièce jointe/i.test(p)) || (/\bnotice\b/i.test(p) && /\battached\b/i.test(p)));
+};
+// Titre affiché en tête de l'e-mail, par type et par langue (aperçu, envoi à l'unité et envoi en lot).
+FP.AMENDE_TITRES = {
+  fr: { paiement: 'Contravention à régler', designation: 'Contravention à désigner', relance: 'Rappel de contravention', relanceDesignation: 'Contravention à désigner' },
+  en: { paiement: 'Fine to pay', designation: 'Fine to designate', relance: 'Fine reminder', relanceDesignation: 'Fine to designate' }
+};
+// Pas de lien vers l'espace du véhicule (QR indisponible) → pas de bouton, et le texte d'origine ne renvoie plus à « juste en dessous ».
+FP.mailSansBouton = (txt) => String(txt == null ? '' : txt).replace(/ \(ou clique sur le bouton juste en dessous\)/g, '').replace(/ \(or tap the button just below\)/g, '');
 // Rendu COMPLET d'un e-mail d'amende (= exactement ce qu'envoie amendes.html) → {subject, html, text}.
 FP.renderMailAmende = function (kind, a, ctx) {
   a = a || {}; ctx = ctx || {};
   const esc = FP.esc || (x => String(x == null ? '' : x));
   const prenom = a.prenom || '';
-  const _amEn = !!(FP.condLangue && FP.condLangue(prenom) === 'en');
-  const titleMap = _amEn
-    ? { paiement: 'Fine to pay', designation: 'Fine to designate', relance: 'Fine reminder', relanceDesignation: 'Fine to designate' }
-    : { paiement: 'Contravention à régler', designation: 'Contravention à désigner', relance: 'Rappel de contravention', relanceDesignation: 'Contravention à désigner' };
+  const _amEn = a.lang ? String(a.lang) === 'en' : !!(FP.condLangue && FP.condLangue(prenom) === 'en');   // a.lang : langue choisie dans le testeur
+  const titleMap = FP.AMENDE_TITRES[_amEn ? 'en' : 'fr'];
   const plaque = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
   const isDesign = (kind === 'designation' || kind === 'relanceDesignation');   // désignation = on n'invite PAS à payer
-  const bodyText = FP.applyMailTags(FP.mailModeleAmende(kind, prenom), { prenom, plaque, avis: a.numeroAvis, infraction: FP.amendeInfraction(a, _amEn ? 'en' : 'fr') });
+  let modele = FP.mailModeleAmende(kind, prenom, _amEn ? 'en' : 'fr'); if (ctx.avisJoint === false) modele = FP.amendeSansAvis(modele);
+  const bodyText = FP.applyMailTags(modele, { prenom, plaque, avis: a.numeroAvis, infraction: FP.amendeInfraction(a, _amEn ? 'en' : 'fr') });
   const bodyHtml = esc(bodyText).replace(/\n/g, '<br>');
   const html = FP.mailBrand({
     title: titleMap[kind] || (_amEn ? 'Fine notice' : 'Avis de contravention'),
     // ⚠️ DÉSIGNATION : pas de montant mis en avant (on ne veut PAS inciter au paiement) ni de bouton de paiement.
-    prenom, plaque, montant: isDesign ? null : a.montant, numeroAvis: a.numeroAvis, lang: _amEn ? 'en' : 'fr',
+    prenom, plaque, montant: isDesign ? null : (FP.montantDu ? FP.montantDu(a) : a.montant), numeroAvis: a.numeroAvis, lang: _amEn ? 'en' : 'fr',
     nomSoc: ctx.nomSoc || '', logoUrl: ctx.logoUrl || '', bodyHtml
   });
   const reply = (kind === 'relance' || kind === 'relanceDesignation');
@@ -30973,10 +31396,10 @@ FP.buildMail = async function (key, data) {
   const def = FP.mails[key]; if (!def) return null;
   let logo = ''; try { if (FP.hostSocieteLogo) logo = await FP.hostSocieteLogo(); } catch (e) {}
   let soc = FP.nomSociete();
-  const base = def.sample ? def.sample() : {};
+  const base = def.sample ? def.sample((data && data.lang === 'en') ? 'en' : 'fr') : {};
   const d = Object.assign({ nomSoc: soc, logoUrl: logo }, base, data || {});
   const r = def.build(d) || {};
-  return { key, label: def.label, group: def.group || 'Autres', from: def.from || 'societe', note: def.note || '', subject: r.subject || '', html: r.html || '', text: r.text || '' };
+  return { key, label: def.label, group: def.group || 'Autres', from: def.from || 'societe', note: def.note || '', subject: r.subject || '', html: r.html || '', text: r.text || '', attachments: r.attachments || [] };
 };
 // Adresse par défaut du test = l'utilisateur connecté (jamais un conducteur).
 FP.mailTestRecipient = function () {
@@ -30985,11 +31408,12 @@ FP.mailTestRecipient = function () {
   try { const p = FP.societeProfil ? FP.societeProfil() : {}; if (p.mailExpediteur) return p.mailExpediteur; } catch (e) {}
   return '';
 };
-// Envoi d'un e-mail de TEST à `to` (objet préfixé [TEST], aucune pièce jointe, aucune vraie donnée).
+// Envoi d'un e-mail de TEST à `to` (objet préfixé [TEST], aucune vraie donnée ; seul le fichier agenda est joint, quand le message l'annonce).
 FP.sendMailTest = async function (key, to, lang) {
-  const m = await FP.buildMail(key, lang === 'en' ? { lang: 'en' } : undefined); if (!m) throw new Error('E-mail inconnu : ' + key);
+  // Le test part sans l'avis de contravention : son texte ne l'annonce pas.
+  const m = await FP.buildMail(key, Object.assign({ avisJoint: false }, lang === 'en' ? { lang: 'en' } : {})); if (!m) throw new Error('E-mail inconnu : ' + key);
   if (!(window.FP && FP.sendEmail)) throw new Error('Envoi indisponible');
-  await FP.sendEmail({ to, subject: '[TEST] ' + (m.subject || m.label), html: m.html, text: m.text || '' });
+  await FP.sendEmail({ to, subject: '[TEST] ' + (m.subject || m.label), html: m.html, text: m.text || '', ...(m.attachments.length ? { attachments: m.attachments } : {}) });
   return m;
 };
 
@@ -31001,13 +31425,16 @@ FP.sendMailTest = async function (key, to, lang) {
   // Corps = message ÉDITABLE (texte simple, sauts de ligne conservés). La mise en page reste fixe.
   const bodyText = (t) => '<div style="white-space:pre-wrap;line-height:1.55">' + esc(t).replace(/\n/g, '<br>') + '</div>';
   const tpl = (profilKey, defKey, tags, lang) => FP.fillTags(FP.mailModeleProfilL(profilKey, defKey, lang || 'fr'), tags || {});
+  const motifEx = (lg) => (lg === 'en' ? FP.tradMotifLocal('Révision') : 'Révision');   // motif d'exemple, dans la langue du message
+  const evRdv = (d, date, en) => ({ uid: 'exemple-rdv', title: (d.motif || (en ? 'Appointment' : 'Rendez-vous')) + (d.immat ? ' · ' + d.immat : ''), date: date, description: d.immat ? ((en ? 'Vehicle: ' : 'Véhicule : ') + d.immat) : '' });
+  const icsDe = (ev) => { try { const c = FP.ics && FP.ics.b64(ev); return c ? [{ filename: 'rendez-vous.ics', content: c, content_type: 'text/calendar' }] : []; } catch (e) { return []; } };
   const amendeSample = () => ({ prenom: 'Alex Martin', immatriculation: 'AA-123-AA', montant: 90, numeroAvis: '2026ABCD1234567', date: '2026-07-01', heure: '09h30' });
   // 1) AMENDES (exactement l'e-mail réel — FP.renderMailAmende)
   ['paiement', 'designation', 'relanceDesignation', 'relance'].forEach(kind => {
     const lbl = { paiement: 'Amende — demande de paiement', designation: 'Amende — demande de désignation', relanceDesignation: 'Amende — relance de désignation', relance: 'Amende — relance de paiement' }[kind];
     FP.registerMail({
       key: 'amende-' + kind, label: lbl, group: 'Amendes', sample: amendeSample,
-      build: (d) => FP.renderMailAmende(kind, d, { nomSoc: d.nomSoc, logoUrl: d.logoUrl })
+      build: (d) => FP.renderMailAmende(kind, d, { nomSoc: d.nomSoc, logoUrl: d.logoUrl, avisJoint: d.avisJoint })
     });
   });
   // 2a) BIENVENUE À BORD — CONDUCTEUR / collaborateur (accès QR du véhicule) — cf. conducteurs.html
@@ -31015,18 +31442,18 @@ FP.sendMailTest = async function (key, to, lang) {
   //     Part au NOM DE LA SOCIÉTÉ (domaine société déjà vérifié) → l'envoi réel marche déjà.
   FP.registerMail({
     key: 'bienvenue-conducteur', label: 'Bienvenue à bord (conducteur · QR)', group: 'Comptes',
-    sample: () => ({ prenom: 'Alex', plaque: 'AA-123-AA', portail: '#' }),
+    sample: () => ({ prenom: 'Alex', plaque: 'AA-123-AA', portail: 'https://parc-pilot.fr/exemple' }),
     build: (d) => {
       // Bilingue : le corps ET l'objet sont ÉDITABLES en EN (mailModeleBienvenue_en / mailObjetBienvenue_en) —
       // repli sur le défaut EN puis FR. Rien en dur : éditer le champ EN change le mail.
       const en = (d.lang === 'en'); const lg = en ? 'en' : 'fr';
-      const t = tpl('mailModeleBienvenue', 'bienvenue', { prenom: d.prenom, plaque: d.plaque }, lg);
+      let t = tpl('mailModeleBienvenue', 'bienvenue', { prenom: d.prenom, plaque: d.plaque }, lg); if (!d.portail) t = FP.mailSansBouton(t);
       return {
         subject: FP.mailObjetL('bienvenue', { prenom: d.prenom, plaque: d.plaque }, lg)
                  || (en ? 'Welcome on board 🚗 · your vehicle space' : 'Bienvenue à bord 🚗 · l\'espace véhicule'),
         html: FP.mailBrand({ title: en ? 'Welcome on board' : 'Bienvenue à bord', prenom: d.prenom, plaque: d.plaque, nomSoc: d.nomSoc, logoUrl: d.logoUrl, lang: lg,
-          bodyHtml: bodyText(t), buttonHtml: btn(d.portail, en ? 'Access my space →' : 'Accéder à mon espace →') }),
-        text: t + (d.portail && d.portail !== '#' ? ('\n\n' + (en ? 'Your space: ' : 'Ton espace : ') + d.portail) : '')
+          bodyHtml: bodyText(t), buttonHtml: !d.portail ? '' : btn(d.portail, en ? 'Access my space →' : 'Accéder à mon espace →') }),
+        text: t + (d.portail ? ('\n\n' + (en ? 'Your space: ' : 'Ton espace : ') + d.portail) : '')
       };
     }
   });
@@ -31037,7 +31464,7 @@ FP.sendMailTest = async function (key, to, lang) {
     sample: () => ({ email: 'alex.martin@exemple.fr', link: '#' }),
     build: (d) => { const en=(d.lang==='en'); const lg=en?'en':'fr'; const t = tpl('mailModeleInvitation', 'invitation', { email: d.email }, lg); return {
       subject: FP.mailObjetL('invitation', { email: d.email }, lg) || (en ? 'Your Parc Pilot access · set your password' : 'Ton accès à Parc Pilot · définis ton mot de passe'),
-      html: FP.mailShell({ brand: 'Parc Pilot', logoUrl: '', title: en ? 'Welcome!' : 'Bienvenue !',
+      html: FP.mailShell({ brand: 'Parc Pilot', logoUrl: '', lang: lg, title: en ? 'Welcome!' : 'Bienvenue !',
         bodyHtml: bodyText(t), buttonHtml: btn(d.link, en ? 'Set my password →' : 'Définir mon mot de passe →') }),
       text: t + '\n\n' + d.link + '\n\nParc Pilot · parc-pilot.fr'
     }; }
@@ -31048,7 +31475,7 @@ FP.sendMailTest = async function (key, to, lang) {
     sample: () => ({ prenom: 'Alex', immat: 'AA-123-AA', link: '#', relance: false }),
     build: (d) => { const en=(d.lang==='en'); const lg=en?'en':'fr'; const t = tpl('mailModeleReleveKm', 'relevekm', { prenom: d.prenom, immat: d.immat }, lg); return {
       subject: FP.mailObjetL('relevekm', { prenom: d.prenom, immat: d.immat }, lg) || ((en?'Mileage reading':'Relevé kilométrique') + (d.immat ? ' (' + d.immat + ')' : '')),
-      html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, title: en ? 'Mileage reading requested' : 'Relevé kilométrique demandé',
+      html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, lang: lg, title: en ? 'Mileage reading requested' : 'Relevé kilométrique demandé',
         bodyHtml: bodyText(t), buttonHtml: btn(d.link, en ? 'Enter my mileage →' : 'Indiquer mon kilométrage →') }),
       text: t + '\n\n' + d.link
     }; }
@@ -31056,28 +31483,28 @@ FP.sendMailTest = async function (key, to, lang) {
   // 4a) ANNONCE RENDEZ-VOUS GARAGE (envoyée quand on programme le RDV) — avec la date.
   FP.registerMail({
     key: 'rdv-garage', label: 'Annonce rendez-vous garage', group: 'Kilométrage',
-    sample: () => ({ prenom: 'Alex', immat: 'AA-123-AA', motif: 'Révision', date: '05/10/2026' }),
+    sample: (lg) => ({ prenom: 'Alex', immat: 'AA-123-AA', motif: motifEx(lg), date: '05/10/2026' }),
     build: (d) => { const en=(d.lang==='en'); const lg=en?'en':'fr'; const t = tpl('mailModeleRdvGarage', 'rdvgarage', { prenom: d.prenom, immat: d.immat, motif: d.motif, date: d.date }, lg);
       const iso = (function (s) { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(s || '')); return m ? (m[3] + '-' + m[2] + '-' + m[1]) : String(s || '').slice(0, 10); })(d.date);
-      const cal = FP.calendarBtnHtml ? FP.calendarBtnHtml({ title: (d.motif || 'Rendez-vous') + (d.immat ? ' · ' + d.immat : ''), date: iso, description: d.immat ? ('Véhicule : ' + d.immat) : '' }) : '';
+      const ev = evRdv(d, iso, en), cal = FP.calendarBtnHtml ? FP.calendarBtnHtml(ev, { lang: lg }) : '';
       return {
       subject: FP.mailObjetL('rdvgarage', { motif: d.motif, date: d.date, immat: d.immat, prenom: d.prenom }, lg) || ((d.motif || (en?'Garage appointment':'Rendez-vous garage')) + (d.date ? (en?' on ':' le ') + d.date : '') + (d.immat ? ' (' + d.immat + ')' : '')),
-      html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, title: (d.motif || (en?'Garage appointment':'Rendez-vous garage')), bodyHtml: bodyText(t) + cal }),
-      text: t
+      html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, lang: lg, title: (d.motif || (en?'Garage appointment':'Rendez-vous garage')), bodyHtml: bodyText(t) + cal }),
+      text: t, attachments: icsDe(ev)
     }; }
   });
   // 4b) RAPPEL RENDEZ-VOUS GARAGE (la veille) — toute intervention programmée (révision, réparation,
   //    contrôle technique…), PAS seulement le CT. `motif` = libellé humain de l'intervention.
   FP.registerMail({
     key: 'rappel-entretien', label: 'Rappel rendez-vous garage (la veille)', group: 'Kilométrage',
-    sample: () => ({ prenom: 'Alex', immat: 'AA-123-AA', motif: 'Révision', link: '#' }),
+    sample: (lg) => ({ prenom: 'Alex', immat: 'AA-123-AA', motif: motifEx(lg), link: '#' }),
     build: (d) => { const en=(d.lang==='en'); const lg=en?'en':'fr'; const t = tpl('mailModeleRappelGarage', 'rappelgarage', { prenom: d.prenom, immat: d.immat, motif: d.motif }, lg);
       const demain = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-      const cal = FP.calendarBtnHtml ? FP.calendarBtnHtml({ title: (d.motif || 'Rendez-vous') + (d.immat ? ' · ' + d.immat : ''), date: demain, description: d.immat ? ('Véhicule : ' + d.immat) : '' }) : '';
+      const ev = evRdv(d, demain, en), cal = FP.calendarBtnHtml ? FP.calendarBtnHtml(ev, { lang: lg }) : '';
       return {
       subject: FP.mailObjetL('rappelgarage', { motif: d.motif, immat: d.immat, prenom: d.prenom }, lg) || ((en?'Reminder: ':'Rappel : ') + String(d.motif).toLowerCase() + (en?' tomorrow':' demain') + (d.immat ? ' (' + d.immat + ')' : '')),
-      html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, title: esc(d.motif) + (en?' tomorrow':' demain'), bodyHtml: bodyText(t) + cal }),
-      text: t
+      html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, lang: lg, title: d.motif + (en?' tomorrow':' demain'), bodyHtml: bodyText(t) + cal }),
+      text: t, attachments: icsDe(ev)
     }; }
   });
   // 5) ÉTAT DES LIEUX À SIGNER — cf. edl-sign
@@ -31097,7 +31524,7 @@ FP.sendMailTest = async function (key, to, lang) {
         : '';
       return {
         subject: FP.mailObjetL('signature', { immat: d.immat, modele: d.modele, prenom: d.prenom }, lg) || ((en?'Condition report to sign (':'État des lieux à signer (') + d.immat + ')'),
-        html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, title: en?'Condition report to sign':'État des lieux à signer', bodyHtml: bodyMsg + info, buttonHtml: btn(d.link, en?'Sign the document →':'Signer le document →') }),
+        html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, lang: lg, title: en?'Condition report to sign':'État des lieux à signer', bodyHtml: bodyMsg + info, buttonHtml: btn(d.link, en?'Sign the document →':'Signer le document →') }),
         text: t + '\n\n' + (d.link || '')
       };
     }
@@ -31117,7 +31544,7 @@ FP.sendMailTest = async function (key, to, lang) {
       return {
         subject: (FP.mailObjetL ? (FP.mailObjetL('edlsigne', { immat: d.immat, modele: d.modele }, lg) || '') : '')
           || (en ? ('Condition report signed (' + d.immat + ')') : ('État des lieux signé (' + d.immat + ')')),
-        html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, title: title,
+        html: FP.mailShell({ brand: d.nomSoc, logoUrl: d.logoUrl, lang: lg, title: title,
           bodyHtml: bodyText(body)
             + '<div style="background:#f8fafc;border-radius:10px;padding:11px 14px;margin:14px 0;font-size:13px;color:#334155">🚗 <b>' + esc(d.modele) + '</b> · ' + esc(d.immat) + (d.date ? ' · ' + esc(d.date) : '') + '</div>',
           buttonHtml: btn(d.link, btnLbl) }),
@@ -31138,13 +31565,15 @@ FP.sendMailTest = async function (key, to, lang) {
       // ⚠️ {revision} = balise INTELLIGENTE remplie au VRAI envoi (cf. ~24705) ; on la fournit aussi dans
       //    l'échantillon du testeur pour que l'APERÇU colle à l'e-mail réellement envoyé (sinon « {revision} »
       //    resterait littéral à l'aperçu alors que le vrai e-mail la remplace bien).
-      sample: () => ({ prenom: 'Alex', immat: 'AA-123-AA', date: '30/09/2026', motif: 'Révision', revision: 'à faire dès maintenant — km de révision dépassé' }),
+      sample: (lg) => ({ prenom: 'Alex', immat: 'AA-123-AA', date: '30/09/2026', motif: motifEx(lg), revision: lg === 'en' ? 'due now — service mileage exceeded' : 'à faire dès maintenant — km de révision dépassé' }),
       build: (d) => {
+        const lg = (d.lang === 'en') ? 'en' : 'fr';
         const tags = { prenom: d.prenom, immat: d.immat, date: d.date, motif: d.motif, revision: d.revision };
-        const t = tpl(r.mkey, r.dkey, tags);
+        const t = tpl(r.mkey, r.dkey, tags, lg);
+        const objet = FP.mailObjetL(r.defObj, tags, lg) || (r.label + ' — ' + d.immat);
         return {
-          subject: (FP.mailObjet ? FP.mailObjet(r.defObj, tags) : '') || (r.label + ' — ' + d.immat),
-          html: FP.mailBrand({ title: r.label, prenom: '', plaque: d.immat, nomSoc: d.nomSoc, logoUrl: d.logoUrl, bodyHtml: bodyText(t) }),
+          subject: objet,
+          html: FP.mailBrand({ title: objet, prenom: '', plaque: d.immat, nomSoc: d.nomSoc, logoUrl: d.logoUrl, lang: lg, bodyHtml: bodyText(t) }),   // titre = objet, comme au vrai envoi (FP.relances.message)
           text: t
         };
       }
@@ -31162,10 +31591,10 @@ FP.sendMailTest = async function (key, to, lang) {
   ].forEach(function (r) {
     FP.registerMail({
       key: r.key, label: r.label, group: 'Prévenir',
-      sample: () => ({ prenom: 'Alex', immat: 'AA-123-AA', lien: '#' }),
+      sample: () => ({ prenom: 'Alex', immat: 'AA-123-AA', lien: 'https://parc-pilot.fr/exemple' }),
       build: (d) => {
         const en = (d.lang === 'en'), lg = en ? 'en' : 'fr';
-        const t = tpl(r.mkey, r.dkey, { prenom: d.prenom, immat: d.immat, lien: d.lien || '#' }, lg);
+        const t = tpl(r.mkey, r.dkey, { prenom: d.prenom, immat: d.immat, lien: d.lien }, lg);
         return {
           subject: (en ? 'Your vehicle ' : 'Ton véhicule ') + (d.immat || ''),
           html: FP.mailBrand({ title: en ? r.titleEn : r.title, prenom: d.prenom, plaque: d.immat, nomSoc: d.nomSoc, logoUrl: d.logoUrl, lang: lg, bodyHtml: bodyText(t) }),
@@ -31183,7 +31612,7 @@ FP.sendMailTest = async function (key, to, lang) {
   ].forEach(function (r) {
     FP.registerMail({
       key: r.key, label: r.label, group: 'Relances',
-      sample: () => ({ prenom: 'Alex', immat: 'AA-123-AA', motif: 'Révision' }),
+      sample: (lg) => ({ prenom: 'Alex', immat: 'AA-123-AA', motif: motifEx(lg) }),
       build: (d) => {
         const en = (d.lang === 'en'), lg = en ? 'en' : 'fr';
         const t = tpl(r.mkey, r.dkey, { prenom: d.prenom, immat: d.immat, motif: d.motif }, lg);
@@ -31206,7 +31635,7 @@ FP.sendMailTest = async function (key, to, lang) {
 (function registerCourriers() {
   if (!FP.registerMail) return;
   var esc = FP.esc || function (x) { return String(x == null ? '' : x); };
-  var euro = function (v) { try { return (typeof FP.euro === 'function') ? FP.euro(v) : (Math.round((Number(v) || 0) * 100) / 100) + ' €'; } catch (e) { return ''; } };
+  var euro = function (v) { try { return (typeof FP.euroPrecis === 'function') ? FP.euroPrecis(v) : (typeof FP.euro === 'function') ? FP.euro(v) : (Math.round((Number(v) || 0) * 100) / 100) + ' €'; } catch (e) { return ''; } };
   var dfr = function (x) { try { return (FP.date ? FP.date(x) : (x || '')); } catch (e) { return x || ''; } };
   var bodyText = function (t) { return '<div style="white-space:pre-wrap;line-height:1.55">' + esc(t).replace(/\n/g, '<br>') + '</div>'; };
   var socNom = FP.nomSociete;
@@ -32037,7 +32466,7 @@ FP.relances = {
     else if (item.type === 'entretien') { subject = _obj('relanceEntretien', 'Entretien à prévoir — ' + item.immat); text = _msg('mailModeleRelanceEntretien', 'relanceEntretien'); emailText = text; }
     else if (item.type === 'garage') { subject = _obj('relanceGarage', 'Rendez-vous garage — ' + item.immat); text = _msg('mailModeleRelanceGarage', 'relanceGarage'); emailText = text; }
     else if (item.type === 'km') { const l = await this._liens(item.veh); kmLink = l.kmLink || ''; subject = _obj('relanceKm', 'Relevé kilométrique — ' + item.immat); const base = _msg('mailModeleRelanceKm', 'relanceKm'); text = base + (kmLink ? ('\n👉 ' + kmLink) : ''); emailText = base; }
-    else if (item.type === 'amende') { subject = _obj('relanceAmende', 'Amende à régler — ' + item.immat); text = _msg('mailModeleRelanceAmende', 'relanceAmende'); emailText = text; }
+    else if (item.type === 'amende') { subject = _obj('relanceAmende', 'Amende à régler — ' + item.immat); text = _msg('mailModeleRelanceAmende', 'relanceAmende'); if (!FP.amendeMailEnvoye(item.amende)) text = FP.amendeSansRenvoiMail(text); emailText = text; }
     let nomSoc = '', logoUrl = '';
     try { const s = FP.settings.get() || {}; const pr = s.profil || {}; const so = s.societe || {}; nomSoc = so.nom || pr.societe || ''; logoUrl = pr.logoDataUrl || pr.logoUrl || ''; } catch (e) {}
     const esc = FP.esc || (x => String(x == null ? '' : x));
@@ -32045,7 +32474,7 @@ FP.relances = {
     let bodyHtml = '<div style="white-space:pre-wrap;line-height:1.5">' + esc(emailText).replace(/\n/g, '<br>') + '</div>';
     if (kmLink) bodyHtml += '<p style="margin:14px 0 0">👉 <a href="' + esc(kmLink) + '" style="color:#F97316;font-weight:700;text-decoration:underline">' + (_en ? 'Click here' : 'Cliquez ici') + '</a></p>';
     const emailHtml = FP.mailBrand ? FP.mailBrand({ title: subject, prenom: '', nomSoc, logoUrl, plaque: item.immat, lang: _lg, bodyHtml: bodyHtml }) : bodyHtml;
-    return { text, subject, emailHtml };
+    return { text, subject, emailHtml, lang: _lg };
   }
 };
 

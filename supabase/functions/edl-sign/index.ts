@@ -322,8 +322,9 @@ Deno.serve(async (req) => {
             const path = dossierSociete(row.societe) + "/documents/etat-des-lieux-signe-" + docToken + ".pdf";
             const up = await db.storage.from(BUCKET).upload(path, signedBytes, { contentType: "application/pdf", upsert: true });
             if (!up.error) {
-              const { data: su } = await db.storage.from(BUCKET).createSignedUrl(path, 315360000); // ~10 ans
-              signedPdfUrl = (su && su.signedUrl) || db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+              // L'adresse part telle quelle dans l'e-mail (bouton et pièce jointe) : il la faut SIGNÉE (~10 ans), le stockage est privé → 3 essais.
+              let signee = ""; for (let i = 0; i < 3 && !signee; i++) { try { signee = (await db.storage.from(BUCKET).createSignedUrl(path, 315360000)).data?.signedUrl || ""; } catch { /* nouvel essai */ } }
+              signedPdfUrl = signee || db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
             }
           } catch { /* upload best-effort */ }
           if (signedPdfUrl && row.vehicule_id) {

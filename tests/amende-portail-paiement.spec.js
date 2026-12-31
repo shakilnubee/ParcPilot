@@ -53,7 +53,7 @@ test('② bloc e-mail : bouton CENTRÉ + réfs télépaiement (n° + clé) séle
 });
 
 test('②bis réfs : n° DOUTEUX (mauvais format) → PAS de numéro affiché, renvoi à l\'avis', async ({ page }) => {
-  const r = await page.evaluate(() => FP._amPayBlock({ motif: 'Excès de vitesse', numeroTelepaiement: '12345' }));
+  const r = await page.evaluate(() => FP._amPayBlock({ motif: 'Excès de vitesse', numeroTelepaiement: '12345', avisUrl: 'avis.pdf' }));
   expect(r.html).toContain('Payer sur le site officiel');          // bouton toujours là
   expect(r.html).not.toContain('1234 5');                          // on n'affiche JAMAIS un n° douteux
   expect(r.html).not.toContain('12345');
@@ -61,13 +61,13 @@ test('②bis réfs : n° DOUTEUX (mauvais format) → PAS de numéro affiché, r
 });
 
 test('②ter réfs : n° ABSENT → renvoi à l\'avis, pas de ligne « N° de télépaiement »', async ({ page }) => {
-  const r = await page.evaluate(() => FP._amPayBlock({ motif: 'Excès de vitesse' }));
+  const r = await page.evaluate(() => FP._amPayBlock({ motif: 'Excès de vitesse', avisUrl: 'avis.pdf' }));
   expect(r.html).not.toContain('N° de télépaiement :');
   expect(r.html).toContain('figurent sur l’avis joint');
 });
 
 test('③ portail incertain (étranger) → PAS de bouton, « suivre les modalités de l\'avis »', async ({ page }) => {
-  const r = await page.evaluate(() => FP._amPayBlock({ motif: 'Excès de vitesse', pays: 'Belgique' }));
+  const r = await page.evaluate(() => FP._amPayBlock({ motif: 'Excès de vitesse', pays: 'Belgique', avisUrl: 'avis.pdf' }));
   expect(r.html).not.toContain('Payer sur le site officiel');
   expect(r.html).toContain('Suis les modalités de paiement indiquées sur l’avis joint');
   expect(r.text).toContain('Suis les modalités de paiement');

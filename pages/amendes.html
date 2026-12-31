@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   .kpi-link { cursor: pointer; transition: transform .12s, box-shadow .12s; }
   .kpi-link:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,.10); }
@@ -711,11 +711,11 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261231e"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261231e" defer></script>
+<script src="../assets/js/app.min.js?v=20261231f"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261231f" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1423,13 +1423,28 @@
   //    est la SOURCE UNIQUE FP.portailPaiement (même destination que le bouton « Payer en ligne » de la
   //    fiche). On ne met NI n° de télépaiement NI clé dans l'URL (aucun préremplissage promis).
   //    Destination incertaine → pas de bouton, on renvoie aux modalités de l'avis.
-  const AM_PAY_JUSTIF = 'Une fois le règlement effectué, réponds à ce mail avec le justificatif.';
-  const AM_PAY_CONSIGNE = 'Utilise le numéro de télépaiement et la clé indiqués sur l’avis joint. ' + AM_PAY_JUSTIF;
+  // Textes dans la langue du conducteur. ⚠️ « l'avis joint » seulement si l'amende a un avis : sinon, on dit où le demander.
+  const AM_PAY_TXT = {
+    fr: { payer: 'Payer sur le site officiel', num: 'N° de télépaiement', cle: 'Clé de télépaiement', sep: ' : ',
+      justif: 'Une fois le règlement effectué, réponds à ce mail avec le justificatif.',
+      refsJoint: 'Le {b}numéro de télépaiement{/b} et la {b}clé{/b} figurent sur l’avis joint (en haut du document).',
+      refsSans: 'Le {b}numéro de télépaiement{/b} et la {b}clé{/b} figurent sur l’avis de contravention. Si tu ne l’as pas, réponds à ce mail pour le demander.',
+      modJoint: 'Suis les modalités de paiement indiquées sur l’avis joint.',
+      modSans: 'Suis les modalités de paiement indiquées sur l’avis de contravention.' },
+    en: { payer: 'Pay on the official website', num: 'Payment number', cle: 'Payment key', sep: ': ',
+      justif: 'Once you have paid, reply to this email with the receipt.',
+      refsJoint: 'The {b}payment number{/b} (numéro de télépaiement) and the {b}key{/b} (clé) are on the attached notice, at the top of the document.',
+      refsSans: 'The {b}payment number{/b} (numéro de télépaiement) and the {b}key{/b} (clé) are on the fine notice. If you do not have it, reply to this email to ask for it.',
+      modJoint: 'Follow the payment instructions on the attached notice.',
+      modSans: 'Follow the payment instructions on the fine notice.' }
+  };
+  const amPayTxt = (a) => AM_PAY_TXT[(window.FP && FP.condLangue && FP.condLangue(a && a.prenom) === 'en') ? 'en' : 'fr'];
   // Références de télépaiement SOUS le bouton (texte SÉLECTIONNABLE, jamais dans l'URL). On réutilise le
   // verdict de la fiche (telVerdict) : n° affiché seulement s'il est FIABLE pour ce type d'avis ; sinon on
   // renvoie à l'avis joint (jamais un numéro douteux/au mauvais format). La clé (2 chiffres ANTAI) suit si
   // elle est présente ET valide. Couleurs lisibles sur le fond SOMBRE du mail brandé (#0F1626).
   function amPayRefs(a, escH) {
+    const T = amPayTxt(a);
     const _fmt = (typeof fmtTel === 'function') ? fmtTel : (s => String(s || '').replace(/\D/g, ''));
     const tv = (typeof telVerdict === 'function') ? telVerdict(a) : { etat: (a && a.numeroTelepaiement) ? 'ok' : 'vide' };
     const cle = String((a && a.cle) || '').replace(/\D/g, '');
@@ -1446,42 +1461,50 @@
         + '<td align="right" style="' + val + '">' + escH(v) + '</td>'
         + '</tr></table></td></tr>';
       const html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#131D30;border:1px solid #2A3650;border-radius:11px;margin:12px 0 2px">'
-        + line('N° de télépaiement', numFmt, cleOk)
-        + (cleOk ? line('Clé de télépaiement', cle, false) : '')
+        + line(T.num, numFmt, cleOk)
+        + (cleOk ? line(T.cle, cle, false) : '')
         + '</table>';
-      const text = '\nN° de télépaiement : ' + numFmt + (cleOk ? '\nClé de télépaiement : ' + cle : '');
+      const text = '\n' + T.num + T.sep + numFmt + (cleOk ? '\n' + T.cle + T.sep + cle : '');
       return { html, text };
     }
     // Absent / douteux / mauvais format pour ce type d'avis → on indique OÙ le retrouver (jamais inventer).
+    const ou = (a && a.avisUrl) ? T.refsJoint : T.refsSans;
     return {
-      html: '<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:12px 0 2px">Le <b style="color:#E6EDF8">numéro de télépaiement</b> et la <b style="color:#E6EDF8">clé</b> figurent sur l’avis joint (en haut du document).</div>',
-      text: '\nLe numéro de télépaiement et la clé figurent sur l’avis joint (en haut du document).'
+      html: '<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:12px 0 2px">' + escH(ou).replace(/\{b\}/g, '<b style="color:#E6EDF8">').replace(/\{\/b\}/g, '</b>') + '</div>',
+      text: '\n' + ou.replace(/\{\/?b\}/g, '')
     };
   }
   function amPayBlock(a) {
     const escH = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const p = (window.FP && FP.portailPaiement) ? FP.portailPaiement(a) : null;
-    const refs = amPayRefs(a, escH);
+    const refs = amPayRefs(a, escH), T = amPayTxt(a), modalites = (a && a.avisUrl) ? T.modJoint : T.modSans;
     if (p && p.url && p.certain) {
       return {
         // Bouton CENTRÉ horizontalement (text-align:center sur le conteneur pleine largeur).
-        html: `<div style="text-align:center;margin:18px 0 2px"><a href="${escH(p.url)}" target="_blank" rel="noopener" style="display:inline-block;background:#F97316;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 24px;border-radius:10px">Payer sur le site officiel</a></div>`
+        html: `<div style="text-align:center;margin:18px 0 2px"><a href="${escH(p.url)}" target="_blank" rel="noopener" style="display:inline-block;background:#F97316;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 24px;border-radius:10px">${escH(T.payer)}</a></div>`
             + refs.html
-            + `<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:8px 0 2px">${escH(AM_PAY_JUSTIF)}</div>`,
-        text: '\n\nPayer sur le site officiel : ' + p.url + refs.text + '\n' + AM_PAY_JUSTIF
+            + `<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:8px 0 2px">${escH(T.justif)}</div>`,
+        text: '\n\n' + T.payer + T.sep + p.url + refs.text + '\n' + T.justif
       };
     }
     // Portail incertain (ex. avis étranger) → pas de bouton, on renvoie à l'avis (+ où trouver les réfs).
     return {
-      html: `<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:14px 0 2px">Suis les modalités de paiement indiquées sur l’avis joint.</div>`
+      html: `<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:14px 0 2px">${escH(modalites)}</div>`
           + refs.html
-          + `<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:8px 0 2px">${escH(AM_PAY_JUSTIF)}</div>`,
-      text: '\n\nSuis les modalités de paiement indiquées sur l’avis joint.' + refs.text + '\n' + AM_PAY_JUSTIF
+          + `<div style="font-size:13px;line-height:1.55;color:#AEBBD2;margin:8px 0 2px">${escH(T.justif)}</div>`,
+      text: '\n\n' + modalites + refs.text + '\n' + T.justif
     };
   }
   try { if (window.FP) FP._amPayBlock = amPayBlock; } catch (e) {}
+  // Avis prêt à joindre : lien signé et vraie extension du fichier. null = fichier introuvable → aucun e-mail ne part.
+  async function avisAJoindre(a) {
+    let lien = null; try { lien = await (FP.signedScanUrlStrict || FP.signedScanUrl)(a.avisUrl, 600); } catch (e) { console.warn('[avis PJ]', e); }   // 10 min : le temps de l'envoi, pas plus
+    const ext = (String(a.avisUrl).split(/[?#]/)[0].match(/\.(pdf|jpe?g|png|webp|heic)$/i) || [])[1] || 'pdf';
+    return lien ? { filename: `avis-${a.numeroAvis || 'contravention'}.${ext.toLowerCase()}`, path: lien } : null;
+  }
   // ⚠️ Plus de « signature » manuelle (champ retiré le 2026-09-25) : les e-mails d'amende partent via
   //    la plateforme avec un pied de page brandé (société · via Parc Pilot) généré par FP.mailBrand.
+  const _titreAmende = (kind, lang) => ((FP.AMENDE_TITRES || {})[lang] || {})[kind] || (lang === 'en' ? 'Traffic fine notice' : 'Avis de contravention');   // mêmes titres que l'aperçu
   async function ouvrirMail(body, opts) {
     opts = opts || {};
     const a = data.amendes.find(x => x.id === state.currentId); if (!a) return;
@@ -1534,15 +1557,16 @@
         FP.notifyError("⚠️ Impossible de préparer la pièce jointe (fonction indisponible).\n\nE-mail NON envoyé. Recharge la page (Ctrl+Maj+R) et réessaie.");
         return;
       }
-      try { avisSigned = await FP.signedScanUrl(a.avisUrl, 600); } catch (e) { console.warn('[avis PJ]', e); } // 10 min : Resend télécharge la PJ à l'envoi → fenêtre courte = plus sûr si le lien fuit
+      const piece = await avisAJoindre(a); avisSigned = piece && piece.path;
       if (!avisSigned) {
         FP.notifyError("⚠️ Impossible de joindre l'avis de contravention (le PDF n'a pas pu être récupéré).\n\nE-mail NON envoyé — pour éviter d'envoyer une amende SANS sa pièce jointe. Réessaie dans un instant.");
         return;
       }
-      attachments = [{ filename: `avis-${a.numeroAvis || 'contravention'}.pdf`, path: avisSigned }];
+      attachments = [piece];
     } else {
+      body = FP.amendeSansAvis ? FP.amendeSansAvis(body) : body;   // rien à joindre → le texte ne l'annonce pas
       // Aucun scan d'avis rattaché à l'amende → rien à joindre. Confirmation explicite requise.
-      const sansPJ = await FP.confirm("⚠️ Aucun avis (PDF) n'est rattaché à cette amende → l'e-mail partira SANS pièce jointe.\n\nConseil : ajoute d'abord le scan de l'avis sur la fiche de l'amende (il sera alors joint automatiquement).\n\nOK = envoyer quand même sans PJ · Annuler = ne rien faire.");
+      const sansPJ = await FP.confirm("⚠️ Aucun avis (PDF) n'est rattaché à cette amende → l'e-mail partira SANS pièce jointe.\n\nConseil : ajoute d'abord le scan de l'avis sur la fiche de l'amende (il sera alors joint automatiquement)." + ((FP.amendePrometAvis && FP.amendePrometAvis(body)) ? "\n\nAttention : ton modèle de message annonce un avis joint. Corrige-le dans Paramètres → E-mails." : "") + "\n\nOK = envoyer quand même sans PJ · Annuler = ne rien faire.");
       if (!sansPJ) return 'cancelled';
     }
     // Corps du mail : uniquement le texte — plus de lien (seule la pièce jointe fait foi).
@@ -1566,7 +1590,7 @@
         let _soc = FP.nomSociete();
         const _plaque = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
         const _lang = (FP.condLangue && FP.condLangue(a.prenom) === 'en') ? 'en' : 'fr';   // en-tête e-mail dans la langue du conducteur
-        if (FP.mailAmende || FP.mailBrand) html = (FP.mailAmende || FP.mailBrand)({ lang: _lang, title: opts.title || (_lang === 'en' ? 'Traffic fine notice' : 'Avis de contravention'), prenom: a.prenom || '', plaque: _plaque, vehicule: (function(){try{const v=FP.vehByImmat&&FP.vehByImmat(_plaque);return v?((v.marque||'')+' '+(v.modele||'')).trim():'';}catch(e){return '';}})(), montant: _amDesign ? null : a.montant, numeroAvis: a.numeroAvis, nomSoc: _soc, logoUrl: _logo, bodyHtml: _bodyHtml });
+        if (FP.mailAmende || FP.mailBrand) html = (FP.mailAmende || FP.mailBrand)({ lang: _lang, title: _titreAmende(opts.kind, _lang), prenom: a.prenom || '', plaque: _plaque, vehicule: (function(){try{const v=FP.vehByImmat&&FP.vehByImmat(_plaque);return v?((v.marque||'')+' '+(v.modele||'')).trim():'';}catch(e){return '';}})(), montant: _amDesign ? null : (FP.montantDu ? FP.montantDu(a) : a.montant), numeroAvis: a.numeroAvis, nomSoc: _soc, logoUrl: _logo, bodyHtml: _bodyHtml });
       } catch (e) { html = _bodyHtml; }
       // Plus de lien dans le corps du message : l'avis de contravention est en PIÈCE JOINTE.
       try {
@@ -1629,57 +1653,46 @@
     return (window.FP && FP.amendePlaque) ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || '');
   }
   // Modèle de la société active (Paramètres → Société), sinon texte par défaut.
-  // Bilingue : si le conducteur (prénom) est en anglais → variante EN (custom `<cle>_en`,
-  // sinon défaut EN), sinon FR. La langue vit dans la fiche conducteur (FP.condLangue).
-  function modeleMail(cle, defaut, prenom) {
-    let prof = {}; try { prof = (window.FP && FP.societeProfil) ? FP.societeProfil() : {}; } catch (e) {}
-    const en = !!(window.FP && FP.condLangue && FP.condLangue(prenom) === 'en');
-    if (en) {
-      const custom = prof[cle + '_en'];
-      if (custom && String(custom).trim()) return String(custom);
-      const base = cle.replace(/^mailModele/, '').toLowerCase();  // paiement / designation / relance
-      const defEn = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT[base + '_en']);
-      if (defEn && String(defEn).trim()) return String(defEn);
-    }
-    const v = prof[cle];
-    if (v && String(v).trim()) return String(v);
-    return defaut;
-  }
+  // Source unique FP.mailModeleAmende (français ou anglais selon la fiche du conducteur), comme l'envoi en lot et l'aperçu.
+  function modeleMail(kind, defaut, prenom) { return (window.FP && FP.mailModeleAmende && FP.mailModeleAmende(kind, prenom)) || defaut; }
   // Contexte amende courante (pour les balises {avis}/{infraction}).
   function amendeCourante() { return data.amendes.find(x => x.id === state.currentId) || null; }
   function infractionCourante() { const a = amendeCourante(); const en = !!(window.FP && FP.condLangue && FP.condLangue(a && a.prenom) === 'en'); return (window.FP && FP.amendeInfraction) ? FP.amendeInfraction(a || {}, en ? 'en' : 'fr') : ''; }
+  // La démarche (paiement ou désignation) n'est notée qu'APRÈS un envoi confirmé, ou l'ouverture du brouillon Gmail.
+  // Annulé, bloqué ou en échec : rien n'est noté. Seul l'envoi confirmé permet ensuite d'écrire « envoyée par e-mail ».
+  async function envoyerDemarche(a, body, opts) {
+    const st = await ouvrirMail(body, opts);
+    if (a && a.id && (st === 'sent' || st === 'gmail')) FP.amendeDemarcheSet(a.id, /designation/i.test(opts.kind) ? 'designation' : 'paiement', st === 'sent' ? a.prenom : '');
+    return st;
+  }
   // Email 1 — demande de paiement direct (pas de désignation nécessaire)
   function mailPaiement() {
     const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
-    if (a && a.id && FP.amendeDemarcheSet) FP.amendeDemarcheSet(a.id, 'paiement');   // démarche en cours = PAIEMENT
     const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.paiement) || `Bonjour {prenom},\n\nUne contravention concerne le véhicule{plaque}\nMerci d'en effectuer le règlement, puis de transmettre le justificatif.\n\nMerci d'avance !`;
-    return ouvrirMail(appliquerModele(modeleMail('mailModelePaiement', def, p), p, plq, { avis: a && a.numeroAvis }), { title: 'Contravention à régler', kind: 'paiement' });
+    return envoyerDemarche(a, appliquerModele(modeleMail('paiement', def, p), p, plq, { avis: a && a.numeroAvis }), { kind: 'paiement' });
   }
   // Email 2 — demande de CONFIRMATION pour effectuer la désignation (on NE demande PAS de payer).
   function mailDesignation() {
     const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
     if (a && FP.estFps && FP.estFps(a)) { if (FP.notifyError) FP.notifyError('Un FPS (forfait post-stationnement) ne se désigne pas — seule la demande de paiement s\'applique.'); return 'fps'; }
-    if (a && a.id && FP.amendeDemarcheSet) FP.amendeDemarcheSet(a.id, 'designation');   // démarche en cours = DÉSIGNATION
     const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.designation) || `Bonjour {prenom},\n\n⚠️ Ne paie pas cet avis — on s'en occupe ensemble.\n\nAvis n° {avis} · véhicule {plaque}.{infraction}\n\nEst-ce que tu conduisais le véhicule {plaque} au moment de l'infraction ?\n\nMerci à toi !`;
-    return ouvrirMail(appliquerModele(modeleMail('mailModeleDesignation', def, p), p, plq, { avis: a && a.numeroAvis, infraction: infractionCourante() }), { title: 'Contravention à désigner', kind: 'designation' });
+    return envoyerDemarche(a, appliquerModele(modeleMail('designation', def, p), p, plq, { avis: a && a.numeroAvis, infraction: infractionCourante() }), { kind: 'designation' });
   }
   // Relance de PAIEMENT : réponse AUTOMATIQUE en UN CLIC, envoyée DANS LE FIL du 1er e-mail (comme si l'e-mail
   // initial se répondait à lui-même). Pas de fenêtre, pas d'objet à saisir : ouvrirMail({reply:true})
   // pose In-Reply-To/References = Message-ID racine du 1er e-mail → l'e-mail s'empile dans la conversation.
   function relanceEmail() {
     const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
-    if (a && a.id && FP.amendeDemarcheSet) FP.amendeDemarcheSet(a.id, 'paiement');   // relance de paiement → démarche PAIEMENT
     const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.relance) || `Bonjour {prenom},\n\nPetit rappel en douceur 😊\nLa contravention est toujours en attente. Un petit geste de ta part et c'est réglé !\n\nMerci beaucoup 🙏`;
-    ouvrirMail(appliquerModele(modeleMail('mailModeleRelance', def, p), p, plq, { avis: a && a.numeroAvis }), { reply: true, title: 'Rappel de contravention', kind: 'relance' });
+    return envoyerDemarche(a, appliquerModele(modeleMail('relance', def, p), p, plq, { avis: a && a.numeroAvis }), { reply: true, kind: 'relance' });
   }
   // Relance de DÉSIGNATION : le conducteur n'a pas encore répondu → on reprend l'avertissement « ne pas
   // payer » et on redemande la réponse (jamais d'invitation à régler). Même fil (reply), montant masqué.
   function relanceDesignationEmail() {
     const a = amendeCourante(); const p = prenomCourant(); const plq = plaqueCourante();
     if (a && FP.estFps && FP.estFps(a)) { if (FP.notifyError) FP.notifyError('Un FPS ne se désigne pas — utilise « Relancer le paiement ».'); return; }
-    if (a && a.id && FP.amendeDemarcheSet) FP.amendeDemarcheSet(a.id, 'designation');   // relance de désignation → démarche DÉSIGNATION
     const def = (window.FP && FP.MAIL_DEFAUT && FP.MAIL_DEFAUT.relanceDesignation) || `Bonjour {prenom},\n\n⚠️ Petit rappel — et surtout, ne paie pas cet avis.\n\nJ'attends juste ta réponse pour la désignation de l'avis n° {avis} (véhicule {plaque}) : est-ce que tu conduisais au moment de l'infraction ?\n\nMerci à toi !`;
-    ouvrirMail(appliquerModele(modeleMail('mailModeleRelanceDesignation', def, p), p, plq, { avis: a && a.numeroAvis }), { reply: true, title: 'Contravention à désigner', kind: 'relanceDesignation' });
+    return envoyerDemarche(a, appliquerModele(modeleMail('relanceDesignation', def, p), p, plq, { avis: a && a.numeroAvis }), { reply: true, kind: 'relanceDesignation' });
   }
 
   // ---------- RELANCE INTELLIGENTE : suit la DÉMARCHE EN COURS (source unique FP.amendeRelanceCible) ----------
@@ -1759,9 +1772,9 @@
     let attachments;
     if (!a.avisUrl) return 'no-pdf';
     if (!(window.FP && FP.signedScanUrl)) return 'no-pdf';
-    let signed = null; try { signed = await FP.signedScanUrl(a.avisUrl, 600); } catch (e) { console.warn('[bulk avis PJ]', e); }
-    if (!signed) return 'no-pdf';
-    attachments = [{ filename: `avis-${a.numeroAvis || 'contravention'}.pdf`, path: signed }];
+    const piece = await avisAJoindre(a);
+    if (!piece) return 'no-pdf';
+    attachments = [piece];
     // PAIEMENT → bouton « Payer sur le site officiel » + consigne. DÉSIGNATION → aucun bloc paiement.
     const _pay = isDesig ? null : amPayBlock(a);
     const sigBody = body + (_pay ? _pay.text : '');   // corps TEXTE + lien officiel
@@ -1773,10 +1786,8 @@
       let _soc = FP.nomSociete();
       const _plaque = (FP.amendePlaque ? FP.amendePlaque(a) : (a.immatriculation || a.plaque || ''));
       const _lang = (FP.condLangue && FP.condLangue(a.prenom) === 'en') ? 'en' : 'fr';
-      const _title = isDesig
-        ? (_lang === 'en' ? 'Fine to designate' : 'Contravention à désigner')
-        : (opts.reply ? (_lang === 'en' ? 'Fine reminder' : 'Rappel de contravention') : (_lang === 'en' ? 'Fine to pay' : 'Contravention à régler'));
-      const _montant = isDesig ? null : a.montant;   // désignation = on NE montre PAS de montant à payer
+      const _title = _titreAmende(opts.kind, _lang);
+      const _montant = isDesig ? null : (FP.montantDu ? FP.montantDu(a) : a.montant);   // désignation : aucun montant à payer ; majorée : la somme réellement due
       if (FP.mailAmende || FP.mailBrand) html = (FP.mailAmende || FP.mailBrand)({ lang: _lang, title: _title, prenom: a.prenom || '', plaque: _plaque, vehicule: (function(){try{const v=FP.vehByImmat&&FP.vehByImmat(_plaque);return v?((v.marque||'')+' '+(v.modele||'')).trim():'';}catch(e){return '';}})(), montant: _montant, numeroAvis: a.numeroAvis, nomSoc: _soc, logoUrl: _logo, bodyHtml: _bodyHtml });
     } catch (e) { html = _bodyHtml; }
     try {
@@ -1842,7 +1853,7 @@
       const body = appliquerModele(tpl, prenom, _plq, { avis: a.numeroAvis, infraction: (FP.amendeInfraction ? FP.amendeInfraction(a, _en ? 'en' : 'fr') : '') });
       const reply = (kind === 'relance' || kind === 'relanceDesignation');
       const st = await sendAmendeAuto(a, body, { reply, kind });
-      if (st === 'sent') { sent++; if (FP.amendeDemarcheSet) FP.amendeDemarcheSet(a.id, (kind === 'designation' || kind === 'relanceDesignation') ? 'designation' : 'paiement'); }
+      if (st === 'sent') { sent++; if (FP.amendeDemarcheSet) FP.amendeDemarcheSet(a.id, (kind === 'designation' || kind === 'relanceDesignation') ? 'designation' : 'paiement', a.prenom); }
       else if (st === 'no-mail') noMail.push(a);
       else if (st === 'no-pdf') noPdf.push(a);
       else if (st === 'no-config') noConfig = true;
@@ -2298,7 +2309,7 @@
       trr.disabled = true; const _old = trr.innerHTML; trr.innerHTML = '🔁 Relecture…';
       try {
         if (!(window.FP && FP.signedScanUrl)) throw new Error('fonction indisponible');
-        const signed = await FP.signedScanUrl(a.avisUrl, 600);
+        const signed = await FP.signedScanUrlStrict(a.avisUrl, 600);
         if (!signed) throw new Error('PDF introuvable');
         const resp = await fetch(signed); if (!resp.ok) throw new Error('téléchargement impossible');
         const blob = await resp.blob();
@@ -3058,7 +3069,7 @@
     const b = _scanBreakdown;
     const has = b && (b.montantMinore != null || b.montantForfaitaire != null || b.montantMajore != null);
     if (!has) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-    const euro = v => (v == null || v === '') ? '—' : (FP.euro ? FP.euro(v) : v + ' €');
+    const euro = v => (v == null || v === '') ? '—' : (FP.euroPrecis ? FP.euroPrecis(v) : v + ' €');
     const retenu = FP.parseMontant ? FP.parseMontant($('am-montant').value) : parseFloat($('am-montant').value);
     const cell = (lbl, v) => {
       const on = (v != null && retenu != null && isFinite(retenu) && Math.abs(Number(v) - Number(retenu)) < 0.5);
@@ -4011,8 +4022,8 @@
     renderTable(); scrollToTable();
   });
   $('drawer-relance').addEventListener('click', relancerIntelligent);
-  // Prévenir le conducteur par SMS / WhatsApp (envoi manuel gratuit). Message : « regarde ta boîte mail »
-  // (l'amende détaillée part par e-mail). Numéro repris de la fiche conducteur, modifiable avant envoi.
+  // Prévenir le conducteur par SMS / WhatsApp (envoi manuel gratuit). Message : « envoyée par
+  // e-mail » si l'e-mail est bien parti, sinon « reçue ». Numéro repris de la fiche conducteur, modifiable avant envoi.
   $('drawer-sms').addEventListener('click', () => {
     if (!state.currentId || !(window.FP && FP.msg)) return;
     const a = data.amendes.find(x => x.id === state.currentId); if (!a) return;
@@ -4024,12 +4035,17 @@
     const isRelance = !(FP.estPayee && FP.estPayee(a)) && !!(a.relanceLe || a.relance);
     const plaque = a.immatriculation || a.plaque || '';
     const nbp = String(plaque || '').replace(/-/g, '‑').replace(/ /g, ' ');
-    const txt = `Bonjour ${prenom || ''},\n${isRelance ? 'Petit rappel : ' : ''}une amende${plaque ? ' concernant le véhicule ' + nbp : ''} a été envoyée par e-mail. À consulter dès que possible pour éviter une majoration 💵.`;
+    const _en = !!(FP.condLangue && FP.condLangue(a.prenom) === 'en');
+    const parti = FP.amendeMailEnvoye(a);   // « envoyée par e-mail » seulement si c'est vrai
+    const txt = _en
+      ? `Hello ${prenom || ''},\n${isRelance ? 'Quick reminder: ' : ''}a fine${plaque ? ' for vehicle ' + nbp : ''} has been ${parti ? 'sent to you by email. Please check it' : 'received. Please get in touch about it'} as soon as possible to avoid a surcharge 💵.`
+      : `Bonjour ${prenom || ''},\n${isRelance ? 'Petit rappel : ' : ''}une amende${plaque ? ' concernant le véhicule ' + nbp : ''} a été ${parti ? 'envoyée par e-mail. À consulter' : 'reçue. À traiter'} dès que possible pour éviter une majoration 💵.`;
     let soc = FP.nomSociete();
     let logo = ''; try { const p = FP.societeProfil ? FP.societeProfil() : {}; logo = p.logoUrl || p.logoDataUrl || ''; } catch (e) {}
     FP.msg.open({
       phone: tel, email: email, nom: nomAff, title: 'Prévenir ' + (nomAff || 'le conducteur'), text: txt,
-      emailSubject: (isRelance ? 'Rappel — amende à régler' : 'Amende à consulter') + (plaque ? ' — ' + plaque : ''),
+      lang: _en ? 'en' : 'fr',
+      emailSubject: (_en ? (isRelance ? 'Reminder — fine to settle' : 'Fine to check') : (isRelance ? 'Rappel — amende à régler' : 'Amende à consulter')) + (plaque ? ' — ' + plaque : ''),
       emailNomSoc: soc, emailLogo: logo
     });
   });
@@ -4246,7 +4262,7 @@
         { id: 'date',       label: 'Date',       def: true,  get: a => a.date ? FP.dateNum(a.date) : '—' },
         { id: 'prenom',     label: 'Conducteur', def: true,  get: a => a.prenom || '—' },
         { id: 'motif',      label: 'Motif',      def: false, get: a => a.motif || '—' },
-        { id: 'montant',    label: 'Montant',    def: true,  align: 'right', get: a => { const v = FP.montantDu(a); return v ? FP.euro(v) : '—'; }, sum: a => FP.montantDu(a) },
+        { id: 'montant',    label: 'Montant',    def: true,  align: 'right', get: a => { const v = FP.montantDu(a); return v ? FP.euroPrecis(v) : '—'; }, sum: a => FP.montantDu(a) },
         { id: 'majoree',    label: 'Majorée',    def: false, get: a => a.majoree ? 'Oui' : '' },
         { id: 'points',     label: 'Points',     def: true,  align: 'right', get: a => { const p = Number(a.points); return (!p || isNaN(p)) ? '—' : String(p); }, sum: a => { const p = Number(a.points); return (!p || isNaN(p)) ? 0 : p; }, fmt: t => String(t) + ' pts' },
         { id: 'statut',     label: 'Statut',     def: true,  get: a => a.statut || '—', tint: v => /payer|major/i.test(v) ? [220, 38, 38] : /pay/i.test(v) ? [22, 163, 74] : null },
@@ -4274,7 +4290,7 @@
       folderOf: a => prenomDe(a).replace(/\.$/, ''),   // Windows refuse un dossier qui finit par un point
       nameOf: a => (String(a.date || '').slice(0, 10) + ' ' + prenomDe(a) + (a.numeroAvis ? ' ' + a.numeroAvis : '')),
       csvHeader: ['Date', 'Conducteur', 'Motif', 'Montant dû', 'N° avis', 'Statut'],
-      rowOf: a => [String(a.date || '').slice(0, 10), prenomDe(a), a.motif || '', (FP.montantDu ? FP.euro(FP.montantDu(a)) : (a.montant || '')), a.numeroAvis || '', a.statut || ''],
+      rowOf: a => [String(a.date || '').slice(0, 10), prenomDe(a), a.motif || '', FP.csv.numFormat(FP.montantDu(a) || ''), a.numeroAvis || '', a.statut || ''],
     });
   });
   // Bouton du haut : relevé des amendes AFFICHÉES (filtres en cours).

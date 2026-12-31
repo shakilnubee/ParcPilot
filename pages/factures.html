@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   /* .filter-chip : style centralisé (modèle Style C) dans assets/css/styles.css */
   .type-pill { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 9999px; font-size: .72rem; font-weight: 600; background: #F1F5F9; color: var(--fp-text); }
@@ -735,12 +735,12 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261231e"></script>
-<script src="../assets/js/fleet-views.min.js?v=20261231e"></script>
-<script src="../assets/js/vendor/chart.umd.min.js?v=20261231e" defer></script>
+<script src="../assets/js/app.min.js?v=20261231f"></script>
+<script src="../assets/js/fleet-views.min.js?v=20261231f"></script>
+<script src="../assets/js/vendor/chart.umd.min.js?v=20261231f" defer></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -1638,7 +1638,7 @@
     const rows = rapFiltered().map(c => { const f = fb[(c.ids && c.ids[0])] || {}; return [c.gravite, (RAP_LBL[c.code] || c.code), c.numero || '', f.vehiculeImmat || '', f.date || '', rapPrestaLabel(f), rapN2(c.montant), (c.ecart != null ? rapN2(c.ecart) : ''), c.message]; });
     if (!rows.length) { if (window.FP && FP.toast) FP.toast('Rien à exporter sur ce filtre.'); return; }
     const head = ['Gravité', 'Type', 'Facture', 'Véhicule', 'Date', 'Fournisseur', 'Montant TTC', 'Écart', 'Détail'];
-    const esc = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };  // anti-injection de formule + quote
+    const esc = v => { const s = FP.csvGuard(v); return '"' + s.replace(/"/g, '""') + '"'; };  // anti-injection de formule + quote
     const csv = '\ufeff' + head.map(esc).join(';') + '\n' + rows.map(r => r.map((v, i) => (i === 6 || i === 7) ? esc(String(v).replace('.', ',')) : esc(v)).join(';')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rapprochement-comptable.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 1000);
@@ -1869,6 +1869,8 @@
     const seq = ++_faScanSeq;
     const alive = () => seq === _faScanSeq && !_faClosed;
     _faReading = true;
+    const refus = await FP.fichierIllisible(file); if (!alive()) return;
+    if (refus) { _faReading = false; _faFile = null; _faFileName = ''; try { clearFacturePreview(); } catch (e) {} faStatus('<b>' + escapeHtml(file.name || 'Document') + '</b> — ' + escapeHtml(refus) + ' Il n’est pas joint.', 'error'); return; }
     try { showFacturePreview(file); } catch(e){}  // document à gauche des champs
     let iaOk = false;
     try {
@@ -1922,7 +1924,7 @@
     if (!alive()) return;
     const anyFilled = iaOk || ['fa-ttc','fa-ht','fa-tva','fa-num','fa-fournisseur','fa-desc'].some(id => { const el = $(id); return el && String(el.value || '').trim(); });
     if (anyFilled) { if (_faSpin) faStatus('<b>✓ Analyse terminée.</b> Vérifiez les champs puis « Enregistrer ».', 'ok'); } // succès : retire le chargement (sauf si applyFactureFields a déjà posé son message détaillé)
-    else faStatusRetry(file); // échec : retire le chargement + bouton « Réessayer »
+    else { $('fa-date').value = ''; faStatusRetry(file); } // rien n'est lu : la date du jour pré-remplie passerait pour celle de la facture. Échec : retire le chargement + bouton « Réessayer »
   }
 
   let _faFileName = '';
@@ -1952,8 +1954,8 @@
     const v = FP.ventilationInterventions ? FP.ventilationInterventions(f) : null;
     if (!v || !v.avecMontant) return '';
     const col = v.ok ? '#16a34a' : 'var(--fp-warn)';
-    const msg = v.ok ? '✓ ventilation = TTC' : (v.ecart > 0 ? `+${FP.euro(v.ecart)} de trop` : `${FP.euro(Math.abs(v.ecart))} manquant`);
-    return `<div style="color:${col};font-weight:600;font-size:.72rem;margin-top:4px">Ventilé ${FP.euro(v.somme)} / TTC ${v.ttc!=null?FP.euro(v.ttc):'—'} · ${msg}</div>`;
+    const msg = v.ok ? '✓ ventilation = TTC' : (v.ecart > 0 ? `+${FP.euroPrecis(v.ecart)} de trop` : `${FP.euroPrecis(Math.abs(v.ecart))} manquant`);
+    return `<div style="color:${col};font-weight:600;font-size:.72rem;margin-top:4px">Ventilé ${FP.euroPrecis(v.somme)} / TTC ${v.ttc!=null?FP.euroPrecis(v.ttc):'—'} · ${msg}</div>`;
   }
   function renderFaIntervView(f){
     const box = $('fa-interv-view'); if (!box) return;
@@ -1962,7 +1964,7 @@
     if (!list.length){ box.innerHTML = '<span class="text-slate-400 text-sm">— aucune (clique « modifier »)</span>'; return; }
     const badges = list.map(iv => {
       const lbl = FP.interventionLabel ? FP.interventionLabel(iv.type) : iv.type;
-      const m = (Number.isFinite(iv.montantTTC) && iv.montantTTC > 0) ? ` · ${FP.euro(iv.montantTTC)}` : '';
+      const m = (Number.isFinite(iv.montantTTC) && iv.montantTTC > 0) ? ` · ${FP.euroPrecis(iv.montantTTC)}` : '';
       return `<span class="type-pill type-entretien">${escapeHtml(lbl)}${m}</span>`;
     }).join('');
     box.innerHTML = `<div class="flex flex-wrap gap-2">${badges}</div>${faVentilLine(f)}`;
@@ -2153,23 +2155,23 @@
     };
     // Cas fréquent : QUE des relevés détaillés → message direct vers Contrôle.
     if (!files.length && (totalFiles.length || ulysFiles.length)) { routeStatements(); return; }
-    let ok = 0, dupes = 0, warn = 0, fail = 0, upFail = 0, presta = 0; const added = [];
+    let ok = 0, dupes = 0, warn = 0, fail = 0, upFail = 0, presta = 0; const added = [], refuses = [];   // refuses : fichiers non enregistrés, avec la raison
     const line = (extra) => `<div class="inline-flex items-center gap-2"><span class="fa-spin"></span> ${extra}</div><div class="mt-2 text-xs text-slate-500">✓ ${ok} importée(s) · ${dupes} doublon(s) · ${warn} à vérifier · ${fail} illisible(s)</div>`;
     for (let i = 0; i < files.length; i++){
       const file = files[i];
       body.innerHTML = ((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('des factures', `${i + 1}/${files.length} · ${file.name}`) : `<div class="inline-flex items-center gap-2"><span class="fa-spin"></span> Lecture ${i + 1}/${files.length} : ${escapeHtml(file.name)}…</div>`) + `<div class="mt-2 text-xs text-slate-500">✓ ${ok} importée(s) · ${dupes} doublon(s) · ${warn} à vérifier · ${fail} illisible(s)</div>`;
+      const refus = await FP.fichierIllisible(file); if (refus) { fail++; refuses.push(file.name + ' : ' + refus); continue; }
       let ia = null;
       try { ia = await FP.scanIA(file, 'facture'); } catch (e) { ia = null; }
-      if (!ia || (ia.montantTTC == null && ia.montantHT == null && !ia.numeroFacture && !ia.fournisseur)) { fail++; continue; }
-      const ht = ia.montantHT != null ? Number(ia.montantHT) : null;
-      const tva = ia.montantTVA != null ? Number(ia.montantTVA) : null;
-      const ttc = ia.montantTTC != null ? Number(ia.montantTTC) : ((ht != null && tva != null) ? +(ht + tva).toFixed(2) : null);
+      if (!ia || (ia.montantTTC == null && ia.montantHT == null && !ia.numeroFacture && !ia.fournisseur)) { fail++; refuses.push(file.name + ' : pas lu automatiquement.'); continue; }
+      const { montantHT: ht, montantTVA: tva, montantTTC: ttc } = FP.montantsFacture(ia);
       const incoherent = (ht != null && tva != null && ttc != null && Math.abs((ht + tva) - ttc) > 0.02);
       const rec = { date: ia.date || null,
         vehiculeImmat: ia.vehiculeImmat ? (FP.normImmat ? FP.normImmat(ia.vehiculeImmat) : String(ia.vehiculeImmat).toUpperCase().replace(/\s+/g,'')) : null,
         fournisseur: ia.fournisseur || null, numeroFacture: ia.numeroFacture || null, description: ia.description || null,
         type: faTypeFromIA(ia.factureType) || 'autre', montantHT: ht, montantTVA: tva, montantTTC: ttc,
         km: ia.km != null ? (parseInt(String(ia.km).replace(/\D/g,''), 10) || null) : null };
+      const reste = FP.factureManque(rec); if (reste.length) { fail++; refuses.push(file.name + ' : il manque ' + reste.join(', ') + '.'); continue; }   // une facture incomplète fausserait les totaux
       if (FP.dupe && FP.dupe.find && FP.dupe.find('factures', rec, data.factures)) { dupes++; continue; }
       let fileId = 'IMP-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fileName = file.name;
       try { if (FP.uploadScan){ const url = await FP.uploadScan(file, 'factures'); if (url) fileId = url; else upFail++; } } catch (e) { upFail++; console.warn('[import facture upload]', e); } // justificatif non stocké → compté (anti « ✓ menteur »)
@@ -2189,9 +2191,10 @@
     recalerVehicules(added.map(a => a.row));
     try { renderKPIs(); renderTable(); renderCharts(); } catch (e) {}
     body.innerHTML = `<p class="font-semibold text-emerald-700 mb-1">✓ ${ok} facture(s) importée(s)</p>` +
-      `<p class="text-sm text-slate-600">${dupes} doublon(s) ignoré(s)${warn ? ` · <span class="text-amber-600">${warn} à vérifier (HT+TVA ≠ TTC)</span>` : ''}${fail ? ` · <span class="text-red-600">${fail} illisible(s)</span>` : ''}${upFail ? ` · <span class="text-red-600">${upFail} justificatif(s) non joint(s) — à re-joindre</span>` : ''}${presta ? ` · <span class="text-sky-700">${presta} relevé(s) prestataire classé(s) dans Contrôle</span>` : ''}.</p>` +
-      (added.length ? `<div class="mt-3 max-h-52 overflow-auto text-xs border-t border-slate-100 pt-2">${added.map(a => `<div class="py-1 flex justify-between gap-3 ${a.incoherent ? 'text-amber-600' : 'text-slate-600'}"><span class="truncate">${escapeHtml(a.row.fournisseur || '?')} · ${a.row.type}</span><span class="whitespace-nowrap">${a.row.montantTTC != null ? FP.euro(a.row.montantTTC) : '—'}${a.incoherent ? ' ⚠️' : ''}</span></div>`).join('')}</div>` : '') +
-      (fail ? `<p class="text-xs text-slate-400 mt-2">Les documents illisibles peuvent être ajoutés à la main via « Importer une facture ».</p>` : '') +
+      `<p class="text-sm text-slate-600">${dupes} doublon(s) ignoré(s)${warn ? ` · <span class="text-amber-600">${warn} à vérifier (HT+TVA ≠ TTC)</span>` : ''}${fail ? ` · <span class="text-red-600">${fail} non enregistré(s)</span>` : ''}${upFail ? ` · <span class="text-red-600">${upFail} justificatif(s) non joint(s) — à re-joindre</span>` : ''}${presta ? ` · <span class="text-sky-700">${presta} relevé(s) prestataire classé(s) dans Contrôle</span>` : ''}.</p>` +
+      (added.length ? `<div class="mt-3 max-h-52 overflow-auto text-xs border-t border-slate-100 pt-2">${added.map(a => `<div class="py-1 flex justify-between gap-3 ${a.incoherent ? 'text-amber-600' : 'text-slate-600'}"><span class="truncate">${escapeHtml(a.row.fournisseur || '?')} · ${a.row.type}</span><span class="whitespace-nowrap">${a.row.montantTTC != null ? FP.euroPrecis(a.row.montantTTC) : '—'}${a.incoherent ? ' ⚠️' : ''}</span></div>`).join('')}</div>` : '') +
+      (refuses.length ? `<div id="fabulk-refuses" class="text-xs mt-2" style="color:#b91c1c"><b>Non enregistré(s) :</b><ul style="list-style:disc;margin-left:1.1rem">${refuses.map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul></div>` : '') +
+      (fail ? `<p class="text-xs text-slate-400 mt-2">Un document qui s’ouvre mais n’a pas été lu s’ajoute à la main via « Importer une facture ».</p>` : '') +
       ((totalFiles.length || ulysFiles.length) ? `<div class="mt-3 p-2 rounded-lg text-xs" style="background:#FFF7ED;color:#9A3412;line-height:1.5">🔎 ${[totalFiles.length ? totalFiles.length + ' relevé(s) TotalEnergies' : '', ulysFiles.length ? ulysFiles.length + ' relevé(s) Ulys' : ''].filter(Boolean).join(' + ')} détecté(s) : ils se gèrent dans la page <b>Contrôle</b> → clique ci-dessous pour les y importer.</div>` : '') +
       `<button id="fabulk-done" class="btn btn-dark text-sm w-full justify-center mt-3">${(totalFiles.length || ulysFiles.length) ? 'Aller à la page Contrôle →' : 'Terminé'}</button>`;
     lucide.createIcons();
@@ -2251,8 +2254,13 @@
     } catch (e) { console.warn('[facture presta tx]', e); }
   }
 
+  // Double clic / double envoi : un seul enregistrement à la fois.
+  let _faSaving = false;
   async function saveFacture(ev){
-    ev.preventDefault();
+    ev.preventDefault(); if (_faSaving) return; _faSaving = true;
+    try { await enregistrerFacture(); } finally { _faSaving = false; }
+  }
+  async function enregistrerFacture(){
     // ⚠️ Pas d'enregistrement PENDANT l'analyse (champs encore incomplets / en cours de lecture).
     if (_faReading) { faStatus('<span class="inline-flex items-center gap-2"><span class="fa-spin"></span> Analyse en cours — patientez avant d\'enregistrer.</span>', 'working'); return; }
     // ⚠️ ANTI-DOUBLON PAR PIÈCE — identifiant stable de la pièce jointe d'origine (mail + PJ). Réimporter
@@ -2268,6 +2276,9 @@
     // Contrôle systématique HT + TVA = TTC (tolérance 2 cts) — même règle qu'au scan, mais aussi sur une
     // saisie/édition MANUELLE : on ne valide jamais des montants incohérents en silence (cf. CLAUDE.md).
     const _ht = num($('fa-ht').value), _tva = num($('fa-tva').value);
+    // Facture tirée d'un document : la date et le fournisseur sont sur la pièce, on ne l'enregistre pas sans eux.
+    const _reste = _faFile ? FP.factureManque({ date: $('fa-date').value, fournisseur: $('fa-fournisseur').value, montantTTC: ttc }) : [];
+    if (_reste.length) { $(_reste[0] === 'la date' ? 'fa-date' : 'fa-fournisseur').focus(); faStatus('Avant d’enregistrer, indiquez ' + _reste.join(' et ') + ' (à lire sur le document).', 'error'); return; }
     if (_ht != null && _tva != null && Math.abs((_ht + _tva) - ttc) > 0.02) {
       const ok = await FP.confirm(`⚠️ Montants incohérents :\nHT ${_ht.toFixed(2)} € + TVA ${_tva.toFixed(2)} € = ${(_ht + _tva).toFixed(2)} €\n≠ TTC ${ttc.toFixed(2)} €\n\nEnregistrer quand même ?`);
       if (!ok) { $('fa-ht').focus(); faStatus('Vérifiez HT / TVA / TTC (l\'écart doit être ≤ 2 cts).', 'error'); return; }
@@ -2566,9 +2577,9 @@
           { id: 'type',          label: 'Type',        def: false, get: f => f.type || '—' },
           { id: 'description',   label: 'Description',  def: false, get: f => f.description || '—' },
           { id: 'numeroFacture', label: 'N° facture',  def: false, mono: true, get: f => f.numeroFacture || '—' },
-          { id: 'montantHT',     label: 'HT',          def: false, align: 'right', get: f => (f.montantHT != null && f.montantHT !== '') ? FP.euro(f.montantHT) : '—', sum: f => f.montantHT },
-          { id: 'montantTVA',    label: 'TVA',         def: false, align: 'right', get: f => (f.montantTVA != null && f.montantTVA !== '') ? FP.euro(f.montantTVA) : '—', sum: f => f.montantTVA },
-          { id: 'montantTTC',    label: 'TTC',         def: true,  align: 'right', get: f => (f.montantTTC != null && f.montantTTC !== '') ? FP.euro(f.montantTTC) : '—', sum: f => f.montantTTC },
+          { id: 'montantHT',     label: 'HT',          def: false, align: 'right', get: f => (f.montantHT != null && f.montantHT !== '') ? FP.euroPrecis(f.montantHT) : '—', sum: f => f.montantHT },
+          { id: 'montantTVA',    label: 'TVA',         def: false, align: 'right', get: f => (f.montantTVA != null && f.montantTVA !== '') ? FP.euroPrecis(f.montantTVA) : '—', sum: f => f.montantTVA },
+          { id: 'montantTTC',    label: 'TTC',         def: true,  align: 'right', get: f => (f.montantTTC != null && f.montantTTC !== '') ? FP.euroPrecis(f.montantTTC) : '—', sum: f => f.montantTTC },
           { id: 'km',            label: 'Km',          def: false, align: 'right', get: f => f.km ? FP.num(f.km) + ' km' : '—' },
         ],
       };
@@ -3764,6 +3775,7 @@
       const file = e.target.files && e.target.files[0]; if (!file) return;
       const st = $('nf-file-status');
       const show = (t, c) => { if (st) { st.classList.remove('hidden'); st.innerHTML = t; st.style.color = c || '#0369a1'; } };
+      const refus = await FP.fichierIllisible(file); if (refus) { e.target.value = ''; show(esc(refus) + ' Il n’est pas joint.', '#b91c1c'); return; }
       if (!FP.scanIA) return;
       show((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('du justificatif', 'Lecture par IA') : '🔎 Lecture du justificatif par l\'IA…');
       let fields = null;
@@ -3841,14 +3853,14 @@
       const rows = nfRows();
       $('nf-empty').classList.toggle('hidden', rows.length > 0);
       const tot = rows.reduce((s, f) => s + (Number(f.montantTTC) || 0), 0);
-      $('nf-total').textContent = rows.length ? `${rows.length} note(s) · ${FP.euro(tot)}` : '';
+      $('nf-total').textContent = rows.length ? `${rows.length} note(s) · ${FP.euroPrecis(tot)}` : '';
       tb.innerHTML = rows.map(f => `<tr>
         <td style="white-space:nowrap">${FP.dateNum ? FP.dateNum(f.date) : esc(f.date)}</td>
         <td>${esc(natureNote(f) || '—')}</td>
         <td class="font-mono">${f.vehiculeImmat ? FP.lienVehicule(f.vehiculeImmat) : '<span class="text-slate-400">—</span>'}</td>
         <td>${f.conducteur ? FP.lienConducteur(f.conducteur) : '<span class="text-slate-400">—</span>'}</td>
         <td>${esc(f.description || '')}</td>
-        <td style="text-align:right;font-weight:700">${FP.euro(Number(f.montantTTC) || 0)}</td>
+        <td style="text-align:right;font-weight:700">${FP.euroPrecis(Number(f.montantTTC) || 0)}</td>
         <td>${(f.fileId && /^https?:/.test(f.fileId)) ? `<a href="${esc(f.fileId)}" target="_blank" rel="noopener" class="text-teal-600 hover:underline" title="Voir le justificatif"><i data-lucide="paperclip" class="w-4 h-4" style="display:inline"></i></a>` : '<span class="text-slate-300">—</span>'}</td>
         <td style="text-align:right"><button class="btn btn-outline" style="padding:3px 8px;font-size:12px;color:#b91c1c" data-nf-del="${esc(f.id)}" title="Supprimer">✕</button></td>
       </tr>`).join('');
@@ -3883,7 +3895,7 @@
       const rows = exportRowsData(); if (!rows.length) { if (FP.toast) FP.toast('Aucune note sur la période.'); return; }
       const per = nfExportLabel();
       const head = ['Date', 'Catégorie', 'Véhicule', 'Conducteur', 'Libellé', 'Montant TTC (€)'];
-      const esc2 = v => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };  // anti-injection de formule + quote
+      const esc2 = v => { const s = FP.csvGuard(v); return '"' + s.replace(/"/g, '""') + '"'; };  // anti-injection de formule + quote
       const lines = [head.map(esc2).join(';')].concat(rows.map(r => [r.date, r.cat, r.veh, r.cond, r.desc, String(r.ttc).replace('.', ',')].map(esc2).join(';')));
       const tot = rows.reduce((s, r) => s + r.ttc, 0);
       lines.push(['', '', '', '', 'TOTAL', String(tot.toFixed(2)).replace('.', ',')].map(esc2).join(';'));
@@ -3905,8 +3917,8 @@
       doc.autoTable({
         startY: 31,
         head: [['Date', 'Catégorie', 'Véhicule', 'Conducteur', 'Libellé', 'Montant TTC']],
-        body: rows.map(r => [r.date, r.cat, r.veh, r.cond, r.desc, FP.euro(r.ttc)]),
-        foot: [['', '', '', '', 'TOTAL', FP.euro(tot)]],
+        body: rows.map(r => [r.date, r.cat, r.veh, r.cond, r.desc, FP.euroPrecis(r.ttc)]),
+        foot: [['', '', '', '', 'TOTAL', FP.euroPrecis(tot)]],
         styles: { fontSize: 8, cellPadding: 2.5 },
         headStyles: { fillColor: [15, 30, 61], textColor: 255 },
         footStyles: { fillColor: [237, 240, 245], textColor: [15, 30, 61], fontStyle: 'bold' },
@@ -3997,7 +4009,7 @@
         if (!files.length) return;
         const box = $('nf-import-status');
         const show = (html, color) => { if (box) { box.classList.remove('hidden'); box.style.background = color || '#F0F9FF'; box.innerHTML = html; } };
-        let ok = 0, dup = 0, fail = 0, upFail = 0;
+        let ok = 0, dup = 0, fail = 0, upFail = 0; const refuses = [], ignore = (f, r) => { fail++; refuses.push(f.name + ' : ' + r); };   // chaque fichier écarté est nommé, avec la raison
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
           show((window.FP && FP.scanLoaderHTML) ? FP.scanLoaderHTML('des documents', `${i + 1}/${files.length} · ${file.name}`) : `Lecture ${i + 1}/${files.length} — <b>${esc(file.name)}</b>…`, '#F0F9FF');
@@ -4007,19 +4019,19 @@
             continue;
           }
           // Justificatif image/PDF : lecture IA.
-          if (!FP.scanIA) { fail++; continue; }
+          const illisible = await FP.fichierIllisible(file); if (illisible || !FP.scanIA) { ignore(file, illisible || 'lecture automatique indisponible. Saisis cette note à la main.'); continue; }
           let fields = null;
           try { fields = await FP.scanIA(file, 'facture', NF_SCAN_PROMPT, { maxTokens: 1024 }); } catch (err) { console.error('[nf import scan]', err); }
-          if (!fields) { fail++; continue; }
+          if (!fields) { ignore(file, 'le document n’a pas pu être lu. Saisis cette note à la main.'); continue; }
           const iso = toISO(fields.date || ''); const ttc = num(fields.montantTTC);
-          if (!iso || !ttc || ttc <= 0) { fail++; continue; }
+          if (!iso || !ttc || ttc <= 0) { ignore(file, 'date ou montant TTC non lu. Saisis cette note à la main.'); continue; }
           let fileId = null, fileName = null;
           try { if (FP.uploadScan) { const url = await FP.uploadScan(file, 'factures'); if (url) { fileId = url; fileName = file.name; } else upFail++; } } catch (err) { upFail++; console.warn('[nf import upload]', err); } // justificatif non stocké → compté
           const res = await nfAddNote({ date: iso, ttc, ht: fields.montantHT, tva: fields.montantTVA, cat: fields.categorie, plaque: fields.plaque, fournisseur: fields.fournisseur, fileId, fileName });
           if (res === 'dup') dup++; else ok++;
         }
         rebuildFactures(); render(); renderKPIs(); renderTable();
-        show(`✓ Import terminé : <b>${ok}</b> note(s) créée(s)` + (dup ? ` · ${dup} doublon(s) ignoré(s)` : '') + (fail ? ` · <span style="color:#b91c1c">${fail} ligne(s)/fichier(s) ignoré(s)</span>` : '') + (upFail ? ` · <span style="color:#b91c1c">${upFail} justificatif(s) non joint(s)</span>` : '') + '.', '#F0FDF4');
+        show(`✓ Import terminé : <b>${ok}</b> note(s) créée(s)` + (dup ? ` · ${dup} doublon(s) ignoré(s)` : '') + (fail ? ` · <span style="color:#b91c1c">${fail} ligne(s)/fichier(s) ignoré(s)</span>` : '') + (upFail ? ` · <span style="color:#b91c1c">${upFail} justificatif(s) non joint(s)</span>` : '') + '.' + (refuses.length ? `<ul id="nf-import-refuses" style="list-style:disc;margin:.3rem 0 0 1.1rem;color:#b91c1c">${refuses.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''), '#F0FDF4');
         if (FP.toast) FP.toast(`✓ ${ok} note(s) de frais importée(s)`);
       });
     }

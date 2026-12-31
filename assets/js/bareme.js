@@ -145,10 +145,21 @@
   function uniteLabel(u) {
     return ({ heure: '/ heure', vehicule: 'par véhicule', intervention: 'par intervention', dossier: 'par dossier', forfait: 'forfait' })[u] || '';
   }
+  // ===== PROPOSITION COMMERCIALE : le SEUL calcul des montants (devis, contrat, e-mail au client, facturation) =====
+  // mensuel null = redevance « sur devis ». La remise porte sur la redevance de la période et la mise en service,
+  // JAMAIS sur les prestations ponctuelles ; elle ne vaut que la 1re année (ensuite : mensuel × 12, sans remise).
+  function cents(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function proposition(p) {
+    var mois = p.mois || 12, pct = Math.min(100, Math.max(0, Number(p.remisePct) || 0)), options = p.options || [];
+    var assiette = cents((Number(p.mensuel) || 0) * mois + (Number(p.mes) || 0));
+    var remise = cents(assiette * pct / 100), ponctuel = cents(options.reduce(function (s, o) { return s + (Number(o.total) || 0); }, 0));
+    return { mensuel: p.mensuel == null ? null : cents(p.mensuel), annuel: p.mensuel == null ? null : cents(p.mensuel * 12), mes: cents(p.mes), mois: mois,
+      options: options, ponctuel: ponctuel, remisePct: pct, assiette: assiette, remise: remise, sousTotal: cents(assiette + ponctuel), total: cents(assiette - remise + ponctuel) };
+  }
   window.PP_BAREME = {
     KEY: KEY, defaults: function () { return clone(DEFAULTS); }, get: get, save: save, reset: reset,
     tarifVeh: tarifVeh, tarifMensuel: tarifMensuel, surDevis: surDevis, uniteLabel: uniteLabel, pull: pull,
-    tarifAppVeh: tarifAppVeh, tarifAppMensuel: tarifAppMensuel, etat: function () { return etat; }
+    tarifAppVeh: tarifAppVeh, tarifAppMensuel: tarifAppMensuel, proposition: proposition, etat: function () { return etat; }
   };
   alerte();
   try { pull(); } catch (e) {}

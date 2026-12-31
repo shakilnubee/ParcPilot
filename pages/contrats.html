@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<script>/* pp-build */(function(){try{var B="20261231e",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
+<script>/* pp-build */(function(){try{var B="20261231f",K="pp_build",cur=null;try{cur=localStorage.getItem(K);}catch(e){return;}if(cur===B)return;var ok=false;try{localStorage.setItem(K,B);ok=true;}catch(e){}if(!ok)return;if("serviceWorker"in navigator){try{navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){try{r.update();}catch(e){}});}).catch(function(){});}catch(e){}}if(cur===null)return;var done=function(){try{location.reload();}catch(e){}};if(window.caches&&caches.keys){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).then(done).catch(done);}else{done();}}catch(e){}})();</script>
 <script>/* pp-depart : UNE PAGE = UN COMPTE + UNE SOCIÉTÉ, décidés ICI une seule fois, avant tout affichage, puis FIGÉS
    (window.__fpUid, window.__fpSoc) : ni un autre onglet, ni une bascule, ni une réponse tardive ne les change.
    • Compte client : la société de SON profil. CEO : celle ouverte dans cet onglet, sinon la dernière utilisée.
@@ -74,11 +74,11 @@
 <link rel="preconnect" href="https://tzjuptlzoywjeigmyfuj.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://tzjuptlzoywjeigmyfuj.supabase.co">
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"></noscript>
-<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/tailwind.css?v=20261231f">
 <script>window.lucide={createIcons:function(){}};/* stub anti-erreur le temps que Lucide (defer, local) se charge */</script>
-  <script defer src="../assets/js/lucide.min.js?v=20261231e"></script>
+  <script defer src="../assets/js/lucide.min.js?v=20261231f"></script>
   <script>addEventListener('DOMContentLoaded',function(){window.lucide&&window.lucide.createIcons&&lucide.createIcons();});</script>
-<link rel="stylesheet" href="../assets/css/styles.css?v=20261231e">
+<link rel="stylesheet" href="../assets/css/styles.css?v=20261231f">
 <style>
   .filter-chip { padding: .35rem .8rem; border-radius: 9999px; font-size: .8rem; font-weight: 600; border: 1px solid var(--fp-border); background: white; color: var(--fp-muted); cursor: pointer; transition: all .12s; }
   .filter-chip:hover { border-color: var(--fp-accent); color: var(--fp-primary); }
@@ -946,10 +946,10 @@
   </div>
 </div>
 
-<script src="../assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="../assets/js/supabase-client.js?v=20261231e"></script>
+<script src="../assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="../assets/js/supabase-client.js?v=20261231f"></script>
   <script>window.FP_PDF=1;</script>
-<script src="../assets/js/app.min.js?v=20261231e"></script>
+<script src="../assets/js/app.min.js?v=20261231f"></script>
 <script>
   lucide.createIcons();
   const data = window.FP_DATA;
@@ -989,7 +989,6 @@
     if (prof.loueurNom) return [{ nom: prof.loueurNom, prop: propProfil }];
     return [];
   }
-  function propsLeasing() { return getLoueurs().map(l => String(l.prop || '').trim().toLowerCase()).filter(Boolean); }
   // ⚠️ SOURCE UNIQUE : le libellé du loueur vient de FP.loueurOf (même valeur que la fiche véhicule
   // ET l'export) — avant, l'écran affichait « BPCE Car Lease » et l'export/fiche « BPCE ».
   function loueurDeVeh(v) {
@@ -1166,7 +1165,7 @@
     });
     // Set de plaques leasing en clé NORMALISÉE des DEUX côtés (fiches + factures) → plus de doublon de format.
     leasingImmats = new Set([
-      ...vehicules.filter(v => { const props = propsLeasing(); const praw = String(v.proprietaire || '').trim().toLowerCase(); if (praw && props.includes(praw)) return true; const vc = (FP.proprioCanon ? String(FP.proprioCanon(v.proprietaire) || '') : praw).trim().toLowerCase(); const propsC = props.map(x => (FP.proprioCanon ? String(FP.proprioCanon(x) || '') : x).trim().toLowerCase()); return !!(vc && propsC.includes(vc)); }).map(v => (FP.normImmat ? FP.normImmat(v.immat) : v.immat)),
+      ...vehicules.filter(v => FP.estLeasing(v)).map(v => FP.normImmat(v.immat)),   // même définition que Budget et rapport
       ...Object.keys(leasingByVeh),
     ]);
     // (Ancien filtre « masquer du leasing » retiré : la corbeille supprime désormais vraiment le
@@ -1315,38 +1314,6 @@
     setK('kpi-assur', owned().length);
     setK('kpi-assur-sub', assurPrime() ? FP.euro(assurPrime()) + ' /an' : ((FP.assuranceLabel && FP.assuranceLabel()) || 'à configurer'));
 
-    // Leasing = BPCE (factures) + Localease/Ayvens (contrats LLD) — sinon le total sous-estime le coût réel.
-    let mensTotal = 0;
-    let loc = []; try { loc = getLocalease(); } catch (e) { loc = []; } // getLocalease défini plus bas → TDZ possible au 1er appel
-    // ⚠️ ANTI-DOUBLE-COMPTAGE : une plaque ayant un contrat LLD est comptée dans `locMens` → on l'EXCLUT
-    // du calcul BPCE ci-dessous (sinon son loyer, aussi présent en factures 'leasing', compterait 2×).
-    const lldSet = new Set();
-    loc.forEach(c => { const k = FP.normImmat((c.immat || (typeof autoImmatLoc === 'function' ? autoImmatLoc(c) : '')) || ''); if (k) lldSet.add(k); });
-    // Loyer mensuel BPCE = loyer de l'OFFRE (fixe, + avenant courant) si saisi, sinon repli médiane factures.
-    let bpceCount = 0;
-    leasingImmats.forEach(immat => {
-      if (lldSet.has(FP.normImmat(immat || ''))) return; // déjà compté côté LLD
-      // Exclure les véhicules HORS FLOTTE (vendus/restitués) même s'ils portent encore des factures leasing
-      // → même règle que FP.leasingMensuelFlotte / le Budget (sinon le coût annuel de Contrats divergeait).
-      const _vv = (data.vehicules || []).find(v => FP.normImmat(v.immat) === FP.normImmat(immat || ''));
-      if (_vv && FP.horsFlotte && FP.horsFlotte(_vv)) return;
-      bpceCount++;
-      const cR = (FP.leasingContrat) ? FP.leasingContrat(immat) : null;
-      if (cR && FP.leasingTermine && FP.leasingTermine(cR)) return; // contrat fini → plus de loyer projeté
-      const off = (FP.leasingLoyerCourant) ? FP.leasingLoyerCourant(cR) : null;
-      const moy = (off != null) ? off : mensualiteFixe(immat);
-      if (moy > 0) mensTotal += moy;
-    });
-    const locMens = loc.reduce((s, c) => {
-      if (FP.leasingTermine && FP.leasingTermine(c)) return s;        // contrat LLD fini → plus de loyer projeté
-      const ik = (c.immat || (typeof autoImmatLoc === 'function' ? autoImmatLoc(c) : '') || '').toUpperCase();
-      const ov = (ik && FP.leasingOverride) ? FP.leasingOverride(ik).loyer : null;   // lecture tolérante à la plaque
-      const base = (ov != null && ov !== '') ? Number(ov) : c.loyerTTC;
-      const off = (FP.leasingLoyerCourant) ? FP.leasingLoyerCourant({ loyer: base, avenants: c.avenants }) : null;
-      return s + (off != null ? off : (+base || 0));
-    }, 0);
-    mensTotal += locMens;
-
   }
   // TVS annuelle totale de la flotte (même barème central que Statistiques / fiche véhicule).
   function fleetTVS(){ try { return FP.tvsAnnuelleFlotte ? FP.tvsAnnuelleFlotte(data.vehicules) : owned().reduce((s, v) => { const d = FP.tvsDetail ? FP.tvsDetail(v) : null; return s + (d && d.applicable && d.totalAnnee != null ? d.totalAnnee : 0); }, 0); } catch (e) { return 0; } }
@@ -1425,7 +1392,7 @@
     const prime = assurPrime(); const n = owned().length || 0;
     const tt = $('assur-titre'); if (tt) tt.textContent = (FP.assuranceLabel && FP.assuranceLabel()) || '(à configurer)';
     const inp = $('assur-prime');
-    if (inp && document.activeElement !== inp) inp.value = prime ? String(Math.round(prime)).replace('.', ',') : '';
+    if (inp && document.activeElement !== inp) inp.value = prime ? String(Math.round(prime * 100) / 100).replace('.', ',') : '';
     if ($('assur-mensuel')) $('assur-mensuel').textContent = prime ? FP.euro(prime/12) : '—';
     if ($('assur-parveh'))  $('assur-parveh').textContent  = (prime && n) ? FP.euro(prime/n) : '—';
   }
@@ -2133,6 +2100,12 @@
       + (attach ? ' · assureur rattaché (couvert)' : (aCompleter ? ' · police à compléter' : '')) + ' — total mis à jour');
   }
 
+  // Plaques dont les contrats AJOUTÉS remplacent la ligne « dérivée » (forfait, loueur, factures) — sauf si leur contrat ajouté est
+  // terminé et que le forfait court encore (FP.leasingProjetes) : la ligne du forfait revient, avec son loyer.
+  function plaquesLLD() {
+    const forfaits = new Set(FP.leasingProjetes(data).filter(u => u.source === 'forfait').map(u => FP.normImmat(u.immat)));
+    return new Set(getLocalease().map(c => FP.normImmat(autoImmatLoc(c) || '')).filter(k => k && !forfaits.has(k)));
+  }
   function renderLeasing() {
     populateLeasingLoueurFilter();
     // ⚠️ FUSION : une SEULE table leasing. renderLeasing() est l'orchestrateur — il peint d'abord les
@@ -2140,11 +2113,8 @@
     // _renderLocaleaseRows() qui AJOUTE les contrats LLD saisis à la main (tous loueurs, Ayvens compris)
     // dans le MÊME tbody. renderLocalease() est un alias de renderLeasing (voir plus bas).
     const q = FP.norm(leasingSearch).trim();
-    // Dédoublonnage : un véhicule présent dans un contrat LLD saisi ne doit PAS apparaître aussi comme
-    // ligne « dérivée » (sinon doublon d'une plaque dans la table + double comptage des KPIs). Même
-    // logique que le moteur de coût (lldSet, plus haut).
-    const _lldImmats = new Set();
-    try { getLocalease().forEach(c => { const k = FP.normImmat((c.immat || (typeof autoImmatLoc === 'function' ? autoImmatLoc(c) : '')) || ''); if (k) _lldImmats.add(k); }); } catch (e) {}
+    // Dédoublonnage : un véhicule dont le contrat SAISI fait foi n'apparaît pas aussi comme ligne « dérivée » (plaquesLLD).
+    const _lldImmats = plaquesLLD(), _projetes = new Map(FP.leasingProjetes(data).filter(u => u.source !== 'ajoute').map(u => [FP.normImmat(u.immat), u.loyer]));
     // ⚠️ rowsAll = jeu COMPLET (dédoublonné LLD + filtre loueur) qui alimente les KPI ; `rows` = ce même
     // jeu filtré EN PLUS par la recherche `q`, uniquement pour l'AFFICHAGE. La recherche ne doit JAMAIS
     // changer les compteurs (nb véhicules, coût mensuel/annuel) — même règle que le côté Ayvens/LLD, qui
@@ -2274,14 +2244,8 @@
       // Un véhicule VENDU / hors flotte ne doit plus compter dans le loyer projeté (parité avec
       // FP.leasingMensuelFlotte utilisé par le Budget → sinon Contrats surévalue le loyer total).
       if (v && FP.horsFlotte && FP.horsFlotte(v)) return;
-      // SOURCE UNIQUE du loyer = le loyer d'offre courant (FP.leasingLoyerCourant + avenants),
-      // la médiane des factures ne servant que de repli — même calcul que la colonne « loyer moyen »
-      // de la ligne et que le KPI du haut. (Avant : uniquement la médiane → 2 totaux différents à
-      // l'écran, et 0 pour un véhicule avec loyer d'offre mais sans encore de facture.)
-      const cRaw = (FP.leasingContrat) ? FP.leasingContrat(v.immat) : null;
-      if (cRaw && FP.leasingTermine && FP.leasingTermine(cRaw)) return; // contrat fini → plus de loyer projeté (parité avec le KPI du haut)
-      const offerLoyer = (FP.leasingLoyerCourant) ? FP.leasingLoyerCourant(cRaw) : null;
-      const mens = (offerLoyer != null) ? offerLoyer : mensualiteFixe(v.immat);
+      // SOURCE UNIQUE du loyer compté = FP.leasingProjetes, comme le Budget (contrat fini ou vieille facture isolée : 0).
+      const cRaw = FP.leasingContrat(v.immat), offerLoyer = FP.leasingLoyerCourant(cRaw), mens = _projetes.get(FP.normImmat(v.immat)) || 0;
       if (mens > 0) {
         mensTotal += mens; nbAvecLoyer++;
         const l = FP.leasingInfo(v);
@@ -2296,7 +2260,7 @@
     // ⚠️ FUSION : on AJOUTE les contrats LLD saisis (tous loueurs) DANS la même table, puis on combine
     // les compteurs. Le total affiché = véhicules dérivés + contrats LLD (dédoublonnés par plaque).
     localeaseSearch = leasingSearch;   // une seule recherche pilote les deux jeux de lignes
-    const loc = _renderLocaleaseRows() || { nb: 0, mens: 0, eng: 0, nbAvecLoyer: 0 };
+    const loc = _renderLocaleaseRows() || { nb: 0, mens: 0, eng: 0, nbAvecLoyer: 0, plaques: new Set() };
     // Tableau vide : dit seulement une fois les DEUX jeux de lignes posés (avant, il restait affiché au-dessus des contrats LLD).
     if (!tbody.children.length) {
       const msg = (q || leasingLoueurFilter !== 'all') && (leasingImmats.size || getLocalease().length)
@@ -2306,7 +2270,7 @@
       if (lsBox) lsBox.innerHTML = `<p style="grid-column:1/-1;text-align:center;padding:18px;color:var(--fp-muted)">${msg}</p>`;
     }
 
-    const totNb    = rowsAll.length + loc.nb;
+    const totNb    = rowsAll.filter(({ v }) => !loc.plaques.has(FP.normImmat(v.immat))).length + loc.nb;   // un véhicule = une fois, même avec deux contrats
     const totMens  = mensTotal + loc.mens;
     // Engagement total = Σ(loyers × durée) + MALUS écologique complet (coût unique payé au départ,
     // compté en entier sur la vie du contrat). Helper canonique flotte (dédup plaque, exclut vendus/finis).
@@ -2334,8 +2298,7 @@
   function leasingUnitsAll() {
     const units = [];
     // Plaques LLD (Ayvens/Localease) — priment (pour ne pas compter deux fois côté BPCE dérivé).
-    const lldSet = new Set();
-    try { getLocalease().forEach(c => { const k = FP.normImmat((c.immat || autoImmatLoc(c) || '')); if (k) lldSet.add(k); }); } catch (e) {}
+    const lldSet = plaquesLLD();
     // 1) LEASING BPCE (dérivé) — mêmes montants/statuts que le tableau (FP.leasingInfo / leasingContrat).
     [...leasingImmats].forEach(immat => {
       if (lldSet.has(FP.normImmat(immat || ''))) return; // compté en 2) côté LLD
@@ -2371,9 +2334,9 @@
         const autoImmat = c.immat || autoImmatLoc(c);
         const linkedV = autoImmat ? (data.vehicules || []).find(v => normPlaque(v.immat) === normPlaque(autoImmat)) : null;
         const kmAct = (c.kmActuel != null && c.kmActuel !== '') ? Number(c.kmActuel) : (linkedV ? (FP.kmActuel ? FP.kmActuel(linkedV) : ((linkedV.km != null && linkedV.km !== '') ? Number(linkedV.km) : null)) : null);   // P2-6 : km réel (max compteur / dernier relevé)
-        const effDebut = effDebutContrat(c, linkedV).debut;
+        const effDebut = effDebutContrat(c, linkedV).debut, eff = FP.leasingContratAjoute(c, data.vehicules);   // loyers réellement appliqués
         const durEff = (c.fin && effDebut) ? (monthsBetween(effDebut, c.fin) || dur) : dur;
-        const effFinDate = c.fin ? new Date(c.fin) : (effDebut && dur ? addMonths(effDebut, dur) : null);
+        const effFinDate = FP.leasingEcheance({ ...c, debut: effDebut });   // prolongation par avenant comprise
         let moisEcoules = null;
         if (effDebut) { const d = new Date(effDebut); if (!isNaN(d)) { const now = new Date(); let m = (now.getFullYear() - d.getFullYear()) * 12 + (now.getMonth() - d.getMonth()); if (now.getDate() < d.getDate()) m--; moisEcoules = Math.max(0, durEff ? Math.min(m, durEff) : m); } }
         const kmParc = (kmAct != null && FP.kmSousContrat) ? FP.kmSousContrat(kmAct, c.kmDebut) : kmAct; // km sous forfait (déduit km au départ)
@@ -2383,10 +2346,7 @@
         const over = (proj != null && c.kmTotal) ? proj - c.kmTotal : null;
         // ⚠️ SOURCE UNIQUE : mêmes seuils que BPCE (FP.leasingNiveau : ≥1,05 danger / ≥0,98 warn / ≥0,90 info, ≥1 mois).
         const niveau = (FP.leasingNiveau) ? FP.leasingNiveau(ratio, moisEcoules) : (ratio == null ? null : (ratio > 1 ? 'danger' : (ratio > 0.9 ? 'warn' : null)));
-        const ovL = (autoImmat && FP.leasingOverride) ? FP.leasingOverride(autoImmat).loyer : null;   // lecture tolérante à la plaque
-        const baseLoyer = (ovL != null && ovL !== '') ? Number(ovL) : c.loyerTTC;
-        const loyer = (FP.leasingLoyerCourant) ? FP.leasingLoyerCourant({ debut: effDebut, dureeMois: c.dureeMois, loyer: baseLoyer, avenants: c.avenants }) : (c.loyerTTC || null);
-        const total = effDebut && FP.leasingTotalVerse ? FP.leasingTotalVerse({ debut: effDebut, dureeMois: durEff || c.dureeMois, loyer: baseLoyer, avenants: c.avenants }) : null;
+        const loyer = FP.leasingLoyerAffiche(eff), total = effDebut ? FP.leasingTotalVerse(eff) : null;
         units.push({
           source: 'lld', vehicule: linkedV || null, immat: autoImmat || '', marque: c.marque || '', modele: c.modele || '',
           // ⚠️ SOURCE UNIQUE : si le contrat est lié à un véhicule de la flotte, le conducteur = le CHAUFFEUR
@@ -2790,8 +2750,7 @@
       ].join("\n");
       const busy = FP.scanBusy ? FP.scanBusy('du contrat', 'Lecture du n° de contrat') : (FP.busy ? FP.busy('Lecture du n° de contrat…') : null);
       try {
-        const u = FP.signedScanUrl ? (await FP.signedScanUrl(d0.url, 600)) : d0.url;
-        const resp = await fetch(u); const blob = await resp.blob();
+        const blob = await FP.lireDoc(d0.url);
         const isPdf = /pdf/i.test(blob.type || '') || /\.pdf($|\?)/i.test(d0.url || '');
         const file = new File([blob], isPdf ? 'contrat.pdf' : 'contrat.jpg', { type: blob.type || (isPdf ? 'application/pdf' : 'image/jpeg') });
         const f = await FP.scanIA(file, 'contrat-leasing', PROMPT, { maxTokens: 300 });
@@ -3023,17 +2982,9 @@
   // — source unique FP.leasingLoyerCourant. Sert à comparer au loyer FACTURÉ lu sur la facture mensuelle.
   function loyerPrevu(immat) {
     try {
-      const c = FP.leasingContrat ? FP.leasingContrat(immat) : null;
-      if (c) { const l = FP.leasingLoyerCourant ? FP.leasingLoyerCourant(c) : ((c.loyer != null && c.loyer !== '') ? Number(c.loyer) : null); if (l != null) return l; }
-      const ov = FP.leasingOverride ? FP.leasingOverride(immat) : null;
-      if (ov && ov.loyer != null && ov.loyer !== '') return Number(ov.loyer);
-      const s = (FP.settings && FP.settings.get) ? FP.settings.get() : {};
-      const lc = (s.localeaseContrats || []).find(x => x && x.immat && FP.immatEq && FP.immatEq(x.immat, immat));
-      if (lc) {
-        const base = (lc.loyerTTC != null && lc.loyerTTC !== '') ? Number(lc.loyerTTC) : ((lc.loyer != null && lc.loyer !== '') ? Number(lc.loyer) : null);
-        const cc = { debut: lc.debut, dureeMois: lc.dureeMois, loyer: base, avenants: lc.avenants, fin: lc.dateFin || lc.fin };
-        const l = FP.leasingLoyerCourant ? FP.leasingLoyerCourant(cc) : base; if (l != null) return l;
-      }
+      const c = FP.leasingContratDe(immat), l = c ? FP.leasingLoyerAffiche(c) : null; if (l != null) return l;
+      const ov = FP.leasingOverride(immat);
+      if (ov.loyer != null && ov.loyer !== '') return Number(ov.loyer);
     } catch (e) {}
     return null;
   }
@@ -3065,7 +3016,7 @@
         { id: 'kmContrat', label: 'Km contractuel',  def: true,  align: 'right', get: u => u.kmContrat != null ? FP.num(u.kmContrat) + ' km' : '—' },
         { id: 'proj',      label: 'Projection fin',  def: true,  align: 'right', get: u => (u.projectionFin != null) ? FP.num(u.projectionFin) + ' km' : '—' },
         { id: 'depass',    label: 'Dépassement',     def: true,  align: 'right', get: u => (u.depassementProjete > 0) ? '+' + FP.num(u.depassementProjete) + ' km' : '—', tint: val => /\+/.test(val) ? [220, 38, 38] : null },
-        { id: 'penalite',  label: 'Pénalité est.',   def: true,  align: 'right', get: u => { const p = FP.leasingPenalite(u); return p > 0 ? FP.euro(p) : '—'; }, tint: val => /€/.test(val) ? [220, 38, 38] : null, sum: u => FP.leasingPenalite(u) },
+        { id: 'penalite',  label: 'Pénalité est.',   def: true,  align: 'right', get: u => { const p = FP.leasingPenalite(u); return p > 0 ? FP.euroPrecis(p) : '—'; }, tint: val => /€/.test(val) ? [220, 38, 38] : null, sum: u => FP.leasingPenalite(u) },
         { id: 'fin',       label: 'Fin de contrat',  def: true,  align: 'left', get: u => (u.finContrat && !isNaN(u.finContrat)) ? FP.date(u.finContrat.toISOString()) : '—' },
       ],
     });
@@ -3157,7 +3108,9 @@
         FP.saveLeasingOverride(r.immat, { avenants: neu });
         nbAven++;
       } else {
-        FP.saveLeasingOverride(r.immat, { loyer: r.ttc });
+        // Contrat ajouté en cours et vieux forfait fini : c'est le contrat qu'il faut corriger, le forfait ne le touche plus.
+        const lld = FP.leasingLLDde(r.immat), f = FP.leasingContrat(r.immat);
+        if (lld && f && FP.leasingTermine(f)) majContratLLD(lld.id, c => { c.loyerTTC = r.ttc; }); else FP.saveLeasingOverride(r.immat, { loyer: r.ttc });
         nbBase++;
       }
     });
@@ -3506,9 +3459,7 @@
         const zip = new window.JSZip(); const used = new Set(); let ok = 0, ko = 0;
         for (const d of docs) {
           try {
-            const u = await FP.signedScanUrl(d.url);
-            const r = await fetch(u); if (!r.ok) throw new Error('http ' + r.status);
-            const blob = await r.blob();
+            const blob = await FP.lireDoc(d.url);
             let fname = d.name || 'document';
             if (!/\.[a-z0-9]{2,5}$/i.test(fname)) { const ext = ((blob.type || '').split('/')[1] || '').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, ''); if (ext) fname += '.' + ext; }
             zip.file(zipUniqName(used, fname), blob); ok++;
@@ -3740,8 +3691,7 @@
         if (!(p && p.url)) return;
         const old = btnEl ? btnEl.innerHTML : ''; if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = '⏳'; }
         try {
-          const u = (FP.signedScanUrl ? (await FP.signedScanUrl(p.url).catch(() => p.url)) : p.url) || p.url;
-          const resp = await fetch(u); const blob = await resp.blob();
+          const blob = await FP.lireDoc(p.url);
           const isPdf = /pdf/i.test(blob.type || '') || /\.pdf($|\?)/i.test(p.url);
           const file = new File([blob], p.name || (isPdf ? 'doc.pdf' : 'doc.jpg'), { type: blob.type || (isPdf ? 'application/pdf' : 'image/jpeg') });
           let pdfText = ''; try { pdfText = await contratPdfText(file); } catch (e) {}
@@ -4207,20 +4157,11 @@
       const d = findDoc(id); if (!d) return;
       if (download) {
         // SOURCE UNIQUE : nom conservé (saisi par l'utilisateur) + blob + extension d'origine via le helper central.
-        if (window.FP && FP.telechargerDoc) { FP.telechargerDoc(d.url, d.name || 'document'); return; }
-        try {
-          const url = (FP.signedScanUrl ? await FP.signedScanUrl(d.url, 3600) : d.url);
-          const resp = await fetch(url); const blob = await resp.blob();
-          const ext = (d.fileName && d.fileName.match(/\.[a-z0-9]+$/i)) ? d.fileName.match(/\.[a-z0-9]+$/i)[0] : (/pdf/i.test(blob.type) ? '.pdf' : '');
-          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (d.name || 'document') + ext; document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(a.href), 4000); return;
-        } catch (e) { /* repli : ouvrir */ }
+        FP.telechargerDoc(d.url, d.name || 'document'); return;
       }
       // OUVERTURE : FP.openScan ouvre l'onglet DANS le geste de clic PUIS signe l'URL — sinon le window.open
       // APRÈS l'await réseau est bloqué par le bloqueur de pop-up (le document ne s'ouvrait pas).
-      if (window.FP && FP.openScan) { FP.openScan(d.url); return; }
-      let url = d.url; try { if (FP.signedScanUrl) url = await FP.signedScanUrl(d.url, 3600); } catch (e) {}
-      window.open(url, '_blank');
+      FP.openScan(d.url);
     }
     async function renameDoc(id) {
       const d = findDoc(id); if (!d) return;
@@ -4504,18 +4445,7 @@
   // Priorité : (1) date SAISIE sur le contrat ; (2) date d'ENTRÉE du véhicule dans son HISTORIQUE
   // d'affectation (1re mise à disposition = ~livraison = début du leasing) ; (3) 1re mise en circulation
   // (carte grise) en dernier recours. Renvoie { debut:'AAAA-MM-JJ'|'' , source:'saisie'|'histo'|'mec'|null }.
-  function effDebutContrat(c, linkedV){
-    if (c && c.debut) return { debut: c.debut, source: 'saisie' };
-    let histo = '';
-    try {
-      if (linkedV && window.FP && FP.affectations && FP.affectations.forVeh) {
-        FP.affectations.forVeh(linkedV.id).forEach(a => { if (a && a.debut && (!histo || String(a.debut) < histo)) histo = String(a.debut); });
-      }
-    } catch (e) {}
-    if (histo) return { debut: histo, source: 'histo' };
-    const mec = (linkedV && linkedV.dateMiseEnCirculation) || '';
-    return { debut: mec, source: mec ? 'mec' : null };
-  }
+  function effDebutContrat(c, linkedV){ return FP.leasingDebutLLD(c, linkedV); }
   // TVS annuelle estimée via le calcul CENTRAL (app.js) → même barème que fiche véhicule / stats / dashboard.
   // Le carburant est déduit du modèle si absent (Hybrid / électrique / diesel CRDi…), sinon essence.
   function tvsEst(c){
@@ -4524,29 +4454,8 @@
     const d = FP.tvsDetail ? FP.tvsDetail({ categorie: '', carburant: carb, co2: c.co2, dateMiseEnCirculation: '' }) : null;
     return (d && d.total != null) ? d.total : 0;
   }
-  // Retrouve la plaque d'un contrat Localease via l'onglet Véhicules (conducteur + modèle)
-  function autoImmatLoc(c){
-    const norm = s => (s||'').toString().trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-    const cond = norm(c.conducteur);
-    if (!cond || /nouveau collaborateur|nouveaux collaborateurs/.test(cond)) return '';
-    const mdl = norm(c.modele).split(' ')[0]; // 'kona' / 'tucson'
-    const condFirst = cond.split(' ')[0];     // Localease = souvent juste le prénom
-    // Correspondance TOLÉRANTE : même prénom (1er mot) suffit (Véhicules peut avoir le nom complet)
-    const cands = (data.vehicules||[]).filter(v => {
-      const vc = norm(v.chauffeur); if (!vc) return false;
-      const vcFirst = vc.split(' ')[0];
-      const condOk = vc === cond || vcFirst === condFirst || vc.startsWith(cond + ' ') || cond.startsWith(vc + ' ');
-      return condOk && (!mdl || norm(v.modele).includes(mdl));
-    });
-    // P2-4 : NE PAS deviner. Priorité aux véhicules marqués Localease ; mais si PLUSIEURS véhicules DISTINCTS
-    // correspondent (ambiguïté, ex. homonyme de prénom + même modèle), on ne rattache RIEN (plutôt qu'un
-    // cands[0] arbitraire) → le contrat reste « à confirmer » manuellement. On ne lie que si c'est sans équivoque.
-    const strong = cands.filter(x => /localease/.test(norm(x.proprietaire)));
-    const pool = strong.length ? strong : cands;
-    const uniq = Array.from(new Set(pool.map(v => (FP.normImmat ? FP.normImmat(v.immat) : (v.immat || '')) || '').filter(Boolean)));
-    if (uniq.length === 1) { const v = pool.find(x => ((FP.normImmat ? FP.normImmat(x.immat) : x.immat) || '') === uniq[0]); return v ? (v.immat || '') : ''; }
-    return '';   // 0 correspondance OU ambiguë → pas de rattachement automatique (évite d'attribuer la mauvaise plaque)
-  }
+  // Retrouve la plaque d'un contrat saisi sans plaque (conducteur + modèle) : SOURCE UNIQUE FP.leasingImmatLLD.
+  function autoImmatLoc(c){ return FP.leasingImmatLLD(c, data.vehicules); }
   // ⚠️ FUSION : renderLocalease() est un ALIAS de renderLeasing() (défini plus bas) — TOUTE la table
   // leasing se re-peint d'un coup. _renderLocaleaseRows() (ci-dessous) AJOUTE les lignes des contrats
   // LLD saisis à la main (tous loueurs) dans le MÊME tbody que les lignes dérivées, et RENVOIE ses
@@ -4559,31 +4468,21 @@
     // « Retrouver les PDF » : propre à PXP (contrats déposés dans l'ancien dossier commun, avant le rangement par société).
     { const rec = $('loc-recover-pdf'); if (rec) rec.style.display = FP.activeSociete() === 'PXP' ? '' : 'none'; }
     const list = getLocalease();
-    const tbody = $('tbody-leasing'); if (!tbody) return { nb: 0, mens: 0, eng: 0, nbAvecLoyer: 0 };
+    const tbody = $('tbody-leasing'); if (!tbody) return { nb: 0, mens: 0, eng: 0, nbAvecLoyer: 0, plaques: new Set() };
     // i = identifiant du contrat : c'est lui que portent les boutons data-loc-*.
     const matched = list.filter(matchLoueur).map(c => ({ c, i: escC(c.id) }));
-    // ⚠️ SOURCE UNIQUE des KPIs section = MÊME calcul que le loyer affiché sur la ligne (loyerCourant)
-    // ET que la carte du haut (locMens) : loyer d'offre + avenant courant + override facture (par immat),
-    // et un contrat TERMINÉ ne compte plus de loyer mensuel. Avant, le total additionnait le loyerTTC
-    // brut → il divergeait de la ligne et de la carte du haut.
-    const curLoyerLoc = (c) => {
-      const ik = (c.immat || (typeof autoImmatLoc === 'function' ? autoImmatLoc(c) : '') || '').toUpperCase();
-      const ov = (ik && FP.leasingOverride) ? FP.leasingOverride(ik).loyer : null;   // lecture tolérante à la plaque
-      const bs = (ov != null && ov !== '') ? Number(ov) : c.loyerTTC;
-      const off = (FP.leasingLoyerCourant) ? FP.leasingLoyerCourant({ loyer: bs, avenants: c.avenants }) : null;
-      return off != null ? off : (+bs || 0);
-    };
-    const termineLoc = (c) => !!(FP.leasingTermine && FP.leasingTermine(c));
-    const mensTotal = matched.reduce((s,x)=> s + (termineLoc(x.c) ? 0 : curLoyerLoc(x.c)), 0);
-    // Loyer de BASE (offre + override facture, AVANT avenants) pour sommer l'engagement par période.
-    const baseLoyerLoc = (c) => { const ik = (c.immat || (typeof autoImmatLoc === 'function' ? autoImmatLoc(c) : '') || '').toUpperCase(); const ov = (ik && FP.leasingOverride) ? FP.leasingOverride(ik).loyer : null; return (ov != null && ov !== '') ? Number(ov) : (+c.loyerTTC || 0); };
+    // Total mensuel = FP.leasingProjetes (comme le Budget) : un seul contrat par véhicule, celui en cours, sinon le prochain.
+    const effLoc = new Map(matched.map(x => [x.c, FP.leasingContratAjoute(x.c, data.vehicules)]));
+    const projetes = new Map(FP.leasingProjetes(data).filter(u => u.source === 'ajoute').map(u => [u.src, u.loyer]));
+    const curLoyerLoc = (c) => FP.leasingLoyerAffiche(effLoc.get(c)) || 0;
+    const mensTotal = matched.reduce((s, x) => s + (projetes.get(x.c) || 0), 0);
     // Engagement = Σ des loyers PAR PÉRIODE (avenants inclus) sur toute la durée (repli loyer courant × durée).
     const engTotal  = matched.reduce((s,x)=> {
       const c = x.c, dureeM = Number(c.dureeMois) || 0;
-      const engUn = (FP.leasingEngagement) ? FP.leasingEngagement({ debut: c.debut, dureeMois: dureeM, loyer: baseLoyerLoc(c), avenants: c.avenants, fin: (c.fin || c.dateFin) }) : null;
+      const engUn = (FP.leasingEngagement) ? FP.leasingEngagement(effLoc.get(c)) : null;
       return s + (engUn != null ? engUn : (curLoyerLoc(c) * dureeM));
     }, 0);
-    const nbAvecLoyer = matched.reduce((n,x)=> n + (curLoyerLoc(x.c) > 0 ? 1 : 0), 0);
+    const nbAvecLoyer = matched.reduce((n,x)=> n + (projetes.get(x.c) > 0 ? 1 : 0), 0);
     // Recherche (comme BPCE) : ne filtre QUE les lignes affichées, pas les KPIs (totaux du loueur).
     const q = FP.norm(localeaseSearch).trim();
     const shown = q ? matched.filter(({ c }) => FP.norm(`${c.immat || ''} ${c.marque || ''} ${c.modele || ''} ${c.conducteur || ''}`).includes(q)) : matched;
@@ -4603,7 +4502,7 @@
       const effDebut = _dbt.debut;
       // Fin effective : date de fin SAISIE (prioritaire) sinon début + durée. Durée effective (mois) pour
       // la projection = mois entre début et fin quand une fin est saisie, sinon la durée du contrat.
-      const effFinDate = c.fin ? new Date(c.fin) : (effDebut && dur ? addMonths(effDebut, dur) : null);
+      const effFinDate = FP.leasingEcheance({ ...c, debut: effDebut });   // prolongation par avenant comprise
       const durEff = (c.fin && effDebut) ? (monthsBetween(effDebut, c.fin) || dur) : dur;
       // Mois écoulés depuis le début (théorique), plafonné à la durée du contrat.
       let moisEcoules = null;
@@ -4642,20 +4541,13 @@
       kmActCell += ` <button type="button" data-loc-km="${i}" class="text-xs underline decoration-dotted text-slate-500">${kmAct!=null?'maj':'+ km'}</button>`;
       const mensPayees = (moisEcoules != null) ? `${moisEcoules}${durEff?`<span class="text-xs text-slate-400"> / ${durEff}</span>`:''}` : '<span class="text-slate-400">—</span>';
       // Total & loyer courant via le MÊME moteur que BPCE (offre + avenants + prorata au jour).
-      // Un loyer importé depuis une facture (override par immat) prime sur le loyerTTC du contrat.
-      // Début = date saisie sinon date de mise en circulation du véhicule lié (effDebut).
-      const _ik = (autoImmat || '').toUpperCase();
-      const _ovL = (_ik && FP.leasingOverride) ? FP.leasingOverride(_ik).loyer : null;   // lecture tolérante à la plaque
-      const _baseLoyer = (_ovL != null && _ovL !== '') ? Number(_ovL) : c.loyerTTC;
-      const cNorm = { debut: effDebut, dureeMois: c.dureeMois, loyer: _baseLoyer, avenants: c.avenants };
-      const loyerCourant = (FP.leasingLoyerCourant) ? FP.leasingLoyerCourant(cNorm) : (c.loyerTTC || null);
+      // Loyer corrigé par plaque (import de facture, forfait) : FP.leasingContratAjoute, seule règle.
+      const loyerCourant = FP.leasingLoyerAffiche(effLoc.get(c));
       // Total versé = loyers déjà réglés depuis la date de début AFFICHÉE (effDebut : vraie date saisie,
       // sinon mise en circulation du véhicule lié). Cohérent avec la date de début montrée sur la ligne
       // (règle « une seule source »). Quand la date vient du MEC (pas encore saisie à la main), c'est une
       // ESTIMATION → on la marque « ~ » + info-bulle invitant à saisir la vraie date pour un montant exact.
-      const totalVerse = effDebut && FP.leasingTotalVerse
-        ? FP.leasingTotalVerse({ debut: effDebut, dureeMois: durEff || c.dureeMois, loyer: _baseLoyer, avenants: c.avenants })
-        : null;
+      const totalVerse = effDebut ? FP.leasingTotalVerse(effLoc.get(c)) : null;
       const totalVerseEst = debutSource === 'mec' || debutSource === 'histo';   // date de début déduite (pas saisie) → total estimé
       const docs = docsLLD(c);
       const docsHtml = docs.map(d => `<div class="flex items-center gap-1" style="margin-bottom:2px;max-width:170px">
@@ -4755,7 +4647,8 @@
       <div class="ls-actions" style="flex-wrap:wrap">${b.actionsHtml}</div>
     </div>`).join(''));
     // Les KPIs / applyLeasingView / lucide sont peints par l'orchestrateur renderLeasing().
-    return { nb: matched.length, mens: mensTotal, eng: engTotal, nbAvecLoyer };
+    const plaques = matched.map(x => FP.normImmat(autoImmatLoc(x.c) || ''));
+    return { nb: new Set(plaques.filter(Boolean)).size + plaques.filter(k => !k).length, mens: mensTotal, eng: engTotal, nbAvecLoyer, plaques: new Set(plaques) };
   }
   // Alias : tout appel existant à renderLocalease() re-peint la table leasing entière (dérivées + LLD).
   function renderLocalease(){ return renderLeasing(); }

@@ -3,6 +3,7 @@ const { test, expect } = require('@playwright/test');
 const http = require('http'), path = require('path'), { readFile } = require('fs/promises');
 const { installerFausseBase, compte } = require('./fixtures/fausse-base');
 const S = 'ESSAI-A';
+const PDF = (() => { const o = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>', '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>']; let t = '%PDF-1.4\n'; const p = o.map((x, i) => { const d = t.length; t += (i + 1) + ' 0 obj' + x + 'endobj\n'; return d; }), x = t.length; return Buffer.from(t + 'xref\n0 4\n0000000000 65535 f \n' + p.map((d) => String(d).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer<</Size 4/Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF'); })();
 
 test('import en lot : sans catégorie lue, une note TotalEnergies va en « Carburant » ; une catégorie lue ou écrite est respectée', async ({ page, context }) => {
   const base = await installerFausseBase(context, { profil: compte(S, 'gestionnaire'), tables: { factures: [] } });
@@ -12,9 +13,9 @@ test('import en lot : sans catégorie lue, une note TotalEnergies va en « Carbu
     FP.scanIA = async (f) => ({ date: '2026-12-0' + (f.name.charCodeAt(0) - 96), montantTTC: 10 + f.name.charCodeAt(0), ...lu[f.name[0]] }); FP.uploadScan = async () => 'https://exemple.test/x';
     window.XLSX = { read: (b) => ({ SheetNames: ['a'], Sheets: { a: new TextDecoder().decode(b) } }), utils: { sheet_to_json: (t) => t.trim().split('\n').map((l) => l.split(';')) } };   // la vraie bibliothèque vient d'Internet : lecteur minimal
   });
-  const pdf = (n) => ({ name: n + '.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  const pdf = (n) => ({ name: n + '.pdf', mimeType: 'application/pdf', buffer: Buffer.from(PDF) });
   const csv = { name: 'notes.csv', mimeType: 'text/csv', buffer: Buffer.from('date;montant ttc;categorie;libelle\n10/12/2026;31;;Plein TotalEnergies\n11/12/2026;32;Divers;TotalEnergies\n12/12/2026;33;Parking;TotalEnergies\n') };
-  await page.setInputFiles('#nf-import-file', [...'abcdefg'].map(pdf).concat(csv)); await expect(page.locator('#nf-import-status')).toContainText('Import terminé : 10 note', { timeout: 20000 });
+  await page.setInputFiles('#nf-import-file', [...'abcdefg'].map(pdf).concat(csv, { name: 'zz-abime.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })); await expect(page.locator('#nf-import-status')).toContainText('Import terminé : 10 note', { timeout: 20000 }); await expect(page.locator('#nf-import-refuses li')).toHaveText([/^zz-abime\.pdf : .*abîmé/]);
   await expect.poll(() => base.table('factures').length).toBe(10);
   const cat = Object.fromEntries(base.table('factures').map((f) => [Number(f.montant_ttc), f.categorie]));
   expect(cat).toEqual({ 107: 'carburant', 108: 'lavage', 109: 'carburant', 110: 'peage', 111: 'autre', 112: 'autre', 113: 'carburant', 31: 'carburant', 32: 'autre', 33: 'parking' });

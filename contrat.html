@@ -151,6 +151,9 @@
         <div><label>Montant mensuel (€)</label><input id="f-mensuel" type="number" min="0"></div>
         <div><label id="f-mes-lbl">Mise en service (€)</label><input id="f-mes" type="number" min="0"></div>
       </div>
+      <label>Remise commerciale, 1re année (%)</label>
+      <input id="f-remise" type="number" min="0" max="100" value="0">
+      <div id="f-options" class="hint"></div>
       <p class="hint">💡 Calculé automatiquement selon le nombre de véhicules et la formule (comme le devis) — modifiable à la main si besoin.</p>
       <div class="row">
         <div><label>Durée d'engagement (mois)</label><input id="f-duree" type="number" min="1" value="12"></div>
@@ -166,7 +169,7 @@
       </div>
       <div class="actions">
         <button class="btn btn-ghost" id="btn-mail">Envoyer pour signature</button>
-        <button class="btn btn-ghost" onclick="location.reload()">Réinitialiser</button>
+        <button class="btn btn-ghost" onclick="history.replaceState(null,'');location.reload()">Réinitialiser</button>
       </div>
       <p class="hint">💡 Signature à valeur juridique renforcée : passez le PDF par un tiers agréé (service de signature électronique). « Envoyer pour signature » prépare l'email au client — joignez-y le PDF généré.</p>
     </div>
@@ -244,7 +247,7 @@
       <p class="small">TVA non applicable — art. 293 B du CGI (franchise en base de TVA). Les montants indiqués sont nets de taxe.</p>
       <p>Les factures sont payables à <b>trente (30) jours date de facture</b>. En cas de retard, des <b>pénalités</b> égales à trois fois le taux d'intérêt légal seront exigibles de plein droit, ainsi qu'une <b>indemnité forfaitaire de recouvrement de 40 €</b> (art. L.441-10 et D.441-5 du Code de commerce), sans mise en demeure préalable.</p>
       <p><b>Suspension pour impayé :</b> en cas de facture impayée plus de <b>quinze (15) jours</b> après son échéance, le Prestataire pourra <b>suspendre tout ou partie de l'accès à la plateforme</b> jusqu'au complet règlement des sommes dues, après une relance restée sans effet, sans que cette suspension n'ouvre droit à indemnité.</p>
-      <p><b>Prestations hors forfait :</b> toute prestation ponctuelle non comprise dans le forfait (livraison/récupération de véhicule, restitution, commande, sinistre complexe, contestation d'amende, audit approfondi…) fait l'objet d'un <b>accord préalable écrit du Client</b> (devis ou email) avant son exécution ; à défaut d'accord, elle n'est pas due. À titre indicatif, le taux horaire est de <b id="o-taux">65 €</b>/heure.</p>
+      <p><b>Prestations hors forfait :</b> toute prestation ponctuelle non comprise dans le forfait<span id="o-hors-sauf"></span> (livraison/récupération de véhicule, restitution, commande, sinistre complexe, contestation d'amende, audit approfondi…) fait l'objet d'un <b>accord préalable écrit du Client</b> (devis ou email) avant son exécution ; à défaut d'accord, elle n'est pas due. À titre indicatif, le taux horaire est de <b id="o-taux">65 €</b>/heure.</p>
     </div>
 
     <div class="art">
@@ -450,12 +453,13 @@
 
 </div>
 
-<script src="assets/js/vendor/supabase.js?v=20261231e"></script>
-<script src="assets/js/bareme.js?v=20261231e"></script>
+<script src="assets/js/vendor/supabase.js?v=20261231f"></script>
+<script src="assets/js/bareme.js?v=20261231f"></script>
 <script>
 var state = { formule:'delegue' };
 function $(id){ return document.getElementById(id); }
-function euro0(n){ return Math.round(n).toLocaleString('fr-FR') + ' €'; }
+// Centimes affichés seulement s'il y en a : un montant du devis n'est jamais arrondi.
+function euro0(n){ n = Math.round(n*100)/100; return n.toLocaleString('fr-FR', { minimumFractionDigits: n%1 ? 2 : 0, maximumFractionDigits:2 }) + ' €'; }
 function esc(s){ return String(s==null?'':s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];}); }
 function val(id){ return ($(id).value || '').trim(); }
 function dateFr(iso){ if(!iso) return '—'; var p=iso.split('-'); return p.length===3? p[2]+'/'+p[1]+'/'+p[0] : iso; }
@@ -488,17 +492,20 @@ function segWire(segId, key){
 }
 
 // -- Pré-remplissage depuis le devis (passerelle entre les deux pages) --
-var fromDevis = false;
+// Le devis reste attaché à CETTE visite de la page (history.state) : actualiser le garde, rouvrir le contrat depuis le
+// menu repart de zéro → jamais les conditions d'un devis précédent.
+var devis = null;
 (function prefillFromDevis(){
-  var raw; try { raw = sessionStorage.getItem('pp_devis_to_contrat'); } catch(e){ return; }
-  if (!raw) return;
-  var d; try { d = JSON.parse(raw); } catch(e){ return; }
-  try { sessionStorage.removeItem('pp_devis_to_contrat'); } catch(e){}
-  fromDevis = true;
+  var d = null;
+  try { d = JSON.parse(sessionStorage.getItem('pp_devis_to_contrat')); sessionStorage.removeItem('pp_devis_to_contrat'); } catch(e){}
+  try { if (d) history.replaceState({ devis:d }, ''); else d = (history.state || {}).devis; } catch(e){}
+  if (!d) return;
+  if (d.total != null) devis = d;   // sinon : devis d'une ancienne version, sans remise ni prestations → rien n'est promis
   var map = { 'f-soc':d.soc, 'f-forme':d.forme, 'f-siren':d.siren, 'f-adr':d.adr,
               'f-rep':d.rep, 'f-qual':d.qual, 'f-mail':d.mail, 'f-veh':d.veh, 'f-socn':d.socn };
   Object.keys(map).forEach(function(id){ if (map[id]!=null && map[id]!=='' && $(id)) $(id).value = map[id]; });
   if (d.mensuel!=null && $('f-mensuel')) { $('f-mensuel').value = d.mensuel; priceTouched.mensuel = true; }
+  $('f-remise').value = d.remisePct || 0;
   if (d.mes!=null && $('f-mes')) { $('f-mes').value = d.mes; priceTouched.mes = true; }
   if (d.duree!=null && $('f-duree')) $('f-duree').value = d.duree;
   if (d.formule){
@@ -507,7 +514,8 @@ var fromDevis = false;
       b.classList.toggle('on', b.getAttribute('data-formule') === d.formule);
     });
   }
-  var fd = $('from-devis'); if (fd) fd.style.display = 'block';
+  var fd = $('from-devis'); fd.style.display = 'block';
+  if (!devis) fd.textContent = '⚠️ Coordonnées et prix reprises d\'un ancien devis : vérifie la remise et les prestations, elles n\'ont pas été transmises.';
 })();
 
 // -- Champs à compléter (surlignés) : requis pour un contrat valable --
@@ -534,6 +542,18 @@ function updateNeed(){
   }
 }
 
+// Ce qui ne correspond plus au devis transmis (changé à la main) → le contrat ne s'en réclame plus.
+function ecartsDevis(a){
+  var e = [];
+  if (norm(a.soc) !== norm(devis.soc)) e.push('société');
+  if (a.formule !== devis.formule) e.push('prestation');
+  if (a.nb !== devis.veh) e.push('nombre de véhicules'); if (a.socn !== devis.socn) e.push('nombre de sociétés');
+  if (devis.mensuel != null && a.p.mensuel !== devis.mensuel) e.push('montant mensuel'); if (a.p.mes !== devis.mes) e.push('mise en service');
+  if (a.p.remisePct !== devis.remisePct) e.push('remise'); if (a.duree !== devis.duree) e.push('durée');
+  return e;
+}
+function norm(s){ return String(s||'').trim().toLowerCase(); }
+
 function render(){
   var deleg = state.formule === 'delegue';
   var nb = Math.max(1, parseInt(val('f-veh'),10) || 1);
@@ -545,6 +565,16 @@ function render(){
   var mensuel = Math.max(0, parseFloat(val('f-mensuel')) || 0);
   var mes = Math.max(0, parseFloat(val('f-mes')) || 0);
   var preavis = Math.max(0, parseInt(val('f-preavis'),10) || 0);
+  // -- Proposition commerciale (même calcul que le devis) : redevance, mise en service, prestations, remise --
+  var surAnalyse = devisFlotte && mensuel === 0, options = devis ? devis.options : [], mois1 = Math.min(12, duree);
+  var p = PP_BAREME.proposition({ mensuel: surAnalyse ? null : mensuel, mes: mes, remisePct: val('f-remise'), options: options, mois: mois1 });
+  var periode1 = mois1 === 12 ? 'de la première année' : 'des ' + mois1 + ' mois d\'engagement', pctTxt = p.remisePct.toLocaleString('fr-FR') + ' %';
+  var optTxt = function(o){ return o.label + ' (' + o.qte + ' × ' + euro0(o.prix) + ') : ' + euro0(o.total); };
+  $('f-options').textContent = options.length ? 'Prestations ponctuelles reprises du devis : ' + options.map(optTxt).join(' · ') : '';
+  var ecarts = devis ? ecartsDevis({ soc:val('f-soc'), formule:state.formule, nb:nb, socn:socn, duree:duree, p:p }) : [];
+  var refDevis = devis ? 'devis' + (devis.num ? ' n° ' + devis.num : '') + ' du ' + devis.date : '';
+  if (devis) $('from-devis').textContent = ecarts.length ? '⚠️ Ce contrat ne correspond plus au ' + refDevis + ' — modifié : ' + ecarts.join(', ') + '. Vérifie la remise et les prestations avant l\'envoi.'
+    : '✅ Conditions reprises du ' + refDevis + ' (montants, prestations et remise). Complète seulement les champs surlignés ci-dessous.';
 
   // -- En-tête --
   $('o-num').textContent = val('f-num') || '—';
@@ -596,7 +626,7 @@ function render(){
       + '<li>Reporting régulier au Client.</li>'
       + '</ul>'
     : '<ul>'
-      + '<li>Accès complet à la plateforme Parc Pilot, multi-postes.</li>'
+      + '<li>Accès complet à la plateforme Parc Pilot, multi-postes — un accès gestionnaire inclus.</li>'
       + '<li>Lecture automatique des documents (cartes grises, amendes, factures).</li>'
       + (socn>1 ? '<li>Gestion multi-sociétés.</li>' : '')
       + '<li>Mises à jour et support.</li>'
@@ -607,7 +637,7 @@ function render(){
   $('o-duree').innerHTML = 'Le contrat prend effet le <b>'+debut+'</b> pour une durée d\'engagement initiale de <b>'+duree+' mois</b>. '
     + 'À son terme, il est <b>reconduit tacitement</b> par périodes successives de douze (12) mois, sauf résiliation par l\'une des Parties notifiée par écrit (lettre recommandée ou email avec accusé) en respectant un préavis de <b>'+preavis+' mois</b> avant l\'échéance.';
 
-  // -- Article 7 : Prix (mensuel uniquement, pas de total annuel) --
+  // -- Article 7 : Prix (total de 1re année seulement s'il vient d'un devis ou s'il y a une remise) --
   var prixHtml;
   if (devisFlotte && mensuel === 0) {
     prixHtml = 'En contrepartie, le Client verse une redevance mensuelle <b>établie après analyse de la flotte</b> ('+nb+' véhicules), sur la base d\'un tarif de référence de <b>'+euro0(BAR().refVeh)+' / véhicule / mois</b>, dégressif selon le volume ; le montant définitif figure à l\'Annexe 1.';
@@ -620,7 +650,13 @@ function render(){
   var mesContenu = deleg ? '(audit, reprise et intégration de la flotte)' : '(paramétrage de l\'espace, intégration des véhicules, conducteurs et documents, accès gestionnaire, portail conducteur, QR codes et onboarding)';
   if (mes > 0) prixHtml += ' Des <b>frais de '+mesLibelle+' de '+euro0(mes)+'</b> '+mesContenu+' sont facturés une seule fois au démarrage.';
   else prixHtml += ' La '+mesLibelle+' '+mesContenu+' est <b>offerte</b>.';
+  if (options.length) prixHtml += ' S\'y ajoutent les <b>prestations ponctuelles</b> suivantes, facturées une seule fois : ' + options.map(function(o){ return esc(optTxt(o)); }).join(' ; ') + '.';
+  var quoi = (surAnalyse ? '' : 'la redevance des ' + mois1 + ' premiers mois') + (mes > 0 ? (surAnalyse ? '' : ' et ') + 'la ' + mesLibelle : '');
+  if (p.remise > 0) prixHtml += ' Une <b>remise commerciale de ' + pctTxt + ', soit ' + euro0(p.remise) + '</b>, est accordée sur ' + quoi + ' (assiette : ' + euro0(p.assiette) + '), hors prestations ponctuelles.';
+  var total1 = (devis || p.remise > 0) && !surAnalyse;
+  if (total1) prixHtml += ' Le <b>total ' + periode1 + ' s\'élève à ' + euro0(p.total) + '</b> pour ' + nb + ' véhicule' + (nb>1?'s':'') + '. Ensuite, la redevance est de ' + euro0(p.mensuel) + ' par mois (' + euro0(p.annuel) + ' par an)' + (p.remise > 0 ? ', sans remise' : '') + '.';
   $('o-prix').innerHTML = prixHtml;
+  $('o-hors-sauf').textContent = options.length ? ' et non listée à l\'Annexe 1' : '';
 
   // -- Annexe 1 : Conditions particulières (récap commercial, sans total annuel) --
   var interloc = (val('f-rep') || '—') + (val('f-qual') ? ' ('+val('f-qual')+')' : '') + (val('f-mail') ? ' · '+val('f-mail') : '');
@@ -635,6 +671,10 @@ function render(){
     ['Redevance mensuelle', (devisFlotte && mensuel===0) ? 'Sur devis (après analyse de la flotte)' : euro0(mensuel) + ' / mois (net de taxe)'],
     ['Prix par véhicule (garanti pendant l\'engagement)', prixVeh],
     [deleg ? 'Mise en service' : 'Mise en place initiale', mes > 0 ? euro0(mes) + ' (unique)' : 'Offerte'],
+    ...(options.length ? [['Prestations ponctuelles (facturées une seule fois)', options.map(optTxt).join(' ; ')]] : []),
+    ...(p.remise > 0 ? [['Remise commerciale (' + (mois1 === 12 ? '1re année' : mois1 + ' premiers mois') + ')', '− ' + euro0(p.remise) + ' (' + pctTxt + ' de ' + euro0(p.assiette) + ', hors prestations ponctuelles)']] : []),
+    ...(total1 ? [['Total ' + periode1, euro0(p.total) + ' (net de taxe)'], ['Ensuite', euro0(p.mensuel) + ' / mois, soit ' + euro0(p.annuel) + ' / an']] : []),
+    ...(devis && !ecarts.length ? [['Devis de référence', refDevis.charAt(0).toUpperCase() + refDevis.slice(1)]] : []),
     ['Prestations incluses', deleg ? 'Outil + suivi amendes/désignations, échéances, contrats/assurances, relances, reporting' : 'Outil complet + lecture auto des documents + mises à jour + support'],
     ['Prestations hors forfait', 'Sur accord préalable écrit du Client (devis/email) — taux indicatif '+euro0(BAR().tauxHoraire||0)+' / heure'],
     ['Durée d\'engagement', duree + ' mois'],
@@ -697,13 +737,14 @@ $('btn-mail').addEventListener('click', function(){
 // Écouteurs
 ['f-p-nom','f-p-statut','f-p-siren','f-p-adr','f-p-rep','f-p-mail','f-p-tel',
  'f-soc','f-forme','f-siren','f-adr','f-rep','f-qual','f-mail',
- 'f-num','f-lieu','f-veh','f-socn','f-duree','f-preavis','f-debut'
+ 'f-num','f-lieu','f-veh','f-socn','f-remise','f-duree','f-preavis','f-debut'
 ].forEach(function(id){ var el=$(id); if(el){ el.addEventListener('input', render); el.addEventListener('change', render); } });
 $('f-mensuel').addEventListener('input', function(){ priceTouched.mensuel = (val('f-mensuel') !== ''); render(); });
 $('f-mes').addEventListener('input', function(){ priceTouched.mes = (val('f-mes') !== ''); render(); });
 segWire('seg-formule','formule');
 
 render();
+window.addEventListener('pageshow', render);
 window.addEventListener('pp:bareme-ready', render);
 </script>
 </body>
